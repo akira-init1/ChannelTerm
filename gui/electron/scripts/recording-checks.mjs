@@ -174,15 +174,23 @@ export async function checkRecordings(environment) {
     assert.equal(activeDelete.ok, false);
     assert.equal(activeDelete.error.code, "busy");
     await modal.getByRole("button", { name: "Close", exact: true }).click();
+    const i18n = setupI18n({ locale: "en", messages: menuCatalogs });
     for (const locale of locales) {
-      await desktop.evaluate(
-        ({ Menu }, locale) =>
-          Menu.getApplicationMenu()
-            .getMenuItemById(`language.${locale}`)
-            .click(),
-        locale,
+      await expect(modal).toBeHidden();
+      await page.locator('[data-menu="settings"]').click();
+      await page
+        .getByRole("menuitem", { name: i18n._("menu.language"), exact: true })
+        .click();
+      await page
+        .getByRole("menuitemradio", {
+          name: i18n._(`language.${locale}`),
+          exact: true,
+        })
+        .click();
+      i18n.activate(locale);
+      await expect(page.locator(".host-panel .connection")).toHaveText(
+        i18n._("workbench.connected"),
       );
-      const i18n = setupI18n({ locale, messages: menuCatalogs });
       await action(page, "terminal", "logs.open");
       await expect(modal.locator("h2")).toHaveText(i18n._("logs.open"));
       await expect(modal).toContainText(i18n._("logs.warning"));

@@ -37,20 +37,6 @@ export async function checkTerminalControls(
     "replay-complete",
     "historical queries must not write responses",
   );
-  // Live, fragmented queries must still receive xterm's answer.
-  // Probe the bottom right independently of the GUI's size command.
-  await fixture.command("output", "\x1b7\x1b[999;999H\x1b[");
-  await read();
-  await fixture.command("output", "6n\x1b8");
-  received = "";
-  await expect
-    .poll(async () => {
-      received += await read();
-      return received;
-    })
-    .toMatch(/\x1b\[\d+;\d+R/);
-
-  const [, rows, cols] = received.match(/\x1b\[(\d+);(\d+)R/);
   await expect(
     page.getByRole("button", { name: "Insert stty command" }),
   ).toHaveCount(0);
@@ -59,12 +45,24 @@ export async function checkTerminalControls(
     .getByRole("menuitem", { name: "Insert stty command", exact: true })
     .click();
   received = "";
-  await expect
-    .poll(async () => {
-      received += await read();
-      return received;
-    })
-    .toBe(`stty cols ${cols} rows ${rows}`);
+  const output = expect.poll(async () => {
+    received += await read();
+    return received;
+  });
+  await output.toMatch(/^stty cols \d+ rows \d+$/);
+  // The menu action fits xterm before inserting the command. Query the bottom
+  // right of that fitted grid, keeping the live cursor query fragmented.
+  const probe = "\x1b7\x1b[999;999H\x1b[";
+  const queryEnd = "6n\x1b8";
+  await fixture.command("output", probe);
+  await output.toContain(probe);
+  await fixture.command("output", queryEnd);
+  await output.toMatch(/\x1b\[\d+;\d+R$/);
+  const [report, rows, cols] = received.match(/\x1b\[(\d+);(\d+)R$/);
+  assert.equal(
+    received,
+    `stty cols ${cols} rows ${rows}${probe}${queryEnd}${report}`,
+  );
   await expect(terminal).toBeFocused();
 
   const previousClipboard = await desktop.evaluate(({ clipboard }) =>
