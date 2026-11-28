@@ -1,0 +1,69 @@
+{
+  "id": "claude-code",
+  "name": "Claude Code",
+  "executable": "claude",
+  "website": "https://code.claude.com/",
+  "capabilityIncludes": ["--transport", "--scope", "--header"],
+  "auth": ["none", "bearer-env"],
+  "operations": ["register", "remove"],
+  "commands": {
+    "version": ["--version"],
+    "capability": ["mcp", "add", "--help"],
+    "register": [
+      "mcp",
+      "add",
+      "--transport",
+      "http",
+      "--scope",
+      "user",
+      "{{name}}",
+      "{{url}}"
+    ],
+    "registerBearer": [
+      "mcp",
+      "add",
+      "--transport",
+      "http",
+      "--scope",
+      "user",
+      "--header",
+      "Authorization: Bearer {{token_env_ref}}",
+      "--",
+      "{{name}}",
+      "{{url}}"
+    ],
+    "remove": ["mcp", "remove", "--scope", "user", "{{name}}"],
+    "probe": ["mcp", "get", "{{name}}"]
+  },
+  "status": {
+    "nameField": "name",
+    "config": {
+      "home": [".claude.json"],
+      "directoryEnv": "CLAUDE_CONFIG_DIR",
+      "file": ".claude.json",
+      "key": "mcpServers"
+    },
+    "match": {
+      "type": "http",
+      "url": "{{url}}",
+      "headers": null,
+      "oauth": null
+    },
+    "bearerMatch": {
+      "headers": { "Authorization": "Bearer {{token_env_ref}}" }
+    }
+  },
+  "probe": {
+    "format": "lines",
+    "match": {
+      "Scope": "User config (available in all your projects)",
+      "Type": "http",
+      "URL": "{{url}}"
+    },
+    "field": "Status",
+    "connected": "Connected",
+    "authFailed": "Needs authentication",
+    "failed": "Failed to connect",
+    "errorField": "Issue"
+  }
+}

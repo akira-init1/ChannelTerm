@@ -17,6 +17,8 @@ ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：�
 
 在 Electron 中，「禁止 AI 存取」可持續保護已儲存的連線，重新連線後仍然生效。暫時接管後，原 Agent 預設最多等待三分鐘，由使用者明確交還。請參閱[終端機清單與控制](docs/reference/gui-menus.md#terminal-directory-and-naming)。
 
+在 Electron 歡迎頁開啟 **AI 整合**，即可將目前連線的 Host 註冊到 Codex、Claude Code 或 Pi。OpenCode 可手動設定。[連接 Agent](docs/reference/gui-menus.md#ai-integration)。
+
 ## 為什麼使用 ChannelTerm？
 
 保持終端機連線，讓 AI 使用同一條裝置連線協助操作：

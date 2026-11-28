@@ -96,6 +96,7 @@ import {
 } from "../../shared/menus";
 import { menuCatalogs } from "../../locales/catalogs";
 import { ConnectionDialog } from "./ConnectionDialog";
+import { AgentIntegration } from "./AgentIntegration";
 import { WelcomePage } from "./WelcomePage";
 import { SidebarResizer } from "./SidebarResizer";
 import type { ConnectionRequest } from "../../shared/connections";
@@ -173,6 +174,7 @@ export function App() {
   const [hostSettingsOpen, setHostSettingsOpen] = useState(false);
   const [ubootTarget, setUBootTarget] = useState<Attachment>();
   const [debugSendTarget, setDebugSendTarget] = useState<Attachment>();
+  const [agentsOpen, setAgentsOpen] = useState(false);
   const [mcpSetupOpen, setMCPSetupOpen] = useState(false);
   const [recordingDialog, setRecordingDialog] = useState<{
     attachment?: Attachment;
@@ -347,6 +349,9 @@ export function App() {
       ? id === split.first || id === split.second
       : id === selectedTabId;
   }
+  useEffect(() => {
+    if (tabs.length) setAgentsOpen(false);
+  }, [tabs.length]);
   const activeTab = tabs.find((tab) => tab.id === selectedTabId);
   const attachment = activeTab?.attachment;
   const terminalSettings = activeTab?.settings ?? terminalDefaults;
@@ -3055,8 +3060,23 @@ export function App() {
                   </div>
                 ),
             )}
-            {tabs.length === 0 && (
+            {tabs.length === 0 && agentsOpen && (
+              <AgentIntegration
+                key={String(connected) + (info?.endpoint ?? "")}
+                endpoint={info?.endpoint}
+                t={t}
+                status={hostStatus}
+                openMenu={openContext}
+                onHostSettings={() => dispatch({ id: "host.settings" })}
+                onClose={() => {
+                  setMenuContext(undefined);
+                  setAgentsOpen(false);
+                }}
+              />
+            )}
+            {tabs.length === 0 && !agentsOpen && (
               <WelcomePage
+                onAgents={() => setAgentsOpen(true)}
                 history={peerWindow ? [] : highlightProfiles.entries}
                 locale={locale}
                 t={t}

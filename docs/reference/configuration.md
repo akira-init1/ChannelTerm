@@ -279,6 +279,16 @@ a given state file.
 ## Electron client settings
 
 The Electron frontend stores its presentation preferences locally. An explicit manual-only change updates the corresponding Host policy.
+
+With explicit confirmation, [AI Integration](gui-menus.md#ai-integration) makes the connected
+window's Bearer credential available to a locally launched agent. The variable name is
+`CHANNELTERM_AGENT_` followed by the first 16 uppercase hex digits of the SHA-256 digest of
+the MCP endpoint. Windows uses the account's user environment. On macOS and Linux a private
+`~/.channelterm-agent-env/<variable>` file (0600 in a 0700 directory) supplies the value via
+the user's Bash, Zsh or fish startup configuration. The confirmation identifies the variable and
+explains that its existing value can be replaced. Registration failure or removal can leave
+the environment setting in place. The GUI never generates a replacement Host token.
+
 `CHANNELTERM_GUI_ENDPOINT` is a GUI Main-process override for the existing MCP endpoint. Precedence is
 the environment override, the saved GUI default, then `http://127.0.0.1:37099/mcp`.
 **Host > Host information and connection** edits the saved default unless the override is set.

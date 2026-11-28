@@ -3,6 +3,215 @@ import type { MessageDescriptor } from "@lingui/core";
 // Lingui 5 extracts these official annotated descriptors without a runtime macro
 // transform. Translations belong in PO catalogs; this file owns IDs and English defaults.
 export const menuMessages = [
+  /* i18n */ { id: "agent.server", message: "MCP server" },
+  /* i18n */ { id: "agent.title", message: "Agents" },
+  /* i18n */ { id: "agent.bearer", message: "Bearer token" },
+  /* i18n */ { id: "agent.authenticated", message: "Authenticated" },
+  /* i18n */ { id: "agent.all", message: "All agents" },
+  /* i18n */ { id: "agent.installed", message: "Installed" },
+  /* i18n */ { id: "agent.registered", message: "Registered" },
+  /* i18n */ { id: "agent.absent", message: "Not detected" },
+  /* i18n */ { id: "agent.credential", message: "Credential unavailable" },
+  /* i18n */ { id: "agent.incompatible", message: "Incompatible CLI" },
+  /* i18n */ { id: "agent.available", message: "Not registered" },
+  /* i18n */ { id: "agent.conflict", message: "Configuration conflict" },
+  /* i18n */ { id: "agent.failed", message: "Change failed" },
+  /* i18n */ { id: "agent.unknown", message: "Configuration status unknown" },
+  /* i18n */ {
+    id: "agent.manual",
+    message: "Automatic registration unavailable",
+  },
+  /* i18n */ { id: "agent.connected", message: "MCP connected at last check" },
+  /* i18n */ { id: "agent.authFailed", message: "MCP authentication failed" },
+  /* i18n */ { id: "agent.connectionFailed", message: "MCP connection failed" },
+  /* i18n */ {
+    id: "agent.connectionUnknown",
+    message: "MCP connection unknown",
+  },
+  /* i18n */ { id: "agent.check", message: "Check MCP connection" },
+  /* i18n */ {
+    id: "agent.checkAll",
+    message:
+      "The agent may start or connect to its other enabled MCP servers during this check.",
+  },
+  /* i18n */ { id: "agent.register", message: "Register" },
+  /* i18n */ { id: "agent.detectionFailed", message: "Detection failed" },
+  /* i18n */ {
+    id: "agent.noneInstalled",
+    message: "No installed agents detected",
+  },
+  /* i18n */ {
+    id: "agent.absentHint",
+    message:
+      "Check that the agent is installed and on PATH. You can also select the executable manually.",
+  },
+  /* i18n */ { id: "agent.showAll", message: "View all agents" },
+  /* i18n */ { id: "agent.clearSearch", message: "Clear search" },
+  /* i18n */ { id: "agent.retry", message: "Retry" },
+  /* i18n */ { id: "agent.detectOne", message: "Detect this agent again" },
+  /* i18n */ { id: "agent.resolve", message: "Resolve conflict" },
+  /* i18n */ { id: "agent.guide", message: "Setup guide" },
+  /* i18n */ { id: "agent.copyPath", message: "Copy path" },
+  /* i18n */ { id: "agent.openFolder", message: "Open containing folder" },
+  /* i18n */ { id: "agent.hide", message: "Hide token" },
+  /* i18n */ { id: "agent.copyConfig", message: "Copy configuration" },
+  /* i18n */ { id: "agent.pathCopied", message: "Executable path copied" },
+  /* i18n */ { id: "agent.tokenCopied", message: "Bearer token copied" },
+  /* i18n */ { id: "agent.configCopied", message: "MCP configuration copied" },
+  /* i18n */ { id: "agent.registeredToast", message: "MCP registration saved" },
+  /* i18n */ { id: "agent.removedToast", message: "MCP registration removed" },
+  /* i18n */ { id: "agent.scanDone", message: "Agent detection complete" },
+  /* i18n */ {
+    id: "agent.confirmRemove",
+    message: "Remove the matching ChannelTerm registration from this agent?",
+  },
+  /* i18n */ { id: "agent.keep", message: "Keep existing configuration" },
+  /* i18n */ { id: "agent.replace", message: "Update to current Host" },
+  /* i18n */ {
+    id: "agent.replaceHint",
+    message:
+      "Updating replaces the entire named entry through the agent CLI. Existing settings in this entry may be lost.",
+  },
+  /* i18n */ {
+    id: "agent.keepHint",
+    message:
+      "This CLI has no verified in-place update. Keep this entry and edit or rename it in the agent before detecting again.",
+  },
+  /* i18n */ { id: "agent.field", message: "Setting" },
+  /* i18n */ { id: "agent.currentConfig", message: "Agent configuration" },
+  /* i18n */ { id: "agent.targetConfig", message: "Current ChannelTerm Host" },
+  /* i18n */ { id: "agent.field.name", message: "MCP server name" },
+  /* i18n */ { id: "agent.field.endpoint", message: "Address and port" },
+  /* i18n */ { id: "agent.field.transport", message: "Transport" },
+  /* i18n */ { id: "agent.field.auth", message: "Authentication" },
+  /* i18n */ { id: "agent.field.variable", message: "Bearer variable" },
+  /* i18n */ { id: "agent.value.redacted", message: "Redacted" },
+  /* i18n */ { id: "agent.value.configured", message: "Configured" },
+  /* i18n */ { id: "agent.value.enabled", message: "Enabled" },
+  /* i18n */ { id: "agent.value.disabled", message: "Disabled" },
+  /* i18n */ { id: "agent.value.none", message: "None" },
+  /* i18n */ {
+    id: "agent.value.bearer-env",
+    message: "Bearer environment variable",
+  },
+  /* i18n */ { id: "agent.value.bearer-header", message: "Bearer header" },
+  /* i18n */ { id: "agent.value.headers", message: "Custom headers" },
+  /* i18n */ {
+    id: "agent.guideReason.interactive",
+    message:
+      "This version uses an interactive registration wizard and has no CLI command to remove a server.",
+  },
+  /* i18n */ {
+    id: "agent.guideReason.manual",
+    message:
+      "ChannelTerm has no verified automatic registration workflow for this version. Merge the entry manually.",
+  },
+  /* i18n */ {
+    id: "agent.guideReason.version",
+    message:
+      "The CLI version is unknown or unsupported. Check its version and follow the official instructions.",
+  },
+  /* i18n */ {
+    id: "agent.guideMerge",
+    message:
+      "Merge this entry into the following user configuration and keep your existing settings.",
+  },
+  /* i18n */ {
+    id: "agent.guideCredential",
+    message:
+      "Set the Host token in the environment that launches the agent. The configuration references",
+  },
+  /* i18n */ {
+    id: "agent.guideVerify",
+    message:
+      "Verify the connection with the following command, then call terminal_list_sessions in the agent.",
+  },
+  /* i18n */ {
+    id: "agent.reason.version",
+    message:
+      "The CLI did not return a readable version. Check the executable and retry.",
+  },
+  /* i18n */ {
+    id: "agent.reason.capability",
+    message:
+      "The CLI did not report the required MCP commands. Choose a compatible version or retry detection.",
+  },
+  /* i18n */ {
+    id: "agent.reason.status",
+    message:
+      "ChannelTerm could not verify the saved MCP entry. Inspect it in the agent, then retry detection.",
+  },
+  /* i18n */ {
+    id: "agent.reason.command",
+    message:
+      "The agent CLI reported a failure. Check its settings and retry detection before making another change.",
+  },
+  /* i18n */ {
+    id: "agent.reason.credential",
+    message:
+      "The Host credential is unavailable or could not be saved. Check the Host connection and the user environment.",
+  },
+  /* i18n */ {
+    id: "agent.reason.verification",
+    message:
+      "The saved entry did not match the requested change. Retry detection before changing it again.",
+  },
+  /* i18n */ {
+    id: "agent.reason.changed",
+    message:
+      "The configuration changed or the review expired. Close this dialog and review the current configuration again.",
+  },
+  /* i18n */ {
+    id: "agent.reason.path",
+    message:
+      "ChannelTerm could not use the selected path. Select a matching CLI executable or restore automatic detection.",
+  },
+  /* i18n */ { id: "agent.remove", message: "Remove registration" },
+  /* i18n */ { id: "agent.choose", message: "Select manually..." },
+  /* i18n */ { id: "agent.actions", message: "Executable actions" },
+  /* i18n */ { id: "agent.changePath", message: "Change executable..." },
+  /* i18n */ { id: "agent.executablePath", message: "View executable path" },
+  /* i18n */ {
+    id: "agent.restorePath",
+    message: "Restore automatic detection",
+  },
+  /* i18n */ { id: "agent.detect", message: "Detect again" },
+  /* i18n */ { id: "agent.search", message: "Search by agent or CLI" },
+  /* i18n */ { id: "agent.filter", message: "Filter agents" },
+  /* i18n */ { id: "agent.working", message: "Checking..." },
+  /* i18n */ { id: "agent.empty", message: "No matching agents" },
+  /* i18n */ {
+    id: "agent.connectionHint",
+    message:
+      "Registration shows saved CLI settings. Check tool connectivity in the agent.",
+  },
+  /* i18n */ {
+    id: "agent.error",
+    message:
+      "Could not complete the operation. Check the executable and detect again.",
+  },
+  /* i18n */ { id: "agent.show", message: "View token" },
+  /* i18n */ { id: "agent.copy", message: "Copy token" },
+  /* i18n */ {
+    id: "agent.reveal",
+    message:
+      "Reveal the Host token when you want to view it. Copy places the full token on the clipboard.",
+  },
+  /* i18n */ {
+    id: "agent.grant",
+    message:
+      "The agent will receive the access granted by this Host credential.",
+  },
+  /* i18n */ {
+    id: "agent.persist",
+    message:
+      "Save the token in your user environment on Windows or in a private file loaded by your shell profile on macOS and Linux? This can replace an existing value for the variable below. Start the agent from a fresh login shell afterward.",
+  },
+  /* i18n */ {
+    id: "agent.header",
+    message:
+      "The CLI will receive the token in a command argument and may save a plaintext header.",
+  },
   /* i18n */ {
     id: "welcome.subtitle",
     message: "Shared Terminal for Humans and AI",

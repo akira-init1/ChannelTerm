@@ -324,6 +324,11 @@ export class HostClient {
     );
   }
 
+  /** Used only in Main after this exact client has authenticated. */
+  agentCredential(): string {
+    return this.token;
+  }
+
   info(): HostInfo {
     return {
       releaseAvailable: this.releases.available,

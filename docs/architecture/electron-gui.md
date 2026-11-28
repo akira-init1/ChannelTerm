@@ -616,6 +616,23 @@ snippet library accepts explicitly confirmed plaintext saves, never executes ent
 atomic updates across windows. No new Core use case or MCP write schema is introduced.
 
 
+The welcome page's AI Integration view uses a build-time registry of reviewed manifests and inert
+SVG assets. Main owns PATH lookup, native executable selection, bounded CLI execution and mutation
+serialization across windows. On Windows Main combines current system and user PATH entries with
+the launch environment. Renderer shows an executable path only on explicit request. Main opens
+the resolved containing folder and owns clipboard writes. The active authenticated Host Client
+supplies the exact window credential, including for configured peer endpoints. Credential reveal
+uses an ephemeral, single-use, cross-origin image loaded by the application dialog. Its scheme
+supports image loads only, and the IPC reply contains an opaque URL. Main retains the plaintext
+credential. Review requests are bound to the owning window, Agent, target and operation. Conflict
+replacement also rechecks the fingerprint of the existing entry. Detection uses
+a passive CLI query or a bounded read of the declared user configuration. Mutations check the
+current target and re-read registration before invoking the official CLI. External config writers
+still share the agent CLI's own concurrency semantics. Only an explicit connection check may run
+an active status command. That child process receives the registered endpoint's credential as an
+environment reference. Checks that can start other servers require confirmation. Main returns only
+the connection state and discards CLI output.
+
 MCP client setup is a local Main capability composed through the fixed bundled CLI's
 `init --mcp-desktop` JSON interface. Renderer supplies only client/scope/operation/replacement intent.
 Main owns project selection and the native exact-file/redacted-entry confirmation. The CLI reuses

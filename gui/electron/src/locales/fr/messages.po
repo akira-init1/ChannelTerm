@@ -110,6 +110,481 @@ msgstr "Entrée écrite"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.absent"
+msgstr "Non détecté"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.absentHint"
+msgstr "Vérifiez que l’agent est installé et présent dans PATH. Vous pouvez aussi sélectionner l’exécutable manuellement."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.actions"
+msgstr "Actions de l’exécutable"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.all"
+msgstr "Tous les agents"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.authenticated"
+msgstr "Authentifié"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.authFailed"
+msgstr "Échec de l’authentification MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.available"
+msgstr "Non enregistré"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.bearer"
+msgstr "Jeton Bearer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.changePath"
+msgstr "Changer d’exécutable…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.check"
+msgstr "Vérifier la connexion MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.checkAll"
+msgstr "Pendant cette vérification, l’agent peut démarrer ses autres serveurs MCP activés ou s’y connecter."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.choose"
+msgstr "Sélectionner manuellement…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.clearSearch"
+msgstr "Effacer la recherche"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.configCopied"
+msgstr "Configuration MCP copiée"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.confirmRemove"
+msgstr "Supprimer de cet agent l’enregistrement ChannelTerm correspondant ?"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.conflict"
+msgstr "Conflit de configuration"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.connected"
+msgstr "MCP connecté lors de la dernière vérification"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.connectionFailed"
+msgstr "Échec de la connexion MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.connectionHint"
+msgstr "L’enregistrement reflète la configuration sauvegardée par la CLI. Vérifiez la connexion aux outils dans l’agent."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.connectionUnknown"
+msgstr "État de la connexion MCP inconnu"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.copy"
+msgstr "Copier le jeton"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.copyConfig"
+msgstr "Copier la configuration"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.copyPath"
+msgstr "Copier le chemin"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.credential"
+msgstr "Identifiant indisponible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.currentConfig"
+msgstr "Configuration de l’agent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.detect"
+msgstr "Détecter à nouveau"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.detectionFailed"
+msgstr "Échec de la détection"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.detectOne"
+msgstr "Détecter de nouveau cet agent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.empty"
+msgstr "Aucun agent correspondant"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.error"
+msgstr "Échec de l’opération. Vérifiez l’exécutable et relancez la détection."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.executablePath"
+msgstr "Afficher le chemin de l’exécutable"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.failed"
+msgstr "Échec de la modification"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field"
+msgstr "Paramètre"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field.auth"
+msgstr "Authentification"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field.endpoint"
+msgstr "Adresse et port"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field.name"
+msgstr "Nom du serveur MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field.transport"
+msgstr "Transport"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field.variable"
+msgstr "Variable Bearer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.filter"
+msgstr "Filtrer les agents"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.grant"
+msgstr "L’agent recevra les droits associés à ce jeton du Host."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guide"
+msgstr "Guide de configuration"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideCredential"
+msgstr "Définissez le jeton Host dans l’environnement de lancement de l’agent. La configuration utilise"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideMerge"
+msgstr "Ajoutez cette entrée à la configuration utilisateur suivante et conservez les réglages existants."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideReason.interactive"
+msgstr "Cette version utilise un assistant interactif et sa CLI ne permet pas de supprimer un serveur."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideReason.manual"
+msgstr "L’enregistrement automatique dans ChannelTerm n’est pas validé pour cette version. Ajoutez l’entrée manuellement."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideReason.version"
+msgstr "La version de la CLI est inconnue ou incompatible. Vérifiez-la et suivez la documentation officielle."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideVerify"
+msgstr "Vérifiez la connexion avec la commande suivante, puis appelez terminal_list_sessions dans l’agent."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.header"
+msgstr "La CLI recevra le jeton en argument et pourra enregistrer un en-tête en clair."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.hide"
+msgstr "Masquer le jeton"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.incompatible"
+msgstr "CLI incompatible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.installed"
+msgstr "Installé"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.keep"
+msgstr "Conserver la configuration existante"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.keepHint"
+msgstr "La mise à jour directe via cette CLI n’est pas vérifiée. Modifiez ou renommez l’entrée dans l’agent, puis relancez la détection."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.manual"
+msgstr "Enregistrement automatique indisponible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.noneInstalled"
+msgstr "Aucun agent installé détecté"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.openFolder"
+msgstr "Ouvrir le dossier contenant le fichier"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.pathCopied"
+msgstr "Chemin de l’exécutable copié"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.persist"
+msgstr "Enregistrer le jeton dans votre environnement utilisateur sous Windows ou dans un fichier privé chargé par votre profil shell sous macOS et Linux ? Cela peut remplacer une valeur existante de la variable ci-dessous. Lancez ensuite l’agent depuis un nouveau shell de connexion."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.capability"
+msgstr "La CLI n’a pas indiqué les commandes MCP requises. Choisissez une version compatible ou relancez la détection."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.changed"
+msgstr "La configuration a changé ou la validation a expiré. Fermez cette boîte de dialogue et examinez de nouveau la configuration actuelle."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.command"
+msgstr "La CLI de l’agent a signalé une erreur. Vérifiez ses réglages et relancez la détection avant toute autre modification."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.credential"
+msgstr "L’identifiant du Host est indisponible ou n’a pas pu être enregistré. Vérifiez la connexion et l’environnement utilisateur."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.path"
+msgstr "ChannelTerm n’a pas pu utiliser le chemin sélectionné. Choisissez la CLI correspondante ou rétablissez la détection automatique."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.status"
+msgstr "ChannelTerm n’a pas pu vérifier l’entrée MCP enregistrée. Vérifiez-la dans l’agent, puis relancez la détection."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.verification"
+msgstr "L’entrée enregistrée ne correspond pas à la modification demandée. Relancez la détection avant de la modifier à nouveau."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.version"
+msgstr "La CLI n’a pas renvoyé de version lisible. Vérifiez l’exécutable puis réessayez."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.register"
+msgstr "Enregistrer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.registered"
+msgstr "Enregistré"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.registeredToast"
+msgstr "Enregistrement MCP sauvegardé"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.remove"
+msgstr "Supprimer l’enregistrement"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.removedToast"
+msgstr "Enregistrement MCP supprimé"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.replace"
+msgstr "Mettre à jour vers le Host actuel"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.replaceHint"
+msgstr "La CLI remplace toute l’entrée portant ce nom. Les réglages de cette entrée peuvent être perdus."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.resolve"
+msgstr "Résoudre le conflit"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.restorePath"
+msgstr "Rétablir la détection automatique"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.retry"
+msgstr "Réessayer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reveal"
+msgstr "Affichez le jeton Host au besoin. La copie place le jeton complet dans le presse-papiers."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.scanDone"
+msgstr "Détection des agents terminée"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.search"
+msgstr "Rechercher un agent ou une CLI"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.server"
+msgstr "Serveur MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.show"
+msgstr "Afficher le jeton"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.showAll"
+msgstr "Voir tous les agents"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.targetConfig"
+msgstr "Host ChannelTerm actuel"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.title"
+msgstr "Agents"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.tokenCopied"
+msgstr "Jeton Bearer copié"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.unknown"
+msgstr "État de la configuration inconnu"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.bearer-env"
+msgstr "Variable d’environnement Bearer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.bearer-header"
+msgstr "En-tête Bearer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.configured"
+msgstr "Configuré"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.disabled"
+msgstr "Désactivé"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.enabled"
+msgstr "Activé"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.headers"
+msgstr "En-têtes personnalisés"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.none"
+msgstr "Aucune"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.redacted"
+msgstr "Masqué"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.working"
+msgstr "Vérification…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "app.quit"
 msgstr "Quitter la GUI"
 

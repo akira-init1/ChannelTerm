@@ -72,6 +72,10 @@ structured partial evidence on failure.
 
 ## Configure supported MCP clients
 
+From the Electron welcome page, **AI Integration** registers Codex, Claude Code and Pi using their
+local CLIs and the connected Host credential. OpenCode has a manual setup workflow.
+[AI Integration guide](../reference/gui-menus.md#ai-integration).
+
 To add ChannelTerm to installed or already configured Codex, Claude Code, OpenCode, and Zoo Code
 clients, first [register a client credential](http-authentication-migration.md), set it in
 `CHANNELTERM_HTTP_AUTH_TOKEN` for the configuration command, then run:

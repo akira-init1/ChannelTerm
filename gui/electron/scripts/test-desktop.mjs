@@ -23,6 +23,7 @@ import assert from "node:assert/strict";
 import { _electron as electron, expect } from "@playwright/test";
 import { startFixture } from "../tests/fixture.ts";
 import { HostClient } from "../src/main/host/client.ts";
+import { tokenVariable } from "../src/main/agent-environment.ts";
 import { checkConnections } from "./connection-checks.mjs";
 import { checkStartup } from "./startup-checks.mjs";
 import { checkWindows } from "./window-checks.mjs";
@@ -34,7 +35,14 @@ import {
   expectWindowWidth,
 } from "./layout-checks.mjs";
 import { randomBytes } from "node:crypto";
-import { copyFile, mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { resolve } from "node:path";
 import { createServer } from "vite";
 import {
@@ -173,6 +181,8 @@ await copyFile(
 const fixture = await startFixture();
 // Shortcut settings persist: keep every test window off the user's GUI profile.
 const profile = await mkdtemp(resolve("test-results/desktop-profile-"));
+const codexProfile = resolve(profile, "codex");
+await mkdir(codexProfile);
 const profilePreload = resolve(profile, "profile.cjs");
 await writeFile(
   profilePreload,
@@ -183,6 +193,7 @@ const launchArgs = [...preloadArgs, "--lang=en-US", "."];
 const observer = new HostClient(fixture.endpoint, fixture.token);
 const desktopEnvironment = {
   ...process.env,
+  CODEX_HOME: codexProfile,
   APPDATA: profile,
   XDG_CONFIG_HOME: profile,
   // macOS Go user configuration is HOME/Library/Application Support.
@@ -292,8 +303,40 @@ try {
     name: "AI Integration",
     exact: true,
   });
-  await expect(aiIntegration).toBeDisabled();
-  await expect(aiIntegration).toHaveAccessibleDescription("In development");
+  await aiIntegration.click();
+  const integration = page.locator(".agent-page");
+  await expect(
+    integration.getByRole("heading", { name: "AI Integration" }),
+  ).toBeVisible();
+  await integration.getByRole("combobox").selectOption("all");
+  await expect(
+    integration.locator("li").filter({ hasText: "Codex" }),
+  ).toBeVisible({ timeout: 30000 });
+  await expect(
+    integration.getByRole("button", { name: "View token" }),
+  ).toHaveCount(0);
+  await expect(
+    integration
+      .locator(".agent-server")
+      .getByRole("button", { name: "Host information and connection" }),
+  ).toBeEnabled();
+  await integration.getByRole("searchbox").fill("no-matching-agent");
+  await expect(integration.locator("li")).toHaveCount(0);
+  await integration.getByRole("searchbox").fill("CoDeX");
+  await integration.getByRole("combobox").selectOption("registered");
+  await expect(integration.locator("li")).toHaveCount(0);
+  await integration.getByRole("combobox").selectOption("all");
+  await expect(integration.locator("li")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      integration.locator("li img").evaluate((img) => img.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await integration.getByRole("button", { name: "Detect again" }).click();
+  await expect(
+    integration.getByRole("button", { name: "Detect again" }),
+  ).toBeEnabled({ timeout: 30000 });
+  await integration.getByRole("button", { name: "Close" }).click();
   await expect(
     page.getByRole("button", {
       name: /MCP|transfer|Agent|Start Host|New Session/i,
@@ -357,6 +400,359 @@ try {
   await expect(
     page.locator(".host-panel").getByText("Host connected", { exact: true }),
   ).toBeVisible();
+  await aiIntegration.click();
+  await expect(
+    integration.getByText(fixture.endpoint, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    integration.getByRole("button", { name: "View token" }),
+  ).toBeEnabled({ timeout: 30000 });
+  assert.equal((await integration.innerText()).includes(fixture.token), false);
+  const agentFilter = integration.getByRole("combobox");
+  await expect(agentFilter).toHaveValue("installed");
+  await expect(agentFilter.locator('option[value="all"]')).toHaveText(
+    "All agents (4)",
+  );
+  await agentFilter.selectOption("all");
+  for (const name of ["Claude Code", "Codex", "OpenCode", "Pi"]) {
+    const row = integration.getByRole("listitem").filter({
+      has: page.getByText(name, { exact: true }),
+    });
+    await expect(row).toBeVisible();
+    await expect(row.locator("img")).toHaveJSProperty("complete", true);
+    assert.ok(await row.locator("img").evaluate((img) => img.naturalWidth > 0));
+  }
+  const agentSearch = integration.getByRole("searchbox");
+  await agentSearch.fill("claude");
+  await expect(integration.getByRole("listitem")).toHaveCount(1);
+  await expect(
+    integration.getByText("Claude Code", { exact: true }),
+  ).toBeVisible();
+  await agentSearch.clear();
+  await agentFilter.selectOption("registered");
+  await expect(integration.getByText("No matching agents")).toBeVisible();
+  await agentFilter.selectOption("all");
+  await integration.getByRole("button", { name: "Detect again" }).click();
+  await expect(integration.getByText("Codex", { exact: true })).toBeVisible();
+  await expect(
+    integration.getByRole("button", { name: "Detect again" }),
+  ).toBeEnabled();
+  await expect(agentFilter).toHaveValue("all");
+  await integration.getByRole("button", { name: "View token" }).click();
+  const credentialDialog = page.getByRole("dialog", { name: "Bearer token" });
+  await expect(credentialDialog.getByText("••••••••")).toBeVisible();
+  await credentialDialog.getByRole("button", { name: "View token" }).click();
+  const secretImage = credentialDialog.getByRole("img");
+  await expect
+    .poll(() => secretImage.evaluate((image) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  assert.equal(
+    (await credentialDialog.innerText()).includes(fixture.token),
+    false,
+  );
+  const protectedImage = await secretImage.evaluate(async (image) => {
+    const canvas = document.createElement("canvas");
+    const drawing = canvas.getContext("2d");
+    drawing.drawImage(image, 0, 0);
+    let privatePixels = false;
+    try {
+      drawing.getImageData(0, 0, 1, 1);
+    } catch {
+      privatePixels = true;
+    }
+    const fetchable = await fetch(image.src).then(
+      (reply) => reply.ok,
+      () => false,
+    );
+    return privatePixels && !fetchable;
+  });
+  assert.ok(protectedImage);
+  await desktop.evaluate(({ clipboard }) => {
+    globalThis.agentCopyFixture = { write: clipboard.writeText, value: null };
+    clipboard.writeText = (value) => {
+      globalThis.agentCopyFixture.value = value;
+    };
+  });
+  try {
+    await credentialDialog.getByRole("button", { name: "Copy token" }).click();
+    await expect(credentialDialog.getByRole("status")).toHaveText(
+      "Bearer token copied",
+    );
+    assert.ok(
+      await desktop.evaluate(
+        (_electron, token) => globalThis.agentCopyFixture.value === token,
+        fixture.token,
+      ),
+    );
+  } finally {
+    await desktop.evaluate(({ clipboard }) => {
+      clipboard.writeText = globalThis.agentCopyFixture.write;
+      delete globalThis.agentCopyFixture;
+    });
+  }
+  await credentialDialog.getByRole("button", { name: "Hide token" }).click();
+  await expect(secretImage).toHaveCount(0);
+  await credentialDialog.getByRole("button", { name: "Close" }).click();
+  await expect(
+    integration.getByRole("button", { name: "Detect again" }),
+  ).toBeEnabled();
+  const opencodeRow = integration
+    .getByRole("listitem")
+    .filter({ has: page.getByText("OpenCode", { exact: true }) });
+  if (
+    await opencodeRow.getByRole("button", { name: "Setup guide" }).isVisible()
+  ) {
+    await opencodeRow.getByRole("button", { name: "Setup guide" }).click();
+    const guide = page.getByRole("dialog", { name: "OpenCode · Setup guide" });
+    await expect(guide).toContainText(fixture.endpoint);
+    await expect(guide).toContainText("opencode mcp list");
+    await expect(
+      guide.getByRole("button", { name: "Copy configuration" }),
+    ).toBeEnabled();
+    assert.equal((await guide.innerText()).includes(fixture.token), false);
+    await guide.getByRole("button", { name: "Close" }).click();
+  }
+  const codexRow = integration.getByRole("listitem").filter({
+    has: page.getByText("Codex", { exact: true }),
+  });
+  const selectManually = codexRow.getByRole("button", {
+    name: "Select manually...",
+  });
+  const pathActions = codexRow.getByRole("button", {
+    name: "Codex · Executable actions",
+  });
+  const agentMenu = page.getByRole("menu", { name: "Workbench menu" });
+  const needsManualSelection = await selectManually.isVisible();
+  if (
+    !needsManualSelection &&
+    !(await codexRow.getByText(/Incompatible CLI|Detection failed/).isVisible())
+  ) {
+    const config = resolve(codexProfile, "config.toml");
+    const original = await readFile(config).catch((error) => {
+      if (error.code !== "ENOENT") throw error;
+      return undefined;
+    });
+    const other =
+      '\n[mcp_servers.other_fixture]\nurl = "http://127.0.0.1:1/mcp"\n';
+    const old =
+      '[mcp_servers.channelterm]\nurl = "http://127.0.0.1:31337/private-path?key=fixture-private"\nhttp_headers = { Authorization = "Bearer fixture-old-token" }\n' +
+      other;
+    const rescan = () =>
+      integration.getByRole("button", { name: "Detect again" }).click();
+    try {
+      await writeFile(config, old);
+      await rescan();
+      await codexRow.getByRole("button", { name: "Resolve conflict" }).click();
+      const comparison = page.getByRole("dialog", {
+        name: "Codex · Resolve conflict",
+      });
+      await expect(comparison).toContainText("http://127.0.0.1:31337/…");
+      await expect(comparison).toContainText(fixture.endpoint);
+      await expect(
+        comparison.locator('tr[data-changed="true"]').first(),
+      ).toBeVisible();
+      assert.doesNotMatch(
+        await comparison.innerText(),
+        /fixture-private|fixture-old-token|private-path/,
+      );
+      await expect(
+        comparison.getByRole("button", { name: "Update to current Host" }),
+      ).toBeEnabled();
+      await comparison
+        .getByRole("button", { name: "Keep existing configuration" })
+        .click();
+      assert.equal(await readFile(config, "utf8"), old);
+      await writeFile(
+        config,
+        `[mcp_servers.channelterm]\nurl = ${JSON.stringify(fixture.endpoint)}\nbearer_token_env_var = ${JSON.stringify(tokenVariable(fixture.endpoint))}\n` +
+          other,
+      );
+      await rescan();
+      await codexRow
+        .getByRole("button", { name: "Remove registration" })
+        .click();
+      const removal = page.getByRole("dialog", {
+        name: "Codex · Remove registration",
+      });
+      await expect(removal).toContainText(fixture.endpoint);
+      await removal
+        .getByRole("button", { name: "Remove registration" })
+        .click();
+      await expect(
+        integration
+          .getByRole("status")
+          .filter({ hasText: "MCP registration removed" }),
+      ).toBeVisible({ timeout: 30000 });
+      const updated = await readFile(config, "utf8");
+      assert.match(updated, /mcp_servers\.other_fixture/);
+      assert.doesNotMatch(updated, /mcp_servers\.channelterm/);
+    } finally {
+      if (original) await writeFile(config, original);
+      else await rm(config, { force: true });
+      await rescan();
+      await expect(
+        integration.getByRole("button", { name: "Detect again" }),
+      ).toBeEnabled();
+    }
+  }
+  const selection = resolve(
+    profile,
+    process.platform === "win32" ? "codex.cmd" : "codex",
+  );
+  const cliDir = resolve(profile, "node_modules", "test-codex");
+  await mkdir(cliDir, { recursive: true });
+  await writeFile(resolve(cliDir, "cli.js"), "console.log('2.3.4');\n");
+  await writeFile(
+    selection,
+    process.platform === "win32"
+      ? '"%_prog%" "%dp0%\\node_modules\\test-codex\\cli.js" %*\n'
+      : '#!/bin/sh\nprintf "2.3.4\\n"\n',
+    { mode: 0o755 },
+  );
+  await desktop.evaluate(({ dialog, clipboard }, path) => {
+    globalThis.agentPathDialogFixture = {
+      open: dialog.showOpenDialog,
+      write: clipboard.writeText,
+      copied: null,
+    };
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [path],
+    });
+    clipboard.writeText = (text) => {
+      globalThis.agentPathDialogFixture.copied = text;
+    };
+  }, selection);
+  try {
+    if (needsManualSelection) {
+      await expect(
+        codexRow.getByText("Not detected", { exact: true }),
+      ).toBeVisible();
+      await expect(pathActions).toHaveCount(0);
+      await selectManually.click();
+    } else {
+      await expect(selectManually).toHaveCount(0);
+      await pathActions.click();
+      await expect(
+        agentMenu.getByRole("menuitem", {
+          name: "Restore automatic detection",
+        }),
+      ).toBeDisabled();
+      await agentMenu
+        .getByRole("menuitem", { name: "Change executable..." })
+        .click();
+    }
+    await expect(
+      codexRow.getByText("codex 2.3.4", { exact: true }),
+    ).toBeVisible();
+    await expect(codexRow.getByText(/Incompatible CLI/)).toBeVisible();
+    await expect(selectManually).toHaveCount(0);
+    await pathActions.click();
+    await agentMenu
+      .getByRole("menuitem", { name: "View executable path" })
+      .click();
+    const pathDialog = page.getByRole("dialog", {
+      name: "Codex · View executable path",
+    });
+    await expect(pathDialog).toContainText(selection);
+    await pathDialog.getByRole("button", { name: "Copy path" }).click();
+    await expect(pathDialog.getByRole("status")).toHaveText(
+      "Executable path copied",
+    );
+    assert.equal(
+      await desktop.evaluate(() => globalThis.agentPathDialogFixture.copied),
+      selection,
+    );
+    await pathDialog.getByRole("button", { name: "Close" }).click();
+    assert.ok(!(await integration.innerText()).includes(selection));
+    await pathActions.click();
+    await agentMenu
+      .getByRole("menuitem", { name: "Restore automatic detection" })
+      .click();
+    await expect(
+      integration.getByRole("button", { name: "Detect again" }),
+    ).toBeEnabled();
+    await expect(
+      codexRow.getByText("codex 2.3.4", { exact: true }),
+    ).toHaveCount(0);
+    await expect(selectManually).toHaveCount(needsManualSelection ? 1 : 0);
+  } finally {
+    await desktop.evaluate(({ dialog, clipboard }) => {
+      dialog.showOpenDialog = globalThis.agentPathDialogFixture.open;
+      clipboard.writeText = globalThis.agentPathDialogFixture.write;
+      delete globalThis.agentPathDialogFixture;
+    });
+  }
+  await page.screenshot({ path: "test-results/agent-integration.png" });
+  const originalAgents = await page.evaluate(
+    async () => (await window.channelterm.detectAgents()).value,
+  );
+  await desktop.evaluate(({ ipcMain }, snapshot) => {
+    globalThis.agentDetectionHandler =
+      ipcMain._invokeHandlers.get("agents:detect");
+    ipcMain.removeHandler("agents:detect");
+    ipcMain.handle("agents:detect", () => ({
+      ok: true,
+      value: {
+        ...snapshot,
+        agents: snapshot.agents.map((row) => ({
+          ...row,
+          installed: false,
+          registered: false,
+          manualSelection: false,
+          state: "absent",
+          canRegister: false,
+          canRemove: false,
+          canCheck: false,
+        })),
+      },
+    }));
+  }, originalAgents);
+  try {
+    await agentFilter.selectOption("installed");
+    await integration
+      .getByRole("button", { name: "Detect again" })
+      .first()
+      .click();
+    await expect(
+      integration.getByRole("heading", {
+        name: "No installed agents detected",
+      }),
+    ).toBeVisible();
+    await agentSearch.fill("no-agent-matches");
+    await expect(integration.getByText("No matching agents")).toBeVisible();
+    await integration.getByRole("button", { name: "Clear search" }).click();
+    await integration.getByRole("button", { name: "View all agents" }).click();
+    await expect(
+      integration.getByRole("button", { name: "Select manually..." }),
+    ).toHaveCount(4);
+  } finally {
+    await desktop.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler("agents:detect");
+      ipcMain.handle("agents:detect", globalThis.agentDetectionHandler);
+      delete globalThis.agentDetectionHandler;
+    });
+  }
+  const invalidAgent = await page.evaluate(() =>
+    window.channelterm.changeAgent({
+      id: "codex",
+      action: "spawn",
+      endpoint: "",
+      args: [],
+    }),
+  );
+  assert.equal(invalidAgent.error.code, "invalid_input");
+  const unreviewed = await page.evaluate(
+    (endpoint) =>
+      window.channelterm.changeAgent({
+        id: "codex",
+        action: "remove",
+        endpoint,
+      }),
+    fixture.endpoint,
+  );
+  assert.equal(unreviewed.error.code, "cancelled");
+  await integration.getByRole("button", { name: "Close" }).click();
   await welcome
     .getByRole("button", { name: "New Connection", exact: true })
     .click();

@@ -1,3 +1,4 @@
+import { loadRegistry } from "./agent-registry.mjs";
 import { build } from "esbuild";
 import { build as buildRenderer } from "vite";
 import { writeNotices } from "./notices.mjs";
@@ -5,6 +6,9 @@ import { writeNotices } from "./notices.mjs";
 export async function buildProcesses() {
   await build({
     entryPoints: ["src/main/index.ts"],
+    define: {
+      __AGENT_REGISTRY__: JSON.stringify(await loadRegistry("agents")),
+    },
     outfile: "dist/main/index.cjs",
     bundle: true,
     platform: "node",

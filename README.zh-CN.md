@@ -17,6 +17,8 @@ ChannelTerm 让你和 AI 客户端共享真实的串口或 SSH 终端：读取�
 
 在 Electron 中，「禁止 AI 访问」可持续保护已保存的连接，重连后仍然生效。临时接管后，原 Agent 默认最多等待三分钟，由用户明确交还。详见[终端列表与控制](docs/reference/gui-menus.md#terminal-directory-and-naming)。
 
+在 Electron 欢迎页打开 **AI 集成**，即可将当前连接的 Host 注册到 Codex、Claude Code 或 Pi。OpenCode 可手动接入。[接入 Agent](docs/reference/gui-menus.md#ai-integration)。
+
 ## 为什么使用 ChannelTerm？
 
 保持终端连接，让 AI 使用同一条设备连接协助操作：

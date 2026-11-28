@@ -14,6 +14,8 @@ All Sessions now use authenticated operation control. Current CLI/Electron clien
 
 In Electron, **Block AI access** protects a saved connection across reconnects. After a temporary takeover, an interrupted agent can wait up to three minutes by default for explicit release. See the [terminal directory and controls](docs/reference/gui-menus.md#terminal-directory-and-naming).
 
+From the Electron welcome page, open **AI Integration** to register the connected Host with Codex, Claude Code or Pi. OpenCode uses manual setup. [Connect an agent](docs/reference/gui-menus.md#ai-integration).
+
 ## Why ChannelTerm?
 
 Keep your terminal open while the AI works with the same device connection:

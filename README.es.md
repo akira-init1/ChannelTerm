@@ -18,6 +18,8 @@ Todas las Sessions usan ahora control de operaciones autenticado. Los clientes C
 
 En Electron, bloquear el acceso de la IA protege una conexión guardada incluso después de reconectarla. Tras una toma de control temporal, el agente puede esperar una autorización explícita durante tres minutos de forma predeterminada. Consulte el [directorio y los controles de terminales](docs/reference/gui-menus.md#terminal-directory-and-naming).
 
+En la página de bienvenida de Electron, abra **Integración de IA** para registrar el Host conectado en Codex, Claude Code o Pi. OpenCode se configura manualmente. [Conectar un agente](docs/reference/gui-menus.md#ai-integration).
+
 ## ¿Por qué ChannelTerm?
 
 Mantenga su terminal abierto mientras la IA usa la misma conexión al dispositivo:

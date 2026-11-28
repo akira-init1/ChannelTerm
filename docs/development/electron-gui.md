@@ -396,6 +396,47 @@ The bottom status bar distinguishes attached input, paused input, and lease read
 See [workbench layout and display states](../architecture/electron-gui.md#workbench-layout-and-display-states)
 for sizing and extension boundaries.
 
+## Built-in agent registry
+
+Add an agent directory under `gui/electron/agents/` with an `agent.json` conforming to
+`schema.json`. Use the Codex manifest as a working example. The build scans and validates these
+directories and embeds the reviewed definitions in Main. Rebuild after changes. Version commands
+must return a semantic version, optionally with a CLI name. The capability command must succeed
+and include any declared help markers. Use a side-effect-free JSON array command for registration
+status when available. The alternative `status.config` reads a bounded user-level JSON file and
+inspects its server map. Match fields check endpoint, transport and authentication. Null matches
+an absent optional field. `bearerMatch` overrides matching fields for authenticated targets.
+Unknown or duplicate results prevent mutation. A manifest with an empty operations list can provide
+manual setup guidance. `probe` describes an opt-in connection check and flags commands that can
+start other servers. Its parser verifies the requested name, endpoint and scope before reporting state.
+
+`replaceInPlace` opts into conflict updates through the existing registration command. Verify that
+the official CLI replaces the named entry in one operation. `guide` selects a version-specific
+OpenCode configuration section and verification command. Guide previews use an environment
+reference for Bearer authentication. Test the first-scan filter, empty state, reviewed updates,
+credential reveal, and copy actions against an isolated desktop profile.
+
+Define commands as argv arrays. Templates expand within individual arguments. The app supplies
+`{{name}}`, `{{url}}`, `{{token_env}}`, `{{token_env_ref}}` for a literal `${VAR}` reference, and
+`{{token}}` for approved plaintext-header registration. Desktop Hosts require Bearer authentication.
+Choose a bundled local SVG containing
+only simple geometry and document third-party provenance and redistribution rights before adding
+artwork. Missing or unsupported artwork uses the project-authored Apache-2.0 terminal icon.
+Codex and Claude Code use the fallback. Pi and OpenCode use official geometric marks with sources
+recorded in the [bundled artwork notices](../../gui/electron/agents/NOTICE). [OpenAI brand guidelines](https://openai.com/brand/)
+and [Claude Code branding terms](https://code.claude.com/docs/en/legal-and-compliance) describe their
+respective logo permissions.
+
+From `gui/electron`, run `npm run test:prepared` for fixtures and automated checks. With Codex
+installed, run `node --import tsx scripts/test-agent-codex.mjs` for opt-in acceptance. It starts
+an isolated Host, uses a disposable Codex home and passes a test-only environment to a fresh Codex
+app-server. It calls `terminal_list_sessions` without a model turn and removes the registration.
+Use a disposable `CLAUDE_CONFIG_DIR` or `PI_CODING_AGENT_DIR` for equivalent CLI acceptance.
+Confirm the argument forms with `mcp add --help` and the status and removal commands with CLI help.
+Check correct and rejected Bearer values and call `terminal_list_sessions` against an isolated Host.
+Pi's `mcp list --json` can connect to every enabled server. OS user-environment persistence requires
+separate native validation with consent.
+
 ## Checks and isolated Host
 
 Debug-send checks compare the exact bytes echoed by the isolated real Host, including NUL, non-UTF-8

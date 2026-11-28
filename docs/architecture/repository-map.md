@@ -141,6 +141,7 @@ assigned a materially different stable responsibility.
 ```text
 gui/electron/
 |-- AGENTS.md                       Electron-specific layering, security, performance, and review rules
+|-- agents/                         Reviewed agent manifests, JSON Schema and local SVG resources
 |-- src/
 |   |-- main/
 |   |   |-- index.ts                Window/client ownership, tab handoff, static application scheme, validated IPC
@@ -148,6 +149,10 @@ gui/electron/
 |   |   |-- diagnostics.ts          Native destination selection lifecycle, verified archive saves and partial-file cleanup
 |   |   |-- snippets.ts             Explicit bounded plaintext command library, no execution
 |   |   |-- logging.ts              Bounded local recording, data/index rotation and joined stop/flush lifecycle
+|   |   |-- agents.ts               Local agent discovery and registration through declared CLI operations
+|   |   |-- agent-status.ts         Passive registration inspection and explicit connection status parsing
+|   |   |-- agent-guides.ts         Version-specific, credential-free configuration previews
+|   |   |-- agent-credential-image.ts  Single-use credential disclosure for the application dialog
 |   |   |-- mcp-setup.ts            Fixed CLI setup bridge and native configuration preview/confirmation lifecycle
 |   |   |-- files.ts                Native picker/drop selections, local transfer preferences and fixed structured CLI file operations
 |   |   |-- ssh-files.ts            Dedicated SSH CLI lifecycle, bounded progress and private credentials

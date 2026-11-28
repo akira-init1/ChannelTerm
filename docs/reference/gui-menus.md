@@ -588,11 +588,95 @@ separate connection/target/tunnel status, configured versus observed endpoints, 
 provenance and update time. Unavailable/expired observations remain explicitly unknown. See the
 [unified contract](mcp-tools.md#unified-debug-observation). No debugger control actions are added.
 
+## AI Integration
+
+Open **AI Integration** on the welcome page. It shows the window's MCP endpoint and Host connection
+state. Connect the intended Host to register with its authenticated Bearer credential. **View token**
+opens a masked dialog. Reveal and hide the credential within the dialog. **Copy token** puts the full
+credential on the system clipboard. Closing the dialog clears the visible credential.
+
+The page looks for each built-in agent's executable name in absolute `PATH` directories, including
+supported npm launchers. The initial filter shows installed agents. Each filter shows its count,
+and rescans retain the selected filter and previous results until the scan completes. Search by
+name, or use **Detect again**. If the installed list is empty, use **View all agents** and **Select
+manually** to choose an executable outside `PATH`.
+**Not detected** means no supported executable was found. A CLI installed outside `PATH` can have this
+status. **Select manually** opens the native file picker. After detection, the row's more menu offers
+**View executable path**, **Change executable**, **Restore automatic detection**, and **Detect this
+agent again**. The path dialog supports copying the path and opening its containing folder. A manual choice
+applies for the current app run and takes precedence until restored. A moved or removed manual path
+can be reselected or restored from the same menu.
+
+Windows checks the current system and user `PATH` before paths inherited at launch. On Linux and
+macOS, restart ChannelTerm from the updated environment if a different shell or session changed
+`PATH`. Restarting also refreshes inherited-only paths on Windows.
+
+Codex, Claude Code and Pi support user-level registration and removal of the `channelterm` entry.
+**Resolve conflict** compares the saved entry with the current Host and highlights verified
+differences. It masks stored credentials and sensitive URL components. Codex and Pi can replace
+the reviewed entry with one CLI command after approval. ChannelTerm checks the entry again before
+applying the update. For Claude Code, keep the existing entry or edit or rename it in the agent.
+Unreadable configuration displays **Configuration status unknown** and offers a retry.
+Opening the page and **Detect again** inspect saved registrations without connecting to MCP servers.
+
+**Register** shows the target and requests approval to share the current Host credential and
+persist an endpoint-specific environment variable. This grants the agent that credential's permissions,
+which can include management access. A missing authenticated connection prevents registration.
+On Windows, launch the agent from a process with the updated user environment (sign out and back in if
+necessary). On Linux and macOS, launch it from a new Bash, Zsh or fish login shell. Existing
+processes and apps started outside that environment may need a restart from the new shell.
+If the credential changes, reconnect the GUI and register again to repair the variable.
+**Check MCP connection** checks the registered Claude Code or Pi entry on demand. Claude Code checks
+the named server. Pi's command can start or connect to its other enabled servers, so ChannelTerm
+asks for confirmation before running it. The result distinguishes connection, authentication
+failure, connection failure and unknown connection status. Codex exposes its status inside the agent. To verify tool
+access, call `terminal_list_sessions` in the agent. [Claude Code MCP](https://code.claude.com/docs/en/mcp)
+and [Pi MCP](https://docs.pi.dev/latest/mcp) describe their project-level overrides and status commands.
+
+**Remove registration** confirms removal through the agent CLI. The Host credential remains valid.
+The environment variable can serve other registrations. To retire it, delete the named Windows user
+variable or its shell startup line(s) and the corresponding file under `~/.channelterm-agent-env/`,
+then restart processes that inherited it. Revoke a compromised credential at the Host.
+
+### OpenCode manual setup
+
+The **Setup guide** dialog shows the user configuration path, a version-specific snippet for the
+displayed Host, and verification steps. It can copy the snippet, open the containing folder and
+open the official documentation in the default browser. The snippet contains a Bearer environment
+variable reference. Set that variable in the environment that launches OpenCode.
+
+OpenCode is discoverable with its installed version. In OpenCode 1.15.1, `opencode mcp add` is an
+interactive wizard and `opencode mcp` has no server removal subcommand. AI Integration displays
+manual setup guidance for OpenCode. Check its registration and connection from OpenCode itself.
+Use the official instructions for your version and check for an existing `channelterm` entry before
+editing the user configuration. [OpenCode V1 CLI](https://opencode.ai/v1/docs/cli/#mcp)
+and [current CLI](https://opencode.ai/docs/cli/commands/#mcp) document the available commands.
+
+For OpenCode 1.x, add the following entry under `mcp` in the user `opencode.json` or `opencode.jsonc`.
+OpenCode 2 places entries under `mcp.servers` and also documents a non-interactive `mcp add` command.
+Use the displayed MCP endpoint and set `CHANNELTERM_TOKEN` in the environment that launches
+OpenCode. Keep the token value outside the configuration file.
+
+```json
+{
+  "channelterm": {
+    "type": "remote",
+    "url": "http://127.0.0.1:37099/mcp",
+    "oauth": false,
+    "headers": { "Authorization": "Bearer {env:CHANNELTERM_TOKEN}" }
+  }
+}
+```
+
+Run `opencode mcp list` when you want to check connectivity. It can start or connect to other MCP
+servers. To remove the registration, remove only its `channelterm` entry. [OpenCode V1 MCP](https://opencode.ai/v1/docs/mcp-servers/)
+and [OpenCode 2 MCP](https://opencode.ai/docs/mcp-servers/) provide version-specific examples.
+
 ## Recent and saved connections
 
 The welcome workspace appears when the window has no terminal tabs. **New Connection** opens
 the connection form and **Attach Session** opens its Session selector when the Host is connected.
-**AI Integration** is marked in development. **GitHub** and **Documentation** open the project
+**AI Integration** opens the [local agent manager](#ai-integration). **GitHub** and **Documentation** open the project
 repository and documentation index in the system browser. **Settings** opens Display preferences.
 Opening a tab hides the welcome workspace, and closing the last tab brings it back under the
 existing detach and Host retention policy.

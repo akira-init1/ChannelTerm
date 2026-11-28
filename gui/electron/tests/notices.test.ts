@@ -24,6 +24,8 @@ test("license collection skips absent optional packages but rejects missing requ
   }
   try {
     await mkdir(join(cwd, "dist"), { recursive: true });
+    await mkdir(join(cwd, "agents"));
+    await writeFile(join(cwd, "agents", "NOTICE"), "Fixture artwork notice");
     await mkdir(join(cwd, "node_modules", "installed"), { recursive: true });
     await writeFile(join(directory, "LICENSE"), "Fixture project license");
     const license = join(cwd, "node_modules", "installed", "LICENSE");
@@ -43,10 +45,12 @@ test("license collection skips absent optional packages but rejects missing requ
     const lock = join(cwd, "package-lock.json");
     await writeFile(lock, JSON.stringify({ packages }));
     await run();
-    assert.match(
-      await readFile(join(cwd, "dist", "THIRD_PARTY_NOTICES.txt"), "utf8"),
-      /Fixture dependency license/,
+    const notices = await readFile(
+      join(cwd, "dist", "THIRD_PARTY_NOTICES.txt"),
+      "utf8",
     );
+    assert.match(notices, /Fixture artwork notice/);
+    assert.match(notices, /Fixture dependency license/);
     packages["node_modules/other-platform"].optional = false;
     await writeFile(lock, JSON.stringify({ packages }));
     await assert.rejects(run(), /ENOENT/);

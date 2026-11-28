@@ -1,5 +1,6 @@
 import type { IpcMainInvokeEvent, WebContents } from "electron";
 import { HostError } from "./host/errors";
+import { credentialScheme } from "./agent-credential-image";
 
 export const productionURL = "channelterm://app/index.html";
 export const developmentURL = "http://127.0.0.1:5173/";
@@ -31,7 +32,7 @@ export function contentPolicy(development: boolean, nonce?: string): string {
       ? ` 'nonce-${nonce}'`
       : "";
   return (
-    `default-src 'none'; script-src 'self'${scriptNonce}; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; ` +
+    `default-src 'none'; script-src 'self'${scriptNonce}; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: ${credentialScheme}://view; ` +
     (development
       ? "connect-src 'self' ws://127.0.0.1:5173; "
       : "connect-src 'none'; ") +

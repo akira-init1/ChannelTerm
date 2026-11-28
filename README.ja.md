@@ -17,6 +17,8 @@ GDB を使えば、AI にブレークポイント設定、Linux プログラム�
 
 Electron の「AI アクセスを禁止」は、再接続後も保存済みの接続を保護します。一時的に操作を引き継ぐと、元のエージェントは明示的な再開を既定で最大 3 分間待機できます。[端末一覧と操作](docs/reference/gui-menus.md#terminal-directory-and-naming)を参照してください。
 
+Electron のウェルカム画面で **AI 連携**を開くと、接続中の Host を Codex、Claude Code、Pi に登録できます。OpenCode は手動で設定します。[エージェントの接続](docs/reference/gui-menus.md#ai-integration)。
+
 ## ChannelTerm を使う理由
 
 端末を開いたまま、AI と同じデバイス接続を使えます。

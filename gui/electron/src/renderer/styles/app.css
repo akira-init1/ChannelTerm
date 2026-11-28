@@ -1,4 +1,4 @@
-﻿/* Shell colors are coordinated with TerminalView and the native window backdrop. */
+/* Shell colors are coordinated with TerminalView and the native window backdrop. */
 :root {
   --editor-background: #101318;
   --sidebar-background: #181d25;
@@ -858,6 +858,148 @@ main {
   font-size: 12px;
   line-height: 1.7;
   color: var(--muted);
+}
+.agent-page {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  padding: clamp(16px, 4vw, 48px);
+  color: var(--foreground);
+  background: var(--editor-background);
+}
+.agent-page > header,
+.agent-page > section {
+  max-width: 900px;
+  margin: 0 auto 20px;
+}
+.agent-page header,
+.agent-controls,
+.agent-page li,
+.agent-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.agent-page header {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+.agent-page h1 {
+  font-size: 22px;
+}
+.agent-page h2 {
+  font-size: 15px;
+}
+.agent-server,
+.agent-page li {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-background);
+}
+.agent-server {
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.agent-controls input,
+.agent-controls select {
+  padding: 6px 9px;
+  background: var(--sidebar-background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.agent-controls input {
+  flex: 1;
+  min-width: 120px;
+}
+.agent-page ul {
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+.agent-page li img {
+  object-fit: contain;
+}
+.agent-details {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+}
+.agent-note,
+.agent-details span {
+  color: var(--muted);
+}
+.agent-note {
+  margin: 10px 0;
+}
+.agent-empty {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.agent-empty h3 {
+  margin: 0 0 8px;
+}
+.agent-dialog {
+  width: min(700px, calc(100vw - 32px));
+}
+.agent-dialog pre,
+.agent-credential {
+  max-height: 210px;
+  padding: 10px;
+  overflow: auto;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--editor-background);
+}
+.agent-credential img {
+  display: block;
+  max-width: 100%;
+}
+.agent-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.agent-dialog footer {
+  justify-content: flex-end;
+}
+.agent-difference-scroll {
+  overflow: auto;
+  max-height: 320px;
+}
+.agent-differences {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.agent-differences th,
+.agent-differences td {
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+}
+.agent-differences tr[data-changed="true"] {
+  background: var(--selection);
+}
+.agent-toast {
+  margin-top: 12px;
+}
+.agent-page > .agent-toast {
+  position: sticky;
+  bottom: 0;
+  max-width: 900px;
+  margin-inline: auto;
 }
 .welcome-page {
   padding: clamp(24px, 6vh, 64px) clamp(10px, 3vw, 36px) 24px;

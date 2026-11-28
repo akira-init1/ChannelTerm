@@ -8,6 +8,12 @@ import { DesktopDiagnostics } from "./diagnostics";
 import { DesktopUBoot } from "./uboot";
 import { isUBootRequest } from "../shared/uboot";
 import { DesktopRecordings } from "./logging";
+import { AgentDialogs } from "./agent-dialogs";
+import {
+  AgentCredentialImages,
+  credentialScheme,
+} from "./agent-credential-image";
+import { AgentManager, type AgentDefinition } from "./agents";
 import { DesktopMCPSetup } from "./mcp-setup";
 import { isMCPSetupRequest } from "../shared/mcp-setup";
 import { isRecordingRequest } from "../shared/logging";
@@ -68,7 +74,9 @@ protocol.registerSchemesAsPrivileged([
     scheme: "channelterm",
     privileges: { standard: true, secure: true, supportFetchAPI: true },
   },
+  { scheme: credentialScheme, privileges: { standard: true, secure: true } },
 ]);
+const agentCredentialImages = new AgentCredentialImages();
 app.enableSandbox();
 if (process.platform === "win32")
   app.setAppUserModelId("io.github.akira-init1.channelterm.desktop");
@@ -106,6 +114,7 @@ interface WindowContext {
   ubootConfirming: boolean;
   recordings: DesktopRecordings;
   mcpSetup: DesktopMCPSetup;
+  agents: AgentDialogs;
   closingRecordings: boolean;
   debugSending: boolean;
   sshBrowser: DesktopSSHBrowser;
@@ -146,6 +155,12 @@ const desktop = {
     ),
   ),
 };
+declare const __AGENT_REGISTRY__: {
+  agents: AgentDefinition[];
+  defaultLogo: string;
+};
+const registry = __AGENT_REGISTRY__;
+const agentManager = new AgentManager(registry.agents);
 const fileExecutable = join(
   app.isPackaged ? process.resourcesPath : resolve(__dirname, ".."),
   "files",
@@ -183,6 +198,7 @@ function requestQuit(): void {
 }
 
 function disconnectHost(context: WindowContext): Promise<void> {
+  context.agents.cancelScan();
   if (context.outgoingMove) failMove(context.outgoingMove);
   if (context.incomingMove) failMove(context.incomingMove);
   context.incoming = undefined;
@@ -547,9 +563,22 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
         context.debugSending = false;
       }
     },
+    [channels.detectAgents]: () => context.agents.detect(),
+    [channels.changeAgent]: (request) => {
+      if (windowContexts().some((owner) => owner.mcpSetup.busy))
+        throw new HostError("busy", "MCP client setup is in progress.");
+      return context.agents.change(request);
+    },
+    [channels.agentCredential]: (request) => context.agents.credential(request),
     [channels.mcpSetupClients]: () => context.mcpSetup.discover(),
-    [channels.mcpSetupRecover]: () => context.mcpSetup.recover(),
+    [channels.mcpSetupRecover]: () => {
+      if (agentManager.busy)
+        throw new HostError("busy", "An agent change is in progress.");
+      return context.mcpSetup.recover();
+    },
     [channels.mcpSetup]: (request) => {
+      if (agentManager.busy)
+        throw new HostError("busy", "An agent change is in progress.");
       if (!isMCPSetupRequest(request))
         throw new HostError("invalid_input", "Invalid client setup request.");
       if (
@@ -915,6 +944,7 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
         context.savingEndpoint ||
         context.ubootConfirming ||
         context.debugSending ||
+        context.agents.busy ||
         context.mcpSetup.busy ||
         context.recordings.choosing ||
         context.connecting ||
@@ -943,6 +973,7 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
       if (
         context.ubootConfirming ||
         context.debugSending ||
+        context.agents.busy ||
         context.mcpSetup.busy ||
         context.recordings.choosing ||
         context.files.busy ||
@@ -1007,6 +1038,7 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
       if (
         context.ubootConfirming ||
         context.debugSending ||
+        context.agents.busy ||
         context.mcpSetup.busy ||
         context.files.busy ||
         context.sshFiles.busy ||
@@ -1303,6 +1335,8 @@ function registerIPC(): void {
                     channels.control,
                     channels.cancelUBoot,
                     channels.startRecording,
+                    channels.changeAgent,
+                    channels.agentCredential,
                     channels.mcpSetup,
                     channels.changeSnippet,
                     channels.stopRecording,
@@ -1409,6 +1443,27 @@ function makeWindow(
     ubootConfirming: false,
     recordings: new DesktopRecordings(),
     mcpSetup: new DesktopMCPSetup(fileExecutable),
+    agents: new AgentDialogs(
+      agentManager,
+      registry.defaultLogo,
+      created,
+      () => {
+        const version = context.connectionVersion;
+        const host = context.host;
+        return {
+          endpoint: context.endpoint,
+          token: context.connected ? host?.agentCredential() : undefined,
+          valid: () =>
+            version === context.connectionVersion &&
+            context.host === host &&
+            !context.disposed &&
+            !desktop.quitting &&
+            !context.savingEndpoint &&
+            !context.connecting,
+        };
+      },
+      agentCredentialImages,
+    ),
     closingRecordings: false,
     debugSending: false,
     sshBrowser: new DesktopSSHBrowser(fileExecutable),
@@ -1447,6 +1502,7 @@ function makeWindow(
     if (
       context.ubootConfirming ||
       context.debugSending ||
+      context.agents.busy ||
       context.mcpSetup.busy ||
       context.files.busy ||
       context.sshFiles.busy ||
@@ -1509,6 +1565,14 @@ void app
       }),
     );
     const root = resolve(__dirname, "../renderer");
+    protocol.handle(credentialScheme, (request) => {
+      const origin = development
+        ? "http://127.0.0.1:5173"
+        : "channelterm://app";
+      if (!("initiatorOrigin" in request) || request.initiatorOrigin !== origin)
+        return new Response(null, { status: 403 });
+      return agentCredentialImages.response(request);
+    });
     protocol.handle("channelterm", async (request) => {
       const url = new URL(request.url);
       const path = resolve(root, "." + decodeURIComponent(url.pathname));
@@ -1558,6 +1622,7 @@ app.on("before-quit", (event) => {
     (context) =>
       context.ubootConfirming ||
       context.debugSending ||
+      context.agents.busy ||
       context.mcpSetup.busy ||
       context.files.busy ||
       context.sshFiles.busy ||

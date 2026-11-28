@@ -37,6 +37,18 @@ export async function checkTerminalControls(
     "replay-complete",
     "historical queries must not write responses",
   );
+  // Replayed lines can have only a dash in the timestamp column. Give the
+  // command a live prompt on the last row so neither its echo nor the cursor
+  // probe introduces a wider timestamp or sequence number between measurements.
+  const prompt = "\x1b[999;1H\r\nsize-check$ ";
+  await fixture.command("output", prompt);
+  await expect(page.locator(".xterm-rows > div").last()).toContainText(
+    "size-check$",
+  );
+  await expect(
+    page.locator(".line-observation").last().locator(".line-time"),
+  ).toHaveText(/^\[\d{2}:\d{2}:\d{2}\]$/);
+  assert.equal(await read(), prompt);
   await expect(
     page.getByRole("button", { name: "Insert stty command" }),
   ).toHaveCount(0);

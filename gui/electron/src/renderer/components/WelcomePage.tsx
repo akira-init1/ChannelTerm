@@ -17,6 +17,7 @@ export function WelcomePage({
   canAttach,
   onNewConnection,
   onAttachSession,
+  onAgents,
   onRecent,
   onViewAll,
   onGitHub,
@@ -32,6 +33,7 @@ export function WelcomePage({
   canAttach: boolean;
   onNewConnection: () => void;
   onAttachSession: () => void;
+  onAgents: () => void;
   onRecent: (entry: ConnectionRecord) => void;
   onViewAll?: () => void;
   onGitHub: () => void;
@@ -66,15 +68,11 @@ export function WelcomePage({
           </button>
           <button
             type="button"
-            disabled
+            onClick={onAgents}
             aria-labelledby="welcome-ai-label"
-            aria-describedby="welcome-ai-status"
           >
             <Icon name="plug" />
             <span id="welcome-ai-label">{t("welcome.aiIntegration")}</span>
-            <small id="welcome-ai-status">
-              {t("connection.inDevelopment")}
-            </small>
           </button>
         </div>
         {status && (

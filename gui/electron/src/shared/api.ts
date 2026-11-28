@@ -1,3 +1,9 @@
+import type {
+  AgentSnapshot,
+  AgentReply,
+  AgentRequest,
+  AgentCredentialRequest,
+} from "./agents";
 import type { DebugPayload, CommandSnippet, SnippetChange } from "./debug-send";
 import type { UBootRequest, UBootJob } from "./uboot";
 import type {
@@ -215,6 +221,11 @@ export interface DesktopAPI {
   snippets(): Promise<Result<CommandSnippet[]>>;
   changeSnippet(change: SnippetChange): Promise<Result<CommandSnippet[]>>;
   recordings(): Promise<Result<RecordingStatus[]>>;
+  detectAgents(): Promise<Result<AgentSnapshot>>;
+  changeAgent(request: AgentRequest): Promise<Result<AgentReply>>;
+  agentCredential(
+    request: AgentCredentialRequest,
+  ): Promise<Result<string | null>>;
   mcpSetupClients(): Promise<Result<MCPSetupClient[]>>;
   mcpSetupRecover(): Promise<Result<MCPSetupResult>>;
   mcpSetup(request: MCPSetupRequest): Promise<Result<MCPSetupResult>>;
@@ -336,6 +347,9 @@ export const channels = {
   snippets: "debug-input:snippets",
   changeSnippet: "debug-input:save",
   recordings: "logs:list",
+  detectAgents: "agents:detect",
+  changeAgent: "agents:change",
+  agentCredential: "agents:credential",
   mcpSetupClients: "mcp-setup:clients",
   mcpSetupRecover: "mcp-setup:recover",
   mcpSetup: "mcp-setup:perform",
