@@ -148,6 +148,10 @@ async function checkLayout(desktop, page, state) {
       ).toBeInViewport();
     }
     if (width === 760) {
+      if (state === "disconnected") {
+        await expect(page.locator(".welcome-recent p")).toBeInViewport();
+        await expect(page.locator(".welcome-links")).toBeInViewport();
+      }
       await page.screenshot({
         path: `test-results/workbench-${state}-compact.png`,
       });
@@ -215,9 +219,13 @@ try {
   await expect(
     page.getByRole("navigation", { name: "Application menu", exact: true }),
   ).toBeVisible();
+  const welcome = page.locator(".welcome-page");
   await expect(
-    page.getByRole("heading", { name: "ChannelTerm", exact: true }),
-  ).toHaveCount(0);
+    welcome.getByRole("heading", { name: "ChannelTerm", exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(() => welcome.locator("img").evaluate((img) => img.naturalWidth))
+    .toBeGreaterThan(0);
   await expect(page.locator(".topbar")).toHaveCSS("height", "32px");
   if (process.platform === "win32") {
     const titlebar = page.locator(".window-titlebar");
@@ -272,26 +280,97 @@ try {
     ),
     "invalid_input",
   );
+  await expect(welcome.getByRole("status")).toHaveText("No Host connected");
+  await expect(welcome.getByText("No connections used yet.")).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "No Host connected" }),
-  ).toBeVisible();
-  await expect(page.getByText("No connections used yet.")).toBeVisible();
+    welcome.getByRole("button", { name: "New Connection", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    welcome.getByRole("button", { name: "Attach Session", exact: true }),
+  ).toBeDisabled();
+  const aiIntegration = welcome.getByRole("button", {
+    name: "AI Integration",
+    exact: true,
+  });
+  await expect(aiIntegration).toBeDisabled();
+  await expect(aiIntegration).toHaveAccessibleDescription("In development");
   await expect(
     page.getByRole("button", {
       name: /MCP|transfer|Agent|Start Host|New Session/i,
     }),
   ).toHaveCount(0);
   await checkLayout(desktop, page, "disconnected");
+  const shortcuts = await welcome
+    .locator(".welcome-actions button")
+    .evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const { x, y, width } = button.getBoundingClientRect();
+        return { x, y, width };
+      }),
+    );
+  assert.equal(new Set(shortcuts.map(({ y }) => y)).size, 1);
+  assert.ok(
+    shortcuts.every(({ width }) => Math.abs(width - shortcuts[0].width) < 1),
+  );
+  assert.ok(shortcuts[0].x < shortcuts[1].x && shortcuts[1].x < shortcuts[2].x);
   await page.screenshot({ path: "test-results/workbench-disconnected.png" });
+  await welcome.getByRole("button", { name: "View All" }).click();
+  const offlineHistory = page.getByRole("dialog", {
+    name: "Recent and saved connections",
+  });
+  await expect(
+    offlineHistory.getByText("No connections used yet."),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(offlineHistory).toHaveCount(0);
+  await welcome.getByRole("button", { name: "Settings", exact: true }).click();
+  const display = page.getByRole("dialog", { name: "Display", exact: true });
+  await expect(display).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(display).toHaveCount(0);
+  await desktop.evaluate(({ shell }) => {
+    globalThis.originalWelcomeOpenExternal = shell.openExternal;
+    globalThis.welcomeLinks = [];
+    shell.openExternal = async (url) => {
+      globalThis.welcomeLinks.push(url);
+    };
+  });
+  try {
+    await welcome.getByRole("button", { name: "GitHub", exact: true }).click();
+    await welcome
+      .getByRole("button", { name: "Documentation", exact: true })
+      .click();
+    await expect
+      .poll(() => desktop.evaluate(() => globalThis.welcomeLinks))
+      .toEqual([
+        "https://github.com/akira-init1/ChannelTerm",
+        "https://github.com/akira-init1/ChannelTerm/blob/main/docs/README.md",
+      ]);
+  } finally {
+    await desktop.evaluate(({ shell }) => {
+      shell.openExternal = globalThis.originalWelcomeOpenExternal;
+      delete globalThis.originalWelcomeOpenExternal;
+      delete globalThis.welcomeLinks;
+    });
+  }
   await page.getByRole("button", { name: "Connect to Host..." }).click();
   await expect(
     page.locator(".host-panel").getByText("Host connected", { exact: true }),
   ).toBeVisible();
+  await welcome
+    .getByRole("button", { name: "New Connection", exact: true })
+    .click();
   await expect(
-    page.getByRole("heading", { name: "Select a Session" }),
+    page.getByRole("dialog", { name: "New Connection..." }),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await welcome
+    .getByRole("button", { name: "Attach Session", exact: true })
+    .click();
+  await expect(page.locator(".session-picker")).toHaveJSProperty("open", true);
   await chooseSession(page, /SER-1/);
   await expect(page.locator(".xterm-screen")).toBeVisible();
+  await expect(welcome).toHaveCount(0);
   // FitAddon reads the container's size. Wrapper spacing must neither inflate
   // that size nor leak onto xterm's own .terminal class and clip fitted cells.
   await expect(page.locator(".terminal-view")).toHaveCSS("padding", "0px");
@@ -395,14 +474,35 @@ try {
   await desktop.evaluate(({ Menu }) =>
     Menu.getApplicationMenu().getMenuItemById("window.tab.close").click(),
   );
-  await expect(
-    page.getByRole("heading", { name: "Select a Session" }),
-  ).toBeVisible();
+  await expect(welcome).toBeVisible();
+  assert.equal(
+    (await observer.list()).find((row) => row.session_id === sessionId)?.state,
+    "open",
+  );
   await expect(
     page.getByText(/Output overwritten in the Host buffer/),
   ).toHaveCount(0);
-  await chooseSession(page, /SER-1/);
+  const beforeReconnect = await observer.list();
+  const recent = welcome.locator(".welcome-recent li").filter({
+    hasText: beforeReconnect.find((row) => row.session_id === sessionId)
+      .endpoint,
+  });
+  await expect(recent).toHaveCount(1);
+  await expect(recent.locator("time")).toHaveAttribute("datetime", /T/);
+  await page.screenshot({ path: "test-results/workbench-welcome-recent.png" });
+  await welcome.getByRole("button", { name: "View All" }).click();
+  await expect(page.locator(".connection-history")).toHaveJSProperty(
+    "open",
+    true,
+  );
+  await page.keyboard.press("Escape");
+  await recent.getByRole("button").click();
   await expect(page.locator(".xterm-screen")).toBeVisible();
+  await expect(welcome).toHaveCount(0);
+  assert.deepEqual(
+    (await observer.list()).map((row) => row.session_id),
+    beforeReconnect.map((row) => row.session_id),
+  );
   await desktop.evaluate(() => globalThis.staleClose.click());
   // A second FIFO native action is a barrier before checking the stale callback.
   await desktop.evaluate(({ Menu }) =>
@@ -473,11 +573,10 @@ try {
     "The saved Session is closed, missing or changed",
   );
   await expect(listPage.locator(".xterm-screen")).toHaveCount(0);
+  await expect(listPage.locator(".welcome-page")).toHaveCount(0);
   await listPage.locator(".terminal-tab .icon-button").click();
   await expect(listPage.locator(".terminal-tab")).toHaveCount(0);
-  await expect(
-    listPage.getByRole("heading", { name: "No Sessions available" }),
-  ).toBeVisible();
+  await expect(listPage.locator(".welcome-page")).toBeVisible();
   await checkMenuAvailability(desktop, true);
   await checkLayout(desktop, listPage, "empty");
   await desktop.evaluate(({ ipcMain }) => {
@@ -648,9 +747,16 @@ try {
     recoveryPage.getByText("Host connection failed", { exact: true }),
   ).toBeVisible();
   await expect(recoveryPage.getByRole("alert")).toBeVisible();
+  const recoveryWelcome = recoveryPage.locator(".welcome-page");
+  await expect(recoveryWelcome.getByRole("status")).toHaveText(
+    "Host unavailable",
+  );
   await expect(
-    recoveryPage.getByRole("heading", { name: "Host unavailable" }),
-  ).toBeVisible();
+    recoveryWelcome.getByRole("button", {
+      name: "New Connection",
+      exact: true,
+    }),
+  ).toBeDisabled();
   await expect(recoveryPage.locator(".xterm-screen")).toHaveCount(0);
   await expect(
     recoveryPage.locator(".connection-card [aria-pressed=true]"),
@@ -660,9 +766,9 @@ try {
   await expect(
     recoveryPage.getByRole("button", { name: "Retry connection" }),
   ).toBeEnabled();
-  await expect(
-    recoveryPage.getByRole("heading", { name: "Host unavailable" }),
-  ).toBeVisible();
+  await expect(recoveryWelcome.getByRole("status")).toHaveText(
+    "Host unavailable",
+  );
   await checkLayout(desktop, recoveryPage, "failed");
   await checkConnections(desktopEnvironment, launchArgs);
   await checkWindows(desktopEnvironment);

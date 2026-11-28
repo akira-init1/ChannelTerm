@@ -33,6 +33,7 @@ import { extname, join, resolve, sep } from "node:path";
 import {
   channels,
   projectHomepage,
+  projectDocumentation,
   type Result,
   type WindowInfo,
 } from "../shared/api";
@@ -874,6 +875,8 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
       incoming: context.incoming,
     }),
     [channels.openProjectHomepage]: () => shell.openExternal(projectHomepage),
+    [channels.openProjectDocumentation]: () =>
+      shell.openExternal(projectDocumentation),
     [channels.newWindow]: () => newWindow(context),
     [channels.closeWindow]: () => {
       setImmediate(() => {

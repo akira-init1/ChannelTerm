@@ -3617,6 +3617,36 @@ msgstr "État de la session"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "welcome.aiIntegration"
+msgstr "Intégration de l’IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.documentation"
+msgstr "Documentation"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.newConnection"
+msgstr "Nouvelle connexion"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.recentConnections"
+msgstr "Connexions récentes"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.subtitle"
+msgstr "Terminal partagé pour les humains et l’IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.viewAll"
+msgstr "Tout afficher"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "window.close"
 msgstr "Fermer la fenêtre"
 

@@ -38,6 +38,8 @@ export function ConnectionDialog({
   ready,
   picker,
   chooseExisting,
+  browseHistory,
+  historyOnly,
   terminalDefaults,
   sshAvailable,
   sshAdvanced,
@@ -51,6 +53,8 @@ export function ConnectionDialog({
   ready: boolean;
   picker: React.ReactNode;
   chooseExisting: boolean;
+  browseHistory: boolean;
+  historyOnly: boolean;
   terminalDefaults: TerminalSettings;
   sshAvailable: boolean;
   sshAdvanced: boolean;
@@ -183,6 +187,10 @@ export function ConnectionDialog({
         ?.querySelector<HTMLInputElement>(
           '.session-picker input[type="search"]',
         )
+        ?.focus();
+    if (browseHistory)
+      dialog.current
+        ?.querySelector<HTMLElement>(".connection-history summary")
         ?.focus();
     if (initialPreset) applyPreset(initialPreset);
   }, []);
@@ -382,6 +390,87 @@ export function ConnectionDialog({
       </select>
     </label>
   );
+  const historyList = (
+    <>
+      {!historyOnly && <p className="connection-hint">{t("history.hint")}</p>}
+      {browseHistory && history.length === 0 && <p>{t("directory.empty")}</p>}
+      {history.map((entry, index) => (
+        <div key={index}>
+          <button
+            type="button"
+            disabled={
+              historyOnly || (entry.request.kind === "ssh" && !sshAvailable)
+            }
+            onClick={() => applyPreset(entry.request)}
+          >
+            {entry.favorite ? "★ " : ""}
+            {entry.request.label ||
+              (entry.request.kind === "ssh"
+                ? `${entry.request.user}@${entry.request.host}:${entry.request.port}`
+                : entry.request.port)}
+          </button>
+          <small>
+            {" "}
+            {new Date(entry.lastUsed).toLocaleString()} · {entry.uses}
+          </small>
+          <button type="button" onClick={() => editHighlights(entry)}>
+            {t("highlight.title")}
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              saveHistory(
+                history.map((item, i) =>
+                  i === index ? { ...item, favorite: !item.favorite } : item,
+                ),
+              )
+            }
+          >
+            {t(entry.favorite ? "history.unfavorite" : "connection.savePreset")}
+          </button>
+          <button
+            type="button"
+            onClick={() => saveHistory(history.filter((_, i) => i !== index))}
+          >
+            {t("history.remove")}
+          </button>
+        </div>
+      ))}
+    </>
+  );
+  const highlightDialog = highlightTarget && (
+    <HighlightSettings
+      label={
+        highlightTarget.request.label ||
+        (highlightTarget.request.kind === "serial"
+          ? highlightTarget.request.port
+          : highlightTarget.request.host)
+      }
+      initial={highlightTarget.highlights ?? []}
+      t={t}
+      onSave={saveHighlights}
+      onClose={() => setHighlightTarget(undefined)}
+    />
+  );
+  if (historyOnly)
+    return (
+      <dialog
+        ref={dialog}
+        className="connection-dialog"
+        aria-labelledby="connection-title"
+        onClose={onClose}
+      >
+        <h2 id="connection-title">{t("history.title")}</h2>
+        <div className="connection-history">{historyList}</div>
+        {error && <p role="alert">{t(error)}</p>}
+        <footer>
+          <button type="button" onClick={onClose}>
+            {t("connection.cancel")}
+          </button>
+        </footer>
+        {highlightDialog}
+      </dialog>
+    );
   return (
     <dialog
       ref={dialog}
@@ -407,57 +496,12 @@ export function ConnectionDialog({
             <summary>{t("connection.share")}</summary>
             {picker}
           </details>
-          <details className="connection-history">
+          <details
+            className="connection-history"
+            open={browseHistory || undefined}
+          >
             <summary>{t("history.title")}</summary>
-            <p className="connection-hint">{t("history.hint")}</p>
-            {history.map((entry, index) => (
-              <div key={index}>
-                <button
-                  type="button"
-                  disabled={entry.request.kind === "ssh" && !sshAvailable}
-                  onClick={() => applyPreset(entry.request)}
-                >
-                  {entry.favorite ? "★ " : ""}
-                  {entry.request.label ||
-                    (entry.request.kind === "ssh"
-                      ? `${entry.request.user}@${entry.request.host}:${entry.request.port}`
-                      : entry.request.port)}
-                </button>
-                <small>
-                  {" "}
-                  {new Date(entry.lastUsed).toLocaleString()} · {entry.uses}
-                </small>
-                <button type="button" onClick={() => editHighlights(entry)}>
-                  {t("highlight.title")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    saveHistory(
-                      history.map((item, i) =>
-                        i === index
-                          ? { ...item, favorite: !item.favorite }
-                          : item,
-                      ),
-                    )
-                  }
-                >
-                  {t(
-                    entry.favorite
-                      ? "history.unfavorite"
-                      : "connection.savePreset",
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    saveHistory(history.filter((_, i) => i !== index))
-                  }
-                >
-                  {t("history.remove")}
-                </button>
-              </div>
-            ))}
+            {historyList}
           </details>
           <ProtocolTabs
             selected={preview ?? kind}
@@ -759,20 +803,7 @@ export function ConnectionDialog({
           )}
         </button>
       </footer>
-      {highlightTarget && (
-        <HighlightSettings
-          label={
-            highlightTarget.request.label ||
-            (highlightTarget.request.kind === "serial"
-              ? highlightTarget.request.port
-              : highlightTarget.request.host)
-          }
-          initial={highlightTarget.highlights ?? []}
-          t={t}
-          onSave={saveHighlights}
-          onClose={() => setHighlightTarget(undefined)}
-        />
-      )}
+      {highlightDialog}
     </dialog>
   );
 }

@@ -110,6 +110,23 @@ export function findConnection(
   );
 }
 
+/** Recent successful uses ignore favorite ordering and coalesce duplicate presets. */
+export function recentConnections(
+  entries: readonly ConnectionRecord[],
+): ConnectionRecord[] {
+  const recent: ConnectionRecord[] = [];
+  for (const entry of [...entries].sort((a, b) => b.lastUsed - a.lastUsed)) {
+    if (
+      entry.lastUsed > 0 &&
+      entry.uses > 0 &&
+      !findConnection(recent, entry.request)
+    )
+      recent.push(entry);
+    if (recent.length === 5) break;
+  }
+  return recent;
+}
+
 /** Keep at most 50 entries, preserving favorites before evicting old recent connections. */
 export function recordConnection(
   entries: ConnectionRecord[],

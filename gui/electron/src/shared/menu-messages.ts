@@ -3,6 +3,15 @@ import type { MessageDescriptor } from "@lingui/core";
 // Lingui 5 extracts these official annotated descriptors without a runtime macro
 // transform. Translations belong in PO catalogs; this file owns IDs and English defaults.
 export const menuMessages = [
+  /* i18n */ {
+    id: "welcome.subtitle",
+    message: "Shared Terminal for Humans and AI",
+  },
+  /* i18n */ { id: "welcome.newConnection", message: "New Connection" },
+  /* i18n */ { id: "welcome.aiIntegration", message: "AI Integration" },
+  /* i18n */ { id: "welcome.recentConnections", message: "Recent Connections" },
+  /* i18n */ { id: "welcome.viewAll", message: "View All" },
+  /* i18n */ { id: "welcome.documentation", message: "Documentation" },
   /* i18n */ { id: "directory.newSession", message: "New Session" },
   /* i18n */ { id: "directory.newFolder", message: "New Folder" },
   /* i18n */ { id: "directory.folderName", message: "Folder name" },

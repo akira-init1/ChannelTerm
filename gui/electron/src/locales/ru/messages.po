@@ -3617,6 +3617,36 @@ msgstr "Состояние сеанса"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "welcome.aiIntegration"
+msgstr "Интеграция с ИИ"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.documentation"
+msgstr "Документация"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.newConnection"
+msgstr "Новое подключение"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.recentConnections"
+msgstr "Недавние подключения"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.subtitle"
+msgstr "Общий терминал для людей и ИИ"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.viewAll"
+msgstr "Показать все"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "window.close"
 msgstr "Закрыть окно"
 

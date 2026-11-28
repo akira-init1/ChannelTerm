@@ -57,9 +57,18 @@ export async function checkWorkbenchLocales(desktop, page, dropped = false) {
         /^x*retained-after-overwrite\s*$/,
       );
     } else {
-      await expect(page.locator(".terminal-empty h3")).toHaveText(
+      await expect(page.locator(".welcome-status")).toHaveText(
         t("workbench.noHost"),
       );
+      await expect(page.locator(".welcome-brand p")).toHaveText(
+        t("welcome.subtitle"),
+      );
+      await expect(page.locator(".welcome-recent h2")).toHaveText(
+        t("welcome.recentConnections"),
+      );
+      await expect(
+        page.locator(".welcome-actions button").last(),
+      ).toContainText(t("welcome.aiIntegration"));
       await expect(page.locator(".input-status")).toHaveText(
         t("workbench.unattached"),
       );

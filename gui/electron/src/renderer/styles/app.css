@@ -849,12 +849,6 @@ main {
   gap: 12px;
   max-width: 390px;
 }
-.terminal-glyph {
-  font:
-    22px Consolas,
-    monospace;
-  color: #738399;
-}
 .empty-message h3 {
   font-size: 14px;
   font-weight: 500;
@@ -864,6 +858,176 @@ main {
   font-size: 12px;
   line-height: 1.7;
   color: var(--muted);
+}
+.welcome-page {
+  padding: clamp(24px, 6vh, 64px) clamp(10px, 3vw, 36px) 24px;
+}
+.welcome-content {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(18px, 4vh, 42px);
+  max-width: 640px;
+  min-height: 100%;
+  margin-inline: auto;
+}
+.welcome-brand {
+  text-align: center;
+}
+.welcome-brand img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  margin: 0 auto 10px;
+}
+.welcome-brand h1 {
+  font-size: 30px;
+  font-weight: 600;
+}
+.welcome-brand p {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.welcome-page button {
+  background: transparent;
+  border: 0;
+  white-space: normal;
+}
+.welcome-page button:hover:not(:disabled) {
+  background: var(--selection);
+}
+.welcome-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.welcome-actions button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 4px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.welcome-actions .icon {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 3px;
+  color: var(--muted);
+}
+.welcome-actions small,
+.welcome-status {
+  color: var(--muted);
+}
+.welcome-actions button[aria-describedby] {
+  color: var(--muted);
+  opacity: 1;
+}
+.welcome-status {
+  text-align: center;
+}
+.welcome-recent-heading,
+.welcome-recent li button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.welcome-recent h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+.welcome-recent-heading button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 5px;
+  color: var(--accent);
+}
+.welcome-recent .icon {
+  width: 16px;
+  height: 16px;
+}
+.welcome-recent p {
+  padding-block: 12px;
+  color: var(--muted);
+}
+.welcome-recent ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.welcome-recent li {
+  border-bottom: 1px solid var(--border);
+}
+.welcome-recent li button {
+  text-align: start;
+  width: 100%;
+  padding: 9px 5px;
+  color: var(--muted);
+}
+.welcome-connection {
+  display: grid;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+.welcome-connection > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.welcome-connection strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.welcome-recent time {
+  max-width: 37%;
+  text-align: end;
+}
+.welcome-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: auto;
+}
+.welcome-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline: 7px;
+  color: var(--muted);
+}
+.welcome-links .icon {
+  width: 16px;
+  height: 16px;
+}
+@media (max-height: 600px) {
+  .welcome-page {
+    padding-block: 16px 12px;
+  }
+  .welcome-content {
+    gap: 12px;
+  }
+  .welcome-brand img {
+    width: 44px;
+    height: 44px;
+  }
+  .welcome-brand h1 {
+    font-size: 24px;
+  }
+  .welcome-actions button {
+    gap: 4px;
+    padding-block: 7px;
+  }
+  .welcome-actions .icon {
+    width: 26px;
+    height: 26px;
+  }
 }
 .terminal-surface {
   --terminal-inset: 8px;

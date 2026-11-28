@@ -387,8 +387,10 @@ for the current window. Menus close with Escape or an outside click. See the
 [menu reference](../reference/gui-menus.md) for actions, targeting, and unimplemented planning boundaries.
 Search filters Session references, labels,
 endpoints, and transport names; Serial/SSH/Other group headers expand or collapse their rows.
-An empty connected Host shows
-**No Sessions available**; use **Session > New Connection...** or open one with the CLI and use **Refresh**. On connection failure,
+With no terminal tabs, the [welcome workspace](../reference/gui-menus.md#recent-and-saved-connections)
+provides connection and attachment shortcuts. An empty tab on a connected Host with no Sessions
+shows **No Sessions available**. Use **Session > New Connection...** or open one with the CLI and
+use **Refresh**. On connection failure,
 review the safe error notice, check the configured Host, and select **Retry connection**.
 The bottom status bar distinguishes attached input, paused input, and lease read-only state.
 See [workbench layout and display states](../architecture/electron-gui.md#workbench-layout-and-display-states)

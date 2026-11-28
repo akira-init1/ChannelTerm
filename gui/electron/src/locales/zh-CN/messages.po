@@ -3617,6 +3617,36 @@ msgstr "会话状态"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "welcome.aiIntegration"
+msgstr "AI 集成"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.documentation"
+msgstr "文档"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.newConnection"
+msgstr "新建连接"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.recentConnections"
+msgstr "最近连接"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.subtitle"
+msgstr "面向人类和 AI 的共享终端"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.viewAll"
+msgstr "查看全部"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "window.close"
 msgstr "关闭窗口"
 

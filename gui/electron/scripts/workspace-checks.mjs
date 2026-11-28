@@ -47,7 +47,8 @@ export async function checkWorkspace(environment) {
   const launch = async () => {
     desktop = await electron.launch(options);
     page = await desktop.firstWindow();
-    await expect(page.locator('[data-menu="settings"]')).toBeVisible();
+    // The initial Host information sets the window's workspace slot.
+    await expect(page.locator(".host-endpoint")).toHaveText(fixture.endpoint);
   };
   try {
     await observer.connect();
@@ -117,13 +118,15 @@ export async function checkWorkspace(environment) {
       });
     await expect
       .poll(() =>
-        page.evaluate(
-          () =>
-            JSON.parse(localStorage.getItem("channelterm.workspace.v1.0"))?.tabs
-              .length,
-        ),
+        page.evaluate(() => ({
+          tabs: JSON.parse(localStorage.getItem("channelterm.workspace.v1.0"))
+            ?.tabs.length,
+          language: JSON.parse(
+            localStorage.getItem("channelterm.preferences.v1"),
+          )?.language,
+        })),
       )
-      .toBe(2);
+      .toEqual({ tabs: 2, language: "zh-CN" });
     const saved = await page.evaluate(() => ({
       workspace: JSON.parse(localStorage.getItem("channelterm.workspace.v1.0")),
       preferences: JSON.parse(

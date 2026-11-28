@@ -96,6 +96,7 @@ import {
 } from "../../shared/menus";
 import { menuCatalogs } from "../../locales/catalogs";
 import { ConnectionDialog } from "./ConnectionDialog";
+import { WelcomePage } from "./WelcomePage";
 import { SidebarResizer } from "./SidebarResizer";
 import type { ConnectionRequest } from "../../shared/connections";
 import { type TerminalSettings } from "../../shared/terminal-settings";
@@ -466,11 +467,13 @@ export function App() {
   const acceptingMoves = useRef(new Set<string>());
 
   const [choosingSession, setChoosingSession] = useState(false);
+  const [browsingHistory, setBrowsingHistory] = useState(false);
   const [peerWindow, setPeerWindow] = useState(false);
   function closeConnectionDialog() {
     setConnectionKind(undefined);
     setSelectedPreset(undefined);
     setChoosingSession(false);
+    setBrowsingHistory(false);
     setLocateTarget(undefined);
   }
   const [confirmTakeover, setConfirmTakeover] = useState(
@@ -1573,6 +1576,13 @@ export function App() {
     }
   }
 
+  function openSavedConnection(entry: ConnectionRecord) {
+    if (working || actionBusy.current) return;
+    setSelectedPreset(entry.request);
+    setConnectionKind(entry.request.kind);
+    if (!connected) void connect();
+  }
+
   function tabForAction(action: Action): TerminalTab | undefined {
     if ("attachment" in action)
       return tabsRef.current.find(
@@ -2401,12 +2411,14 @@ export function App() {
           </form>
         </dialog>
       )}
-      {connectionKind && connected && (
+      {connectionKind && (connected || browsingHistory) && (
         <ConnectionDialog
           key={connectionKind}
           initialPreset={selectedPreset}
-          ready={!working}
+          ready={connected && !working}
           chooseExisting={choosingSession}
+          browseHistory={browsingHistory}
+          historyOnly={!connected}
           picker={
             <>
               {" "}
@@ -2629,12 +2641,7 @@ export function App() {
               policies={policies}
               onSavedProtection={savedProtection}
               onSettings={settingsFor}
-              onOpen={(entry) => {
-                if (working || actionBusy.current) return;
-                setSelectedPreset(entry.request);
-                setConnectionKind(entry.request.kind);
-                if (!connected && !working) void connect();
-              }}
+              onOpen={openSavedConnection}
               onProtect={(session) => requestProtection(session)}
             />
           </div>
@@ -3048,18 +3055,34 @@ export function App() {
                   </div>
                 ),
             )}
-            {!activeTab && (
-              <div className="terminal-empty" aria-busy={working}>
-                <div className="empty-message">
-                  <span className="terminal-glyph" aria-hidden="true">
-                    ›_
-                  </span>
-                  <div>
-                    <h3>{emptyTitle}</h3>
-                    <p>{emptyHint}</p>
-                  </div>
-                </div>
-              </div>
+            {tabs.length === 0 && (
+              <WelcomePage
+                history={peerWindow ? [] : highlightProfiles.entries}
+                locale={locale}
+                t={t}
+                working={working}
+                status={!connected || working ? emptyTitle : undefined}
+                canConnect={enabled({ id: "connection.new" })}
+                canAttach={enabled({ id: "session.choose" })}
+                onNewConnection={() => dispatch({ id: "connection.new" })}
+                onAttachSession={() => dispatch({ id: "session.choose" })}
+                onRecent={openSavedConnection}
+                onViewAll={
+                  peerWindow
+                    ? undefined
+                    : () => {
+                        setBrowsingHistory(true);
+                        setConnectionKind("serial");
+                      }
+                }
+                onGitHub={() =>
+                  void unwrap(host.openProjectHomepage()).catch(report)
+                }
+                onDocumentation={() =>
+                  void unwrap(host.openProjectDocumentation()).catch(report)
+                }
+                onSettings={() => dispatch({ id: "settings.display" })}
+              />
             )}
           </div>
           <BottomPanel

@@ -3617,6 +3617,36 @@ msgstr "세션 상태"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "welcome.aiIntegration"
+msgstr "AI 연동"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.documentation"
+msgstr "문서"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.newConnection"
+msgstr "새 연결"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.recentConnections"
+msgstr "최근 연결"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.subtitle"
+msgstr "사람과 AI를 위한 공유 터미널"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.viewAll"
+msgstr "모두 보기"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "window.close"
 msgstr "창 닫기"
 

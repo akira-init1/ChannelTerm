@@ -42,6 +42,7 @@ import type { TerminalSettings } from "./terminal-settings";
 import type { ControlSnapshot, ControlRequest, ControlReply } from "./control";
 
 export const projectHomepage = "https://github.com/akira-init1/ChannelTerm";
+export const projectDocumentation = `${projectHomepage}/blob/main/docs/README.md`;
 
 /** Display-only snapshots. The Host remains authoritative for lifecycle and leases. */
 export interface SessionSummary {
@@ -238,6 +239,7 @@ export interface DesktopAPI {
   debugOverview(): Promise<Result<DebugOverview>>;
   windowInfo(): Promise<Result<WindowInfo>>;
   openProjectHomepage(): Promise<Result<void>>;
+  openProjectDocumentation(): Promise<Result<void>>;
   newWindow(): Promise<Result<void>>;
   closeWindow(): Promise<Result<void>>;
   focusWindow(direction: "next" | "previous"): Promise<Result<void>>;
@@ -355,6 +357,7 @@ export const channels = {
   attachPeer: "host:attach-peer",
   windowInfo: "window:info",
   openProjectHomepage: "help:open-project-homepage",
+  openProjectDocumentation: "help:open-project-documentation",
   newWindow: "window:new",
   closeWindow: "window:close",
   focusWindow: "window:focus",

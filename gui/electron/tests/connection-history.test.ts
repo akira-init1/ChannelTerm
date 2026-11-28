@@ -7,6 +7,7 @@ import {
   connectionForSession,
   presetEndpoint,
   recordConnection,
+  recentConnections,
   restoreConnections,
   readDirectoryFolders,
 } from "../src/shared/connection-history";
@@ -134,6 +135,23 @@ test("history rejects malformed storage and bounds recent entries while retainin
   assert.equal(entries[0]?.request.label, "Board");
   assert.equal(entries[0]?.favorite, true);
   assert.equal(entries[1]?.lastUsed, 61);
+});
+
+test("welcome history takes the five latest successful presets regardless of favorite order", () => {
+  const entries = Array.from({ length: 7 }, (_, i) => ({
+    request: connectionPreset({ ...ssh, port: 22 + i }),
+    favorite: i === 0,
+    lastUsed: i + 1,
+    uses: 1,
+  }));
+  const duplicate = { ...entries[5]!, lastUsed: 20, uses: 3 };
+  const neverUsed = { ...entries[0]!, lastUsed: 30, uses: 0 };
+  const noTimestamp = { ...entries[1]!, lastUsed: 0 };
+  assert.deepEqual(
+    recentConnections([neverUsed, noTimestamp, ...entries, duplicate]),
+    [duplicate, entries[6], entries[4], entries[3], entries[2]],
+  );
+  assert.deepEqual(recentConnections([neverUsed, noTimestamp]), []);
 });
 
 test("only explicitly saved serial connections are favorites and wake intent is never restored", () => {

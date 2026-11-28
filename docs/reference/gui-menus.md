@@ -556,7 +556,7 @@ actions follow the contracts above; connection history and workspace recovery ar
 | Host / Session | Automatic device reconnection and recreation of closed Sessions are not provided. Recent and saved connections prefill explicit forms; see [recent and saved connections](#recent-and-saved-connections). Shared close and multiple tabs follow the contracts above. |
 | View | A complete MCP request audit, status-bar visibility and a combined Reset Layout action are unimplemented. Session activity shows retained Host observations, not a complete audit; Session status is not a status-bar toggle. |
 | Settings | Application theme selection and Host process management are absent. Local endpoint settings are available under Host; local preferences and workspace recovery are described below. |
-| Help | Online documentation navigation and updates remain unimplemented. Diagnostic ZIP export follows the explicit local-save contract below. |
+| Help | Online documentation is available from the welcome workspace. App updates remain unimplemented. Diagnostic ZIP export follows the explicit local-save contract below. |
 
 No built-in AI Agent, new SSH/file-transfer implementation, Core use case, or MCP protocol change
 is implied by this menu organization.
@@ -590,6 +590,20 @@ provenance and update time. Unavailable/expired observations remain explicitly u
 
 ## Recent and saved connections
 
+The welcome workspace appears when the window has no terminal tabs. **New Connection** opens
+the connection form and **Attach Session** opens its Session selector when the Host is connected.
+**AI Integration** is marked in development. **GitHub** and **Documentation** open the project
+repository and documentation index in the system browser. **Settings** opens Display preferences.
+Opening a tab hides the welcome workspace, and closing the last tab brings it back under the
+existing detach and Host retention policy.
+
+**Recent Connections** shows up to five distinct, successfully used local presets, newest first
+regardless of favorites. Each row includes its transport, name, saved parameters and local
+last-use time. Selecting a row uses the same reconnect path as the Sessions directory. It can reuse
+an open Session, and SSH can still require host-key approval or credentials. **View All** opens the
+existing history controls. History can be viewed and managed offline, while applying a preset from
+the full list requires a connected Host.
+
 **Session > New Connection... > Recent and saved connections** lists up to 50
 successful GUI connections, with names, last-use times and use counts. Select a record to prefill
 its form, review the settings and explicitly connect. Serial and SSH records can be saved explicitly or removed from favorites;
@@ -600,9 +614,10 @@ The GUI profile stores allowlisted serial/SSH parameters, optional local profile
 [keyword rules](#connection-keyword-rules) in renderer local storage under
 `channelterm.connections.v1` (at most 131,072 UTF-16 code units). Passwords, private-key passphrases, identity/trust-file paths,
 terminal input and output are excluded. Re-enter authentication and custom credential paths.
-Serial wake is always reset to off. Selecting a record never connects, sends input or grants trust;
-existing Host validation and SSH host-key confirmation still apply. Failed connection attempts do
-not update successful-use history. Storage failure reports a notice without retrying the connection.
+Serial wake is always reset to off. Selecting a record in the full list prefills the form. Use
+**Connect** to submit the settings for Host validation and any required SSH host-key confirmation.
+Failed connection attempts do not update successful-use history. Storage failure reports a notice
+without retrying the connection.
 
 These records are local form presets, separate from the Host-owned serial profiles shared with
 CLI. CLI has no persistent SSH profiles; this feature adds no CLI profile compatibility. Storage

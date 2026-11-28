@@ -115,8 +115,10 @@ The terminal takes the remaining width and height. Its header contains independe
 and a New Tab button. Each tab owns an attachment or an empty Session chooser. Selecting a Session
 fills the selected empty tab, activates an existing view for that Session, or adds a tab. To attach
 the same Session again, first create an empty tab. The close icon performs **Close tab (detach)**;
-closing the last tab leaves the window and Host connection open. Background terminals retain their
-xterm buffers and cursors; selection changes do not detach them.
+closing the last tab returns to the welcome workspace and leaves the window and Host connection
+open. The welcome workspace scrolls within the terminal area. See [welcome shortcuts and recent
+connections](../reference/gui-menus.md#recent-and-saved-connections). Background terminals retain
+their xterm buffers and cursors; selection changes do not detach them.
 
 Serial creation includes common baud-rate presets and a Custom option for integer rates
 from 1 to 4,000,000. The default

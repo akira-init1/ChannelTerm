@@ -54,6 +54,8 @@ const api: DesktopAPI = {
   attachPeer: (peer, id) => ipcRenderer.invoke(channels.attachPeer, peer, id),
   windowInfo: () => ipcRenderer.invoke(channels.windowInfo),
   openProjectHomepage: () => ipcRenderer.invoke(channels.openProjectHomepage),
+  openProjectDocumentation: () =>
+    ipcRenderer.invoke(channels.openProjectDocumentation),
   newWindow: () => ipcRenderer.invoke(channels.newWindow),
   closeWindow: () => ipcRenderer.invoke(channels.closeWindow),
   focusWindow: (direction) =>
