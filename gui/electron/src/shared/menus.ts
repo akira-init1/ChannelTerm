@@ -82,14 +82,13 @@ export type Action =
         | "app.quit";
     }
   | {
-      id:
-        | "connection.settings"
-        | "session.attach"
-        | "session.release"
-        | "file.send"
-        | "file.receive"
-        | "file.resume";
+      id: "connection.settings" | "session.attach" | "session.release";
       sessionId: string;
+    }
+  | {
+      id: "file.send" | "file.receive" | "file.resume";
+      sessionId: string;
+      attachment?: Attachment;
     }
   | {
       id:
@@ -108,6 +107,10 @@ export type Action =
         | "terminal.focus"
         | "terminal.resume"
         | "terminal.copy"
+        | "terminal.selectAll"
+        | "terminal.scrollBottom"
+        | "terminal.recording"
+        | "terminal.agentActivity"
         | "uboot.open"
         | "send.open"
         | "terminal.find"
@@ -116,6 +119,11 @@ export type Action =
       attachment: Attachment;
     }
   | { id: "language.change"; locale: LanguagePreference }
+  | {
+      id: "terminal.stopRecording";
+      attachment: Attachment;
+      recordingId: string;
+    }
   | {
       id: "tab.select" | "tab.closeEmpty" | "tab.rename" | "tab.resetName";
       tabId: string;
@@ -156,6 +164,7 @@ export interface MenuEntry {
   checked?: boolean;
   children?: MenuEntry[];
   shortcut?: string;
+  separator?: true;
 }
 
 export const initialMenuState: MenuState = {
@@ -190,6 +199,10 @@ function attachedAction(
     | "terminal.focus"
     | "terminal.resume"
     | "terminal.copy"
+    | "terminal.selectAll"
+    | "terminal.scrollBottom"
+    | "terminal.recording"
+    | "terminal.agentActivity"
     | "uboot.open"
     | "send.open"
     | "terminal.find"
@@ -559,6 +572,7 @@ function fileMenu(
   sessionId: string | undefined,
   available: boolean,
   resumable = true,
+  attachment?: Attachment,
 ): MenuEntry[] {
   return (["file.send", "file.receive", "file.resume"] as const).map((id) => ({
     id,
@@ -569,8 +583,115 @@ function fileMenu(
       state.connected &&
       !state.busy &&
       (id !== "file.resume" || resumable),
-    action: sessionId ? { id, sessionId } : undefined,
+    action: sessionId
+      ? { id, sessionId, ...(attachment && { attachment: { ...attachment } }) }
+      : undefined,
   }));
+}
+
+/** The terminal context menu targets the clicked view and reuses existing commands. */
+export function terminalContextMenu(
+  state: MenuState,
+  hasSelection: boolean,
+  recording?: { id?: string; stopping: boolean },
+): MenuEntry[] {
+  const existing = new Map(
+    terminalMenu(state).map((entry) => [entry.id, entry]),
+  );
+  const copy = existing.get("terminal.copy");
+  const session = state.attachment;
+  const serial = state.currentSerial;
+  const ssh = !!state.currentSSH;
+  const transfers = fileMenu(
+    state,
+    session?.sessionId,
+    state.currentOpen && (ssh || (serial && !state.leased)),
+    serial,
+    session,
+  ).filter((entry) => serial || entry.id !== "file.resume");
+  const embedded = [
+    serial && state.ubootAvailable ? existing.get("uboot.open") : undefined,
+    existing.get("terminal.serialSizeInsert"),
+  ].filter((entry) => entry !== undefined);
+  const logs = attachedAction(state, "terminal.recording");
+  const activity = attachedAction(state, "terminal.agentActivity");
+  const groups = [
+    [
+      copy && { ...copy, enabled: copy.enabled && hasSelection },
+      existing.get("terminal.paste"),
+      attachedAction(state, "terminal.selectAll"),
+      existing.get("terminal.find"),
+    ],
+    [
+      existing.get("terminal.clear"),
+      attachedAction(state, "terminal.scrollBottom"),
+      existing.get("terminal.fold"),
+      existing.get("terminal.auxiliary"),
+    ],
+    [
+      session && recording?.id
+        ? {
+            id: "terminal.recording",
+            label: "logs.stop",
+            action: {
+              id: "terminal.stopRecording",
+              attachment: { ...session },
+              recordingId: recording.id,
+            } as const,
+            enabled: !state.busy && !recording.stopping,
+          }
+        : {
+            ...logs,
+            label: recording ? "logs.open" : "terminal.startRecording",
+            enabled: logs.enabled && state.connected && state.currentOpen,
+          },
+      serial || ssh
+        ? {
+            id: "session.files",
+            label: "session.files",
+            children: transfers,
+            enabled: transfers.some((entry) => entry.enabled),
+          }
+        : undefined,
+      existing.get("send.open"),
+      embedded.length
+        ? {
+            id: "terminal.embedded",
+            label: "terminal.embedded",
+            children: embedded,
+            enabled: embedded.some((entry) => entry.enabled),
+          }
+        : undefined,
+      existing.get("terminal.resume"),
+    ],
+    [
+      copy && {
+        ...copy,
+        id: "terminal.copySelectionAI",
+        label: "terminal.copySelectionAI",
+        shortcut: undefined,
+        enabled: copy.enabled && hasSelection,
+      },
+      {
+        ...activity,
+        label: "terminal.agentActivity",
+        enabled: activity.enabled && state.connected,
+      },
+      { ...attachedAction(state, "session.info"), label: "details.title" },
+    ],
+  ];
+  return groups.flatMap((group, index) => [
+    ...(index
+      ? [
+          {
+            id: `terminal.separator.${index}`,
+            label: "",
+            separator: true as const,
+          },
+        ]
+      : []),
+    ...group.filter((entry) => entry !== undefined),
+  ]);
 }
 
 /** Capture the clicked opaque ID, never substitute the current selection at execution. */
@@ -694,6 +815,13 @@ export function isAction(value: unknown): value is Action {
     case "file.send":
     case "file.receive":
     case "file.resume":
+      return (
+        exact(value, ["id", "sessionId", "attachment"]) &&
+        identifier(value.sessionId) &&
+        (value.attachment === undefined ||
+          (isAttachment(value.attachment) &&
+            value.attachment.sessionId === value.sessionId))
+      );
     case "connection.settings":
     case "session.release":
     case "session.attach":
@@ -706,6 +834,10 @@ export function isAction(value: unknown): value is Action {
     case "tab.splitDown":
     case "session.info":
     case "terminal.copy":
+    case "terminal.selectAll":
+    case "terminal.scrollBottom":
+    case "terminal.recording":
+    case "terminal.agentActivity":
     case "uboot.open":
     case "send.open":
     case "terminal.find":
@@ -720,6 +852,12 @@ export function isAction(value: unknown): value is Action {
     case "terminal.resume":
       return (
         exact(value, ["id", "attachment"]) && isAttachment(value.attachment)
+      );
+    case "terminal.stopRecording":
+      return (
+        exact(value, ["id", "attachment", "recordingId"]) &&
+        isAttachment(value.attachment) &&
+        identifier(value.recordingId)
       );
     case "tab.rename":
     case "tab.resetName":
@@ -857,12 +995,19 @@ export function actionEnabled(action: Action, state: MenuState): boolean {
     case "help.diagnostics":
     case "session.choose":
     case "session.refresh":
-    case "file.send":
-    case "file.receive":
-    case "file.resume":
     case "connection.settings":
     case "session.attach":
       return state.connected && !state.busy;
+    case "file.send":
+    case "file.receive":
+    case "file.resume":
+      return (
+        state.connected &&
+        !state.busy &&
+        (!action.attachment ||
+          (state.attachment?.id === action.attachment.id &&
+            state.attachment.sessionId === action.sessionId))
+      );
     case "tab.close":
     case "session.close":
     case "session.copyAI":
@@ -871,6 +1016,11 @@ export function actionEnabled(action: Action, state: MenuState): boolean {
     case "tab.splitDown":
     case "session.info":
     case "terminal.copy":
+    case "terminal.selectAll":
+    case "terminal.scrollBottom":
+    case "terminal.recording":
+    case "terminal.stopRecording":
+    case "terminal.agentActivity":
     case "uboot.open":
     case "send.open":
     case "terminal.find":
@@ -888,6 +1038,9 @@ export function actionEnabled(action: Action, state: MenuState): boolean {
         state.attachment?.id === action.attachment.id &&
         state.attachment.sessionId === action.attachment.sessionId &&
         (action.id !== "terminal.fold" || !state.hexView) &&
+        (action.id !== "terminal.agentActivity" || state.connected) &&
+        (action.id !== "terminal.recording" ||
+          (state.connected && state.currentOpen)) &&
         (action.id !== "session.close" || state.releaseAvailable !== false) &&
         (!["session.close", "session.copyAI"].includes(action.id) ||
           (state.connected && state.currentOpen)) &&

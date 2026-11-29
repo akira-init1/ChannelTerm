@@ -17,7 +17,7 @@ GDB를 통해 AI가 중단점을 설정하고 Linux 프로그램을 단계 실�
 
 Electron의 AI 접근 차단은 재연결 후에도 저장된 연결을 보호합니다. 사용자가 일시적으로 제어권을 인수하면 기존 에이전트는 명시적인 재개를 기본 3분까지 기다릴 수 있습니다. [터미널 목록과 제어](docs/reference/gui-menus.md#terminal-directory-and-naming)를 참조하세요.
 
-Electron 시작 화면에서 **AI 연동**을 열어 연결된 Host를 Codex, Claude Code 또는 Pi에 등록하세요. OpenCode는 수동으로 설정합니다. [에이전트 연결](docs/reference/gui-menus.md#ai-integration).
+Electron 시작 화면에서 **AI 연동**을 열어 연결된 Host를 Codex, Claude Code 또는 Pi에 등록하세요. OpenCode는 수동으로 설정합니다. 새 에이전트는 읽기 전용입니다. 에이전트 ID 목록에서 **에이전트 권한**을 열어 이 호스트의 장치 조작을 허용할 수 있습니다. [에이전트 연결](docs/reference/gui-menus.md#ai-integration).
 
 ## ChannelTerm을 사용하는 이유
 

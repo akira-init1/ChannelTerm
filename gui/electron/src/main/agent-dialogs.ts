@@ -607,6 +607,20 @@ export class AgentDialogs {
     return { kind: "complete", completed: true };
   }
 
+  async permissions(endpoint: unknown) {
+    const target = this.target();
+    if (!target.manage || endpoint !== target.endpoint || !target.valid())
+      throw new HostError("cancelled", "Host selection changed.");
+    const result = await target.manage({ action: "list_permissions" });
+    this.ensureTarget(target);
+    if (!result.permissions)
+      throw new HostError(
+        "incompatible",
+        "Host did not return Agent permissions.",
+      );
+    return result.permissions;
+  }
+
   async identity(input: unknown): Promise<string | null> {
     if (
       !input ||

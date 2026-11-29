@@ -20,18 +20,23 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
 
-func runAgent(ctx context.Context, args []string, output io.Writer) error {
+// runAgent routes Agent administration and monitoring using the CLI's streams.
+func runAgent(ctx context.Context, args []string, input io.Reader, output io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(output, "Usage: channelterm agent <add|list|info|rename|rotate|revoke|remove|activity> [options] [AGENT_ID]")
+		fmt.Fprintln(output, "Usage: channelterm agent <add|list|info|rename|rotate|revoke|remove|access|activity> [options]")
 		fmt.Fprintln(output, "  add --type PRODUCT --name NAME --credential-file NEW_FILE")
 		fmt.Fprintln(output, "  rename --name NAME AGENT_ID")
 		fmt.Fprintln(output, "  rotate --credential-file NEW_FILE AGENT_ID")
 		fmt.Fprintln(output, "  list | info AGENT_ID | revoke AGENT_ID | remove AGENT_ID")
+		fmt.Fprintln(output, "  access [AGENT_NAME_OR_ID (--write | --read-only)]")
 		fmt.Fprintln(output, "  activity [--agent ID] [--channel ID] [--session ID] [--status STATUS] [--json] [--watch]")
 		fmt.Fprintln(output, "Use --endpoint MCP_URL with an explicit management credential in CHANNELTERM_HTTP_AUTH_TOKEN for another Host. Without --endpoint, this command uses the local Host account.")
 		return nil
 	}
-	if args[0] == "activity" {
+	switch args[0] {
+	case "access":
+		return runAgentAccess(ctx, args[1:], input, output)
+	case "activity":
 		return runAgentActivity(ctx, args[1:], output)
 	}
 	q := app.AgentRequest{Action: args[0]}
@@ -45,7 +50,13 @@ func runAgent(ctx context.Context, args []string, output io.Writer) error {
 		flags.StringVar(&q.Name, "name", "", "public display name")
 	case "rename":
 		flags.StringVar(&q.Name, "name", "", "new public display name")
-	case "list", "info", "rotate", "revoke", "remove":
+	case "list":
+		flags.Usage = func() {
+			fmt.Fprintln(output, "Usage: channelterm agent list [--endpoint MCP_URL]")
+			fmt.Fprintln(output, "List Agent identities, credential status, and device access (write_allowed) as JSON.")
+			flags.PrintDefaults()
+		}
+	case "info", "rotate", "revoke", "remove":
 	default:
 		return errors.New("unknown agent operation; see agent --help")
 	}
@@ -62,6 +73,9 @@ func runAgent(ctx context.Context, args []string, output io.Writer) error {
 	needsID := q.Action != "list" && q.Action != "add"
 	if (needsID && flags.NArg() != 1) || (!needsID && flags.NArg() != 0) || (issuing && destination == "") {
 		return errors.New("invalid agent arguments; see agent --help")
+	}
+	if q.Action == "list" {
+		return runAgentList(ctx, *endpoint, output)
 	}
 	q.ID = flags.Arg(0)
 	var file *os.File
@@ -135,7 +149,7 @@ func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return app.AgentResult{}, fmt.Errorf("Host agent management: HTTP %d", resp.StatusCode)
+		return app.AgentResult{}, agentManagementHTTPError(resp.StatusCode)
 	}
 	var result app.AgentResult
 	data, err = io.ReadAll(io.LimitReader(resp.Body, 131073))
@@ -160,6 +174,12 @@ func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.
 		}
 	}
 	return result, nil
+}
+
+type agentManagementHTTPError int
+
+func (e agentManagementHTTPError) Error() string {
+	return fmt.Sprintf("Host agent management: HTTP %d", int(e))
 }
 
 func agentManagementEndpoint(endpoint string) (*url.URL, error) {

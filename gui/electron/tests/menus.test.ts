@@ -10,6 +10,7 @@ import {
   locales,
   sessionMenu,
   terminalMenu,
+  terminalContextMenu,
   systemMenuLocale,
   windowActions,
   tabMenu,
@@ -21,6 +22,111 @@ import { menuMessages } from "../src/shared/menu-messages";
 function flatten(items: MenuEntry[]): MenuEntry[] {
   return items.flatMap((item) => [item, ...flatten(item.children ?? [])]);
 }
+
+test("terminal context menu groups commands and fences clipboard, transport and recording actions", () => {
+  const attachment = { id: "pane", sessionId: "board" };
+  const state = {
+    ...initialMenuState,
+    attachment,
+    connected: true,
+    currentOpen: true,
+    currentSerial: true,
+    ubootAvailable: true,
+  };
+  const menu = terminalContextMenu(state, false);
+  assert.deepEqual(
+    menu.map((entry) => (entry.separator ? "|" : entry.id)),
+    [
+      "terminal.copy",
+      "terminal.paste",
+      "terminal.selectAll",
+      "terminal.find",
+      "|",
+      "terminal.clear",
+      "terminal.scrollBottom",
+      "terminal.fold",
+      "terminal.auxiliary",
+      "|",
+      "terminal.recording",
+      "session.files",
+      "send.open",
+      "terminal.embedded",
+      "|",
+      "terminal.copySelectionAI",
+      "terminal.agentActivity",
+      "session.info",
+    ],
+  );
+  assert.equal(menu[0]?.enabled, false);
+  assert.equal(
+    menu.find((entry) => entry.id === "terminal.copySelectionAI")?.enabled,
+    false,
+  );
+  assert.deepEqual(
+    menu
+      .find((entry) => entry.id === "terminal.embedded")
+      ?.children?.map((entry) => entry.id),
+    ["uboot.open", "terminal.serialSizeInsert"],
+  );
+  const ssh = terminalContextMenu(
+    { ...state, currentSerial: false, currentSSH: true, leased: true },
+    true,
+    { id: "recording", stopping: false },
+  );
+  assert.equal(
+    ssh.find((entry) => entry.id === "terminal.embedded"),
+    undefined,
+  );
+  assert.equal(
+    ssh.find((entry) => entry.id === "terminal.paste")?.enabled,
+    false,
+  );
+  assert.deepEqual(
+    ssh
+      .find((entry) => entry.id === "session.files")
+      ?.children?.map((entry) => entry.id),
+    ["file.send", "file.receive"],
+  );
+  const selection = ssh.find(
+    (entry) => entry.id === "terminal.copySelectionAI",
+  );
+  assert.equal(selection?.enabled, true);
+  assert.deepEqual(selection?.action, { id: "terminal.copy", attachment });
+  const send = ssh.find((entry) => entry.id === "session.files")?.children?.[0]
+    ?.action;
+  assert.deepEqual(send, {
+    id: "file.send",
+    sessionId: attachment.sessionId,
+    attachment,
+  });
+  assert.equal(isAction({ ...send, sessionId: "another-session" }), false);
+  assert.ok(send);
+  assert.equal(actionEnabled(send, { ...state, attachment: undefined }), false);
+  const stop = ssh.find((entry) => entry.id === "terminal.recording");
+  assert.deepEqual(stop?.action, {
+    id: "terminal.stopRecording",
+    attachment,
+    recordingId: "recording",
+  });
+  assert.equal(isAction(stop?.action), true);
+  assert.ok(stop?.action);
+  assert.equal(
+    actionEnabled(stop.action, {
+      ...state,
+      attachment: { ...attachment, id: "replacement" },
+    }),
+    false,
+  );
+  const closed = terminalContextMenu({ ...state, currentOpen: false }, true);
+  assert.equal(
+    closed.find((entry) => entry.id === "terminal.recording")?.enabled,
+    false,
+  );
+  assert.equal(
+    closed.find((entry) => entry.id === "terminal.copy")?.enabled,
+    true,
+  );
+});
 
 test("the serial size command targets a writable serial text attachment", () => {
   const attachment = { id: "pane", sessionId: "board" };

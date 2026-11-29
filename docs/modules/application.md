@@ -718,9 +718,8 @@ Host-managed commands and serial transfers use their existing bounded shell reco
 uses its existing stop path. Unknown raw work, external executors, failed recovery and abandoned
 scopes close the captured registration instead of declaring the shell safe. An already admitted
 transport call cannot be recalled. Recovery cannot prove that a reboot or background remote job
-stopped. Known command/transfer recovery waits at most ten seconds before closing. A successful
-human takeover pins control to that instance and keeps AI paused until explicit allowance advances
-the generation again. No operation or input is automatically replayed.
+stopped. A verified end marker accounts for the writes of a completed, automatically scoped terminal command, so a later idle takeover keeps the Session open. Known command/transfer recovery waits at most ten seconds before closing. A successful
+human takeover pins control to that instance. Releasing the pause requires the controller or its valid target-bound delegate and advances the generation. No operation or input is automatically replayed.
 
 Control records are volatile and limited to 256 live Session registrations. Dead registrations are
 pruned; live human pauses are never evicted. Scopes have a 30-second TTL. Accepted Host-managed
@@ -808,4 +807,4 @@ See [the protocol](../reference/mcp-tools.md#session-control).
 
 ## Agent administration
 
-The trusted local CLI and authenticated Agent management route call `ManageAgent` against the selected Host store. The use case manages public identity metadata and one-time credential issuance. Local product discovery and client configuration belong to the initialization adapter. See [Agent identities](../reference/gui-host-api.md#agent-identities).
+The trusted local CLI and authenticated Agent management route call `ManageAgent` against the selected Host store. The use case manages public identity metadata, Host-wide device grants and one-time credential issuance. GUI grant changes use the same atomic store operation as CLI grants. Local product discovery and client configuration belong to the initialization adapter. See [Agent identities](../reference/gui-host-api.md#agent-identities).

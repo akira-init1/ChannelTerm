@@ -22,6 +22,8 @@ export function AgentIntegration({
   onClose,
   onHostSettings,
   onActivity,
+  onPermissions,
+  permissionRevision,
   openMenu,
 }: {
   t: (id: string) => string;
@@ -30,6 +32,8 @@ export function AgentIntegration({
   onClose: () => void;
   onHostSettings: () => void;
   onActivity: () => void;
+  onPermissions: (id: string) => void;
+  permissionRevision: number;
   openMenu: (
     event: MouseEvent<HTMLElement>,
     entries: MenuPopupRequest["entries"],
@@ -432,7 +436,13 @@ export function AgentIntegration({
         </ul>
       </section>
       {snapshot?.canManage && (
-        <AgentIdentities t={t} snapshot={snapshot} refresh={detect} />
+        <AgentIdentities
+          t={t}
+          snapshot={snapshot}
+          refresh={detect}
+          onPermissions={onPermissions}
+          revision={permissionRevision}
+        />
       )}
       {repair && snapshot && (
         <AgentRepairDialog

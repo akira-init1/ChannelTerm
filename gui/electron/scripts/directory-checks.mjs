@@ -186,19 +186,23 @@ export async function checkDirectory(environment) {
     });
     const version = started.structuredContent.control.version,
       operation_id = started.structuredContent.control.operation_id;
-    await expect(page.locator(".control-overlay")).toBeVisible();
-    await page
-      .locator(".control-overlay")
-      .getByTestId("control-takeover")
-      .click();
+    const control = page.locator(".statusbar .status-control");
+    await expect(control.getByRole("status")).toHaveAttribute(
+      "title",
+      "AI is operating",
+    );
+    await control.getByTestId("control-takeover").click();
     await page
       .getByTestId("control-confirm")
       .getByRole("button", { name: "Take control", exact: true })
       .click();
     const waiting = call({ action: "wait", version, operation_id });
-    await page
-      .getByRole("button", { name: "Continue AI task", exact: true })
-      .click();
+    const resume = control.getByRole("button", {
+      name: "Resume AI operations",
+      exact: true,
+    });
+    await expect(resume).toHaveAttribute("title", "Continue AI task");
+    await resume.click();
     assert.equal((await waiting).structuredContent.wait.status, "allowed");
 
     const cards = page.locator(".connection-card");

@@ -70,7 +70,7 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 		flags.Usage()
 		return nil
 	}
-	ordered, err := sshFileFlagOrder(flags, args)
+	ordered, err := interspersedFlagArgs(flags, args)
 	if err != nil {
 		return err
 	}
@@ -212,39 +212,4 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 	}
 	_, err = fmt.Fprintf(output, "%s %s completed.\n", strings.ToUpper(protocol), r.Operation)
 	return err
-}
-
-// sshFileFlagOrder accepts options around positional paths without treating
-// Windows drive colons as remote separators. -- ends option recognition.
-func sshFileFlagOrder(flags *flag.FlagSet, args []string) ([]string, error) {
-	var options, positional []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			positional = append(positional, args[i+1:]...)
-			break
-		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
-			positional = append(positional, arg)
-			continue
-		}
-		options = append(options, arg)
-		name, _, inline := strings.Cut(strings.TrimLeft(arg, "-"), "=")
-		if name == "help" || name == "h" {
-			continue
-		}
-		option := flags.Lookup(name)
-		if option == nil {
-			return nil, fmt.Errorf("unknown option %q", arg)
-		}
-		boolean, isBoolean := option.Value.(interface{ IsBoolFlag() bool })
-		if !inline && !(isBoolean && boolean.IsBoolFlag()) {
-			i++
-			if i == len(args) {
-				return nil, fmt.Errorf("option %s requires a value", arg)
-			}
-			options = append(options, args[i])
-		}
-	}
-	return append(append(options, "--"), positional...), nil
 }

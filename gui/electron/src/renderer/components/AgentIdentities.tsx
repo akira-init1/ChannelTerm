@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { permissionError } from "./AgentPermissions";
 import type { AgentIdentityRequest, AgentSnapshot } from "../../shared/agents";
 import { host, unwrap } from "../host";
 
@@ -6,7 +7,11 @@ export function AgentIdentities({
   snapshot,
   t,
   refresh,
+  onPermissions,
+  revision,
 }: {
+  onPermissions: (id: string) => void;
+  revision: number;
   snapshot: AgentSnapshot;
   t: (id: string) => string;
   refresh: () => Promise<void>;
@@ -16,6 +21,26 @@ export function AgentIdentities({
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<AgentIdentityRequest>();
   const [message, setMessage] = useState("");
+  const [permissions, setPermissions] = useState(new Map<string, boolean>());
+  const [permissionIssue, setPermissionIssue] = useState("");
+  useEffect(() => {
+    let active = true;
+    setPermissionIssue("");
+    setPermissions(new Map());
+    unwrap(host.agentPermissions(snapshot.endpoint))
+      .then((rows) => {
+        if (active)
+          setPermissions(
+            new Map(rows.map((a) => [a.agent_id, a.write_allowed])),
+          );
+      })
+      .catch((e) => {
+        if (active) setPermissionIssue(permissionError(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [snapshot, revision]);
   async function apply(q: AgentIdentityRequest) {
     if (busy) return;
     setBusy(true);
@@ -36,8 +61,8 @@ export function AgentIdentities({
     }
   }
   return (
-    <section aria-busy={busy}>
-      <h2>{t("agent.identities")}</h2>
+    <section aria-busy={busy} aria-labelledby="agent-identities-heading">
+      <h2 id="agent-identities-heading">{t("agent.identities")}</h2>
       <form
         className="agent-controls"
         onSubmit={(e) => {
@@ -86,6 +111,7 @@ export function AgentIdentities({
           {t("agent.addIdentity")}
         </button>
       </form>
+      {permissionIssue && <p role="status">{t(permissionIssue)}</p>}
       <ul>
         {snapshot.identities?.map((a) => (
           <li key={a.agent_id}>
@@ -99,8 +125,28 @@ export function AgentIdentities({
                 " · " + t("agent.handoff.unverified")}
               <br />
               <code>{a.agent_id}</code>
+              {permissions.has(a.agent_id) && (
+                <>
+                  {" "}
+                  ·{" "}
+                  {a.credential_status === "revoked" && (
+                    <>{t("permission.saved")} · </>
+                  )}
+                  {t(
+                    permissions.get(a.agent_id)
+                      ? "permission.write"
+                      : "permission.read",
+                  )}
+                </>
+              )}
             </div>
             <div className="agent-actions">
+              <button
+                disabled={busy || !permissions.has(a.agent_id)}
+                onClick={() => onPermissions(a.agent_id)}
+              >
+                {t("permission.title")}
+              </button>
               {a.agent_type !== "private" && (
                 <button
                   disabled={busy}

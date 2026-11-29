@@ -629,6 +629,61 @@ msgid "activityMonitor.value.wait"
 msgstr "Wait"
 
 #. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.agentId"
+msgstr "Agent ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.all"
+msgstr "All activity"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.callId"
+msgstr "Call ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.channelId"
+msgstr "Channel ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.close"
+msgstr "Hide secondary sidebar"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.current"
+msgstr "Current session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.finished"
+msgstr "Finished at"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.scope"
+msgstr "Activity scope"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.sinceCall"
+msgstr "Since the call started"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.started"
+msgstr "Started at"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.targetFilters"
+msgstr "Target filters"
+
+#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.absent"
 msgstr "Not detected"
@@ -1177,7 +1232,7 @@ msgstr "Credential revoked"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.revokeIdentity"
-msgstr "Revoke access"
+msgstr "Revoke Bearer Token"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1497,6 +1552,16 @@ msgstr "Recovery failed · original Session closed; remote work may continue"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.foreign"
+msgstr "Another controller holds this Session. Take control in Session details before resuming AI."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.humanPaused"
+msgstr "Human control · AI paused"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.interrupt"
 msgstr "Interrupt AI"
 
@@ -1509,6 +1574,11 @@ msgstr "🔒 Manual only"
 #: src/shared/menu-messages.ts
 msgid "control.mine"
 msgstr "Take over"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.notPaused"
+msgstr "AI not paused"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1534,6 +1604,11 @@ msgstr "Block AI access"
 #: src/shared/menu-messages.ts
 msgid "control.query"
 msgstr "Query original result"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.resume"
+msgstr "Resume AI operations"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1564,6 +1639,11 @@ msgstr "Take control"
 #: src/shared/menu-messages.ts
 msgid "control.title"
 msgstr "Session control"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.unavailable"
+msgstr "Session control unavailable"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3166,6 +3246,56 @@ msgstr "This text contains line breaks and may execute commands on the target. R
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "permission.grant"
+msgstr "Grant device operations"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.read"
+msgstr "Read only"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.revoke"
+msgstr "Restore read-only access"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.saved"
+msgstr "No access · Saved permission"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.scope"
+msgstr "This grant applies to devices across the current Host, beyond the current Channel or Session."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.select"
+msgstr "Select an Agent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.title"
+msgstr "Agent permissions"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.unsupported"
+msgstr "This Host does not support Agent permission management."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.updated"
+msgstr "Agent permissions updated"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.write"
+msgstr "Device operations"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "profiles.default"
 msgstr "default"
 
@@ -4320,6 +4450,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.agentActivity"
+msgstr "View Agent Activity"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.apply"
 msgstr "Apply"
 
@@ -4345,8 +4480,18 @@ msgstr "Copy terminal selection"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.copySelectionAI"
+msgstr "Copy selection for AI"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.description"
 msgstr "Local description (optional)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.embedded"
+msgstr "Embedded debugging"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -4400,6 +4545,16 @@ msgstr "Resume input"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.scrollBottom"
+msgstr "Scroll to bottom"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.selectAll"
+msgstr "Select all"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.sequence"
 msgstr "Show sequence numbers"
 
@@ -4437,6 +4592,11 @@ msgstr "Release size control"
 #: src/shared/menu-messages.ts
 msgid "terminal.sizeTake"
 msgstr "Use this view for remote size"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.startRecording"
+msgstr "Start continuous recording"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

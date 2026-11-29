@@ -174,7 +174,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runClients(args[1:], output)
 	}
 	if len(args) > 0 && args[0] == "agent" {
-		return runAgent(ctx, args[1:], output)
+		return runAgent(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "init" {
 		if len(args) > 1 && args[1] == "--mcp-desktop" {
@@ -198,7 +198,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Commands:")
 		fmt.Fprintln(output, "  clients Manage independent local Host client credentials")
-		fmt.Fprintln(output, "  agent   Manage Agent identities and monitor MCP tool calls")
+		fmt.Fprintln(output, "  agent   Manage Agent identities and access, and monitor MCP tool calls")
 		fmt.Fprintln(output, "  diagnostics Export a Session diagnostic ZIP to this machine")
 		fmt.Fprintln(output, "  attach  Attach to a Session hosted by local MCP HTTP")
 		fmt.Fprintln(output, "  events  Stream structured events from a shared Session")
@@ -1183,6 +1183,41 @@ func flagWasProvided(flags *flag.FlagSet, name string) bool {
 		}
 	})
 	return provided
+}
+
+// interspersedFlagArgs moves options and their values before positionals so
+// flag.FlagSet can parse either order. -- ends option recognition.
+func interspersedFlagArgs(flags *flag.FlagSet, args []string) ([]string, error) {
+	var options, positional []string
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			positional = append(positional, args[i+1:]...)
+			break
+		}
+		if !strings.HasPrefix(arg, "-") || arg == "-" {
+			positional = append(positional, arg)
+			continue
+		}
+		options = append(options, arg)
+		name, _, inline := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		if name == "help" || name == "h" {
+			continue
+		}
+		option := flags.Lookup(name)
+		if option == nil {
+			return nil, fmt.Errorf("unknown option %q", arg)
+		}
+		boolean, isBoolean := option.Value.(interface{ IsBoolFlag() bool })
+		if !inline && !(isBoolean && boolean.IsBoolFlag()) {
+			i++
+			if i == len(args) {
+				return nil, fmt.Errorf("option %s requires a value", arg)
+			}
+			options = append(options, args[i])
+		}
+	}
+	return append(append(options, "--"), positional...), nil
 }
 
 // writeConnectionStatus writes local status with explicit CRLF delimiters so

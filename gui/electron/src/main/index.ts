@@ -571,6 +571,8 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
         throw new HostError("busy", "MCP client setup is in progress.");
       return context.agents.change(request);
     },
+    [channels.agentPermissions]: (endpoint) =>
+      context.agents.permissions(endpoint),
     [channels.agentIdentity]: (request) => context.agents.identity(request),
     [channels.agentHandoff]: (request) => context.agents.handOff(request),
     [channels.agentRepair]: (request) => {
@@ -1374,6 +1376,7 @@ function registerIPC(): void {
                     channels.startRecording,
                     channels.changeAgent,
                     channels.agentIdentity,
+                    channels.agentPermissions,
                     channels.agentHandoff,
                     channels.agentRepair,
                     channels.changeSnippet,

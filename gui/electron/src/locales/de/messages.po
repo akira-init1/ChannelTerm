@@ -629,6 +629,61 @@ msgid "activityMonitor.value.wait"
 msgstr "Warten"
 
 #. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.agentId"
+msgstr "Agenten-ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.all"
+msgstr "Alle Aktivitäten"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.callId"
+msgstr "Aufruf-ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.channelId"
+msgstr "Kanal-ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.close"
+msgstr "Sekundäre Seitenleiste ausblenden"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.current"
+msgstr "Aktuelle Sitzung"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.finished"
+msgstr "Beendet um"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.scope"
+msgstr "Aktivitätsbereich"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.sinceCall"
+msgstr "Seit Beginn des Aufrufs"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.started"
+msgstr "Gestartet um"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.targetFilters"
+msgstr "Zielfilter"
+
+#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.absent"
 msgstr "Nicht erkannt"
@@ -1177,7 +1232,7 @@ msgstr "Zugangsdaten widerrufen"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.revokeIdentity"
-msgstr "Zugriff widerrufen"
+msgstr "Bearer-Token widerrufen"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1497,6 +1552,16 @@ msgstr "Wiederherstellung fehlgeschlagen · ursprüngliche Sitzung geschlossen; 
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.foreign"
+msgstr "Eine andere Instanz steuert die Sitzung. Übernehmen Sie sie zuerst in den Sitzungsdetails."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.humanPaused"
+msgstr "Manuelle Steuerung · KI pausiert"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.interrupt"
 msgstr "KI unterbrechen"
 
@@ -1509,6 +1574,11 @@ msgstr "🔒 Nur manuell"
 #: src/shared/menu-messages.ts
 msgid "control.mine"
 msgstr "Übernehmen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.notPaused"
+msgstr "KI nicht pausiert"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1534,6 +1604,11 @@ msgstr "KI-Zugriff sperren"
 #: src/shared/menu-messages.ts
 msgid "control.query"
 msgstr "Ursprüngliches Ergebnis abfragen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.resume"
+msgstr "KI fortsetzen"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1564,6 +1639,11 @@ msgstr "Steuerung übernehmen"
 #: src/shared/menu-messages.ts
 msgid "control.title"
 msgstr "Sitzungssteuerung"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.unavailable"
+msgstr "Sitzungssteuerung nicht verfügbar"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3166,6 +3246,56 @@ msgstr "Dieser Text enthält Zeilenumbrüche und kann Befehle auf dem Ziel ausf�
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "permission.grant"
+msgstr "Gerätebedienung erlauben"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.read"
+msgstr "Nur lesen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.revoke"
+msgstr "Auf Lesezugriff beschränken"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.saved"
+msgstr "Kein Zugriff · Gespeicherte Berechtigung"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.scope"
+msgstr "Diese Berechtigung gilt für Geräte auf dem gesamten aktuellen Host, über den aktuellen Kanal oder die Sitzung hinaus."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.select"
+msgstr "Agent auswählen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.title"
+msgstr "Agent-Berechtigungen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.unsupported"
+msgstr "Dieser Host unterstützt keine Verwaltung von Agent-Berechtigungen."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.updated"
+msgstr "Agent-Berechtigungen aktualisiert"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.write"
+msgstr "Geräte bedienen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "profiles.default"
 msgstr "Standard"
 
@@ -4320,6 +4450,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.agentActivity"
+msgstr "Agent-Aktivität anzeigen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.apply"
 msgstr "Anwenden"
 
@@ -4345,8 +4480,18 @@ msgstr "Terminalauswahl kopieren"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.copySelectionAI"
+msgstr "Auswahl für KI kopieren"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.description"
 msgstr "Lokale Beschreibung (optional)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.embedded"
+msgstr "Embedded-Debugging"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -4400,6 +4545,16 @@ msgstr "Eingabe fortsetzen"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.scrollBottom"
+msgstr "Nach unten scrollen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.selectAll"
+msgstr "Alles auswählen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.sequence"
 msgstr "Laufende Nummern anzeigen"
 
@@ -4437,6 +4592,11 @@ msgstr "Größensteuerung freigeben"
 #: src/shared/menu-messages.ts
 msgid "terminal.sizeTake"
 msgstr "Diese Ansicht für die entfernte Größe verwenden"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.startRecording"
+msgstr "Fortlaufende Aufzeichnung starten"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

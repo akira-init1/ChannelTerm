@@ -39,7 +39,7 @@ export async function checkIdle(environment, preloadArgs) {
     await expect(page.locator(".xterm-screen")).toBeVisible();
     await expect(page.locator(".host-idle-policy")).toHaveCount(0);
     await expect(page.getByTestId("control-takeover")).toBeEnabled();
-    await expect(page.getByTestId("control-allow")).toBeVisible();
+    await expect(page.getByTestId("control-allow")).toHaveCount(0);
     const single = await observer.openConnection({
       kind: "serial",
       port: "COM8",

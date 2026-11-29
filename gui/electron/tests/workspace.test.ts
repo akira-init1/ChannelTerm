@@ -214,6 +214,89 @@ test("preferences preserve language, layout and terminal defaults; invalid data 
     );
 });
 
+test("saved Agent activity migrates from the bottom panel to the right sidebar", () => {
+  const { panelTabOrder, panelTab, ...earlier } = defaultWorkbenchPreferences;
+  const legacy = {
+    ...earlier,
+    language: "ja",
+    panelTab: "agentActivity",
+    panelVisible: true,
+    auxiliaryWidth: 287,
+  };
+  assert.deepEqual(restoreWorkbenchPreferences(JSON.stringify(legacy)), {
+    ...defaultWorkbenchPreferences,
+    language: "ja",
+    auxiliaryVisible: true,
+    auxiliaryWidth: 287,
+  });
+  const hidden = restoreWorkbenchPreferences(
+    JSON.stringify({ ...legacy, panelVisible: false }),
+  );
+  assert.equal(hidden.auxiliaryVisible, false);
+  const previous = restoreWorkbenchPreferences(
+    JSON.stringify({
+      ...earlier,
+      auxiliaryVisible: true,
+      auxiliaryWidth: 287,
+      auxiliaryTabOrder: ["agentActivity", "details"],
+      auxiliaryTab: "details",
+      panelTab: "status",
+    }),
+  );
+  assert.equal(previous.auxiliaryVisible, true);
+  assert.equal(previous.auxiliaryWidth, 287);
+  assert.equal(Object.hasOwn(previous, "auxiliaryTabOrder"), false);
+  assert.equal(Object.hasOwn(previous, "auxiliaryTab"), false);
+  assert.deepEqual(previous.panelTabOrder, panelTabOrder);
+  assert.equal(previous.panelTab, "status");
+  assert.equal(
+    restoreWorkbenchPreferences(JSON.stringify(earlier)).panelTab,
+    panelTab,
+  );
+});
+
+test("bottom panel order restores only a complete permutation of known tabs", () => {
+  const preferences = {
+    ...defaultWorkbenchPreferences,
+    language: "ja",
+    panelTabOrder: ["activity", "transfers", "status"],
+  };
+  assert.deepEqual(
+    restoreWorkbenchPreferences(JSON.stringify(preferences)),
+    preferences,
+  );
+  const invalid = restoreWorkbenchPreferences(
+    JSON.stringify({
+      ...preferences,
+      panelTabOrder: ["agentActivity", "status", "transfers"],
+    }),
+  );
+  assert.deepEqual(
+    invalid.panelTabOrder,
+    defaultWorkbenchPreferences.panelTabOrder,
+  );
+  assert.equal(invalid.language, "ja");
+});
+
+test("the last selected bottom panel tab is restored independently of tab order", () => {
+  const preferences = {
+    ...defaultWorkbenchPreferences,
+    panelTabOrder: ["activity", "transfers", "status"],
+    panelTab: "status",
+  };
+  assert.deepEqual(
+    restoreWorkbenchPreferences(JSON.stringify(preferences)),
+    preferences,
+  );
+  const fallback = restoreWorkbenchPreferences(
+    JSON.stringify({
+      ...preferences,
+      panelTab: "unknown",
+    }),
+  );
+  assert.equal(fallback.panelTab, "activity");
+});
+
 test("line column choices restore per tab without persisting metadata or changing defaults", () => {
   const saved = {
     ...snapshot,

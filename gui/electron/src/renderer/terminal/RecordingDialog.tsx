@@ -37,11 +37,13 @@ export function RecordingDialog({
   attachment,
   records,
   t,
+  initialError = "",
   onClose,
 }: {
   attachment?: Attachment;
   records: RecordingStatus[];
   t: (id: string) => string;
+  initialError?: string;
   onClose: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -49,7 +51,7 @@ export function RecordingDialog({
   const [segmentMiB, setSegmentMiB] = useState(8);
   const [segments, setSegments] = useState(4);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(initialError);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);

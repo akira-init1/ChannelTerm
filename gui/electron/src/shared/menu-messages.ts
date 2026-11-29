@@ -3,6 +3,53 @@ import type { MessageDescriptor } from "@lingui/core";
 // Lingui 5 extracts these official annotated descriptors without a runtime macro
 // transform. Translations belong in PO catalogs; this file owns IDs and English defaults.
 export const menuMessages = [
+  /* i18n */ {
+    id: "control.unavailable",
+    message: "Session control unavailable",
+  },
+  /* i18n */ {
+    id: "permission.saved",
+    message: "No access · Saved permission",
+  },
+  /* i18n */ { id: "permission.title", message: "Agent permissions" },
+  /* i18n */ { id: "permission.select", message: "Select an Agent" },
+  /* i18n */ { id: "permission.read", message: "Read only" },
+  /* i18n */ { id: "permission.write", message: "Device operations" },
+  /* i18n */ { id: "permission.grant", message: "Grant device operations" },
+  /* i18n */ { id: "permission.revoke", message: "Restore read-only access" },
+  /* i18n */ {
+    id: "permission.scope",
+    message:
+      "This grant applies to devices across the current Host, beyond the current Channel or Session.",
+  },
+  /* i18n */ {
+    id: "permission.unsupported",
+    message: "This Host does not support Agent permission management.",
+  },
+  /* i18n */ { id: "permission.updated", message: "Agent permissions updated" },
+  /* i18n */ {
+    id: "control.foreign",
+    message:
+      "Another controller holds this Session. Take control in Session details before resuming AI.",
+  },
+  /* i18n */ { id: "control.resume", message: "Resume AI operations" },
+  /* i18n */ {
+    id: "control.humanPaused",
+    message: "Human control · AI paused",
+  },
+  /* i18n */ { id: "control.notPaused", message: "AI not paused" },
+  /* i18n */ { id: "terminal.selectAll", message: "Select all" },
+  /* i18n */ { id: "terminal.scrollBottom", message: "Scroll to bottom" },
+  /* i18n */ { id: "terminal.embedded", message: "Embedded debugging" },
+  /* i18n */ {
+    id: "terminal.copySelectionAI",
+    message: "Copy selection for AI",
+  },
+  /* i18n */ { id: "terminal.agentActivity", message: "View Agent Activity" },
+  /* i18n */ {
+    id: "terminal.startRecording",
+    message: "Start continuous recording",
+  },
   /* i18n */ { id: "agent.confirm", message: "Confirm" },
   /* i18n */ {
     id: "agent.handoff.title",
@@ -86,7 +133,7 @@ export const menuMessages = [
   /* i18n */ { id: "agent.selectIdentity", message: "Use for local setup" },
   /* i18n */ { id: "agent.rename", message: "Rename" },
   /* i18n */ { id: "agent.rotateIdentity", message: "Reissue credential" },
-  /* i18n */ { id: "agent.revokeIdentity", message: "Revoke access" },
+  /* i18n */ { id: "agent.revokeIdentity", message: "Revoke Bearer Token" },
   /* i18n */ { id: "agent.removeIdentity", message: "Delete identity" },
   /* i18n */ { id: "agent.active", message: "Credential active" },
   /* i18n */ { id: "agent.revoked", message: "Credential revoked" },

@@ -275,4 +275,19 @@ export const activityMessages = [
   /* i18n */ { id: "activityMonitor.value.start", message: "Start" },
   /* i18n */ { id: "activityMonitor.value.status", message: "Status" },
   /* i18n */ { id: "activityMonitor.value.wait", message: "Wait" },
+  // Sidebar-only labels stay outside the namespace exported to the Go CLI.
+  /* i18n */ { id: "activitySidebar.agentId", message: "Agent ID" },
+  /* i18n */ { id: "activitySidebar.all", message: "All activity" },
+  /* i18n */ { id: "activitySidebar.callId", message: "Call ID" },
+  /* i18n */ { id: "activitySidebar.channelId", message: "Channel ID" },
+  /* i18n */ { id: "activitySidebar.close", message: "Hide secondary sidebar" },
+  /* i18n */ { id: "activitySidebar.current", message: "Current session" },
+  /* i18n */ { id: "activitySidebar.finished", message: "Finished at" },
+  /* i18n */ { id: "activitySidebar.scope", message: "Activity scope" },
+  /* i18n */ {
+    id: "activitySidebar.sinceCall",
+    message: "Since the call started",
+  },
+  /* i18n */ { id: "activitySidebar.started", message: "Started at" },
+  /* i18n */ { id: "activitySidebar.targetFilters", message: "Target filters" },
 ] as const;

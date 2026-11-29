@@ -35,7 +35,7 @@ func requireHTTPIdentity(store config.ClientStore, scheme, kind string, next htt
 		header := r.Header.Get("Authorization")
 		if len(r.Header.Values("Authorization")) != 1 || !strings.HasPrefix(header, scheme+" ") || len(header) > 4096 {
 			w.Header().Set("WWW-Authenticate", scheme)
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			http.Error(w, "unauthorized: check the configured credential; ask the operator to inspect or rotate it in AI Integration > Agent identities", http.StatusUnauthorized)
 			return
 		}
 		token := strings.TrimPrefix(header, scheme+" ")
@@ -46,7 +46,7 @@ func requireHTTPIdentity(store config.ClientStore, scheme, kind string, next htt
 		}
 		if !ok {
 			w.Header().Set("WWW-Authenticate", scheme)
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			http.Error(w, "unauthorized: check the configured credential; ask the operator to inspect or rotate it in AI Integration > Agent identities", http.StatusUnauthorized)
 			return
 		}
 		if kind != "" && client.Kind != kind {

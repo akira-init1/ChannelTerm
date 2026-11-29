@@ -19,7 +19,7 @@ function matchesPrompt(buffer: IBuffer, row: number) {
   return prompts.some((pattern) => pattern.test(text + " "));
 }
 
-/** Keep concealed cells concealed in the plain-text history and accessibility labels. */
+/** Keep concealed cells out of the accessibility labels. */
 function visibleText(buffer: IBuffer, row: number, cell: IBufferCell) {
   const line = buffer.getLine(row);
   if (!line) return "";
@@ -32,6 +32,109 @@ function visibleText(buffer: IBuffer, row: number, cell: IBufferCell) {
       : value.getChars() || " ";
   }
   return text.replace(/ +$/, "");
+}
+
+interface HistoryStyle {
+  classes: string;
+  foreground: string;
+  background: string;
+}
+
+interface HistoryRun extends HistoryStyle {
+  text: string;
+}
+
+const defaultStyle: HistoryStyle = {
+  classes: "",
+  foreground: "",
+  background: "",
+};
+const inverseDefaultColor = 257; // Pinned xterm DOM renderer's swapped default colors.
+
+/** Use xterm's own palette classes so remote palette changes also reach folded rows. */
+function historyStyle(cell: IBufferCell, brightenBold: boolean): HistoryStyle {
+  if (cell.isAttributeDefault()) return defaultStyle;
+  const inverse = cell.isInverse();
+  const dim = cell.isDim();
+  const bold = cell.isBold();
+  const fg = inverse ? cell.getBgColor() : cell.getFgColor();
+  const bg = inverse ? cell.getFgColor() : cell.getBgColor();
+  const foregroundRGB = inverse ? cell.isBgRGB() : cell.isFgRGB();
+  const backgroundRGB = inverse ? cell.isFgRGB() : cell.isBgRGB();
+  const foregroundPalette = inverse ? cell.isBgPalette() : cell.isFgPalette();
+  const backgroundPalette = inverse ? cell.isFgPalette() : cell.isBgPalette();
+  const classes: string[] = [];
+  if (bold) classes.push("xterm-bold");
+  if (cell.isItalic()) classes.push("xterm-italic");
+  if (dim) classes.push("xterm-dim");
+  if (cell.isUnderline()) classes.push("xterm-underline-1");
+  if (cell.isOverline()) classes.push("xterm-overline");
+  if (cell.isStrikethrough()) classes.push("xterm-strikethrough");
+  if (foregroundPalette)
+    classes.push(`xterm-fg-${brightenBold && bold && fg < 8 ? fg + 8 : fg}`);
+  else if (inverse && !foregroundRGB)
+    classes.push(`xterm-fg-${inverseDefaultColor}`);
+  if (backgroundPalette) classes.push(`xterm-bg-${bg}`);
+  else if (inverse && !backgroundRGB)
+    classes.push(`xterm-bg-${inverseDefaultColor}`);
+
+  return {
+    classes: classes.join(" "),
+    foreground: foregroundRGB
+      ? `#${fg.toString(16).padStart(6, "0")}`
+      : dim && !foregroundPalette && !inverse
+        ? "color-mix(in srgb, currentColor 50%, transparent)"
+        : "",
+    background: backgroundRGB ? `#${bg.toString(16).padStart(6, "0")}` : "",
+  };
+}
+
+/** Project the visible prefix as selectable text with one span per styled run. */
+function historyRuns(
+  buffer: IBuffer,
+  rows: readonly number[],
+  brightenBold: boolean,
+) {
+  const runs: HistoryRun[] = [];
+  const cell = buffer.getNullCell();
+  for (const [index, row] of rows.entries()) {
+    if (index) runs.push({ ...defaultStyle, text: "\n" });
+    const line = buffer.getLine(row);
+    if (!line) continue;
+    let last = line.length - 1;
+    // Retain a painted background even past the last visible character.
+    for (; last >= 0; last--) {
+      const value = line.getCell(last, cell);
+      if (
+        value?.getWidth() &&
+        (!value.isBgDefault() ||
+          value.isInverse() ||
+          (!value.isInvisible() && /[^ ]/.test(value.getChars())))
+      )
+        break;
+    }
+    let run: HistoryRun | undefined;
+    for (let column = 0; column <= last; column++) {
+      const value = line.getCell(column, cell);
+      if (!value?.getWidth()) continue;
+      const style = historyStyle(value, brightenBold);
+      const text = value.isInvisible()
+        ? " ".repeat(value.getWidth())
+        : value.getChars() || " ";
+      if (
+        run &&
+        run.classes === style.classes &&
+        run.foreground === style.foreground &&
+        run.background === style.background
+      )
+        run.text += text;
+      else {
+        run = { ...style, text };
+        runs.push(run);
+      }
+    }
+  }
+  return runs;
 }
 
 interface Block {
@@ -65,6 +168,10 @@ export class OutputFold {
   private readonly promptHandler;
   private blocks: Block[] = [];
   private readonly screen: Element | null;
+  private readonly liveRows: Element | null;
+  private readonly viewport: HTMLElement | null;
+  private readonly themeClass: string | undefined;
+  private historyContent = "";
   private readonly bufferChange;
   private readonly selectionChange;
   private readonly buttons = new Map<number, HTMLButtonElement>();
@@ -112,6 +219,15 @@ export class OutputFold {
     private readonly onToggle: () => void,
   ) {
     this.screen = terminal.element?.querySelector(".xterm-screen") ?? null;
+    this.liveRows = this.screen?.querySelector(".xterm-rows") ?? null;
+    this.viewport =
+      terminal.element?.querySelector(".xterm-scrollable-element") ?? null;
+    // Match the pinned renderer's stylesheet scope without putting selectable
+    // history inside xterm's input surface or duplicating its ANSI palette.
+    this.themeClass = Array.from(terminal.element?.classList ?? []).find(
+      (name) => /^xterm-dom-renderer-owner-\d+$/.test(name),
+    );
+    if (this.themeClass) history.classList.add(this.themeClass);
     this.promptHandler = terminal.parser.registerOscHandler(133, (data) => {
       if (
         (data === "A" || data.startsWith("A;")) &&
@@ -265,6 +381,7 @@ export class OutputFold {
     const source =
       (rows[tail] ?? buffer.viewportY + terminal.rows) - buffer.viewportY;
     const last = rows.at(-1)! - buffer.viewportY + 1;
+    const foreground = this.liveRows && getComputedStyle(this.liveRows).color;
     this.surface.style.setProperty(
       "--fold-offset",
       `${(tail - source) * height}px`,
@@ -276,13 +393,32 @@ export class OutputFold {
     );
     this.surface.dataset.folded = "";
     this.history.style.font = `${terminal.options.fontSize}px/${height}px ${terminal.options.fontFamily}`;
+    if (foreground) this.history.style.color = foreground;
+    if (this.viewport)
+      this.history.style.backgroundColor = this.viewport.style.backgroundColor;
     this.history.hidden = tail === 0;
-    const cell = buffer.getNullCell();
-    const text = rows
-      .slice(0, tail)
-      .map((row) => visibleText(buffer, row, cell))
-      .join("\n");
-    if (text !== this.history.textContent) this.history.textContent = text;
+    const runs = historyRuns(
+      buffer,
+      rows.slice(0, tail),
+      !!terminal.options.drawBoldTextInBrightColors,
+    );
+    const content = JSON.stringify(runs);
+    if (content !== this.historyContent) {
+      const fragment = document.createDocumentFragment();
+      for (const { text, classes, foreground, background } of runs) {
+        if (!classes && !foreground && !background) fragment.append(text);
+        else {
+          const span = document.createElement("span");
+          span.className = classes;
+          span.style.color = foreground;
+          span.style.backgroundColor = background;
+          span.textContent = text;
+          fragment.append(span);
+        }
+      }
+      this.history.replaceChildren(fragment);
+      this.historyContent = content;
+    }
     this.history.style.height = `${tail * height}px`;
     return rows;
   }
@@ -352,6 +488,7 @@ export class OutputFold {
     if (!this.surface.hasAttribute("data-folded")) return;
     this.surface.removeAttribute("data-folded");
     this.history.hidden = true;
+    this.historyContent = "";
     this.history.textContent = "";
   }
 
@@ -376,6 +513,7 @@ export class OutputFold {
 
   dispose() {
     this.reset();
+    if (this.themeClass) this.history.classList.remove(this.themeClass);
     this.promptHandler.dispose();
     this.bufferChange.dispose();
     this.selectionChange.dispose();

@@ -10,6 +10,9 @@ import type { SessionSummary } from "./api";
 export const preferencesKey = "channelterm.preferences.v1";
 export const workspaceKey = "channelterm.workspace.v1";
 
+export const bottomPanelTabs = ["transfers", "status", "activity"] as const;
+export type BottomPanelTab = (typeof bottomPanelTabs)[number];
+
 /** Local presentation defaults. No Host, input queue or terminal screen state. */
 export interface WorkbenchPreferences {
   confirmTakeover: boolean;
@@ -21,7 +24,8 @@ export interface WorkbenchPreferences {
   auxiliaryVisible: boolean;
   auxiliaryWidth: number;
   panelVisible: boolean;
-  panelTab: "transfers" | "status" | "activity" | "agentActivity";
+  panelTabOrder: readonly BottomPanelTab[];
+  panelTab: BottomPanelTab;
   panelHeight: number;
   terminal: TerminalSettings;
 }
@@ -33,9 +37,10 @@ export const defaultWorkbenchPreferences: WorkbenchPreferences = {
   sidebarView: "sessions",
   sidebarWidth: null,
   auxiliaryVisible: false,
-  auxiliaryWidth: 260,
+  auxiliaryWidth: 336,
   panelVisible: false,
-  panelTab: "transfers",
+  panelTabOrder: bottomPanelTabs,
+  panelTab: bottomPanelTabs[0],
   panelHeight: 220,
   terminal: { ...defaultTerminalSettings },
 };
@@ -67,6 +72,18 @@ function parse(raw: string | null, max: number): unknown {
   }
 }
 
+function restorePanelOrder<T extends string>(
+  value: unknown,
+  defaults: readonly T[],
+): readonly T[] {
+  if (!Array.isArray(value) || value.length !== defaults.length)
+    return defaults;
+  const order = value.filter((entry): entry is T =>
+    defaults.some((tab) => tab === entry),
+  );
+  return new Set(order).size === defaults.length ? order : defaults;
+}
+
 /** Validate and project persisted preferences, ignoring unknown data rather than retaining it. */
 export function restoreWorkbenchPreferences(
   raw: string | null,
@@ -85,10 +102,6 @@ export function restoreWorkbenchPreferences(
     typeof v.auxiliaryVisible !== "boolean" ||
     !size(v.auxiliaryWidth, 180, 480) ||
     typeof v.panelVisible !== "boolean" ||
-    (v.panelTab !== "transfers" &&
-      v.panelTab !== "status" &&
-      v.panelTab !== "activity" &&
-      v.panelTab !== "agentActivity") ||
     !size(v.panelHeight, 100, 2000) ||
     !isTerminalSettings(v.terminal)
   )
@@ -96,6 +109,9 @@ export function restoreWorkbenchPreferences(
       ...defaultWorkbenchPreferences,
       terminal: { ...defaultTerminalSettings },
     };
+  // Earlier v1 records placed the monitor in the bottom panel.
+  const legacyActivity = v.panelTab === "agentActivity";
+  const panelTabOrder = restorePanelOrder(v.panelTabOrder, bottomPanelTabs);
   return {
     confirmTakeover: v.confirmTakeover !== false,
     waitSeconds:
@@ -106,10 +122,14 @@ export function restoreWorkbenchPreferences(
     sidebarVisible: v.sidebarVisible,
     sidebarView: v.sidebarView,
     sidebarWidth: v.sidebarWidth,
-    auxiliaryVisible: v.auxiliaryVisible,
+    auxiliaryVisible: v.auxiliaryVisible || (legacyActivity && v.panelVisible),
     auxiliaryWidth: v.auxiliaryWidth,
-    panelVisible: v.panelVisible,
-    panelTab: v.panelTab,
+    panelVisible: !legacyActivity && v.panelVisible,
+    panelTabOrder,
+    panelTab:
+      panelTabOrder.find((tab) => tab === v.panelTab) ??
+      panelTabOrder[0] ??
+      bottomPanelTabs[0],
     panelHeight: v.panelHeight,
     terminal: {
       encoding: v.terminal.encoding,

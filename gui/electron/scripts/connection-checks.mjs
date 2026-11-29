@@ -475,6 +475,19 @@ export async function checkConnections(
     );
     assert.equal(foreignSize.ok, false);
     await page.screenshot({ path: "test-results/ssh-remote-size.png" });
+    await page.locator(".terminal-view:visible").click({ button: "right" });
+    const context = page.locator("#workbench-menu");
+    await expect(
+      context.getByRole("menuitem", { name: "Embedded debugging" }),
+    ).toHaveCount(0);
+    await context
+      .getByRole("menuitem", { name: "File Transfer", exact: true })
+      .focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(context.locator('[data-action="file.send"]')).toBeEnabled();
+    await expect(context.locator('[data-action="file.receive"]')).toBeEnabled();
+    await expect(context.locator('[data-action="file.resume"]')).toHaveCount(0);
+    await page.keyboard.press("Escape");
     await checkSSHFiles(desktop, page, fixture);
     await page
       .locator(".terminal-pane:not([hidden]) .xterm-helper-textarea")

@@ -1,5 +1,7 @@
 import {
   isAgentIdentity,
+  isAgentPermission,
+  type AgentPermission,
   type AgentIdentity,
   type AgentIdentityRequest,
 } from "../../shared/agents";
@@ -330,7 +332,10 @@ export class HostClient {
     );
   }
 
-  async manageAgent(q: AgentIdentityRequest | { action: "list" }): Promise<{
+  async manageAgent(
+    q: AgentIdentityRequest | { action: "list" | "list_permissions" },
+  ): Promise<{
+    permissions?: AgentPermission[];
     agents: AgentIdentity[];
     identity?: AgentIdentity;
     credential?: string;
@@ -353,11 +358,26 @@ export class HostClient {
     if (!response.ok) {
       await response.body?.cancel();
       throw new HostError(
-        response.status === 403 ? "unauthorized" : "tool_error",
+        response.status === 401 || response.status === 403
+          ? "unauthorized"
+          : q.action === "list_permissions" && response.status === 400
+            ? "incompatible"
+            : "tool_error",
         "Host rejected Agent management.",
       );
     }
     const value = object(await boundedHostJSON(response));
+    if (q.action === "list_permissions") {
+      const rows = value.permissions;
+      if (
+        Object.keys(value).length !== 1 ||
+        !Array.isArray(rows) ||
+        rows.length > 128 ||
+        !rows.every(isAgentPermission)
+      )
+        throw incompatible();
+      return { agents: [], permissions: rows };
+    }
     const agents: unknown = value.agents ?? [];
     if (
       !Array.isArray(agents) ||
@@ -455,6 +475,7 @@ export class HostClient {
 
   info(): HostInfo {
     return {
+      management: isManagementToken(this.token),
       releaseAvailable: this.releases.available,
       endpoint: this.endpoint.href,
       hostVersion: this.hostVersion,

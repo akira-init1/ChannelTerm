@@ -130,4 +130,58 @@ export async function checkCommandFolding(page, fixture, observer, attachment) {
         }),
     )
     .toBe(true);
+
+  const styledTranscript =
+    "\x1bcERROR ready uart0 42\r\n" +
+    "\x1b[1;31;44mANSI16\x1b[0m \x1b[38;5;196mANSI256\x1b[0m " +
+    "\x1b[38;2;7;8;9mTRUECOLOR\x1b[0m \x1b[7mINVERSE\x1b[0m " +
+    "\x1b[8mconcealed\x1b[0m tail\r\n$ first\r\nfold-body\r\n$ ";
+  await fixture.command("output", styledTranscript);
+  await expect(firstCommand).toHaveAttribute("aria-expanded", "true");
+  const liveError = page.locator(".xterm-rows").getByText("ERROR", {
+    exact: true,
+  });
+  await expect(liveError).toHaveCSS("color", "rgb(255, 95, 95)");
+  await firstCommand.click();
+  await expect(history).toBeVisible();
+  await expect(history).not.toContainText(/concealed|fold-body/);
+  const styled = (text) => history.getByText(text, { exact: true });
+  await expect(styled("ERROR")).toHaveCSS("color", "rgb(255, 95, 95)");
+  await expect(styled("ANSI16")).toHaveCSS("color", "rgb(241, 76, 76)");
+  await expect(styled("ANSI16")).toHaveCSS(
+    "background-color",
+    "rgb(36, 114, 200)",
+  );
+  await expect(styled("ANSI16")).toHaveCSS("font-weight", "700");
+  await expect(styled("ANSI256")).toHaveCSS("color", "rgb(255, 0, 0)");
+  await expect(styled("TRUECOLOR")).toHaveCSS("color", "rgb(7, 8, 9)");
+  await expect(styled("INVERSE")).toHaveCSS("color", "rgb(16, 19, 24)");
+  await expect(styled("INVERSE")).toHaveCSS(
+    "background-color",
+    "rgb(217, 224, 234)",
+  );
+  await fixture.command("output", "\x1b]4;196;rgb:12/34/56\x07");
+  await expect(styled("ANSI256")).toHaveCSS("color", "rgb(18, 52, 86)");
+  await fixture.command("output", "\x1b]104;196\x07");
+  await expect(styled("ANSI256")).toHaveCSS("color", "rgb(255, 0, 0)");
+
+  for (const [mode, color, background] of [
+    ["monochrome", "rgb(255, 255, 255)", "rgba(0, 0, 0, 0)"],
+    ["semantic", "rgb(241, 76, 76)", "rgb(36, 114, 200)"],
+  ]) {
+    await page.locator('[data-menu="settings"]').click();
+    await page
+      .getByRole("menuitem", { name: "Preferences...", exact: true })
+      .click();
+    const display = page.getByRole("dialog", { name: "Display", exact: true });
+    await display
+      .getByLabel("Terminal style", { exact: true })
+      .selectOption(mode);
+    await display.getByRole("button", { name: "Apply", exact: true }).click();
+    await expect(styled("ANSI16")).toHaveCSS("color", color);
+    await expect(styled("ANSI16")).toHaveCSS("background-color", background);
+  }
+  await firstCommand.click();
+  await expect(history).toBeHidden();
+  await expect(liveError).toHaveCSS("color", "rgb(255, 95, 95)");
 }

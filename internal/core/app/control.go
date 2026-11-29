@@ -517,7 +517,8 @@ func requireHumanControl(ctx context.Context) error {
 	return nil
 }
 
-// AllowAI invalidates every old generation and permits only new explicit work.
+// AllowAI invalidates the old generation and permits new explicit work. A human
+// takeover can only be released by its controller or a validated target-bound delegate.
 func (a *Application) AllowAI(ctx context.Context, id string, p ControlProof) (ControlStatus, error) {
 	if err := requireHumanControl(ctx); err != nil {
 		return ControlStatus{}, err
@@ -544,6 +545,9 @@ func (a *Application) AllowAI(ctx context.Context, id string, p ControlProof) (C
 		return ControlStatus{}, ErrControlStale
 	}
 	if r.view.State != "human" && r.view.State != "idle" {
+		return ControlStatus{}, ErrControlBusy
+	}
+	if r.view.State == "human" && !sameController(ClientIdentityFromContext(ctx), r.view.Client) {
 		return ControlStatus{}, ErrControlBusy
 	}
 	if _, ok := a.leases.leases[t.ID()]; ok {
@@ -808,6 +812,11 @@ func (a *Application) controlRecovered(id, owner string) {
 	if lease, ok := a.leases.leases[id]; ok && lease.Owner == owner {
 		if r := a.leases.controls.entries[id]; r != nil {
 			r.recovered = true
+			// The command's verified end marker accounts for its managed writes.
+			// Keep raw and explicit scopes fenced, even after their lease ends.
+			if lease.controlKind == "command" && r.lifetime == managedScope && r.view.State == "active" && r.view.Version == lease.controlVersion {
+				r.touched = false
+			}
 		}
 	}
 }

@@ -629,6 +629,61 @@ msgid "activityMonitor.value.wait"
 msgstr "等待"
 
 #. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.agentId"
+msgstr "Agent ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.all"
+msgstr "全部活动"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.callId"
+msgstr "调用 ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.channelId"
+msgstr "通道 ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.close"
+msgstr "隐藏右侧栏"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.current"
+msgstr "当前会话"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.finished"
+msgstr "结束时间"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.scope"
+msgstr "活动范围"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.sinceCall"
+msgstr "自调用开始后的耗时"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.started"
+msgstr "开始时间"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.targetFilters"
+msgstr "目标筛选"
+
+#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.absent"
 msgstr "未检测到"
@@ -1177,7 +1232,7 @@ msgstr "凭据已撤销"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.revokeIdentity"
-msgstr "撤销访问权限"
+msgstr "撤销 Bearer Token"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1497,6 +1552,16 @@ msgstr "恢复失败 · 原会话已关闭；远端工作可能继续运行"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.foreign"
+msgstr "其他控制者已接管。请先在会话详情中人工接管，再恢复 AI 操作。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.humanPaused"
+msgstr "人工接管中 · AI 已暂停"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.interrupt"
 msgstr "打断 AI"
 
@@ -1509,6 +1574,11 @@ msgstr "🔒 仅手动"
 #: src/shared/menu-messages.ts
 msgid "control.mine"
 msgstr "我来接管"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.notPaused"
+msgstr "AI 未暂停"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1537,6 +1607,11 @@ msgstr "查询原请求结果"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.resume"
+msgstr "恢复 AI 操作"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.sshWarning"
 msgstr "取消此独立 SSH 任务？专用连接将关闭，终端会话保持打开。可能留下未完成的文件。"
 
@@ -1558,12 +1633,17 @@ msgstr "恢复已确认 · AI 仍暂停"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "control.takeover"
-msgstr "接管"
+msgstr "人工接管"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "control.title"
 msgstr "会话控制"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.unavailable"
+msgstr "无法获取会话控制状态"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3166,6 +3246,56 @@ msgstr "文本包含换行，可能在目标上执行命令。请确认内容后
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "permission.grant"
+msgstr "授予设备操作权限"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.read"
+msgstr "只读"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.revoke"
+msgstr "恢复只读"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.saved"
+msgstr "当前无法访问 · 已保存的权限"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.scope"
+msgstr "此授权对当前 Host 上的设备生效，而不仅限于当前 Channel 或 Session。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.select"
+msgstr "选择 Agent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.title"
+msgstr "Agent 权限管理"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.unsupported"
+msgstr "此 Host 不支持 Agent 权限管理。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.updated"
+msgstr "Agent 权限已更新"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.write"
+msgstr "设备操作权限"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "profiles.default"
 msgstr "默认"
 
@@ -4320,6 +4450,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.agentActivity"
+msgstr "查看 Agent 活动"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.apply"
 msgstr "应用"
 
@@ -4345,8 +4480,18 @@ msgstr "复制终端选中内容"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.copySelectionAI"
+msgstr "复制选中内容给 AI"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.description"
 msgstr "本地描述（可选）"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.embedded"
+msgstr "嵌入式调试"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -4400,6 +4545,16 @@ msgstr "恢复输入"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.scrollBottom"
+msgstr "滚动到底部"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.selectAll"
+msgstr "全选"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.sequence"
 msgstr "显示序号"
 
@@ -4437,6 +4592,11 @@ msgstr "释放尺寸控制权"
 #: src/shared/menu-messages.ts
 msgid "terminal.sizeTake"
 msgstr "由此视图控制远端尺寸"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.startRecording"
+msgstr "开始持续日志记录"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

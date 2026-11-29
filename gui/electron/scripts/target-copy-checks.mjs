@@ -22,6 +22,7 @@ export async function checkTargetCopy(desktop, page, fixture, sessionId) {
     );
     for (const locale of locales) {
       const i18n = setupI18n({ locale, messages: menuCatalogs });
+      await page.bringToFront();
       await desktop.evaluate(
         ({ Menu }, locale) =>
           Menu.getApplicationMenu()

@@ -215,6 +215,36 @@ pass `--endpoint MCP_URL` before the positional ID and provide its management cr
 `CHANNELTERM_HTTP_AUTH_TOKEN`. Use HTTPS or a loopback tunnel. Ordinary Agent credentials cannot
 administer identities. See [Agent setup](../getting-started/http-authentication-migration.md).
 
+### Manage Agent device access
+
+`agent list` includes `write_allowed` in each JSON identity. `false` means read-only and
+`true` means the Host has saved a device-operation grant. The separate `credential_status`
+field reports whether the credential is active or revoked. Older remote Hosts that only support
+identity listing omit `write_allowed`.
+
+```powershell
+channelterm agent access
+channelterm agent access Codex --write
+channelterm agent access Codex --read-only
+```
+
+Without arguments, use Up/Down and Enter to select an identity and its device access. The
+list shows each Agent's name, type, ID, grant, and credential status. Review the identity,
+Host, and scope, then type `yes` to apply. Press `q` during selection, press Ctrl+C,
+or decline the confirmation to cancel.
+
+For non-interactive use, pass a full Agent ID or unique, case-sensitive display name with
+exactly one access flag. Quote names containing spaces. A full ID takes precedence over names.
+If multiple Agents share a name, use the interactive list or pass the intended full ID.
+Use `--endpoint MCP_URL` with the target Host's management credential to manage another Host.
+
+New Agents start read-only. `--write` permits device operations across the selected Host,
+subject to Session control and Lease requirements. `--read-only` denies new device
+operations and preserves read access for an active credential. The change applies to subsequent
+requests using the existing token. Accepted work can continue, and resuming Agent operations
+after human takeover requires separate confirmation. The GUI and CLI use the same saved grant. `agent revoke ID`
+disables the credential itself.
+
 ### Monitor Agent activity
 
 `channelterm agent activity` reads the live snapshot from the authenticated HTTP Host. It shows
@@ -1161,7 +1191,7 @@ post-disconnect recovery, or with legacy helpers. All bridges have a 24-hour max
 `channelterm clients --help` describes local registration, public JSON listing,
 write grants/revocation, and removal. New agents are read-only; `clients grant CL-...`
 allows device operations across this Host, and `clients revoke CL-...` rejects new
-operations without cancelling accepted work. Run these commands under the Host's configuration account and
+operations without cancelling accepted work. **AI Integration > Agent identities > Agent permissions** changes the same registration on the GUI's connected Host. Run these commands under the Host's configuration account and
 matching `CHANNELTERM_HOST_CONFIG_DIR`. For example:
 
 ```powershell
@@ -1216,7 +1246,7 @@ fresh writable Host observation before local input resumes. An expired/unavailab
 unknown, not proof of failure or permission to retry. The key is shown locally; after leaving the
 attachment, an authorized MCP reader can query it while Host retention lasts.
 
-`Ctrl+] a` separately confirms allowing **new** AI operations. It never restarts a cancelled
+The controlling instance uses `Ctrl+] a` to confirm allowing **new** AI operations. A different instance must explicitly take over first. It never restarts a cancelled
 operation or restores discarded input. Ordinary Ctrl+C retains its existing behavior. During a
 file transfer owned by this local attachment, `Ctrl+] i` opens the existing safe file-cancellation
 confirmation, just like its existing Ctrl+C path; this cancels that transfer rather than acquiring

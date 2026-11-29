@@ -199,13 +199,18 @@ The measured terminal container has no padding; spacing sits outside it so FitAd
 overestimate the available cell area. Application styles do not target xterm's internal
 `.terminal` class.
 
-The right sidebar displays the selected Session reference/label, endpoint, transport, state,
-opaque ID, and active lease type from existing snapshots. It provides no MCP/Agent controls.
+The resizable right sidebar shows **Agent Activity** in an independently scrollable area.
+Local workbench preferences store its visibility and preferred width (336 CSS px by default).
+The renderer clamps the visible width in compact windows and temporarily hides the sidebar
+below 720 CSS px.
 The bottom panel starts hidden and has **File transfers**, **Session status** and **Session activity** tabs. View menu
 actions can open any tab even with no retained history. A newly observed transfer or a local
 start/resume opens File transfers; later progress updates do not reopen a manually hidden panel.
 The top divider resizes the bottom panel from 100 px to 45% of the workspace, with Up/Down,
-Home/End, pointer dragging and double-click reset. Tab arrow keys and Home/End change tabs.
+Home/End, pointer dragging and double-click reset. The bottom tabs support drag reordering and
+Shift+Left/Right on a focused tab. Ordinary opening and startup restore the last selected tab
+or use the first tab when there is no valid saved selection.
+Named menu actions still open their specific tab. Arrow keys and Home/End change selection.
 Hiding panels or changing tabs keeps transfer observation and cancellation state mounted and
 never closes an attachment or changes a Host lease. Transfer labels remain 12 px with 6 px tracks.
 
@@ -300,11 +305,12 @@ Host's bounded retained bytes do not establish a complete historical terminal-st
 
 ### Agent activity
 
-The Agent Activity bottom-panel tab uses the same management snapshot as the CLI through one
-fixed, validated Main/Preload request. Each window polls while the tab is visible. A replacement
-query or window cleanup cancels that window's pending request. The monitor has its own query
-lifetime and works independently of terminal attachments and output cursors. Lingui renders the
-labels locally from the same PO catalogs used to generate the independent CLI resource.
+The Agent Activity right sidebar uses the same management snapshot as the CLI through one
+fixed, validated Main/Preload request. Each window polls while the sidebar and window are visible.
+A replacement query, hidden sidebar or window cleanup cancels that window's pending request. The
+monitor uses local Session labels and has its own query lifetime, independent of terminal output
+cursors. Lingui renders the tool descriptions from the same PO entries used by the CLI. Sidebar
+labels are desktop-only.
 See the [Agent activity Host API](../reference/gui-host-api.md#agent-activity).
 
 ### Retained Session observations
@@ -734,7 +740,7 @@ or arm64 compatibility. See [GUI development](../development/electron-gui.md) fo
 No MCP SSH-open, remote PTY resize, or client-file transfer orchestration API exists. SSH creation
 uses the separate desktop Host API. The serial file UI invokes the existing CLI and observes Host
 events; it adds no upload API. Authorized SSH views forward local fitting through the desktop size-control route. The debug sidebar
-is observational; the separate Session control strip can request managed recovery. Serial transfer
+is observational; the global status bar can request managed recovery. Serial transfer
 cancellation uses existing Host control tools.
 There is no built-in Agent, automatic persistence of terminal output, nested terminal splitting,
 or complete terminal-state migration. None of these gaps is filled by bypassing Application or changing MCP schemas.
@@ -772,7 +778,7 @@ Selection, filtering, full-ID association, port-role details and locating an exi
 local presentation. Debug badges also conservatively indicate existing debug leases without
 claiming a running/stopped inferior. External reports retain source labels and Host freshness;
 manual registrations remain unknown. The sidebar has no launch, breakpoint, stepping or stop
-commands. The separate Session control strip below can request Host-managed takeover/recovery.
+commands. The global status bar can request Host-managed takeover and recovery.
 All labels use the nine maintained Lingui catalogs. See the
 [observation contract](../reference/mcp-tools.md#unified-debug-observation).
 
@@ -835,7 +841,7 @@ a bounded pending/result view and explicit result queries, including after disco
 retargets a pending request to the selected tab or persists it. Current Host state alone determines
 writability. The independent SSH action uses a managed task ID and Application's human-management
 check; it neither obtains a PTY scope nor receives private task paths. See the
-[control strip workflow](../reference/gui-menus.md#human-interruption-and-control).
+[status bar control workflow](../reference/gui-menus.md#human-interruption-and-control).
 
 The Host owns Session reclamation and idle exit. Main waits for in-flight disconnects when the last
 window closes and reads the effective policy when Host settings open. The background MCP checkbox

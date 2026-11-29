@@ -30,6 +30,9 @@ export interface TerminalControls {
   clear(): void;
   focus(): void;
   copy(): void;
+  hasSelection(): boolean;
+  selectAll(): void;
+  scrollBottom(): void;
   paste(): void;
   insertSizeCommand(): void;
   find(): void;
@@ -156,8 +159,10 @@ export function TerminalView({
   }>();
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFocus, setSearchFocus] = useState(0);
+  const selectedText = () =>
+    fold.current?.selection() || local.current?.getSelection();
   async function copy() {
-    const text = fold.current?.selection() || local.current?.getSelection();
+    const text = selectedText();
     if (!text || clipboardBusy.current) return;
     clipboardBusy.current = true;
     const target = local.current;
@@ -219,6 +224,9 @@ export function TerminalView({
       },
       focus: () => local.current?.focus(),
       copy: () => void copy(),
+      hasSelection: () => !!selectedText(),
+      selectAll: () => local.current?.selectAll(),
+      scrollBottom: () => local.current?.scrollToBottom(),
       paste: () => void paste(),
       insertSizeCommand: () => {
         const target = local.current;

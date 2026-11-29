@@ -136,6 +136,9 @@ func TestControlTakeoverPinsHumanAndRequiresExplicitAllow(t *testing.T) {
 	if _, err = a.WriteSession(WithControlProof(other, controlProof(human)), "board", session.WriteRequest{Actor: "user", Data: []byte("x")}); !errors.Is(err, ErrControlBusy) {
 		t.Fatal("another window silently took over", err)
 	}
+	if _, err := a.AllowAI(other, "board", controlProof(human)); !errors.Is(err, ErrControlBusy) {
+		t.Fatalf("different human instance resumed the Agent: %v", err)
+	}
 	allowed, err := a.AllowAI(user, "board", controlProof(human))
 	if err != nil || allowed.AIPaused {
 		t.Fatal(err)
@@ -246,6 +249,35 @@ func TestControlManagedCommandTakeoverRestoresBeforeHumanWrites(t *testing.T) {
 	}
 	if !strings.HasSuffix(string(fake.writtenData()), string([]byte{3})) {
 		t.Fatal("missing bounded recovery interrupt")
+	}
+}
+
+func TestTakeoverAfterCompletedManagedCommandKeepsSessionOpen(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	user := controlTestClient(t, a, "CL-human", "user")
+	agent := controlTestClient(t, a, "CL-agent", "agent")
+	terminal, _ := a.session("board")
+	fake := terminal.(*fakeConnectedSession)
+	fake.onWrite = func(q session.WriteRequest) {
+		fake.mu.Lock()
+		event := fake.events[len(fake.events)-1]
+		fake.mu.Unlock()
+		token := strings.TrimPrefix(event.Metadata["command_id"].(string), "CMD-")
+		fake.emitOutput([]byte("\x1e\x1f" + token + "\x1f\x1e" + "1.0\n" + "\x1d\x1c" + token + ":0\x1c\x1d"))
+	}
+	initial, _ := a.SessionControl(agent, "board")
+	if _, err := a.ExecuteTerminalCommand(WithControlProof(agent, controlProof(initial)), "board", "uname -r"); err != nil {
+		t.Fatal(err)
+	}
+	idle, _ := a.SessionControl(user, "board")
+	if idle.State != "idle" {
+		t.Fatal("expected idle Session", idle)
+	}
+	if _, err := a.TakeControl(user, "board", controlProof(idle)); err != nil {
+		t.Fatal(err)
+	}
+	if result := waitControlOutcome(t, a, user, controlProof(idle)); result.Recovery != "restored" {
+		t.Fatalf("completed command closed Session: %+v", result)
 	}
 }
 
@@ -387,6 +419,12 @@ func TestControlDelegatedExecutorReturnsHumanOwnershipToParent(t *testing.T) {
 	other, _ := a.SessionControl(user, "other")
 	if _, err = a.WriteSession(WithControlProof(child, controlProof(other)), "other", session.WriteRequest{Actor: "user", Data: []byte("escape")}); !errors.Is(err, ErrClientInstance) {
 		t.Fatal("delegate crossed target", err)
+	}
+	if _, err = a.AllowAI(child, "other", controlProof(other)); !errors.Is(err, ErrClientInstance) {
+		t.Fatal("delegate resumed another target", err)
+	}
+	if status, err := a.AllowAI(child, "board", controlProof(final)); err != nil || status.AIPaused {
+		t.Fatal("valid delegate could not resume its parent target", err)
 	}
 }
 

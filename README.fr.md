@@ -17,7 +17,7 @@ Toutes les Sessions utilisent désormais un contrôle des opérations authentifi
 
 Dans Electron, le blocage de l’accès de l’IA protège une connexion enregistrée même après reconnexion. Après une reprise en main temporaire, l’agent peut attendre une autorisation explicite pendant trois minutes par défaut. Voir le [répertoire des terminaux et leurs commandes](docs/reference/gui-menus.md#terminal-directory-and-naming).
 
-Depuis l’accueil Electron, ouvrez **Intégration de l’IA** pour enregistrer le Host connecté dans Codex, Claude Code ou Pi. OpenCode se configure manuellement. [Connecter un agent](docs/reference/gui-menus.md#ai-integration).
+Depuis l’accueil Electron, ouvrez **Intégration de l’IA** pour enregistrer le Host connecté dans Codex, Claude Code ou Pi. OpenCode se configure manuellement. Les agents commencent en lecture seule. Sous **Identités des agents**, ouvrez **Autorisations des agents** pour autoriser les opérations sur les appareils de cet hôte. [Connecter un agent](docs/reference/gui-menus.md#ai-integration).
 
 ## Pourquoi ChannelTerm ?
 

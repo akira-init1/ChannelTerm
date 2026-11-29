@@ -216,7 +216,7 @@ func TestAgentActivityThroughHostAndCLI(t *testing.T) {
 	}
 	t.Setenv(httpAuthTokenEnvVar, operator)
 	var out bytes.Buffer
-	if err := runAgent(ctx, []string{"activity", "--endpoint", base, "--agent", a.ID, "--session", "shared-board", "--json"}, &out); err != nil {
+	if err := runAgent(ctx, []string{"activity", "--endpoint", base, "--agent", a.ID, "--session", "shared-board", "--json"}, nil, &out); err != nil {
 		t.Fatal(err)
 	}
 	if len(out.Bytes()) == 0 || !strings.Contains(out.String(), a.ID) || strings.Contains(out.String(), aToken) {
@@ -261,7 +261,7 @@ func TestAgentActivityReadsExistingLocalCredentialOnly(t *testing.T) {
 	t.Setenv(config.HostConfigDirectoryEnv, directory)
 	t.Setenv(httpAuthTokenEnvVar, "")
 	var output bytes.Buffer
-	if err := runAgent(t.Context(), []string{"activity", "--json"}, &output); err == nil {
+	if err := runAgent(t.Context(), []string{"activity", "--json"}, nil, &output); err == nil {
 		t.Fatal("missing local Host should report an error")
 	}
 	entries, err := os.ReadDir(directory)

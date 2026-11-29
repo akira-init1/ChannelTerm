@@ -4,11 +4,17 @@ import { expect } from "@playwright/test";
 
 /** Exercise production IPC and capture/confirm semantics against the real isolated Host. */
 export async function checkControl(desktop, page, observer, sessionId) {
+  const bottom = page.locator("#bottom-panel");
+  const wasOpen = await bottom.isVisible();
+  const originalTab = await bottom
+    .locator('[role="tab"][aria-selected="true"]')
+    .getAttribute("id");
   const panel = page.getByRole("region", { name: "Session control" });
   await expect(panel).toBeVisible();
   await page.getByTestId("control-takeover").click();
   const confirm = page.getByTestId("control-confirm");
-  await expect(confirm).toContainText(sessionId);
+  await expect(confirm).not.toContainText(sessionId);
+  await expect(confirm).not.toContainText("CV-");
   // Completion after the confirmation opens must not silently target the next generation.
   const old = (await observer.list()).find(
     (s) => s.session_id === sessionId,
@@ -22,12 +28,12 @@ export async function checkControl(desktop, page, observer, sessionId) {
   await confirm
     .getByRole("button", { name: "Take control", exact: true })
     .click();
-  await expect(page.getByTestId("control-result")).toContainText(
+  await expect(page.getByRole("dialog")).toContainText(
     "Operation changed or completed",
   );
   await page
-    .getByTestId("control-result")
-    .getByRole("button", { name: "Dismiss", exact: true })
+    .getByRole("dialog")
+    .getByRole("button", { name: "Close", exact: true })
     .click();
   const secondary = await observer.openConnection({
     kind: "serial",
@@ -45,17 +51,23 @@ export async function checkControl(desktop, page, observer, sessionId) {
     .getByRole("button", { name: "Refresh Sessions", exact: true })
     .click();
   await page.keyboard.press("Escape");
-  await page.getByTestId("control-takeover").click();
   await chooseSession(page, "Control secondary");
-  await expect(confirm).toContainText(sessionId);
-  await expect(confirm).not.toContainText(secondary.sessionId);
+  await expect(page.getByTestId("control-takeover")).toBeEnabled();
+  await chooseSession(page, /SER-1/);
+  await page.getByTestId("control-takeover").click();
   await confirm
     .getByRole("button", { name: "Take control", exact: true })
     .click();
+  await expect(page.getByTestId("control-allow")).toBeEnabled();
+  await desktop.evaluate(({ Menu }) =>
+    Menu.getApplicationMenu().getMenuItemById("view.status").click(),
+  );
   const result = page.getByTestId("control-result");
-  await expect(result).toContainText(/Recovery confirmed|Stopping/);
   await result.getByRole("button", { name: "Query original result" }).click();
   await expect(result).toContainText("Recovery confirmed");
+  await chooseSession(page, "Control secondary");
+  await expect(page.getByTestId("control-takeover")).toBeVisible();
+  await expect(page.getByTestId("control-allow")).toHaveCount(0);
   assert.equal(
     (await observer.list()).find((s) => s.session_id === secondary.sessionId)
       .control.ai_paused,
@@ -83,7 +95,7 @@ export async function checkControl(desktop, page, observer, sessionId) {
   await page
     .getByRole("button", { name: "Disconnect from Host", exact: true })
     .click();
-  await expect(result).toContainText(sessionId);
+  await expect(result).toContainText("Recovery confirmed");
   await expect(
     result.getByRole("button", { name: "Query original result" }),
   ).toBeDisabled();
@@ -93,10 +105,20 @@ export async function checkControl(desktop, page, observer, sessionId) {
   await result.getByRole("button", { name: "Query original result" }).click();
   await expect(result).toContainText("Recovery confirmed");
   await chooseSession(page, /SER-1/);
+  // Reconnecting registers a new controller instance. It must take over explicitly.
+  await expect(page.getByTestId("control-allow")).toBeDisabled();
+  await page
+    .locator(".panel-status")
+    .getByRole("button", { name: "Take control", exact: true })
+    .click();
+  await confirm
+    .getByRole("button", { name: "Take control", exact: true })
+    .click();
+  await expect(page.getByTestId("control-allow")).toBeEnabled();
   await page.getByTestId("control-allow").click();
   await confirm.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(result).toContainText("AI pause removed");
-  await result.getByRole("button", { name: "Dismiss", exact: true }).click();
+
   await expect
     .poll(
       async () =>
@@ -117,6 +139,13 @@ export async function checkControl(desktop, page, observer, sessionId) {
     }),
   );
   assert.equal(malformed.ok, false);
+  await bottom.locator("#" + originalTab).click();
+  if (!wasOpen) {
+    await desktop.evaluate(({ Menu }) =>
+      Menu.getApplicationMenu().getMenuItemById("view.panel").click(),
+    );
+    await expect(bottom).toBeHidden();
+  }
   await desktop.evaluate(({ BrowserWindow }) =>
     BrowserWindow.getAllWindows()[0].setSize(1180, 780),
   );

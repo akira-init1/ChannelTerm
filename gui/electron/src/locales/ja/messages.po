@@ -629,6 +629,61 @@ msgid "activityMonitor.value.wait"
 msgstr "待機"
 
 #. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.agentId"
+msgstr "エージェント ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.all"
+msgstr "すべてのアクティビティ"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.callId"
+msgstr "呼び出し ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.channelId"
+msgstr "チャネル ID"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.close"
+msgstr "セカンダリサイドバーを非表示"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.current"
+msgstr "現在のセッション"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.finished"
+msgstr "終了時刻"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.scope"
+msgstr "アクティビティの範囲"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.sinceCall"
+msgstr "呼び出し開始からの経過時間"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.started"
+msgstr "開始時刻"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.targetFilters"
+msgstr "対象フィルター"
+
+#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.absent"
 msgstr "未検出"
@@ -1177,7 +1232,7 @@ msgstr "認証情報は失効済み"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.revokeIdentity"
-msgstr "アクセス権を取り消す"
+msgstr "Bearer トークンを失効"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1497,6 +1552,16 @@ msgstr "復旧失敗 · 元のセッションは閉鎖済み。リモート処�
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.foreign"
+msgstr "別の操作者が制御しています。セッション詳細で制御を取得してから AI 操作を再開してください。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.humanPaused"
+msgstr "手動制御中 · AI 一時停止"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.interrupt"
 msgstr "AI を中断"
 
@@ -1509,6 +1574,11 @@ msgstr "🔒 手動のみ"
 #: src/shared/menu-messages.ts
 msgid "control.mine"
 msgstr "制御を引き継ぐ"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.notPaused"
+msgstr "AI 停止なし"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1534,6 +1604,11 @@ msgstr "AI アクセスを禁止"
 #: src/shared/menu-messages.ts
 msgid "control.query"
 msgstr "元の結果を照会"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.resume"
+msgstr "AI 操作を再開"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1564,6 +1639,11 @@ msgstr "制御を引き継ぐ"
 #: src/shared/menu-messages.ts
 msgid "control.title"
 msgstr "セッション制御"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.unavailable"
+msgstr "セッションの制御状態を取得できません"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3166,6 +3246,56 @@ msgstr "このテキストには改行が含まれており、対象でコマン
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "permission.grant"
+msgstr "デバイス操作を許可"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.read"
+msgstr "読み取り専用"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.revoke"
+msgstr "読み取り専用に戻す"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.saved"
+msgstr "アクセス不可 · 保存済みの権限"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.scope"
+msgstr "この権限は現在のチャネルやセッションに限らず、現在のホスト上のデバイスに適用されます。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.select"
+msgstr "エージェントを選択"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.title"
+msgstr "エージェント権限"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.unsupported"
+msgstr "このホストはエージェント権限の管理に対応していません。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.updated"
+msgstr "エージェント権限を更新しました"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.write"
+msgstr "デバイス操作権限"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "profiles.default"
 msgstr "既定"
 
@@ -4320,6 +4450,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.agentActivity"
+msgstr "エージェントのアクティビティを表示"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.apply"
 msgstr "適用"
 
@@ -4345,8 +4480,18 @@ msgstr "端末の選択範囲をコピー"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.copySelectionAI"
+msgstr "選択範囲を AI 用にコピー"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.description"
 msgstr "ローカルの説明（任意）"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.embedded"
+msgstr "組み込みデバッグ"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -4400,6 +4545,16 @@ msgstr "入力を再開"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.scrollBottom"
+msgstr "末尾までスクロール"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.selectAll"
+msgstr "すべて選択"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.sequence"
 msgstr "連番を表示"
 
@@ -4437,6 +4592,11 @@ msgstr "サイズ制御を解放"
 #: src/shared/menu-messages.ts
 msgid "terminal.sizeTake"
 msgstr "このビューでリモートサイズを制御"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.startRecording"
+msgstr "連続記録を開始"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

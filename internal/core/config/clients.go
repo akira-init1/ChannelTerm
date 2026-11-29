@@ -23,7 +23,7 @@ type ClientIdentity struct {
 	ID   string `json:"client_id"`
 	Name string `json:"name"`
 	Kind string `json:"kind"`
-	// WriteAllowed is granted only by local administration. It is not inferred
+	// WriteAllowed is set by the Host administrator. It is not inferred
 	// from a caller's actor label or possession of the legacy shared token.
 	WriteAllowed bool `json:"write_allowed"`
 }

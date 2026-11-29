@@ -335,6 +335,7 @@ export async function checkOfflineMenus(desktop, page) {
   await expect
     .poll(async () => (await nativeItem(desktop, "view.sidebar")).checked)
     .toBe(false);
+  await page.bringToFront();
   await nativeClick(desktop, "view.sidebar");
   await expect(page.locator(".sidebar")).toBeVisible();
 
@@ -404,11 +405,13 @@ export async function checkAttachedMenus(
   ).toBeFocused();
   await page.keyboard.press("Escape");
   await nativeClick(desktop, "view.sidebar");
+  await page.bringToFront();
   await nativeClick(desktop, "session.info");
-  await expect(page.locator(".session-details")).toContainText(
-    observerAttachment.sessionId,
-  );
-  await nativeClick(desktop, "view.auxiliary");
+  await expect(
+    page.getByRole("tabpanel", { name: "Session status" }),
+  ).toContainText(observerAttachment.sessionId);
+  await expect(page.locator("#auxiliary-sidebar")).toBeHidden();
+  await nativeClick(desktop, "view.panel");
   await open(page, "session");
   await popup(page)
     .getByRole("menuitem", { name: "File Transfer", exact: true })

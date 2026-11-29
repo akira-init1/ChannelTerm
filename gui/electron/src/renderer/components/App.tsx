@@ -1,11 +1,13 @@
 import { UBootDialog } from "../terminal/UBootDialog";
 import { DebugSendDialog } from "../terminal/DebugSendDialog";
+import { AgentPermissions } from "./AgentPermissions";
 import { ControlPanel } from "../sessions/ControlPanel";
 import { HostSettingsDialog } from "./HostSettings";
 import { ReleaseDialog, retentionLabel } from "../sessions/ReleaseDialog";
 import { RecordingDialog, useRecordings } from "../terminal/RecordingDialog";
 import { retainedTransfer } from "../../shared/transfers";
 import {
+  defaultWorkbenchPreferences,
   preferencesKey,
   workspaceKey,
   restoreWorkbenchPreferences,
@@ -86,7 +88,7 @@ import {
   actionEnabled,
   isAction,
   sessionMenu,
-  terminalMenu,
+  terminalContextMenu,
   tabMenu,
   systemMenuLocale,
   type Action,
@@ -177,6 +179,7 @@ export function App() {
   const [agentsOpen, setAgentsOpen] = useState(false);
   const [recordingDialog, setRecordingDialog] = useState<{
     attachment?: Attachment;
+    error?: string;
   }>();
   const recordings = useRecordings();
   const [connected, setConnected] = useState(false);
@@ -201,11 +204,15 @@ export function App() {
   const [auxiliaryVisible, setAuxiliaryVisible] = useState(
     initialPreferences.auxiliaryVisible,
   );
+  const [agentActivityRevision, setAgentActivityRevision] = useState(0);
   const [auxiliaryWidth, setAuxiliaryWidth] = useState(
     initialPreferences.auxiliaryWidth,
   );
   const [panelVisible, setPanelVisible] = useState(
     initialPreferences.panelVisible,
+  );
+  const [panelTabOrder, setPanelTabOrder] = useState(
+    initialPreferences.panelTabOrder,
   );
   const [panelTab, setPanelTab] = useState(initialPreferences.panelTab);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -257,6 +264,7 @@ export function App() {
     }
   }
   const [viewportWidth, setViewportWidth] = useState(window.innerWidth);
+  const showAuxiliary = auxiliaryVisible && viewportWidth >= 720;
   const defaultSidebarWidth = viewportWidth <= 900 ? 210 : 260;
   // Reserve the text viewport and fold margin before sizing the two sidebars.
   const foldMarginWidth = 16;
@@ -264,7 +272,7 @@ export function App() {
     180,
     Math.min(
       480,
-      sidebarVisible && auxiliaryVisible
+      sidebarVisible && showAuxiliary
         ? Math.floor(
             (viewportWidth -
               (viewportWidth <= 900 ? 40 : 48) -
@@ -304,6 +312,28 @@ export function App() {
     if (retained !== splitRef.current) setSplitLayout(retained);
     setTabState(next);
   }
+  const [controlDetails, setControlDetails] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const [permissionTarget, setPermissionTarget] = useState<{
+    endpoint: string;
+    id?: string;
+  }>();
+  const [permissionRevision, setPermissionRevision] = useState(0);
+  const [toast, setToast] = useState<{
+    message: string;
+    endpoint: string;
+    sessionId?: string;
+  }>();
+  useEffect(() => {
+    setPermissionTarget(undefined);
+    setToast(undefined);
+  }, [connected, info?.endpoint]);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(undefined), 3600);
+    return () => clearTimeout(timer);
+  }, [toast]);
   const [controlBlocked, setControlBlocked] = useState<
     Map<string, { version: string; confirmed: boolean }>
   >(() => new Map());
@@ -1201,6 +1231,7 @@ export function App() {
     auxiliaryVisible,
     auxiliaryWidth,
     panelVisible,
+    panelTabOrder,
     panelTab,
     panelHeight,
     terminal: terminalDefaults,
@@ -1226,6 +1257,7 @@ export function App() {
     auxiliaryVisible,
     auxiliaryWidth,
     panelVisible,
+    panelTabOrder,
     panelTab,
     panelHeight,
     terminalDefaults,
@@ -1586,11 +1618,12 @@ export function App() {
   }
 
   function tabForAction(action: Action): TerminalTab | undefined {
-    if ("attachment" in action)
+    const captured = "attachment" in action ? action.attachment : undefined;
+    if (captured)
       return tabsRef.current.find(
         (tab) =>
-          tab.attachment?.id === action.attachment.id &&
-          tab.attachment.sessionId === action.attachment.sessionId,
+          tab.attachment?.id === captured.id &&
+          tab.attachment.sessionId === captured.sessionId,
       );
     if ("tabId" in action)
       return tabsRef.current.find((tab) => tab.id === action.tabId);
@@ -1631,10 +1664,18 @@ export function App() {
   }
 
   function enabled(action: Action): boolean {
-    const targeted = "attachment" in action || "tabId" in action;
+    const targeted =
+      ("attachment" in action && !!action.attachment) || "tabId" in action;
     const tab = targeted ? tabForAction(action) : activeTab;
     if ((targeted && !tab) || !actionEnabled(action, stateForTab(tab)))
       return false;
+    if (action.id === "terminal.stopRecording")
+      return recordings.some(
+        (record) =>
+          record.id === action.recordingId &&
+          record.sessionId === action.attachment.sessionId &&
+          (record.state === "recording" || record.state === "starting"),
+      );
     if (
       action.id === "file.send" ||
       action.id === "file.receive" ||
@@ -1812,7 +1853,8 @@ export function App() {
         return;
       case "session.info":
         if (targetTab) setSelectedTabId(targetTab.id);
-        setAuxiliaryVisible(true);
+        setPanelVisible(true);
+        setPanelTab("status");
         return;
       case "view.debug":
         setSidebarVisible(sidebarView !== "debug" || !sidebarVisible);
@@ -1844,8 +1886,12 @@ export function App() {
         );
         return;
       case "view.agentActivity":
-        setPanelVisible(true);
-        setPanelTab("agentActivity");
+        setAuxiliaryVisible(true);
+        return;
+      case "terminal.agentActivity":
+        if (targetTab) setSelectedTabId(targetTab.id);
+        setAgentActivityRevision((revision) => revision + 1);
+        setAuxiliaryVisible(true);
         return;
       case "settings.display":
         setDisplayOpen(true);
@@ -1867,6 +1913,28 @@ export function App() {
         return;
       case "terminal.copy":
         terminal?.copy();
+        return;
+      case "terminal.selectAll":
+        terminal?.selectAll();
+        return;
+      case "terminal.scrollBottom":
+        terminal?.scrollBottom();
+        return;
+      case "terminal.recording":
+        setRecordingDialog({ attachment: action.attachment });
+        return;
+      case "terminal.stopRecording":
+        actionBusy.current = true;
+        try {
+          await unwrap(host.stopRecording(action.recordingId));
+        } catch (failure) {
+          setRecordingDialog({
+            attachment: action.attachment,
+            error: clientErrorMessageId(failure),
+          });
+        } finally {
+          actionBusy.current = false;
+        }
         return;
       case "uboot.open":
         setUBootTarget({ ...action.attachment });
@@ -2023,6 +2091,7 @@ export function App() {
   function openContext(
     event: MouseEvent<HTMLElement>,
     entries: MenuPopupRequest["entries"],
+    terminalFocus?: () => void,
   ) {
     event.preventDefault();
     const opener = event.currentTarget;
@@ -2030,8 +2099,39 @@ export function App() {
     setMenuContext({
       entries,
       opener,
+      terminalFocus,
       x: event.clientX || rect.left,
       y: event.clientY || rect.bottom,
+    });
+  }
+
+  function showTerminalActions(
+    event: MouseEvent<HTMLElement>,
+    tab: TerminalTab,
+  ) {
+    const captured = tab.attachment;
+    if (!captured) return;
+    const activeRecords = recordings.filter(
+      (record) =>
+        record.sessionId === captured.sessionId &&
+        ["starting", "recording", "stopping"].includes(record.state),
+    );
+    const record = activeRecords.length === 1 ? activeRecords[0] : undefined;
+    const entries = terminalContextMenu(
+      stateForTab(tab),
+      terminals.current.get(tab.id)?.hasSelection() ?? false,
+      activeRecords.length
+        ? { id: record?.id, stopping: record?.state === "stopping" }
+        : undefined,
+    );
+    openContext(event, entries, () => {
+      if (
+        visibleTab(tab.id) &&
+        tabsRef.current.some(
+          (view) => view.id === tab.id && view.attachment?.id === captured.id,
+        )
+      )
+        terminals.current.get(tab.id)?.focus();
     });
   }
 
@@ -2217,6 +2317,7 @@ export function App() {
           attachment={recordingDialog.attachment}
           records={recordings}
           t={t}
+          initialError={recordingDialog.error}
           onClose={() => setRecordingDialog(undefined)}
         />
       )}
@@ -2545,7 +2646,7 @@ export function App() {
         style={
           {
             "--sidebar-width": `${sidebarVisible ? visibleSidebarWidth : 0}px`,
-            "--auxiliary-width": `${auxiliaryVisible ? visibleAuxiliaryWidth : 0}px`,
+            "--auxiliary-width": `${showAuxiliary ? visibleAuxiliaryWidth : 0}px`,
           } as CSSProperties
         }
       >
@@ -2894,22 +2995,6 @@ export function App() {
               <div className="notice">{t("workbench.closedHint")}</div>
             )}
           </div>
-          <ControlPanel
-            locale={locale}
-            confirmTakeover={confirmTakeover}
-            waitSeconds={waitSeconds}
-            current={current}
-            connected={connected}
-            t={t}
-            refresh={refresh}
-            pauseInput={(id, version, paused) =>
-              setControlBlocked((previous) => {
-                const next = new Map(previous);
-                next.set(id, { version, confirmed: !paused });
-                return next;
-              })
-            }
-          />
           <div
             className={`terminal-layout ${split ? `split-${split.axis}` : ""}`}
           >
@@ -3033,7 +3118,7 @@ export function App() {
                         onError={(failure) => report(failure, tab.id)}
                         onDropped={() => updateTab(tab.id, { dropped: true })}
                         onContextMenu={(event) =>
-                          openContext(event, terminalMenu(stateForTab(tab)))
+                          showTerminalActions(event, tab)
                         }
                       />
                     ) : (
@@ -3061,6 +3146,10 @@ export function App() {
                 status={hostStatus}
                 openMenu={openContext}
                 onHostSettings={() => dispatch({ id: "host.settings" })}
+                permissionRevision={permissionRevision}
+                onPermissions={(id) =>
+                  info && setPermissionTarget({ endpoint: info.endpoint, id })
+                }
                 onActivity={() => dispatch({ id: "view.agentActivity" })}
                 onClose={() => {
                   setMenuContext(undefined);
@@ -3105,6 +3194,8 @@ export function App() {
             visible={panelVisible}
             tab={panelTab}
             onTab={setPanelTab}
+            tabOrder={panelTabOrder}
+            onTabOrder={setPanelTabOrder}
             onClose={() => dispatch({ id: "view.panel" })}
             t={t}
             activity={
@@ -3114,23 +3205,10 @@ export function App() {
                 t={t}
               />
             }
-            agentActivity={
-              <AgentActivityMonitor
-                key={info?.endpoint}
-                connected={connected}
-                currentSessionId={attachment?.sessionId}
-                locale={locale}
-                t={t}
-              />
-            }
             status={
               <div className="panel-status">
+                <div ref={setControlDetails} />
                 <p>{hostStatus}</p>
-                <p>
-                  {current
-                    ? `${current.label || current.session_ref} · ${sessionStateMessage(current.state, t)}`
-                    : emptyTitle}
-                </p>
                 {error && (
                   <p role="alert">
                     {activeTab?.workspaceMissing
@@ -3140,10 +3218,37 @@ export function App() {
                         : hostRecoveryMessage(error, t)}
                   </p>
                 )}
-                {current?.lease && (
-                  <p>
-                    {t("details.lease")}: {current.lease.type}
-                  </p>
+                {current ? (
+                  <dl className="session-details">
+                    <div>
+                      <dt>{t("details.session")}</dt>
+                      <dd>{current.label || current.session_ref}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("details.state")}</dt>
+                      <dd>{sessionStateMessage(current.state, t)}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("details.endpoint")}</dt>
+                      <dd>{current.endpoint}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("details.transport")}</dt>
+                      <dd>{current.transport}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("details.id")}</dt>
+                      <dd>{current.session_id}</dd>
+                    </div>
+                    {current.lease && (
+                      <div>
+                        <dt>{t("details.lease")}</dt>
+                        <dd>{current.lease.type}</dd>
+                      </div>
+                    )}
+                  </dl>
+                ) : (
+                  <p>{emptyTitle}</p>
                 )}
               </div>
             }
@@ -3166,48 +3271,40 @@ export function App() {
         <aside
           id="auxiliary-sidebar"
           className="auxiliary-sidebar"
-          hidden={!auxiliaryVisible}
-          aria-label={t("view.auxiliary")}
+          hidden={!showAuxiliary}
+          aria-labelledby="agent-activity-heading"
         >
           <div className="section-heading">
-            <h2>{t("details.title")}</h2>
+            <h2 id="agent-activity-heading">{t("activityMonitor.title")}</h2>
             <button
+              type="button"
               className="quiet icon-button"
-              aria-label={t("panel.close")}
+              aria-label={t("activitySidebar.close")}
+              title={t("activitySidebar.close")}
               onClick={() => dispatch({ id: "view.auxiliary" })}
             >
               <Icon name="close" />
             </button>
           </div>
-          <div className="session-details">
-            {current ? (
-              <dl>
-                <dt>{t("details.session")}</dt>
-                <dd>{current.label || current.session_ref}</dd>
-                <dt>{t("details.endpoint")}</dt>
-                <dd>{current.endpoint}</dd>
-                <dt>{t("details.transport")}</dt>
-                <dd>{current.transport}</dd>
-                <dt>{t("details.state")}</dt>
-                <dd>{sessionStateMessage(current.state, t)}</dd>
-                <dt>{t("details.id")}</dt>
-                <dd>{current.session_id}</dd>
-                {current.lease && (
-                  <>
-                    <dt>{t("details.lease")}</dt>
-                    <dd>{current.lease.type}</dd>
-                  </>
-                )}
-              </dl>
-            ) : (
-              <p>{t("details.empty")}</p>
-            )}
+          <div
+            className="auxiliary-activity"
+            id="auxiliary-content-agentActivity"
+          >
+            <AgentActivityMonitor
+              key={`${info?.endpoint ?? ""}:${agentActivityRevision}`}
+              active={showAuxiliary}
+              connected={connected}
+              currentSessionId={attachment?.sessionId}
+              sessions={sessions}
+              locale={locale}
+              t={t}
+            />
           </div>
-          {auxiliaryVisible && (
+          {showAuxiliary && (
             <SidebarResizer
               width={visibleAuxiliaryWidth}
               maximum={maximumSidebarWidth}
-              defaultWidth={260}
+              defaultWidth={defaultWorkbenchPreferences.auxiliaryWidth}
               edge="left"
               controls="auxiliary-sidebar"
               label={t("view.resizeAuxiliary")}
@@ -3315,7 +3412,69 @@ export function App() {
             ? `${terminalSettings.encoding.toUpperCase()} · ${terminalSettings.view === "hex" ? "HEX" : "xterm"}${attachment.remoteSize ? "" : ` · ${t("terminal.sizeLocal")}`}`
             : t("workbench.hostOwned")}
         </span>
+        <ControlPanel
+          endpoint={info?.endpoint}
+          management={!!info?.management}
+          details={controlDetails}
+          onSuccess={(message, endpoint, sessionId) =>
+            setToast({ message, endpoint, sessionId })
+          }
+          locale={locale}
+          confirmTakeover={confirmTakeover}
+          waitSeconds={waitSeconds}
+          current={current}
+          connected={connected}
+          t={t}
+          refresh={refresh}
+          pauseInput={(id, version, paused) =>
+            setControlBlocked((previous) => {
+              const next = new Map(previous);
+              next.set(id, { version, confirmed: !paused });
+              return next;
+            })
+          }
+        />
+        {connected && info && current?.state === "open" && (
+          <button
+            className="status-permissions"
+            disabled={!info.management}
+            title={t(
+              info.management ? "permission.title" : "setup.error.permission",
+            )}
+            aria-label={t("permission.title")}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setPermissionTarget({ endpoint: info.endpoint })}
+          >
+            <Icon name="settings" />
+            <span>{t("permission.title")}</span>
+          </button>
+        )}
       </footer>
+      {permissionTarget &&
+        connected &&
+        permissionTarget.endpoint === info?.endpoint && (
+          <AgentPermissions
+            endpoint={permissionTarget.endpoint}
+            initialID={permissionTarget.id}
+            t={t}
+            onClose={() => setPermissionTarget(undefined)}
+            onChanged={() => {
+              setPermissionRevision((n) => n + 1);
+              setToast({
+                message: "permission.updated",
+                endpoint: permissionTarget.endpoint,
+              });
+            }}
+          />
+        )}
+      {toast &&
+        connected &&
+        toast.endpoint === info?.endpoint &&
+        (!toast.sessionId || toast.sessionId === current?.session_id) && (
+          <div className="control-toast" role="status">
+            {t(toast.message)}
+          </div>
+        )}
     </div>
   );
 }

@@ -528,14 +528,25 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	case errors.Is(err, io.EOF):
 		code = "session_closed"
 	}
-	detail := map[string]any{"code": code, "tool": name, "message": err.Error()}
+	message := err.Error()
+	switch {
+	case errors.Is(err, app.ErrDevicePermissionDenied):
+		message += ". Ask the Host operator to open AI Integration > Agent identities > Agent permissions, or run channelterm clients grant <CLIENT_ID> on the target Host. Wait for confirmation before issuing a new request."
+	case errors.Is(err, app.ErrClientPermissionDenied):
+		message += ". This action requires a human operator with Host management access."
+	case errors.Is(err, app.ErrAgentPaused), errors.Is(err, app.ErrControlInterrupted):
+		message += ". The controlling human can resume AI operations in the Session status bar or with Ctrl+] a in their CLI attachment."
+	case errors.Is(err, app.ErrLeaseNotOwned), errors.Is(err, app.ErrSessionBusy), errors.Is(err, app.ErrControlBusy):
+		message += ". Check Session details or terminal_control status. Wait for the holder or recovery to finish; do not replay input."
+	}
+	detail := map[string]any{"code": code, "tool": name, "message": message}
 	switch code {
 	case "control_required", "control_stale", "control_busy", "ai_paused", "user_interrupted":
 		detail["retry_allowed"] = false
 	}
 	return &protocol.CallToolResult{
 		StructuredContent: map[string]any{"error": detail},
-		Content:           []protocol.Content{&protocol.TextContent{Text: fmt.Sprintf("%s failed: %v", name, err)}},
+		Content:           []protocol.Content{&protocol.TextContent{Text: fmt.Sprintf("%s failed: %s", name, message)}},
 		IsError:           true,
 	}
 }

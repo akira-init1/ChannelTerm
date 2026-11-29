@@ -45,7 +45,14 @@ invalidates the old token and issues a replacement once. Update the Agent settin
 `agent revoke ID` disables HTTP access without deleting the identity. `agent remove ID` deletes it.
 Removing an entry in the Agent's own configuration affects only local setup.
 Active requests can finish after revocation. New Agent identities are read-only. Use
-`clients grant ID` to allow device writes. Existing control scopes and Lease requirements still apply.
+**AI Integration > Agent identities > Agent permissions** or `clients grant ID` to allow device writes. Existing control scopes and Lease requirements still apply.
+
+Run `channelterm agent access` to choose an Agent and confirm a permission change from the CLI.
+For example, use `channelterm agent access Codex --write` to grant a uniquely named Codex Agent
+device access and `channelterm agent access Codex --read-only` to return it to read-only.
+Use `channelterm agent list` to check the saved grant and credential status. See
+[Agent device access](../reference/cli.md#manage-agent-device-access) for targeting another Host
+and selecting among duplicate names.
 
 ## Default controlled Sessions
 

@@ -13,6 +13,8 @@ const api: DesktopAPI = {
   changeSnippet: (change) => ipcRenderer.invoke(channels.changeSnippet, change),
   detectAgents: () => ipcRenderer.invoke(channels.detectAgents),
   changeAgent: (request) => ipcRenderer.invoke(channels.changeAgent, request),
+  agentPermissions: (endpoint) =>
+    ipcRenderer.invoke(channels.agentPermissions, endpoint),
   agentIdentity: (request) =>
     ipcRenderer.invoke(channels.agentIdentity, request),
   agentHandoff: (request) => ipcRenderer.invoke(channels.agentHandoff, request),

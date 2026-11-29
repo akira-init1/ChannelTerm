@@ -41,7 +41,7 @@ func TestAgentManagementCLIAndHTTPShareOnlyPublicIdentity(t *testing.T) {
 	t.Setenv(httpAuthTokenEnvVar, operator)
 	path := filepath.Join(t.TempDir(), "issued")
 	var output bytes.Buffer
-	if err := runAgent(t.Context(), []string{"add", "--endpoint", server.URL, "--name", "Private", "--credential-file", path}, &output); err != nil {
+	if err := runAgent(t.Context(), []string{"add", "--endpoint", server.URL, "--name", "Private", "--credential-file", path}, nil, &output); err != nil {
 		t.Fatal(err)
 	}
 	var issued app.AgentResult
@@ -57,15 +57,45 @@ func TestAgentManagementCLIAndHTTPShareOnlyPublicIdentity(t *testing.T) {
 		t.Fatal("invalid delivery")
 	}
 	output.Reset()
-	if err := runAgent(t.Context(), []string{"info", issued.Identity.ID}, &output); err != nil || !strings.Contains(output.String(), issued.Identity.ID) || strings.Contains(output.String(), token) {
+	if err := runAgent(t.Context(), []string{"info", issued.Identity.ID}, nil, &output); err != nil || !strings.Contains(output.String(), issued.Identity.ID) || strings.Contains(output.String(), token) {
 		t.Fatal("local and remote identity view differ", err)
+	}
+	if err := runClients([]string{"grant", issued.Identity.ID}, &output); err != nil {
+		t.Fatal(err)
+	}
+	grants, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: "list_permissions"})
+	if err != nil || grants.Permissions == nil || len(*grants.Permissions) != 1 || !(*grants.Permissions)[0].WriteAllowed {
+		t.Fatal("management snapshot did not reflect CLI grant", err)
+	}
+	if _, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: "revoke_write", ID: issued.Identity.ID}); err != nil {
+		t.Fatal(err)
+	}
+	output.Reset()
+	if err := runClients([]string{"list"}, &output); err != nil {
+		t.Fatal(err)
+	}
+	var listed []config.ClientIdentity
+	if err := json.Unmarshal(output.Bytes(), &listed); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, registration := range listed {
+		if registration.ID == issued.Identity.ID {
+			found = true
+			if registration.WriteAllowed {
+				t.Fatal("CLI retained revoked write grant")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("revoking device access removed the identity")
 	}
 	t.Setenv(httpAuthTokenEnvVar, token)
 	for _, write := range []bool{false, true} {
 		if err := store.SetWriteAllowed(issued.Identity.ID, write); err != nil {
 			t.Fatal(err)
 		}
-		for _, action := range []string{"list", "add", "rotate", "remove", "revoke"} {
+		for _, action := range []string{"list", "add", "rotate", "remove", "revoke", "list_permissions", "grant_write", "revoke_write"} {
 			if _, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: action, ID: issued.Identity.ID}); err == nil || !strings.Contains(err.Error(), "403") {
 				t.Fatal("agent accessed management", action, err)
 			}

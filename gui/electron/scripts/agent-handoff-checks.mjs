@@ -227,7 +227,7 @@ export async function checkAgentHandoff(
     ).toBeVisible();
     const replacement = (await readFile(rotatedPath, "utf8")).trim();
     assert.ok(/^[a-f0-9]{64}$/.test(replacement) && replacement !== token);
-    await row.getByRole("button", { name: "Revoke access" }).click();
+    await row.getByRole("button", { name: "Revoke Bearer Token" }).click();
     await confirm.click();
     await expect(row).toContainText("Credential revoked");
     await row.getByRole("button", { name: "Delete identity" }).click();

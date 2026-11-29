@@ -3,11 +3,15 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 // ErrClientPermissionDenied reports a rejected request before its side effects.
 // It does not imply cancellation or rollback of earlier accepted operations.
 var ErrClientPermissionDenied = errors.New("client permission denied; ask the local operator to authorize this credential")
+
+// ErrDevicePermissionDenied identifies a missing device grant independently of management access.
+var ErrDevicePermissionDenied = fmt.Errorf("%w: device operations are read-only", ErrClientPermissionDenied)
 
 // ClientAccess is trusted adapter authorization for one accepted HTTP request.
 // The adapter reloads grants for every request. Missing access denotes an
@@ -50,6 +54,7 @@ func CheckClientAccess(ctx context.Context, effect ClientEffect) error {
 		if access.Write {
 			return nil
 		}
+		return ErrDevicePermissionDenied
 	case ClientManage:
 		if access.Manage {
 			return nil

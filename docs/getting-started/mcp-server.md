@@ -89,6 +89,14 @@ credential.
 For the CLI workflow, run `channelterm agent add --type private --name NAME --credential-file NEW_FILE`,
 then `channelterm init --mcp-show --agent-id ID private` to print a template with a credential placeholder.
 
+### Grant device operations
+
+New Agent identities are read-only. In **AI Integration > Agent identities**, open **Agent
+permissions**, check the Host and identity, select **Device operations**, and confirm the grant.
+The global status bar offers the same dialog while viewing a Session. The next explicit MCP
+request uses the new grant on the existing connection. **Restore read-only access** preserves
+the credential. A revoked credential cannot authenticate even when its saved grant permits writes.
+
 ## Install the bundled Agent Skill
 
 The repository includes these independently installable Agent Skills-compatible workflows:
@@ -177,7 +185,7 @@ The advertised MCP endpoint accepts `Authorization: Bearer <agent-token>` from r
 Human CLI and Electron connections select a separate operator route on the same listener. First use creates a public `http-host.json` identity and a separate local
 management registration. Implicit local commands such as `attach`, `list`, `events`, and `file` use
 that management credential. External MCP clients use independent credentials through their
-secret/header mechanism; enable AI device operations with an explicit local grant.
+secret/header mechanism. A Host operator can enable device operations in the [permission dialog](#grant-device-operations) or through the CLI.
 `CHANNELTERM_HOST_CONFIG_DIR` selects an independent absolute authentication directory when needed.
 `CHANNELTERM_HTTP_AUTH_TOKEN` supplies only a client's exact credential; Host startup ignores it.
 Built-in clients refuse cross-origin HTTP redirects so credentials cannot be forwarded elsewhere.
@@ -222,10 +230,11 @@ channelterm agent activity --watch
 channelterm agent activity --session SESSION_ID --status running --json
 ```
 
-In the desktop app, open **View > Agent Activity**, or open the same tab from **AI Integration**.
-Select **Current terminal** to follow the active terminal tab. Use **All** to see Host-wide calls,
-including global tools with no terminal target. The monitor shows recent Channel use by
-registration and keeps asynchronous transfer progress separate from the MCP invocation outcome.
+In the desktop app, open **View > Agent Activity**, or open the same right sidebar from
+**AI Integration**. The monitor follows the current Session by default. Choose **All activity**
+to see Host-wide calls, including global tools with no terminal target. Select a row to inspect
+its full IDs and timestamps. The monitor shows observed background transfer progress alongside
+the call that started it.
 See [CLI options](../reference/cli.md#monitor-agent-activity) and
 [desktop filters](../reference/gui-menus.md#agent-activity).
 

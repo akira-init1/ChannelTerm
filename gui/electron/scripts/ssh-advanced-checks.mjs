@@ -20,6 +20,7 @@ export async function checkSSHAdvanced(desktop, page, fixture, local, output) {
     };
   });
   async function open(receive = false) {
+    await page.bringToFront();
     await desktop.evaluate(
       ({ Menu }, receive) =>
         Menu.getApplicationMenu()
@@ -169,6 +170,7 @@ export async function checkSSHAdvanced(desktop, page, fixture, local, output) {
     try {
       for (const locale of locales) {
         const i18n = setupI18n({ locale, messages: menuCatalogs });
+        await page.bringToFront();
         await desktop.evaluate(
           ({ Menu }, locale) =>
             Menu.getApplicationMenu()

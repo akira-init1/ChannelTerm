@@ -16,9 +16,10 @@ type AgentRequest struct {
 
 // AgentResult carries a one-time secret only for successful issuance.
 type AgentResult struct {
-	Agents   []config.AgentIdentity `json:"agents,omitempty"`
-	Identity *config.AgentIdentity  `json:"identity,omitempty"`
-	Token    string                 `json:"credential,omitempty"`
+	Permissions *[]config.AgentPermission `json:"permissions,omitempty"`
+	Agents      []config.AgentIdentity    `json:"agents,omitempty"`
+	Identity    *config.AgentIdentity     `json:"identity,omitempty"`
+	Token       string                    `json:"credential,omitempty"`
 }
 
 // ManageAgent dispatches trusted local or authenticated HTTP requests to the
@@ -27,6 +28,18 @@ func ManageAgent(store config.ClientStore, q AgentRequest) (AgentResult, error) 
 	var result AgentResult
 	var err error
 	switch q.Action {
+	case "list_permissions":
+		if q.ID != "" || q.Product != "" || q.Name != "" {
+			return result, errors.New("unexpected permission list arguments")
+		}
+		var permissions []config.AgentPermission
+		permissions, err = store.AgentPermissions()
+		result.Permissions = &permissions
+	case "grant_write", "revoke_write":
+		if q.ID == "" || q.Product != "" || q.Name != "" {
+			return result, errors.New("expected only an agent identity")
+		}
+		err = store.SetWriteAllowed(q.ID, q.Action == "grant_write")
 	case "add":
 		var identity config.AgentIdentity
 		identity, result.Token, err = store.AddAgent(q.Product, q.Name)

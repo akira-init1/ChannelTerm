@@ -34,13 +34,10 @@ export async function checkWorkbenchPanels(
   await expect(left).toBeVisible();
   await page.keyboard.press(`${modifier}+Alt+b`);
   await expect(right).toBeVisible();
-  await expect(right.locator("dd")).toContainText([
-    /./,
-    /./,
-    /./,
-    "Open",
-    attachment.sessionId,
-  ]);
+  await expect(
+    right.getByRole("heading", { name: "Agent Activity" }),
+  ).toBeVisible();
+  await expect(right.getByRole("tab")).toHaveCount(0);
   await page.keyboard.press(`${modifier}+j`);
   await expect(bottom).toBeVisible();
   await expect(
@@ -48,6 +45,13 @@ export async function checkWorkbenchPanels(
   ).toHaveAttribute("aria-selected", "true");
   await bottom.getByRole("tab", { name: "Session status" }).click();
   await expect(bottom.getByRole("tabpanel")).toContainText("Host connected");
+  await expect(bottom.getByRole("tabpanel").locator("dd")).toContainText([
+    /./,
+    "Open",
+    /./,
+    /./,
+    attachment.sessionId,
+  ]);
   await page.keyboard.press("ArrowLeft");
   await expect(
     bottom.getByRole("tab", { name: "File transfers" }),

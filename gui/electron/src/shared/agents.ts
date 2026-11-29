@@ -121,11 +121,29 @@ export interface AgentIdentity {
   created_at: string;
 }
 
+export interface AgentPermission extends AgentIdentity {
+  write_allowed: boolean;
+}
+
+export function isAgentPermission(value: unknown): value is AgentPermission {
+  if (!value || typeof value !== "object" || !("write_allowed" in value))
+    return false;
+  const { write_allowed, ...identity } = value;
+  return typeof write_allowed === "boolean" && isAgentIdentity(identity);
+}
+
 export type AgentIdentityRequest =
   | { action: "add"; agent_type: string; display_name: string }
   | { action: "rename"; agent_id: string; display_name: string }
   | {
-      action: "select" | "rotate" | "revoke" | "remove" | "template";
+      action:
+        | "select"
+        | "rotate"
+        | "revoke"
+        | "remove"
+        | "template"
+        | "grant_write"
+        | "revoke_write";
       agent_id: string;
     };
 
@@ -166,9 +184,15 @@ export function isIdentityRequest(v: unknown): v is AgentIdentityRequest {
       );
   } else if (
     Object.keys(v).length !== 2 ||
-    !["rotate", "revoke", "remove", "select", "template"].includes(
-      String(v.action),
-    )
+    ![
+      "rotate",
+      "revoke",
+      "remove",
+      "select",
+      "template",
+      "grant_write",
+      "revoke_write",
+    ].includes(String(v.action))
   )
     return false;
   return (

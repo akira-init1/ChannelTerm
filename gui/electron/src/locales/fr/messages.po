@@ -629,6 +629,61 @@ msgid "activityMonitor.value.wait"
 msgstr "Attendre"
 
 #. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.agentId"
+msgstr "ID de l’agent"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.all"
+msgstr "Toute l’activité"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.callId"
+msgstr "ID de l’appel"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.channelId"
+msgstr "ID du canal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.close"
+msgstr "Masquer la barre latérale secondaire"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.current"
+msgstr "Session actuelle"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.finished"
+msgstr "Heure de fin"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.scope"
+msgstr "Périmètre de l’activité"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.sinceCall"
+msgstr "Depuis le début de l’appel"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.started"
+msgstr "Heure de début"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.targetFilters"
+msgstr "Filtres de cible"
+
+#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.absent"
 msgstr "Non détecté"
@@ -1177,7 +1232,7 @@ msgstr "Jeton révoqué"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.revokeIdentity"
-msgstr "Révoquer l’accès"
+msgstr "Révoquer le jeton Bearer"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1497,6 +1552,16 @@ msgstr "Échec de récupération · session initiale fermée ; les tâches dista
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.foreign"
+msgstr "Un autre opérateur contrôle cette session. Reprenez le contrôle dans les détails de la session avant de réactiver l’IA."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.humanPaused"
+msgstr "Contrôle humain · IA en pause"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.interrupt"
 msgstr "Interrompre l’IA"
 
@@ -1509,6 +1574,11 @@ msgstr "🔒 Manuel uniquement"
 #: src/shared/menu-messages.ts
 msgid "control.mine"
 msgstr "Reprendre le contrôle"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.notPaused"
+msgstr "IA non suspendue"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1534,6 +1604,11 @@ msgstr "Bloquer l’accès de l’IA"
 #: src/shared/menu-messages.ts
 msgid "control.query"
 msgstr "Consulter le résultat initial"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.resume"
+msgstr "Réactiver l’IA"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1564,6 +1639,11 @@ msgstr "Prendre le contrôle"
 #: src/shared/menu-messages.ts
 msgid "control.title"
 msgstr "Contrôle de session"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.unavailable"
+msgstr "Contrôle de session indisponible"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3166,6 +3246,56 @@ msgstr "Ce texte contient des sauts de ligne et peut exécuter des commandes sur
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "permission.grant"
+msgstr "Autoriser les opérations"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.read"
+msgstr "Lecture seule"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.revoke"
+msgstr "Rétablir la lecture seule"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.saved"
+msgstr "Aucun accès · Autorisation enregistrée"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.scope"
+msgstr "Cette autorisation couvre les appareils de tout l’hôte actuel, au-delà du canal ou de la session en cours."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.select"
+msgstr "Choisir un agent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.title"
+msgstr "Autorisations des agents"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.unsupported"
+msgstr "Cet hôte ne prend pas en charge la gestion des autorisations des agents."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.updated"
+msgstr "Autorisations de l’agent mises à jour"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.write"
+msgstr "Opérations sur les appareils"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "profiles.default"
 msgstr "par défaut"
 
@@ -4320,6 +4450,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.agentActivity"
+msgstr "Afficher l’activité des agents"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.apply"
 msgstr "Appliquer"
 
@@ -4345,8 +4480,18 @@ msgstr "Copier la sélection du terminal"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.copySelectionAI"
+msgstr "Copier la sélection pour l’IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.description"
 msgstr "Description locale (facultative)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.embedded"
+msgstr "Débogage embarqué"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -4400,6 +4545,16 @@ msgstr "Reprendre la saisie"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "terminal.scrollBottom"
+msgstr "Défiler jusqu’en bas"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.selectAll"
+msgstr "Tout sélectionner"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "terminal.sequence"
 msgstr "Afficher les numéros de séquence"
 
@@ -4437,6 +4592,11 @@ msgstr "Libérer le contrôle de la taille"
 #: src/shared/menu-messages.ts
 msgid "terminal.sizeTake"
 msgstr "Utiliser cette vue pour la taille distante"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.startRecording"
+msgstr "Démarrer l’enregistrement continu"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

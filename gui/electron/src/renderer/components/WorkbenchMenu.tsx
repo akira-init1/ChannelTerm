@@ -8,7 +8,7 @@ import {
 import type { Action, MenuEntry, MenuState } from "../../shared/menus";
 import { applicationMenu } from "../../shared/menus";
 import { projectHomepage } from "../../shared/api";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import { shortcutLabel } from "../../shared/shortcuts";
 
 const layoutControls = [
@@ -43,7 +43,27 @@ export interface MenuPopupRequest {
   x: number;
   y: number;
   opener: HTMLElement;
+  terminalFocus?: () => void;
 }
+
+const terminalMenuIcons: Readonly<Record<string, IconName>> = {
+  "terminal.copy": "copy",
+  "terminal.paste": "clipboard",
+  "terminal.selectAll": "select-all",
+  "terminal.find": "search",
+  "terminal.clear": "clear",
+  "terminal.scrollBottom": "scroll-bottom",
+  "terminal.fold": "unfold",
+  "terminal.auxiliary": "monitor",
+  "terminal.recording": "documentation",
+  "session.files": "upload",
+  "send.open": "code",
+  "terminal.embedded": "wrench",
+  "terminal.resume": "refresh",
+  "terminal.copySelectionAI": "ai",
+  "terminal.agentActivity": "activity",
+  "session.info": "details",
+};
 
 /** Menu keyboard handling is scoped to the popup, never document or xterm. */
 function navigateMenu(event: KeyboardEvent<HTMLDivElement>) {
@@ -101,8 +121,12 @@ export function WorkbenchMenu({
   requestRef.current = request;
 
   function close(restoreFocus = false) {
-    if (restoreFocus) requestRef.current?.opener.focus();
+    const current = requestRef.current;
     popup.current?.hidePopover();
+    if (restoreFocus) {
+      if (current?.terminalFocus) current.terminalFocus();
+      else current?.opener.focus();
+    }
     setOpened(undefined);
     setExpanded(undefined);
     focusSubmenu.current = false;
@@ -179,7 +203,7 @@ export function WorkbenchMenu({
         panel.right + bounds.width <= innerWidth - 4
           ? panel.right - 1
           : panel.left - bounds.width + 1;
-      child.style.left = `${Math.max(4, left)}px`;
+      child.style.left = `${Math.max(4, Math.min(left, innerWidth - bounds.width - 4))}px`;
       child.style.top = `${Math.max(4, Math.min(row.top, innerHeight - bounds.height - 4))}px`;
     };
     position();
@@ -197,6 +221,14 @@ export function WorkbenchMenu({
 
   function renderItems(entries: PopupEntry[], child = false) {
     return entries.map((entry) => {
+      if (entry.separator)
+        return (
+          <div className="menu-separator" role="separator" key={entry.id} />
+        );
+      const icon =
+        request?.terminalFocus && !child
+          ? terminalMenuIcons[entry.id]
+          : undefined;
       const checked =
         entry.id === "view.sidebar"
           ? state.sidebarVisible
@@ -223,7 +255,11 @@ export function WorkbenchMenu({
             aria-haspopup={entry.children ? "menu" : undefined}
             aria-expanded={entry.children ? expanded === entry.id : undefined}
             disabled={
-              entry.action ? !enabled(entry.action) : entry.enabled === false
+              entry.action
+                ? (request?.terminalFocus !== undefined &&
+                    entry.enabled === false) ||
+                  !enabled(entry.action)
+                : entry.enabled === false
             }
             data-action={entry.action?.id}
             onPointerEnter={() => {
@@ -254,17 +290,25 @@ export function WorkbenchMenu({
               else entry.onChoose?.();
             }}
           >
-            <span className="menu-check" aria-hidden="true">
-              {checked ? "✓" : ""}
+            {icon ? (
+              <span className="menu-icon">
+                <Icon name={icon} />
+              </span>
+            ) : (
+              <span className="menu-check" aria-hidden="true">
+                {checked ? "✓" : ""}
+              </span>
+            )}
+            <span className="menu-item-label">
+              {t(entry.label)}
+              {entry.endpoint && ` · ${entry.endpoint}`}
             </span>
-            {t(entry.label)}
-            {entry.endpoint && ` · ${entry.endpoint}`}
             {entry.shortcut && (
               <kbd className="menu-shortcut">{entry.shortcut}</kbd>
             )}
             {entry.children && (
               <span className="submenu-arrow">
-                <Icon name="chevron" />
+                <Icon name="chevron-right" />
               </span>
             )}
           </button>
@@ -379,10 +423,17 @@ export function WorkbenchMenu({
         ref={popup}
         id="workbench-menu"
         popover="manual"
-        className="menu-popup"
+        className={
+          request?.terminalFocus
+            ? "menu-popup terminal-context-menu"
+            : "menu-popup"
+        }
         role="menu"
         tabIndex={-1}
         aria-label={t("workbench.workbenchMenu")}
+        onScroll={() => {
+          if (request?.terminalFocus) setExpanded(undefined);
+        }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
           if (event.key === "Escape") {

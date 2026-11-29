@@ -18,7 +18,7 @@ Alle Sessions verwenden jetzt authentifizierte Operationskontrolle. Aktuelle CLI
 
 In Electron schützt die KI-Zugriffssperre eine gespeicherte Verbindung auch nach erneutem Verbinden. Nach einer vorübergehenden Übernahme kann der Agent standardmäßig bis zu drei Minuten auf die ausdrückliche Freigabe warten. Siehe [Terminalübersicht und Steuerung](docs/reference/gui-menus.md#terminal-directory-and-naming).
 
-Öffnen Sie auf der Electron-Startseite **KI-Integration**, um den verbundenen Host bei Codex, Claude Code oder Pi zu registrieren. OpenCode wird manuell eingerichtet. [Agent verbinden](docs/reference/gui-menus.md#ai-integration).
+Öffnen Sie auf der Electron-Startseite **KI-Integration**, um den verbundenen Host bei Codex, Claude Code oder Pi zu registrieren. OpenCode wird manuell eingerichtet. Neue Agents haben nur Lesezugriff. Unter **Agent-Identitäten > Agent-Berechtigungen** können Sie die Gerätebedienung auf diesem Host erlauben. [Agent verbinden](docs/reference/gui-menus.md#ai-integration).
 
 ## Warum ChannelTerm?
 

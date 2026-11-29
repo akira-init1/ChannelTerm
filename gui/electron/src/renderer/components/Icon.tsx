@@ -1,8 +1,15 @@
 import {
   Bug,
+  Activity,
+  ArrowDownToLine,
+  Bot,
   BookOpen,
   ChevronDown,
   ChevronRight,
+  ClipboardPaste,
+  Code,
+  Copy,
+  Eraser,
   FolderLock,
   Folder,
   GitFork,
@@ -10,6 +17,8 @@ import {
   LockKeyhole,
   LockKeyholeOpen,
   Layers,
+  Info,
+  List,
   PanelBottom,
   PanelLeft,
   PanelRight,
@@ -20,6 +29,9 @@ import {
   SquarePlus,
   SquareTerminal,
   Terminal,
+  UnfoldVertical,
+  Upload,
+  Wrench,
   X,
 } from "lucide-react";
 
@@ -48,6 +60,18 @@ const glyphs = {
   sftp: FolderLock,
   folder: Folder,
   telnet: SquareTerminal,
+  activity: Activity,
+  ai: Bot,
+  "scroll-bottom": ArrowDownToLine,
+  clipboard: ClipboardPaste,
+  code: Code,
+  copy: Copy,
+  clear: Eraser,
+  details: Info,
+  "select-all": List,
+  unfold: UnfoldVertical,
+  upload: Upload,
+  wrench: Wrench,
 };
 
 // The Serial connector and SSH monitor are the existing Session glyphs.

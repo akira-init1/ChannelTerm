@@ -84,24 +84,24 @@ for authentication, verification and cancellation.
 | Host > Release all Host connections… | `host.releaseAll` | Confirm a snapshot of open registrations on this Host and inspect each outcome. Requires human management access. |
 | Status bar > Copy for AI | `session.copyAI` | Copy metadata and guidance for the captured open Session in this window's language; no device write or AI message. |
 | Session row context menu > Attach Session; row click | `session.attach` | Attach the clicked open Session by opaque ID. Unavailable for the current attachment, closed/missing rows, offline state, or a pending operation. |
-| Terminal > Focus terminal; terminal context menu | `terminal.focus` | Focus the captured xterm view; requires a current idle attachment. |
+| Terminal > Focus terminal | `terminal.focus` | Focus the captured xterm view from the workbench menu. |
 | Terminal > Find in terminal; terminal context menu | `terminal.find` | Search the captured attachment's retained local text, including read-only/closed views. No Host history query or device write. |
 | Terminal > Auxiliary display > Show system timestamps / Show sequence numbers / Show fold markers | `terminal.timestamps` / `terminal.sequence` / `terminal.foldMarkers` | Independent per-view checkboxes, initially on, with no shortcuts. Bound to the captured attachment; available for retained read-only/closed output. |
 | Terminal > Clear local display; terminal context menu | `terminal.clear` | Use xterm's local clear operation; requires a current idle attachment, including a read-only/closed view. |
 | Terminal > Expand all command outputs; terminal context menu | `terminal.fold` | Open all collapsed command blocks in this text view. Individual commands have a fold button in the left margin. |
 | Terminal > Resume input; error notice | `terminal.resume` | Visible in menus only while input is paused; enabled only for an open, unleased, idle attachment. Does not replay queued input. |
 | View > Session sidebar; upper-right toggle; activity rail | `view.sidebar` | Toggle navigation without detaching. Checkmark reflects visibility. |
-| View > Secondary sidebar; upper-right toggle | `view.auxiliary` | Toggle the resizable current-Session details sidebar. |
-| View > Bottom panel; upper-right toggle | `view.panel` | Toggle the bottom panel, retaining its active tab and preferred height. |
+| View > Secondary sidebar; upper-right toggle | `view.auxiliary` | Toggle the resizable Agent Activity sidebar. |
+| View > Bottom panel; upper-right toggle | `view.panel` | Toggle the bottom panel at its saved height and reopen its last selected tab. |
 | View > File transfers / Session status / Session activity | `view.transfers` / `view.status` / `view.activity` | Open the bottom panel on the requested tab, including offline/empty states. |
-| View > Agent Activity or AI Integration > Agent Activity | `view.agentActivity` | Open the bottom-panel monitor for authenticated Agent tool calls. |
+| View > Agent Activity or AI Integration > Agent Activity | `view.agentActivity` | Open the right Agent Activity sidebar. |
 | Terminal > Copy terminal selection / Paste into terminal; terminal context menu | `terminal.copy` / `terminal.paste` | Copy selected xterm text or paste clipboard text through the existing input path. Paste requires writable text view; copy sends no device bytes. |
 | Settings > Keyboard shortcuts | `settings.shortcuts` | Search, record, remove, reset and save local layout, clipboard and terminal search bindings. |
 | Settings > File transfer | `settings.transfers` | Read/save the shared local CLI/GUI directory choice: ask, TAR or per-file. Applies to serial directories; SSH remains recursive. |
 | Settings > Preferences... | `settings.display` | Open Display settings and terminal defaults for new views; font changes apply without reattachment. Keyboard shortcuts retain their separate entry. |
 | Session > New Connection... | `connection.new` | Open the unified form on a connected idle Host. No protocol submenu. |
 | Session > Attach Session... | `session.choose` | Open the available-Session selector inside the connection dialog and focus its search field while connected and idle. Selecting a row reuses `session.attach`; opening the picker does not change the attachment. |
-| Session > Session Information... | `session.info` | Reveal the existing details sidebar for the captured current attachment; no new Host query. |
+| Session > Session Information... | `session.info` | Open the bottom Session status tab for the captured attachment. |
 | Settings > Language | `language.change` | Follow the system or select one of the nine supported menu languages. Exactly one preference is checked. |
 | Help > Diagnostic ZIP... | `help.diagnostics` | Export the captured attachment snapshot or download an existing Host diagnostic ID to a new local file. Requires a connected idle Host. |
 | Help > Quick help | `help.quick` | Show translated usage tips and a link to the [ChannelTerm repository](https://github.com/akira-init1/ChannelTerm). Selecting the link opens the system browser. |
@@ -111,7 +111,8 @@ Closing a **tab**, closing a **window**, disconnecting the **GUI from Host**, cl
 attachment; disconnect releases this client connection. Native window close cleans up that
 window; Exit GUI ends the application. These cleanup actions do not close the shared Session or
 stop its Host. Explicitly releasing a shared connection affects every attached client. Each window can have multiple
-independent terminal attachments. The bottom panel shows transfers, Session status, retained Session activity and Agent tool calls.
+independent terminal attachments. The bottom panel shows transfers, Session status and retained
+Session activity. The right sidebar shows Agent tool calls.
 
 Local clear removes xterm scrollback above the current line, retaining that line and parser
 state. It does not send `clear`, `reset`, escape sequences, or any other bytes to the device.
@@ -214,6 +215,26 @@ uncertain writes are not automatically replayed.
 Unimplemented operations are absent. Checkmarks describe
 local view/language state only. Renderer reload/crash resets Main's menu hints and releases its
 Host client resources.
+
+### Terminal context menu
+
+The terminal surface groups its commands into four sections, in order:
+
+- Editing: copy, paste, select all, and find. Copy actions require a selection. Select all
+  selects the retained local text. The menu displays the configured clipboard and search shortcuts.
+- Display: clear the local view, scroll to the bottom, expand command outputs, and auxiliary
+  display settings. Expansion applies to text views.
+- Debugging and transfers: start or stop continuous recording, file transfer, debug send and
+  snippets, and embedded debugging. An active recording for this Session can be stopped directly.
+  When several recordings are active, the menu opens the recording manager. Serial can resume
+  supported transfers and exposes U-Boot and stty based on Host and view capabilities. SSH
+  exposes its file actions. Resume input appears when the view is paused.
+- AI and Session: copy the selected text to the local clipboard, view Agent Activity filtered
+  to the clicked Session, and open Session details in the bottom Session status tab. The
+  clipboard action sends no data to an AI client.
+
+Escape or an explicitly chosen command restores focus to the captured terminal when it is
+still available. Search and commands that open dialogs then focus their own controls.
 
 ## Translation and keyboard behavior
 
@@ -438,17 +459,30 @@ See the [file workflow](../getting-started/file-transfer.md#electron-file-picker
 
 ## Agent activity
 
-**View > Agent Activity** and **AI Integration > Agent Activity** open the same bottom-panel tab.
-Choose **All** for Host-wide calls or **Current terminal** to follow the selected terminal.
-Filter by registered Agent ID, opaque Channel or Session ID, and call status. The tab shows
-running and recent calls separately and lists recent Channel use. Agent names, product logos where
-known, and IDs distinguish registrations. The original MCP tool name stays visible when changing
-languages. Global calls appear under **All**. A linked transfer can keep progressing after its
-start call completes.
+**View > Agent Activity** and **AI Integration > Agent Activity** open the right sidebar.
+**Current session** follows the selected terminal by default. Choose **All activity** to
+include global calls and expose optional Channel and Session ID filters. The Agent and status
+filters work in either scope. The status filter matches call outcomes, with running background
+jobs also included under **Running**.
+
+Running calls and observed background jobs appear above recently finished calls. Rows use
+registered display names, product logos where available, and readable target labels where known.
+The MCP tool name stays visible alongside its localized description. Open a row for full IDs,
+timestamps and the safe operation summary. **Recent Channel use** is available below the call
+list. A linked transfer continues showing its projected progress after its start call completes.
+The activity snapshot exposes call timestamps, so the live elapsed value for a linked running job
+is measured from the call's start. The details show the call outcome separately from the job state.
 
 The panel refreshes while visible and uses the [management snapshot](gui-host-api.md#agent-activity).
 Its activity labels describe calls and recent use. The Host manages connection and instance
 presence independently.
+
+## Session status
+
+The bottom **Session status** tab shows Host connectivity and any current error. For the
+selected Session, it also shows the label or reference, state, endpoint, transport, full ID,
+and active lease type when available. Both **View > Session status** and
+**Session > Session Information...** open this tab using existing Host snapshots.
 
 ## Session activity
 
@@ -584,7 +618,8 @@ replaces the previous size controller; it does not change input permissions. See
 [desktop contract](gui-host-api.md#remote-pty-size-control).
 
 Serial panes fit their local rows and columns automatically when resized. In a writable serial
-text view, **Terminal > Insert stty command** (also in the terminal context menu) types the
+text view, **Terminal > Insert stty command** (also under **Embedded debugging** in the terminal
+context menu) types the
 pane's current dimensions at an empty Linux shell prompt. Press Enter to apply them on the board. See
 [serial prompt wrapping](../getting-started/serial-terminal.md#long-prompts-overwrite-the-start-of-the-line).
 
@@ -789,8 +824,8 @@ covers independent shells from the same SSH login and port. The manual operator 
 access. The Host also cancels pending agent reads. When an agent holds write control,
 **Take over** targets the observed operation. **Ask before taking over** and the AI wait limit
 are stored with local preferences. Recovery can end the Session when delivery or cleanup is
-uncertain. **Continue AI task** appears for a live waiter. **Allow AI operations** permits
-new work. Neither action sends the old command. See [Session control](mcp-tools.md#session-control).
+uncertain. **Resume AI operations** releases the pause and signals a live waiter.
+Continuing requires a fresh operation. See [Session control](mcp-tools.md#session-control).
 
 The **LAN** rail button groups authenticated results by configured Host. Double-clicking an open Session (or pressing Enter on its row) opens
 a window bound to that Host. Refresh uses the arrow or a five-second interval while the view
@@ -832,23 +867,20 @@ does not change existing automatic-local-Host startup or explicit remote-Host co
 
 ## Human interruption and control
 
-The current Session's control strip offers **Interrupt AI** (when the public credential kind is
-agent), **Take control**, and **Allow AI operations**. These are local strip actions, not global
-keyboard shortcuts or additional menu groups. Confirmation shows the captured full Session ID,
-operation ID and version. Switching tabs cannot change that confirmation's target; a stale request
-is rejected or returns its original retained outcome, never cancels a successor.
+The 24 px global status bar shows the selected open Session's AI pause state and one
+action, **Take control** or **Resume AI operations**. Taking control captures the
+observed operation before confirmation. Changing the selected Session dismisses
+an unsubmitted confirmation. A submitted request remains bound to the captured target.
 
-Processing and unconfirmed results keep that target's input paused. **Query original result**
-reads the same key; it does not retry a mutation. The strip retains one result in window memory
-across Host disconnect/reconnect until dismissed or replaced. It is not saved across application
-restart and remains subject to [Host result retention](mcp-tools.md#session-control). Recovery
-confirmation does not itself grant input; the current Host snapshot must also be writable for this
-instance. Another window's successful takeover is not this window's ownership.
+Successful actions show a temporary notification. Session information contains the public
+controller and last result. **Query original result** reads the captured outcome, including
+after reconnecting to the same Host. While recovery is unconfirmed, input remains paused.
+Failed recovery can close the Session and remote background work may continue.
 
-**Allow AI operations** has its own confirmation and removes the pause for new operations only.
-Stopped tasks and queued input are never replayed. Unknown external executors or failed recovery
-can close the original Session; remote background work may continue. Debug takeover uses Host
-recovery; this is not a general debugger command console or arbitrary process-kill facility.
+The controlling human can resume new AI operations, subject to Lease and manual-only restrictions.
+Another human instance, including a reconnected window, must explicitly take control in
+Session information first. Resume changes only this Session's pause state. **Agent permissions**
+opens the same Host-wide permission dialog available under **AI Integration > Agent identities**.
 
 The transfer panel keeps its existing exact local SSH cancellation. For public Host-managed
 SFTP/SCP rows it offers a separate confirmation bound to the immutable managed transfer ID. A live

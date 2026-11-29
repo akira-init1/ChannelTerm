@@ -27,6 +27,63 @@ async function language(desktop, page, locale) {
   return i18n;
 }
 
+/** Reject callbacks captured before focus moves to a different native window. */
+async function checkNativeMenuFocus(desktop, source, second, japanese) {
+  await language(desktop, source, "en");
+  await expect
+    .poll(() =>
+      desktop.evaluate(
+        ({ Menu }) =>
+          Menu.getApplicationMenu().getMenuItemById("language.en").checked,
+      ),
+    )
+    .toBe(true);
+  const staleMenu = await desktop.evaluateHandle(({ Menu }) => {
+    const menu = Menu.getApplicationMenu();
+    return ["tab.close", "window.new", "language.fr"].map((id) =>
+      menu.getMenuItemById(id),
+    );
+  });
+  try {
+    assert.equal(
+      await staleMenu.evaluate((items) => items.every((item) => item.enabled)),
+      true,
+    );
+    await second.bringToFront();
+    const secondWindow = await desktop.browserWindow(second);
+    await expect
+      .poll(() => secondWindow.evaluate((window) => window.isFocused()))
+      .toBe(true);
+    await expect
+      .poll(() =>
+        desktop.evaluate(
+          ({ Menu }) =>
+            Menu.getApplicationMenu().getMenuItemById("language.ja").checked,
+        ),
+      )
+      .toBe(true);
+    await staleMenu.evaluate((items) => items.forEach((item) => item.click()));
+  } finally {
+    await staleMenu.dispose();
+  }
+  await expect(source.locator(".terminal-tab")).toHaveCount(2);
+  await expect(source.locator('[data-menu="window"]')).toHaveText("Window");
+  await expect(second.locator('[data-menu="window"]')).toHaveText(
+    japanese._("menu.window"),
+  );
+  assert.equal(
+    await desktop.evaluate(
+      ({ BrowserWindow }) => BrowserWindow.getAllWindows().length,
+    ),
+    2,
+    "stale native New Window is ignored",
+  );
+  await language(desktop, second, "en");
+  console.log(
+    "PASS: native menu callbacks captured before a focus change cannot close tabs, open windows or change either window's language; the focused menu still works.",
+  );
+}
+
 const activeTerminal = (page) =>
   page.locator(".terminal-pane:not([hidden]) .xterm-helper-textarea");
 async function menu(page, id) {
@@ -146,45 +203,7 @@ export async function checkWindows(environment) {
     await expect(second.locator('[data-menu="window"]')).toHaveText(
       japanese._("menu.window"),
     );
-    await language(desktop, source, "en");
-    await expect(second.locator('[data-menu="window"]')).toHaveText(
-      japanese._("menu.window"),
-    );
-    // A native application-menu snapshot belongs to its original focused window.
-    // Save it before a real focus transition, then exercise delayed callbacks.
-    await expect
-      .poll(() =>
-        desktop.evaluate(
-          ({ Menu }) =>
-            Menu.getApplicationMenu().getMenuItemById("language.en").checked,
-        ),
-      )
-      .toBe(true);
-    const staleMenu = await desktop.evaluateHandle(({ Menu }) => {
-      const menu = Menu.getApplicationMenu();
-      return ["tab.close", "window.new", "language.fr"].map((id) =>
-        menu.getMenuItemById(id),
-      );
-    });
-    await second.bringToFront();
-    await expect
-      .poll(() =>
-        desktop.evaluate(
-          ({ Menu }) =>
-            Menu.getApplicationMenu().getMenuItemById("language.ja").checked,
-        ),
-      )
-      .toBe(true);
-    await staleMenu.evaluate((items) => items.forEach((item) => item.click()));
-    await staleMenu.dispose();
-    await language(desktop, second, "en");
-    await expect(source.locator(".terminal-tab")).toHaveCount(2);
-    await expect(source.locator('[data-menu="window"]')).toHaveText("Window");
-    assert.equal(
-      desktop.windows().length,
-      2,
-      "stale native New Window is ignored",
-    );
+    await checkNativeMenuFocus(desktop, source, second, japanese);
     second.on("pageerror", (error) => errors.push(error.message));
     await expect(second.locator(".host-panel")).toContainText("Host connected");
     await select(second, "Isolated echo");

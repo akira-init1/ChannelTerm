@@ -177,7 +177,7 @@ response so clients can distinguish it from a separately started persistent Host
 not change tool schemas or result objects.
 
 Retired shared credentials are rejected with HTTP 401. Newly registered AI credentials are
-read-only until explicit local grants enable device operations; management remains separate.
+read-only until a Host operator explicitly grants device operations through **AI Integration > Agent identities > Agent permissions** or `channelterm clients grant CLIENT_ID`. Management remains separate.
 Tool invocations rejected by authorization return
 `isError: true` with `error.code: permission_denied` before the tool runs. Descriptive MCP annotations
 do not authorize operations. See the [HTTP upgrade workflow](../getting-started/http-authentication-migration.md).
@@ -1397,7 +1397,7 @@ retained entries and earlier capacity eviction. Completion also publishes `OPERA
 `metadata.operation: "control"` and `metadata.result`. This is bounded observation, not an audit log.
 
 Takeover revokes old writes before recovery. Only verified recovery grants the requesting human
-instance input; another human must explicitly take over. AI remains paused until `allow`, which
+instance input; another human must explicitly take over. Only the controlling human instance or its valid target-bound delegate can directly release a human takeover. AI remains paused until `allow`, which
 permits new work without restarting old work. Unknown raw/external execution or failed recovery
 closes the captured Session. Expiry also closes it. Closing does not prove all remote processes
 stopped. Ordinary reads and dedicated SFTP/SCP do not hold PTY control. Errors include `control_stale`,

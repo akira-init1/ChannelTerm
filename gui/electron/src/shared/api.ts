@@ -3,6 +3,7 @@ import type {
   AgentReply,
   AgentRequest,
   AgentIdentityRequest,
+  AgentPermission,
 } from "./agents";
 import type { AgentHandoffReply, AgentHandoffRequest } from "./agent-handoff";
 import type { DebugPayload, CommandSnippet, SnippetChange } from "./debug-send";
@@ -118,6 +119,7 @@ export interface ReleasePreview {
 export type ReleaseOutcome = "released" | "ended" | "rejected" | "unknown";
 
 export interface HostInfo {
+  management?: boolean;
   releaseAvailable?: boolean;
   endpoint: string;
   hostVersion?: string;
@@ -223,6 +225,7 @@ export interface DesktopAPI {
   recordings(): Promise<Result<RecordingStatus[]>>;
   detectAgents(): Promise<Result<AgentSnapshot>>;
   changeAgent(request: AgentRequest): Promise<Result<AgentReply>>;
+  agentPermissions(endpoint: string): Promise<Result<AgentPermission[]>>;
   agentIdentity(request: {
     endpoint: string;
     request: AgentIdentityRequest;
@@ -355,6 +358,7 @@ export const channels = {
   recordings: "logs:list",
   detectAgents: "agents:detect",
   changeAgent: "agents:change",
+  agentPermissions: "agents:permissions",
   agentIdentity: "agents:identity",
   agentHandoff: "agents:handoff",
   agentRepair: "agents:repair",

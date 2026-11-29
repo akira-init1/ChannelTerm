@@ -8,6 +8,34 @@ import { HostClient } from "../src/main/host/client.ts";
 import { setupI18n } from "@lingui/core";
 import { menuCatalogs } from "../src/locales/catalogs.ts";
 
+async function connect(page, i18n) {
+  const host = page.locator(".host-panel");
+  await host
+    .getByRole("button", { name: i18n._("host.connect"), exact: true })
+    .click();
+  const status = host.getByRole("status");
+  await expect(status).toBeVisible();
+  await expect(status).toHaveText(i18n._("workbench.connected"));
+}
+
+async function menuAction(page, menu, action) {
+  await page.locator(`[data-menu="${menu}"]`).click();
+  await page.locator(`[role="menu"] [data-action="${action}"]`).click();
+}
+
+async function changeLanguage(page, i18n, locale) {
+  await page.locator('[data-menu="settings"]').click();
+  await page
+    .getByRole("menuitem", { name: i18n._("menu.language"), exact: true })
+    .click();
+  await page
+    .getByRole("menuitemradio", {
+      name: i18n._(`language.${locale}`),
+      exact: true,
+    })
+    .click();
+}
+
 /** Restart the real process with one disposable profile and a surviving authoritative Host. */
 export async function checkWorkspace(environment) {
   const fixture = await startFixture();
@@ -28,22 +56,10 @@ export async function checkWorkspace(environment) {
   };
   let desktop;
   let page;
-  const native = async (id) => {
-    await page.bringToFront();
-    await expect
-      .poll(() =>
-        desktop.evaluate(
-          ({ Menu }, id) =>
-            Menu.getApplicationMenu()?.getMenuItemById(id)?.enabled,
-          id,
-        ),
-      )
-      .toBe(true);
-    await desktop.evaluate(
-      ({ Menu }, id) => Menu.getApplicationMenu().getMenuItemById(id).click(),
-      id,
-    );
-  };
+  const en = setupI18n({ locale: "en", messages: menuCatalogs });
+  const zh = setupI18n({ locale: "zh-CN", messages: menuCatalogs });
+  const panelToggle = (panel) =>
+    page.locator(`.layout-controls button[aria-controls="${panel}"]`);
   const launch = async () => {
     desktop = await electron.launch(options);
     page = await desktop.firstWindow();
@@ -65,18 +81,7 @@ export async function checkWorkspace(environment) {
       label: "Workspace closed",
     });
     await launch();
-    await native("host.connect");
-    // The native action starts an asynchronous connection. Open the renderer
-    // menu only after it can capture the connected window's action state.
-    await expect
-      .poll(() =>
-        desktop.evaluate(
-          ({ Menu }) =>
-            Menu.getApplicationMenu()?.getMenuItemById("session.choose")
-              ?.enabled,
-        ),
-      )
-      .toBe(true);
+    await connect(page, en);
     await chooseSession(page, undefined, live.session_id);
     await expect(page.locator(".xterm-screen")).toHaveCount(1);
     await chooseSession(page, undefined, closed.sessionId);
@@ -85,15 +90,15 @@ export async function checkWorkspace(environment) {
     await page.locator('.terminal-tab [role="tab"]').first().dblclick();
     await page.getByRole("textbox", { name: "Rename Tab…" }).fill("启动日志");
     await page.getByRole("textbox", { name: "Rename Tab…" }).press("Enter");
-    await native("settings.display");
+    await menuAction(page, "settings", "settings.display");
     const dialog = page.getByRole("dialog");
     await dialog.locator('[name="encoding"]').selectOption("gbk");
     await dialog.locator('[name="view"]').selectOption("hex");
     await dialog.locator('[name="description"]').fill("New view default");
     await dialog.getByRole("button", { name: "Apply", exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    await native("view.auxiliary");
-    await native("view.panel");
+    await panelToggle("auxiliary-sidebar").click();
+    await panelToggle("bottom-panel").click();
     const sidebarDivider = page.getByRole("separator", {
       name: "Resize Session sidebar",
     });
@@ -107,7 +112,7 @@ export async function checkWorkspace(environment) {
     await divider.focus();
     await page.keyboard.press("Home");
     await page.keyboard.press("ArrowUp");
-    await native("language.zh-CN");
+    await changeLanguage(page, en, "zh-CN");
     await fixture.command("output", "\r\nworkspace-retained\r\n\x1b[6n");
     await observer.read(attached.id);
     // A pending composition/DOM draft is deliberately not delivered to the terminal.
@@ -150,7 +155,6 @@ export async function checkWorkspace(environment) {
     await observer.closeSession(closedAttachment.id);
     await observer.read(attached.id);
     await launch();
-    const zh = setupI18n({ locale: "zh-CN", messages: menuCatalogs });
     await expect(page.locator('[data-menu="settings"]')).toHaveText(
       zh._("menu.settings"),
     );
@@ -159,7 +163,7 @@ export async function checkWorkspace(environment) {
     await expect(page.locator(".auxiliary-sidebar")).toBeVisible();
     await expect(page.locator(".sidebar")).toHaveCSS("width", "190px");
     await expect(page.locator(".bottom-panel")).toHaveCSS("height", "110px");
-    await native("host.connect");
+    await connect(page, zh);
     await expect(page.locator(".xterm-screen")).toHaveCount(1);
     await expect(
       page.locator('.terminal-tab [role="tab"]').first(),
@@ -179,8 +183,11 @@ export async function checkWorkspace(environment) {
     await expect(page.locator(".notices")).toContainText(
       zh._("workspace.missing"),
     );
-    await native("language.en");
-    await native("connection.new");
+    await changeLanguage(page, zh, "en");
+    await expect(page.locator('[data-menu="settings"]')).toHaveText(
+      en._("menu.settings"),
+    );
+    await menuAction(page, "session", "connection.new");
     await expect(
       page.getByRole("dialog").locator('[name="encoding"]'),
     ).toHaveValue("gbk");
@@ -193,7 +200,7 @@ export async function checkWorkspace(environment) {
         throw new Error("fixture storage denied");
       };
     });
-    await native("view.auxiliary");
+    await panelToggle("auxiliary-sidebar").click();
     await expect(page.locator(".notices")).toContainText(
       "Could not save or load local preferences/workspace",
     );

@@ -21,6 +21,7 @@ func runClients(args []string, output io.Writer) error {
 		fmt.Fprintln(output, "  New agents are read-only. Granting writes does not grant Host management; revocation does not stop accepted work.")
 		fmt.Fprintln(output, "  grant CLIENT_ID       Allow agent device operations across this Host")
 		fmt.Fprintln(output, "  revoke CLIENT_ID      Reject new agent device operations; keep reads")
+		fmt.Fprintln(output, "  GUI: AI Integration > Agent identities > Agent permissions manages the same Host-wide device grant.")
 		fmt.Fprintln(output, "  remove CLIENT_ID      Reject this credential on subsequent HTTP requests")
 		fmt.Fprintln(output, "Run on the Host account. CHANNELTERM_HOST_CONFIG_DIR selects its identity and registrations. Never share credential files.")
 		return nil

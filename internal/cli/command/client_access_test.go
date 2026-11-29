@@ -11,6 +11,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -72,13 +73,39 @@ func TestHTTPClientGrantsEnforceReadOnlyAndImmediateRevocation(t *testing.T) {
 			call(client, name, map[string]any{}, true)
 		}
 	}
-	if err := store.SetWriteAllowed(agent.ID, true); err != nil {
+	manager := httptest.NewServer(requireClientToken(store, guiapi.AgentHandler(store)))
+	defer manager.Close()
+	management, err := store.LoadOrCreateLocalClientToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _, err := store.AddAgent("private", "Other")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(httpAuthTokenEnvVar, token)
+	for _, id := range []string{agent.ID, other.ID} {
+		if _, err := manageAgent(t.Context(), manager.URL, app.AgentRequest{Action: "grant_write", ID: id}); err == nil || !strings.Contains(err.Error(), "403") {
+			t.Fatal("agent management access", err)
+		}
+	}
+	t.Setenv(httpAuthTokenEnvVar, management)
+	if _, err := manageAgent(t.Context(), manager.URL, app.AgentRequest{Action: "grant_write", ID: agent.ID}); err != nil {
 		t.Fatal(err)
 	}
 	call(ai, "terminal_write", write, false)
 	call(ai, "terminal_close", map[string]any{"session_id": "board"}, true)
 	ai.endControls(context.Background())
-	if err := store.SetWriteAllowed(agent.ID, false); err != nil {
+	list, err := manageAgent(t.Context(), manager.URL, app.AgentRequest{Action: "list_permissions"})
+	if err != nil || list.Permissions == nil || len(*list.Permissions) != 2 || !(*list.Permissions)[0].WriteAllowed || (*list.Permissions)[1].WriteAllowed || list.Token != "" {
+		t.Fatalf("unexpected permission snapshot: %v", err)
+	}
+	t.Setenv(httpAuthTokenEnvVar, token)
+	if _, err := manageAgent(t.Context(), manager.URL, app.AgentRequest{Action: "grant_write", ID: other.ID}); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatal("write grant elevated to management", err)
+	}
+	t.Setenv(httpAuthTokenEnvVar, management)
+	if _, err := manageAgent(t.Context(), manager.URL, app.AgentRequest{Action: "revoke_write", ID: agent.ID}); err != nil {
 		t.Fatal(err)
 	}
 	call(ai, "terminal_write", write, true)

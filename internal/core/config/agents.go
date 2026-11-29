@@ -22,6 +22,27 @@ type AgentIdentity struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// AgentPermission combines public credential status with its saved Host-wide grant.
+type AgentPermission struct {
+	AgentIdentity
+	WriteAllowed bool `json:"write_allowed"`
+}
+
+// AgentPermissions reads identities and grants from a single registration snapshot.
+func (s ClientStore) AgentPermissions() ([]AgentPermission, error) {
+	file, err := s.read()
+	if err != nil {
+		return nil, err
+	}
+	result := make([]AgentPermission, 0)
+	for _, c := range file.Clients {
+		if c.AgentType != "" {
+			result = append(result, AgentPermission{c.agent(), c.WriteAllowed})
+		}
+	}
+	return result, nil
+}
+
 var productID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
 
 // Validate checks public registration metadata before accepting it from a Host.
