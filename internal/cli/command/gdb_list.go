@@ -106,7 +106,7 @@ func listMCPBridges(ctx context.Context, endpoint string) ([]app.BridgeSummary, 
 	if err != nil {
 		return nil, err
 	}
-	transport, err := newBearerTokenTransport(endpoint, token)
+	transport, err := newTerminalHTTPTransport(endpoint, token)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func listMCPBridges(ctx context.Context, endpoint string) ([]app.BridgeSummary, 
 	// cleanup, which can otherwise use contexts detached from the caller.
 	mcpClient := protocol.NewClient(&protocol.Implementation{Name: "channelterm-cli", Version: version}, nil)
 	client, err := mcpClient.Connect(ctx, &protocol.StreamableClientTransport{
-		Endpoint: endpoint, DisableStandaloneSSE: true,
+		Endpoint: transport.origin.String(), DisableStandaloneSSE: true,
 		HTTPClient: &http.Client{Transport: &queryHTTPTransport{ctx: ctx, base: transport}},
 	}, nil)
 	if err != nil {

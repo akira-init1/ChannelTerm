@@ -4,7 +4,6 @@ import type { ClientError, ErrorCode } from "./api";
 export const recoveryMessages: Record<ErrorCode, string> = {
   input_queue: "recovery.input_queue",
   control_stale: "recovery.control_stale",
-  host_legacy_credentials: "recovery.host_legacy_credentials",
   host_identity_missing: "recovery.host_identity_missing",
   host_credential_missing: "recovery.host_credential_missing",
   host_credential_invalid: "recovery.host_credential_invalid",

@@ -6,7 +6,7 @@ import { randomBytes } from "node:crypto";
 /** Run the real Go protocol stack with a disposable token and in-memory terminal. */
 export async function startFixture(options: { idle?: boolean } = {}) {
   const agentToken = randomBytes(32).toString("base64url");
-  const token = randomBytes(32).toString("base64url");
+  const token = "ctm_" + randomBytes(32).toString("hex");
   const process = spawn(
     resolve(
       "test-results",

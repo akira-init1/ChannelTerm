@@ -49,7 +49,7 @@ export async function checkStartup(environment, preloadArgs) {
     }),
   );
   const control = resolve(directory, "stop-host");
-  const token = randomBytes(24).toString("hex");
+  const token = "ctm_" + randomBytes(32).toString("hex");
   const env = {
     ...environment,
     CHANNELTERM_GUI_ENDPOINT: defaultHostEndpoint,
@@ -199,20 +199,18 @@ async function checkCredentialRecovery(environment, preloadArgs) {
       .getByRole("button", { name: "Connect to Host...", exact: true })
       .click();
     await expect(page.getByRole("alert")).toContainText(
-      "Old Host configuration detected",
+      "Host identity is missing",
     );
     await page
       .getByRole("button", { name: "Retry connection", exact: true })
       .click();
     await expect(page.getByRole("alert")).toContainText(
-      "Retrying alone cannot upgrade",
+      "Start the matching updated Host",
     );
     await desktop.evaluate(({ Menu }) =>
       Menu.getApplicationMenu().getMenuItemById("language.zh-CN").click(),
     );
-    await expect(page.getByRole("alert")).toContainText(
-      "仅点击重试无法升级 Host",
-    );
+    await expect(page.getByRole("alert")).toContainText("缺少 Host 身份文件");
     await page.screenshot({
       path: "test-results/host-credential-recovery.png",
     });

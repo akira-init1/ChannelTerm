@@ -22,6 +22,9 @@ import (
 )
 
 type desktopInitRequest struct {
+	AgentID      string               `json:"agent_id,omitempty"`
+	Product      string               `json:"agent_type,omitempty"`
+	Executable   string               `json:"executable,omitempty"`
 	Action       string               `json:"action"`
 	Target       initmcp.RepairTarget `json:"target"`
 	Endpoint     string               `json:"endpoint,omitempty"`
@@ -64,6 +67,34 @@ func runDesktopInit(ctx context.Context, args []string, input io.Reader, output 
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&request) != nil || !json.Valid(data) {
+		return write(nil, "invalid_request")
+	}
+	if request.Action == "register-cli" {
+		if !initmcp.SafeRepairEndpoint(request.Endpoint) || !regexp.MustCompile(`^CL-[a-f0-9]{32}$`).MatchString(request.AgentID) || !filepath.IsAbs(request.Executable) {
+			return write(nil, "invalid_request")
+		}
+		products, err := initmcp.Products()
+		if err != nil {
+			return write(nil, "invalid_registry")
+		}
+		for _, product := range products {
+			if product.ID != request.Product {
+				continue
+			}
+			name := filepath.Base(request.Executable)
+			matches := name == product.Executable
+			if runtime.GOOS == "windows" {
+				matches = strings.EqualFold(name, product.Executable+".cmd") || strings.EqualFold(name, product.Executable+".exe")
+			}
+			if !matches || len(product.Commands["registerBearer"]) == 0 {
+				return write(nil, "invalid_request")
+			}
+			err := product.RegisterCLI(ctx, request.Executable, initmcp.ConfigurationFor(request.Endpoint, request.AgentID))
+			if err != nil {
+				return write(nil, "registration_failed")
+			}
+			return write(nil, "")
+		}
 		return write(nil, "invalid_request")
 	}
 	locations, err := desktopRepairLocations()
@@ -267,6 +298,10 @@ func (b *boundedDesktopHelp) Write(data []byte) (int, error) {
 func probeDesktopRepair(parent context.Context, endpoint, token string) error {
 	if !initmcp.SafeRepairEndpoint(endpoint) || token == "" || len(token) > 4096 || strings.ContainsAny(token, " \r\n\t") {
 		return errors.New("invalid local probe")
+	}
+	// A saved Agent configuration may contain a misplaced human credential.
+	if config.IsManagementToken(token) {
+		return &desktopProbeFailure{code: "permission_denied"}
 	}
 	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
 	defer cancel()

@@ -590,10 +590,12 @@ provenance and update time. Unavailable/expired observations remain explicitly u
 
 ## AI Integration
 
-Open **AI Integration** on the welcome page. It shows the window's MCP endpoint and Host connection
-state. Connect the intended Host to register with its authenticated Bearer credential. **View token**
-opens a masked dialog. Reveal and hide the credential within the dialog. **Copy token** puts the full
-credential on the system clipboard. Closing the dialog clears the visible credential.
+Open **AI Integration** on the welcome page to inspect the endpoint, Host connection and
+authentication state. **Agent identities** lists public IDs and credential status from the selected
+Host. Create an identity with a product type and display name, including a private or remote Agent.
+Creation and reissuance save a one-time secret to a new private file selected in Main.
+Select **Use for local setup** when a product has multiple identities. Revoking access disables
+subsequent requests. Deleting an identity also removes its metadata from the Host.
 
 The page looks for each built-in agent's executable name in absolute `PATH` directories, including
 supported npm launchers. The initial filter shows installed agents. Each filter shows its count,
@@ -611,7 +613,7 @@ Windows checks the current system and user `PATH` before paths inherited at laun
 macOS, restart ChannelTerm from the updated environment if a different shell or session changed
 `PATH`. Restarting also refreshes inherited-only paths on Windows.
 
-Codex, Claude Code and Pi support user-level registration and removal of the `channelterm` entry.
+Codex, Claude Code and Pi support user-level registration and removal of the identity-specific service entry.
 **Resolve conflict** compares the saved entry with the current Host and highlights verified
 differences. It masks stored credentials and sensitive URL components. Codex and Pi can replace
 the reviewed entry with one CLI command after approval. ChannelTerm checks the entry again before
@@ -619,13 +621,12 @@ applying the update. For Claude Code, keep the existing entry or edit or rename 
 Unreadable configuration displays **Configuration status unknown** and offers a retry.
 Opening the page and **Detect again** inspect saved registrations without connecting to MCP servers.
 
-**Register** shows the target and requests approval to share the current Host credential and
-persist an endpoint-specific environment variable. This grants the agent that credential's permissions,
-which can include management access. A missing authenticated connection prevents registration.
+**Register** invokes the local Agent CLI. When issuing a new identity, the GUI asks before saving
+its credential in the user environment. An existing identity keeps its current credential.
 On Windows, launch the agent from a process with the updated user environment (sign out and back in if
 necessary). On Linux and macOS, launch it from a new Bash, Zsh or fish login shell. Existing
 processes and apps started outside that environment may need a restart from the new shell.
-If the credential changes, reconnect the GUI and register again to repair the variable.
+After reissuance, update the variable from the new private file.
 **Check MCP connection** checks the registered Claude Code or Pi entry on demand. Claude Code checks
 the named server. Pi's command can start or connect to its other enabled servers, so ChannelTerm
 asks for confirmation before running it. The result distinguishes connection, authentication

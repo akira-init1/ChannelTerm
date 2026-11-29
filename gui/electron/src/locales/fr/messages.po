@@ -125,6 +125,16 @@ msgstr "Actions de l’exécutable"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.active"
+msgstr "Jeton actif"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.addIdentity"
+msgstr "Créer une identité"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.all"
 msgstr "Tous les agents"
 
@@ -180,6 +190,11 @@ msgstr "Configuration MCP copiée"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.confirm"
+msgstr "Confirmer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.confirmRemove"
 msgstr "Supprimer de cet agent l’enregistrement ChannelTerm correspondant ?"
 
@@ -207,11 +222,6 @@ msgstr "L’enregistrement reflète la configuration sauvegardée par la CLI. V�
 #: src/shared/menu-messages.ts
 msgid "agent.connectionUnknown"
 msgstr "État de la connexion MCP inconnu"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "agent.copy"
-msgstr "Copier le jeton"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -247,6 +257,11 @@ msgstr "Échec de la détection"
 #: src/shared/menu-messages.ts
 msgid "agent.detectOne"
 msgstr "Détecter de nouveau cet agent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.displayName"
+msgstr "Nom affiché"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -305,11 +320,6 @@ msgstr "Filtrer les agents"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.grant"
-msgstr "L’agent recevra les droits associés à ce jeton du Host."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "agent.guide"
 msgstr "Guide de configuration"
 
@@ -350,8 +360,8 @@ msgstr "La CLI recevra le jeton en argument et pourra enregistrer un en-tête en
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.hide"
-msgstr "Masquer le jeton"
+msgid "agent.identities"
+msgstr "Identités des agents"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -397,6 +407,11 @@ msgstr "Chemin de l’exécutable copié"
 #: src/shared/menu-messages.ts
 msgid "agent.persist"
 msgstr "Enregistrer le jeton dans votre environnement utilisateur sous Windows ou dans un fichier privé chargé par votre profil shell sous macOS et Linux ? Cela peut remplacer une valeur existante de la variable ci-dessous. Lancez ensuite l’agent depuis un nouveau shell de connexion."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.product"
+msgstr "Type d’agent"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -465,6 +480,16 @@ msgstr "Enregistrement MCP supprimé"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.removeIdentity"
+msgstr "Supprimer l’identité"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rename"
+msgstr "Renommer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.replace"
 msgstr "Mettre à jour vers le Host actuel"
 
@@ -490,8 +515,18 @@ msgstr "Réessayer"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.reveal"
-msgstr "Affichez le jeton Host au besoin. La copie place le jeton complet dans le presse-papiers."
+msgid "agent.revoked"
+msgstr "Jeton révoqué"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.revokeIdentity"
+msgstr "Révoquer l’accès"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rotateIdentity"
+msgstr "Renouveler le jeton"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -505,13 +540,13 @@ msgstr "Rechercher un agent ou une CLI"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.server"
-msgstr "Serveur MCP"
+msgid "agent.selectIdentity"
+msgstr "Utiliser pour la configuration locale"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.show"
-msgstr "Afficher le jeton"
+msgid "agent.server"
+msgstr "Serveur MCP"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -530,13 +565,13 @@ msgstr "Agents"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.tokenCopied"
-msgstr "Jeton Bearer copié"
+msgid "agent.unknown"
+msgstr "État de la configuration inconnu"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.unknown"
-msgstr "État de la configuration inconnu"
+msgid "agent.updateCredential"
+msgstr "Utilisez le nouveau fichier de jeton pour mettre à jour la configuration ou la variable d’environnement de cet agent."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2617,11 +2652,6 @@ msgstr "Impossible de lire les identifiants du Host. Vérifiez les permissions e
 #: src/shared/menu-messages.ts
 msgid "recovery.host_identity_missing"
 msgstr "L’identité du Host manque. Vérifiez que l’interface et le Host utilisent le même compte et CHANNELTERM_HOST_CONFIG_DIR. Démarrez le Host mis à jour correspondant, puis réessayez."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "recovery.host_legacy_credentials"
-msgstr "Ancienne configuration Host détectée ; les nouveaux identifiants manquent. Terminez le travail des Sessions partagées, arrêtez et mettez à jour le Host, puis redémarrez l’interface. Conservez les anciens fichiers pour la migration. Réessayer ne met pas le Host à jour."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

@@ -85,7 +85,7 @@ Host가 실행 중일 필요는 없습니다. 연결할 수 없으면 `list`는 
 
 전체 옵션 계약은 [CLI 참조](docs/reference/cli.md#list)를 확인하십시오.
 
-HTTP를 설정하기 전에 [인증 정보 설정 및 이전 절차](docs/getting-started/http-authentication-migration.md)에 따라 독립 AI 인증 정보를 등록하고 설정 명령에 사용할 `CHANNELTERM_HTTP_AUTH_TOKEN`을 지정하세요. 새 AI 인증 정보는 쓰기를 명시적으로 허용하기 전까지 읽기 전용입니다. 이후 아래 명령을 실행하여 HTTP를 선택하고 AI 클라이언트를 다시 로드하세요. 아래 쓰기 예제에는 해당 권한이 필요합니다. 이전 공유 token은 거부됩니다.
+HTTP를 선택하여 설치된 에이전트를 독립 ID로 등록하세요. 전용 자격 증명 파일에서 지정된 환경 변수를 설정한 뒤 에이전트를 다시 로드하세요. 수동 또는 원격 설정에는 `channelterm agent add`를 사용하세요. 쓰기에는 명시적인 권한 부여가 필요합니다. [MCP](docs/getting-started/http-authentication-migration.md).
 
 ```bash
 channelterm init --mcp

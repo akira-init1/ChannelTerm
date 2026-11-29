@@ -125,6 +125,16 @@ msgstr "実行ファイルの操作"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.active"
+msgstr "認証情報は有効"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.addIdentity"
+msgstr "登録 ID を作成"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.all"
 msgstr "すべてのエージェント"
 
@@ -180,6 +190,11 @@ msgstr "MCP 設定をコピーしました"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.confirm"
+msgstr "確認"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.confirmRemove"
 msgstr "このエージェントから一致する ChannelTerm 登録を削除しますか？"
 
@@ -207,11 +222,6 @@ msgstr "登録状態は CLI に保存された設定を示します。ツール�
 #: src/shared/menu-messages.ts
 msgid "agent.connectionUnknown"
 msgstr "MCP の接続状態は不明です"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "agent.copy"
-msgstr "トークンをコピー"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -247,6 +257,11 @@ msgstr "検出に失敗しました"
 #: src/shared/menu-messages.ts
 msgid "agent.detectOne"
 msgstr "このエージェントを再検出"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.displayName"
+msgstr "表示名"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -305,11 +320,6 @@ msgstr "エージェントを絞り込む"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.grant"
-msgstr "エージェントは、この Host 認証情報に付与された権限を取得します。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "agent.guide"
 msgstr "連携ガイド"
 
@@ -350,8 +360,8 @@ msgstr "CLI はコマンド引数でトークンを受け取り、平文でヘ�
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.hide"
-msgstr "トークンを隠す"
+msgid "agent.identities"
+msgstr "エージェントの登録 ID"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -397,6 +407,11 @@ msgstr "実行ファイルのパスをコピーしました"
 #: src/shared/menu-messages.ts
 msgid "agent.persist"
 msgstr "トークンを Windows のユーザー環境、または macOS と Linux のシェルプロファイルが読み込む非公開ファイルに保存しますか？ 以下の変数に既存の値がある場合は置き換わることがあります。その後、新しいログインシェルからエージェントを起動してください。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.product"
+msgstr "エージェントの種類"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -465,6 +480,16 @@ msgstr "MCP 登録を削除しました"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.removeIdentity"
+msgstr "登録 ID を削除"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rename"
+msgstr "名前を変更"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.replace"
 msgstr "現在の Host に更新"
 
@@ -490,8 +515,18 @@ msgstr "再試行"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.reveal"
-msgstr "必要な場合に Host トークンを表示してください。コピーすると完全なトークンがクリップボードに入ります。"
+msgid "agent.revoked"
+msgstr "認証情報は失効済み"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.revokeIdentity"
+msgstr "アクセス権を取り消す"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rotateIdentity"
+msgstr "認証情報を再発行"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -505,13 +540,13 @@ msgstr "エージェント名または CLI 名で検索"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.server"
-msgstr "MCP サーバー"
+msgid "agent.selectIdentity"
+msgstr "ローカル設定に使用"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.show"
-msgstr "トークンを表示"
+msgid "agent.server"
+msgstr "MCP サーバー"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -530,13 +565,13 @@ msgstr "エージェント"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.tokenCopied"
-msgstr "Bearer トークンをコピーしました"
+msgid "agent.unknown"
+msgstr "設定状態は不明です"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.unknown"
-msgstr "設定状態は不明です"
+msgid "agent.updateCredential"
+msgstr "新しい認証情報ファイルを使って、このエージェントの設定または環境変数を更新してください。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2617,11 +2652,6 @@ msgstr "Host の認証情報を読み取れません。ファイル権限と、G
 #: src/shared/menu-messages.ts
 msgid "recovery.host_identity_missing"
 msgstr "Host の識別ファイルがありません。GUI と Host が同じアカウントと CHANNELTERM_HOST_CONFIG_DIR を使うことを確認し、対応する新しい Host を起動して再試行してください。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "recovery.host_legacy_credentials"
-msgstr "旧 Host の設定が検出されました。新しい認証情報がありません。共有 Session の作業を終えてから Host を停止・更新し、GUI を再起動してください。移行用に旧ファイルを残してください。再試行だけでは更新されません。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

@@ -784,3 +784,7 @@ connection and discards their results upon revocation. Session aliases and view 
 authority. An interrupted operation retains its original authenticated instance, generation and
 deadline. One live request may wait for explicit release. Timeout never grants writes.
 See [the protocol](../reference/mcp-tools.md#session-control).
+
+## Agent administration
+
+The trusted local CLI and authenticated Agent management route call `ManageAgent` against the selected Host store. The use case manages public identity metadata and one-time credential issuance. Local product discovery and client configuration belong to the initialization adapter. See [Agent identities](../reference/gui-host-api.md#agent-identities).

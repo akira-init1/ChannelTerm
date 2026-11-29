@@ -22,6 +22,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -1355,13 +1356,13 @@ func connectMCPClient(ctx context.Context, endpoint string) (*instanceMCPClient,
 			return c, c.temporary, nil
 		}
 	}
-	transport, err := newBearerTokenTransport(endpoint, token)
+	transport, err := newTerminalHTTPTransport(endpoint, token)
 	if err != nil {
 		return nil, false, err
 	}
 	client := protocol.NewClient(&protocol.Implementation{Name: "channelterm-cli", Version: version}, nil)
 	remote, err := client.Connect(ctx, &protocol.StreamableClientTransport{
-		Endpoint:             endpoint,
+		Endpoint:             transport.origin.String(),
 		HTTPClient:           &http.Client{Transport: transport},
 		DisableStandaloneSSE: true,
 	}, nil)
@@ -1381,7 +1382,24 @@ func connectMCPClient(ctx context.Context, endpoint string) (*instanceMCPClient,
 	return wrapped, wrapped.temporary, nil
 }
 
+// newTerminalHTTPTransport selects the credential audience for a trusted CLI
+// invocation. Agent configuration and registration probes always use Bearer.
+func newTerminalHTTPTransport(endpoint, token string) (*bearerTokenTransport, error) {
+	transport, err := newBearerTokenTransport(endpoint, token)
+	if err != nil {
+		return nil, err
+	}
+	if config.IsManagementToken(token) {
+		transport.scheme = operatorScheme
+		escaped := transport.origin.EscapedPath()
+		transport.origin.Path = operatorPath(transport.origin.Path)
+		transport.origin.RawPath = operatorPath(escaped)
+	}
+	return transport, nil
+}
+
 type bearerTokenTransport struct {
+	scheme        string
 	token         string
 	base          http.RoundTripper
 	origin        *url.URL
@@ -1401,7 +1419,7 @@ func newBearerTokenTransport(endpoint, token string) (*bearerTokenTransport, err
 	if !strings.EqualFold(origin.Scheme, "http") && !strings.EqualFold(origin.Scheme, "https") {
 		return nil, fmt.Errorf("MCP endpoint %q must use http or https", endpoint)
 	}
-	return &bearerTokenTransport{token: token, base: http.DefaultTransport, origin: origin}, nil
+	return &bearerTokenTransport{scheme: "Bearer", token: token, base: http.DefaultTransport, origin: origin}, nil
 }
 
 // RoundTrip adds authentication only after enforcing the origin boundary and
@@ -1411,7 +1429,10 @@ func (t *bearerTokenTransport) RoundTrip(request *http.Request) (*http.Response,
 		return nil, fmt.Errorf("refuse to send ChannelTerm bearer token from %s to redirected origin %s", httpOrigin(t.origin), httpOrigin(request.URL))
 	}
 	request = request.Clone(request.Context())
-	request.Header.Set("Authorization", "Bearer "+t.token)
+	if t.scheme == operatorScheme && (request.URL.EscapedPath() != t.origin.EscapedPath() || request.Response != nil) {
+		return nil, errors.New("refuse to redirect management authentication")
+	}
+	request.Header.Set("Authorization", t.scheme+" "+t.token)
 	response, err := t.base.RoundTrip(request)
 	if err == nil && response.Header.Get(httpHostLifetimeHeader) == httpHostLifetimeAttachment {
 		t.temporaryHost.Store(true)

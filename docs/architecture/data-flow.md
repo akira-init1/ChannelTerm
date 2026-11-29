@@ -390,15 +390,13 @@ serial byte path, starts GDB, parses RSP, or changes the relay lifecycle on repo
 
 CLI composition authenticates HTTP requests only against a
 bounded independent-client registration store owned by Core config. A public, persistent Host
-identity selects that store independently of credentials; Core config owns atomic one-time legacy
-migration before publishing the identity. Independent
+identity selects that store independently of credentials; Core config publishes the identity after initializing its store. Independent
 credentials attach public provenance and current request grants to the context before MCP/desktop
 adaptation. Application defines read/write/management access checks; adapters classify tool or
-route effects before invoking a use case. Retired shared-token requests are rejected before adaptation.
+route effects before invoking a use case. The Agent MCP and human operator routes check different credential audiences before entering the same protocol adapter. Retired shared and human management credentials are rejected before dispatch.
 Application records that source through writes, leases and operation
 events; Session retains it without interpreting credentials. Transports still
-receive raw bytes only. Local registration and secret export belong to the CLI;
-there is no new listener or remote registration endpoint. See
+receive raw bytes only. The CLI and Electron submit identity operations to the same Application use case. The management-only Agent route shares the existing listener; official Agent CLIs run on the operator’s machine. See
 [credential boundaries](../reference/configuration.md#independent-http-client-credentials).
 
 Optional MCP instance metadata flows through adapter validation into Application's volatile

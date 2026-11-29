@@ -13,8 +13,8 @@ const api: DesktopAPI = {
   changeSnippet: (change) => ipcRenderer.invoke(channels.changeSnippet, change),
   detectAgents: () => ipcRenderer.invoke(channels.detectAgents),
   changeAgent: (request) => ipcRenderer.invoke(channels.changeAgent, request),
-  agentCredential: (request) =>
-    ipcRenderer.invoke(channels.agentCredential, request),
+  agentIdentity: (request) =>
+    ipcRenderer.invoke(channels.agentIdentity, request),
   mcpSetupClients: () => ipcRenderer.invoke(channels.mcpSetupClients),
   mcpSetupRecover: () => ipcRenderer.invoke(channels.mcpSetupRecover),
   mcpSetup: (request) => ipcRenderer.invoke(channels.mcpSetup, request),

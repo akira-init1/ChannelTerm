@@ -81,7 +81,7 @@ local devices and profiles.
 
 See the [CLI reference](docs/reference/cli.md#list) for the complete option contract.
 
-For HTTP setup, first register an independent AI credential and set `CHANNELTERM_HTTP_AUTH_TOKEN` for the configuration command, following the [credential setup and migration workflow](docs/getting-started/http-authentication-migration.md). New AI credentials are read-only until explicitly granted writes. Then run the command below, choose HTTP, and reload the AI client. The following AI writing examples require that grant. Retired shared tokens are rejected.
+Choose HTTP below to register an installed Agent with its own identity. Set the indicated environment variable from its private credential file, then reload the Agent. For manual or remote setup, use `channelterm agent add`. Writing requires an explicit grant. [MCP](docs/getting-started/http-authentication-migration.md).
 
 ```bash
 channelterm init --mcp

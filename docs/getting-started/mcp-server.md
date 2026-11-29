@@ -72,35 +72,22 @@ structured partial evidence on failure.
 
 ## Configure supported MCP clients
 
-From the Electron welcome page, **AI Integration** registers Codex, Claude Code and Pi using their
-local CLIs and the connected Host credential. OpenCode has a manual setup workflow.
-[AI Integration guide](../reference/gui-menus.md#ai-integration).
-
-To add ChannelTerm to installed or already configured Codex, Claude Code, OpenCode, and Zoo Code
-clients, first [register a client credential](http-authentication-migration.md), set it in
-`CHANNELTERM_HTTP_AUTH_TOKEN` for the configuration command, then run:
+Use **AI Integration** in Electron or run the CLI from the machine that runs your Agent.
 
 ```powershell
 channelterm init --mcp
 ```
 
-The command prompts for HTTP or stdio and defaults to HTTP when you press Enter. HTTP installs the
-shared endpoint `http://127.0.0.1:37099/mcp` with the explicitly supplied independent Bearer credential
-(new AI credentials are read-only until granted writes); stdio installs an entry
-that starts `channelterm mcp`. The command preserves other entries, leaves an existing `channelterm`
-entry unchanged, and writes configuration atomically.
+Select HTTP to detect a supported Agent CLI and configure an independently registered identity.
+The CLI prints the environment variable and the location of the private credential file when
+it creates an identity. Set that variable for the Agent process and reload its configuration.
+A verified registration describes local configuration. Test an actual MCP tool to check connectivity.
 
-To print every supported client's configuration without modifying client files, run:
-
-```powershell
-channelterm init --mcp-show
-```
-
-This command presents the same HTTP-or-stdio prompt and also defaults to HTTP. The HTTP examples
-contain the explicit client Bearer credential, so they can be pasted into the intended client.
-Do not share, log, or commit HTTP output. Selecting HTTP requires `CHANNELTERM_HTTP_AUTH_TOKEN`;
-it never generates a shared token or falls back to local management. Append `codex`, `claude`, `opencode`, or `zoo` to
-display only one client's selected configuration.
+For a private Agent, an unsupported installer or a remote device, use
+`channelterm agent add --type private --name NAME --credential-file NEW_FILE`, then
+`channelterm init --mcp-show --agent-id ID private`. The preview contains a placeholder.
+See [Agent credentials](http-authentication-migration.md) for issuance, rotation and revocation.
+Selecting stdio in the setup prompt retains the local child-process workflow.
 
 ## Install the bundled Agent Skill
 
@@ -186,8 +173,8 @@ Silence after that line is normal. Stop the server with the process cancellation
 `Ctrl+C` from a processed console. HTTP shutdown has a five-second graceful timeout; process cleanup
 then closes Manager-owned Sessions and the Device Registry.
 
-The Host requires `Authorization: Bearer <token>` on every HTTP request and accepts only registered
-independent credentials. First use creates a public `http-host.json` identity and a separate local
+The advertised MCP endpoint accepts `Authorization: Bearer <agent-token>` from registered Agents.
+Human CLI and Electron connections select a separate operator route on the same listener. First use creates a public `http-host.json` identity and a separate local
 management registration. Implicit local commands such as `attach`, `list`, `events`, and `file` use
 that management credential. External MCP clients use independent credentials through their
 secret/header mechanism; enable AI device operations with an explicit local grant.
@@ -284,11 +271,10 @@ in its event metadata.
 
 ## Network security
 
-The default listener is loopback-only, and HTTP requests require a Bearer token. Authentication does
-not provide per-tool authorization, TLS, user identity, revocation, or protection from a malicious
-process running as the same operating-system user and able to read that user's token. The same
-Bearer credential authorizes `terminal_exec`; history isolation is not a security boundary and does
-not reduce the command's authority on the connected device. Command text is retained in Session
+The default listener is loopback-only. The Host checks the registered identity and current grants on
+each request. An Agent needs write permission and the required Session control to run `terminal_exec`.
+Keep credentials private to the intended client and protect the Host account. A process with access
+to its registration files can exercise trusted local administration. Command text is retained in Session
 events for attached observers, so credentials and other secrets must use an appropriate interactive
 or device-specific input path instead of command arguments. Binding a non-loopback address still
 prints a warning. Use TLS termination and separate network access controls; do not expose the
@@ -313,5 +299,5 @@ GDB commands. Connection credentials differ from MCP authentication and must rem
 
 ## HTTP credential upgrade
 
-See [HTTP authentication migration](http-authentication-migration.md) for the v0.4.2/current
-architecture diagrams, contract comparison, upgrade paths, verification and retired-file cleanup.
+See [HTTP Agent credentials](http-authentication-migration.md) to reauthenticate human clients
+and register Agents after upgrading the Host.

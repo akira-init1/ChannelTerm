@@ -11,6 +11,10 @@ Electron/React/xterm contributions. This document owns the architecture and curr
 the scoped rules define review requirements without claiming that all future test cases or
 features already exist.
 
+Electron Main selects the Host's operator route for a current human credential. An explicit Agent
+credential connects to the configured Agent MCP endpoint with its own permissions. Main retains
+the configured endpoint for Agent setup and display. See [HTTP credential scopes](../reference/configuration.md#independent-http-client-credentials).
+
 ## Runtime presence
 
 Each connected window's Main-owned Host Client registers its own volatile instance on capable

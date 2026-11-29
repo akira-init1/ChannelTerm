@@ -66,7 +66,7 @@ func (*zooCodeAdapter) Example(endpoint Endpoint) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return jsonExample(map[string]any{"mcpServers": map[string]any{serverName: entry}})
+	return jsonExample(map[string]any{"mcpServers": map[string]any{endpoint.exampleName(): entry}})
 }
 
 func (a *zooCodeAdapter) Install(endpoint Endpoint) (InstallResult, error) {

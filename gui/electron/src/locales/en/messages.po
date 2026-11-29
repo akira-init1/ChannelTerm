@@ -125,6 +125,16 @@ msgstr "Executable actions"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.active"
+msgstr "Credential active"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.addIdentity"
+msgstr "Create identity"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.all"
 msgstr "All agents"
 
@@ -180,6 +190,11 @@ msgstr "MCP configuration copied"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.confirm"
+msgstr "Confirm"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.confirmRemove"
 msgstr "Remove the matching ChannelTerm registration from this agent?"
 
@@ -207,11 +222,6 @@ msgstr "Registration shows saved CLI settings. Check tool connectivity in the ag
 #: src/shared/menu-messages.ts
 msgid "agent.connectionUnknown"
 msgstr "MCP connection unknown"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "agent.copy"
-msgstr "Copy token"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -247,6 +257,11 @@ msgstr "Detection failed"
 #: src/shared/menu-messages.ts
 msgid "agent.detectOne"
 msgstr "Detect this agent again"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.displayName"
+msgstr "Display name"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -305,11 +320,6 @@ msgstr "Filter agents"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.grant"
-msgstr "The agent will receive the access granted by this Host credential."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "agent.guide"
 msgstr "Setup guide"
 
@@ -350,8 +360,8 @@ msgstr "The CLI will receive the token in a command argument and may save a plai
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.hide"
-msgstr "Hide token"
+msgid "agent.identities"
+msgstr "Agent identities"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -397,6 +407,11 @@ msgstr "Executable path copied"
 #: src/shared/menu-messages.ts
 msgid "agent.persist"
 msgstr "Save the token in your user environment on Windows or in a private file loaded by your shell profile on macOS and Linux? This can replace an existing value for the variable below. Start the agent from a fresh login shell afterward."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.product"
+msgstr "Agent type"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -465,6 +480,16 @@ msgstr "MCP registration removed"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.removeIdentity"
+msgstr "Delete identity"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rename"
+msgstr "Rename"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.replace"
 msgstr "Update to current Host"
 
@@ -490,8 +515,18 @@ msgstr "Retry"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.reveal"
-msgstr "Reveal the Host token when you want to view it. Copy places the full token on the clipboard."
+msgid "agent.revoked"
+msgstr "Credential revoked"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.revokeIdentity"
+msgstr "Revoke access"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rotateIdentity"
+msgstr "Reissue credential"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -505,13 +540,13 @@ msgstr "Search by agent or CLI"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.server"
-msgstr "MCP server"
+msgid "agent.selectIdentity"
+msgstr "Use for local setup"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.show"
-msgstr "View token"
+msgid "agent.server"
+msgstr "MCP server"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -530,13 +565,13 @@ msgstr "Agents"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.tokenCopied"
-msgstr "Bearer token copied"
+msgid "agent.unknown"
+msgstr "Configuration status unknown"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.unknown"
-msgstr "Configuration status unknown"
+msgid "agent.updateCredential"
+msgstr "Update this Agent configuration or environment variable using the new credential file."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2617,11 +2652,6 @@ msgstr "Cannot read Host credentials. Check file permissions and that GUI and Ho
 #: src/shared/menu-messages.ts
 msgid "recovery.host_identity_missing"
 msgstr "Host identity is missing. Check that GUI and Host use the same account and CHANNELTERM_HOST_CONFIG_DIR. Start the matching updated Host, then retry."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "recovery.host_legacy_credentials"
-msgstr "Old Host configuration detected; new credentials are missing. Finish shared Session work, stop and update the Host, then restart the GUI. Keep the old files for migration. Retrying alone cannot upgrade the Host."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

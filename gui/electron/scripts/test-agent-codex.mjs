@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { loadRegistry } from "./agent-registry.mjs";
 import { AgentManager } from "../src/main/agents.ts";
 import { findAgent, runAgent } from "../src/main/agent-cli.ts";
-import { tokenVariable } from "../src/main/agent-environment.ts";
+import { variables } from "../src/main/agents.ts";
 import { startFixture } from "../tests/fixture.ts";
 
 // Opt-in acceptance uses a disposable Codex home, a fresh process and the real
@@ -18,14 +18,33 @@ const home = await mkdtemp(join(tmpdir(), "channelterm-agent-"));
 const fixture = await startFixture();
 const env = { ...process.env, CODEX_HOME: home };
 delete env.CHANNELTERM_HTTP_AUTH_TOKEN;
+const response = await fetch(new URL("/gui/v1/agents", fixture.endpoint), {
+  method: "POST",
+  redirect: "error",
+  headers: {
+    Authorization: "Bearer " + fixture.token,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    action: "add",
+    agent_type: "codex",
+    display_name: "Codex acceptance",
+  }),
+});
+assert.equal(response.status, 200);
+const issued = await response.json();
+assert.notEqual(issued.credential, fixture.token);
 const target = {
   endpoint: fixture.endpoint,
-  token: fixture.token,
+  identity: issued.identity.agent_id,
+  token: issued.credential,
+  active: true,
   valid: () => true,
 };
-const spec = (await loadRegistry("agents")).agents.find(
-  (agent) => agent.id === "codex",
-);
+const vars = variables(target);
+const spec = (
+  await loadRegistry("../../internal/init/mcp/registry")
+).agents.find((agent) => agent.id === "codex");
 const manager = new AgentManager(
   [spec],
   async () => binary,
@@ -46,7 +65,7 @@ try {
   );
   assert.equal(added.state, "registered");
   console.log("Codex", added.version, "registered with the disposable Host");
-  assert.ok(env[tokenVariable(target.endpoint)] === fixture.token);
+  assert.ok(env[vars.token_env] === issued.credential);
   server = spawn(binary.file, [...binary.prefix, "app-server", "--stdio"], {
     env,
     cwd: home,
@@ -99,7 +118,7 @@ try {
   });
   const result = await rpc("mcpServer/tool/call", {
     threadId: thread.id,
-    server: "channelterm",
+    server: vars.name,
     tool: "terminal_list_sessions",
     arguments: {},
   });

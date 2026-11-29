@@ -41,6 +41,16 @@ type Endpoint struct {
 	// URL and Headers describe a Streamable HTTP server.
 	URL     string
 	Headers map[string]string
+	// ExampleName and TokenVariable select an identity-specific manual configuration.
+	ExampleName   string
+	TokenVariable string
+}
+
+func (e Endpoint) exampleName() string {
+	if e.ExampleName != "" {
+		return e.ExampleName
+	}
+	return serverName
 }
 
 // DefaultEndpoint returns the local stdio configuration installed by init.

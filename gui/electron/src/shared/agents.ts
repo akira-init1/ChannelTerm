@@ -15,6 +15,7 @@ export type AgentState =
   | "connectionUnknown";
 export interface AgentRow {
   id: string;
+  identityID?: string;
   name: string;
   executable: string;
   logo: string;
@@ -41,6 +42,8 @@ export interface AgentSnapshot {
   defaultLogo: string;
   endpoint: string;
   authenticated: boolean;
+  identities?: AgentIdentity[];
+  canManage?: boolean;
 }
 export const agentActions = [
   "choose",
@@ -103,10 +106,69 @@ export type AgentReply =
       startsOtherServers?: boolean;
     };
 
-export type AgentCredentialRequest = {
-  endpoint: string;
-  action: "reveal" | "hide" | "copy";
-};
+export interface AgentIdentity {
+  agent_id: string;
+  agent_type: string;
+  display_name: string;
+  credential_status: "active" | "revoked";
+  created_at: string;
+}
+
+export type AgentIdentityRequest =
+  | { action: "add"; agent_type: string; display_name: string }
+  | { action: "rename"; agent_id: string; display_name: string }
+  | {
+      action: "select" | "rotate" | "revoke" | "remove" | "template";
+      agent_id: string;
+    };
+
+export function isAgentIdentity(value: unknown): value is AgentIdentity {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.agent_id === "string" &&
+    /^CL-[a-f0-9]{32}$/.test(v.agent_id) &&
+    typeof v.agent_type === "string" &&
+    /^[a-z0-9][a-z0-9_-]{0,63}$/.test(v.agent_type) &&
+    typeof v.display_name === "string" &&
+    v.display_name.length > 0 &&
+    v.display_name.length <= 128 &&
+    (v.credential_status === "active" || v.credential_status === "revoked") &&
+    typeof v.created_at === "string" &&
+    v.created_at.length <= 40
+  );
+}
+
+export function isIdentityRequest(v: unknown): v is AgentIdentityRequest {
+  if (!v || typeof v !== "object" || !("action" in v)) return false;
+  if (v.action === "add" || v.action === "rename") {
+    if (
+      Object.keys(v).length !== 3 ||
+      !("display_name" in v) ||
+      typeof v.display_name !== "string" ||
+      !v.display_name.trim() ||
+      v.display_name.length > 128
+    )
+      return false;
+    if (v.action === "add")
+      return (
+        "agent_type" in v &&
+        typeof v.agent_type === "string" &&
+        /^[a-z0-9][a-z0-9_-]{0,63}$/.test(v.agent_type)
+      );
+  } else if (
+    Object.keys(v).length !== 2 ||
+    !["rotate", "revoke", "remove", "select", "template"].includes(
+      String(v.action),
+    )
+  )
+    return false;
+  return (
+    "agent_id" in v &&
+    typeof v.agent_id === "string" &&
+    /^CL-[a-f0-9]{32}$/.test(v.agent_id)
+  );
+}
 
 /** Primary actions describe the available next step even if the last operation failed. */
 export function agentPrimaryAction(row: AgentRow): {

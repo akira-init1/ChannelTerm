@@ -125,6 +125,16 @@ msgstr "執行檔操作"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.active"
+msgstr "憑證有效"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.addIdentity"
+msgstr "建立身分"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.all"
 msgstr "所有 Agent"
 
@@ -180,6 +190,11 @@ msgstr "已複製 MCP 設定"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.confirm"
+msgstr "確認"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.confirmRemove"
 msgstr "從此 Agent 移除相符的 ChannelTerm 註冊？"
 
@@ -207,11 +222,6 @@ msgstr "註冊狀態反映 CLI 儲存的設定。請在 Agent 中驗證工具連
 #: src/shared/menu-messages.ts
 msgid "agent.connectionUnknown"
 msgstr "MCP 連線狀態未知"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "agent.copy"
-msgstr "複製權杖"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -247,6 +257,11 @@ msgstr "偵測失敗"
 #: src/shared/menu-messages.ts
 msgid "agent.detectOne"
 msgstr "重新偵測此 Agent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.displayName"
+msgstr "顯示名稱"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -305,11 +320,6 @@ msgstr "篩選 Agent"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.grant"
-msgstr "Agent 將取得此 Host 憑證所授予的權限。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "agent.guide"
 msgstr "接入指南"
 
@@ -350,8 +360,8 @@ msgstr "CLI 將透過命令參數接收權杖，並可能儲存明文驗證標�
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.hide"
-msgstr "隱藏 Token"
+msgid "agent.identities"
+msgstr "Agent 身分"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -397,6 +407,11 @@ msgstr "已複製執行檔路徑"
 #: src/shared/menu-messages.ts
 msgid "agent.persist"
 msgstr "要將 Token 儲存到 Windows 使用者環境，或儲存到 macOS 與 Linux 的 Shell 設定載入的私有檔案嗎？這可能會取代下方變數的現有值。之後請從新的登入 Shell 啟動 Agent。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.product"
+msgstr "Agent 類型"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -465,6 +480,16 @@ msgstr "已移除 MCP 註冊"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.removeIdentity"
+msgstr "刪除身分"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rename"
+msgstr "重新命名"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.replace"
 msgstr "更新為目前的 Host 設定"
 
@@ -490,8 +515,18 @@ msgstr "重試"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.reveal"
-msgstr "需要時可顯示 Host Token。複製會將完整 Token 寫入剪貼簿。"
+msgid "agent.revoked"
+msgstr "憑證已撤銷"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.revokeIdentity"
+msgstr "撤銷存取權"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rotateIdentity"
+msgstr "重新核發憑證"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -505,13 +540,13 @@ msgstr "搜尋 Agent 或 CLI 名稱"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.server"
-msgstr "MCP 服務"
+msgid "agent.selectIdentity"
+msgstr "用於本機設定"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.show"
-msgstr "檢視權杖"
+msgid "agent.server"
+msgstr "MCP 服務"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -530,13 +565,13 @@ msgstr "Agent 管理"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.tokenCopied"
-msgstr "已複製 Bearer Token"
+msgid "agent.unknown"
+msgstr "設定狀態未知"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.unknown"
-msgstr "設定狀態未知"
+msgid "agent.updateCredential"
+msgstr "請使用新的憑證檔案更新此 Agent 的設定或環境變數。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2617,11 +2652,6 @@ msgstr "無法讀取 Host 憑證。請檢查檔案權限，並確認介面與 Ho
 #: src/shared/menu-messages.ts
 msgid "recovery.host_identity_missing"
 msgstr "缺少 Host 身分檔案。請確認介面與 Host 使用相同帳戶及 CHANNELTERM_HOST_CONFIG_DIR，啟動相符的新版 Host 後重試。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "recovery.host_legacy_credentials"
-msgstr "偵測到舊版 Host 設定，缺少新憑證。請先完成共享工作階段中的工作，再停止並更新 Host，然後重新啟動介面。保留舊檔案供移轉；僅重試無法升級 Host。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

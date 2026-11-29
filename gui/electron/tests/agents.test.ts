@@ -27,7 +27,7 @@ import {
   type AgentRow,
 } from "../src/shared/agents";
 import { agentGuide } from "../src/main/agent-guides";
-import { AgentCredentialImages } from "../src/main/agent-credential-image";
+import { isIdentityRequest } from "../src/shared/agents";
 
 const moduleURL = new URL("../scripts/agent-registry.mjs", import.meta.url);
 const {
@@ -39,7 +39,7 @@ const {
   ) => Promise<{ agents: AgentDefinition[]; defaultLogo: string }>;
   safeLogo: (svg: string) => boolean;
 } = await import(moduleURL.href);
-const registry = await loadRegistry("agents");
+const registry = await loadRegistry("../../internal/init/mcp/registry");
 const spec = registry.agents.find((row) => row.id === "codex")!;
 const target = {
   endpoint: "http://127.0.0.1:37099/mcp",
@@ -231,34 +231,33 @@ test("manual guide uses the known config shape for the installed version and kee
   );
 });
 
-test("credential images are single-use and only served as an image for a valid window", async () => {
-  const images = new AgentCredentialImages();
-  let valid = true;
-  const secret = "sample<&>token";
-  const url = images.reveal(4, secret, () => valid);
-  assert.ok(!url.includes(secret));
-  assert.equal(images.response(new Request(url)).status, 403);
-  const image = (address: string) =>
-    images.response(
-      new Request(address, { headers: { "sec-fetch-dest": "image" } }),
-    );
-  const response = image(url);
-  assert.equal(response.headers.get("Cache-Control"), "no-store");
-  assert.equal(response.headers.get("Access-Control-Allow-Origin"), null);
-  assert.match(await response.text(), /sample&lt;&amp;&gt;token/);
-  assert.equal(image(url).status, 404);
-  const cancelled = images.reveal(4, secret, () => valid);
-  valid = false;
-  assert.equal(image(cancelled).status, 404);
-  const closed = images.reveal(4, secret, () => true);
-  images.hide(4);
-  assert.equal(image(closed).status, 404);
+test("identity IPC only accepts structured identity operations", () => {
+  assert.equal(
+    isIdentityRequest({
+      action: "add",
+      agent_type: "private",
+      display_name: "Remote",
+    }),
+    true,
+  );
+  for (const value of [
+    { action: "copy" },
+    { action: "reveal" },
+    {
+      action: "add",
+      agent_type: "private",
+      display_name: "Remote",
+      kind: "user",
+    },
+    { action: "rotate", agent_id: "forged" },
+  ])
+    assert.equal(isIdentityRequest(value), false);
 });
 
 test("registry validates directory manifests, embeds safe SVG and falls back for missing or active artwork", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "ct-registry-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await cp("agents", root, { recursive: true });
+  await cp("../../internal/init/mcp/registry", root, { recursive: true });
   const other = join(root, "example");
   await cp(join(root, "codex"), other, { recursive: true });
   const path = join(other, "agent.json");
@@ -857,6 +856,21 @@ test("command output errors are sanitized and agent probes never inherit Host cr
   );
   abort.abort();
   await assert.rejects(pending, { message: "Agent command failed." });
+  await assert.rejects(
+    runAgent(
+      node,
+      ["--version"],
+      undefined,
+      {},
+      {
+        credential: {
+          name: "CHANNELTERM_AGENT_1234567890ABCDEF",
+          token: "ctm_fixture",
+        },
+      },
+    ),
+    { message: "Agent command requires an Agent credential." },
+  );
   await assert.rejects(
     () => runAgent(node, ["-e", "process.stdout.write('x'.repeat(300000))"]),
     { message: "Agent command failed." },

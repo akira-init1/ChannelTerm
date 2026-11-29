@@ -46,16 +46,30 @@ export interface AgentDefinition {
 }
 export interface AgentTarget {
   endpoint: string;
+  identity?: string;
+  active?: boolean;
+  canIssue?: boolean;
+  product?: string;
+  registerCLI?: import("./mcp-setup").DesktopMCPSetup["registerAgent"];
+  manage?: import("./host/client").HostClient["manageAgent"];
   token?: string;
   authentication?: "none" | "bearer";
   valid: () => boolean;
 }
 export function variables(target: AgentTarget): Variables {
   return {
-    name: "channelterm",
+    name: target.identity
+      ? "channelterm-" + target.identity.toLowerCase()
+      : "channelterm",
     url: target.endpoint,
     token_env:
-      target.authentication === "none" ? "" : tokenVariable(target.endpoint),
+      target.authentication === "none"
+        ? ""
+        : tokenVariable(
+            target.identity
+              ? target.endpoint + "\0" + target.identity
+              : target.endpoint,
+          ),
     token: target.token ?? "",
   };
 }
@@ -120,6 +134,7 @@ export class AgentManager {
   ): Promise<AgentRow> {
     const row: AgentRow = {
       id: agent.id,
+      identityID: target.identity,
       name: agent.name,
       executable: agent.executable,
       logo: agent.logo,
@@ -160,6 +175,14 @@ export class AgentManager {
         return { ...row, state: "incompatible" };
       delete row.failure;
       if (!agent.status) return { ...row, state: "manual" };
+      if (target.product && !target.identity) {
+        return {
+          ...row,
+          state: "available",
+          canRegister:
+            !!target.canIssue && agent.operations.includes("register"),
+        };
+      }
       return this.status(agent, target, binary, row, signal, inspectEntry);
     } catch {
       return row;
@@ -218,8 +241,9 @@ export class AgentManager {
         }
         if (
           !plain &&
-          (!target.token ||
+          ((!target.token && !target.active && !target.canIssue) ||
             (row.registered &&
+              !!target.token &&
               agent.auth.includes("bearer-env") &&
               !(await this.environment(
                 vars.token_env,
@@ -229,7 +253,7 @@ export class AgentManager {
         )
           row.state = "credential";
         row.canRegister =
-          (plain || !!target.token) &&
+          (plain || !!target.token || !!target.canIssue || !!target.active) &&
           agent.operations.includes("register") &&
           (!row.registered || row.state === "credential");
         row.canCheck = row.state === "registered" && !!agent.probe;
@@ -244,6 +268,7 @@ export class AgentManager {
     target: AgentTarget,
     signal?: AbortSignal,
     definitions = this.definitions,
+    selectTarget = (_agent: AgentDefinition) => target,
   ) {
     if (this.running >= 4)
       throw new HostError("busy", "Agent detection is busy.");
@@ -259,7 +284,7 @@ export class AgentManager {
           rows.push(
             await this.inspect(
               agent,
-              target,
+              selectTarget(agent),
               await this.lookup(agent.executable, selected, path),
               !!selected,
               signal,
@@ -318,12 +343,12 @@ export class AgentManager {
     const differences = configurationDifferences(current, agent.status, vars);
     if (!differences) return;
     const requiresCredential =
-      target.authentication !== "none" && !target.token;
+      target.authentication !== "none" && !target.token && !target.active;
     return {
       differences,
       requiresCredential,
       fingerprint:
-        agent.replaceInPlace && !requiresCredential
+        agent.replaceInPlace && (!requiresCredential || target.active)
           ? fingerprint(current)
           : undefined,
     };
@@ -419,7 +444,10 @@ export class AgentManager {
               credential:
                 plain || header
                   ? undefined
-                  : { name: vars.token_env, token: vars.token },
+                  : {
+                      name: vars.token_env,
+                      token: vars.token || process.env[vars.token_env] || "",
+                    },
               exitCode: probe.exitCode,
             },
           );
@@ -434,10 +462,16 @@ export class AgentManager {
       let failure: NonNullable<AgentRow["failure"]> = "credential";
       try {
         check();
-        if (registering && !plain && !target.token)
+        if (
+          registering &&
+          !plain &&
+          !target.token &&
+          !(target.active && !header)
+        )
           return { ...row, state: "credential" };
         if (
           persist &&
+          !!target.token &&
           !(await this.environment(vars.token_env, vars.token, false).catch(
             () => false,
           ))
@@ -459,7 +493,14 @@ export class AgentManager {
                 : "registerBearer"
           ];
         if (!args) throw Error();
-        await this.execute(binary, argumentsFor(args, vars));
+        if (action === "register" && target.registerCLI && target.identity) {
+          await target.registerCLI(
+            agent.id,
+            target.identity,
+            target.endpoint,
+            binary.entry ?? binary.file,
+          );
+        } else await this.execute(binary, argumentsFor(args, vars));
         row = await inspect();
         if (
           (registering && row.state !== "registered") ||

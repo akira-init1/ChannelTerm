@@ -97,7 +97,11 @@ func (c *desktopRepairCoordinator) apply(ctx context.Context, target initmcp.Rep
 		if err := writeDesktopRepairJournal(c.journal, journal); err != nil {
 			return desktopRepairResult{}, err
 		}
-		identity, token, err := c.store.Register(journal.Name, "agent")
+		product := target.Client
+		if product == "claude" {
+			product = "claude-code"
+		}
+		identity, token, err := c.store.AddAgent(product, journal.Name)
 		if err != nil {
 			return c.abortUnpublished(journal, errors.New("could not create independent read-only credential"))
 		}

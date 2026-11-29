@@ -68,7 +68,7 @@ The default directory is the platform directory returned by Go's `os.UserConfigD
 - User configuration: `config.toml`
 - Managed device identity state: `state.json`
 - Public HTTP Host identity: `http-host.json`
-- Retired shared credential: `http-auth-token` (one-time migration input only)
+- Retired shared credential: `http-auth-token` (retired installer cleanup only)
 - Independent client registrations and local credential: see [HTTP clients](#independent-http-client-credentials)
 - Opt-in client transfer snapshots and checkpoints: `transfers/<24-hex-job-id>/`
 
@@ -121,18 +121,17 @@ Hosts using the same directory share one authentication domain; separate directo
 The ID selects `http-clients-<host_id>.json` and its adjacent `.local-token`; it is not a secret.
 Do not edit or delete the identity manifest to rotate a client credential.
 
-`CHANNELTERM_HTTP_AUTH_TOKEN` is now a client-only override. Host startup and local administration
-never use it to select a domain or authorize a supplied secret. HTTP `init --mcp` / `init --mcp-show`
-requires this explicit independent credential and never exports local management by default.
-The printed HTTP configuration contains that secret; do not share, log or commit it. Stdio does not
-read it. An explicit client override never falls back to management if it is invalid or read-only.
+The client override `CHANNELTERM_HTTP_AUTH_TOKEN` can authenticate an explicit target Host.
+The Host never reads it as a shared access secret. Agent credentials use 32 random bytes;
+only SHA-256 digests are persisted in the Host registry. Issuance returns a credential once.
+A registered Agent uses its public client ID as its `agent_id`. Two identities with the same
+product have independent credentials, status and display names. Environment references and
+service names for automatic setup are derived from the identity, with the endpoint included in
+the environment-variable hash. Stdio uses no HTTP credential.
 
-Initialization locks `http-host.json.lock`, validates any selected legacy registrations, prepares
-private store/local-token files, then atomically publishes the public identity manifest last.
-Default migration reads an existing `http-auth-token` once; it never creates it or accepts it for
-HTTP authentication. Once the manifest exists, deleting or changing legacy files cannot affect the
-new identity. Corrupt identity/registration files fail closed; a missing store is not reset.
-See [migration and old-file cleanup](../getting-started/http-authentication-migration.md).
+Initialization locks the manifest and publishes it after the new store. Retired token files
+are ignored. A corrupt manifest or missing store fails closed.
+See [Agent setup](../getting-started/http-authentication-migration.md).
 
 ## TOML schema
 
@@ -362,7 +361,7 @@ Each registration receives a random `CL-` identifier and a separate random
 credential. Keep one credential per logical client; sharing it also shares its
 identity. IDs survive reconnects and Host restarts, and are not online-presence
 or Attachment counts. Use a separate `CHANNELTERM_HOST_CONFIG_DIR` for a different
-registration domain. Registration is local administration, not a remote API.
+registration domain. Named human credentials are issued through trusted local administration. Agent identities can also be managed through the authenticated desktop Host API.
 The CLI exports a secret once to a new `--credential-file`; it never overwrites
 that file or prints the secret. Public list output contains no digest or secret.
 
@@ -383,6 +382,20 @@ across this Host; `clients revoke CLIENT_ID` removes that grant for subsequent r
 The public list includes `write_allowed`. A `user` registration is a management
 credential created only through trusted local administration. Never issue it to an AI
 client to bypass grants. No caller-provided actor label can select these permissions.
+
+The configured MCP URL accepts only a registered Agent's `Authorization: Bearer` credential.
+The CLI and Electron keep the configured URL as the public Host address. For a current human
+credential, they prefix the MCP path with `/operator` (default `/operator/mcp`) and use the `ChannelTerm-Operator`
+authorization scheme. Both routes use the same Host and Session services. The Host verifies
+the scheme, digest and registered kind on every call. A Bearer header cannot sign in to the
+operator route, even if it contains a valid human token. Agent setup rejects a current
+management token before forwarding a saved credential to an HTTP probe or CLI probe.
+Management HTTP APIs such as
+`/gui/v1/agents` retain their authenticated human Bearer contract.
+
+All human management credentials issued before the Agent identity upgrade are invalid
+on every authenticated HTTP route, including the default local CLI/Electron login.
+See the [upgrade and reauthentication workflow](../getting-started/http-authentication-migration.md#upgrade-and-verify).
 
 The Host bootstraps one private local management registration for implicit CLI/Electron
 access, stored in the registration file's adjacent `.local-token` file. Local clients

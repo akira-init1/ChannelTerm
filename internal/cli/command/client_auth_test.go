@@ -166,7 +166,7 @@ func registeredTestHandler(t *testing.T, next http.Handler) (http.Handler, strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	return requireClientToken(store, next), token
+	return requireHTTPIdentity(store, operatorScheme, "user", next), token
 }
 
 func TestMCPInitRequiresExplicitClientCredential(t *testing.T) {

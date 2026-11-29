@@ -125,6 +125,16 @@ msgstr "Действия с исполняемым файлом"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.active"
+msgstr "Токен активен"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.addIdentity"
+msgstr "Создать идентификатор"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.all"
 msgstr "Все агенты"
 
@@ -180,6 +190,11 @@ msgstr "Конфигурация MCP скопирована"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.confirm"
+msgstr "Подтвердить"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.confirmRemove"
 msgstr "Удалить из этого агента совпадающую регистрацию ChannelTerm?"
 
@@ -207,11 +222,6 @@ msgstr "Статус регистрации отражает настройки 
 #: src/shared/menu-messages.ts
 msgid "agent.connectionUnknown"
 msgstr "Состояние подключения MCP неизвестно"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "agent.copy"
-msgstr "Копировать токен"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -247,6 +257,11 @@ msgstr "Ошибка обнаружения"
 #: src/shared/menu-messages.ts
 msgid "agent.detectOne"
 msgstr "Проверить этого агента снова"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.displayName"
+msgstr "Отображаемое имя"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -305,11 +320,6 @@ msgstr "Фильтр агентов"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.grant"
-msgstr "Агент получит права, предоставленные этими учётными данными Host."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "agent.guide"
 msgstr "Руководство по подключению"
 
@@ -350,8 +360,8 @@ msgstr "CLI получит токен в аргументе команды и м
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.hide"
-msgstr "Скрыть токен"
+msgid "agent.identities"
+msgstr "Идентификаторы агентов"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -397,6 +407,11 @@ msgstr "Путь к исполняемому файлу скопирован"
 #: src/shared/menu-messages.ts
 msgid "agent.persist"
 msgstr "Сохранить токен в пользовательском окружении Windows или в закрытом файле, который загружает профиль оболочки в macOS и Linux? Это может заменить существующее значение переменной, указанной ниже. После этого запустите агент из новой оболочки входа."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.product"
+msgstr "Тип агента"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -465,6 +480,16 @@ msgstr "Регистрация MCP удалена"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.removeIdentity"
+msgstr "Удалить идентификатор"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rename"
+msgstr "Переименовать"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.replace"
 msgstr "Обновить до текущего Host"
 
@@ -490,8 +515,18 @@ msgstr "Повторить"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.reveal"
-msgstr "Покажите токен Host при необходимости. При копировании в буфер обмена попадёт полный токен."
+msgid "agent.revoked"
+msgstr "Токен отозван"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.revokeIdentity"
+msgstr "Отозвать доступ"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rotateIdentity"
+msgstr "Перевыпустить токен"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -505,13 +540,13 @@ msgstr "Поиск по имени агента или CLI"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.server"
-msgstr "Сервер MCP"
+msgid "agent.selectIdentity"
+msgstr "Использовать для локальной настройки"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.show"
-msgstr "Показать токен"
+msgid "agent.server"
+msgstr "Сервер MCP"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -530,13 +565,13 @@ msgstr "Агенты"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.tokenCopied"
-msgstr "Токен Bearer скопирован"
+msgid "agent.unknown"
+msgstr "Состояние конфигурации неизвестно"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.unknown"
-msgstr "Состояние конфигурации неизвестно"
+msgid "agent.updateCredential"
+msgstr "Обновите конфигурацию или переменную среды этого агента с помощью нового файла токена."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2617,11 +2652,6 @@ msgstr "Не удалось прочитать учётные данные Host.
 #: src/shared/menu-messages.ts
 msgid "recovery.host_identity_missing"
 msgstr "Отсутствует файл идентификации Host. Убедитесь, что интерфейс и Host используют одну учётную запись и CHANNELTERM_HOST_CONFIG_DIR. Запустите соответствующий обновлённый Host и повторите попытку."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "recovery.host_legacy_credentials"
-msgstr "Обнаружена старая конфигурация Host; новые учётные данные отсутствуют. Завершите работу в общих Session, остановите и обновите Host, затем перезапустите интерфейс. Сохраните старые файлы для миграции. Повтор подключения не обновляет Host."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

@@ -87,7 +87,7 @@ continuant d’afficher les périphériques et Profile locaux.
 
 Consultez la [référence CLI](docs/reference/cli.md#list) pour le contrat complet des options.
 
-Pour configurer HTTP, enregistrez d’abord un identifiant IA indépendant et définissez `CHANNELTERM_HTTP_AUTH_TOKEN` pour la commande de configuration, selon le [guide de configuration et de migration](docs/getting-started/http-authentication-migration.md). Les nouveaux identifiants IA sont en lecture seule jusqu’à une autorisation explicite d’écriture. Exécutez ensuite la commande ci-dessous, choisissez HTTP et rechargez le client IA. Les exemples d’écriture nécessitent cette autorisation. Les anciens tokens partagés sont refusés.
+Choisissez HTTP pour inscrire un agent installé avec sa propre identité. Définissez la variable d’environnement indiquée à partir du fichier privé de jeton, puis rechargez l’agent. Pour une configuration manuelle ou distante, utilisez `channelterm agent add`. L’écriture exige une autorisation explicite. [MCP](docs/getting-started/http-authentication-migration.md).
 
 ```bash
 channelterm init --mcp

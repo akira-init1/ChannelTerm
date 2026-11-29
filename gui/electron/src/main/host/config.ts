@@ -1,7 +1,12 @@
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { HostError } from "./errors";
+
+// This format selects a client route. Only the Host can verify a credential.
+export function isManagementToken(token: string): boolean {
+  return token.startsWith("ctm_");
+}
 
 /** Host access is limited to loopback; only the default endpoint permits startup. */
 export function hostEndpoint(value = "http://127.0.0.1:37099/mcp"): URL {
@@ -69,18 +74,9 @@ export async function loadToken(): Promise<string> {
       raw = await readFile(manifest, "utf8");
     } catch (error) {
       if (!missingFile(error)) throw unreadableCredential();
-      // Presence is only an upgrade hint, never permission to read/use the old token.
-      let legacy = false;
-      try {
-        legacy = (await stat(join(manifest, "..", "http-auth-token"))).isFile();
-      } catch (error) {
-        if (!missingFile(error)) throw unreadableCredential();
-      }
       throw new HostError(
-        legacy ? "host_legacy_credentials" : "host_identity_missing",
-        legacy
-          ? "Legacy Host configuration detected; new credentials are missing. The running Host may need upgrading. Finish shared Session work before stopping it; rebuild/update the Host and restart the GUI. Keep the old files for migration."
-          : "Host identity is missing. Check that GUI and Host use the same account and CHANNELTERM_HOST_CONFIG_DIR; start the matching updated Host, then retry.",
+        "host_identity_missing",
+        "Host identity is missing. Check the Host account and configuration directory, start the matching updated Host, then retry.",
       );
     }
     let credentialPath: string;

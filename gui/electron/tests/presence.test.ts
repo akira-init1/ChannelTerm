@@ -14,9 +14,14 @@ test("window instances distinguish views, pin file intent, preserve output prove
   const observer = new Client({ name: "presence-test", version: "test" });
   try {
     await observer.connect(
-      new StreamableHTTPClientTransport(new URL(fixture.endpoint), {
-        requestInit: { headers: { Authorization: `Bearer ${fixture.token}` } },
-      }),
+      new StreamableHTTPClientTransport(
+        new URL("/operator/mcp", fixture.endpoint),
+        {
+          requestInit: {
+            headers: { Authorization: `ChannelTerm-Operator ${fixture.token}` },
+          },
+        },
+      ),
     );
     const call = async (name: string, args: Record<string, unknown>) => {
       const result = await observer.callTool({ name, arguments: args });

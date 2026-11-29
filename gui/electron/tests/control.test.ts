@@ -42,9 +42,14 @@ test("Host fences old desktop input, pins takeover to one instance and requires 
     const target = (await first.list())[0]!.session_id;
     const attached = await first.attach(target);
     await observer.connect(
-      new StreamableHTTPClientTransport(new URL(fixture.endpoint), {
-        requestInit: { headers: { Authorization: `Bearer ${fixture.token}` } },
-      }),
+      new StreamableHTTPClientTransport(
+        new URL("/operator/mcp", fixture.endpoint),
+        {
+          requestInit: {
+            headers: { Authorization: `ChannelTerm-Operator ${fixture.token}` },
+          },
+        },
+      ),
     );
     const reg = await observer.callTool({
       name: "client_instance",

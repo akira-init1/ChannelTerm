@@ -3,6 +3,23 @@ import type { MessageDescriptor } from "@lingui/core";
 // Lingui 5 extracts these official annotated descriptors without a runtime macro
 // transform. Translations belong in PO catalogs; this file owns IDs and English defaults.
 export const menuMessages = [
+  /* i18n */ { id: "agent.confirm", message: "Confirm" },
+  /* i18n */ { id: "agent.identities", message: "Agent identities" },
+  /* i18n */ { id: "agent.product", message: "Agent type" },
+  /* i18n */ { id: "agent.displayName", message: "Display name" },
+  /* i18n */ { id: "agent.addIdentity", message: "Create identity" },
+  /* i18n */ { id: "agent.selectIdentity", message: "Use for local setup" },
+  /* i18n */ { id: "agent.rename", message: "Rename" },
+  /* i18n */ { id: "agent.rotateIdentity", message: "Reissue credential" },
+  /* i18n */ { id: "agent.revokeIdentity", message: "Revoke access" },
+  /* i18n */ { id: "agent.removeIdentity", message: "Delete identity" },
+  /* i18n */ { id: "agent.active", message: "Credential active" },
+  /* i18n */ { id: "agent.revoked", message: "Credential revoked" },
+  /* i18n */ {
+    id: "agent.updateCredential",
+    message:
+      "Update this Agent configuration or environment variable using the new credential file.",
+  },
   /* i18n */ { id: "agent.server", message: "MCP server" },
   /* i18n */ { id: "agent.title", message: "Agents" },
   /* i18n */ { id: "agent.bearer", message: "Bearer token" },
@@ -53,10 +70,8 @@ export const menuMessages = [
   /* i18n */ { id: "agent.guide", message: "Setup guide" },
   /* i18n */ { id: "agent.copyPath", message: "Copy path" },
   /* i18n */ { id: "agent.openFolder", message: "Open containing folder" },
-  /* i18n */ { id: "agent.hide", message: "Hide token" },
   /* i18n */ { id: "agent.copyConfig", message: "Copy configuration" },
   /* i18n */ { id: "agent.pathCopied", message: "Executable path copied" },
-  /* i18n */ { id: "agent.tokenCopied", message: "Bearer token copied" },
   /* i18n */ { id: "agent.configCopied", message: "MCP configuration copied" },
   /* i18n */ { id: "agent.registeredToast", message: "MCP registration saved" },
   /* i18n */ { id: "agent.removedToast", message: "MCP registration removed" },
@@ -189,18 +204,6 @@ export const menuMessages = [
     id: "agent.error",
     message:
       "Could not complete the operation. Check the executable and detect again.",
-  },
-  /* i18n */ { id: "agent.show", message: "View token" },
-  /* i18n */ { id: "agent.copy", message: "Copy token" },
-  /* i18n */ {
-    id: "agent.reveal",
-    message:
-      "Reveal the Host token when you want to view it. Copy places the full token on the clipboard.",
-  },
-  /* i18n */ {
-    id: "agent.grant",
-    message:
-      "The agent will receive the access granted by this Host credential.",
   },
   /* i18n */ {
     id: "agent.persist",
@@ -1067,11 +1070,6 @@ export const menuMessages = [
     id: "file.dropUnavailable",
     message:
       "Select an available Session and finish any current operation before dropping files.",
-  },
-  /* i18n */ {
-    id: "recovery.host_legacy_credentials",
-    message:
-      "Old Host configuration detected; new credentials are missing. Finish shared Session work, stop and update the Host, then restart the GUI. Keep the old files for migration. Retrying alone cannot upgrade the Host.",
   },
   /* i18n */ {
     id: "recovery.host_identity_missing",

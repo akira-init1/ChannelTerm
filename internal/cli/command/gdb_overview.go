@@ -20,12 +20,12 @@ func listMCPDebugOverview(ctx context.Context, endpoint string) (app.DebugOvervi
 	if err != nil {
 		return result, err
 	}
-	transport, err := newBearerTokenTransport(endpoint, token)
+	transport, err := newTerminalHTTPTransport(endpoint, token)
 	if err != nil {
 		return result, err
 	}
 	c := protocol.NewClient(&protocol.Implementation{Name: "channelterm-cli", Version: version}, nil)
-	client, err := c.Connect(ctx, &protocol.StreamableClientTransport{Endpoint: endpoint, DisableStandaloneSSE: true, HTTPClient: &http.Client{Transport: &queryHTTPTransport{ctx: ctx, base: transport}}}, nil)
+	client, err := c.Connect(ctx, &protocol.StreamableClientTransport{Endpoint: transport.origin.String(), DisableStandaloneSSE: true, HTTPClient: &http.Client{Transport: &queryHTTPTransport{ctx: ctx, base: transport}}}, nil)
 	if err != nil {
 		return result, err
 	}

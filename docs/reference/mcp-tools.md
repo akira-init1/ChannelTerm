@@ -1255,12 +1255,15 @@ publishes events. MCP transport authentication and the bridge owner capability a
 
 ## Authenticated client provenance
 
-HTTP accepts independently registered credentials in the existing Bearer header;
-see [registration and migration boundaries](configuration.md#independent-http-client-credentials).
+The public MCP endpoint accepts only registered Agent Bearer credentials. Human CLI/Electron operations use a separate operator route;
+see [Agent and management credentials](configuration.md#independent-http-client-credentials).
 The optional `client` object on activity and Session events contains public
 `client_id`, `name`, and `kind` (`user` or `agent`). It is established by Host
 credential verification, never an input argument, actor label, header-supplied
-client ID or lease owner token. Attachment, transfer reports, managed operation
+client ID or lease owner token. For an HTTP Agent, `client_id` is the Host-issued
+`agent_id`. Renaming or rotating its credential preserves that ID. The HTTP MCP server
+verifies the bearer on each request, including requests from an already connected client.
+Attachment, transfer reports, managed operation
 events and lease-related activity preserve the initiating registration. System
 writes may retain `actor: system` while identifying an agent as the initiator.
 Trusted internal callers and stdio observations without a registration omit `client`; this does not establish human

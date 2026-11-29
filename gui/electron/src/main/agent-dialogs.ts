@@ -1,14 +1,16 @@
+import { open, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 import { clipboard, dialog, shell, type BrowserWindow } from "electron";
 import {
   isAgentRequest,
+  isIdentityRequest,
+  type AgentIdentity,
   type AgentMutation,
   type AgentReply,
   type AgentRow,
   type AgentSnapshot,
 } from "../shared/agents";
-import type { AgentCredentialImages } from "./agent-credential-image";
 import { agentGuide, existingDirectory } from "./agent-guides";
 import { AgentManager, variables, type AgentTarget } from "./agents";
 import { HostError } from "./host/errors";
@@ -26,6 +28,9 @@ export class AgentDialogs {
   private scan?: Promise<AgentSnapshot>;
   private scanning?: AbortController;
   private scanTarget?: AgentTarget;
+  private identities: AgentIdentity[] = [];
+  private managementAvailable = false;
+  private readonly selected = new Map<string, string>();
   private readonly results = new Map<string, AgentRow>();
   private displayPath?: { id: string; path: string; target: AgentTarget };
   private review?: Review;
@@ -35,7 +40,6 @@ export class AgentDialogs {
     private readonly defaultLogo: string,
     private readonly window: BrowserWindow,
     private readonly target: () => AgentTarget,
-    private readonly images: AgentCredentialImages,
   ) {}
 
   cancelScan() {
@@ -45,7 +49,9 @@ export class AgentDialogs {
     this.results.clear();
     this.displayPath = undefined;
     this.review = undefined;
-    this.images.hide(this.window.id);
+    this.identities = [];
+    this.selected.clear();
+    this.managementAvailable = false;
   }
 
   detect() {
@@ -55,8 +61,28 @@ export class AgentDialogs {
     this.scanTarget = target;
     const controller = new AbortController();
     this.scanning = controller;
-    this.scan = this.manager
-      .detect(target, controller.signal)
+    this.scan = (async () => {
+      let identities: AgentIdentity[] = [];
+      let available = false;
+      if (target.manage) {
+        try {
+          identities = (await target.manage({ action: "list" })).agents;
+          available = true;
+        } catch {
+          // Discovery is local and still works for read-only or older Hosts.
+        }
+      }
+      controller.signal.throwIfAborted();
+      this.ensureTarget(target);
+      this.identities = identities;
+      this.managementAvailable = available;
+      return this.manager.detect(
+        target,
+        controller.signal,
+        this.manager.definitions,
+        (agent) => this.forProduct(target, agent.id),
+      );
+    })()
       .then((agents) => {
         controller.signal.throwIfAborted();
         this.ensureTarget(target);
@@ -65,7 +91,9 @@ export class AgentDialogs {
           agents,
           defaultLogo: this.defaultLogo,
           endpoint: target.endpoint,
-          authenticated: !!target.token,
+          authenticated: !!target.manage,
+          identities: this.identities,
+          canManage: this.managementAvailable,
         };
       })
       .finally(() => {
@@ -83,8 +111,22 @@ export class AgentDialogs {
       previous?.valid() &&
       current.valid() &&
       previous.endpoint === current.endpoint &&
-      previous.token === current.token
+      !!previous.manage === !!current.manage
     );
+  }
+
+  private forProduct(target: AgentTarget, product: string): AgentTarget {
+    const matches = this.identities.filter((a) => a.agent_type === product);
+    const chosen =
+      matches.find((a) => a.agent_id === this.selected.get(product)) ??
+      (matches.length === 1 ? matches[0] : undefined);
+    return {
+      ...target,
+      product,
+      identity: chosen?.agent_id,
+      active: chosen?.credential_status === "active",
+      canIssue: this.managementAvailable && !!target.manage && !matches.length,
+    };
   }
 
   private ensureTarget(target: AgentTarget) {
@@ -113,7 +155,7 @@ export class AgentDialogs {
   async change(input: unknown): Promise<AgentReply> {
     if (!isAgentRequest(input))
       throw new HostError("invalid_input", "Invalid agent request.");
-    const target = this.target();
+    const target = this.forProduct(this.target(), input.id);
     if (input.endpoint !== target.endpoint || !target.valid())
       throw new HostError("cancelled", "Host selection changed.");
     const agent = this.manager.definition(input.id);
@@ -238,7 +280,7 @@ export class AgentDialogs {
             action,
             review: this.beginReview(agent.id, action, target),
             variable:
-              bearer && agent.auth.includes("bearer-env")
+              bearer && target.identity && agent.auth.includes("bearer-env")
                 ? variables(target).token_env
                 : undefined,
             header: bearer && !agent.auth.includes("bearer-env"),
@@ -257,17 +299,77 @@ export class AgentDialogs {
             review.action !== input.action ||
             review.agentId !== agent.id ||
             review.expires <= Date.now() ||
+            review.target.identity !== target.identity ||
             !this.sameTarget(review.target, target)
           )
             throw new HostError("cancelled", "Agent review expired.");
           this.review = undefined;
-          const row = await this.manager.change(
-            agent,
-            input.action,
-            target,
-            async () => this.sameTarget(review.target, this.target()) === true,
-            review.fingerprint,
-          );
+          let scoped = target;
+          let created: AgentIdentity | undefined;
+          if (
+            input.action === "register" &&
+            !target.identity &&
+            target.canIssue &&
+            target.manage
+          ) {
+            const result = await target.manage({
+              action: "add",
+              agent_type: agent.id,
+              display_name: agent.name,
+            });
+            created = result.identity;
+            if (!created || !result.credential)
+              throw new HostError("tool_error", "Agent issuance failed.");
+            scoped = {
+              ...target,
+              identity: created.agent_id,
+              active: true,
+              token: result.credential,
+            };
+          }
+          let row: AgentRow;
+          try {
+            this.ensureTarget(target);
+            row = await this.manager.change(
+              agent,
+              input.action,
+              scoped,
+              async (detail) => {
+                if (!this.sameTarget(review.target, this.target()))
+                  return false;
+                if (created && detail.persist) {
+                  const answer = await dialog.showMessageBox(this.window, {
+                    type: "question",
+                    buttons: ["Save", "Cancel"],
+                    defaultId: 1,
+                    cancelId: 1,
+                    message:
+                      "Save the new Agent credential in the user environment?",
+                    detail: detail.variable,
+                  });
+                  return answer.response === 0 && target.valid();
+                }
+                return true;
+              },
+              review.fingerprint,
+            );
+            if (created && row.state !== "registered")
+              throw new HostError(
+                "tool_error",
+                "Registration was not verified.",
+              );
+          } catch (error) {
+            if (created)
+              await target.manage!({
+                action: "remove",
+                agent_id: created.agent_id,
+              });
+            throw error;
+          }
+          if (created) {
+            this.identities.push(created);
+            this.selected.set(agent.id, created.agent_id);
+          }
           this.ensureTarget(target);
           this.results.set(row.id, row);
           return row;
@@ -278,34 +380,96 @@ export class AgentDialogs {
     }
   }
 
-  credential(input: unknown) {
+  async identity(input: unknown): Promise<string | null> {
     if (
       !input ||
       typeof input !== "object" ||
+      !("endpoint" in input) ||
+      !("request" in input) ||
       Object.keys(input).length !== 2 ||
-      !("action" in input) ||
-      !("endpoint" in input)
+      !isIdentityRequest(input.request)
     )
-      throw new HostError("invalid_input", "Invalid credential request.");
+      throw new HostError("invalid_input", "Invalid Agent identity request.");
     const target = this.target();
-    if (input.endpoint !== target.endpoint || !target.valid())
+    const q = input.request;
+    if (
+      this.busy ||
+      !target.manage ||
+      !target.valid() ||
+      target.endpoint !== input.endpoint
+    )
       throw new HostError("cancelled", "Host selection changed.");
-    if (input.action === "hide") {
-      this.images.hide(this.window.id);
+    this.busy = true;
+    try {
+      if (q.action === "select" || q.action === "template") {
+        const identity = this.identities.find((a) => a.agent_id === q.agent_id);
+        if (!identity)
+          throw new HostError("invalid_input", "Unknown Agent identity.");
+        if (q.action === "select") {
+          this.selected.set(identity.agent_type, identity.agent_id);
+          return null;
+        }
+        const vars = variables({ ...target, identity: identity.agent_id });
+        if (identity.agent_type === "codex")
+          return `[mcp_servers.${vars.name}]\nurl = ${JSON.stringify(vars.url)}\nbearer_token_env_var = ${JSON.stringify(vars.token_env)}`;
+        const header =
+          identity.agent_type === "opencode"
+            ? "Bearer {env:" + vars.token_env + "}"
+            : ["claude-code", "pi"].includes(identity.agent_type)
+              ? "Bearer ${" + vars.token_env + "}"
+              : "Bearer <AGENT_CREDENTIAL>";
+        const entry = { url: vars.url, headers: { Authorization: header } };
+        if (identity.agent_type === "claude-code")
+          return JSON.stringify(
+            { mcpServers: { [vars.name]: { ...entry, type: "http" } } },
+            null,
+            2,
+          );
+        if (identity.agent_type === "pi")
+          return JSON.stringify(
+            { mcpServers: { [vars.name]: entry } },
+            null,
+            2,
+          );
+        return JSON.stringify(
+          { name: vars.name, transport: "streamable-http", ...entry },
+          null,
+          2,
+        );
+      }
+      if (q.action === "add" || q.action === "rotate") {
+        const choice = await dialog.showSaveDialog(this.window, {
+          title: "Save one-time Agent credential to a new private file",
+        });
+        if (choice.canceled || !choice.filePath) return "";
+        this.ensureTarget(target);
+        const file = await open(choice.filePath, "wx", 0o600);
+        let createdID: string | undefined;
+        try {
+          try {
+            const issued = await target.manage(q);
+            if (q.action === "add") createdID = issued.identity?.agent_id;
+            if (!issued.credential)
+              throw new HostError("tool_error", "Credential delivery failed.");
+            await file.writeFile(issued.credential + "\n");
+            await file.sync();
+          } finally {
+            await file.close();
+          }
+        } catch (err) {
+          try {
+            await unlink(choice.filePath);
+          } finally {
+            if (createdID)
+              await target.manage({ action: "remove", agent_id: createdID });
+          }
+          throw err;
+        }
+      } else await target.manage(q);
+      this.ensureTarget(target);
       return null;
+    } finally {
+      this.busy = false;
     }
-    if (!target.token)
-      throw new HostError("unauthorized", "Host credential unavailable.");
-    if (input.action === "reveal")
-      return this.images.reveal(
-        this.window.id,
-        target.token,
-        () => this.sameTarget(target, this.target()) === true,
-      );
-    if (input.action === "copy") {
-      clipboard.writeText(target.token);
-      return null;
-    }
-    throw new HostError("invalid_input", "Invalid credential request.");
   }
 }

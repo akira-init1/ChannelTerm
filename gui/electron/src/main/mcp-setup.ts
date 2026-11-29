@@ -96,6 +96,25 @@ export class DesktopMCPSetup {
     }
   }
 
+  async registerAgent(
+    product: string,
+    identity: string,
+    endpoint: string,
+    executable: string,
+  ) {
+    await this.exclusive(async () => {
+      const reply = await this.invoke({
+        action: "register-cli",
+        agent_type: product,
+        agent_id: identity,
+        endpoint,
+        executable,
+      });
+      if (!reply.ok)
+        throw new HostError("tool_error", "Local Agent registration failed.");
+    });
+  }
+
   async discover(): Promise<MCPSetupClient[]> {
     return this.exclusive(async () => {
       const reply = await this.invoke({
@@ -234,7 +253,7 @@ export class DesktopMCPSetup {
       // Setup creates its own read-only credential via local authority. Neither it
       // nor official help subprocesses receive this window's management token.
       for (const key of Object.keys(env))
-        if (key.toUpperCase() === "CHANNELTERM_HTTP_AUTH_TOKEN")
+        if (/^(CHANNELTERM_HTTP_AUTH_TOKEN$|CHANNELTERM_AGENT_)/i.test(key))
           delete env[key];
       const child = spawn(this.executable, ["init", "--mcp-desktop"], {
         env,

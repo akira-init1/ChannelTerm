@@ -24,8 +24,9 @@ test("license collection skips absent optional packages but rejects missing requ
   }
   try {
     await mkdir(join(cwd, "dist"), { recursive: true });
-    await mkdir(join(cwd, "agents"));
-    await writeFile(join(cwd, "agents", "NOTICE"), "Fixture artwork notice");
+    const registry = join(directory, "internal", "init", "mcp", "registry");
+    await mkdir(registry, { recursive: true });
+    await writeFile(join(registry, "NOTICE"), "Fixture artwork notice");
     await mkdir(join(cwd, "node_modules", "installed"), { recursive: true });
     await writeFile(join(directory, "LICENSE"), "Fixture project license");
     const license = join(cwd, "node_modules", "installed", "LICENSE");

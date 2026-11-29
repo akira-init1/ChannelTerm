@@ -62,25 +62,9 @@ its own Electron runtime and the platform-matched Host under `resources/host/`. 
 
 ### Old Host or missing credentials after an upgrade
 
-A GUI rebuild does not upgrade an already-running Host. If only the retired `http-auth-token`
-exists, the GUI displays a localized legacy-configuration diagnostic rather than repeatedly
-suggesting an unspecified credential failure. This is a migration hint, not proof of the listener's
-identity or version. Finish all shared Session work before stopping its Host; stopping it affects
-every client. Update/rebuild the Host, restart the GUI and let the new Host initialize/migrate its
-credentials. Retrying cannot update a running executable. Keep old files until migration has been
-verified; do not put the retired token in `CHANNELTERM_HTTP_AUTH_TOKEN`.
-
-Missing identity, missing local management credential, invalid files and unreadable files have
-separate structured diagnostics. Check that GUI and Host use the same OS account and
-`CHANNELTERM_HOST_CONFIG_DIR`. A valid explicit independent credential remains authoritative;
-the GUI never replaces it or falls back to the shared token. After correcting configuration, Retry
-rereads credentials. See [migration and rollback boundaries](../getting-started/http-authentication-migration.md).
-
-The native production/development suites test legacy-only configuration against an occupied isolated
-Host, localized errors, repeated safe retry, unchanged Sessions and successful connection after
-credential initialization. This regression runs even when the user's default port 37099 is occupied;
-only the separate default-port launch test is skipped in that case. Build-preparation tests cover
-dirty inputs, modified binaries, absent build records, compiler failure and uncertain listener probes.
+A GUI rebuild does not replace a running Host. Finish terminal operations before stopping the old
+Host. Start the matching Host with the intended account and configuration directory, reconnect
+Electron, and [register each Agent](../getting-started/http-authentication-migration.md).
 
 ## Multiple windows and terminal tabs
 
@@ -398,7 +382,7 @@ for sizing and extension boundaries.
 
 ## Built-in agent registry
 
-Add an agent directory under `gui/electron/agents/` with an `agent.json` conforming to
+Add an agent directory under `internal/init/mcp/registry/` with an `agent.json` conforming to
 `schema.json`. Use the Codex manifest as a working example. The build scans and validates these
 directories and embeds the reviewed definitions in Main. Rebuild after changes. Version commands
 must return a semantic version, optionally with a CLI name. The capability command must succeed
@@ -414,7 +398,7 @@ start other servers. Its parser verifies the requested name, endpoint and scope 
 the official CLI replaces the named entry in one operation. `guide` selects a version-specific
 OpenCode configuration section and verification command. Guide previews use an environment
 reference for Bearer authentication. Test the first-scan filter, empty state, reviewed updates,
-credential reveal, and copy actions against an isolated desktop profile.
+private credential delivery and independent revocation against an isolated desktop profile.
 
 Define commands as argv arrays. Templates expand within individual arguments. The app supplies
 `{{name}}`, `{{url}}`, `{{token_env}}`, `{{token_env_ref}}` for a literal `${VAR}` reference, and
@@ -423,7 +407,7 @@ Choose a bundled local SVG containing
 only simple geometry and document third-party provenance and redistribution rights before adding
 artwork. Missing or unsupported artwork uses the project-authored Apache-2.0 terminal icon.
 Codex and Claude Code use the fallback. Pi and OpenCode use official geometric marks with sources
-recorded in the [bundled artwork notices](../../gui/electron/agents/NOTICE). [OpenAI brand guidelines](https://openai.com/brand/)
+recorded in the [bundled artwork notices](../../internal/init/mcp/registry/NOTICE). [OpenAI brand guidelines](https://openai.com/brand/)
 and [Claude Code branding terms](https://code.claude.com/docs/en/legal-and-compliance) describe their
 respective logo permissions.
 

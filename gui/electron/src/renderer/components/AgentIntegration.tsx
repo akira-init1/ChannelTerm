@@ -1,3 +1,4 @@
+import { AgentIdentities } from "./AgentIdentities";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
   agentPrimaryAction,
@@ -123,8 +124,10 @@ export function AgentIntegration({
           if (
             (action === "register" || action === "replace") &&
             reply.state === "registered"
-          )
+          ) {
+            await detect();
             notify("agent.registeredToast");
+          }
           if (
             action === "remove" &&
             !reply.registered &&
@@ -191,26 +194,20 @@ export function AgentIntegration({
           {t("agent.bearer")}
           <strong>
             {snapshot?.authenticated
-              ? "••••••••"
-              : snapshot
-                ? t("agent.credential")
-                : "—"}
+              ? t("agent.authenticated")
+              : t("agent.credential")}
           </strong>
-          {snapshot?.authenticated && (
-            <button
-              onClick={() => {
-                setToast(undefined);
-                setPopup({ details: { kind: "token" } });
-              }}
-            >
-              {t("agent.show")}
-            </button>
-          )}
           {snapshot && !snapshot.authenticated && (
             <button onClick={onHostSettings}>{t("host.settings")}</button>
           )}
         </div>
       </section>
+      {snapshot?.authenticated && !snapshot.canManage && (
+        <p role="status">{t("setup.error.permission")}</p>
+      )}
+      {snapshot?.canManage && (
+        <AgentIdentities t={t} snapshot={snapshot} refresh={detect} />
+      )}
       <section>
         <header>
           <h2>{t("agent.title")}</h2>
@@ -311,6 +308,7 @@ export function AgentIntegration({
                 />
                 <div className="agent-details">
                   <strong>{row.name}</strong>
+                  {row.identityID && <code>{row.identityID}</code>}
                   <code>
                     {row.executable} {row.version}
                   </code>
@@ -406,7 +404,6 @@ export function AgentIntegration({
           toast={toast}
           onClose={closePopup}
           onAction={(row, action, review) => void change(row, action, review)}
-          onToast={notify}
           onHostSettings={() => {
             closePopup();
             onHostSettings();

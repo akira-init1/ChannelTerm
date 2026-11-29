@@ -1,3 +1,8 @@
+import {
+  isAgentIdentity,
+  type AgentIdentity,
+  type AgentIdentityRequest,
+} from "../../shared/agents";
 import type { SavedPolicyTarget } from "../../shared/api";
 import { debugBytes } from "./debug-send";
 import { HostReleases } from "./release";
@@ -62,7 +67,7 @@ import type {
   SessionSummary,
 } from "../../shared/api";
 import { HostError } from "./errors";
-import { hostEndpoint } from "./config";
+import { hostEndpoint, isManagementToken } from "./config";
 import {
   isConnectionRequest,
   type OpenedConnection,
@@ -324,9 +329,57 @@ export class HostClient {
     );
   }
 
-  /** Used only in Main after this exact client has authenticated. */
-  agentCredential(): string {
-    return this.token;
+  async manageAgent(q: AgentIdentityRequest | { action: "list" }): Promise<{
+    agents: AgentIdentity[];
+    identity?: AgentIdentity;
+    credential?: string;
+  }> {
+    if (!this.client)
+      throw new HostError("unauthorized", "Connect to the target Host first.");
+    const response = await fetch(new URL("/gui/v1/agents", this.endpoint), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${this.token}`,
+        "Content-Type": "application/json",
+      },
+      redirect: "error",
+      signal: AbortSignal.any([
+        this.connection.signal,
+        AbortSignal.timeout(5000),
+      ]),
+      body: JSON.stringify(q),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new HostError(
+        response.status === 403 ? "unauthorized" : "tool_error",
+        "Host rejected Agent management.",
+      );
+    }
+    const value = object(await boundedHostJSON(response));
+    const agents: unknown = value.agents ?? [];
+    if (
+      !Array.isArray(agents) ||
+      agents.length > 128 ||
+      !agents.every(isAgentIdentity)
+    )
+      throw incompatible();
+    if (q.action === "add" && !isAgentIdentity(value.identity))
+      throw incompatible();
+    if (
+      (q.action === "add" || q.action === "rotate") &&
+      (typeof value.credential !== "string" ||
+        !/^[0-9a-f]{64}$/.test(value.credential))
+    )
+      throw incompatible();
+    return {
+      agents,
+      identity: isAgentIdentity(value.identity) ? value.identity : undefined,
+      credential:
+        q.action === "add" || q.action === "rotate"
+          ? (value.credential as string)
+          : undefined,
+    };
   }
 
   info(): HostInfo {
@@ -394,11 +447,14 @@ export class HostClient {
       version: "0.1.0",
     });
     this.client = client;
-    const transport = new StreamableHTTPClientTransport(this.endpoint, {
+    const terminalURL = new URL(this.endpoint.href);
+    const operator = isManagementToken(this.token);
+    if (operator) terminalURL.pathname = "/operator" + terminalURL.pathname;
+    const transport = new StreamableHTTPClientTransport(terminalURL, {
       // Never follow redirects with a credential or accept a renderer-supplied URL.
       fetch: async (url, init) => {
         const requested = new URL(url.toString());
-        if (requested.href !== this.endpoint.href)
+        if (requested.href !== terminalURL.href)
           throw new HostError(
             "unauthorized",
             "Host attempted to redirect the client.",
@@ -409,7 +465,7 @@ export class HostClient {
           redirect: "error",
           headers: {
             ...Object.fromEntries(new Headers(init?.headers)),
-            Authorization: `Bearer ${this.token}`,
+            Authorization: `${operator ? "ChannelTerm-Operator" : "Bearer"} ${this.token}`,
           },
           signal: AbortSignal.any([
             signal,
@@ -770,25 +826,7 @@ export class HostClient {
           "tool_error",
           "Profile operation failed. Refresh profiles and check Host configuration before retrying.",
         );
-      // A trusted endpoint still supplies untrusted data. Bound streamed bytes,
-      // including chunked responses without Content-Length.
-      const reader = response.body?.getReader();
-      if (!reader) throw incompatible();
-      const chunks: Uint8Array[] = [];
-      let size = 0;
-      try {
-        for (;;) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          size += value.length;
-          if (size > 524288) throw incompatible();
-          chunks.push(value);
-        }
-      } finally {
-        await reader.cancel().catch(() => {});
-        reader.releaseLock();
-      }
-      return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+      return await boundedHostJSON(response);
     } catch (error) {
       if (error instanceof HostError) throw error;
       throw new HostError(
@@ -2065,4 +2103,26 @@ export class HostClient {
     this.transferEvents.clear();
     this.eventReads.clear();
   }
+}
+
+async function boundedHostJSON(response: Response): Promise<unknown> {
+  // A trusted endpoint still supplies untrusted data. Bound streamed bytes,
+  // including chunked responses without Content-Length.
+  const reader = response.body?.getReader();
+  if (!reader) throw incompatible();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 524288) throw incompatible();
+      chunks.push(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
 }

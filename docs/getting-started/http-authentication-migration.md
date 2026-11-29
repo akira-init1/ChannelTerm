@@ -1,154 +1,51 @@
-# HTTP Authentication Migration
-
-Compare v0.4.2 with the current unreleased authentication architecture, then choose the upgrade
-path for CLI, Electron and AI clients. This guide owns migration steps and compatibility differences;
-current storage and identifier contracts remain in the [configuration reference](../reference/configuration.md#independent-http-client-credentials)
-and [identifier reference](../reference/identifiers.md).
-
-## Architecture change: v0.4.2 to the current unreleased implementation
-
-The purpose of this change is to identify the client initiating an operation and allow a local
-operator to grant or revoke one AI client's access independently. In v0.4.2, possession of the
-shared token did not distinguish human and AI clients; a caller-provided `actor` label was not
-authenticated identity. The new implementation binds credentials to public client identities
-and checks their grants before admitting an operation.
-
-These diagrams show HTTP access. Unregistered stdio can observe but cannot write under default Session control. The Electron
-client shown in the second diagram was not part of v0.4.2.
-
-**v0.4.2: clients share the same credential.**
-
-```mermaid
-flowchart TB
-    human["Human CLI"] --> token["Shared HTTP token"]
-    ai["AI MCP client"] --> token
-    token --> auth["Host: verify shared token"]
-    auth --> app["Application: existing Lease and operation checks"]
-    app --> session["Shared Session selected by session_id"]
-    session --> channel["Channel"]
-    channel --> device["Serial / SSH endpoint"]
-```
-
-**Current implementation: independent client credentials and a separate Host identity.**
-
-```mermaid
-flowchart TB
-    human["Local CLI / Electron: management token"] --> auth
-    ai["AI client: independent token"] --> auth
-    identity["http-host.json: public Host ID"] --> registry["Client registry: token digests, client_id, name, grants"]
-    registry --> auth["Host: authenticate registered client"]
-    auth --> access["Check read / write / management grants"]
-    access --> app["Application: existing Lease and operation checks"]
-    app --> session["Shared Session selected by session_id"]
-    session --> channel["Channel"]
-    channel --> device["Serial / SSH endpoint"]
-    retired["Retired shared token"] --> rejected["HTTP 401: no access"]
-```
-
-| Contract | v0.4.2 | Current unreleased implementation |
-| --- | --- | --- |
-| HTTP credentials | One shared token | Separate local management and registered AI credentials |
-| Client identity | No credential-bound public client ID | Registered token identifies a public `client_id` and source |
-| AI writes | No per-client grant check; existing operation/Lease checks still apply | Read-only until an explicit Host-wide write grant; no management grant |
-| Individual revocation | Cannot revoke one holder of a shared token independently | Revoke writes or remove that client's registration for subsequent requests |
-| Host identity and registry | No separate Host identity or independent-client registry | Persistent public Host ID selects the registry independently of tokens |
-| Old shared token | Accepted | Rejected with 401, including read requests |
-| HTTP `init --mcp` / `--mcp-show` | Load or create the shared token | Require an explicit independent client credential |
-| `session_id` | Addresses a live shared terminal, not an authorization capability | Same meaning; knowing an ID grants no access |
-| Terminal data path | Application / Session / Channel / Transport responsibilities | Same ownership boundaries; operation events gain authenticated provenance |
-
-This changes authentication, authorization and provenance, not the underlying shared-terminal
-ownership model. It adds registration and migration state in exchange for independent client
-control. A write grant currently covers the whole Host. Revocation does not stop an accepted
-operation. Default Session control separately implements per-Session AI pause, cross-call scopes
-and explicit human takeover; see the migration matrix below.
-See [current data flow](../architecture/data-flow.md#http-client-attribution) for layer ownership.
-
-The earlier development-only arrangement that accepted the old token as read-only and used its
-hash to locate the registry is **neither v0.4.2 nor the current architecture**. Hash-based paths now
-exist only as migration inputs; the running upgraded Host does not depend on the retired token.
-
-## Choose the upgrade path
-
-- **From v0.4.2:** there are no independent client registrations to preserve. The upgraded Host
-  creates its new identity and local management credential. Register an independent credential
-  for each AI client, update its configuration, and explicitly grant writes when intended. The old
-  shared token is not converted into an authorized client credential.
-- **From an unreleased build with independent registrations:** migration preserves those existing
-  independent tokens, client IDs and grants. This preservation does not apply to the old shared
-  token itself. Default and explicitly selected legacy-domain migration are described below.
+# HTTP Agent credentials
 
 ## Upgrade and verify
 
-Upgrade the Host and bundled CLI/Electron together. Finish device operations, then stop old Hosts
-and local credential-administration commands before migration. Old processes retain their old
-permissions and registrations until stopped; upgrading files alone does not revoke them. Existing
-Sessions belong to the old process and are not restored by an upgrade.
+Older versions of AI Integration could copy a human management credential to an Agent.
+After upgrade, every old management credential and the retired shared token receive HTTP 401
+on both MCP and desktop routes, even if their registration files still exist.
 
-On first use without `http-host.json`, the new version imports the registration table selected by
-the existing default `http-auth-token`, preserving all client IDs, names, grants, credential digests
-and any valid local management token. It never registers the old shared token. The new Host rejects
-that token with HTTP 401 for both reads and writes. If only the old token exists, first use creates
-a fresh identity and local management registration; AI clients need new independent credentials.
+1. Finish active terminal work and stop every old Host that uses this configuration.
+2. For the default local CLI/Electron login, confirm the Host configuration directory and
+   the `host_id` in `http-host.json`. Remove only its matching
+   `http-clients-<host_id>.json.local-token` file if it contains the old login.
+   Keep the Host manifest and registration database. Start the upgraded Host under the same
+   account to issue a fresh local credential, then reconnect CLI/Electron.
+3. For a named human login, run `channelterm clients add --kind user --name NAME --credential-file NEW_FILE`
+   under the trusted Host account. Replace the old `CHANNELTERM_HTTP_AUTH_TOKEN` in the intended
+   client process. If using the default local login, clear any stale override instead.
+   Use `channelterm clients list` and `channelterm clients remove OLD_ID` to clean up obsolete
+   registrations if necessary. Rejection takes effect independently of this cleanup.
+   The trusted local `clients` commands work with the Host stopped. If the registration table is full,
+   remove an obsolete human registration by its confirmed ID before issuing the replacement.
 
-For custom legacy domains or multiple old registration tables, migration refuses to guess. Select
-the intended authentication directory with `CHANNELTERM_HOST_CONFIG_DIR` and run
-`channelterm clients migrate --legacy-token-file PATH` before initialization. PATH contains the old
-shared token, not an AI token; the matching old table must be in the selected directory. Keep
-separate domains in separate directories. Explicit migration refuses to overwrite an initialized
-Host or merge unrelated domains. Repair corrupt files or an invalid/revoked local credential
-before retrying; failed validation never publishes a new identity.
+4. Register each Agent that previously used a shared or human credential with its own identity.
 
-After starting the new Host, verify existing independent credentials and grants still work, and
-that the old shared token receives 401. Once verified, old `http-auth-token`, its `.lock`, and the
-selected old `http-clients-<SHA-256-of-old-token>.json` / `.local-token` / adjacent lock files can be
-removed or archived privately: they are retained as backups, never consulted again after migration.
-Keep `http-host.json`, `http-clients-H-<id>.json` and its `.local-token`. Deleting old backups is not
-part of automatic migration. Downgrading can re-enable old authorization and cannot read new-domain
-changes; do not run old and new versions against the same live authentication state.
+CLI and Electron select the human operator route automatically after reauthentication. Configure
+third-party MCP clients with their own Agent token and the normal MCP URL. A management token
+in an Agent Bearer header is rejected.
 
-For local CLI/Electron, unset an override containing the retired shared token to use the independent
-local management credential. Updating the GUI does not replace a running old Host. If Electron
-reports legacy configuration or missing credentials, follow the [Host upgrade recovery workflow](../development/electron-gui.md#old-host-or-missing-credentials-after-an-upgrade);
-do not delete the identity or copy the retired token into an override to bypass migration.
-For each AI client, use local administration under the Host account
-and matching `CHANNELTERM_HOST_CONFIG_DIR`:
+Create a private or remote Agent from the Host account. The executable can be installed later.
 
 ```powershell
-channelterm clients add --name "Board debugging agent" --kind agent --credential-file ./agent-token
-channelterm clients list
-channelterm clients grant CL-<ID-from-add>
+channelterm agent add --type codex --name "Codex WSL" --credential-file ./codex-token
+channelterm agent list
+channelterm init --mcp-show --agent-id CL-<ID> codex
 ```
 
-`add` prints only public registration JSON and refuses to overwrite the credential file. The new
-agent is read-only until `grant`; this grant covers device operations on the whole Host, not a
-single Session. Give the issued token only to that client. In a separate client-configuration shell,
-set `CHANNELTERM_HTTP_AUTH_TOKEN` from this private file and use `channelterm init --mcp-show codex`
-(or the other supported client name) to generate the matching configuration. The printed
-configuration contains the secret: keep it private. Update the existing client entry/header;
-`init --mcp` intentionally does not replace existing entries. Reload that client afterward.
-Pass the same independent credential to any CLI transfer executor so attribution is preserved.
+Use the newly created file for this Agent alone. For a remote Agent, transfer the file privately
+and choose a URL reachable by that Agent. For remote administration use a trusted HTTPS endpoint
+or a loopback tunnel and an explicit management credential. The template contains a placeholder.
+Fill a literal header only in private configuration. A literal header stores the token in plaintext.
+Automatic HTTP setup uses an identity-specific environment variable and an official local CLI.
 
-Capable CLI/Electron clients also register volatile runtime instances. Generic MCP clients must
-explicitly adopt [instance presence](../reference/mcp-tools.md#client-instance-presence); old callers
-remain instance-unknown. After Host restart, reconnect/register explicitly without replaying writes.
-A child delegation links a CLI executor to a parent operation, while credential inheritance alone
-preserves only registered identity. Neither mechanism identifies the real operator when credentials
-are shared, and instance end/expiry does not cancel accepted work or grant human takeover.
-
-Verify a list/read succeeds before granting; a write must return `permission_denied`. After the
-explicit grant, test an intended safe operation on the selected target. `clients revoke CL-...`
-restores read-only access for new requests; `clients remove CL-...` rejects all future requests.
-Revocation does not stop an already accepted command/transfer/debug operation. End it through its
-normal cancellation/recovery path first, then revoke. Do not treat a permission error as proof that
-previous device actions stopped or retry uncertain writes automatically.
-
-Agent grants allow the caller's capability-bound device/lease/debug workflows. They do not permit
-arbitrary `terminal_close`, cancellation of another transfer, or desktop configuration/SSH
-management routes. New unclassified tools default to management-only. Observation and
-attachment/detachment bookkeeping remain available without write permission. Raw output, Session
-IDs and sharing are unchanged. Stdio and local process execution retain the local OS account's
-trust; credentials do not sandbox an AI with access to that account or private configuration.
+`agent rename --name NAME ID` changes the display name. `agent rotate --credential-file NEW_FILE ID`
+invalidates the old token and issues a replacement once. Update the Agent setting before reconnecting.
+`agent revoke ID` disables HTTP access without deleting the identity. `agent remove ID` deletes it.
+Removing an entry in the Agent's own configuration affects only local setup.
+Active requests can finish after revocation. New Agent identities are read-only. Use
+`clients grant ID` to allow device writes. Existing control scopes and Lease requirements still apply.
 
 ## Default controlled Sessions
 

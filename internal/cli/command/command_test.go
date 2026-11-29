@@ -247,7 +247,12 @@ func (l *networkWarningListener) Addr() net.Addr {
 
 func TestMCPHTTPBearerAuthentication(t *testing.T) {
 	called := false
-	handler, token := registeredTestHandler(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+	_, token, err := store.AddAgent("private", "test agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := requireHTTPIdentity(store, "Bearer", "agent", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		called = true
 	}))
 	for _, tt := range []struct {
@@ -352,8 +357,8 @@ func TestMCPHTTPAdvertisesTemporaryHostLifetimeAfterAuthentication(t *testing.T)
 	handler, token := registeredTestHandler(t, advertiseHostLifetime(true, http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
 		response.WriteHeader(http.StatusNoContent)
 	})))
-	request := httptest.NewRequest(http.MethodPost, "/mcp", nil)
-	request.Header.Set("Authorization", "Bearer "+token)
+	request := httptest.NewRequest(http.MethodPost, "/operator/mcp", nil)
+	request.Header.Set("Authorization", operatorScheme+" "+token)
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	if got := response.Header().Get(httpHostLifetimeHeader); got != httpHostLifetimeAttachment {

@@ -1,3 +1,4 @@
+import { isManagementToken } from "./host/config";
 import { execFile } from "node:child_process";
 import { constants } from "node:fs";
 import { access, readFile, stat } from "node:fs/promises";
@@ -165,6 +166,10 @@ export function runAgent(
     help?: boolean;
   },
 ): Promise<string> {
+  if (options?.credential && isManagementToken(options.credential.token))
+    return Promise.reject(
+      new Error("Agent command requires an Agent credential."),
+    );
   const clean = { ...env };
   for (const key of Object.keys(clean)) {
     if (

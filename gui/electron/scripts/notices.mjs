@@ -6,7 +6,7 @@ export async function writeNotices() {
   const lock = JSON.parse(await readFile("package-lock.json", "utf8"));
   const sections = [
     "ChannelTerm Electron: installed runtime dependency notices\n",
-    await readFile("agents/NOTICE", "utf8"),
+    await readFile("../../internal/init/mcp/registry/NOTICE", "utf8"),
   ];
   for (const [directory, entry] of Object.entries(lock.packages)) {
     if (!directory || (entry.dev && directory !== "node_modules/electron"))

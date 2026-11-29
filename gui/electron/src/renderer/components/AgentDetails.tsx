@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { AgentAction, AgentReply, AgentRow } from "../../shared/agents";
-import { host, unwrap } from "../host";
 
 type Details = Exclude<AgentReply, AgentRow | null>;
-export type AgentPopup =
-  | { agent: AgentRow; details: Details | { kind: "error" } }
-  | { details: { kind: "token" } };
+export type AgentPopup = {
+  agent: AgentRow;
+  details: Details | { kind: "error" };
+};
 
 const fields = new Set(["name", "endpoint", "transport", "auth", "variable"]);
 const values = new Set([
@@ -28,7 +28,6 @@ export function AgentDetails({
   toast,
   onClose,
   onAction,
-  onToast,
   onHostSettings,
 }: {
   popup: AgentPopup;
@@ -39,39 +38,14 @@ export function AgentDetails({
   toast?: string;
   onClose: () => void;
   onAction: (row: AgentRow, action: AgentAction, review?: string) => void;
-  onToast: (id: string) => void;
   onHostSettings: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
-  const [image, setImage] = useState<string>();
-  const [credentialError, setCredentialError] = useState(false);
-  const reveal = useRef(0);
-  const { details } = popup;
-  const agent = "agent" in popup ? popup.agent : undefined;
-  const token = details.kind === "token";
+  const { details, agent } = popup;
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();
-    return () => {
-      reveal.current++;
-      if (token)
-        void host.agentCredential({ endpoint, action: "hide" }).catch(() => {});
-    };
-  }, [endpoint, token]);
-
-  async function changeCredential(action: "reveal" | "hide" | "copy") {
-    setCredentialError(false);
-    if (action === "hide") setImage(undefined);
-    const revision = action === "copy" ? reveal.current : ++reveal.current;
-    try {
-      const url = await unwrap(host.agentCredential({ endpoint, action }));
-      if (revision !== reveal.current) return;
-      if (action === "reveal") setImage(url ?? undefined);
-      if (action === "copy") onToast("agent.tokenCopied");
-    } catch {
-      if (revision === reveal.current) setCredentialError(true);
-    }
-  }
+  }, []);
 
   const value = (content: string | null) =>
     content === null
@@ -89,11 +63,9 @@ export function AgentDetails({
         ? "agent.guide"
         : details.kind === "conflict"
           ? "agent.resolve"
-          : details.kind === "token"
-            ? "agent.bearer"
-            : details.kind === "confirm"
-              ? "agent." + details.action
-              : "activity.details";
+          : details.kind === "confirm"
+            ? "agent." + details.action
+            : "activity.details";
   return (
     <dialog
       ref={dialog}
@@ -109,35 +81,6 @@ export function AgentDetails({
         {agent && agent.name + " · "}
         {t(title)}
       </h2>
-      {details.kind === "token" && (
-        <>
-          <p>{t("agent.reveal")}</p>
-          <div className="agent-credential" data-revealed={!!image}>
-            {image ? (
-              <img
-                src={image}
-                alt={t("agent.bearer")}
-                onError={() => {
-                  setImage(undefined);
-                  setCredentialError(true);
-                }}
-              />
-            ) : (
-              <code>••••••••</code>
-            )}
-          </div>
-          <div className="agent-dialog-actions">
-            <button
-              onClick={() => void changeCredential(image ? "hide" : "reveal")}
-            >
-              {t(image ? "agent.hide" : "agent.show")}
-            </button>
-            <button onClick={() => void changeCredential("copy")}>
-              {t("agent.copy")}
-            </button>
-          </div>
-        </>
-      )}
       {details.kind === "path" &&
         (details.path ? (
           <>
@@ -268,7 +211,7 @@ export function AgentDetails({
           <p>
             <code>{endpoint}</code>
           </p>
-          {details.action === "register" && <p>{t("agent.grant")}</p>}
+
           {details.variable && (
             <>
               <p>{t("agent.persist")}</p>
@@ -306,7 +249,7 @@ export function AgentDetails({
           )}
         </>
       )}
-      {(credentialError || (error && details.kind !== "error")) && (
+      {error && details.kind !== "error" && (
         <p role="alert">{t(error ?? "agent.error")}</p>
       )}
       {busy && <p role="status">{t("agent.working")}</p>}

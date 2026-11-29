@@ -1,7 +1,6 @@
 package config
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
@@ -77,136 +76,25 @@ func legacyStoreFixture(t *testing.T, directory, token string) ClientStore {
 	return ClientStore{Path: filepath.Join(directory, "http-clients-"+hex.EncodeToString(digest[:])+".json")}
 }
 
-func TestHTTPHostMigrationPreservesRegistrationsAndSurvivesLegacyDeletion(t *testing.T) {
-	// Literal directory names must never be interpreted as glob expressions.
-	directory := filepath.Join(t.TempDir(), "host[identity]")
-	if err := os.Mkdir(directory, 0o700); err != nil {
-		t.Fatal(err)
-	}
+func TestNewHTTPHostIgnoresLegacyRegistrations(t *testing.T) {
+	directory := t.TempDir()
 	t.Setenv(HostConfigDirectoryEnv, directory)
-	legacy := legacyStoreFixture(t, directory, "retired-token")
-	tokenFile := filepath.Join(directory, "http-auth-token")
-	if err := os.WriteFile(tokenFile, []byte("retired-token\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	agent, token, err := legacy.Register("board AI", "agent")
+	legacy := legacyStoreFixture(t, directory, "old")
+	_, token, err := legacy.Register("old agent", "agent")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := legacy.SetWriteAllowed(agent.ID, true); err != nil {
-		t.Fatal(err)
-	}
-	revoked, revokedToken, err := legacy.Register("revoked", "agent")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := legacy.Remove(revoked.ID); err != nil {
-		t.Fatal(err)
-	}
-	management, err := legacy.LoadOrCreateLocalClientToken()
-	if err != nil {
+	if err = os.WriteFile(filepath.Join(directory, "http-auth-token"), []byte("old"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	store, err := DefaultClientStore()
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity, ok, err := store.Authenticate(token)
-	if err != nil || !ok || identity.ID != agent.ID || identity.Name != agent.Name || !identity.WriteAllowed {
-		t.Fatal("migration changed identity or grant")
-	}
-	for _, rejected := range []string{"retired-token", revokedToken} {
-		if _, ok, err := store.Authenticate(rejected); err != nil || ok {
-			t.Fatal("retired/revoked token accepted")
+	for _, key := range []string{"old", token} {
+		if _, ok, err := store.Authenticate(key); err != nil || ok {
+			t.Fatal("legacy credential imported", err)
 		}
-	}
-	local, err := store.LoadOrCreateLocalClientToken()
-	if err != nil || local != management {
-		t.Fatal("management token changed")
-	}
-	if _, err := MigrateHTTPClients(tokenFile); err == nil {
-		t.Fatal("migration overwrote existing Host")
-	}
-	for _, path := range []string{tokenFile, legacy.Path, legacy.LocalClientTokenPath()} {
-		if err := os.Remove(path); err != nil {
-			t.Fatal(err)
-		}
-	}
-	reopened, err := DefaultClientStore()
-	if err != nil || reopened.Path != store.Path {
-		t.Fatal("legacy deletion changed Host")
-	}
-	if _, ok, err := reopened.Authenticate(token); err != nil || !ok {
-		t.Fatal("lost migrated credential")
-	}
-	if err := reopened.SetWriteAllowed(agent.ID, false); err != nil {
-		t.Fatal(err)
-	}
-	identity, ok, err = reopened.Authenticate(token)
-	if err != nil || !ok || identity.WriteAllowed {
-		t.Fatal("revocation failed after migration")
-	}
-}
-
-func TestHTTPHostMigrationFailsClosedAndCanRetry(t *testing.T) {
-	for _, scenario := range []string{"corrupt", "oversized", "revoked-local", "ambiguous", "missing-token"} {
-		t.Run(scenario, func(t *testing.T) {
-			directory := t.TempDir()
-			t.Setenv(HostConfigDirectoryEnv, directory)
-			legacy := legacyStoreFixture(t, directory, "legacy")
-			tokenFile := filepath.Join(directory, "http-auth-token")
-			if err := os.WriteFile(tokenFile, []byte("legacy"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			client, token, err := legacy.Register("preserved", "agent")
-			if err != nil {
-				t.Fatal(err)
-			}
-			original, err := os.ReadFile(legacy.Path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			switch scenario {
-			case "corrupt":
-				err = os.WriteFile(legacy.Path, []byte("broken"), 0o600)
-			case "oversized":
-				err = os.WriteFile(legacy.Path, bytes.Repeat([]byte("x"), 128*1024+1), 0o600)
-			case "revoked-local":
-				err = os.WriteFile(legacy.LocalClientTokenPath(), []byte("revoked"), 0o600)
-			case "ambiguous":
-				_, _, err = legacyStoreFixture(t, directory, "another-domain").Register("other", "agent")
-			case "missing-token":
-				err = os.Remove(tokenFile)
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := DefaultClientStore(); err == nil {
-				t.Fatal("unsafe migration succeeded")
-			}
-			if _, err := os.Stat(filepath.Join(directory, "http-host.json")); !os.IsNotExist(err) {
-				t.Fatal("published partial migration")
-			}
-			if err := os.WriteFile(legacy.Path, original, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			if scenario == "revoked-local" {
-				if err := os.Remove(legacy.LocalClientTokenPath()); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := os.WriteFile(tokenFile, []byte("legacy"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			migrated, err := MigrateHTTPClients(tokenFile)
-			if err != nil {
-				t.Fatal(err)
-			}
-			got, ok, err := migrated.Authenticate(token)
-			if err != nil || !ok || got.ID != client.ID {
-				t.Fatal("retry lost original registration")
-			}
-		})
 	}
 }
 

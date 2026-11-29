@@ -17,7 +17,7 @@ func TestDesktopRepairProbeUsesRealReadOnlyMCPAndClassifiesAuthentication(t *tes
 	c, target, _ := repairTestCoordinator(t)
 	host := newAttachTestHost(t)
 	defer host.close()
-	server := httptest.NewServer(requireClientToken(c.store, host.server.Config.Handler))
+	server := httptest.NewServer(requireHTTPIdentity(c.store, "Bearer", "agent", host.server.Config.Handler))
 	defer server.Close()
 	c.probe = probeDesktopRepair
 	plan := repairTestPlan(t, c, target, server.URL)
@@ -27,6 +27,11 @@ func TestDesktopRepairProbeUsesRealReadOnlyMCPAndClassifiesAuthentication(t *tes
 	}
 	if code := desktopProbeCode(probeDesktopRepair(context.Background(), server.URL, "wrong-test-credential")); code != "authentication_failed" {
 		t.Fatalf("401: %s", code)
+	}
+	trap := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("setup probe forwarded a management credential") }))
+	defer trap.Close()
+	if code := desktopProbeCode(probeDesktopRepair(t.Context(), trap.URL, "ctm_fixture")); code != "permission_denied" {
+		t.Fatal(code)
 	}
 	for _, status := range []int{403, 503} {
 		failure := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))

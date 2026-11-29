@@ -1,0 +1,153 @@
+import { useState } from "react";
+import type { AgentIdentityRequest, AgentSnapshot } from "../../shared/agents";
+import { host, unwrap } from "../host";
+
+export function AgentIdentities({
+  snapshot,
+  t,
+  refresh,
+}: {
+  snapshot: AgentSnapshot;
+  t: (id: string) => string;
+  refresh: () => Promise<void>;
+}) {
+  const [name, setName] = useState("");
+  const [product, setProduct] = useState("private");
+  const [busy, setBusy] = useState(false);
+  const [review, setReview] = useState<AgentIdentityRequest>();
+  const [message, setMessage] = useState("");
+  async function apply(q: AgentIdentityRequest) {
+    if (busy) return;
+    setBusy(true);
+    setReview(undefined);
+    setMessage("");
+    try {
+      const value = await unwrap(
+        host.agentIdentity({ endpoint: snapshot.endpoint, request: q }),
+      );
+      if (value === "") return;
+      if (value) setMessage(value);
+      else if (q.action === "rotate") setMessage(t("agent.updateCredential"));
+      await refresh();
+    } catch {
+      setMessage(t("agent.error"));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section aria-busy={busy}>
+      <h2>{t("agent.identities")}</h2>
+      <form
+        className="agent-controls"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void apply({
+            action: "add",
+            agent_type: product,
+            display_name: name,
+          });
+        }}
+      >
+        <label>
+          {t("agent.product")}{" "}
+          <input
+            list="agent-products"
+            value={product}
+            maxLength={64}
+            pattern="[a-z0-9][a-z0-9_\-]{0,63}"
+            required
+            onChange={(e) => setProduct(e.target.value)}
+          />
+        </label>
+        <datalist id="agent-products">
+          <option value="private" />
+          {snapshot.agents.map((a) => (
+            <option key={a.id} value={a.id} />
+          ))}
+        </datalist>
+        <label>
+          {t("agent.displayName")}{" "}
+          <input
+            required
+            value={name}
+            maxLength={128}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <button disabled={busy} type="submit">
+          {t("agent.addIdentity")}
+        </button>
+      </form>
+      <ul>
+        {snapshot.identities?.map((a) => (
+          <li key={a.agent_id}>
+            <div>
+              <strong>{a.display_name}</strong> · {a.agent_type} ·{" "}
+              {t("agent." + a.credential_status)}
+              <br />
+              <code>{a.agent_id}</code>
+            </div>
+            <div className="agent-actions">
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void apply({ action: "select", agent_id: a.agent_id })
+                }
+              >
+                {t("agent.selectIdentity")}
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void apply({ action: "template", agent_id: a.agent_id })
+                }
+              >
+                {t("agent.guide")}
+              </button>
+              <button
+                disabled={busy || !name.trim()}
+                onClick={() =>
+                  setReview({
+                    action: "rename",
+                    agent_id: a.agent_id,
+                    display_name: name,
+                  })
+                }
+              >
+                {t("agent.rename")}
+              </button>
+              {(["rotate", "revoke", "remove"] as const).map((action) => (
+                <button
+                  key={action}
+                  disabled={busy}
+                  onClick={() => setReview({ action, agent_id: a.agent_id })}
+                >
+                  {t("agent." + action + "Identity")}
+                </button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {review && (
+        <div className="notice">
+          <code>{"agent_id" in review && review.agent_id}</code> ·{" "}
+          {t(
+            review.action === "rename"
+              ? "agent.rename"
+              : "agent." + review.action + "Identity",
+          )}{" "}
+          {"display_name" in review && review.display_name}
+          <button onClick={() => void apply(review)}>
+            {t("agent.confirm")}
+          </button>
+          <button onClick={() => setReview(undefined)}>
+            {t("diagnostics.close")}
+          </button>
+        </div>
+      )}
+      {message && <pre role="status">{message}</pre>}
+    </section>
+  );
+}

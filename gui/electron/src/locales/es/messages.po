@@ -125,6 +125,16 @@ msgstr "Acciones del ejecutable"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.active"
+msgstr "Credencial activa"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.addIdentity"
+msgstr "Crear identidad"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.all"
 msgstr "Todos los agentes"
 
@@ -180,6 +190,11 @@ msgstr "Configuración de MCP copiada"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.confirm"
+msgstr "Confirmar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.confirmRemove"
 msgstr "¿Eliminar de este agente el registro de ChannelTerm que coincide?"
 
@@ -207,11 +222,6 @@ msgstr "El registro refleja los ajustes guardados por la CLI. Compruebe la conex
 #: src/shared/menu-messages.ts
 msgid "agent.connectionUnknown"
 msgstr "Estado de la conexión MCP desconocido"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "agent.copy"
-msgstr "Copiar token"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -247,6 +257,11 @@ msgstr "Error de detección"
 #: src/shared/menu-messages.ts
 msgid "agent.detectOne"
 msgstr "Volver a detectar este agente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.displayName"
+msgstr "Nombre visible"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -305,11 +320,6 @@ msgstr "Filtrar agentes"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.grant"
-msgstr "El agente recibirá los permisos asociados a esta credencial del Host."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "agent.guide"
 msgstr "Guía de configuración"
 
@@ -350,8 +360,8 @@ msgstr "La CLI recibirá el token como argumento y podría guardar una cabecera 
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.hide"
-msgstr "Ocultar token"
+msgid "agent.identities"
+msgstr "Identidades de agentes"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -397,6 +407,11 @@ msgstr "Ruta del ejecutable copiada"
 #: src/shared/menu-messages.ts
 msgid "agent.persist"
 msgstr "¿Guardar el token en el entorno de usuario de Windows o en un archivo privado que cargue el perfil de la shell en macOS y Linux? Esto puede reemplazar un valor existente de la variable indicada abajo. Después, inicia el agente desde una nueva shell de inicio de sesión."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.product"
+msgstr "Tipo de agente"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -465,6 +480,16 @@ msgstr "Registro de MCP eliminado"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.removeIdentity"
+msgstr "Eliminar identidad"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rename"
+msgstr "Cambiar nombre"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.replace"
 msgstr "Actualizar al Host actual"
 
@@ -490,8 +515,18 @@ msgstr "Reintentar"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.reveal"
-msgstr "Muestra el token del Host cuando quieras verlo. Al copiarlo se guarda el token completo en el portapapeles."
+msgid "agent.revoked"
+msgstr "Credencial revocada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.revokeIdentity"
+msgstr "Revocar acceso"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rotateIdentity"
+msgstr "Volver a emitir la credencial"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -505,13 +540,13 @@ msgstr "Buscar por agente o CLI"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.server"
-msgstr "Servidor MCP"
+msgid "agent.selectIdentity"
+msgstr "Usar para la configuración local"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.show"
-msgstr "Ver token"
+msgid "agent.server"
+msgstr "Servidor MCP"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -530,13 +565,13 @@ msgstr "Agentes"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.tokenCopied"
-msgstr "Token Bearer copiado"
+msgid "agent.unknown"
+msgstr "Estado de configuración desconocido"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "agent.unknown"
-msgstr "Estado de configuración desconocido"
+msgid "agent.updateCredential"
+msgstr "Actualice la configuración o la variable de entorno del agente con el nuevo archivo de credenciales."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2617,11 +2652,6 @@ msgstr "No se pueden leer las credenciales del Host. Compruebe los permisos y qu
 #: src/shared/menu-messages.ts
 msgid "recovery.host_identity_missing"
 msgstr "Falta la identidad del Host. Compruebe que la interfaz y el Host usan la misma cuenta y CHANNELTERM_HOST_CONFIG_DIR. Inicie el Host actualizado correspondiente y reintente."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "recovery.host_legacy_credentials"
-msgstr "Se detectó una configuración antigua de Host; faltan las credenciales nuevas. Termine el trabajo en las Sessions compartidas, detenga y actualice el Host y reinicie la interfaz. Conserve los archivos antiguos para migrar. Reintentar no actualiza el Host."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

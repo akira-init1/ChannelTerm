@@ -2,6 +2,7 @@ package command
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -17,10 +18,10 @@ func TestRunInitShowAllAndOneClient(t *testing.T) {
 		&fakeInitAdapter{id: "zoo", name: "Zoo Code", example: "{\"mcpServers\":{}}\n", httpExample: "zoo-http\n"},
 	}
 	var output bytes.Buffer
-	if err := runInitWithAdapters([]string{"--mcp-show"}, strings.NewReader("\n"), &output, adapters, func() (string, error) { return "test-token", nil }); err != nil {
-		t.Fatalf("runInitWithAdapters(--mcp-show) error = %v", err)
+	if err := runInitWithAdapters(context.Background(), []string{"--mcp-show"}, strings.NewReader("\n"), &output, adapters); err != nil {
+		t.Fatalf("runInitWithAdapters(context.Background(),--mcp-show) error = %v", err)
 	}
-	for _, heading := range []string{"Shared HTTP configurations", "Do not share or commit"} {
+	for _, heading := range []string{"HTTP configuration templates", "agent add"} {
 		if !strings.Contains(output.String(), heading) {
 			t.Errorf("all examples = %q, want heading %q", output.String(), heading)
 		}
@@ -39,14 +40,14 @@ func TestRunInitShowAllAndOneClient(t *testing.T) {
 			t.Errorf("%s example endpoints = %#v, want only HTTP", fake.name, fake.examples)
 			continue
 		}
-		if fake.examples[0].URL != "http://127.0.0.1:37099/mcp" || fake.examples[0].Headers["Authorization"] != "Bearer test-token" {
+		if fake.examples[0].URL != "http://127.0.0.1:37099/mcp" || fake.examples[0].Headers["Authorization"] != "Bearer <AGENT_CREDENTIAL>" {
 			t.Errorf("%s HTTP endpoint = %#v, want authenticated default endpoint", fake.name, fake.examples[0])
 		}
 	}
 
 	output.Reset()
-	if err := runInitWithAdapters([]string{"--mcp-show", "codex"}, strings.NewReader("http\n"), &output, adapters, func() (string, error) { return "test-token", nil }); err != nil {
-		t.Fatalf("runInitWithAdapters(--mcp-show codex) error = %v", err)
+	if err := runInitWithAdapters(context.Background(), []string{"--mcp-show", "codex"}, strings.NewReader("http\n"), &output, adapters); err != nil {
+		t.Fatalf("runInitWithAdapters(context.Background(),--mcp-show codex) error = %v", err)
 	}
 	if strings.Count(output.String(), "=== Codex ===") != 1 {
 		t.Errorf("Codex example = %q, want one HTTP Codex section", output.String())
@@ -61,11 +62,8 @@ func TestRunInitShowAllAndOneClient(t *testing.T) {
 func TestRunInitShowStdioDoesNotLoadHTTPToken(t *testing.T) {
 	adapter := &fakeInitAdapter{id: "codex", name: "Codex", example: "stdio\n", httpExample: "http\n"}
 	var output bytes.Buffer
-	if err := runInitWithAdapters([]string{"--mcp-show"}, strings.NewReader("2\n"), &output, []initmcp.Adapter{adapter}, func() (string, error) {
-		t.Fatal("token loader called for stdio display")
-		return "", nil
-	}); err != nil {
-		t.Fatalf("runInitWithAdapters(--mcp-show) error = %v", err)
+	if err := runInitWithAdapters(context.Background(), []string{"--mcp-show"}, strings.NewReader("2\n"), &output, []initmcp.Adapter{adapter}); err != nil {
+		t.Fatalf("runInitWithAdapters(context.Background(),--mcp-show) error = %v", err)
 	}
 	if !strings.Contains(output.String(), "Local stdio configurations") || strings.Contains(output.String(), "Shared HTTP configurations") {
 		t.Errorf("stdio output = %q, want only local stdio heading", output.String())
@@ -80,11 +78,8 @@ func TestRunInitInstallsOnlyDetectedClients(t *testing.T) {
 	claude := &fakeInitAdapter{id: "claude", name: "Claude Code", detected: true, install: initmcp.InstallResult{Path: "claude.json", AlreadyPresent: true}}
 	opencode := &fakeInitAdapter{id: "opencode", name: "OpenCode"}
 	var output bytes.Buffer
-	if err := runInitWithAdapters([]string{"--mcp"}, strings.NewReader("stdio\n"), &output, []initmcp.Adapter{codex, claude, opencode}, func() (string, error) {
-		t.Fatal("token loader called while installing stdio configuration")
-		return "", nil
-	}); err != nil {
-		t.Fatalf("runInitWithAdapters(--mcp) error = %v", err)
+	if err := runInitWithAdapters(context.Background(), []string{"--mcp"}, strings.NewReader("stdio\n"), &output, []initmcp.Adapter{codex, claude, opencode}); err != nil {
+		t.Fatalf("runInitWithAdapters(context.Background(),--mcp) error = %v", err)
 	}
 	if codex.installs != 1 || claude.installs != 1 || opencode.installs != 0 {
 		t.Errorf("install calls = %d/%d/%d, want 1/1/0", codex.installs, claude.installs, opencode.installs)
@@ -97,28 +92,12 @@ func TestRunInitInstallsOnlyDetectedClients(t *testing.T) {
 	}
 }
 
-func TestRunInitInstallDefaultsToAuthenticatedHTTP(t *testing.T) {
-	adapter := &fakeInitAdapter{id: "codex", name: "Codex", detected: true, install: initmcp.InstallResult{Path: "codex.toml"}}
-	var output bytes.Buffer
-	if err := runInitWithAdapters([]string{"--mcp"}, strings.NewReader("\n"), &output, []initmcp.Adapter{adapter}, func() (string, error) {
-		return "test-token", nil
-	}); err != nil {
-		t.Fatalf("runInitWithAdapters(--mcp) error = %v", err)
-	}
-	if adapter.installedEndpoint.Transport != initmcp.TransportStreamableHTTP || adapter.installedEndpoint.URL != "http://127.0.0.1:37099/mcp" {
-		t.Errorf("installed endpoint = %#v, want default HTTP endpoint", adapter.installedEndpoint)
-	}
-	if got := adapter.installedEndpoint.Headers["Authorization"]; got != "Bearer test-token" {
-		t.Errorf("Authorization = %q, want bearer token", got)
-	}
-}
-
 func TestRunInitRejectsInvalidSelection(t *testing.T) {
 	adapters := []initmcp.Adapter{&fakeInitAdapter{id: "codex", name: "Codex"}}
-	for _, args := range [][]string{{}, {"--mcp", "--mcp-show"}, {"--mcp-show", "unknown"}, {"--mcp"}} {
-		err := runInitWithAdapters(args, strings.NewReader("\n"), &bytes.Buffer{}, adapters, func() (string, error) { return "test-token", nil })
+	for _, args := range [][]string{{}, {"--mcp", "--mcp-show"}, {"--mcp-show", "unknown"}} {
+		err := runInitWithAdapters(context.Background(), args, strings.NewReader("\n"), &bytes.Buffer{}, adapters)
 		if err == nil {
-			t.Errorf("runInitWithAdapters(%q) succeeded, want error", args)
+			t.Errorf("runInitWithAdapters(context.Background(),%q) succeeded, want error", args)
 		}
 	}
 }
@@ -126,11 +105,8 @@ func TestRunInitRejectsInvalidSelection(t *testing.T) {
 func TestRunInitTransportHelp(t *testing.T) {
 	for _, args := range [][]string{{"--mcp-help"}, {"--mcp", "--help"}, {"--mcp", "-h"}} {
 		var output bytes.Buffer
-		if err := runInitWithAdapters(args, strings.NewReader("invalid\n"), &output, nil, func() (string, error) {
-			t.Fatal("token loader called while displaying help")
-			return "", nil
-		}); err != nil {
-			t.Fatalf("runInitWithAdapters(%q) error = %v", args, err)
+		if err := runInitWithAdapters(context.Background(), args, strings.NewReader("invalid\n"), &output, nil); err != nil {
+			t.Fatalf("runInitWithAdapters(context.Background(),%q) error = %v", args, err)
 		}
 		for _, want := range []string{
 			"HTTP (default)",
@@ -177,20 +153,14 @@ func TestPromptMCPTransport(t *testing.T) {
 	}
 }
 
-func TestRunInitShowReportsTokenLoadFailureBeforeWritingExamples(t *testing.T) {
+func TestRunInitPreviewDoesNotReadCredential(t *testing.T) {
+	t.Setenv(httpAuthTokenEnvVar, "secret-from-environment")
 	var output bytes.Buffer
-	err := runInitWithAdapters(
-		[]string{"--mcp-show"},
-		strings.NewReader("\n"),
-		&output,
-		[]initmcp.Adapter{&fakeInitAdapter{id: "codex", name: "Codex", example: "stdio\n", httpExample: "http\n"}},
-		func() (string, error) { return "", errors.New("credential unavailable") },
-	)
-	if err == nil || !strings.Contains(err.Error(), "load independent HTTP client credential") {
-		t.Fatalf("runInitWithAdapters() error = %v, want token diagnostic", err)
+	if err := runInitWithAdapters(context.Background(), []string{"--mcp-show", "private"}, strings.NewReader("http\n"), &output, nil); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(output.String(), "Select MCP transport:") || strings.Contains(output.String(), "Shared HTTP configurations") {
-		t.Errorf("output = %q, want prompt but no configuration after token load failure", output.String())
+	if strings.Contains(output.String(), "secret-from-environment") || !strings.Contains(output.String(), "<AGENT_CREDENTIAL>") {
+		t.Fatal("preview exposed or omitted credential placeholder")
 	}
 }
 

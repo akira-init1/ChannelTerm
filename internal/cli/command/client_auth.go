@@ -11,26 +11,46 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
-// requireClientToken binds public provenance to independent credentials before
-// MCP allocates protocol state. Only registered credentials are accepted;
-// neither actor arguments nor caller-provided client IDs establish identity.
+// requireClientToken authenticates non-MCP HTTP APIs. Their handlers enforce
+// the access needed for each operation, including management-only mutations.
 func requireClientToken(store config.ClientStore, next http.Handler) http.Handler {
+	return requireHTTPIdentity(store, "Bearer", "", next)
+}
+
+const operatorScheme = "ChannelTerm-Operator"
+
+// operatorPath keeps the human terminal on the same listener and at a separate path for
+// the configured endpoint. A generic Agent Bearer cannot authenticate on this route.
+func operatorPath(path string) string {
+	if path == "" {
+		path = "/"
+	}
+	return "/operator" + path
+}
+
+// requireHTTPIdentity verifies the bearer against the current store and binds
+// its registered identity. A nonempty kind also restricts the entire route.
+func requireHTTPIdentity(store config.ClientStore, scheme, kind string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := r.Header.Get("Authorization")
-		if len(r.Header.Values("Authorization")) != 1 || !strings.HasPrefix(header, "Bearer ") || len(header) > 4096 {
-			w.Header().Set("WWW-Authenticate", "Bearer")
+		if len(r.Header.Values("Authorization")) != 1 || !strings.HasPrefix(header, scheme+" ") || len(header) > 4096 {
+			w.Header().Set("WWW-Authenticate", scheme)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		token := strings.TrimPrefix(header, "Bearer ")
+		token := strings.TrimPrefix(header, scheme+" ")
 		client, ok, err := store.Authenticate(token)
 		if err != nil {
 			http.Error(w, "client authentication unavailable", http.StatusServiceUnavailable)
 			return
 		}
 		if !ok {
-			w.Header().Set("WWW-Authenticate", "Bearer")
+			w.Header().Set("WWW-Authenticate", scheme)
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if kind != "" && client.Kind != kind {
+			http.Error(w, "credential not authorized for this endpoint", http.StatusForbidden)
 			return
 		}
 		ctx := app.WithClientAccess(r.Context(), app.ClientAccess{Write: client.WriteAllowed || client.Kind == "user", Manage: client.Kind == "user"})

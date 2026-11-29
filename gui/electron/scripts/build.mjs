@@ -7,7 +7,9 @@ export async function buildProcesses() {
   await build({
     entryPoints: ["src/main/index.ts"],
     define: {
-      __AGENT_REGISTRY__: JSON.stringify(await loadRegistry("agents")),
+      __AGENT_REGISTRY__: JSON.stringify(
+        await loadRegistry("../../internal/init/mcp/registry"),
+      ),
     },
     outfile: "dist/main/index.cjs",
     bundle: true,

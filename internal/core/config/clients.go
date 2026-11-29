@@ -12,8 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+	"time"
 
 	"github.com/gofrs/flock"
 )
@@ -31,7 +30,9 @@ type ClientIdentity struct {
 
 type clientCredential struct {
 	ClientIdentity
-	Digest string `json:"sha256"`
+	AgentType string `json:"agent_type,omitempty"`
+	CreatedAt string `json:"created_at,omitempty"`
+	Digest    string `json:"sha256,omitempty"`
 }
 
 type clientFile struct {
@@ -47,35 +48,46 @@ type ClientStore struct{ Path string }
 // Register creates a named independent credential. The returned secret is shown
 // only once; callers must deliver it privately. Registrations are bounded to 128.
 func (s ClientStore) Register(name, kind string) (ClientIdentity, string, error) {
+	product := ""
+	if kind == "agent" {
+		product = "private"
+	}
+	entry, token, err := s.register(name, kind, product)
+	return entry.ClientIdentity, token, err
+}
+
+func (s ClientStore) register(name, kind, product string) (clientCredential, string, error) {
 	name = strings.TrimSpace(name)
-	if name == "" || len(name) > 128 || !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
-		return ClientIdentity{}, "", errors.New("client name must be 1..128 UTF-8 bytes without controls")
+	if !validClientName(name) {
+		return clientCredential{}, "", errors.New("client name must be 1..128 UTF-8 bytes without controls")
 	}
 	if kind != "user" && kind != "agent" {
-		return ClientIdentity{}, "", errors.New("client kind must be user or agent")
+		return clientCredential{}, "", errors.New("client kind must be user or agent")
 	}
-	var random [32]byte
-	if _, err := rand.Read(random[:]); err != nil {
-		return ClientIdentity{}, "", err
+	token, digest, err := newCredential(kind)
+	if err != nil {
+		return clientCredential{}, "", err
 	}
-	token := hex.EncodeToString(random[:])
 	var id [16]byte
 	if _, err := rand.Read(id[:]); err != nil {
-		return ClientIdentity{}, "", err
+		return clientCredential{}, "", err
 	}
 	identity := ClientIdentity{ID: "CL-" + hex.EncodeToString(id[:]), Name: name, Kind: kind, WriteAllowed: kind == "user"}
-	digest := sha256.Sum256([]byte(token))
-	err := s.update(func(file *clientFile) error {
+	entry := clientCredential{ClientIdentity: identity, Digest: digest, AgentType: product}
+	if product != "" {
+		entry.CreatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	err = s.update(func(file *clientFile) error {
 		if len(file.Clients) >= 128 {
 			return errors.New("client registration limit reached; remove unused clients")
 		}
-		file.Clients = append(file.Clients, clientCredential{ClientIdentity: identity, Digest: hex.EncodeToString(digest[:])})
+		file.Clients = append(file.Clients, entry)
 		return nil
 	})
 	if err != nil {
-		return ClientIdentity{}, "", err
+		return clientCredential{}, "", err
 	}
-	return identity, token, nil
+	return entry, token, nil
 }
 
 // List returns only public registrations. Reading an unused store creates no
@@ -102,9 +114,16 @@ func (s ClientStore) Authenticate(token string) (ClientIdentity, bool, error) {
 	digest := sha256.Sum256([]byte(token))
 	want := hex.EncodeToString(digest[:])
 	for _, client := range file.Clients {
-		if client.Digest == want {
-			return client.ClientIdentity, true, nil
+		if client.Digest != want {
+			continue
 		}
+		// Older desktop versions could give a human's bearer to an Agent.
+		// Reject that entire issuance generation even if its digest is on disk.
+		if client.Kind == "user" && !IsManagementToken(token) ||
+			client.Kind == "agent" && client.AgentType == "" {
+			break
+		}
+		return client.ClientIdentity, true, nil
 	}
 	return ClientIdentity{}, false, nil
 }
@@ -211,8 +230,14 @@ func (s ClientStore) read() (clientFile, error) {
 		}
 		digest, err := hex.DecodeString(client.Digest)
 		id, idErr := hex.DecodeString(strings.TrimPrefix(client.ID, "CL-"))
-		if err != nil || len(digest) != 32 || idErr != nil || len(id) != 16 || !strings.HasPrefix(client.ID, "CL-") || seenIDs[client.ID] || seenDigests[client.Digest] ||
-			(client.Kind != "user" && client.Kind != "agent") || client.Name == "" || len(client.Name) > 128 || !utf8.ValidString(client.Name) || strings.ContainsFunc(client.Name, unicode.IsControl) {
+		revoked := client.Kind == "agent" && client.AgentType != "" && client.Digest == ""
+		if client.AgentType != "" {
+			if client.Kind != "agent" || client.agent().Validate() != nil {
+				return clientFile{}, errors.New("invalid agent registration metadata")
+			}
+		}
+		if (!revoked && (err != nil || len(digest) != 32 || seenDigests[client.Digest])) || idErr != nil || len(id) != 16 || !strings.HasPrefix(client.ID, "CL-") || seenIDs[client.ID] ||
+			(client.Kind != "user" && client.Kind != "agent") || !validClientName(client.Name) {
 			return clientFile{}, errors.New("invalid client registration entry")
 		}
 		seenIDs[client.ID], seenDigests[client.Digest] = true, true
@@ -239,6 +264,9 @@ func (s ClientStore) update(change func(*clientFile) error) error {
 	data, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
 		return err
+	}
+	if len(data)+1 > 128*1024 {
+		return errors.New("client registration file size limit reached")
 	}
 	return writeFileAtomically(s.Path, append(data, '\n'), 0o600)
 }

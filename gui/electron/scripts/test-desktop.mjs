@@ -405,10 +405,10 @@ try {
     integration.getByText(fixture.endpoint, { exact: true }),
   ).toBeVisible();
   await expect(
-    integration.getByRole("button", { name: "View token" }),
-  ).toBeEnabled({ timeout: 30000 });
+    integration.getByText("Authenticated", { exact: true }),
+  ).toBeVisible({ timeout: 30000 });
   assert.equal((await integration.innerText()).includes(fixture.token), false);
-  const agentFilter = integration.getByRole("combobox");
+  const agentFilter = integration.locator("select");
   await expect(agentFilter).toHaveValue("installed");
   await expect(agentFilter.locator('option[value="all"]')).toHaveText(
     "All agents (4)",
@@ -438,64 +438,39 @@ try {
     integration.getByRole("button", { name: "Detect again" }),
   ).toBeEnabled();
   await expect(agentFilter).toHaveValue("all");
-  await integration.getByRole("button", { name: "View token" }).click();
-  const credentialDialog = page.getByRole("dialog", { name: "Bearer token" });
-  await expect(credentialDialog.getByText("••••••••")).toBeVisible();
-  await credentialDialog.getByRole("button", { name: "View token" }).click();
-  const secretImage = credentialDialog.getByRole("img");
-  await expect
-    .poll(() => secretImage.evaluate((image) => image.naturalWidth))
-    .toBeGreaterThan(0);
-  assert.equal(
-    (await credentialDialog.innerText()).includes(fixture.token),
-    false,
-  );
-  const protectedImage = await secretImage.evaluate(async (image) => {
-    const canvas = document.createElement("canvas");
-    const drawing = canvas.getContext("2d");
-    drawing.drawImage(image, 0, 0);
-    let privatePixels = false;
-    try {
-      drawing.getImageData(0, 0, 1, 1);
-    } catch {
-      privatePixels = true;
-    }
-    const fetchable = await fetch(image.src).then(
-      (reply) => reply.ok,
-      () => false,
-    );
-    return privatePixels && !fetchable;
-  });
-  assert.ok(protectedImage);
-  await desktop.evaluate(({ clipboard }) => {
-    globalThis.agentCopyFixture = { write: clipboard.writeText, value: null };
-    clipboard.writeText = (value) => {
-      globalThis.agentCopyFixture.value = value;
-    };
-  });
+  await expect(
+    integration.getByRole("button", { name: "View token" }),
+  ).toHaveCount(0);
+  assert.equal((await integration.innerText()).includes(fixture.token), false);
+  const saveCredentialPath = resolve(profile, "disposable-codex-agent-token");
+  await desktop.evaluate(({ dialog }, filePath) => {
+    globalThis.identitySave = dialog.showSaveDialog;
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+  }, saveCredentialPath);
+  let registeredID;
   try {
-    await credentialDialog.getByRole("button", { name: "Copy token" }).click();
-    await expect(credentialDialog.getByRole("status")).toHaveText(
-      "Bearer token copied",
-    );
-    assert.ok(
-      await desktop.evaluate(
-        (_electron, token) => globalThis.agentCopyFixture.value === token,
-        fixture.token,
-      ),
-    );
+    await integration.getByLabel("Agent type", { exact: true }).fill("codex");
+    await integration
+      .getByLabel("Display name", { exact: true })
+      .fill("Acceptance identity");
+    await integration.getByRole("button", { name: "Create identity" }).click();
+    const identity = integration
+      .getByRole("listitem")
+      .filter({ hasText: "Acceptance identity" });
+    await expect(identity).toBeVisible();
+    registeredID = await identity.locator("code").innerText();
+    assert.match(registeredID, /^CL-[a-f0-9]{32}$/);
+    const issued = (await readFile(saveCredentialPath, "utf8")).trim();
+    assert.match(issued, /^[a-f0-9]{64}$/);
+    assert.notEqual(issued, fixture.token);
+    assert.ok(!(await integration.innerText()).includes(issued));
   } finally {
-    await desktop.evaluate(({ clipboard }) => {
-      clipboard.writeText = globalThis.agentCopyFixture.write;
-      delete globalThis.agentCopyFixture;
+    await desktop.evaluate(({ dialog }) => {
+      dialog.showSaveDialog = globalThis.identitySave;
+      delete globalThis.identitySave;
     });
   }
-  await credentialDialog.getByRole("button", { name: "Hide token" }).click();
-  await expect(secretImage).toHaveCount(0);
-  await credentialDialog.getByRole("button", { name: "Close" }).click();
-  await expect(
-    integration.getByRole("button", { name: "Detect again" }),
-  ).toBeEnabled();
+  const serviceName = "channelterm-" + registeredID.toLowerCase();
   const opencodeRow = integration
     .getByRole("listitem")
     .filter({ has: page.getByText("OpenCode", { exact: true }) });
@@ -535,7 +510,7 @@ try {
     const other =
       '\n[mcp_servers.other_fixture]\nurl = "http://127.0.0.1:1/mcp"\n';
     const old =
-      '[mcp_servers.channelterm]\nurl = "http://127.0.0.1:31337/private-path?key=fixture-private"\nhttp_headers = { Authorization = "Bearer fixture-old-token" }\n' +
+      `[mcp_servers.${serviceName}]\nurl = "http://127.0.0.1:31337/private-path?key=fixture-private"\nhttp_headers = { Authorization = "Bearer fixture-old-token" }\n` +
       other;
     const rescan = () =>
       integration.getByRole("button", { name: "Detect again" }).click();
@@ -564,7 +539,7 @@ try {
       assert.equal(await readFile(config, "utf8"), old);
       await writeFile(
         config,
-        `[mcp_servers.channelterm]\nurl = ${JSON.stringify(fixture.endpoint)}\nbearer_token_env_var = ${JSON.stringify(tokenVariable(fixture.endpoint))}\n` +
+        `[mcp_servers.${serviceName}]\nurl = ${JSON.stringify(fixture.endpoint)}\nbearer_token_env_var = ${JSON.stringify(tokenVariable(fixture.endpoint + "\0" + registeredID))}\n` +
           other,
       );
       await rescan();

@@ -2,7 +2,7 @@ import type {
   AgentSnapshot,
   AgentReply,
   AgentRequest,
-  AgentCredentialRequest,
+  AgentIdentityRequest,
 } from "./agents";
 import type { DebugPayload, CommandSnippet, SnippetChange } from "./debug-send";
 import type { UBootRequest, UBootJob } from "./uboot";
@@ -66,7 +66,6 @@ export interface SessionSummary {
 export type ErrorCode =
   | "input_queue"
   | "control_stale"
-  | "host_legacy_credentials"
   | "host_identity_missing"
   | "host_credential_missing"
   | "host_credential_invalid"
@@ -223,9 +222,10 @@ export interface DesktopAPI {
   recordings(): Promise<Result<RecordingStatus[]>>;
   detectAgents(): Promise<Result<AgentSnapshot>>;
   changeAgent(request: AgentRequest): Promise<Result<AgentReply>>;
-  agentCredential(
-    request: AgentCredentialRequest,
-  ): Promise<Result<string | null>>;
+  agentIdentity(request: {
+    endpoint: string;
+    request: AgentIdentityRequest;
+  }): Promise<Result<string | null>>;
   mcpSetupClients(): Promise<Result<MCPSetupClient[]>>;
   mcpSetupRecover(): Promise<Result<MCPSetupResult>>;
   mcpSetup(request: MCPSetupRequest): Promise<Result<MCPSetupResult>>;
@@ -349,7 +349,7 @@ export const channels = {
   recordings: "logs:list",
   detectAgents: "agents:detect",
   changeAgent: "agents:change",
-  agentCredential: "agents:credential",
+  agentIdentity: "agents:identity",
   mcpSetupClients: "mcp-setup:clients",
   mcpSetupRecover: "mcp-setup:recover",
   mcpSetup: "mcp-setup:perform",

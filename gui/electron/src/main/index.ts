@@ -9,10 +9,7 @@ import { DesktopUBoot } from "./uboot";
 import { isUBootRequest } from "../shared/uboot";
 import { DesktopRecordings } from "./logging";
 import { AgentDialogs } from "./agent-dialogs";
-import {
-  AgentCredentialImages,
-  credentialScheme,
-} from "./agent-credential-image";
+
 import { AgentManager, type AgentDefinition } from "./agents";
 import { DesktopMCPSetup } from "./mcp-setup";
 import { isMCPSetupRequest } from "../shared/mcp-setup";
@@ -74,9 +71,7 @@ protocol.registerSchemesAsPrivileged([
     scheme: "channelterm",
     privileges: { standard: true, secure: true, supportFetchAPI: true },
   },
-  { scheme: credentialScheme, privileges: { standard: true, secure: true } },
 ]);
-const agentCredentialImages = new AgentCredentialImages();
 app.enableSandbox();
 if (process.platform === "win32")
   app.setAppUserModelId("io.github.akira-init1.channelterm.desktop");
@@ -569,7 +564,7 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
         throw new HostError("busy", "MCP client setup is in progress.");
       return context.agents.change(request);
     },
-    [channels.agentCredential]: (request) => context.agents.credential(request),
+    [channels.agentIdentity]: (request) => context.agents.identity(request),
     [channels.mcpSetupClients]: () => context.mcpSetup.discover(),
     [channels.mcpSetupRecover]: () => {
       if (agentManager.busy)
@@ -1336,7 +1331,7 @@ function registerIPC(): void {
                     channels.cancelUBoot,
                     channels.startRecording,
                     channels.changeAgent,
-                    channels.agentCredential,
+                    channels.agentIdentity,
                     channels.mcpSetup,
                     channels.changeSnippet,
                     channels.stopRecording,
@@ -1452,7 +1447,9 @@ function makeWindow(
         const host = context.host;
         return {
           endpoint: context.endpoint,
-          token: context.connected ? host?.agentCredential() : undefined,
+          registerCLI: context.mcpSetup.registerAgent.bind(context.mcpSetup),
+          manage:
+            context.connected && host ? host.manageAgent.bind(host) : undefined,
           valid: () =>
             version === context.connectionVersion &&
             context.host === host &&
@@ -1462,7 +1459,6 @@ function makeWindow(
             !context.connecting,
         };
       },
-      agentCredentialImages,
     ),
     closingRecordings: false,
     debugSending: false,
@@ -1565,14 +1561,6 @@ void app
       }),
     );
     const root = resolve(__dirname, "../renderer");
-    protocol.handle(credentialScheme, (request) => {
-      const origin = development
-        ? "http://127.0.0.1:5173"
-        : "channelterm://app";
-      if (!("initiatorOrigin" in request) || request.initiatorOrigin !== origin)
-        return new Response(null, { status: 403 });
-      return agentCredentialImages.response(request);
-    });
     protocol.handle("channelterm", async (request) => {
       const url = new URL(request.url);
       const path = resolve(root, "." + decodeURIComponent(url.pathname));

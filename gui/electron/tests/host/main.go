@@ -20,6 +20,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
@@ -156,25 +157,46 @@ func run() error {
 	}
 	defer stopSSH()
 	sshHandler := guiapi.NewHandler(application)
+	store := config.ClientStore{Path: filepath.Join(configDirectory, "agents.json")}
+	agents := guiapi.AgentHandler(store)
 	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity := session.ClientIdentity{ID: "CL-fixture", Name: "Fixture user", Kind: "user"}
-		manage := true
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+		manage, write := true, true
+		scheme := "Bearer "
+		if r.URL.Path == "/operator/mcp" {
+			scheme = "ChannelTerm-Operator "
+		}
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte(scheme+token)) != 1 {
 			agent := os.Getenv("CHANNELTERM_FIXTURE_AGENT")
-			if agent == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+agent)) != 1 {
-				w.WriteHeader(http.StatusUnauthorized)
-				return
+			if agent != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+agent)) == 1 {
+				identity = session.ClientIdentity{ID: "CL-agent", Name: "Fixture agent", Kind: "agent"}
+			} else {
+				key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+				registration, valid, err := store.Authenticate(key)
+				if !ok || !valid || err != nil || registration.Kind != "agent" {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				write = registration.WriteAllowed
+				identity = session.ClientIdentity{ID: registration.ID, Name: registration.Name, Kind: "agent"}
 			}
-			identity = session.ClientIdentity{ID: "CL-agent", Name: "Fixture agent", Kind: "agent"}
 			manage = false
 		}
 		ctx := app.WithClientIdentity(r.Context(), identity)
-		r = r.WithContext(app.WithClientAccess(ctx, app.ClientAccess{Write: true, Manage: manage}))
+		r = r.WithContext(app.WithClientAccess(ctx, app.ClientAccess{Write: write, Manage: manage}))
+		if r.URL.Path == guiapi.AgentsPath {
+			agents.ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path == guiapi.ReleasePath || r.URL.Path == guiapi.SSHPath || r.URL.Path == guiapi.SSHConfirmPath || r.URL.Path == guiapi.SerialProfilesPath || r.URL.Path == guiapi.ResizePath || r.URL.Path == guiapi.BackgroundPath {
 			sshHandler.ServeHTTP(w, r)
 			return
 		}
-		if r.URL.Path != "/mcp" {
+		if (r.URL.Path == "/mcp" && manage) || (r.URL.Path == "/operator/mcp" && !manage) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if r.URL.Path != "/mcp" && r.URL.Path != "/operator/mcp" {
 			http.NotFound(w, r)
 			return
 		}

@@ -31,10 +31,10 @@ test("Main loads local management credentials without upgrading explicit or miss
     await writeFile(join(directory, "http-auth-token"), "retired-token\n");
     await assert.rejects(loadToken(), (error: unknown) => {
       const diagnostic = publicError(error);
-      assert.equal(diagnostic.code, "host_legacy_credentials");
+      assert.equal(diagnostic.code, "host_identity_missing");
       assert.equal(
         hostRecoveryMessage(diagnostic, (id) => id),
-        "recovery.host_legacy_credentials",
+        "recovery.host_identity_missing",
       );
       assert.ok(!diagnostic.message.includes(directory));
       assert.ok(!diagnostic.message.includes("retired-token"));

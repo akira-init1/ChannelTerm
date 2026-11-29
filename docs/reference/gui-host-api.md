@@ -29,6 +29,15 @@ If an explicitly configured MCP path equals a desktop route, that path keeps its
 meaning and that desktop route is not mounted. The GUI probes availability and disables
 SSH creation when unavailable; existing shared SSH Sessions can still be attached.
 
+## Agent identities
+
+`POST /gui/v1/agents` requires human management authentication even for enumeration.
+The Host rejects all pre-upgrade human management tokens with HTTP 401 before dispatch to any HTTP route. A valid Agent credential receives HTTP 403 on this route. See the [upgrade and reauthentication workflow](../getting-started/http-authentication-migration.md#upgrade-and-verify).
+Send a JSON object with `action` set to `add`, `list`, `info`, `rename`, `rotate`, `revoke` or
+`remove`. Add takes `agent_type` and `display_name`. Operations targeting one identity take
+`agent_id`. Rename also takes `display_name`. Only add and rotate return a one-time
+`credential` in the no-store response. This route never executes a local registration command.
+
 ## Connection release
 
 The persistent HTTP Host and foreground SSH HTTP Host also mount `/gui/v1/release` unless the MCP path occupies it. Every method requires an authenticated human management credential. `HEAD` returns 204 when available. `GET` previews all open registrations; `?target=COM8` filters on the Host by serial endpoint, reference or opaque ID. The JSON object contains a Host-instance token and `targets` with `id`, `reference`, `endpoint`, `transport` and an observed `reason`. An empty reason means unavailable.

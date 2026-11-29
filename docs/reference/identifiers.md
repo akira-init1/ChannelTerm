@@ -192,3 +192,7 @@ Both are opaque public fencing values, distinct from Session IDs, `CU-...` prove
 lease/instance proofs. A takeover/result key includes the full Session ID and original generation
 and scope ID. Ending a scope, takeover and allowance invalidate old generations; never substitute a
 successor's values to retry work. See [Session control](mcp-tools.md#session-control).
+
+## Agent registration ID
+
+The Agent management surface exposes the registered client ID as `agent_id`. Its value matches the authenticated `client_id` on MCP operations. Renaming and credential rotation preserve this ID. Processes sharing the same credential share that identity. The Host assigns no separate public Channel ID; use the terminal `session_id` for the established channel.

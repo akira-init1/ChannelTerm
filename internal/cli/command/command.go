@@ -173,11 +173,14 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "clients" {
 		return runClients(args[1:], output)
 	}
+	if len(args) > 0 && args[0] == "agent" {
+		return runAgent(ctx, args[1:], output)
+	}
 	if len(args) > 0 && args[0] == "init" {
 		if len(args) > 1 && args[1] == "--mcp-desktop" {
 			return runDesktopInit(ctx, args[2:], input, output)
 		}
-		return runInit(args[1:], input, output)
+		return runInit(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "install" {
 		return runInstall(args[1:], output)
@@ -195,6 +198,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Commands:")
 		fmt.Fprintln(output, "  clients Manage independent local Host client credentials")
+		fmt.Fprintln(output, "  agent   Manage Agent identities and independent HTTP credentials")
 		fmt.Fprintln(output, "  diagnostics Export a Session diagnostic ZIP to this machine")
 		fmt.Fprintln(output, "  attach  Attach to a Session hosted by local MCP HTTP")
 		fmt.Fprintln(output, "  events  Stream structured events from a shared Session")
@@ -255,24 +259,26 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 
 // runInit discovers supported MCP clients and installs or displays a selected
 // ChannelTerm transport configuration.
-func runInit(args []string, input io.Reader, output io.Writer) error {
+func runInit(ctx context.Context, args []string, input io.Reader, output io.Writer) error {
 	adapters, err := initmcp.NewAdapters(initmcp.Options{})
 	if err != nil {
 		return fmt.Errorf("initialize MCP client adapters: %w", err)
 	}
-	return runInitWithAdapters(args, input, output, adapters, explicitHTTPClientToken)
+	return runInitWithAdapters(ctx, args, input, output, adapters)
 }
 
 // runInitWithAdapters keeps init command tests independent from real user
 // configuration while production uses the standard adapter locations.
-func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapters []initmcp.Adapter, loadToken func() (string, error)) error {
+func runInitWithAdapters(ctx context.Context, args []string, input io.Reader, output io.Writer, adapters []initmcp.Adapter) error {
 	flags := flag.NewFlagSet("init", flag.ContinueOnError)
 	flags.SetOutput(output)
 	install := flags.Bool("mcp", false, "detect supported MCP clients and install the selected configuration")
 	transportHelp := flags.Bool("mcp-help", false, "show MCP transport help and exit")
 	show := flags.Bool("mcp-show", false, "print configuration examples for the selected transport")
+	id := flags.String("agent-id", "", "existing Agent identity for HTTP configuration")
+	target := flags.String("endpoint", "", "explicit target Host MCP URL")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm init --mcp | --mcp-show [codex|claude|opencode|zoo] | --mcp-help")
+		fmt.Fprintln(output, "Usage: channelterm init --mcp | --mcp-show [codex|claude|opencode|zoo|pi|private] | --mcp-help")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Install or display ChannelTerm MCP client configurations.")
 		fmt.Fprintln(output, "  --mcp-desktop    Local desktop JSON bridge for explicit preview/apply/recovery; reads one request on stdin.")
@@ -281,9 +287,14 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Transport choices:")
 		fmt.Fprintln(output, "  HTTP (default)  Connect clients to the shared ChannelTerm Host; multiple clients can share Sessions.")
-		fmt.Fprintln(output, "                  Uses Streamable HTTP at http://127.0.0.1:37099/mcp and requires CHANNELTERM_HTTP_AUTH_TOKEN with an independent client credential.")
+		fmt.Fprintln(output, "                  Each identity has a distinct Bearer credential. Default URL: http://127.0.0.1:37099/mcp.")
 		fmt.Fprintln(output, "  stdio           Each MCP client launches a local channelterm mcp child process over stdin/stdout.")
 		fmt.Fprintln(output)
+		fmt.Fprintln(output, "Automatic HTTP: init --mcp [--agent-id ID]. Uses detected official Agent CLIs.")
+		fmt.Fprintln(output, "Manual/private/remote: agent add --type private --name NAME --credential-file NEW_FILE, then init --mcp-show --agent-id ID.")
+		fmt.Fprintln(output, "The Agent MCP URL requires an Agent credential. CLI and Electron select the human operator route automatically.")
+		fmt.Fprintln(output, "Only issuance delivers a secret. Use agent rotate --credential-file NEW_FILE ID to reissue, agent revoke ID to disable access.")
+		fmt.Fprintln(output, "Use --endpoint URL to select another Host through HTTPS or a local tunnel. Registration commands run on this machine.")
 		fmt.Fprintln(output, "MCP transport specification:")
 		fmt.Fprintf(output, "  %s\n", mcpTransportDocsURL)
 	}
@@ -307,7 +318,7 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		return fmt.Errorf("unexpected init argument %q", flags.Arg(0))
 	}
 	selected := adapters
-	if *show {
+	if *show && flags.Arg(0) != "private" && flags.Arg(0) != "pi" {
 		selectedAdapters, selectErr := selectMCPAdapters(adapters, flags.Arg(0))
 		if selectErr != nil {
 			return selectErr
@@ -320,16 +331,15 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 	}
 	endpoint := initmcp.DefaultEndpoint()
 	if transport == initmcp.TransportStreamableHTTP {
-		token, err := loadToken()
-		if err != nil {
-			return fmt.Errorf("load independent HTTP client credential: %w", err)
+		if *show {
+			return showAgentTemplates(ctx, output, *target, *id, flags.Arg(0), selected)
 		}
-		endpoint = initmcp.Endpoint{
-			Transport: initmcp.TransportStreamableHTTP,
-			URL:       httpEndpoint(defaultMCPListen, defaultMCPPath),
-			Headers:   map[string]string{"Authorization": "Bearer " + token},
-		}
+		return installHTTPAgents(ctx, output, *target, *id)
 	}
+	if *id != "" || *target != "" || flags.Arg(0) == "private" || flags.Arg(0) == "pi" {
+		return errors.New("selected Agent options require HTTP")
+	}
+
 	if *show {
 		type renderedExample struct {
 			name   string
@@ -343,13 +353,7 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 			}
 			rendered = append(rendered, renderedExample{name: adapter.Name(), config: configuration})
 		}
-		if transport == initmcp.TransportStreamableHTTP {
-			fmt.Fprintln(output, "Shared HTTP configurations")
-			fmt.Fprintln(output, "Warning: these configurations contain a local authentication credential.")
-			fmt.Fprintln(output, "Do not share or commit this output.")
-		} else {
-			fmt.Fprintln(output, "Local stdio configurations")
-		}
+		fmt.Fprintln(output, "Local stdio configurations")
 		for _, example := range rendered {
 			fmt.Fprintf(output, "\n=== %s ===\n%s", example.name, example.config)
 		}
@@ -585,7 +589,12 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 	}
 	authenticate := func(next http.Handler) http.Handler { return requireClientToken(store, next) }
 	mux := http.NewServeMux()
-	mux.Handle(path, authenticate(advertiseHostLifetime(temporaryHost, handler)))
+	terminal := advertiseHostLifetime(temporaryHost, handler)
+	mux.Handle(path, requireHTTPIdentity(store, "Bearer", "agent", terminal))
+	mux.Handle(operatorPath(path), requireHTTPIdentity(store, operatorScheme, "user", terminal))
+	if path != guiapi.AgentsPath {
+		mux.Handle(guiapi.AgentsPath, authenticate(guiapi.AgentHandler(store)))
+	}
 	// Preserve every existing custom MCP path, including a collision with this
 	// optional management endpoint. Each Host supplies its supported routes.
 	if gui != nil {
@@ -603,7 +612,7 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 		fmt.Fprintln(stderr, "Use only on a trusted network.")
 	}
 	fmt.Fprintf(stderr, "MCP Streamable HTTP listening on %s\n", endpoint)
-	fmt.Fprintln(stderr, "HTTP authentication: Bearer token required.")
+	fmt.Fprintln(stderr, "Agent MCP requires an Agent Bearer credential. CLI and desktop operator access use a separate authenticated route.")
 
 	stopShutdown := make(chan struct{})
 	shutdownDone := make(chan error, 1)

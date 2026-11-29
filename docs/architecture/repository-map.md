@@ -24,7 +24,7 @@ ChannelTerm/
 |   |   |-- interactive/            Ctrl+] local escape state machine
 |   |   `-- terminalinput/          Raw console setup, cancellable prompts, restoration, and terminal-size observation
 |   |-- init/
-|   |   `-- mcp/                    MCP client discovery, rendering, and safe config installation
+|   |   `-- mcp/                    MCP client discovery, shared product manifests in registry/, rendering and installation
 |   |-- install/                    Per-user executable install/uninstall, aliases, PATH, manifest
 |   |-- core/
 |   |   |-- app/                    Adapter-neutral application use cases
@@ -112,7 +112,7 @@ The main ownership distinctions are deliberate:
 - **Core services:** `internal/core/channel`, `session`, `config`, `connectionpolicy`, `device`, and
   `tool` own their protocol-neutral responsibilities. Channel owns established stream I/O and
   lifecycle; Session owns sharing, retained bytes, activity, and write serialization above it.
-  `config` also owns stable public HTTP Host identities, atomic legacy-domain migration, and
+  `config` also owns stable public HTTP Host identities, Agent identity and credential lifecycle, and
   bounded, digest-only independent HTTP client registrations. Application
   propagates authenticated public provenance through leases and operation events without adding
   a Session owner. Application owns request access checks; terminal/desktop adapters classify
@@ -141,7 +141,6 @@ assigned a materially different stable responsibility.
 ```text
 gui/electron/
 |-- AGENTS.md                       Electron-specific layering, security, performance, and review rules
-|-- agents/                         Reviewed agent manifests, JSON Schema and local SVG resources
 |-- src/
 |   |-- main/
 |   |   |-- index.ts                Window/client ownership, tab handoff, static application scheme, validated IPC
@@ -152,7 +151,6 @@ gui/electron/
 |   |   |-- agents.ts               Local agent discovery and registration through declared CLI operations
 |   |   |-- agent-status.ts         Passive registration inspection and explicit connection status parsing
 |   |   |-- agent-guides.ts         Version-specific, credential-free configuration previews
-|   |   |-- agent-credential-image.ts  Single-use credential disclosure for the application dialog
 |   |   |-- mcp-setup.ts            Fixed CLI setup bridge and native configuration preview/confirmation lifecycle
 |   |   |-- files.ts                Native picker/drop selections, local transfer preferences and fixed structured CLI file operations
 |   |   |-- ssh-files.ts            Dedicated SSH CLI lifecycle, bounded progress and private credentials
