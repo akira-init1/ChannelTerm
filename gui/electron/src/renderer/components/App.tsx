@@ -112,6 +112,7 @@ import {
   type ShortcutBindings,
 } from "../../shared/shortcuts";
 import { BottomPanel } from "./BottomPanel";
+import { AgentActivityMonitor } from "../sessions/AgentActivityMonitor";
 
 import {
   defaultDisplaySettings,
@@ -208,9 +209,7 @@ export function App() {
   const [panelVisible, setPanelVisible] = useState(
     initialPreferences.panelVisible,
   );
-  const [panelTab, setPanelTab] = useState<"transfers" | "status" | "activity">(
-    initialPreferences.panelTab,
-  );
+  const [panelTab, setPanelTab] = useState(initialPreferences.panelTab);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const mac = /Mac/i.test(navigator.platform);
   const [shortcuts, setShortcuts] = useState<ShortcutBindings>(() => {
@@ -1847,6 +1846,10 @@ export function App() {
               : "status",
         );
         return;
+      case "view.agentActivity":
+        setPanelVisible(true);
+        setPanelTab("agentActivity");
+        return;
       case "settings.display":
         setDisplayOpen(true);
         return;
@@ -3068,6 +3071,7 @@ export function App() {
                 status={hostStatus}
                 openMenu={openContext}
                 onHostSettings={() => dispatch({ id: "host.settings" })}
+                onActivity={() => dispatch({ id: "view.agentActivity" })}
                 onClose={() => {
                   setMenuContext(undefined);
                   setAgentsOpen(false);
@@ -3117,6 +3121,15 @@ export function App() {
               <ActivityPanel
                 key={attachment?.id ?? "empty"}
                 attachmentId={connected ? attachment?.id : undefined}
+                t={t}
+              />
+            }
+            agentActivity={
+              <AgentActivityMonitor
+                key={info?.endpoint}
+                connected={connected}
+                currentSessionId={attachment?.sessionId}
+                locale={locale}
                 t={t}
               />
             }

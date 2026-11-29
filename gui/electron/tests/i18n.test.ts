@@ -44,6 +44,10 @@ test("official extraction preserves translations, adds messages/locales, and enf
     await mkdir(join(directory, "source"));
     const source = join(directory, "source", "menu-messages.ts");
     await copyFile("src/shared/menu-messages.ts", source);
+    await copyFile(
+      "src/shared/agent-activity-messages.ts",
+      join(directory, "source", "agent-activity-messages.ts"),
+    );
     const original = new Map<string, Awaited<ReturnType<typeof catalog>>>();
     for (const locale of locales) {
       const target = join(directory, "locales", locale);

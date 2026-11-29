@@ -137,6 +137,10 @@ const api: DesktopAPI = {
     ipcRenderer.invoke(channels.confirmRelease, ticket),
   closeSession: (id) => ipcRenderer.invoke(channels.closeSession, id),
   activity: (id) => ipcRenderer.invoke(channels.activity, id),
+  agentActivity: (request) =>
+    ipcRenderer.invoke(channels.agentActivity, request),
+  cancelAgentActivity: (id) =>
+    ipcRenderer.invoke(channels.cancelAgentActivity, id),
   saveDiagnostics: (request) =>
     ipcRenderer.invoke(channels.saveDiagnostics, request),
   cancelDiagnostics: () => ipcRenderer.invoke(channels.cancelDiagnostics),

@@ -182,7 +182,7 @@ func TestRunMCPHTTPShutsDownOnContextCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var stderr bytes.Buffer
-	if err := runMCPHTTP(ctx, registry, "127.0.0.1:0", "/mcp", config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}, false, &stderr, nil); err != nil {
+	if err := runMCPHTTP(ctx, registry, "127.0.0.1:0", "/mcp", config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}, false, &stderr, nil, nil); err != nil {
 		t.Fatalf("runMCPHTTP() error = %v", err)
 	}
 	if !strings.Contains(stderr.String(), "MCP Streamable HTTP listening on http://127.0.0.1:") || !strings.Contains(stderr.String(), "/mcp") {
@@ -207,7 +207,7 @@ func TestRunMCPHTTPWarnsWhenNetworkExposed(t *testing.T) {
 	var stderr bytes.Buffer
 	listener := &networkWarningListener{closed: make(chan struct{})}
 	defer listener.Close()
-	if err := serveMCPHTTP(ctx, registry, listener, "/mcp", config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}, false, &stderr, false, nil); err != nil {
+	if err := serveMCPHTTP(ctx, registry, listener, "/mcp", config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}, false, &stderr, false, nil, nil); err != nil {
 		t.Fatalf("serveMCPHTTP() error = %v", err)
 	}
 	for _, warning := range []string{
@@ -305,7 +305,7 @@ func TestGUIEndpointUsesHostAuthentication(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- serveMCPHTTP(ctx, registry, listener, "/custom-mcp", store, false, io.Discard, false, guiapi.NewHandler(application))
+		done <- serveMCPHTTP(ctx, registry, listener, "/custom-mcp", store, false, io.Discard, false, guiapi.NewHandler(application), application)
 	}()
 	defer func() {
 		cancel()

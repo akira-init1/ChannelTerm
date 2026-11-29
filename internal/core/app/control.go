@@ -854,6 +854,7 @@ func (a *Application) CloseSessionForClient(ctx context.Context, id string) (ses
 	if err != nil {
 		return session.SessionInfo{}, err
 	}
+	ObserveAgentSession(ctx, t.ID())
 	if err = a.validateControlIdentity(ctx, t.ID()); err != nil {
 		return session.SessionInfo{}, err
 	}

@@ -20,6 +20,10 @@ import type {
   MCPSetupResult,
 } from "./mcp-setup";
 import type { ActivitySnapshot } from "./activity";
+import type {
+  AgentActivityRequest,
+  AgentActivitySnapshot,
+} from "./agent-activity";
 import type { DiagnosticRequest, DiagnosticSaved } from "./diagnostics";
 import type {
   SSHBrowseRequest,
@@ -316,6 +320,10 @@ export interface DesktopAPI {
   confirmRelease(ticket: string): Promise<Result<ReleaseOutcome[]>>;
   closeSession(attachmentId: string): Promise<Result<void>>;
   activity(attachmentId: string): Promise<Result<ActivitySnapshot>>;
+  agentActivity(
+    request: AgentActivityRequest,
+  ): Promise<Result<AgentActivitySnapshot>>;
+  cancelAgentActivity(requestId: string): Promise<Result<void>>;
   saveDiagnostics(
     request: DiagnosticRequest,
   ): Promise<Result<DiagnosticSaved | undefined>>;
@@ -414,6 +422,8 @@ export const channels = {
   confirmRelease: "host:confirm-release",
   closeSession: "host:close-session",
   activity: "host:activity",
+  agentActivity: "host:agent-activity",
+  cancelAgentActivity: "host:cancel-agent-activity",
   saveDiagnostics: "diagnostics:save",
   cancelDiagnostics: "diagnostics:cancel",
   browseSSH: "ssh:browse",

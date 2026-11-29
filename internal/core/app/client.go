@@ -37,7 +37,7 @@ func clientActor(ctx context.Context, actor session.Actor) session.Actor {
 // provenance. It owns no stream, buffer, lifecycle or authorization state. The
 // operation retains this reference through asynchronous events and recovery.
 func (a *Application) sessionForClient(ctx context.Context, identifier string) (session.Session, error) {
-	terminal, err := a.session(identifier)
+	terminal, err := a.activitySession(ctx, identifier)
 	client := ClientIdentityFromContext(ctx)
 	if err != nil || client.ID == "" && client.InstanceID == "" {
 		return terminal, err

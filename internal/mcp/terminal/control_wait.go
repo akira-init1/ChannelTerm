@@ -12,6 +12,10 @@ type pauseReply struct {
 	app.WaitNotice
 	Message string `json:"message"`
 }
+
+// ActivityTimedOut identifies a successful protocol response whose wait expired.
+func (r pauseReply) ActivityTimedOut() bool { return r.Status == "timed_out" }
+
 type pausedTaskError struct{ reply pauseReply }
 
 func (e *pausedTaskError) Error() string { return e.reply.Message }

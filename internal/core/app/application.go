@@ -175,7 +175,7 @@ func (a *Application) ListSessions() []session.SessionInfo {
 // ctx controls only cursor waits. The returned OutputChunk is raw terminal
 // data and is never converted to CLI or protocol presentation text.
 func (a *Application) ReadSession(ctx context.Context, identifier string, cursor *session.OutputCursor, maxBytes int) (session.OutputChunk, error) {
-	terminal, err := a.session(identifier)
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return session.OutputChunk{}, err
 	}
@@ -205,7 +205,7 @@ func (a *Application) ResizeSession(identifier string, cols, rows uint16) error 
 // output so adapters cannot accidentally interpret local metadata as device
 // bytes.
 func (a *Application) ReadSessionActivity(ctx context.Context, identifier string, cursor *session.ActivityCursor, maxEvents int) (session.ActivityChunk, error) {
-	terminal, err := a.session(identifier)
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return session.ActivityChunk{}, err
 	}
@@ -220,7 +220,7 @@ func (a *Application) ReadSessionActivity(ctx context.Context, identifier string
 // are separate from raw output and activity, so each observer has an
 // independent cursor and cannot consume terminal data for another client.
 func (a *Application) ReadSessionEvents(ctx context.Context, identifier string, cursor *session.EventCursor, maxEvents int) (session.EventChunk, error) {
-	terminal, err := a.session(identifier)
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return session.EventChunk{}, err
 	}
@@ -240,7 +240,7 @@ func (a *Application) AttachSession(identifier, actor string) error {
 // AttachSessionForClient records authenticated request provenance alongside the event.
 // Actor arguments cannot override a registered client identity.
 func (a *Application) AttachSessionForClient(ctx context.Context, identifier, actor string) error {
-	terminal, err := a.session(identifier)
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return err
 	}
@@ -257,7 +257,7 @@ func (a *Application) DetachSession(identifier, actor string) error {
 // DetachSessionForClient records authenticated request provenance alongside the event.
 // Actor arguments cannot override a registered client identity.
 func (a *Application) DetachSessionForClient(ctx context.Context, identifier, actor string) error {
-	terminal, err := a.session(identifier)
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return err
 	}
@@ -281,7 +281,7 @@ func (a *Application) ReportFileTransferEventForClient(ctx context.Context, iden
 	default:
 		return fmt.Errorf("unsupported file transfer event type %q", typ)
 	}
-	terminal, err := a.session(identifier)
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return err
 	}
@@ -374,7 +374,7 @@ func (a *Application) writeSession(ctx context.Context, identifier, owner string
 	if len(request.Data) > MaxSessionWriteBytes {
 		return 0, fmt.Errorf("%w: got %d bytes, maximum %d", ErrWritePayloadTooLarge, len(request.Data), MaxSessionWriteBytes)
 	}
-	terminal, err := a.session(identifier)
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return 0, err
 	}
@@ -457,7 +457,7 @@ func (a *Application) AcquireLease(identifier, owner string, typ LeaseType) (Ses
 // AcquireLeaseForClient binds an authenticated initiator to the complete lease
 // lifetime, including asynchronous system writes and bounded recovery.
 func (a *Application) AcquireLeaseForClient(ctx context.Context, identifier, owner string, typ LeaseType) (SessionLease, error) {
-	terminal, err := a.session(identifier)
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return SessionLease{}, err
 	}
@@ -513,7 +513,12 @@ func (a *Application) AcquireLeaseForClient(ctx context.Context, identifier, own
 // RenewLease extends an active lease only when owner matches its opaque
 // capability. Callers must renew before ExpiresAt to retain writer ownership.
 func (a *Application) RenewLease(identifier, owner string) (SessionLease, error) {
-	terminal, err := a.session(identifier)
+	return a.RenewLeaseForClient(context.Background(), identifier, owner)
+}
+
+// RenewLeaseForClient observes the resolved target of a client renewal request.
+func (a *Application) RenewLeaseForClient(ctx context.Context, identifier, owner string) (SessionLease, error) {
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return SessionLease{}, err
 	}
@@ -533,7 +538,12 @@ func (a *Application) RenewLease(identifier, owner string) (SessionLease, error)
 // Managed debug leases must end through their MI or RSP bridge lifecycle to
 // verify terminal restoration or close the Session.
 func (a *Application) ReleaseLease(identifier, owner string) error {
-	terminal, err := a.session(identifier)
+	return a.ReleaseLeaseForClient(context.Background(), identifier, owner)
+}
+
+// ReleaseLeaseForClient observes the resolved target of a client release request.
+func (a *Application) ReleaseLeaseForClient(ctx context.Context, identifier, owner string) error {
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return err
 	}
@@ -659,7 +669,12 @@ func (a *Application) closeSessionAfterExpiredWrite(sessionID string) {
 // withdraws an unanswered request after FileTransferCancelConfirmationTimeout,
 // independently of client disconnection and lease renewal.
 func (a *Application) BeginFileTransferCancel(identifier string) (FileTransferCancelRequest, error) {
-	terminal, err := a.session(identifier)
+	return a.BeginFileTransferCancelForClient(context.Background(), identifier)
+}
+
+// BeginFileTransferCancelForClient observes the resolved cancellation target.
+func (a *Application) BeginFileTransferCancelForClient(ctx context.Context, identifier string) (FileTransferCancelRequest, error) {
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return FileTransferCancelRequest{}, err
 	}
@@ -671,7 +686,7 @@ func (a *Application) BeginFileTransferCancel(identifier string) (FileTransferCa
 // restores protocol state and releases its lease. Answers after the confirmation
 // deadline are rejected; a confirmed cancellation never times out into resume.
 func (a *Application) ResolveFileTransferCancel(ctx context.Context, identifier, requestID string, cancel bool) (FileTransferCancelResolution, error) {
-	terminal, err := a.session(identifier)
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return FileTransferCancelResolution{}, err
 	}
@@ -683,7 +698,7 @@ func (a *Application) ResolveFileTransferCancel(ctx context.Context, identifier,
 // unanswered confirmation expires independently; continuation still requires
 // the original transfer's valid lease.
 func (a *Application) FileTransferCheckpoint(ctx context.Context, identifier, owner string) (FileTransferControlAction, error) {
-	terminal, err := a.session(identifier)
+	terminal, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return "", err
 	}

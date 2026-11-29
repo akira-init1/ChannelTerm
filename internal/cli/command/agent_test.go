@@ -133,7 +133,7 @@ func verifyHostCredentialAudiences(t *testing.T, store config.ClientStore, curre
 	done := make(chan error, 1)
 	go func() {
 		desktop := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-		done <- serveMCPHTTP(ctx, registry, listener, "/custom-mcp", store, false, io.Discard, true, desktop)
+		done <- serveMCPHTTP(ctx, registry, listener, "/custom-mcp", store, false, io.Discard, true, desktop, nil)
 	}()
 	defer func() {
 		cancel()

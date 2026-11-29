@@ -61,6 +61,34 @@ func DefaultClientStore() (ClientStore, error) {
 	return loadHTTPHost(path)
 }
 
+// ReadLocalManagementToken loads the existing local management credential
+// without bootstrapping a Host domain or registering a client. The Host still
+// authenticates the credential against its current registration store.
+func ReadLocalManagementToken() (string, error) {
+	path, err := DefaultHTTPHostPath()
+	if err != nil {
+		return "", err
+	}
+	data, err := readBoundedAuthFile(path, 4096)
+	if err != nil {
+		return "", fmt.Errorf("read local Host identity: %w", err)
+	}
+	identity, err := parseHostIdentity(data)
+	if err != nil {
+		return "", err
+	}
+	store := ClientStore{Path: filepath.Join(filepath.Dir(path), "http-clients-"+identity.ID+".json")}
+	data, err = readBoundedAuthFile(store.LocalClientTokenPath(), 4096)
+	if err != nil {
+		return "", fmt.Errorf("read local management credential: %w", err)
+	}
+	token := strings.TrimSpace(string(data))
+	if !IsManagementToken(token) || strings.ContainsAny(token, "\r\n \t") {
+		return "", errors.New("invalid local management credential")
+	}
+	return token, nil
+}
+
 func readBoundedAuthFile(path string, limit int64) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {

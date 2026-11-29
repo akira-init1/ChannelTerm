@@ -383,6 +383,7 @@ func (a *Application) DebugCommand(ctx context.Context, q DebugCommandRequest) (
 	if e != nil {
 		return debugger.Record{}, e
 	}
+	ObserveAgentSession(ctx, r.terminal.ID())
 	if q.RequestID == "" || len(q.RequestID) > 128 {
 		return debugger.Record{}, errors.New("request_id is required (maximum 128 characters)")
 	}
@@ -487,6 +488,7 @@ func (a *Application) ReadDebugEvents(ctx context.Context, id, owner string, cur
 	if e != nil {
 		return DebugEvents{}, e
 	}
+	ObserveAgentSession(ctx, r.terminal.ID())
 	defer func() {
 		if denied := finish(); denied != nil {
 			page, err = DebugEvents{}, denied
@@ -549,6 +551,7 @@ func (a *Application) StopDebug(ctx context.Context, id, owner string, terminate
 	if e != nil {
 		return DebugStatus{}, e
 	}
+	ObserveAgentSession(ctx, r.terminal.ID())
 	if terminate && r.request.PID > 0 {
 		return r.status(), errors.New("termination of an attached process is not supported; detach instead")
 	}

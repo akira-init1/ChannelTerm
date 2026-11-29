@@ -109,6 +109,526 @@ msgid "activity.write"
 msgstr "Entrée écrite"
 
 #. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.action"
+msgstr "Action"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.agent"
+msgstr "Agent"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.all"
+msgstr "Tous"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.baud"
+msgstr "Débit en bauds"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.bytes_read"
+msgstr "Octets lus"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.bytes_written"
+msgstr "Octets écrits"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.cancelled"
+msgstr "Annulé"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.channel"
+msgstr "Canal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.channel_uses"
+msgstr "Canaux utilisés récemment"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.completed"
+msgstr "Terminé"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.count"
+msgstr "Nombre"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.current"
+msgstr "Terminal actuel"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.device"
+msgstr "Appareil"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.direction"
+msgstr "Sens"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.duration"
+msgstr "Durée"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.empty"
+msgstr "Aucune activité"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.exit_code"
+msgstr "Code de sortie"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.failed"
+msgstr "Échec"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.global"
+msgstr "Global"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.job_state"
+msgstr "Tâche de transfert"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.kind"
+msgstr "Type"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.last_active"
+msgstr "Dernière activité"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.loading"
+msgstr "Chargement de l’activité des agents…"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.more"
+msgstr "Plus de résultats"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.no_terminal"
+msgstr "Sélectionnez un terminal pour voir l’activité de ses agents."
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.progress"
+msgstr "Progression (octets)"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.recent"
+msgstr "Activité récente"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.recent_calls"
+msgstr "Appels récents"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.requested_bytes"
+msgstr "Octets demandés"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.retry"
+msgstr "Réessayer"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.running"
+msgstr "En cours"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.running_calls"
+msgstr "Appels en cours"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.session"
+msgstr "Session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.size_bytes"
+msgstr "Taille (octets)"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.status"
+msgstr "État"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.summary"
+msgstr "Opération"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.timeout"
+msgstr "Délai dépassé"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.timeout_ms"
+msgstr "Délai (ms)"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.title"
+msgstr "Activité des agents"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool"
+msgstr "Outil MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.client_instance"
+msgstr "Gérer la présence des instances clientes"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_close"
+msgstr "Fermer le pont GDB et la session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_list"
+msgstr "Lister les ports des ponts GDB externes"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_renew"
+msgstr "Renouveler le pont GDB"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_report"
+msgstr "Signaler l’activité GDB externe depuis Codex"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_restore"
+msgstr "Vérifier la restauration du terminal après RSP"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_start"
+msgstr "Ouvrir un pont GDB externe"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_status"
+msgstr "Consulter l’état du pont GDB"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_command"
+msgstr "Piloter GDB"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_events"
+msgstr "Lire les événements de débogage"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_observation_register"
+msgstr "Enregistrer une observation de débogage externe"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_observation_report"
+msgstr "Signaler une observation de débogage structurée"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_overview"
+msgstr "Consulter la vue d’ensemble de GDB"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_start"
+msgstr "Démarrer le débogage en espace utilisateur"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_stop"
+msgstr "Terminer le débogage en espace utilisateur"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.file_transfer"
+msgstr "Transférer des fichiers et des répertoires"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.file_transfer_list"
+msgstr "Lister les transferts publics"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.host_idle_status"
+msgstr "Consulter la politique d’inactivité de l’hôte"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_acquire_lease"
+msgstr "Acquérir un bail de session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_begin_file_transfer_cancel"
+msgstr "Demander l’annulation du transfert"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_close"
+msgstr "Fermer la session de terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_control"
+msgstr "Contrôler la session et reprendre la main"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_enter_uboot"
+msgstr "Entrer dans U-Boot"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_exec"
+msgstr "Exécuter une commande de terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_export_diagnostics"
+msgstr "Exporter le diagnostic de session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_file_transfer_checkpoint"
+msgstr "Vérifier le contrôle du transfert"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_get_connection_decision"
+msgstr "Consulter la décision de connexion"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_list_devices"
+msgstr "Lister les appareils détectés"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_list_serial_ports"
+msgstr "Lister les ports série"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_list_sessions"
+msgstr "Lister les sessions de terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_open_serial"
+msgstr "Ouvrir une session série"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read"
+msgstr "Lire la sortie du terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read_activity"
+msgstr "Lire l’activité de la session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read_device_events"
+msgstr "Lire les événements d’appareil"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read_diagnostic"
+msgstr "Télécharger l’archive de diagnostic"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_release_lease"
+msgstr "Libérer un bail de session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_renew_lease"
+msgstr "Renouveler un bail de session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_report_file_transfer"
+msgstr "Signaler un événement de transfert"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_resolve_file_transfer_cancel"
+msgstr "Confirmer ou refuser l’annulation du transfert"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_session_attach"
+msgstr "Se rattacher à la session de terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_session_detach"
+msgstr "Se détacher de la session de terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_session_events"
+msgstr "Lire les événements de session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait"
+msgstr "Attendre la sortie du terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait_activity"
+msgstr "Attendre une activité de session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait_device_event"
+msgstr "Attendre un événement d’appareil"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait_file_transfer"
+msgstr "Attendre le résultat du transfert"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_write"
+msgstr "Écrire une entrée brute dans le terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_write_leased"
+msgstr "Écrire dans le terminal avec un bail"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.transport"
+msgstr "Transport"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.unavailable"
+msgstr "L’activité des agents est indisponible pour cet hôte ou cet identifiant."
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.activity"
+msgstr "Activité de session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.cancel"
+msgstr "Annuler"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.device"
+msgstr "Appareil"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.device_events"
+msgstr "Événements d’appareil"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.file_transfer"
+msgstr "Transfert de fichiers"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.interrupt"
+msgstr "Interrompre"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.list"
+msgstr "Lister"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.output"
+msgstr "Sortie du terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.receive"
+msgstr "Recevoir"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.send"
+msgstr "Envoyer"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.session_events"
+msgstr "Événements de session"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.start"
+msgstr "Démarrer"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.status"
+msgstr "État"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.wait"
+msgstr "Attendre"
+
+#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.absent"
 msgstr "Non détecté"

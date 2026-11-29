@@ -212,6 +212,23 @@ authenticated response. Bundled attachments and file commands use that signal to
 including clients that join later, that the Host and its Sessions stop with the owning attachment. A
 separately started Host omits the header and persists until its own process is stopped.
 
+## Monitor Agent activity
+
+Use a management credential to view calls made by registered Agents on the selected HTTP Host.
+From a separate terminal, run these commands:
+
+```bash
+channelterm agent activity --watch
+channelterm agent activity --session SESSION_ID --status running --json
+```
+
+In the desktop app, open **View > Agent Activity**, or open the same tab from **AI Integration**.
+Select **Current terminal** to follow the active terminal tab. Use **All** to see Host-wide calls,
+including global tools with no terminal target. The monitor shows recent Channel use by
+registration and keeps asynchronous transfer progress separate from the MCP invocation outcome.
+See [CLI options](../reference/cli.md#monitor-agent-activity) and
+[desktop filters](../reference/gui-menus.md#agent-activity).
+
 ## Execute Bash commands without shell history
 
 At a known idle Bash prompt, an AI should use `terminal_exec` rather than `terminal_write` for an

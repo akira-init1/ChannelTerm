@@ -109,6 +109,526 @@ msgid "activity.write"
 msgstr "入力の書き込み"
 
 #. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.action"
+msgstr "アクション"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.agent"
+msgstr "エージェント"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.all"
+msgstr "すべて"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.baud"
+msgstr "ボーレート"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.bytes_read"
+msgstr "読み取りバイト数"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.bytes_written"
+msgstr "書き込みバイト数"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.cancelled"
+msgstr "取り消し"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.channel"
+msgstr "チャンネル"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.channel_uses"
+msgstr "最近使用したチャンネル"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.completed"
+msgstr "完了"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.count"
+msgstr "件数"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.current"
+msgstr "現在の端末"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.device"
+msgstr "デバイス"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.direction"
+msgstr "方向"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.duration"
+msgstr "経過時間"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.empty"
+msgstr "活動なし"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.exit_code"
+msgstr "終了コード"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.failed"
+msgstr "失敗"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.global"
+msgstr "グローバル"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.job_state"
+msgstr "転送ジョブ"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.kind"
+msgstr "種類"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.last_active"
+msgstr "最終活動"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.loading"
+msgstr "エージェントの活動を読み込み中…"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.more"
+msgstr "さらに表示"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.no_terminal"
+msgstr "エージェントの活動を表示する端末を選択してください。"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.progress"
+msgstr "進捗 (バイト)"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.recent"
+msgstr "最近の活動"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.recent_calls"
+msgstr "最近の呼び出し"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.requested_bytes"
+msgstr "要求バイト数"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.retry"
+msgstr "再試行"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.running"
+msgstr "実行中"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.running_calls"
+msgstr "実行中の呼び出し"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.session"
+msgstr "セッション"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.size_bytes"
+msgstr "サイズ (バイト)"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.status"
+msgstr "状態"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.summary"
+msgstr "操作"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.timeout"
+msgstr "タイムアウト"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.timeout_ms"
+msgstr "タイムアウト (ms)"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.title"
+msgstr "エージェントの活動"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool"
+msgstr "MCP ツール"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.client_instance"
+msgstr "クライアントインスタンスの稼働情報を管理"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_close"
+msgstr "GDB ブリッジとセッションを閉じる"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_list"
+msgstr "外部 GDB ブリッジのポートを一覧表示"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_renew"
+msgstr "GDB ブリッジを更新"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_report"
+msgstr "Codex から外部 GDB の活動を報告"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_restore"
+msgstr "RSP 終了後の端末復元を確認"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_start"
+msgstr "外部 GDB ブリッジを開く"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_status"
+msgstr "GDB ブリッジの状態を確認"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_command"
+msgstr "GDB を操作"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_events"
+msgstr "デバッグイベントを読み取る"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_observation_register"
+msgstr "外部デバッグの観測情報を登録"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_observation_report"
+msgstr "構造化されたデバッグの観測情報を報告"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_overview"
+msgstr "GDB の概要を確認"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_start"
+msgstr "ユーザー空間のデバッグを開始"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_stop"
+msgstr "ユーザー空間のデバッグを終了"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.file_transfer"
+msgstr "ファイルとディレクトリを転送"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.file_transfer_list"
+msgstr "公開されている転送を一覧表示"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.host_idle_status"
+msgstr "ホストのアイドルポリシーを確認"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_acquire_lease"
+msgstr "セッションのリースを取得"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_begin_file_transfer_cancel"
+msgstr "ファイル転送の取り消しを要求"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_close"
+msgstr "端末セッションを閉じる"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_control"
+msgstr "セッション制御と手動引き継ぎ"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_enter_uboot"
+msgstr "U-Boot に入る"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_exec"
+msgstr "端末コマンドを実行"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_export_diagnostics"
+msgstr "セッションの診断情報をエクスポート"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_file_transfer_checkpoint"
+msgstr "ファイル転送の制御状態を確認"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_get_connection_decision"
+msgstr "接続の可否を確認"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_list_devices"
+msgstr "検出されたデバイスを一覧表示"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_list_serial_ports"
+msgstr "シリアルポートを一覧表示"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_list_sessions"
+msgstr "端末セッションを一覧表示"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_open_serial"
+msgstr "シリアルセッションを開く"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read"
+msgstr "端末の出力を読み取る"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read_activity"
+msgstr "セッションの活動を読み取る"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read_device_events"
+msgstr "デバイスイベントを読み取る"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read_diagnostic"
+msgstr "診断アーカイブをダウンロード"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_release_lease"
+msgstr "セッションのリースを解放"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_renew_lease"
+msgstr "セッションのリースを更新"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_report_file_transfer"
+msgstr "ファイル転送イベントを報告"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_resolve_file_transfer_cancel"
+msgstr "ファイル転送の取り消しを確定または却下"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_session_attach"
+msgstr "端末セッションに接続"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_session_detach"
+msgstr "端末セッションから切断"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_session_events"
+msgstr "セッションイベントを読み取る"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait"
+msgstr "端末の出力を待つ"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait_activity"
+msgstr "セッションの活動を待つ"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait_device_event"
+msgstr "デバイスイベントを待つ"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait_file_transfer"
+msgstr "ファイル転送の結果を待つ"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_write"
+msgstr "端末に生の入力を書き込む"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_write_leased"
+msgstr "リースを使って端末に書き込む"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.transport"
+msgstr "トランスポート"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.unavailable"
+msgstr "このホストまたは認証情報ではエージェントの活動を表示できません。"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.activity"
+msgstr "セッションの活動"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.cancel"
+msgstr "取り消し"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.device"
+msgstr "デバイス"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.device_events"
+msgstr "デバイスイベント"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.file_transfer"
+msgstr "ファイル転送"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.interrupt"
+msgstr "中断"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.list"
+msgstr "一覧表示"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.output"
+msgstr "端末の出力"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.receive"
+msgstr "受信"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.send"
+msgstr "送信"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.session_events"
+msgstr "セッションイベント"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.start"
+msgstr "開始"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.status"
+msgstr "状態"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.wait"
+msgstr "待機"
+
+#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "agent.absent"
 msgstr "未検出"

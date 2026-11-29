@@ -439,10 +439,16 @@ func (a *Application) RenewRSPBridge(id, owner string) (BridgeStatus, error) {
 // It never sends RSP commands or claims shell recovery. Use RestoreRSPBridge
 // after externally ending RSP to preserve a verified terminal Session instead.
 func (a *Application) CloseRSPBridge(id, owner string) (BridgeStatus, error) {
+	return a.CloseRSPBridgeForClient(context.Background(), id, owner)
+}
+
+// CloseRSPBridgeForClient observes the authorized bridge target before closing.
+func (a *Application) CloseRSPBridgeForClient(ctx context.Context, id, owner string) (BridgeStatus, error) {
 	r, err := a.bridges.get(id, owner)
 	if err != nil {
 		return BridgeStatus{}, err
 	}
+	ObserveAgentSession(ctx, r.terminal.ID())
 	r.op.Lock()
 	defer r.op.Unlock()
 	r.end("closed", nil)
@@ -459,10 +465,17 @@ func (a *Application) CloseRSPBridge(id, owner string) (BridgeStatus, error) {
 // that TTY state; only success releases the lease. Recovery has an independent
 // ten-second deadline; uncertainty closes the Session. No RSP detach is injected.
 func (a *Application) RestoreRSPBridge(id, owner, ttyState string, confirmShellReady bool) (BridgeStatus, error) {
+	return a.RestoreRSPBridgeForClient(context.Background(), id, owner, ttyState, confirmShellReady)
+}
+
+// RestoreRSPBridgeForClient observes the authorized bridge target. The
+// observation context does not cancel or extend the existing recovery probe.
+func (a *Application) RestoreRSPBridgeForClient(observation context.Context, id, owner, ttyState string, confirmShellReady bool) (BridgeStatus, error) {
 	r, err := a.bridges.get(id, owner)
 	if err != nil {
 		return BridgeStatus{}, err
 	}
+	ObserveAgentSession(observation, r.terminal.ID())
 	if !confirmShellReady || ttyState == "" || len(ttyState) > 512 || validateTerminalCommand(ttyState) != nil {
 		return r.snapshot(), errors.New("restore requires confirm_shell_ready and the saved pre-debug stty -g value (1..512 printable bytes)")
 	}

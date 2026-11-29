@@ -108,7 +108,7 @@ func (a *Application) ExportDiagnostics(ctx context.Context, identifier string, 
 	if err := ctx.Err(); err != nil {
 		return DiagnosticArchive{}, err
 	}
-	t, err := a.session(identifier)
+	t, err := a.activitySession(ctx, identifier)
 	if err != nil {
 		return DiagnosticArchive{}, err
 	}

@@ -38,6 +38,31 @@ Send a JSON object with `action` set to `add`, `list`, `info`, `rename`, `rotate
 `agent_id`. Rename also takes `display_name`. Only add and rotate return a one-time
 `credential` in the no-store response. This route never executes a local registration command.
 
+## Agent activity
+
+`GET /gui/v1/agent-activity` is the read-only snapshot used by the Agent activity CLI and
+desktop monitor. It requires the Host's human management Bearer credential and rejects browser
+Origin headers. A valid Agent credential receives HTTP 403. Responses are `Cache-Control: no-store`.
+A custom MCP endpoint occupying this path keeps its MCP meaning.
+
+Optional query parameters are `agent_id`, `channel_id`, `session_id`, `status`, and `limit`.
+Identity and resource filters combine and apply to calls and the Agent–Channel use list. `status`
+filters only the call lists. The page size defaults to 50 and accepts 1 through 200. Invalid or
+duplicate parameters return HTTP 400.
+
+The response has `observed_at`, `agents` (public registration metadata), `running`, `recent`, and
+`uses`. Each section has an independent optional continuation `running_next`, `recent_next`, or
+`uses_next`. Pass it as `running_before`, `recent_before`, or `uses_before` with the same filters.
+Pages reflect live data and are ordered newest first by start, finish, or last use respectively.
+
+Each call has `call_id`, `agent_id`, `display_name`, `tool_name`, `operation_details`,
+`started_at`, `duration_ms`, and `status`. Status is `running`, `completed`, `failed`,
+`cancelled`, or `timeout`. Ended calls include `finished_at`. A resolved terminal target
+has both `channel_id` and `session_id`, with the same opaque ID. Unbound calls omit both.
+Optional `progress` has `bytes`, known positive `total_bytes`, and an optional `job_state`
+separate from call status. Each use has `agent_id`, `channel_id`, `session_id`, and
+`last_active_at`. See the [Application lifecycle](../modules/application.md#agent-activity-monitor).
+
 ## Connection release
 
 The persistent HTTP Host and foreground SSH HTTP Host also mount `/gui/v1/release` unless the MCP path occupies it. Every method requires an authenticated human management credential. `HEAD` returns 204 when available. `GET` previews all open registrations; `?target=COM8` filters on the Host by serial endpoint, reference or opaque ID. The JSON object contains a Host-instance token and `targets` with `id`, `reference`, `endpoint`, `transport` and an observed `reason`. An empty reason means unavailable.

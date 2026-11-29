@@ -65,6 +65,14 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools() error = %v", err)
 	}
+	if len(listed.Tools) != len(activityTools) {
+		t.Fatalf("public tool count %d differs from activity summary coverage %d", len(listed.Tools), len(activityTools))
+	}
+	for _, entry := range listed.Tools {
+		if _, ok := activityTools[entry.Name]; !ok {
+			t.Errorf("public tool %s has no reviewed activity summary", entry.Name)
+		}
+	}
 	want := map[string]bool{
 		"host_idle_status": true, "terminal_control": true, "client_instance": true, "file_transfer_list": true, "file_transfer": true, "terminal_enter_uboot": true, "terminal_export_diagnostics": true, "terminal_read_diagnostic": true,
 		"debug_start": true, "debug_command": true, "debug_events": true, "debug_stop": true,

@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -541,6 +542,16 @@ func (t *openSerialTool) Call(ctx context.Context, input json.RawMessage) (tool.
 	if err != nil {
 		return nil, err
 	}
+	app.ObserveAgentSession(ctx, opened.Info.ID)
+	app.UpdateAgentActivity(ctx, func(record *app.AgentCallActivity) {
+		name := path.Base(strings.ReplaceAll(opened.Info.Metadata.Endpoint, "\\", "/"))
+		if name != "." && name != ".." && len(name) <= 128 && !strings.ContainsFunc(name, unicode.IsControl) {
+			record.OperationDetails.Device = name
+		}
+		if !opened.Reused {
+			record.OperationDetails.Baud = opened.Profile.BaudRate
+		}
+	})
 	return tool.Result{"session_id": opened.Info.ID, "session_ref": opened.Info.Metadata.Reference, "reused": opened.Reused}, nil
 }
 
@@ -869,6 +880,7 @@ func (t *waitFileTransferTool) Call(ctx context.Context, input json.RawMessage) 
 				leaseReleased = true
 			}
 			state, terminal := fileTransferTerminalState(event.Type)
+			observeWaitTransferProgress(ctx, event, state)
 			if terminal && terminalEvent == nil {
 				if state == "completed" {
 					if err := validateCompletedFileTransferEvent(event.Metadata); err != nil {
@@ -903,6 +915,46 @@ func (t *waitFileTransferTool) Call(ctx context.Context, input json.RawMessage) 
 func fileTransferEventID(event session.Event) string {
 	transferID, _ := event.Metadata["transfer_id"].(string)
 	return transferID
+}
+
+func observeWaitTransferProgress(ctx context.Context, event session.Event, state string) {
+	if state == "" && event.Type != session.EventFileTransferStarted && event.Type != session.EventFileTransferProgress {
+		return
+	}
+	if state == "" {
+		state = "running"
+	}
+	app.UpdateAgentActivity(ctx, func(record *app.AgentCallActivity) {
+		record.Progress.JobState = state
+		if n, ok := transferProgressBytes(event.Metadata["transferred"]); ok {
+			record.Progress.Bytes = n
+		}
+		if n, ok := transferProgressBytes(event.Metadata["total"]); ok {
+			record.Progress.Total = n
+		}
+	})
+}
+
+func transferProgressBytes(value any) (int64, bool) {
+	switch n := value.(type) {
+	case int64:
+		return n, n >= 0
+	case int:
+		return int64(n), n >= 0
+	case float64:
+		return int64(n), n >= 0 && n <= 1<<53 && float64(int64(n)) == n
+	case json.Number:
+		number, err := n.Int64()
+		return number, err == nil && number >= 0
+	}
+	return 0, false
+}
+
+func observeInputBytes(ctx context.Context, count int) {
+	app.UpdateAgentActivity(ctx, func(record *app.AgentCallActivity) {
+		written := int64(count)
+		record.OperationDetails.BytesWritten = &written
+	})
 }
 
 func validateCompletedFileTransferEvent(metadata map[string]any) error {
@@ -1157,7 +1209,9 @@ func (t *writeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resul
 	if !actor.Valid() {
 		return nil, fmt.Errorf("%w: %q", session.ErrInvalidActor, actor)
 	}
-	if _, err := t.application.WriteSession(ctx, args.SessionID, session.WriteRequest{Actor: actor, Data: payload}); err != nil {
+	n, err := t.application.WriteSession(ctx, args.SessionID, session.WriteRequest{Actor: actor, Data: payload})
+	observeInputBytes(ctx, n)
+	if err != nil {
 		return nil, fmt.Errorf("write session %q: %w", args.SessionID, err)
 	}
 	return tool.Result{"bytes_written": len(payload)}, nil
@@ -1203,7 +1257,9 @@ func (t *writeLeasedTool) Call(ctx context.Context, input json.RawMessage) (tool
 	if !actor.Valid() {
 		return nil, fmt.Errorf("%w: %q", session.ErrInvalidActor, actor)
 	}
-	if _, err := t.application.WriteSessionWithLease(ctx, args.SessionID, args.Owner, session.WriteRequest{Actor: actor, Data: payload}); err != nil {
+	n, err := t.application.WriteSessionWithLease(ctx, args.SessionID, args.Owner, session.WriteRequest{Actor: actor, Data: payload})
+	observeInputBytes(ctx, n)
+	if err != nil {
 		return nil, fmt.Errorf("write leased session %q: %w", args.SessionID, err)
 	}
 	return tool.Result{"bytes_written": len(payload)}, nil
@@ -1273,7 +1329,7 @@ func (t *renewLeaseTool) Call(ctx context.Context, input json.RawMessage) (tool.
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	lease, err := t.application.RenewLease(args.SessionID, args.Owner)
+	lease, err := t.application.RenewLeaseForClient(ctx, args.SessionID, args.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -1309,7 +1365,7 @@ func (t *beginFileTransferCancelTool) Call(ctx context.Context, input json.RawMe
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	request, err := t.application.BeginFileTransferCancel(args.SessionID)
+	request, err := t.application.BeginFileTransferCancelForClient(ctx, args.SessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -1410,7 +1466,7 @@ func (t *releaseLeaseTool) Call(ctx context.Context, input json.RawMessage) (too
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	if err := t.application.ReleaseLease(args.SessionID, args.Owner); err != nil {
+	if err := t.application.ReleaseLeaseForClient(ctx, args.SessionID, args.Owner); err != nil {
 		return nil, err
 	}
 	return tool.Result{"released": true}, nil

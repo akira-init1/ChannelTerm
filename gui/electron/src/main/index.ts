@@ -1223,6 +1223,28 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
       identifier(id);
       return currentHost(context).activity(id);
     },
+    [channels.agentActivity]: async (request) => {
+      if (!isAgentActivityRequest(request))
+        throw new HostError("configuration", "Invalid Agent activity query.");
+      const snapshot = await currentHost(context).agentActivity(request);
+      return {
+        ...snapshot,
+        agents: snapshot.agents.map((agent) => ({
+          ...agent,
+          logo: agentManager.definitions.find(
+            ({ id }) => id === agent.agent_type,
+          )?.logo,
+        })),
+      };
+    },
+    [channels.cancelAgentActivity]: (id) => {
+      if (!isAgentActivityRequestId(id))
+        throw new HostError(
+          "configuration",
+          "Invalid Agent activity query handle.",
+        );
+      context.host?.cancelAgentActivity(id);
+    },
     [channels.read]: (id) => {
       identifier(id);
       return currentHost(context).read(id);
@@ -1345,6 +1367,8 @@ function registerIPC(): void {
                     channels.closeSession,
                     channels.read,
                     channels.activity,
+                    channels.agentActivity,
+                    channels.cancelAgentActivity,
                     channels.saveDiagnostics,
                     channels.browseSSH,
                     channels.manageSSH,
@@ -1626,3 +1650,7 @@ app.on("before-quit", (event) => {
   // The last native window may already be gone while its presence end is in flight.
   void Promise.allSettled(desktop.disconnects).then(() => app.quit());
 });
+import {
+  isAgentActivityRequest,
+  isAgentActivityRequestId,
+} from "../shared/agent-activity";

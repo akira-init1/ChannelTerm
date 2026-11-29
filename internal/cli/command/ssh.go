@@ -244,7 +244,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	defer stopServer()
 	serverDone := make(chan error, 1)
 	go func() {
-		serverDone <- serveMCPHTTP(serverCtx, registry, listener, defaultMCPPath, store, false, io.Discard, true, guiapi.NewSSHHostHandler(application))
+		serverDone <- serveMCPHTTP(serverCtx, registry, listener, defaultMCPPath, store, false, io.Discard, true, guiapi.NewSSHHostHandler(application), application)
 		stopHost()
 	}()
 	defer func() {

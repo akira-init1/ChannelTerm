@@ -346,6 +346,7 @@ func (a *Application) FileTransferStatus(ctx context.Context, id string, cancel 
 		r.cancel()
 	}
 	if wait > 0 {
+		ObserveAgentTransfer(ctx, r.snapshot())
 		timer := time.NewTimer(wait)
 		defer timer.Stop()
 		select {

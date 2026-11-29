@@ -94,6 +94,7 @@ for authentication, verification and cancellation.
 | View > Secondary sidebar; upper-right toggle | `view.auxiliary` | Toggle the resizable current-Session details sidebar. |
 | View > Bottom panel; upper-right toggle | `view.panel` | Toggle the bottom panel, retaining its active tab and preferred height. |
 | View > File transfers / Session status / Session activity | `view.transfers` / `view.status` / `view.activity` | Open the bottom panel on the requested tab, including offline/empty states. |
+| View > Agent Activity or AI Integration > Agent Activity | `view.agentActivity` | Open the bottom-panel monitor for authenticated Agent tool calls. |
 | Terminal > Copy terminal selection / Paste into terminal; terminal context menu | `terminal.copy` / `terminal.paste` | Copy selected xterm text or paste clipboard text through the existing input path. Paste requires writable text view; copy sends no device bytes. |
 | Settings > Keyboard shortcuts | `settings.shortcuts` | Search, record, remove, reset and save local layout, clipboard and terminal search bindings. |
 | Settings > File transfer | `settings.transfers` | Read/save the shared local CLI/GUI directory choice: ask, TAR or per-file. Applies to serial directories; SSH remains recursive. |
@@ -110,7 +111,7 @@ Closing a **tab**, closing a **window**, disconnecting the **GUI from Host**, cl
 attachment; disconnect releases this client connection. Native window close cleans up that
 window; Exit GUI ends the application. These cleanup actions do not close the shared Session or
 stop its Host. Explicitly releasing a shared connection affects every attached client. Each window can have multiple
-independent terminal attachments. Bottom-panel tabs remain local views of transfers, Session status and retained Session activity.
+independent terminal attachments. The bottom panel shows transfers, Session status, retained Session activity and Agent tool calls.
 
 Local clear removes xterm scrollback above the current line, retaining that line and parser
 state. It does not send `clear`, `reset`, escape sequences, or any other bytes to the device.
@@ -434,6 +435,20 @@ Blocked window-close and app-quit attempts show one themed in-app notice and ope
 panel. Continue or Escape dismisses the notice without cancelling the transfer or retrying close;
 the user must finish/cancel the operation and explicitly close again. Main remains the close guard.
 See the [file workflow](../getting-started/file-transfer.md#electron-file-picker-and-progress).
+
+## Agent activity
+
+**View > Agent Activity** and **AI Integration > Agent Activity** open the same bottom-panel tab.
+Choose **All** for Host-wide calls or **Current terminal** to follow the selected terminal.
+Filter by registered Agent ID, opaque Channel or Session ID, and call status. The tab shows
+running and recent calls separately and lists recent Channel use. Agent names, product logos where
+known, and IDs distinguish registrations. The original MCP tool name stays visible when changing
+languages. Global calls appear under **All**. A linked transfer can keep progressing after its
+start call completes.
+
+The panel refreshes while visible and uses the [management snapshot](gui-host-api.md#agent-activity).
+Its activity labels describe calls and recent use. The Host manages connection and instance
+presence independently.
 
 ## Session activity
 

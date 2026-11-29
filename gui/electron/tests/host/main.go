@@ -159,6 +159,8 @@ func run() error {
 	sshHandler := guiapi.NewHandler(application)
 	store := config.ClientStore{Path: filepath.Join(configDirectory, "agents.json")}
 	agents := guiapi.AgentHandler(store)
+	activityTracker := app.NewAgentActivityTracker()
+	agentActivity := guiapi.AgentActivityHandler(store, activityTracker, application.ListFileTransfers)
 	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity := session.ClientIdentity{ID: "CL-fixture", Name: "Fixture user", Kind: "user"}
 		manage, write := true, true
@@ -188,6 +190,10 @@ func run() error {
 			agents.ServeHTTP(w, r)
 			return
 		}
+		if r.URL.Path == guiapi.AgentActivityPath {
+			agentActivity.ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path == guiapi.ReleasePath || r.URL.Path == guiapi.SSHPath || r.URL.Path == guiapi.SSHConfirmPath || r.URL.Path == guiapi.SerialProfilesPath || r.URL.Path == guiapi.ResizePath || r.URL.Path == guiapi.BackgroundPath {
 			sshHandler.ServeHTTP(w, r)
 			return
@@ -200,7 +206,7 @@ func run() error {
 			http.NotFound(w, r)
 			return
 		}
-		handler.ServeHTTP(w, r)
+		handler.ServeHTTP(w, r.WithContext(app.WithAgentActivityTracker(r.Context(), activityTracker)))
 	})}
 	defer server.Close()
 	go func() { _ = server.Serve(listener) }()

@@ -292,6 +292,15 @@ writer arbiter or Session Manager. Reattachment and cleanup must reject stale co
 write whose result is uncertain is not replayed automatically. xterm's visible state and the
 Host's bounded retained bytes do not establish a complete historical terminal-state snapshot.
 
+### Agent activity
+
+The Agent Activity bottom-panel tab uses the same management snapshot as the CLI through one
+fixed, validated Main/Preload request. Each window polls while the tab is visible. A replacement
+query or window cleanup cancels that window's pending request. The monitor has its own query
+lifetime and works independently of terminal attachments and output cursors. Lingui renders the
+labels locally from the same PO catalogs used to generate the independent CLI resource.
+See the [Agent activity Host API](../reference/gui-host-api.md#agent-activity).
+
 ### Retained Session observations
 
 Main owns an `ActivityFeed` per attachment with separate activity/event cursors, independent of

@@ -241,6 +241,11 @@ npm.cmd run i18n:check
 npm.cmd test
 ```
 
+After editing any `activityMonitor.*` entry, run `npm.cmd run i18n:export-activity` before
+`i18n:check`. The generated Go catalog is checked in so the CLI builds independently of Node.
+Run `npm.cmd run test:desktop:activity` to verify the monitor in a native window against the
+isolated HTTP Host fixture.
+
 Extraction scans `src`, merges new messages into each configured catalog, preserves existing
 translations, and removes obsolete entries with `--clean`. Review PO changes. To deliberately
 replace existing English translations after changing English defaults, run

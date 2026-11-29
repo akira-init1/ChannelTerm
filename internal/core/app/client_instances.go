@@ -354,6 +354,7 @@ func (a *Application) EndClientUse(ctx context.Context, proof InstanceProof, id 
 		}
 		return nil
 	}
+	ObserveAgentSession(ctx, use.SessionID)
 	delete(e.keys, use.Label)
 	delete(e.uses, id)
 	a.touchIdleLocked(use.SessionID)
@@ -382,6 +383,7 @@ func (a *Application) DelegateClientInstance(ctx context.Context, proof Instance
 	if !ok || use.Kind != "operation" {
 		return "", ErrClientInstanceInput
 	}
+	ObserveAgentSession(ctx, use.SessionID)
 	if len(r.delegations) >= maxClientInstances {
 		return "", ErrClientInstanceLimit
 	}

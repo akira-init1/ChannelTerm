@@ -1806,6 +1806,35 @@ main {
 .activity-table-scroll {
   overflow-x: auto;
 }
+.agent-activity-monitor {
+  padding: 8px 12px;
+}
+.agent-activity-filters,
+.agent-activity-monitor section > header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.agent-activity-filters label,
+.agent-activity-identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.agent-activity-filters input {
+  width: 11em;
+}
+.agent-activity-monitor section {
+  margin-top: 10px;
+}
+.agent-activity-monitor h3,
+.agent-activity-monitor section > p {
+  margin: 4px 0;
+}
+.agent-activity-monitor td {
+  overflow-wrap: anywhere;
+}
 .session-activity table {
   width: 100%;
   min-width: 760px;

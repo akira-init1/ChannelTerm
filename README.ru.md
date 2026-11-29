@@ -160,6 +160,8 @@ Ctrl+] ?    Показать локальную справку по escape-ко�
 
 Все локальные команды приведены в [справочнике CLI](docs/reference/cli.md#attach), а настройка клиентов и создание Sessions с помощью ИИ — в [руководстве MCP](docs/getting-started/mcp-server.md).
 
+Следите за вызовами зарегистрированных агентов в отдельном терминале с помощью `channelterm agent activity --watch` или через **Вид > Активность агентов** в настольном приложении. Обе команды используют один снимок состояния хоста. [Наблюдение за активностью агентов](docs/getting-started/mcp-server.md#monitor-agent-activity).
+
 Чтобы получить переиспользуемые инструкции по workflow, установите встроенный
 [Agent Skill `cterm-serial-debug`](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)
 в клиенте с поддержкой Agent Skills. `channelterm init --mcp` настраивает MCP-клиенты,

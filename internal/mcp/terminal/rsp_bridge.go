@@ -117,7 +117,7 @@ func (t *bridgeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resu
 		if err := decodeDebug(input, &restore); err != nil {
 			return nil, err
 		}
-		status, err := t.application.RestoreRSPBridge(restore.BridgeID, restore.Owner, restore.TTYState, restore.ConfirmShellReady)
+		status, err := t.application.RestoreRSPBridgeForClient(ctx, restore.BridgeID, restore.Owner, restore.TTYState, restore.ConfirmShellReady)
 		return tool.Result{"status": status}, err
 	}
 	if err := decodeDebug(input, &q); err != nil {
@@ -131,7 +131,7 @@ func (t *bridgeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resu
 	case "debug_bridge_renew":
 		status, err = t.application.RenewRSPBridge(q.BridgeID, q.Owner)
 	default:
-		status, err = t.application.CloseRSPBridge(q.BridgeID, q.Owner)
+		status, err = t.application.CloseRSPBridgeForClient(ctx, q.BridgeID, q.Owner)
 	}
 	return tool.Result{"status": status}, err
 }

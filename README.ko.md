@@ -156,6 +156,8 @@ Ctrl+] ?    로컬 이스케이프 도움말 표시
 
 전체 로컬 제어는 [CLI 참고 문서](docs/reference/cli.md#attach), 클라이언트 설정과 AI의 Session 생성은 [MCP 안내](docs/getting-started/mcp-server.md)를 참고하세요.
 
+등록된 에이전트의 호출은 별도 터미널에서 `channelterm agent activity --watch`를 실행하거나 데스크톱 앱의 **보기 > 에이전트 활동**에서 확인할 수 있습니다. 두 화면은 같은 호스트의 스냅샷을 사용합니다. [에이전트 활동 모니터링](docs/getting-started/mcp-server.md#monitor-agent-activity).
+
 재사용 가능한 워크플로 지침을 사용하려면 Agent Skills 호환 클라이언트에 번들
 [`cterm-serial-debug` Agent Skill](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)을
 설치하십시오. `channelterm init --mcp`는 MCP 클라이언트를 구성하지만 Skill은 설치하지 않습니다.

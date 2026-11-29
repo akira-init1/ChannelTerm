@@ -70,6 +70,7 @@ export type Action =
         | "view.transfers"
         | "view.status"
         | "view.activity"
+        | "view.agentActivity"
         | "view.debug"
         | "view.single"
         | "view.sessions"
@@ -349,6 +350,11 @@ export function applicationMenu(state: MenuState): MenuEntry[] {
           id: "view.activity",
           label: "activity.title",
           action: { id: "view.activity" },
+        },
+        {
+          id: "view.agentActivity",
+          label: "activityMonitor.title",
+          action: { id: "view.agentActivity" },
         },
       ],
     },
@@ -677,6 +683,7 @@ export function isAction(value: unknown): value is Action {
     case "view.debug":
     case "view.single":
     case "view.activity":
+    case "view.agentActivity":
     case "settings.shortcuts":
     case "settings.display":
     case "settings.transfers":

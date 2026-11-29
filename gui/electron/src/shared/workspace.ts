@@ -21,7 +21,7 @@ export interface WorkbenchPreferences {
   auxiliaryVisible: boolean;
   auxiliaryWidth: number;
   panelVisible: boolean;
-  panelTab: "transfers" | "status" | "activity";
+  panelTab: "transfers" | "status" | "activity" | "agentActivity";
   panelHeight: number;
   terminal: TerminalSettings;
 }
@@ -87,7 +87,8 @@ export function restoreWorkbenchPreferences(
     typeof v.panelVisible !== "boolean" ||
     (v.panelTab !== "transfers" &&
       v.panelTab !== "status" &&
-      v.panelTab !== "activity") ||
+      v.panelTab !== "activity" &&
+      v.panelTab !== "agentActivity") ||
     !size(v.panelHeight, 100, 2000) ||
     !isTerminalSettings(v.terminal)
   )

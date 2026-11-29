@@ -19,6 +19,7 @@ export function AgentIntegration({
   endpoint,
   onClose,
   onHostSettings,
+  onActivity,
   openMenu,
 }: {
   t: (id: string) => string;
@@ -26,6 +27,7 @@ export function AgentIntegration({
   endpoint?: string;
   onClose: () => void;
   onHostSettings: () => void;
+  onActivity: () => void;
   openMenu: (
     event: MouseEvent<HTMLElement>,
     entries: MenuPopupRequest["entries"],
@@ -184,6 +186,7 @@ export function AgentIntegration({
     >
       <header>
         <h1 id="agent-heading">{t("welcome.aiIntegration")}</h1>
+        <button onClick={onActivity}>{t("activityMonitor.title")}</button>
         <button onClick={onClose}>{t("diagnostics.close")}</button>
       </header>
       <section className="agent-server">

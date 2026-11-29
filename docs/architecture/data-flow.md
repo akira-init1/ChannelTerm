@@ -386,6 +386,18 @@ validation -> Session event ring -> CLI attach/events and MCP event cursors`. It
 commands/results/states labelled as Codex reports, not complete audit evidence. It never joins the
 serial byte path, starts GDB, parses RSP, or changes the relay lifecycle on reporting failure.
 
+## Agent activity queries
+
+The HTTP Host binds the authenticated Agent identity before MCP dispatch. Dispatch creates one
+observation for the public tool call, and Application supplies the terminal target when a use case
+resolves it. Dispatch moves the observation to bounded history when the call returns. Managed
+file transfers continue to own their progress after the initiating call ends.
+
+The CLI and Electron Main use the same [management GET route](../reference/gui-host-api.md#agent-activity).
+The route reads the call tracker and projects public transfer progress from the existing
+coordinator. Electron Preload exposes this snapshot to the visible monitor through fixed IPC.
+Neither frontend needs a terminal attachment to observe Host-wide calls.
+
 ## HTTP client attribution
 
 CLI composition authenticates HTTP requests only against a

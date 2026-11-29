@@ -153,6 +153,8 @@ Ctrl+] ?    ローカルのエスケープヘルプを表示
 
 ローカル操作の一覧は [CLI リファレンス](docs/reference/cli.md#attach)、クライアント設定と AI による Session 作成は [MCP ガイド](docs/getting-started/mcp-server.md)を参照してください。
 
+登録済みエージェントの呼び出しは、別の端末で `channelterm agent activity --watch` を実行するか、デスクトップアプリの **表示 > エージェントの活動** で確認できます。どちらも同じホストのスナップショットを参照します。[エージェントの活動を監視](docs/getting-started/mcp-server.md#monitor-agent-activity)。
+
 再利用可能なワークフローガイダンスを利用するには、Agent Skills 対応クライアントに同梱の
 [`cterm-serial-debug` Agent Skill](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)を
 インストールしてください。`channelterm init --mcp` は MCP クライアントを設定しますが、

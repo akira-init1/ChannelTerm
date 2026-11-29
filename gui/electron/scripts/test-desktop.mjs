@@ -75,6 +75,10 @@ async function checkLayout(desktop, page, state) {
         page.evaluate(() => {
           const rect = (selector) =>
             document.querySelector(selector).getBoundingClientRect();
+          // DOM rectangles use fractional CSS pixels, even at shared edges.
+          const pixel = 1 / window.devicePixelRatio;
+          const aligned = (a, b) => Math.abs(a - b) < pixel;
+          const within = (edge, limit) => edge - limit < pixel;
           const top = rect(".topbar");
           const side = rect(".sidebar");
           const main = rect("main");
@@ -88,14 +92,18 @@ async function checkLayout(desktop, page, state) {
             .querySelector(".xterm-screen")
             ?.getBoundingClientRect();
           return {
-            top:
-              top.top ===
-              (document
+            top: aligned(
+              top.top,
+              document
                 .querySelector(".window-titlebar")
-                ?.getBoundingClientRect().bottom ?? 0),
-            sidebar: side.top === top.bottom && main.left === side.right,
-            bottom: bottom.bottom <= innerHeight && bottom.top === main.bottom,
-            right: main.right <= innerWidth,
+                ?.getBoundingClientRect().bottom ?? 0,
+            ),
+            sidebar:
+              aligned(side.top, top.bottom) && aligned(main.left, side.right),
+            bottom:
+              within(bottom.bottom, innerHeight) &&
+              aligned(bottom.top, main.bottom),
+            right: within(main.right, innerWidth),
             width: surface.width > innerWidth * 0.6,
             height:
               surface.height + panel.height > innerHeight * 0.5 &&

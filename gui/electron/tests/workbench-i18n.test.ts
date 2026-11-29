@@ -4,6 +4,7 @@ import { setupI18n } from "@lingui/core";
 import { menuCatalogs } from "../src/locales/catalogs";
 import { locales } from "../src/shared/menus";
 import { menuMessages } from "../src/shared/menu-messages";
+import { activityMessages } from "../src/shared/agent-activity-messages";
 import {
   clientErrorMessageId,
   hostRecoveryMessage,
@@ -107,7 +108,9 @@ test("only explicit safe SSH reasons select security recovery instructions", () 
 });
 
 test("renderer literal translation IDs exist and errors are not rendered from raw messages", async () => {
-  const ids = new Set<string>(menuMessages.map((message) => message.id));
+  const ids = new Set<string>(
+    [...menuMessages, ...activityMessages].map((message) => message.id),
+  );
   async function inspect(directory: string): Promise<void> {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);

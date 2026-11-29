@@ -146,6 +146,8 @@ Ctrl+] ?    显示本地转义帮助
 
 完整本地快捷键见 [CLI 参考](docs/reference/cli.md#attach)；客户端配置和由 AI 创建 Session 的流程见 [MCP 使用流程](docs/getting-started/mcp-server.md)。
 
+在独立终端运行 `channelterm agent activity --watch`，或在桌面应用中打开 **视图 > Agent 活动**，即可查看已注册 Agent 的调用。两处共用同一个 Host 快照。[监控 Agent 活动](docs/getting-started/mcp-server.md#monitor-agent-activity)。
+
 如需获得可复用的工作流指导，请在支持 Agent Skills 的客户端中安装仓库内置的
 [`cterm-serial-debug` Agent Skill](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)。
 `channelterm init --mcp` 只配置 MCP 客户端，不会安装 Skill。

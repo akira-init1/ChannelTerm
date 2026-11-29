@@ -198,7 +198,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Commands:")
 		fmt.Fprintln(output, "  clients Manage independent local Host client credentials")
-		fmt.Fprintln(output, "  agent   Manage Agent identities and independent HTTP credentials")
+		fmt.Fprintln(output, "  agent   Manage Agent identities and monitor MCP tool calls")
 		fmt.Fprintln(output, "  diagnostics Export a Session diagnostic ZIP to this machine")
 		fmt.Fprintln(output, "  attach  Attach to a Session hosted by local MCP HTTP")
 		fmt.Fprintln(output, "  events  Stream structured events from a shared Session")
@@ -539,7 +539,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		return err
 	}
 	temporaryHost := os.Getenv(internalTemporaryHostEnvVar) == "1"
-	return runMCPHTTP(ctx, registry, *listen, endpointPath, clientStore, temporaryHost, os.Stderr, guiapi.NewHandler(application))
+	return runMCPHTTP(ctx, registry, *listen, endpointPath, clientStore, temporaryHost, os.Stderr, guiapi.NewHandler(application), application)
 }
 
 // normalizeMCPPath validates the endpoint mounted for the HTTP MCP handler.
@@ -558,7 +558,7 @@ func normalizeMCPPath(path string) (string, error) {
 // The HTTP server is stopped with a bounded graceful shutdown. The handler owns
 // only temporary MCP request state; manager-owned terminal Sessions are closed
 // by runMCP after this function returns.
-func runMCPHTTP(ctx context.Context, registry *tool.Registry, listen, path string, store config.ClientStore, temporaryHost bool, stderr io.Writer, gui http.Handler) error {
+func runMCPHTTP(ctx context.Context, registry *tool.Registry, listen, path string, store config.ClientStore, temporaryHost bool, stderr io.Writer, gui http.Handler, application *app.Application) error {
 	if _, err := store.LoadOrCreateLocalClientToken(); err != nil {
 		return err
 	}
@@ -566,7 +566,7 @@ func runMCPHTTP(ctx context.Context, registry *tool.Registry, listen, path strin
 	if err != nil {
 		return fmt.Errorf("listen for MCP Streamable HTTP on %q: %w", listen, err)
 	}
-	return serveMCPHTTP(ctx, registry, listener, path, store, temporaryHost, stderr, false, gui)
+	return serveMCPHTTP(ctx, registry, listener, path, store, temporaryHost, stderr, false, gui, application)
 }
 
 // serveMCPHTTP takes ownership of a bound listener. SSH reserves its local
@@ -574,7 +574,7 @@ func runMCPHTTP(ctx context.Context, registry *tool.Registry, listen, path strin
 // closeOnCancel is used by a foreground SSH owner after closing its Sessions:
 // remaining client connections have no live Session to finish and are closed
 // immediately. Standalone MCP Hosts retain their graceful shutdown behavior.
-func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Listener, path string, store config.ClientStore, temporaryHost bool, stderr io.Writer, closeOnCancel bool, gui http.Handler) error {
+func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Listener, path string, store config.ClientStore, temporaryHost bool, stderr io.Writer, closeOnCancel bool, gui http.Handler, application *app.Application) error {
 	handler, err := mcp.NewStreamableHTTPHandler(registry, version)
 	if err != nil {
 		closeErr := listener.Close()
@@ -589,11 +589,22 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 	}
 	authenticate := func(next http.Handler) http.Handler { return requireClientToken(store, next) }
 	mux := http.NewServeMux()
-	terminal := advertiseHostLifetime(temporaryHost, handler)
+	tracker := app.NewAgentActivityTracker()
+	observed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler.ServeHTTP(w, r.WithContext(app.WithAgentActivityTracker(r.Context(), tracker)))
+	})
+	terminal := advertiseHostLifetime(temporaryHost, observed)
 	mux.Handle(path, requireHTTPIdentity(store, "Bearer", "agent", terminal))
 	mux.Handle(operatorPath(path), requireHTTPIdentity(store, operatorScheme, "user", terminal))
 	if path != guiapi.AgentsPath {
 		mux.Handle(guiapi.AgentsPath, authenticate(guiapi.AgentHandler(store)))
+	}
+	if path != guiapi.AgentActivityPath {
+		var listTransfers func(context.Context) ([]app.TransferSummary, error)
+		if application != nil {
+			listTransfers = application.ListFileTransfers
+		}
+		mux.Handle(guiapi.AgentActivityPath, authenticate(guiapi.AgentActivityHandler(store, tracker, listTransfers)))
 	}
 	// Preserve every existing custom MCP path, including a collision with this
 	// optional management endpoint. Each Host supplies its supported routes.

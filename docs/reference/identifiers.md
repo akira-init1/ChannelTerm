@@ -195,4 +195,4 @@ successor's values to retry work. See [Session control](mcp-tools.md#session-con
 
 ## Agent registration ID
 
-The Agent management surface exposes the registered client ID as `agent_id`. Its value matches the authenticated `client_id` on MCP operations. Renaming and credential rotation preserve this ID. Processes sharing the same credential share that identity. The Host assigns no separate public Channel ID; use the terminal `session_id` for the established channel.
+The Agent management surface exposes the registered client ID as `agent_id`. Its value matches the authenticated `client_id` on MCP operations. Renaming and credential rotation preserve this ID. Processes sharing the same credential share that identity. In [Agent activity](gui-host-api.md#agent-activity), `channel_id` is the same opaque value as the resolved terminal `session_id`, since each Session has one established Channel. A new Session receives a new ID. Each tracked invocation has an independent Host-generated `call_id` for its lifetime and retained history.

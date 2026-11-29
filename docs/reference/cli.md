@@ -215,6 +215,24 @@ pass `--endpoint MCP_URL` before the positional ID and provide its management cr
 `CHANNELTERM_HTTP_AUTH_TOKEN`. Use HTTPS or a loopback tunnel. Ordinary Agent credentials cannot
 administer identities. See [Agent setup](../getting-started/http-authentication-migration.md).
 
+### Monitor Agent activity
+
+`channelterm agent activity` reads the live snapshot from the authenticated HTTP Host. It shows
+running calls, recent call outcomes, elapsed time, available transfer progress, and recent Channel
+use. With no endpoint specified it queries `http://127.0.0.1:37099/mcp` using the local Host
+credential unless `CHANNELTERM_HTTP_AUTH_TOKEN` is set. An explicit `--endpoint` uses the
+credential in that environment variable.
+
+`--agent ID`, `--channel ID`, `--session ID`, and `--status STATUS` combine as filters.
+Use the opaque IDs displayed in the monitor. `--limit` defaults to 50 rows per section and accepts
+1 through 200. `--lang` selects the display language. The default uses the first set locale in
+`LC_ALL`, `LC_MESSAGES`, and `LANG`, with English as fallback.
+
+`--json` emits a stable [activity snapshot](gui-host-api.md#agent-activity) without translation.
+`--watch` refreshes once per second while calls or linked transfer jobs are still running and once
+every three seconds when idle. Combining it with `--json` emits one JSON object per refresh. Ctrl+C
+ends monitoring and leaves the Host and its Sessions running.
+
 ### Desktop client configuration interface
 
 `channelterm init --mcp-desktop` accepts one JSON request on stdin (maximum 16 KiB) and no other

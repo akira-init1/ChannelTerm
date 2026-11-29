@@ -80,7 +80,8 @@ in the existing internal packages.
 The main ownership distinctions are deliberate:
 
 - **Desktop HTTP adapter:** `internal/guiapi` exposes bounded SSH creation, SSH size control, serial-profile operations and the desktop companion's background MCP switch on the existing
-  authenticated HTTP Host. CLI composition mounts it beside MCP with the same Application;
+  authenticated HTTP Host. It also serves the management-only Agent activity snapshot used by
+  CLI and Electron. CLI composition mounts it beside MCP with the same Application;
   it owns no Transport implementation or Session lifecycle. See the
   [desktop Host API](../reference/gui-host-api.md).
 
@@ -102,7 +103,7 @@ The main ownership distinctions are deliberate:
   Go/JavaScript matching corpus, not runtime terminal content.
 - **Application:** `internal/core/app` orchestrates adapter-neutral use cases and managed debug
   operations, bounded managed file transfers, unified debug observation records, and volatile
-  credential-bound client instances/Session uses and idle reclamation decisions. CLI composition
+  credential-bound client instances/Session uses, Agent call activity, and idle reclamation decisions. CLI composition
   schedules those decisions and owns Host process shutdown; Application owns neither the process nor presentation.
   It also owns bounded serial directory snapshots in the existing transfer child shell,
   serial U-Boot entry orchestration and bounded diagnostic archive retention/download

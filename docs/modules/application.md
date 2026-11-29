@@ -628,6 +628,27 @@ Client identity does not grant a lease or override existing operation controls.
 Unregistered callers without instance metadata retain empty identity. See the
 [identifier contract](../reference/identifiers.md#registered-client-ids).
 
+### Agent Activity Monitor
+
+The HTTP Host composes one volatile tracker for authenticated Agent MCP invocations. Dispatch
+assigns a call ID and retains the original public tool name. Application use cases supply the
+actual resolved target, including short references and authorized operation records. Pure inventory
+calls and independent SSH file transfers have no terminal target. Agent–Channel relationships
+record the latest observed use at target binding and call finish.
+
+Running records are retained until dispatch returns and have bounded fields. Ended records are
+kept in a 512-entry ring. The 2,048-entry relationship cache expires after 24 hours and evicts
+oldest entries under capacity pressure. Snapshots are read-only. Restart clears this memory.
+Tracked contexts carry observation only. Existing authorization, cancellation, presence,
+transport and Session lifecycles remain authoritative.
+
+Summaries are selected from operation-specific fields, omitting raw command/output, paths,
+credentials, capabilities and error messages. Matched Session transfer events and the existing
+managed transfer summaries supply progress. The tool's call ends on return, even if an accepted
+transfer continues. A caller disconnect is reflected as cancellation when existing MCP execution
+cancels that call. Management access is defined by the
+[Host API](../reference/gui-host-api.md#agent-activity).
+
 ### Volatile client instances
 
 Transfer reports capture the lease initiator under the same lock as capability/transfer-ID

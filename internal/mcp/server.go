@@ -403,7 +403,10 @@ func waitSchema(schema tool.InputSchema) tool.InputSchema {
 // failures as MCP tool results. This keeps recoverable terminal errors visible
 // to an Agent instead of hiding them behind a protocol-level JSON-RPC failure.
 func (a *adapter) handler(exposed exposedTool) protocol.ToolHandler {
-	return func(ctx context.Context, request *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
+	return func(ctx context.Context, request *protocol.CallToolRequest) (response *protocol.CallToolResult, responseErr error) {
+		ctx, finish := app.BeginAgentActivity(ctx, exposed.name)
+		var callErr error
+		defer func() { finish(activityOutcome(response, responseErr, callErr)) }()
 		if exposed.name == "terminal_enter_uboot" || exposed.name == "terminal_control" {
 			if original, ok := ctx.Value(httpRequestContextKey{}).(context.Context); ok {
 				// Cancellation notifications cannot find a different ephemeral
@@ -423,6 +426,7 @@ func (a *adapter) handler(exposed exposedTool) protocol.ToolHandler {
 		var input json.RawMessage
 		if request != nil && request.Params != nil {
 			input = request.Params.Arguments
+			observeActivityInput(ctx, exposed, input)
 			if raw, ok := request.Params.Meta["io.channelterm/control"]; ok {
 				encoded, err := json.Marshal(raw)
 				var proof app.ControlProof
@@ -446,6 +450,8 @@ func (a *adapter) handler(exposed exposedTool) protocol.ToolHandler {
 			}
 		}
 		result, err := a.registry.Call(ctx, exposed.target, input)
+		callErr = err
+		observeActivityResult(ctx, exposed.name, result)
 		if err != nil {
 			failure := errorResult(exposed.name, err)
 			if result != nil {

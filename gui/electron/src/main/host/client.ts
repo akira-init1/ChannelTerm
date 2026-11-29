@@ -103,6 +103,7 @@ class ToolFailure extends Error {
 
 /** An MCP client only: owns cursors/cancellation, never Session or lease authority. */
 export class HostClient {
+  private agentActivityRequest?: { id: string; controller: AbortController };
   private captures = new Map<string, AbortController>();
   private hostVersion?: string;
   private controls = new Map<string, ControlSnapshot>();
@@ -380,6 +381,76 @@ export class HostClient {
           ? (value.credential as string)
           : undefined,
     };
+  }
+
+  /** Read the same management snapshot used by the CLI, without an attachment. */
+  async agentActivity(
+    request: AgentActivityRequest,
+  ): Promise<AgentActivitySnapshot> {
+    if (!this.client)
+      throw new HostError("disconnected", "Connect to a Host first.");
+    if (!isManagementToken(this.token))
+      throw new HostError(
+        "unauthorized",
+        "Agent activity requires a management credential.",
+      );
+    this.agentActivityRequest?.controller.abort();
+    const controller = new AbortController();
+    const { requestId, ...query } = request;
+    const active = { id: requestId, controller };
+    this.agentActivityRequest = active;
+    const url = new URL("/gui/v1/agent-activity", this.endpoint);
+    for (const [key, value] of Object.entries(query))
+      url.searchParams.set(key, value);
+    const timeout = AbortSignal.timeout(5000);
+    const signal = AbortSignal.any([
+      controller.signal,
+      this.connection.signal,
+      timeout,
+    ]);
+    try {
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${this.token}` },
+        redirect: "error",
+        signal,
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        if (response.status === 401 || response.status === 403)
+          throw new HostError(
+            "unauthorized",
+            "Agent activity requires a management credential.",
+          );
+        if (response.status === 404)
+          throw new HostError(
+            "tool_error",
+            "This Host does not provide Agent activity.",
+          );
+        throw new HostError(
+          "tool_error",
+          "Host Agent activity is unavailable.",
+        );
+      }
+      const value = await boundedHostJSON(response);
+      if (!isAgentActivitySnapshot(value)) throw incompatible();
+      return value;
+    } catch (error) {
+      if (timeout.aborted)
+        throw new HostError("tool_error", "Agent activity query timed out.");
+      if (signal.aborted)
+        throw new HostError("cancelled", "Agent activity query cancelled.");
+      if (error instanceof SyntaxError) throw incompatible();
+      throw error;
+    } finally {
+      if (this.agentActivityRequest === active)
+        this.agentActivityRequest = undefined;
+    }
+  }
+
+  /** Cancel only the matching query issued by this client's owning window. */
+  cancelAgentActivity(id: string) {
+    if (this.agentActivityRequest?.id === id)
+      this.agentActivityRequest.controller.abort();
   }
 
   info(): HostInfo {
@@ -2126,3 +2197,8 @@ async function boundedHostJSON(response: Response): Promise<unknown> {
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
 }
+import {
+  isAgentActivitySnapshot,
+  type AgentActivityRequest,
+  type AgentActivitySnapshot,
+} from "../../shared/agent-activity";

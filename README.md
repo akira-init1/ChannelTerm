@@ -154,6 +154,8 @@ Ctrl+] ?    Show local escape help
 
 See the [CLI reference](docs/reference/cli.md#attach) for all local controls and the [MCP workflow](docs/getting-started/mcp-server.md) for client setup and AI-created Sessions.
 
+Monitor registered Agent calls from a separate terminal with `channelterm agent activity --watch` or use **View > Agent Activity** in the desktop app. Both read the same Host snapshot. [Monitor Agent activity](docs/getting-started/mcp-server.md#monitor-agent-activity).
+
 For reusable workflow guidance, install the bundled
 [`cterm-serial-debug` Agent Skill](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)
 in an Agent Skills-compatible client. `channelterm init --mcp` configures MCP clients but does not

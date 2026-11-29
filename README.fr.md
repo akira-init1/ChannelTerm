@@ -162,6 +162,8 @@ Ctrl+] ?    Afficher l’aide locale des séquences d’échappement
 
 Consultez la [référence CLI](docs/reference/cli.md#attach) pour toutes les commandes locales et le [guide MCP](docs/getting-started/mcp-server.md) pour la configuration des clients et la création de Sessions par l’IA.
 
+Surveillez les appels des agents enregistrés avec `channelterm agent activity --watch` dans un terminal séparé ou via **Affichage > Activité des agents** dans l’application de bureau. Les deux interfaces consultent le même hôte. [Surveiller l’activité des agents](docs/getting-started/mcp-server.md#monitor-agent-activity).
+
 Pour bénéficier d’un workflow guidé réutilisable, installez l’
 [Agent Skill `cterm-serial-debug`](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)
 inclus dans un client compatible avec Agent Skills. `channelterm init --mcp` configure les clients
