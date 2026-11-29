@@ -655,6 +655,11 @@ msgstr "Crear identidad"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.advancedRepair"
+msgstr "Reparación avanzada de la configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.all"
 msgstr "Todos los agentes"
 
@@ -875,6 +880,131 @@ msgstr "Verifica la conexión con el siguiente comando y luego llama a terminal_
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.handoff.automatic"
+msgstr "Generado automáticamente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.bearer"
+msgstr "Token Bearer independiente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeAnyway"
+msgstr "Cerrar y descartar el token"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeWarning"
+msgstr "Guarde una copia privada del token antes de cerrar. Si necesita otro token más adelante, vuelva a emitir la credencial en Identidades de agentes."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyEndpoint"
+msgstr "Copiar dirección"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyToken"
+msgstr "Copiar token"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.create"
+msgstr "Crear identidad y generar configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.created"
+msgstr "Identidad creada. Compruebe la conexión MCP desde su agente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.deliveryError"
+msgstr "No se pudo completar la acción con la credencial. Si la entrega ha caducado, vuelva a emitir la credencial en Identidades de agentes."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpoint"
+msgstr "Dirección del servicio MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpointCopied"
+msgstr "Dirección MCP copiada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.format"
+msgstr "Formato de configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.generic"
+msgstr "Adapte este ejemplo a los ajustes MCP de su agente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.invalidName"
+msgstr "Introduzca un nombre de hasta 128 bytes UTF-8 con caracteres visibles."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.issueError"
+msgstr "No se pudo confirmar la creación de la identidad. Revise Identidades de agentes antes de volver a intentarlo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.keepOpen"
+msgstr "Mantener abierto"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.preview"
+msgstr "Vista previa de la configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.remote"
+msgstr "Si el agente se ejecuta en otro equipo, use una dirección MCP accesible desde ese equipo. Localhost y las direcciones de bucle local solo funcionan en el equipo del Host."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.requiresHost"
+msgstr "Para crear una identidad, conéctese a un Host con permisos para administrar agentes."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.save"
+msgstr "Guardar configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.saved"
+msgstr "Configuración guardada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.title"
+msgstr "Conectar un agente de terceros"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.tokenCopied"
+msgstr "Token copiado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.type"
+msgstr "Agente de terceros"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.unverified"
+msgstr "Conexión sin verificar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.header"
 msgstr "La CLI recibirá el token como argumento y podría guardar una cabecera en texto plano."
 
@@ -902,6 +1032,12 @@ msgstr "Conservar la configuración existente"
 #: src/shared/menu-messages.ts
 msgid "agent.keepHint"
 msgstr "Esta CLI no tiene un método verificado para actualizar la entrada directamente. Edítala o cámbiale el nombre en el agente y vuelve a detectar."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "agent.legacyEntry"
+msgstr "Se conservará la entrada anterior de channelterm."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3556,11 +3692,6 @@ msgstr "Antes (sin datos sensibles)"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.client"
-msgstr "Cliente MCP"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.configure"
 msgstr "Previsualizar configuración o reparación"
 
@@ -3571,18 +3702,8 @@ msgstr "¿Aplicar esta configuración mediante el adaptador de archivos?"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.detected"
-msgstr "Detectado"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.error.apply"
 msgstr "La configuración no se completó. Revise la recuperación y la configuración original antes de otro cambio."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.error.authentication"
-msgstr "Falta la credencial o se rechazó la autenticación. Compruebe el dominio del Host y repare este cliente explícitamente."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3601,11 +3722,6 @@ msgstr "Configuración dañada, oculta por otra, inaccesible o ámbito/versión 
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.error.network"
-msgstr "No se pudo contactar o verificar el Host. Revise su dirección y disponibilidad."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.error.permission"
 msgstr "El Host denegó el permiso. Revise la autorización; reemplazar credenciales no concede escritura."
 
@@ -3613,17 +3729,6 @@ msgstr "El Host denegó el permiso. Revise la autorización; reemplazar credenci
 #: src/shared/menu-messages.ts
 msgid "setup.error.recovery"
 msgstr "Cambios externos o un fallo de limpieza impiden una recuperación segura. Conserve archivos y registros para revisión manual."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.error.unavailable"
-msgstr "La autenticación del Host no está disponible. Revise su configuración antes de crear otra credencial."
-
-#. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
-msgid "setup.fallback"
-msgstr "Primero se comprueban los comandos oficiales. Si no permiten autenticación persistente y una vista previa segura del reemplazo, se requiere confirmar el uso del adaptador de archivos."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3638,39 +3743,8 @@ msgstr "Elija un cliente y un ámbito explícito. Antes de escribir, revise el a
 #. js-lingui-explicit-id
 #: src/main/index.ts
 #: src/shared/menu-messages.ts
-msgid "setup.newCredential"
-msgstr "Las credenciales nuevas son independientes y de solo lectura. Una reversión segura las elimina. Las credenciales anteriores nunca se revocan automáticamente."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.noneDetected"
-msgstr "No se detectó ningún cliente compatible. Seleccione explícitamente un cliente conocido para revisar su configuración."
-
-#. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
 msgid "setup.normalization"
 msgstr "Se reemplaza toda la entrada seleccionada. Se conservan los valores de los demás ajustes. La serialización normaliza el formato y elimina los comentarios TOML."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.notDetected"
-msgstr "No detectado"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.open"
-msgstr "Configurar o reparar clientes MCP"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.permissions.read_only"
-msgstr "Credencial nueva: solo lectura"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.permissions.unknown"
-msgstr "Permisos efectivos: no verificados"
 
 #. js-lingui-explicit-id
 #: src/main/index.ts
@@ -3684,14 +3758,10 @@ msgid "setup.project"
 msgstr "Carpeta de proyecto seleccionada"
 
 #. js-lingui-explicit-id
+#: src/main/index.ts
 #: src/shared/menu-messages.ts
 msgid "setup.recover"
 msgstr "Revisar configuración interrumpida"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.reload"
-msgstr "Tras guardar, reinicie o recargue el cliente elegido y compruebe su estado MCP. Esta prueba independiente de solo lectura no demuestra que el cliente haya cargado la configuración. Los ajustes del proyecto pueden tener prioridad."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3701,7 +3771,7 @@ msgstr "Reemplazar explícitamente una entrada existente de ChannelTerm"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.result.applied"
-msgstr "Configuración guardada y acceso independiente de solo lectura verificado. Aún debe recargar el cliente."
+msgstr "Configuración guardada. Establezca la variable de entorno de la identidad y vuelva a cargar el cliente."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3726,12 +3796,7 @@ msgstr "La operación interrumpida ya había guardado la configuración. Su cred
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.result.rolled_back"
-msgstr "Configuración no publicada recuperada. Credencial nueva eliminada; configuración original conservada."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.result.verified_existing"
-msgstr "La credencial existente superó una prueba de solo lectura. No se infieren la recarga del cliente ni sus permisos efectivos."
+msgstr "El archivo no se publicó. La recuperación ha terminado."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3744,20 +3809,9 @@ msgid "setup.scope"
 msgstr "Ámbito de configuración"
 
 #. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
-msgid "setup.secret"
-msgstr "El archivo guardado contiene una credencial privada del cliente. No lo comparta ni lo incluya en un repositorio."
-
-#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.user"
 msgstr "Configuración del usuario"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.verify"
-msgstr "Verificar acceso existente"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

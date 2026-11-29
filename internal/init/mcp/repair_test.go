@@ -9,14 +9,17 @@ import (
 	"testing"
 )
 
+const repairAddress = "http://127.0.0.1:37099/mcp"
+const repairTestID = "CL-00000000000000000000000000000001"
+
 func TestRepairPreviewIsReadOnlyAndApplyPreservesUnrelatedSettings(t *testing.T) {
 	for _, client := range []string{"codex", "claude", "opencode", "zoo"} {
 		t.Run(client, func(t *testing.T) {
 			root := t.TempDir()
 			options := Options{Home: root, ConfigDir: root, WorkDir: root}
 			target := RepairTarget{Client: client, Scope: "user"}
-			endpoint := Endpoint{Transport: TransportStreamableHTTP, URL: "http://127.0.0.1:37099/mcp", Headers: map[string]string{"Authorization": "Bearer secret-for-test-only"}}
-			plan, err := PreviewRepair(RepairLocations{Options: options}, target, endpoint)
+
+			plan, err := PreviewRepair(RepairLocations{Options: options}, target, repairAddress, repairTestID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -39,7 +42,7 @@ func TestRepairPreviewIsReadOnlyAndApplyPreservesUnrelatedSettings(t *testing.T)
 			if err := plan.Apply(plan.Fingerprint); err == nil {
 				t.Fatal("stale absent-file preview applied")
 			}
-			plan, err = PreviewRepair(RepairLocations{Options: options}, target, endpoint)
+			plan, err = PreviewRepair(RepairLocations{Options: options}, target, repairAddress, repairTestID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -55,17 +58,17 @@ func TestRepairPreviewIsReadOnlyAndApplyPreservesUnrelatedSettings(t *testing.T)
 				t.Fatalf("replacement fingerprint = %s, %v", actual, err)
 			}
 			data, _ := os.ReadFile(plan.Path)
-			if !strings.Contains(string(data), "unrelated-private-value") || !strings.Contains(string(data), "secret-for-test-only") {
+			if !strings.Contains(string(data), "unrelated-private-value") || !strings.Contains(string(data), ConfigurationFor(repairAddress, repairTestID).Variable) {
 				t.Fatal("settings or replacement missing")
 			}
 			if client != "codex" && !strings.Contains(string(data), "9007199254740993") {
 				t.Fatal("unrelated JSON number lost precision")
 			}
-			next, err := PreviewRepair(RepairLocations{Options: options}, target, endpoint)
+			next, err := PreviewRepair(RepairLocations{Options: options}, target, repairAddress, repairTestID)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !next.Existing || next.ExistingCredential() != "secret-for-test-only" || next.ExistingURL() != endpoint.URL {
+			if !next.Existing || next.Before != plan.After {
 				t.Fatal("existing endpoint not recognized")
 			}
 			public, _ := json.Marshal(next)
@@ -80,17 +83,17 @@ func TestRepairExplicitScopesAndOpenCodeVersionDoNotFollowWorkingDirectory(t *te
 	root := t.TempDir()
 	options := Options{Home: root, ConfigDir: root, WorkDir: filepath.Join(root, "not-the-project")}
 	for _, client := range []string{"claude", "opencode", "zoo"} {
-		plan, err := PreviewRepair(RepairLocations{Options: options}, RepairTarget{Client: client, Scope: "project", Project: root}, DefaultEndpoint())
+		plan, err := PreviewRepair(RepairLocations{Options: options}, RepairTarget{Client: client, Scope: "project", Project: root}, repairAddress, repairTestID)
 		if err != nil || strings.Contains(plan.Path, "not-the-project") {
 			t.Fatalf("%s: %v", client, err)
 		}
 	}
 	for _, target := range []RepairTarget{{Client: "codex", Scope: "project", Project: root}, {Client: "claude", Scope: "project"}, {Client: "claude", Scope: "user", Project: root}, {Client: "unknown", Scope: "user"}} {
-		if _, err := PreviewRepair(RepairLocations{Options: options}, target, DefaultEndpoint()); err == nil {
+		if _, err := PreviewRepair(RepairLocations{Options: options}, target, repairAddress, repairTestID); err == nil {
 			t.Fatalf("accepted %+v", target)
 		}
 	}
-	plan, err := PreviewRepair(RepairLocations{Options: options}, RepairTarget{Client: "opencode", Scope: "user", OpenCodeV1: true}, DefaultEndpoint())
+	plan, err := PreviewRepair(RepairLocations{Options: options}, RepairTarget{Client: "opencode", Scope: "user", OpenCodeV1: true}, repairAddress, repairTestID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,13 +105,13 @@ func TestRepairExplicitScopesAndOpenCodeVersionDoNotFollowWorkingDirectory(t *te
 	if err := json.Unmarshal(data, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := parsed["mcp"].(map[string]any)["channelterm"]; !ok {
+	if _, ok := parsed["mcp"].(map[string]any)[ConfigurationFor(repairAddress, repairTestID).Name]; !ok {
 		t.Fatal("V1 schema not selected")
 	}
 	if err := os.WriteFile(plan.Path+"c", []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := PreviewRepair(RepairLocations{Options: options}, RepairTarget{Client: "opencode", Scope: "user"}, DefaultEndpoint()); err == nil {
+	if _, err := PreviewRepair(RepairLocations{Options: options}, RepairTarget{Client: "opencode", Scope: "user"}, repairAddress, repairTestID); err == nil {
 		t.Fatal("edited shadowed JSON")
 	}
 }
@@ -118,11 +121,11 @@ func TestRepairRejectsDamagedOversizedAndChangedFilesWithoutOverwriting(t *testi
 	options := Options{Home: root, ConfigDir: root, WorkDir: root}
 	target := RepairTarget{Client: "claude", Scope: "user"}
 	path := filepath.Join(root, ".claude.json")
-	for _, bad := range []string{"{broken", `{"mcpServers":[]}`, `{"mcpServers":{"channelterm":false}}`, `{"mcpServers":{},"mcpServers":{}}`, `{"nested":` + strings.Repeat("[", 65) + "0" + strings.Repeat("]", 65) + "}", "null", strings.Repeat(" ", repairConfigLimit+1)} {
+	for _, bad := range []string{"{broken", `{"mcpServers":[]}`, `{"mcpServers":{"` + ConfigurationFor(repairAddress, repairTestID).Name + `":false}}`, `{"mcpServers":{},"mcpServers":{}}`, `{"nested":` + strings.Repeat("[", 65) + "0" + strings.Repeat("]", 65) + "}", "null", strings.Repeat(" ", repairConfigLimit+1)} {
 		if err := os.WriteFile(path, []byte(bad), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := PreviewRepair(RepairLocations{Options: options}, target, DefaultEndpoint()); err == nil {
+		if _, err := PreviewRepair(RepairLocations{Options: options}, target, repairAddress, repairTestID); err == nil {
 			t.Fatal("accepted unsafe input")
 		}
 		actual, _ := os.ReadFile(path)
@@ -133,7 +136,7 @@ func TestRepairRejectsDamagedOversizedAndChangedFilesWithoutOverwriting(t *testi
 	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := PreviewRepair(RepairLocations{Options: options}, target, DefaultEndpoint())
+	plan, err := PreviewRepair(RepairLocations{Options: options}, target, repairAddress, repairTestID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +161,7 @@ func TestRepairRestrictsCredentialFilePermissions(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{}"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	plan, err := PreviewRepair(RepairLocations{Options: Options{Home: root}}, RepairTarget{Client: "claude", Scope: "user"}, DefaultEndpoint())
+	plan, err := PreviewRepair(RepairLocations{Options: Options{Home: root}}, RepairTarget{Client: "claude", Scope: "user"}, repairAddress, repairTestID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +176,7 @@ func TestRepairRestrictsCredentialFilePermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err = PreviewRepair(RepairLocations{Options: Options{Home: root}}, RepairTarget{Client: "claude", Scope: "user"}, DefaultEndpoint())
+	plan, err = PreviewRepair(RepairLocations{Options: Options{Home: root}}, RepairTarget{Client: "claude", Scope: "user"}, repairAddress, repairTestID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,5 +212,18 @@ func TestRepairRedactionAndEndpointBoundary(t *testing.T) {
 		if strings.Contains(text, secret) {
 			t.Fatalf("preview leaked %s", secret)
 		}
+	}
+}
+
+func TestUnboundRepairIsPassive(t *testing.T) {
+	plan, err := PreviewRepair(RepairLocations{Options: Options{Home: t.TempDir()}}, RepairTarget{Client: "codex", Scope: "user"}, repairAddress, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plan.Apply(plan.Fingerprint); err == nil {
+		t.Fatal("unbound repair wrote a file")
+	}
+	if _, err := os.Stat(plan.Path); !os.IsNotExist(err) {
+		t.Fatal("passive inspection created a file")
 	}
 }

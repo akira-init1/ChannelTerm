@@ -655,6 +655,11 @@ msgstr "建立身分"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.advancedRepair"
+msgstr "進階設定修復"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.all"
 msgstr "所有 Agent"
 
@@ -875,6 +880,131 @@ msgstr "使用以下命令檢查連線，再在 Agent 中呼叫 terminal_list_se
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.handoff.automatic"
+msgstr "自動產生"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.bearer"
+msgstr "獨立 Bearer Token"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeAnyway"
+msgstr "關閉並捨棄 Token"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeWarning"
+msgstr "關閉前請妥善保管 Token。日後若要取得新 Token，請在 Agent 身分清單中重新簽發憑證。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyEndpoint"
+msgstr "複製服務位址"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyToken"
+msgstr "複製 Token"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.create"
+msgstr "建立身分並產生設定"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.created"
+msgstr "身分已建立。請在 Agent 中驗證 MCP 連線。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.deliveryError"
+msgstr "無法完成憑證操作。若憑證交付已失效，請在 Agent 身分清單中重新簽發憑證。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpoint"
+msgstr "MCP 服務位址"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpointCopied"
+msgstr "已複製 MCP 位址"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.format"
+msgstr "設定格式"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.generic"
+msgstr "請依照你的 Agent 的 MCP 設定結構調整此範例。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.invalidName"
+msgstr "請輸入不超過 128 個 UTF-8 位元組的名稱，使用可見字元。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.issueError"
+msgstr "無法確認身分是否已建立。請先檢查 Agent 身分清單，再重試。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.keepOpen"
+msgstr "保持開啟"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.preview"
+msgstr "設定預覽"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.remote"
+msgstr "若 Agent 在另一台機器上執行，請使用該機器可存取的 MCP 位址。localhost 和迴路位址僅適用於 Host 本機。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.requiresHost"
+msgstr "連線至具備 Agent 管理權限的 Host，即可建立身分。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.save"
+msgstr "儲存設定"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.saved"
+msgstr "已儲存設定"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.title"
+msgstr "接入第三方 Agent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.tokenCopied"
+msgstr "已複製 Token"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.type"
+msgstr "第三方 Agent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.unverified"
+msgstr "連線未驗證"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.header"
 msgstr "CLI 將透過命令參數接收權杖，並可能儲存明文驗證標頭。"
 
@@ -902,6 +1032,12 @@ msgstr "保留原設定"
 #: src/shared/menu-messages.ts
 msgid "agent.keepHint"
 msgstr "此 CLI 沒有已驗證的原位更新方式。請在 Agent 中編輯或重新命名項目，再重新偵測。"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "agent.legacyEntry"
+msgstr "偵測到舊版 channelterm 設定項目，將予以保留。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3556,11 +3692,6 @@ msgstr "變更前（敏感內容已遮蔽）"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.client"
-msgstr "MCP 用戶端"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.configure"
 msgstr "預覽設定或修復"
 
@@ -3571,18 +3702,8 @@ msgstr "使用檔案介面套用此設定？"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.detected"
-msgstr "已偵測到"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.error.apply"
 msgstr "設定作業未完成。再次變更前，請檢查復原狀態與原設定。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.error.authentication"
-msgstr "缺少憑證或驗證遭拒。請檢查 Host 驗證範圍，再明確修復此用戶端。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3601,11 +3722,6 @@ msgstr "設定損壞、遭覆寫、無法使用，或範圍／版本不受支援
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.error.network"
-msgstr "無法連線或驗證 Host。請檢查端點與就緒狀態。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.error.permission"
 msgstr "Host 拒絕權限。請檢查授權；取代憑證不會授予寫入權限。"
 
@@ -3613,17 +3729,6 @@ msgstr "Host 拒絕權限。請檢查授權；取代憑證不會授予寫入權�
 #: src/shared/menu-messages.ts
 msgid "setup.error.recovery"
 msgstr "外部變更或清理失敗導致無法安全復原。請保留檔案與註冊資訊以供人工檢查。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.error.unavailable"
-msgstr "Host 驗證服務無法使用，請先檢查設定，再建立新憑證。"
-
-#. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
-msgid "setup.fallback"
-msgstr "優先檢查官方命令。命令無法確保持久驗證與安全取代預覽時，檔案介面備援需要明確確認。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3638,39 +3743,8 @@ msgstr "選擇一個用戶端及明確的範圍。寫入前，請在原生對話
 #. js-lingui-explicit-id
 #: src/main/index.ts
 #: src/shared/menu-messages.ts
-msgid "setup.newCredential"
-msgstr "新憑證獨立且預設唯讀。可安全復原時會移除本次新憑證；不會自動撤銷舊憑證。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.noneDetected"
-msgstr "未偵測到支援的用戶端。可明確選擇已知用戶端查看設定。"
-
-#. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
 msgid "setup.normalization"
 msgstr "將完整取代所選項目，其他設定依值保留。序列化會正規化格式並移除 TOML 註解。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.notDetected"
-msgstr "未偵測到"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.open"
-msgstr "設定或修復 MCP 用戶端"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.permissions.read_only"
-msgstr "新憑證：唯讀"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.permissions.unknown"
-msgstr "實際權限：未驗證"
 
 #. js-lingui-explicit-id
 #: src/main/index.ts
@@ -3684,14 +3758,10 @@ msgid "setup.project"
 msgstr "選取的專案資料夾"
 
 #. js-lingui-explicit-id
+#: src/main/index.ts
 #: src/shared/menu-messages.ts
 msgid "setup.recover"
 msgstr "檢查中斷的設定作業"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.reload"
-msgstr "儲存後請重新啟動或載入所選用戶端，並檢查其 MCP 狀態。獨立唯讀探測不表示用戶端已載入設定；專案覆寫可能優先。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3701,7 +3771,7 @@ msgstr "明確取代現有的 ChannelTerm 項目"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.result.applied"
-msgstr "設定已儲存，獨立唯讀存取驗證通過。仍須重新載入用戶端。"
+msgstr "設定已儲存。請設定此身分專屬的環境變數並重新載入用戶端。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3726,12 +3796,7 @@ msgstr "中斷的作業已儲存設定，憑證已保留；請重新載入並驗
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.result.rolled_back"
-msgstr "未發佈的設定作業已復原：已移除新憑證，保留原設定。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.result.verified_existing"
-msgstr "現有憑證通過唯讀探測；不據此推斷用戶端已重新載入或實際權限。"
+msgstr "檔案尚未寫入，復原已完成。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3744,20 +3809,9 @@ msgid "setup.scope"
 msgstr "設定範圍"
 
 #. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
-msgid "setup.secret"
-msgstr "儲存的檔案包含私密用戶端憑證，請勿分享或提交至版本庫。"
-
-#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.user"
 msgstr "使用者設定"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.verify"
-msgstr "驗證現有存取"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

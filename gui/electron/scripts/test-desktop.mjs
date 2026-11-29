@@ -7,6 +7,7 @@ import { checkIdle } from "./idle-checks.mjs";
 import { checkHostSettings } from "./host-settings-checks.mjs";
 import { checkRecordings } from "./recording-checks.mjs";
 import { checkMCPSetup } from "./mcp-setup-checks.mjs";
+import { checkAgentHandoff } from "./agent-handoff-checks.mjs";
 import { checkControl } from "./control-checks.mjs";
 import { checkDirectory } from "./directory-checks.mjs";
 import { checkWorkspace } from "./workspace-checks.mjs";
@@ -330,6 +331,22 @@ try {
   ).toBeEnabled();
   await integration.getByRole("searchbox").fill("no-matching-agent");
   await expect(integration.locator("li")).toHaveCount(0);
+  await integration
+    .getByRole("button", { name: "Connect a third-party Agent" })
+    .click();
+  const offlineHandoff = page.getByRole("dialog", {
+    name: "Connect a third-party Agent",
+  });
+  await expect(offlineHandoff).toContainText(
+    "Connect to a Host with Agent management access",
+  );
+  await expect(
+    offlineHandoff.getByRole("button", {
+      name: "Create identity and generate configuration",
+    }),
+  ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(offlineHandoff).toHaveCount(0);
   await integration.getByRole("searchbox").fill("CoDeX");
   await integration.getByRole("combobox").selectOption("registered");
   await expect(integration.locator("li")).toHaveCount(0);
@@ -421,6 +438,7 @@ try {
   await expect(agentFilter.locator('option[value="all"]')).toHaveText(
     "All agents (4)",
   );
+  await checkAgentHandoff(desktop, page, fixture, observer, profile);
   await agentFilter.selectOption("all");
   for (const name of ["Claude Code", "Codex", "OpenCode", "Pi"]) {
     const row = integration.getByRole("listitem").filter({
@@ -611,7 +629,7 @@ try {
       await expect(
         codexRow.getByText("Not detected", { exact: true }),
       ).toBeVisible();
-      await expect(pathActions).toHaveCount(0);
+      await expect(pathActions).toBeVisible();
       await selectManually.click();
     } else {
       await expect(selectManually).toHaveCount(0);

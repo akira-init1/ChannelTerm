@@ -5,6 +5,7 @@
   "website": "https://code.claude.com/",
   "capabilityIncludes": ["--transport", "--scope", "--header"],
   "auth": ["none", "bearer-env"],
+  "repair": { "adapter": "claude", "scopes": ["user", "project"] },
   "operations": ["register", "remove"],
   "commands": {
     "version": ["--version"],

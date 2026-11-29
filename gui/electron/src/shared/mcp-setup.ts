@@ -1,16 +1,11 @@
-/** Narrow local client-configuration intent; paths and credentials stay in Main. */
+/** Window-scoped product and identity intent. Main owns paths, executable selection and host authority. */
 export interface MCPSetupRequest {
-  client: "codex" | "claude" | "opencode" | "zoo";
+  product: string;
+  identity?: string;
+  endpoint: string;
   scope: "user" | "project";
-  action: "inspect" | "configure" | "verify";
+  action: "inspect" | "configure" | "recover";
   replace: boolean;
-}
-
-export interface MCPSetupClient {
-  id: MCPSetupRequest["client"];
-  detected: boolean;
-  version?: string;
-  official: "unavailable" | "needs_explicit_file_fallback";
 }
 
 export interface MCPSetupResult {
@@ -19,37 +14,38 @@ export interface MCPSetupResult {
     | "viewed"
     | "preserved"
     | "applied"
-    | "verified_existing"
     | "recovered_applied"
     | "rolled_back"
     | "none"
     | "failed";
-  clientId?: string;
-  permissions?: "read_only" | "unknown";
-  code?:
-    | "configuration"
-    | "changed"
-    | "authentication"
-    | "permission"
-    | "unavailable"
-    | "network"
-    | "apply"
-    | "recovery"
-    | "companion";
+  code?: "configuration" | "changed" | "apply" | "recovery" | "companion";
 }
 
 export function isMCPSetupRequest(value: unknown): value is MCPSetupRequest {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
   return (
-    Object.keys(row).length === 4 &&
-    typeof row.client === "string" &&
-    typeof row.scope === "string" &&
-    typeof row.action === "string" &&
-    ["codex", "claude", "opencode", "zoo"].includes(String(row.client)) &&
-    ["user", "project"].includes(String(row.scope)) &&
-    ["inspect", "configure", "verify"].includes(String(row.action)) &&
+    Object.keys(row).every((k) =>
+      [
+        "product",
+        "identity",
+        "endpoint",
+        "scope",
+        "action",
+        "replace",
+      ].includes(k),
+    ) &&
+    typeof row.product === "string" &&
+    /^[a-z0-9][a-z0-9_-]{0,63}$/.test(row.product) &&
+    (row.identity === undefined ||
+      (typeof row.identity === "string" &&
+        /^CL-[a-f0-9]{32}$/.test(row.identity))) &&
+    typeof row.endpoint === "string" &&
+    row.endpoint.length <= 2048 &&
+    (row.scope === "user" || row.scope === "project") &&
     typeof row.replace === "boolean" &&
-    !(row.client === "codex" && row.scope !== "user")
+    (row.action === "inspect" ||
+      (!!row.identity &&
+        (row.action === "configure" || row.action === "recover")))
   );
 }

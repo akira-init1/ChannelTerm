@@ -2,18 +2,12 @@
 
 ## Desktop client repair state
 
-Desktop MCP setup stores `mcp-repair.json` beside the selected Host's `http-host.json`, using the
-existing `CHANNELTERM_HOST_CONFIG_DIR` authority. Its `.lock` serializes local repairs. The marker
-contains a version, client-config path, before/after fingerprints, unique public registration name
-and optional client ID; it contains no bearer. It is private recovery state, not user-editable
-configuration or a Host API. Opening unused setup creates neither this state nor a registration.
-
-The marker is synchronized before creating a read-only agent, and updated before publishing the
-client file. Recovery removes only its uncommitted registration or preserves an already published
-one. Changed files/registrations require manual inspection; do not delete recovery state just to
-suppress an error. Success removes the marker, but never revokes earlier credentials. The
-[workflow](../getting-started/mcp-server.md#desktop-client-setup-and-repair) covers explicit scope,
-client location overrides and the private credential stored in the resulting client file.
+The file adapter stores `mcp-repair.json` beside the local `http-host.json`. Its lock serializes
+local repair operations. The version 2 marker records the selected endpoint, Agent ID, exact file
+and its before/after fingerprints before atomic publication. Successful completion removes the marker.
+Opening a preview only reads local state. Confirmed recovery can reconcile the recorded file
+for the same Host and identity. Legacy records and unexpected file contents require manual review.
+See the [desktop repair workflow](../getting-started/mcp-server.md#desktop-client-setup-and-repair).
 
 ## Host configuration files
 

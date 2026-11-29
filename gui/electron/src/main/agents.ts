@@ -1,26 +1,21 @@
-import { createHash } from "node:crypto";
-import type { AgentMutation, AgentRow } from "../shared/agents";
-import {
-  agentSearchPath,
-  findAgent,
-  runAgent,
-  type AgentBinary,
-} from "./agent-cli";
+import type {
+  AgentMutation,
+  AgentRow,
+  AgentDifference,
+} from "../shared/agents";
+import { agentSearchPath, runAgent } from "./agent-cli";
 import { persistentToken, tokenVariable } from "./agent-environment";
 import {
   argumentsFor,
-  configRegistration,
-  configurationDifferences,
   connectionStatus,
-  registration,
   type ProbeSpec,
   type RegistrationSpec,
-  type RegistrationEntry,
   type Variables,
 } from "./agent-status";
-import { HostError } from "./host/errors";
 import type { AgentGuideDefinition } from "./agent-guides";
-
+import type { DesktopMCPSetup } from "./mcp-setup";
+import { HostError } from "./host/errors";
+import { isAbsolute } from "node:path";
 type Operation =
   | "version"
   | "capability"
@@ -41,6 +36,7 @@ export interface AgentDefinition {
     Record<"version" | "capability", string[]>;
   status?: RegistrationSpec;
   probe?: ProbeSpec;
+  repair?: { adapter: string; scopes: ("user" | "project")[] };
   replaceInPlace?: boolean;
   guide?: AgentGuideDefinition;
 }
@@ -50,219 +46,267 @@ export interface AgentTarget {
   active?: boolean;
   canIssue?: boolean;
   product?: string;
-  registerCLI?: import("./mcp-setup").DesktopMCPSetup["registerAgent"];
   manage?: import("./host/client").HostClient["manageAgent"];
   token?: string;
-  authentication?: "none" | "bearer";
   valid: () => boolean;
 }
 export function variables(target: AgentTarget): Variables {
   return {
     name: target.identity
       ? "channelterm-" + target.identity.toLowerCase()
-      : "channelterm",
+      : "channelterm-<agent-id>",
     url: target.endpoint,
-    token_env:
-      target.authentication === "none"
-        ? ""
-        : tokenVariable(
-            target.identity
-              ? target.endpoint + "\0" + target.identity
-              : target.endpoint,
-          ),
+    token_env: target.identity
+      ? tokenVariable(target.endpoint + "\0" + target.identity)
+      : "",
     token: target.token ?? "",
   };
 }
 
-function fingerprint(entry: RegistrationEntry) {
-  return createHash("sha256").update(JSON.stringify(entry)).digest("hex");
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    throw new HostError("incompatible", "Invalid Agent helper response.");
+  return value as Record<string, unknown>;
 }
+
+/** Owns desktop selections and consent. The bundled Go client performs product inspection and mutation. */
 export class AgentManager {
   private readonly selections = new Map<string, string>();
   private changing = false;
   private running = 0;
   constructor(
     readonly definitions: AgentDefinition[],
-    private readonly lookup = findAgent,
-    private readonly execute = runAgent,
+    private readonly bridge: Pick<DesktopMCPSetup, "product">,
     private readonly environment = persistentToken,
-    private readonly readRegistration = configRegistration,
     private readonly readPath = agentSearchPath,
   ) {}
   get busy() {
     return this.changing;
   }
   definition(id: string) {
-    const agent = this.definitions.find((item) => item.id === id);
+    const agent = this.definitions.find((a) => a.id === id);
     if (!agent) throw new HostError("invalid_input", "Unknown agent.");
     return agent;
   }
-  async select(agent: AgentDefinition, path: string, valid = () => true) {
-    if (
-      this.busy ||
-      !(await this.lookup(agent.executable, path, await this.readPath()))
-    )
-      throw new HostError(
-        "invalid_input",
-        "Choose the matching CLI executable.",
-      );
-    if (!valid()) throw new HostError("cancelled", "Host selection changed.");
-    if (this.busy) throw new HostError("busy", "An agent operation is active.");
-    this.selections.set(agent.id, path);
+  selectedPath(id: string) {
+    return this.selections.get(id);
   }
   restorePath(agent: AgentDefinition) {
-    if (this.busy) throw new HostError("busy", "An agent operation is active.");
+    if (this.busy) throw new HostError("busy", "Agent operation in progress.");
     this.selections.delete(agent.id);
   }
-  async executablePath(agent: AgentDefinition) {
-    const selected = this.selections.get(agent.id);
-    if (selected) return selected;
-    const binary = await this.lookup(
-      agent.executable,
-      undefined,
-      await this.readPath(),
+  async select(agent: AgentDefinition, path: string, valid = () => true) {
+    if (this.busy || !isAbsolute(path))
+      throw new HostError(
+        "invalid_input",
+        "Select a matching Agent executable.",
+      );
+    const detection = object(
+      await this.bridge.product(
+        "detect",
+        agent.id,
+        "http://127.0.0.1/mcp",
+        { executable: path },
+        await this.readPath(),
+      ),
     );
-    return binary?.entry ?? binary?.file;
+    if (detection.installed !== true || this.busy || !valid())
+      throw new HostError("invalid_input", "Invalid executable selection.");
+    this.selections.set(agent.id, path);
+  }
+  async executablePath(agent: AgentDefinition) {
+    const data = object(
+      await this.bridge.product(
+        "detect",
+        agent.id,
+        "http://127.0.0.1/mcp",
+        { executable: this.selectedPath(agent.id) },
+        await this.readPath(),
+      ),
+    );
+    return typeof data.executable === "string" && isAbsolute(data.executable)
+      ? data.executable
+      : undefined;
+  }
+  async launcher(agent: AgentDefinition, endpoint: string, path: string) {
+    const data = object(
+      await this.bridge.product(
+        "launcher",
+        agent.id,
+        endpoint,
+        { executable: this.selectedPath(agent.id) },
+        path,
+      ),
+    );
+    if (
+      typeof data.file !== "string" ||
+      !isAbsolute(data.file) ||
+      !Array.isArray(data.prefix) ||
+      data.prefix.length > 1 ||
+      !data.prefix.every((v: unknown) => typeof v === "string" && isAbsolute(v))
+    )
+      throw new HostError("incompatible", "Invalid Agent launcher.");
+    return {
+      file: data.file,
+      prefix: data.prefix as string[],
+      searchPath: path,
+    };
+  }
+  async template(
+    agent: AgentDefinition,
+    target: AgentTarget,
+    version?: string,
+  ) {
+    const value = await this.bridge.product(
+      "template",
+      agent.id,
+      target.endpoint,
+      { identity: target.identity, version },
+    );
+    if (typeof value !== "string" || value.length > 16384)
+      throw new HostError("incompatible", "Invalid Agent template.");
+    return value;
   }
   private async inspect(
     agent: AgentDefinition,
     target: AgentTarget,
-    binary: AgentBinary | undefined,
-    manualSelection: boolean,
+    path: string,
     signal?: AbortSignal,
-    inspectEntry?: (entry: RegistrationEntry) => void,
   ): Promise<AgentRow> {
+    const exe = this.selectedPath(agent.id);
     const row: AgentRow = {
       id: agent.id,
-      identityID: target.identity,
       name: agent.name,
       executable: agent.executable,
       logo: agent.logo,
-      installed: !!binary,
-      manualSelection,
+      manualSelection: !!exe,
+      identityID: target.identity,
       hasGuide: !!agent.guide,
+      repairScopes: agent.repair?.scopes,
+      passiveCheck: !!agent.status || !!agent.repair,
+      installed: false,
       registered: false,
       state: "absent",
-      canRemove: false,
       canRegister: false,
+      canRemove: false,
     };
-    if (!binary) return row;
-    const vars = variables(target);
     try {
-      row.state = "detectionFailed";
-      row.failure = "version";
-      const output = await this.execute(
-        binary,
-        argumentsFor(agent.commands.version, vars),
-        signal,
+      const data = object(
+        await this.bridge.product(
+          "detect",
+          agent.id,
+          target.endpoint,
+          { executable: exe },
+          path,
+          signal,
+        ),
       );
-      const version = output
-        .trim()
-        .match(
-          /^(?:[A-Za-z0-9_. -]+ )?v?(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)(?: \([A-Za-z0-9_. -]+\))?$/,
-        );
-      if (!version?.[1] || version[1].length > 100) return row;
-      row.version = version[1];
-      row.failure = "capability";
-      const help = await this.execute(
-        binary,
-        argumentsFor(agent.commands.capability, vars),
-        signal,
-        undefined,
-        { help: true },
-      );
-      if (agent.capabilityIncludes?.some((arg) => !help.includes(arg)))
-        return { ...row, state: "incompatible" };
-      delete row.failure;
+      if (data.installed === false) return row;
+      row.installed = true;
+      if (
+        typeof data.version !== "string" ||
+        !data.version ||
+        data.version.length > 100
+      )
+        return { ...row, state: "detectionFailed", failure: "version" };
+      row.version = data.version;
+      if (data.compatible !== true) return { ...row, state: "incompatible" };
       if (!agent.status) return { ...row, state: "manual" };
-      if (target.product && !target.identity) {
+      if (!target.identity)
         return {
           ...row,
           state: "available",
           canRegister:
             !!target.canIssue && agent.operations.includes("register"),
         };
-      }
-      return this.status(agent, target, binary, row, signal, inspectEntry);
+      const status = await this.status(agent, target, path, signal);
+      const registered = status.state === "registered";
+      const active = !!target.active;
+      return {
+        ...row,
+        state: active ? status.state : "credential",
+        registered,
+        canRegister:
+          active &&
+          status.state === "available" &&
+          agent.operations.includes("register"),
+        canRemove: registered && active && agent.operations.includes("remove"),
+        canCheck: registered && active && !!agent.probe,
+      };
     } catch {
-      return row;
+      signal?.throwIfAborted();
+      return {
+        ...row,
+        state: "detectionFailed",
+        failure: row.version ? "status" : "version",
+      };
     }
   }
-
   private async status(
     agent: AgentDefinition,
     target: AgentTarget,
-    binary: AgentBinary,
-    detected: AgentRow,
+    path: string,
     signal?: AbortSignal,
-    inspectEntry?: (entry: RegistrationEntry) => void,
-  ): Promise<AgentRow> {
-    const vars = variables(target);
-    const row: AgentRow = {
-      ...detected,
-      state: "unknown",
-      registered: false,
-      canRegister: false,
-      canRemove: false,
-      canCheck: false,
-    };
-    try {
-      if (!agent.status) return row;
-      if (agent.status.config)
-        row.state = await this.readRegistration(
-          agent.status,
-          vars,
-          undefined,
-          undefined,
-          inspectEntry,
-        );
-      else if (agent.commands.status)
-        row.state = registration(
-          await this.execute(
-            binary,
-            argumentsFor(agent.commands.status, vars),
-            signal,
-          ),
-          agent.status,
-          vars,
-          inspectEntry,
-        );
-      if (row.state === "unknown") row.failure = "status";
-      row.registered = row.state === "registered";
-      if (row.registered || row.state === "available") {
-        row.canRemove = row.registered && agent.operations.includes("remove");
-        const supportsBearer =
-          agent.auth.includes("bearer-env") ||
-          agent.auth.includes("bearer-header");
-        const plain = target.authentication === "none";
-        if (plain ? !agent.auth.includes("none") : !supportsBearer) {
-          row.state = "incompatible";
-          return row;
-        }
+  ) {
+    const data = object(
+      await this.bridge.product(
+        "inspect-cli",
+        agent.id,
+        target.endpoint,
+        { identity: target.identity, executable: this.selectedPath(agent.id) },
+        path,
+        signal,
+      ),
+    );
+    const state = data.state;
+    if (
+      state !== "available" &&
+      state !== "registered" &&
+      state !== "conflict" &&
+      state !== "unknown"
+    )
+      throw new HostError("incompatible", "Invalid Agent status.");
+    const differences: AgentDifference[] = [];
+    if (Array.isArray(data.differences))
+      for (const value of data.differences) {
+        const { field, current, target: expected } = object(value);
         if (
-          !plain &&
-          ((!target.token && !target.active && !target.canIssue) ||
-            (row.registered &&
-              !!target.token &&
-              agent.auth.includes("bearer-env") &&
-              !(await this.environment(
-                vars.token_env,
-                target.token,
-                false,
-              ).catch(() => false))))
+          typeof field !== "string" ||
+          !Object.hasOwn(
+            { ...agent.status?.match, ...agent.status?.bearerMatch },
+            field,
+          ) ||
+          !(
+            current === null ||
+            current === "enabled" ||
+            current === "disabled" ||
+            current === "configured" ||
+            ((field === "url" || field.endsWith(".url")) &&
+              typeof current === "string" &&
+              /^https?:\/\/(?:\[[0-9a-f:]+\]|[0-9.]+)(?::[0-9]+)?\/(?:mcp|…)?$/i.test(
+                current,
+              ))
+          ) ||
+          !(
+            expected === null ||
+            (typeof expected === "string" && expected.length <= 2048)
+          )
         )
-          row.state = "credential";
-        row.canRegister =
-          (plain || !!target.token || !!target.canIssue || !!target.active) &&
-          agent.operations.includes("register") &&
-          (!row.registered || row.state === "credential");
-        row.canCheck = row.state === "registered" && !!agent.probe;
+          throw new HostError(
+            "incompatible",
+            "Invalid registration difference.",
+          );
+        differences.push({ field, current, target: expected, changed: true });
       }
-    } catch {
-      // CLI output can contain credentials. Only the semantic state crosses IPC.
-      row.failure = "status";
-    }
-    return row;
+    return {
+      state: state as "available" | "registered" | "conflict" | "unknown",
+      differences,
+      fingerprint:
+        typeof data.fingerprint === "string" &&
+        /^[a-f0-9]{64}$/.test(data.fingerprint)
+          ? data.fingerprint
+          : undefined,
+    };
   }
   async detect(
     target: AgentTarget,
@@ -275,21 +319,12 @@ export class AgentManager {
     this.running++;
     try {
       const path = await this.readPath(signal);
+      const jobs = definitions.values();
       const rows: AgentRow[] = [];
-      const work = definitions.values();
       const worker = async () => {
-        for (const agent of work) {
+        for (const a of jobs) {
           signal?.throwIfAborted();
-          const selected = this.selections.get(agent.id);
-          rows.push(
-            await this.inspect(
-              agent,
-              selectTarget(agent),
-              await this.lookup(agent.executable, selected, path),
-              !!selected,
-              signal,
-            ),
-          );
+          rows.push(await this.inspect(a, selectTarget(a), path, signal));
         }
       };
       await Promise.all([worker(), worker()]);
@@ -303,54 +338,25 @@ export class AgentManager {
     }
   }
   async detectOne(agent: AgentDefinition, target: AgentTarget) {
-    const [row] = await this.detect(target, undefined, [agent]);
-    return row!;
+    return this.inspect(agent, target, await this.readPath());
+  }
+  async inspectConfig(agent: AgentDefinition, target: AgentTarget) {
+    if (!agent.status)
+      throw new HostError(
+        "invalid_input",
+        "Configuration inspection unavailable.",
+      );
+    return (await this.status(agent, target, await this.readPath())).state;
   }
   async conflict(agent: AgentDefinition, target: AgentTarget) {
-    if (!agent.status) return;
-    const selected = this.selections.get(agent.id);
-    const binary = await this.lookup(
-      agent.executable,
-      selected,
-      await this.readPath(),
-    );
-    if (!binary) return;
-    const vars = variables(target);
-    let current: RegistrationEntry | undefined;
-    // Opening the comparison only reads the configured registration.
-    await this.status(
-      agent,
-      target,
-      binary,
-      {
-        id: agent.id,
-        name: agent.name,
-        executable: agent.executable,
-        logo: agent.logo,
-        installed: true,
-        manualSelection: !!selected,
-        registered: false,
-        state: "unknown",
-        canRegister: false,
-        canRemove: false,
-      },
-      undefined,
-      (entry) => {
-        current = entry;
-      },
-    );
-    if (!current) return;
-    const differences = configurationDifferences(current, agent.status, vars);
-    if (!differences) return;
-    const requiresCredential =
-      target.authentication !== "none" && !target.token && !target.active;
+    if (!target.identity) return;
+    const s = await this.status(agent, target, await this.readPath());
+    if (s.state !== "conflict") return;
     return {
-      differences,
-      requiresCredential,
+      ...s,
+      requiresCredential: !target.active,
       fingerprint:
-        agent.replaceInPlace && (!requiresCredential || target.active)
-          ? fingerprint(current)
-          : undefined,
+        target.active && agent.replaceInPlace ? s.fingerprint : undefined,
     };
   }
   async change(
@@ -366,157 +372,112 @@ export class AgentManager {
     reviewed?: string,
   ): Promise<AgentRow> {
     if (this.changing)
-      throw new HostError("busy", "Another agent operation is active.");
+      throw new HostError("busy", "An Agent operation is active.");
     this.changing = true;
     const check = () => {
       if (!target.valid())
         throw new HostError("cancelled", "Host selection changed.");
     };
     try {
-      const registering = action === "register" || action === "replace";
-      let current: RegistrationEntry | undefined;
-      const remember = (entry: RegistrationEntry) => {
-        current = entry;
-      };
-      const selected = this.selections.get(agent.id);
-      const binary = await this.lookup(
-        agent.executable,
-        selected,
-        await this.readPath(),
-      );
-      let row = await this.inspect(
-        agent,
-        target,
-        binary,
-        !!selected,
-        undefined,
-        remember,
-      );
-      const replaceApproved = () =>
-        !!agent.replaceInPlace &&
-        !!current &&
-        !!reviewed &&
-        fingerprint(current) === reviewed;
-      const allowed = () =>
-        action === "register"
-          ? row.canRegister
-          : action === "replace"
-            ? row.state === "conflict" && replaceApproved()
+      check();
+      if (!target.identity || !target.active || !target.manage)
+        throw new HostError(
+          "unauthorized",
+          "Select an active managed Agent identity.",
+        );
+      const path = await this.readPath();
+      const row = await this.inspect(agent, target, path);
+      const vars = variables(target);
+      const allowed =
+        action === "replace"
+          ? row.state === "conflict" && !!agent.replaceInPlace && !!reviewed
+          : action === "register"
+            ? row.canRegister
             : action === "remove"
               ? row.canRemove
               : row.canCheck;
-      const skipped = () =>
-        action === "replace" ? { ...row, failure: "changed" as const } : row;
-      if (!binary || !allowed()) return skipped();
-      const inspect = () => {
-        current = undefined;
-        return this.status(agent, target, binary, row, undefined, remember);
-      };
-      const vars = variables(target);
-      const plain = target.authentication === "none";
-      const header = !plain && !agent.auth.includes("bearer-env");
-      const persist = registering && !plain && !header;
+      if (!allowed) return row;
       check();
       if (
         !(await confirm({
           variable: vars.token_env,
-          header: registering && header,
-          persist,
+          persist: action === "register" && !!target.token,
+          header: false,
           startsOtherServers:
             action === "check" && agent.probe?.startsOtherServers,
         }))
       )
         return row;
       check();
-      row = await inspect();
-      if (!allowed()) return skipped();
+      const verified = await target.manage({ action: "list" });
+      check();
+      if (
+        !verified.agents.some(
+          (a) =>
+            a.agent_type === agent.id &&
+            a.agent_id === target.identity &&
+            a.credential_status === "active",
+        )
+      )
+        throw new HostError("unauthorized", "Active Agent identity required.");
       if (action === "check") {
-        const { probe, commands } = agent;
-        if (!probe || !commands.probe) return row;
-        check();
+        const probe = agent.probe,
+          args = agent.commands.probe;
+        if (!args || !probe) return row;
         try {
-          const output = await this.execute(
+          const binary = await this.launcher(agent, target.endpoint, path);
+          check();
+          const output = await runAgent(
             binary,
-            argumentsFor(commands.probe, vars),
+            argumentsFor(args, vars),
             undefined,
             undefined,
             {
-              credential:
-                plain || header
-                  ? undefined
-                  : {
-                      name: vars.token_env,
-                      token: vars.token || process.env[vars.token_env] || "",
-                    },
+              credential: {
+                name: vars.token_env,
+                token: target.token || process.env[vars.token_env] || "",
+              },
               exitCode: probe.exitCode,
             },
           );
           check();
-          row.state = connectionStatus(output, probe, vars);
+          return { ...row, state: connectionStatus(output, probe, vars) };
         } catch {
           check();
-          row.state = "connectionUnknown";
+          return { ...row, state: "connectionUnknown" };
         }
-        return row;
       }
-      let failure: NonNullable<AgentRow["failure"]> = "credential";
+      if (action === "register" && target.token) {
+        if (!(await this.environment(vars.token_env, target.token, true)))
+          return { ...row, state: "credential", failure: "credential" };
+        check();
+      }
       try {
-        check();
-        if (
-          registering &&
-          !plain &&
-          !target.token &&
-          !(target.active && !header)
-        )
-          return { ...row, state: "credential" };
-        if (
-          persist &&
-          !!target.token &&
-          !(await this.environment(vars.token_env, vars.token, false).catch(
-            () => false,
-          ))
-        ) {
-          check();
-          if (!(await this.environment(vars.token_env, vars.token, true)))
-            throw Error();
-          row = await inspect();
-        }
-        check();
-        if (!allowed()) return skipped();
-        failure = "command";
-        const args =
-          agent.commands[
-            action === "remove"
-              ? "remove"
-              : plain
-                ? "register"
-                : "registerBearer"
-          ];
-        if (!args) throw Error();
-        if (action === "register" && target.registerCLI && target.identity) {
-          await target.registerCLI(
-            agent.id,
-            target.identity,
-            target.endpoint,
-            binary.entry ?? binary.file,
-          );
-        } else await this.execute(binary, argumentsFor(args, vars));
-        row = await inspect();
-        if (
-          (registering && row.state !== "registered") ||
-          (action === "remove" &&
-            !(
-              row.state === "available" ||
-              (row.state === "credential" && !row.registered)
-            ))
-        )
-          row = { ...row, state: "failed", failure: "verification" };
+        await this.bridge.product(
+          action === "register"
+            ? "register-cli"
+            : action === "remove"
+              ? "remove-cli"
+              : "replace-cli",
+          agent.id,
+          target.endpoint,
+          {
+            executable: this.selectedPath(agent.id),
+            identity: target.identity,
+            fingerprint: reviewed,
+          },
+          path,
+        );
       } catch {
-        row = await inspect();
-        row.state = "failed";
-        row.failure = failure;
+        check();
+        return {
+          ...row,
+          state: "failed",
+          failure: action === "replace" ? "changed" : "command",
+        };
       }
-      return row;
+      check();
+      return this.inspect(agent, target, path);
     } finally {
       this.changing = false;
     }

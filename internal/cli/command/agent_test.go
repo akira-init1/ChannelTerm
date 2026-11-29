@@ -61,9 +61,14 @@ func TestAgentManagementCLIAndHTTPShareOnlyPublicIdentity(t *testing.T) {
 		t.Fatal("local and remote identity view differ", err)
 	}
 	t.Setenv(httpAuthTokenEnvVar, token)
-	for _, action := range []string{"list", "add", "rotate", "remove", "revoke"} {
-		if _, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: action, ID: issued.Identity.ID}); err == nil || !strings.Contains(err.Error(), "403") {
-			t.Fatal("agent accessed management", action, err)
+	for _, write := range []bool{false, true} {
+		if err := store.SetWriteAllowed(issued.Identity.ID, write); err != nil {
+			t.Fatal(err)
+		}
+		for _, action := range []string{"list", "add", "rotate", "remove", "revoke"} {
+			if _, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: action, ID: issued.Identity.ID}); err == nil || !strings.Contains(err.Error(), "403") {
+				t.Fatal("agent accessed management", action, err)
+			}
 		}
 	}
 }
@@ -255,11 +260,25 @@ func TestAgentRegistrationCLIHelper(t *testing.T) {
 		} else {
 			_, _ = os.Stdout.Write(data)
 		}
-	case "add":
+	case "add", "remove":
 		if os.Getenv("CHANNELTERM_TEST_REGISTRATION_FAIL") != "" {
 			os.Exit(1)
 		}
-		data, err := json.Marshal([]map[string]string{{"name": args[1], "url": args[2], "variable": args[3]}})
+		var rows []map[string]string
+		existing, err := os.ReadFile(path)
+		if err == nil && json.Unmarshal(existing, &rows) != nil || err != nil && !os.IsNotExist(err) {
+			os.Exit(1)
+		}
+		next := make([]map[string]string, 0, len(rows)+1)
+		for _, row := range rows {
+			if row["name"] != args[1] {
+				next = append(next, row)
+			}
+		}
+		if args[0] == "add" {
+			next = append(next, map[string]string{"name": args[1], "url": args[2], "variable": args[3]})
+		}
+		data, err := json.Marshal(next)
 		if err != nil || os.WriteFile(path, data, 0600) != nil {
 			os.Exit(1)
 		}
@@ -286,6 +305,8 @@ func TestAutomaticAgentRegistrationVerifiesAndRollsBack(t *testing.T) {
 		"status":         {"-test.run=^TestAgentRegistrationCLIHelper$", "--", "status"},
 		"registerBearer": {"-test.run=^TestAgentRegistrationCLIHelper$", "--", "add", "{{name}}", "{{url}}", "{{token_env}}"},
 	}}
+	p.ReplaceInPlace = true
+	p.Commands["remove"] = []string{"-test.run=^TestAgentRegistrationCLIHelper$", "--", "remove", "{{name}}"}
 	p.Status.NameField = "name"
 	p.Status.Match = map[string]any{"url": "{{url}}", "variable": "{{token_env}}"}
 	store, err := config.DefaultClientStore()
@@ -326,12 +347,30 @@ func TestAutomaticAgentRegistrationVerifiesAndRollsBack(t *testing.T) {
 	if err != nil || !bytes.Equal(before, after) {
 		t.Fatal("repeat setup changed credentials", err)
 	}
-	name := initmcp.ConfigurationFor(agentEndpoint(""), agents[0].ID).Name
-	if err := os.WriteFile(path, []byte(`[{"name":"`+name+`","url":"different"}]`), 0600); err != nil {
+	cfg := initmcp.ConfigurationFor(agentEndpoint(""), agents[0].ID)
+	name := cfg.Name
+	if err := os.WriteFile(path, []byte(`[{"name":"`+name+`","url":"different"},{"name":"other","url":"untouched"}]`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := run(); err == nil {
 		t.Fatal("conflicting registration accepted")
+	}
+	state, err := p.Registration(t.Context(), binary, cfg)
+	if err != nil || state.State != "conflict" || state.Fingerprint == "" {
+		t.Fatal("missing reviewable conflict", err)
+	}
+	if err := p.ChangeRegistration(t.Context(), binary, cfg, "replace-cli", "obsolete"); err == nil {
+		t.Fatal("replacement accepted stale review")
+	}
+	if err := p.ChangeRegistration(t.Context(), binary, cfg, "replace-cli", state.Fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.ChangeRegistration(t.Context(), binary, cfg, "remove-cli", ""); err != nil {
+		t.Fatal(err)
+	}
+	remaining, err := os.ReadFile(path)
+	if err != nil || string(remaining) != `[{"name":"other","url":"untouched"}]` {
+		t.Fatal("unrelated registration changed", err)
 	}
 }
 

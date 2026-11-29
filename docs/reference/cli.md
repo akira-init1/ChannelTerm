@@ -241,20 +241,18 @@ reply. Operation failures are JSON results; invalid command-line arguments remai
 local companion interface adds no remote registration API. Secrets are never returned; preview paths
 are for a trusted local caller/native confirmation, not Renderer or ordinary diagnostic logs.
 
-Requests choose `discover`, `preview`, `verify`, `apply` or `recover`. The `target` selects a supported
-`client` and `scope` (`user` or `project`); project scope requires an explicit absolute `project`
-directory. Codex supports user scope only. For example, a read-only preview is:
+Product operations use the built-in Registry. File operations accept `preview`, `apply` and
+`recover`. The target scope is `user` or `project`; the latter requires an explicit absolute
+directory. A passive preview can omit the Agent ID. Example:
 
 ```json
-{"action":"preview","target":{"client":"codex","scope":"user"},"endpoint":"http://127.0.0.1:37099/mcp"}
+{"action":"preview","agent_type":"codex","target":{"scope":"user"},"endpoint":"http://127.0.0.1:37099/mcp"}
 ```
 
-`preview` returns the exact path, current file fingerprint, existence and redacted selected entry
-before/after, plus detected command metadata. `verify` requires that fingerprint and uses only the
-existing credential and matching URL. `apply` requires the same fingerprint, endpoint, target and
-`file_fallback: true`; existing entries stay unchanged unless `replace: true` is also supplied.
-The trusted caller must confirm the concrete preview before apply. Credentials are not accepted in
-arguments or JSON; local Host configuration authority creates a new read-only agent.
+Writes require a public `agent_id`, the preview's fingerprint and `file_fallback: true`.
+Existing entries require explicit replacement. Main verifies the selected identity at the target
+Host and confirms the exact file with the user. This helper writes the identity-specific variable
+reference. It has no identity-store or credential-management capability.
 
 Files are limited to 1 MiB, valid UTF-8, ordinary files and supported JSON/TOML structures. Duplicate
 JSON keys and nesting beyond 64 levels are rejected. Numeric JSON values retain precision. Replacement
@@ -262,12 +260,9 @@ files request owner read/write permissions; Windows ACLs remain controlled by th
 A cooperative per-Host lock serializes setup, and byte fingerprints detect edits before atomic
 replacement. This is not a filesystem compare-and-swap against unrelated editors at publication.
 
-Results distinguish `preserved`, `applied`, `verified_existing`, `recovered_applied`, `rolled_back` and
-`none`. Known new credentials report `read_only`; existing effective permissions remain unknown.
-Errors distinguish configuration/preview conflicts, authentication rejection, permission denial,
-unavailable authentication, unreachable Host, application failure and manual recovery requirements.
-The [desktop workflow](../getting-started/mcp-server.md#desktop-client-setup-and-repair) owns scope,
-fallback, reload and interruption guidance. Legacy interactive init defaults remain unchanged.
+Results distinguish preserved, applied, already published, unpublished and absent recovery state.
+An unexpected fingerprint or older journal requires manual review. See the
+[desktop workflow](../getting-started/mcp-server.md#desktop-client-setup-and-repair).
 
 ## `serial`
 

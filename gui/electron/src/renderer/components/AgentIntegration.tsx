@@ -1,3 +1,4 @@
+import { AgentRepairDialog } from "./MCPSetup";
 import { AgentIdentities } from "./AgentIdentities";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import {
@@ -8,6 +9,7 @@ import {
 } from "../../shared/agents";
 import { host, unwrap } from "../host";
 import { AgentDetails, type AgentPopup } from "./AgentDetails";
+import { AgentHandoff } from "./AgentHandoff";
 import type { MenuPopupRequest } from "./WorkbenchMenu";
 
 const filters = ["installed", "all", "registered", "absent"] as const;
@@ -39,6 +41,8 @@ export function AgentIntegration({
   const [scanError, setScanError] = useState(false);
   const [actionError, setActionError] = useState<string>();
   const [popup, setPopup] = useState<AgentPopup>();
+  const [repair, setRepair] = useState<{ row: AgentRow; inspect: boolean }>();
+  const [handoffOpen, setHandoffOpen] = useState(false);
   const [toast, setToast] = useState<string>();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("installed");
@@ -208,15 +212,17 @@ export function AgentIntegration({
       {snapshot?.authenticated && !snapshot.canManage && (
         <p role="status">{t("setup.error.permission")}</p>
       )}
-      {snapshot?.canManage && (
-        <AgentIdentities t={t} snapshot={snapshot} refresh={detect} />
-      )}
       <section>
         <header>
           <h2>{t("agent.title")}</h2>
-          <button disabled={busy} onClick={() => void detect()}>
-            {t("agent.detect")}
-          </button>
+          <div className="agent-actions">
+            <button disabled={busy} onClick={() => void detect()}>
+              {t("agent.detect")}
+            </button>
+            <button className="primary" onClick={() => setHandoffOpen(true)}>
+              {t("agent.handoff.title")}
+            </button>
+          </div>
         </header>
         <div className="agent-controls">
           <input
@@ -353,7 +359,11 @@ export function AgentIntegration({
                       {t("agent.remove")}
                     </button>
                   )}
-                  {(row.installed || row.manualSelection) && (
+                  {(row.installed ||
+                    row.manualSelection ||
+                    row.passiveCheck ||
+                    row.repairScopes ||
+                    row.hasGuide) && (
                     <button
                       className="quiet"
                       disabled={busy}
@@ -381,6 +391,31 @@ export function AgentIntegration({
                             row.manualSelection,
                           ),
                           item("retry", "agent.detectOne"),
+                          ...(row.passiveCheck
+                            ? [
+                                {
+                                  id: "setup.inspect",
+                                  label: "setup.inspect",
+                                  enabled: true,
+                                  onChoose: () =>
+                                    row.repairScopes
+                                      ? setRepair({ row, inspect: true })
+                                      : void change(row, "inspectConfig"),
+                                },
+                              ]
+                            : []),
+                          ...(row.repairScopes
+                            ? [
+                                {
+                                  id: "agent.advancedRepair",
+                                  label: "agent.advancedRepair",
+                                  enabled:
+                                    !!snapshot?.canManage && !!row.identityID,
+                                  onChoose: () =>
+                                    setRepair({ row, inspect: false }),
+                                },
+                              ]
+                            : []),
                           ...(row.hasGuide
                             ? [item("guide", "agent.guide")]
                             : []),
@@ -396,6 +431,40 @@ export function AgentIntegration({
           })}
         </ul>
       </section>
+      {snapshot?.canManage && (
+        <AgentIdentities t={t} snapshot={snapshot} refresh={detect} />
+      )}
+      {repair && snapshot && (
+        <AgentRepairDialog
+          {...repair}
+          endpoint={snapshot.endpoint}
+          t={t}
+          onClose={() => setRepair(undefined)}
+        />
+      )}
+      {handoffOpen && (
+        <AgentHandoff
+          endpoint={snapshot?.endpoint || endpoint || ""}
+          canManage={!!snapshot?.canManage}
+          t={t}
+          onClose={() => setHandoffOpen(false)}
+          onIssued={(identity) => {
+            setSnapshot(
+              (previous) =>
+                previous && {
+                  ...previous,
+                  identities: [
+                    ...(previous.identities ?? []).filter(
+                      (a) => a.agent_id !== identity.agent_id,
+                    ),
+                    identity,
+                  ],
+                },
+            );
+          }}
+          onIssueError={() => void detect()}
+        />
+      )}
       {popup && snapshot ? (
         <AgentDetails
           key={popup.details.kind + ("agent" in popup ? popup.agent.id : "")}

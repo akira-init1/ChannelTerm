@@ -155,11 +155,14 @@ declare const __AGENT_REGISTRY__: {
   defaultLogo: string;
 };
 const registry = __AGENT_REGISTRY__;
-const agentManager = new AgentManager(registry.agents);
 const fileExecutable = join(
   app.isPackaged ? process.resourcesPath : resolve(__dirname, ".."),
   "files",
   process.platform === "win32" ? "channelterm.exe" : "channelterm",
+);
+const agentManager = new AgentManager(
+  registry.agents,
+  new DesktopMCPSetup(fileExecutable),
 );
 const commandSnippets = new CommandSnippets(
   join(app.getPath("userData"), "command-snippets.json"),
@@ -560,18 +563,17 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
     },
     [channels.detectAgents]: () => context.agents.detect(),
     [channels.changeAgent]: (request) => {
-      if (windowContexts().some((owner) => owner.mcpSetup.busy))
+      if (
+        windowContexts().some(
+          (owner) => owner.mcpSetup.busy || owner.agents.busy,
+        )
+      )
         throw new HostError("busy", "MCP client setup is in progress.");
       return context.agents.change(request);
     },
     [channels.agentIdentity]: (request) => context.agents.identity(request),
-    [channels.mcpSetupClients]: () => context.mcpSetup.discover(),
-    [channels.mcpSetupRecover]: () => {
-      if (agentManager.busy)
-        throw new HostError("busy", "An agent change is in progress.");
-      return context.mcpSetup.recover();
-    },
-    [channels.mcpSetup]: (request) => {
+    [channels.agentHandoff]: (request) => context.agents.handOff(request),
+    [channels.agentRepair]: (request) => {
       if (agentManager.busy)
         throw new HostError("busy", "An agent change is in progress.");
       if (!isMCPSetupRequest(request))
@@ -583,9 +585,19 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
         desktop.quitting
       )
         throw new HostError("busy", "The window is changing or closing.");
+      if (
+        !agentManager
+          .definition(request.product)
+          .repair?.scopes.includes(request.scope)
+      )
+        throw new HostError("invalid_input", "Unsupported repair scope.");
       return context.mcpSetup.perform(
         request,
-        context.endpoint,
+        context.agents.repairTarget(
+          request.product,
+          request.endpoint,
+          request.identity,
+        ),
         async () => {
           const picked = await dialog.showOpenDialog(context.window, {
             properties: ["openDirectory"],
@@ -599,15 +611,23 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
           });
           const answer = await dialog.showMessageBox(context.window, {
             type: inspect ? "info" : "warning",
-            message: i18n._(inspect ? "setup.inspect" : "setup.confirm"),
+            message: i18n._(
+              inspect
+                ? "setup.inspect"
+                : request.action === "recover"
+                  ? "setup.recover"
+                  : "setup.confirm",
+            ),
             detail: [
               preview.path,
-              i18n._("setup.fallback"),
+              request.endpoint,
+              request.identity ?? "",
+              preview.legacy ? i18n._("agent.legacyEntry") : "",
+              preview.pending ? i18n._("setup.recover") : "",
               i18n._("setup.normalization"),
-              i18n._("setup.secret"),
               preview.existing && !request.replace
                 ? i18n._("setup.preserveNotice")
-                : i18n._("setup.newCredential"),
+                : "",
               i18n._("setup.before"),
               preview.before,
               i18n._("setup.after"),
@@ -1309,7 +1329,7 @@ function registerIPC(): void {
             [
               channels.saveHostEndpoint,
               channels.setBackgroundMCP,
-              channels.mcpSetup,
+              channels.agentRepair,
               channels.manageSSH,
               channels.browseSSH,
               channels.startTransfer,
@@ -1354,7 +1374,8 @@ function registerIPC(): void {
                     channels.startRecording,
                     channels.changeAgent,
                     channels.agentIdentity,
-                    channels.mcpSetup,
+                    channels.agentHandoff,
+                    channels.agentRepair,
                     channels.changeSnippet,
                     channels.stopRecording,
                     channels.saveHostEndpoint,
@@ -1471,7 +1492,6 @@ function makeWindow(
         const host = context.host;
         return {
           endpoint: context.endpoint,
-          registerCLI: context.mcpSetup.registerAgent.bind(context.mcpSetup),
           manage:
             context.connected && host ? host.manageAgent.bind(host) : undefined,
           valid: () =>
@@ -1482,6 +1502,10 @@ function makeWindow(
             !context.savingEndpoint &&
             !context.connecting,
         };
+      },
+      (endpoint, id) => {
+        for (const owner of windowContexts())
+          if (owner.endpoint === endpoint) owner.agents.clearHandoff(id);
       },
     ),
     closingRecordings: false,

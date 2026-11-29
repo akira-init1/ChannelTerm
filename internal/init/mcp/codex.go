@@ -52,7 +52,8 @@ func (*codexAdapter) Example(endpoint Endpoint) (string, error) {
 	return string(data), nil
 }
 
-func (a *codexAdapter) Install(endpoint Endpoint) (InstallResult, error) {
+func (a *codexAdapter) InstallStdio() (InstallResult, error) {
+	endpoint := DefaultEndpoint()
 	root, err := readTOML(a.path)
 	if err != nil {
 		return InstallResult{Path: a.path}, err

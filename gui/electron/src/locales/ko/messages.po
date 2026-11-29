@@ -655,6 +655,11 @@ msgstr "ID 만들기"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.advancedRepair"
+msgstr "고급 구성 복구"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.all"
 msgstr "모든 에이전트"
 
@@ -875,6 +880,131 @@ msgstr "다음 명령으로 연결을 확인한 후 에이전트에서 terminal_
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.handoff.automatic"
+msgstr "자동 생성"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.bearer"
+msgstr "독립 Bearer 토큰"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeAnyway"
+msgstr "닫고 토큰 버리기"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeWarning"
+msgstr "닫기 전에 토큰을 안전한 곳에 보관하세요. 나중에 새 토큰이 필요하면 Agent ID 목록에서 자격 증명을 재발급하세요."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyEndpoint"
+msgstr "주소 복사"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyToken"
+msgstr "토큰 복사"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.create"
+msgstr "ID 생성 및 구성 만들기"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.created"
+msgstr "ID가 생성되었습니다. Agent에서 MCP 연결을 확인하세요."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.deliveryError"
+msgstr "자격 증명 작업을 완료할 수 없습니다. 전달이 만료된 경우 Agent ID 목록에서 자격 증명을 재발급하세요."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpoint"
+msgstr "MCP 서비스 주소"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpointCopied"
+msgstr "MCP 주소를 복사했습니다"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.format"
+msgstr "구성 형식"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.generic"
+msgstr "이 예제를 Agent의 MCP 설정에 맞게 수정하세요."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.invalidName"
+msgstr "표시 가능한 문자로 UTF-8 기준 128바이트 이하의 이름을 입력하세요."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.issueError"
+msgstr "ID 생성 여부를 확인할 수 없습니다. 다시 시도하기 전에 Agent ID 목록을 확인하세요."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.keepOpen"
+msgstr "계속 열어 두기"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.preview"
+msgstr "구성 미리 보기"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.remote"
+msgstr "다른 기기에서 Agent를 실행하는 경우 해당 기기에서 접근할 수 있는 MCP 주소를 사용하세요. localhost 및 루프백 주소는 Host 기기에서만 사용할 수 있습니다."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.requiresHost"
+msgstr "ID를 만들려면 Agent 관리 권한으로 Host에 연결하세요."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.save"
+msgstr "구성 저장"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.saved"
+msgstr "구성을 저장했습니다"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.title"
+msgstr "타사 Agent 연결"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.tokenCopied"
+msgstr "토큰을 복사했습니다"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.type"
+msgstr "타사 Agent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.unverified"
+msgstr "연결 미확인"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.header"
 msgstr "CLI가 명령 인수로 토큰을 받으며 헤더를 평문으로 저장할 수 있습니다."
 
@@ -902,6 +1032,12 @@ msgstr "기존 구성 유지"
 #: src/shared/menu-messages.ts
 msgid "agent.keepHint"
 msgstr "이 CLI에는 확인된 직접 업데이트 방법이 없습니다. 에이전트에서 항목을 편집하거나 이름을 바꾼 다음 다시 감지하세요."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "agent.legacyEntry"
+msgstr "기존 channelterm 항목은 유지됩니다."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3556,11 +3692,6 @@ msgstr "변경 전 (민감 정보 가림)"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.client"
-msgstr "MCP 클라이언트"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.configure"
 msgstr "구성 또는 복구 미리 보기"
 
@@ -3571,18 +3702,8 @@ msgstr "파일 어댑터로 이 구성을 적용할까요?"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.detected"
-msgstr "감지됨"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.error.apply"
 msgstr "구성을 완료하지 못했습니다. 다시 변경하기 전에 복구 상태와 원래 구성을 확인하세요."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.error.authentication"
-msgstr "자격 증명이 없거나 인증이 거부되었습니다. Host 인증 영역을 확인한 후 이 클라이언트를 명시적으로 복구하세요."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3601,11 +3722,6 @@ msgstr "구성이 손상되었거나 가려졌거나 사용할 수 없거나 범
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.error.network"
-msgstr "Host에 연결하거나 확인할 수 없습니다. 엔드포인트와 준비 상태를 확인하세요."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.error.permission"
 msgstr "Host가 권한을 거부했습니다. 권한을 확인하세요. 자격 증명 교체는 쓰기 권한을 부여하지 않습니다."
 
@@ -3613,17 +3729,6 @@ msgstr "Host가 권한을 거부했습니다. 권한을 확인하세요. 자격 
 #: src/shared/menu-messages.ts
 msgid "setup.error.recovery"
 msgstr "외부 변경 또는 정리 실패로 안전하게 복구할 수 없습니다. 수동 확인을 위해 파일과 등록을 유지하세요."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.error.unavailable"
-msgstr "Host 인증을 사용할 수 없습니다. 새 자격 증명을 만들기 전에 구성을 확인하세요."
-
-#. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
-msgid "setup.fallback"
-msgstr "공식 명령을 먼저 확인합니다. 지속적인 인증과 안전한 교체 미리 보기를 제공하지 못하면 파일 어댑터 사용을 명시적으로 확인해야 합니다."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3638,39 +3743,8 @@ msgstr "클라이언트 하나와 명시적인 범위를 선택하세요. 쓰기
 #. js-lingui-explicit-id
 #: src/main/index.ts
 #: src/shared/menu-messages.ts
-msgid "setup.newCredential"
-msgstr "새 자격 증명은 독립적이며 읽기 전용입니다. 안전하게 롤백할 수 있으면 새 자격 증명을 제거합니다. 기존 자격 증명은 자동으로 취소하지 않습니다."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.noneDetected"
-msgstr "지원 클라이언트를 찾지 못했습니다. 알려진 클라이언트를 직접 선택하여 구성을 확인할 수 있습니다."
-
-#. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
 msgid "setup.normalization"
 msgstr "선택한 항목 전체를 교체합니다. 다른 설정 값은 유지합니다. 직렬화 과정에서 형식을 정규화하고 TOML 주석을 제거합니다."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.notDetected"
-msgstr "감지되지 않음"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.open"
-msgstr "MCP 클라이언트 구성 또는 복구"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.permissions.read_only"
-msgstr "새 자격 증명: 읽기 전용"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.permissions.unknown"
-msgstr "실제 권한: 확인되지 않음"
 
 #. js-lingui-explicit-id
 #: src/main/index.ts
@@ -3684,14 +3758,10 @@ msgid "setup.project"
 msgstr "선택한 프로젝트 폴더"
 
 #. js-lingui-explicit-id
+#: src/main/index.ts
 #: src/shared/menu-messages.ts
 msgid "setup.recover"
 msgstr "중단된 구성 확인"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.reload"
-msgstr "저장 후 선택한 클라이언트를 다시 시작하거나 다시 불러오고 MCP 상태를 확인하세요. 이 독립적인 읽기 전용 검사는 클라이언트가 구성을 불러왔음을 증명하지 않습니다. 프로젝트 재정의가 우선할 수 있습니다."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3701,7 +3771,7 @@ msgstr "기존 ChannelTerm 항목을 명시적으로 교체"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.result.applied"
-msgstr "구성을 저장하고 독립적인 읽기 전용 접근을 확인했습니다. 클라이언트를 다시 불러와야 합니다."
+msgstr "구성을 저장했습니다. 이 ID의 환경 변수를 설정하고 클라이언트를 다시 로드하세요."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3726,12 +3796,7 @@ msgstr "중단된 작업이 이미 구성을 저장했습니다. 자격 증명�
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.result.rolled_back"
-msgstr "게시되지 않은 구성을 복구했습니다. 새 자격 증명을 제거하고 원래 구성을 유지했습니다."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.result.verified_existing"
-msgstr "기존 자격 증명이 읽기 전용 검사를 통과했습니다. 클라이언트 재로드 또는 실제 권한은 추정하지 않습니다."
+msgstr "파일을 쓰지 않았습니다. 복구가 완료되었습니다."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3744,20 +3809,9 @@ msgid "setup.scope"
 msgstr "구성 범위"
 
 #. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
-msgid "setup.secret"
-msgstr "저장 파일에는 비공개 클라이언트 자격 증명이 포함됩니다. 공유하거나 커밋하지 마세요."
-
-#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.user"
 msgstr "사용자 구성"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.verify"
-msgstr "기존 접근 확인"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

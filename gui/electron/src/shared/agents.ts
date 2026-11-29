@@ -28,6 +28,8 @@ export interface AgentRow {
   canRemove: boolean;
   canCheck?: boolean;
   hasGuide?: boolean;
+  repairScopes?: ("user" | "project")[];
+  passiveCheck?: boolean;
   failure?:
     | "version"
     | "capability"
@@ -52,6 +54,7 @@ export const agentActions = [
   "openPath",
   "restorePath",
   "retry",
+  "inspectConfig",
   "conflict",
   "guide",
   "copyGuide",
@@ -82,6 +85,10 @@ export interface AgentDifference {
 export type AgentReply =
   | AgentRow
   | null
+  | {
+      kind: "inspection";
+      state: "registered" | "conflict" | "available" | "unknown";
+    }
   | { kind: "path"; path?: string }
   | {
       kind: "guide";
@@ -126,6 +133,7 @@ export function isAgentIdentity(value: unknown): value is AgentIdentity {
   if (!value || typeof value !== "object") return false;
   const v = value as Record<string, unknown>;
   return (
+    Object.keys(v).length === 5 &&
     typeof v.agent_id === "string" &&
     /^CL-[a-f0-9]{32}$/.test(v.agent_id) &&
     typeof v.agent_type === "string" &&

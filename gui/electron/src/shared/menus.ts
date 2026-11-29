@@ -275,7 +275,7 @@ export function applicationMenu(state: MenuState): MenuEntry[] {
       children: [
         {
           id: "setup.open",
-          label: "setup.open",
+          label: "welcome.aiIntegration",
           enabled: !state.busy,
           action: { id: "setup.open" },
         },

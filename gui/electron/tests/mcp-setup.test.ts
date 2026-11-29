@@ -8,7 +8,9 @@ import {
 } from "../src/shared/mcp-setup";
 
 const request: MCPSetupRequest = {
-  client: "codex",
+  product: "codex",
+  endpoint: "http://127.0.0.1:37099/mcp",
+  identity: "CL-" + "a".repeat(32),
   scope: "user",
   action: "configure",
   replace: false,
@@ -19,10 +21,12 @@ const preview = {
     before: "null",
     after: '{"url":"http://127.0.0.1:37099/mcp","http_headers":"[redacted]"}',
     existing: false,
+    legacy: false,
     fingerprint: "a".repeat(64),
   },
-  client: { official: "needs_explicit_file_fallback" },
+  pending: false,
 };
+const selection = { authorize: async () => {} };
 const endpoint = "http://127.0.0.1:37099/mcp";
 
 test("setup IPC accepts only finite intent without paths, commands or credentials", () => {
@@ -31,7 +35,8 @@ test("setup IPC accepts only finite intent without paths, commands or credential
     { path: "private" },
     { credential: "secret" },
     { client: {} },
-    { scope: "project" },
+    { client: "zoo" },
+    { scope: "device" },
     { action: "spawn" },
     { replace: 1 },
   ])
@@ -49,7 +54,7 @@ test("native preview cancellation never applies; exact path and diff stay out of
   });
   const result = await setup.perform(
     request,
-    endpoint,
+    selection,
     async () => undefined,
     async (value) => {
       assert.equal(value.path, preview.plan.path);
@@ -60,7 +65,7 @@ test("native preview cancellation never applies; exact path and diff stay out of
   assert.deepEqual(result, { state: "cancelled" });
   assert.deepEqual(
     calls.map((call) => call.action),
-    ["recover", "preview"],
+    ["preview"],
   );
   assert.equal(JSON.stringify(result).includes("private-profile"), false);
 });
@@ -84,15 +89,18 @@ test("only confirmed native preview authorizes exact fingerprint and explicit fi
   });
   const result = await setup.perform(
     { ...request, replace: true },
-    endpoint,
+    selection,
     async () => undefined,
     async () => true,
   );
   assert.equal(result.state, "applied");
-  assert.equal(result.permissions, "read_only");
+  assert.deepEqual(result, { state: "applied" });
   assert.deepEqual(calls.at(-1), {
     action: "apply",
-    target: { client: "codex", scope: "user" },
+    target: { scope: "user" },
+    agent_type: "codex",
+    agent_id: request.identity,
+    executable: undefined,
     endpoint,
     fingerprint: "a".repeat(64),
     replace: true,
@@ -105,19 +113,15 @@ test("interrupted recovery never silently starts a second mutation and project s
   let calls = 0;
   const recovery = new DesktopMCPSetup("unused", async () => {
     calls++;
-    return { ok: true, value: { state: "recovered_applied" } };
+    return { ok: true, value: { ...preview, pending: true } };
   });
   const result = await recovery.perform(
     request,
-    endpoint,
-    async () => {
-      assert.fail("must not choose");
-    },
-    async () => {
-      assert.fail("must not confirm");
-    },
+    selection,
+    async () => undefined,
+    async () => assert.fail(),
   );
-  assert.equal(result.state, "recovered_applied");
+  assert.equal(result.code, "recovery");
   assert.equal(calls, 1);
   const cancelled = new DesktopMCPSetup("unused", async () => ({
     ok: true,
@@ -126,8 +130,8 @@ test("interrupted recovery never silently starts a second mutation and project s
   assert.equal(
     (
       await cancelled.perform(
-        { ...request, client: "claude", scope: "project" },
-        endpoint,
+        { ...request, product: "claude-code", scope: "project" },
+        selection,
         async () => undefined,
         async () => {
           assert.fail("must not preview");
@@ -154,12 +158,58 @@ test("malformed preview and concurrent work fail closed without applying", async
   });
   const running = setup.perform(
     request,
-    endpoint,
+    selection,
     async () => undefined,
     async () => true,
   );
-  await assert.rejects(setup.discover(), { code: "busy" });
+  await assert.rejects(
+    setup.perform(
+      request,
+      selection,
+      async () => undefined,
+      async () => true,
+    ),
+    { code: "busy" },
+  );
   release();
   await assert.rejects(running, { code: "incompatible" });
   assert.equal(setup.busy, false);
+});
+
+test("inspection and rejected management never apply or invoke recovery", async () => {
+  const calls: string[] = [];
+  const setup = new DesktopMCPSetup("unused", async (raw) => {
+    calls.push((raw as { action: string }).action);
+    return { ok: true, value: preview };
+  });
+  const selection = {
+    authorize: async (write: boolean) => {
+      if (write) throw Error("management required");
+    },
+  };
+  await assert.rejects(
+    setup.perform(
+      request,
+      selection,
+      async () => undefined,
+      async () => true,
+    ),
+  );
+  await assert.rejects(
+    setup.perform(
+      { ...request, action: "recover" },
+      selection,
+      async () => undefined,
+      async () => true,
+    ),
+  );
+  assert.deepEqual(calls, []);
+  const result = await setup.perform(
+    { ...request, action: "inspect", identity: undefined },
+    selection,
+    async () => undefined,
+    async () => true,
+  );
+  assert.equal(result.state, "viewed");
+  assert.deepEqual(calls, ["preview"]);
 });

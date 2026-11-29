@@ -4,6 +4,7 @@ import type {
   AgentRequest,
   AgentIdentityRequest,
 } from "./agents";
+import type { AgentHandoffReply, AgentHandoffRequest } from "./agent-handoff";
 import type { DebugPayload, CommandSnippet, SnippetChange } from "./debug-send";
 import type { UBootRequest, UBootJob } from "./uboot";
 import type {
@@ -14,11 +15,7 @@ import type {
 } from "./devices";
 import type { DebugOverview } from "./debug";
 import type { RecordingRequest, RecordingStatus } from "./logging";
-import type {
-  MCPSetupClient,
-  MCPSetupRequest,
-  MCPSetupResult,
-} from "./mcp-setup";
+import type { MCPSetupRequest, MCPSetupResult } from "./mcp-setup";
 import type { ActivitySnapshot } from "./activity";
 import type {
   AgentActivityRequest,
@@ -230,9 +227,10 @@ export interface DesktopAPI {
     endpoint: string;
     request: AgentIdentityRequest;
   }): Promise<Result<string | null>>;
-  mcpSetupClients(): Promise<Result<MCPSetupClient[]>>;
-  mcpSetupRecover(): Promise<Result<MCPSetupResult>>;
-  mcpSetup(request: MCPSetupRequest): Promise<Result<MCPSetupResult>>;
+  agentHandoff(
+    request: AgentHandoffRequest,
+  ): Promise<Result<AgentHandoffReply>>;
+  agentRepair(request: MCPSetupRequest): Promise<Result<MCPSetupResult>>;
   startRecording(request: RecordingRequest): Promise<Result<void>>;
   stopRecording(id: string): Promise<Result<void>>;
   deleteRecordingFile(): Promise<Result<boolean>>;
@@ -358,9 +356,8 @@ export const channels = {
   detectAgents: "agents:detect",
   changeAgent: "agents:change",
   agentIdentity: "agents:identity",
-  mcpSetupClients: "mcp-setup:clients",
-  mcpSetupRecover: "mcp-setup:recover",
-  mcpSetup: "mcp-setup:perform",
+  agentHandoff: "agents:handoff",
+  agentRepair: "agents:repair",
   startRecording: "logs:start",
   stopRecording: "logs:stop",
   deleteRecordingFile: "logs:delete-file",

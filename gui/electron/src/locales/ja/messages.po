@@ -655,6 +655,11 @@ msgstr "登録 ID を作成"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.advancedRepair"
+msgstr "設定の詳細修復"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.all"
 msgstr "すべてのエージェント"
 
@@ -875,6 +880,131 @@ msgstr "次のコマンドで接続を確認し、エージェントで terminal
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.handoff.automatic"
+msgstr "自動生成"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.bearer"
+msgstr "専用 Bearer トークン"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeAnyway"
+msgstr "トークンを破棄して閉じる"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeWarning"
+msgstr "閉じる前にトークンを安全な場所に保存してください。後から新しいトークンが必要になった場合は、Agent ID の一覧から認証情報を再発行してください。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyEndpoint"
+msgstr "アドレスをコピー"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyToken"
+msgstr "トークンをコピー"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.create"
+msgstr "ID を作成して設定を生成"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.created"
+msgstr "ID を作成しました。Agent 側で MCP 接続を確認してください。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.deliveryError"
+msgstr "認証情報の操作を完了できませんでした。受け取りが無効になった場合は、Agent ID の一覧から認証情報を再発行してください。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpoint"
+msgstr "MCP サービスのアドレス"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpointCopied"
+msgstr "MCP アドレスをコピーしました"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.format"
+msgstr "設定形式"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.generic"
+msgstr "この例を使用する Agent の MCP 設定形式に合わせて調整してください。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.invalidName"
+msgstr "表示可能な文字を使い、UTF-8 で 128 バイト以内の名前を入力してください。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.issueError"
+msgstr "ID を作成できたか確認できませんでした。再試行する前に Agent ID の一覧を確認してください。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.keepOpen"
+msgstr "開いたままにする"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.preview"
+msgstr "設定プレビュー"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.remote"
+msgstr "別のマシンで動作する Agent には、そのマシンからアクセスできる MCP アドレスを指定してください。localhost とループバックアドレスは Host 自身でのみ使えます。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.requiresHost"
+msgstr "ID を作成するには、Agent を管理できる権限で Host に接続してください。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.save"
+msgstr "設定を保存"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.saved"
+msgstr "設定を保存しました"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.title"
+msgstr "サードパーティー Agent を接続"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.tokenCopied"
+msgstr "トークンをコピーしました"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.type"
+msgstr "サードパーティー Agent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.unverified"
+msgstr "接続未確認"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.header"
 msgstr "CLI はコマンド引数でトークンを受け取り、平文でヘッダーを保存する可能性があります。"
 
@@ -902,6 +1032,12 @@ msgstr "既存の設定を維持"
 #: src/shared/menu-messages.ts
 msgid "agent.keepHint"
 msgstr "この CLI で直接更新できることは確認できていません。エージェントで設定を編集または改名し、再検出してください。"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "agent.legacyEntry"
+msgstr "旧形式の channelterm エントリは保持されます。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3556,11 +3692,6 @@ msgstr "変更前（機密情報を非表示）"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.client"
-msgstr "MCP クライアント"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.configure"
 msgstr "設定・修復内容をプレビュー"
 
@@ -3571,18 +3702,8 @@ msgstr "ファイルアダプターでこの設定を適用しますか？"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.detected"
-msgstr "検出済み"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.error.apply"
 msgstr "設定が完了しませんでした。再変更前に復旧状態と元の設定を確認してください。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.error.authentication"
-msgstr "認証情報がないか、認証が拒否されました。Host の認証領域を確認してから、このクライアントを明示的に修復してください。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3601,11 +3722,6 @@ msgstr "設定が破損、上書き、使用不可、または範囲・バージ
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.error.network"
-msgstr "Host に接続できないか検証できません。エンドポイントと起動状態を確認してください。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.error.permission"
 msgstr "Host が権限を拒否しました。認可を確認してください。認証情報の置換で書き込み権限は付与されません。"
 
@@ -3613,17 +3729,6 @@ msgstr "Host が権限を拒否しました。認可を確認してください�
 #: src/shared/menu-messages.ts
 msgid "setup.error.recovery"
 msgstr "外部変更またはクリーンアップ失敗のため、安全に復旧できません。手動確認のためファイルと登録を保持してください。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.error.unavailable"
-msgstr "Host の認証が使用できません。新しい認証情報を作る前に設定を確認してください。"
-
-#. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
-msgid "setup.fallback"
-msgstr "まず公式コマンドを確認します。永続的な認証と安全な置換プレビューを提供できない場合、ファイルアダプターへの切り替えには明示的な確認が必要です。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3638,39 +3743,8 @@ msgstr "クライアントと適用範囲を選択してください。書き込
 #. js-lingui-explicit-id
 #: src/main/index.ts
 #: src/shared/menu-messages.ts
-msgid "setup.newCredential"
-msgstr "新しい認証情報は独立した読み取り専用です。安全に戻せる場合は新しい認証情報を削除します。古い認証情報は自動失効しません。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.noneDetected"
-msgstr "対応クライアントが検出されませんでした。既知のクライアントを明示的に選択して設定を確認できます。"
-
-#. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
 msgid "setup.normalization"
 msgstr "選択した項目全体を置換します。他の設定値は保持します。シリアル化により書式を正規化し、TOML コメントを削除します。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.notDetected"
-msgstr "未検出"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.open"
-msgstr "MCP クライアントの設定・修復"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.permissions.read_only"
-msgstr "新しい認証情報：読み取り専用"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.permissions.unknown"
-msgstr "実効権限：未検証"
 
 #. js-lingui-explicit-id
 #: src/main/index.ts
@@ -3684,14 +3758,10 @@ msgid "setup.project"
 msgstr "選択したプロジェクトフォルダー"
 
 #. js-lingui-explicit-id
+#: src/main/index.ts
 #: src/shared/menu-messages.ts
 msgid "setup.recover"
 msgstr "中断した設定を確認"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.reload"
-msgstr "保存後、選択したクライアントを再起動または再読み込みし、MCP の状態を確認してください。この独立した読み取り専用プローブは、クライアントによる設定の読み込みを証明しません。プロジェクト設定が優先される場合があります。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3701,7 +3771,7 @@ msgstr "既存の ChannelTerm 項目を明示的に置換する"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.result.applied"
-msgstr "設定を保存し、独立した読み取り専用アクセスを検証しました。クライアントの再読み込みが必要です。"
+msgstr "設定を保存しました。この ID 専用の環境変数を設定し、クライアントを再読み込みしてください。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3726,12 +3796,7 @@ msgstr "中断した設定は既に保存されていました。認証情報を
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.result.rolled_back"
-msgstr "未反映の設定を復旧しました。新しい認証情報を削除し、元の設定を保持しました。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.result.verified_existing"
-msgstr "既存の認証情報が読み取り専用プローブに成功しました。クライアントの再読み込みや実効権限は推測しません。"
+msgstr "ファイルは書き込まれていません。復旧が完了しました。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3744,20 +3809,9 @@ msgid "setup.scope"
 msgstr "設定の適用範囲"
 
 #. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
-msgid "setup.secret"
-msgstr "保存されるファイルには秘密のクライアント認証情報が含まれます。共有やコミットをしないでください。"
-
-#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.user"
 msgstr "ユーザー設定"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.verify"
-msgstr "既存のアクセスを検証"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

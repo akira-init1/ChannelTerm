@@ -4,6 +4,81 @@ import type { MessageDescriptor } from "@lingui/core";
 // transform. Translations belong in PO catalogs; this file owns IDs and English defaults.
 export const menuMessages = [
   /* i18n */ { id: "agent.confirm", message: "Confirm" },
+  /* i18n */ {
+    id: "agent.handoff.title",
+    message: "Connect a third-party Agent",
+  },
+  /* i18n */ { id: "agent.handoff.endpoint", message: "MCP service address" },
+  /* i18n */ {
+    id: "agent.handoff.remote",
+    message:
+      "For an Agent on another machine, use an MCP address reachable from that machine. Localhost and loopback addresses work only on the Host machine.",
+  },
+  /* i18n */ {
+    id: "agent.handoff.bearer",
+    message: "Independent Bearer token",
+  },
+  /* i18n */ {
+    id: "agent.handoff.automatic",
+    message: "Generated automatically",
+  },
+  /* i18n */ { id: "agent.handoff.format", message: "Configuration format" },
+  /* i18n */ { id: "agent.handoff.preview", message: "Configuration preview" },
+  /* i18n */ {
+    id: "agent.handoff.invalidName",
+    message: "Enter a name up to 128 UTF-8 bytes using visible characters.",
+  },
+  /* i18n */ {
+    id: "agent.handoff.generic",
+    message: "Adapt this example to your Agent’s MCP settings.",
+  },
+  /* i18n */ {
+    id: "agent.handoff.created",
+    message: "Identity created. Verify the MCP connection from your Agent.",
+  },
+  /* i18n */ {
+    id: "agent.handoff.requiresHost",
+    message:
+      "Connect to a Host with Agent management access to create an identity.",
+  },
+  /* i18n */ {
+    id: "agent.handoff.closeWarning",
+    message:
+      "Keep a private copy of the token before closing. To obtain another token later, reissue the credential in Agent identities.",
+  },
+  /* i18n */ { id: "agent.handoff.keepOpen", message: "Keep open" },
+  /* i18n */ {
+    id: "agent.handoff.closeAnyway",
+    message: "Close and discard token",
+  },
+  /* i18n */ {
+    id: "agent.handoff.create",
+    message: "Create identity and generate configuration",
+  },
+  /* i18n */ { id: "agent.handoff.copyToken", message: "Copy token" },
+  /* i18n */ { id: "agent.handoff.copyEndpoint", message: "Copy address" },
+  /* i18n */ {
+    id: "agent.handoff.endpointCopied",
+    message: "MCP address copied",
+  },
+  /* i18n */ { id: "agent.handoff.tokenCopied", message: "Token copied" },
+  /* i18n */ { id: "agent.handoff.save", message: "Save configuration" },
+  /* i18n */ { id: "agent.handoff.saved", message: "Configuration saved" },
+  /* i18n */ {
+    id: "agent.handoff.issueError",
+    message:
+      "Could not confirm identity creation. Check Agent identities before trying again.",
+  },
+  /* i18n */ {
+    id: "agent.handoff.deliveryError",
+    message:
+      "Could not complete the credential action. If the delivery has expired, reissue the credential in Agent identities.",
+  },
+  /* i18n */ { id: "agent.handoff.type", message: "Third-party Agent" },
+  /* i18n */ {
+    id: "agent.handoff.unverified",
+    message: "Connection unverified",
+  },
   /* i18n */ { id: "agent.identities", message: "Agent identities" },
   /* i18n */ { id: "agent.product", message: "Agent type" },
   /* i18n */ { id: "agent.displayName", message: "Display name" },
@@ -514,22 +589,18 @@ export const menuMessages = [
   },
 
   /* i18n */ {
-    id: "setup.secret",
-    message:
-      "The saved file contains a private client credential. Do not share or commit it.",
+    id: "agent.advancedRepair",
+    message: "Advanced configuration repair",
   },
-  /* i18n */ { id: "setup.open", message: "Configure or repair MCP clients" },
+  /* i18n */ {
+    id: "agent.legacyEntry",
+    message: "A legacy channelterm entry exists. It will be preserved.",
+  },
   /* i18n */ {
     id: "setup.intro",
     message:
       "Choose one client and an explicit scope. Review the exact target file and redacted changes in the native dialog before writing.",
   },
-  /* i18n */ {
-    id: "setup.noneDetected",
-    message:
-      "No supported client detected. Select a known client explicitly to inspect its configuration.",
-  },
-  /* i18n */ { id: "setup.client", message: "MCP client" },
   /* i18n */ { id: "setup.scope", message: "Configuration scope" },
   /* i18n */ { id: "setup.user", message: "User configuration" },
   /* i18n */ { id: "setup.project", message: "Selected project folder" },
@@ -537,18 +608,7 @@ export const menuMessages = [
     id: "setup.replace",
     message: "Explicitly replace an existing ChannelTerm entry",
   },
-  /* i18n */ {
-    id: "setup.fallback",
-    message:
-      "Official commands are checked first. File-adapter fallback requires confirmation when commands cannot provide durable authentication and safe replacement preview.",
-  },
-  /* i18n */ {
-    id: "setup.newCredential",
-    message:
-      "New credentials are independent and read-only. Safe rollback removes the new credential. Old credentials are never revoked automatically.",
-  },
   /* i18n */ { id: "setup.inspect", message: "View redacted configuration" },
-  /* i18n */ { id: "setup.verify", message: "Verify existing access" },
   /* i18n */ {
     id: "setup.configure",
     message: "Preview configuration or repair",
@@ -556,11 +616,6 @@ export const menuMessages = [
   /* i18n */ {
     id: "setup.working",
     message: "Checking local client configuration…",
-  },
-  /* i18n */ {
-    id: "setup.reload",
-    message:
-      "Restart or reload the chosen client and check its MCP status after saving. This independent read-only probe does not prove the client loaded the configuration. Project overrides may take precedence.",
   },
   /* i18n */ { id: "setup.recover", message: "Inspect interrupted setup" },
   /* i18n */ {
@@ -580,8 +635,6 @@ export const menuMessages = [
   },
   /* i18n */ { id: "setup.before", message: "Before (redacted)" },
   /* i18n */ { id: "setup.after", message: "After (redacted)" },
-  /* i18n */ { id: "setup.detected", message: "Detected" },
-  /* i18n */ { id: "setup.notDetected", message: "Not detected" },
   /* i18n */ {
     id: "setup.result.cancelled",
     message: "Cancelled. No configuration was applied.",
@@ -595,12 +648,7 @@ export const menuMessages = [
   /* i18n */ {
     id: "setup.result.applied",
     message:
-      "Configuration saved and independent read-only access verified. Client reload is still required.",
-  },
-  /* i18n */ {
-    id: "setup.result.verified_existing",
-    message:
-      "Existing credential passed a read-only probe. Client reload and effective permissions are not inferred.",
+      "Configuration saved. Set the identity-specific environment variable and reload the client.",
   },
   /* i18n */ {
     id: "setup.result.recovered_applied",
@@ -609,20 +657,11 @@ export const menuMessages = [
   },
   /* i18n */ {
     id: "setup.result.rolled_back",
-    message:
-      "Unpublished setup recovered. New credential removed; original configuration preserved.",
+    message: "The file was not published. Recovery completed.",
   },
   /* i18n */ {
     id: "setup.result.none",
     message: "No interrupted setup needs recovery.",
-  },
-  /* i18n */ {
-    id: "setup.permissions.read_only",
-    message: "New credential: read-only",
-  },
-  /* i18n */ {
-    id: "setup.permissions.unknown",
-    message: "Effective permissions: not verified",
   },
   /* i18n */ {
     id: "setup.error.configuration",
@@ -634,24 +673,9 @@ export const menuMessages = [
     message: "Configuration changed after preview. Review a fresh preview.",
   },
   /* i18n */ {
-    id: "setup.error.authentication",
-    message:
-      "Credential missing or authentication rejected. Check the Host domain, then explicitly repair this client.",
-  },
-  /* i18n */ {
     id: "setup.error.permission",
     message:
       "Host denied permission. Check authorization; credential replacement does not grant writes.",
-  },
-  /* i18n */ {
-    id: "setup.error.unavailable",
-    message:
-      "Host authentication unavailable. Check its configuration before creating another credential.",
-  },
-  /* i18n */ {
-    id: "setup.error.network",
-    message:
-      "Host could not be reached or verified. Check endpoint and readiness.",
   },
   /* i18n */ {
     id: "setup.error.apply",

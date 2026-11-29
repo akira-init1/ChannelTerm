@@ -57,15 +57,17 @@ export function AgentDetails({
     if (agent) onAction(agent, kind, review);
   };
   const title =
-    details.kind === "path"
-      ? "agent.executablePath"
-      : details.kind === "guide"
-        ? "agent.guide"
-        : details.kind === "conflict"
-          ? "agent.resolve"
-          : details.kind === "confirm"
-            ? "agent." + details.action
-            : "activity.details";
+    details.kind === "inspection"
+      ? "setup.inspect"
+      : details.kind === "path"
+        ? "agent.executablePath"
+        : details.kind === "guide"
+          ? "agent.guide"
+          : details.kind === "conflict"
+            ? "agent.resolve"
+            : details.kind === "confirm"
+              ? "agent." + details.action
+              : "activity.details";
   return (
     <dialog
       ref={dialog}
@@ -81,6 +83,7 @@ export function AgentDetails({
         {agent && agent.name + " · "}
         {t(title)}
       </h2>
+      {details.kind === "inspection" && <p>{t("agent." + details.state)}</p>}
       {details.kind === "path" &&
         (details.path ? (
           <>

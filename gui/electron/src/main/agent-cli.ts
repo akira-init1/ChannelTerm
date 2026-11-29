@@ -1,31 +1,12 @@
 import { isManagementToken } from "./host/config";
 import { execFile } from "node:child_process";
-import { constants } from "node:fs";
-import { access, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import {
-  basename,
-  delimiter,
-  dirname,
-  isAbsolute,
-  join,
-  resolve,
-  sep,
-} from "node:path";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
 
 export interface AgentBinary {
   file: string;
   prefix: string[];
-  entry?: string;
   searchPath?: string;
-}
-async function executable(path: string) {
-  try {
-    await access(path, constants.X_OK);
-    return (await stat(path)).isFile();
-  } catch {
-    return false;
-  }
 }
 function directories(path: string) {
   return path
@@ -77,84 +58,6 @@ export async function agentSearchPath(signal?: AbortSignal) {
   }
 }
 
-// Windows shims identify a package entry point. Launch it directly without a shell.
-async function resolveBinary(
-  path: string,
-  searchPath: string,
-): Promise<AgentBinary | undefined> {
-  if (!(await executable(path))) return;
-  if (process.platform !== "win32" || /\.exe$/i.test(path))
-    return { file: path, prefix: [], entry: path, searchPath };
-  if (!/\.cmd$/i.test(path)) return;
-  // The entry can disappear during a PATH refresh or a package update.
-  let shim: string;
-  try {
-    if ((await stat(path)).size > 8192) return;
-    shim = await readFile(path, "utf8");
-  } catch {
-    return;
-  }
-  const dir = dirname(path);
-  const entry =
-    /"%dp0%[\\/](node_modules|\.\.)[\\/]((?:@[a-z0-9_-]+[\\/])?[a-z0-9._-]+(?:[\\/][a-z0-9._-]+)*\.(exe|c?js|mjs))"\s+%\*/i.exec(
-      shim,
-    );
-  if (!entry) return;
-  const [, prefix, target, extension] = entry;
-  if (
-    !target ||
-    !extension ||
-    target.split(/[\\/]/).some((s) => s === "." || s === "..")
-  )
-    return;
-  if (
-    prefix === ".." &&
-    (basename(dir) !== ".bin" || basename(dirname(dir)) !== "node_modules")
-  )
-    return;
-  const root = prefix === ".." ? dirname(dir) : join(dir, "node_modules");
-  const script = resolve(root, target);
-  if (!script.startsWith(root + sep) || !(await executable(script))) return;
-  if (extension.toLowerCase() === "exe") {
-    if (
-      basename(script).toLowerCase() ===
-      basename(path).slice(0, -4).toLowerCase() + ".exe"
-    )
-      return { file: script, prefix: [], entry: path, searchPath };
-    return;
-  }
-  for (const nodeDir of [dir, ...directories(searchPath)]) {
-    const file = join(nodeDir, "node.exe");
-    if (await executable(file))
-      return { file, prefix: [script], entry: path, searchPath };
-  }
-}
-export async function findAgent(
-  name: string,
-  selected?: string,
-  searchPath = process.env.PATH ?? "",
-) {
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(name)) return;
-  if (selected) {
-    const allowed =
-      process.platform === "win32"
-        ? [name.toLowerCase() + ".exe", name.toLowerCase() + ".cmd"].includes(
-            basename(selected).toLowerCase(),
-          )
-        : basename(selected) === name;
-    return isAbsolute(selected) && allowed
-      ? resolveBinary(selected, searchPath)
-      : undefined;
-  }
-  for (const dir of directories(searchPath)) {
-    for (const suffix of process.platform === "win32"
-      ? [".exe", ".cmd"]
-      : [""]) {
-      const binary = await resolveBinary(join(dir, name + suffix), searchPath);
-      if (binary) return binary;
-    }
-  }
-}
 export function runAgent(
   binary: AgentBinary,
   args: string[],

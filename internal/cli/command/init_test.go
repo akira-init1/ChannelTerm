@@ -193,7 +193,8 @@ func (a *fakeInitAdapter) Example(endpoint initmcp.Endpoint) (string, error) {
 	return a.example, a.err
 }
 
-func (a *fakeInitAdapter) Install(endpoint initmcp.Endpoint) (initmcp.InstallResult, error) {
+func (a *fakeInitAdapter) InstallStdio() (initmcp.InstallResult, error) {
+	endpoint := initmcp.DefaultEndpoint()
 	a.installs++
 	a.installedEndpoint = endpoint
 	if a.err != nil {

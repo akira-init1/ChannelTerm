@@ -436,14 +436,12 @@ restart without execution and failure preservation. Nine locales and a compact n
 checked separately from real-device acceptance.
 
 
-Client-setup checks use a disposable real Host registration domain and separate client home/config
-directories. They verify native confirmation/cancel, existing-entry preservation, read-only registration,
-revoked authentication/repair, secret/path isolation, nine locales and compact layout. Native dialogs
-are substituted to inspect their exact sanitized preview. When installed, a fresh Codex process checks
-configuration parsing and OpenCode checks an actual MCP connection; the former alone is not connection
-evidence. Missing executables are reported separately. No Agent prompt is sent and no user configuration
-or registration is modified. Go tests cover malformed/changed files, injected write failure,
-cancellation and recovery at publication boundaries.
+Agent setup checks use a disposable real Host and separate client homes. Exercise managed file
+repair, passive preview, native consent, identity-specific references, preserved existing entries,
+recovery after interruption and rejected ordinary Agent credentials. Third-party handoff tests use
+the real Host with a substituted save picker and clipboard. Check Renderer previews and IPC
+results for secret leakage in every delivery format. An actual client probe is separate from file
+or registration verification.
 
 Continuous-recording tests check exact raw bytes, split UTF-8/control escaping, combined data/index
 limits, rotation, buffer gaps, canceled selection, disk-full injection and stop during a slow/failing

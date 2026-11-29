@@ -15,6 +15,12 @@ Electron Main selects the Host's operator route for a current human credential. 
 credential connects to the configured Agent MCP endpoint with its own permissions. Main retains
 the configured endpoint for Agent setup and display. See [HTTP credential scopes](../reference/configuration.md#independent-http-client-credentials).
 
+For third-party Agent setup, Main uses the selected Host's existing identity management route and
+holds its one-time token in a window-scoped handoff. Main copies or saves the credential on request.
+Renderer receives a masked preview. Closing the dialog or window, changing the Host, rotating or
+revoking the identity in the desktop app, or five minutes of elapsed time invalidates the handoff. See the
+[manual MCP client setup](../getting-started/mcp-server.md#connect-a-third-party-mcp-client-manually).
+
 ## Runtime presence
 
 Each connected window's Main-owned Host Client registers its own volatile instance on capable
@@ -629,31 +635,18 @@ snippet library accepts explicitly confirmed plaintext saves, never executes ent
 atomic updates across windows. No new Core use case or MCP write schema is introduced.
 
 
-The welcome page's AI Integration view uses a build-time registry of reviewed manifests and inert
-SVG assets. Main owns PATH lookup, native executable selection, bounded CLI execution and mutation
-serialization across windows. On Windows Main combines current system and user PATH entries with
-the launch environment. Renderer shows an executable path only on explicit request. Main opens
-the resolved containing folder and owns clipboard writes. The active authenticated Host Client
-supplies the exact window credential, including for configured peer endpoints. Credential reveal
-uses an ephemeral, single-use, cross-origin image loaded by the application dialog. Its scheme
-supports image loads only, and the IPC reply contains an opaque URL. Main retains the plaintext
-credential. Review requests are bound to the owning window, Agent, target and operation. Conflict
-replacement also rechecks the fingerprint of the existing entry. Detection uses
-a passive CLI query or a bounded read of the declared user configuration. Mutations check the
-current target and re-read registration before invoking the official CLI. External config writers
-still share the agent CLI's own concurrency semantics. Only an explicit connection check may run
-an active status command. That child process receives the registered endpoint's credential as an
-environment reference. Checks that can start other servers require confirmation. Main returns only
-the connection state and discards CLI output.
+The welcome page and Host menu open AI Integration. The bundled Go CLI and GUI read the same
+reviewed product manifests. Main coordinates window-bound selections, native consent and local
+credential delivery. Go resolves executables, checks product versions and registration state,
+renders product templates, performs reviewed CLI mutations and verifies the resulting entry.
+Only an explicit connection check invokes a product's active probe. Pi may start other servers
+during its probe and requires confirmation.
 
-MCP client setup is a local Main capability composed through the fixed bundled CLI's
-`init --mcp-desktop` JSON interface. Renderer supplies only client/scope/operation/replacement intent.
-Main owns project selection and the native exact-file/redacted-entry confirmation. The CLI reuses
-`internal/init/mcp` encoders and `core/config` registration persistence; CLI composition owns the
-recoverable multi-file operation. No credential or configuration path crosses the Renderer bridge,
-and official help/version subprocesses receive no ChannelTerm management token. Window/endpoint
-changes wait for in-flight setup. A read-only probe does not claim an external client loaded the file;
-no Agent prompt or device input is sent.
+Main uses the selected Host Client's management API for identity changes. Its fixed
+`init --mcp-desktop` helper receives public identity metadata for local configuration operations.
+The file adapter previews and publishes one identity-specific environment reference under a file
+fingerprint and a recoverable lock. Native confirmation shows the exact path and redacted diff.
+Recovery reconciles file state and has no Host registration authority.
 
 Explicit continuous recording uses Main-owned read attachments and `monitor` use registration on
 the existing client instance, so idle policy sees real background use after a terminal tab is closed.

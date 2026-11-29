@@ -1,25 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  cp,
-  mkdir,
-  mkdtemp,
-  rm,
-  writeFile,
-  readFile,
-  symlink,
-} from "node:fs/promises";
+import { cp, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { AgentManager, type AgentDefinition } from "../src/main/agents";
-import {
-  registration,
-  configRegistration,
-  configurationDifferences,
-  connectionStatus,
-  argumentsFor,
-} from "../src/main/agent-status";
-import { findAgent, mergeAgentPath, runAgent } from "../src/main/agent-cli";
+import { connectionStatus, argumentsFor } from "../src/main/agent-status";
+import { mergeAgentPath, runAgent } from "../src/main/agent-cli";
 import { persistentToken, tokenVariable } from "../src/main/agent-environment";
 import {
   agentPrimaryAction,
@@ -52,16 +38,6 @@ const vars = {
   token_env: tokenVariable(target.endpoint),
   token: target.token,
 };
-const match = {
-  name: vars.name,
-  enabled: true,
-  transport: {
-    type: "streamable_http",
-    url: vars.url,
-    bearer_token_env_var: vars.token_env,
-  },
-};
-const binary = { file: "unused", prefix: [] };
 const claude = registry.agents.find((row) => row.id === "claude-code")!;
 const pi = registry.agents.find((row) => row.id === "pi")!;
 const opencode = registry.agents.find((row) => row.id === "opencode")!;
@@ -108,125 +84,32 @@ test("every agent state exposes an actionable primary control", () => {
   );
 });
 
-test("conflict previews project known fields without exposing credentials, commands or URL secrets", () => {
-  const entry = {
-    ...match,
-    enabled: false,
-    transport: {
-      type: "streamable_http",
-      url: "http://user:password@127.0.0.1:9876/path-secret?key=query-secret",
-      http_headers: { Authorization: "Bearer header-secret" },
-    },
-  };
-  const diff = configurationDifferences(entry, spec.status!, vars)!;
-  assert.equal(
-    diff.find((field) => field.field === "endpoint")?.current,
-    "http://127.0.0.1:9876/…",
-  );
-  assert.equal(
-    diff.find((field) => field.field === "auth")?.current,
-    "bearer-header",
-  );
-  assert.equal(
-    diff.find((field) => field.field === "variable")?.target,
-    vars.token_env,
-  );
-  assert.ok(diff.some((field) => field.field === "enabled" && field.changed));
-  assert.doesNotMatch(
-    JSON.stringify(diff),
-    /password|path-secret|query-secret|header-secret/,
-  );
-  assert.equal(
-    registration(
-      JSON.stringify([{ name: vars.name, transport: [] }]),
-      spec.status!,
-      vars,
-    ),
-    "unknown",
-  );
-});
-
-test("conflict updates only use a reviewed in-place CLI and stop if the saved entry changed", async () => {
-  let existing = {
-    ...match,
-    transport: { ...match.transport, url: "http://127.0.0.1:31337/mcp" },
-  };
-  const writes: string[][] = [];
-  const manager = new AgentManager(
-    [spec],
-    async () => binary,
-    async (_binary, args) => {
-      if (args.includes("--version")) return "1.2.3";
-      if (args.includes("--help")) return spec.capabilityIncludes!.join(" ");
-      if (args.includes("list")) return JSON.stringify([existing]);
-      writes.push(args);
-      existing = match;
-      return "";
-    },
-    async () => true,
-    undefined,
-    async () => "",
-  );
-  const review = await manager.conflict(spec, target);
-  assert.ok(review?.fingerprint);
-  const stale = await manager.change(
-    spec,
-    "replace",
-    target,
-    async () => {
-      existing = { ...existing, enabled: false };
-      return true;
-    },
-    review.fingerprint,
-  );
-  assert.equal(stale.failure, "changed");
-  assert.deepEqual(writes, []);
-  assert.equal(
-    (await manager.conflict({ ...spec, replaceInPlace: false }, target))
-      ?.fingerprint,
-    undefined,
-  );
-  const current = await manager.conflict(spec, target);
-  assert.equal(
-    (
-      await manager.change(
-        spec,
-        "replace",
-        target,
-        async () => true,
-        current?.fingerprint,
-      )
-    ).state,
-    "registered",
-  );
-  assert.deepEqual(writes, [argumentsFor(spec.commands.registerBearer!, vars)]);
-});
-
 test("manual guide uses the known config shape for the installed version and keeps tokens out", async () => {
   const file = join(tmpdir(), "ct-opencode-fixture.jsonc");
   const guide = opencode.guide!;
-  const v1 = await agentGuide(guide, "1.15.1", vars, { OPENCODE_CONFIG: file });
+  const v1 = await agentGuide(
+    guide,
+    "1.15.1",
+    async () => "v1 example",
+    vars.token_env,
+    { OPENCODE_CONFIG: file },
+  );
   const v2 = await agentGuide(
     guide,
     "2.0.0",
-    { ...vars, token_env: "" },
+    async () => "v2 example",
+    undefined,
     { OPENCODE_CONFIG: file },
   );
   assert.equal(v1.display.file, file);
   assert.equal(v1.display.reason, "interactive");
   assert.match(v1.docs, /\/v1\//);
+  assert.equal(v1.display.config, "v1 example");
+  assert.equal(v2.display.config, "v2 example");
+  assert.equal(v1.display.variable, vars.token_env);
   assert.equal(
-    JSON.parse(v1.display.config!).mcp.channelterm.headers.Authorization,
-    `Bearer {env:${vars.token_env}}`,
-  );
-  assert.ok(!JSON.stringify(v1).includes(vars.token));
-  assert.deepEqual(JSON.parse(v2.display.config!).mcp.servers.channelterm, {
-    type: "remote",
-    url: vars.url,
-    oauth: false,
-  });
-  assert.equal(
-    (await agentGuide(guide, "3.0.0", vars)).display.config,
+    (await agentGuide(guide, "3.0.0", async () => assert.fail())).display
+      .config,
     undefined,
   );
 });
@@ -333,18 +216,31 @@ test("a rescan uses the current PATH and preserves a manual selection until it i
   const entry = "/new/bin/codex";
   const manager = new AgentManager(
     [spec],
-    async (_name, selection, searchPath) => {
-      if (selection)
-        return manualAvailable ? { ...binary, entry: selection } : undefined;
-      return searchPath === "/new/bin" ? { ...binary, entry } : undefined;
+    {
+      product: async (
+        _action,
+        _product,
+        _endpoint,
+        { executable },
+        searchPath,
+      ) => {
+        const path = executable
+          ? manualAvailable
+            ? executable
+            : undefined
+          : searchPath === "/new/bin"
+            ? entry
+            : undefined;
+        return path
+          ? {
+              installed: true,
+              compatible: true,
+              version: "1.2.3",
+              executable: path,
+            }
+          : { installed: false };
+      },
     },
-    async (_binary, args) => {
-      if (args.includes("--version")) return "1.2.3";
-      if (args.includes("--help")) return spec.capabilityIncludes!.join(" ");
-      if (args.includes("list")) return "[]";
-      assert.fail("Unexpected agent mutation");
-    },
-    undefined,
     undefined,
     async () => {
       reads++;
@@ -365,7 +261,7 @@ test("a rescan uses the current PATH and preserves a manual selection until it i
   assert.equal((await manager.detect(target))[0]?.manualSelection, true);
   manualAvailable = false;
   assert.equal((await manager.detect(target))[0]?.state, "absent");
-  assert.equal(await manager.executablePath(spec), selected);
+  assert.equal(await manager.executablePath(spec), undefined);
   manager.restorePath(spec);
   assert.equal(await manager.executablePath(spec), entry);
   assert.equal((await manager.detect(target))[0]?.manualSelection, false);
@@ -383,30 +279,6 @@ test("PATH refresh prefers configured paths and retains unique process paths", (
     [system, user, inherited].join(delimiter),
   );
 });
-test("registration distinguishes a missing entry, a matching HTTP entry, malformed lists and conflicting authentication", () => {
-  const state = (rows: unknown) =>
-    registration(JSON.stringify(rows), spec.status!, vars);
-  assert.equal(state([]), "available");
-  assert.equal(state([match]), "registered");
-  assert.equal(state([{}]), "unknown");
-  assert.equal(state({}), "unknown");
-  assert.equal(state([match, match]), "unknown");
-  for (const change of [
-    { url: "http://127.0.0.1:9/mcp" },
-    { bearer_token_env_var: "OTHER" },
-    { http_headers: { Authorization: "private" } },
-  ])
-    assert.equal(
-      state([{ ...match, transport: { ...match.transport, ...change } }]),
-      "conflict",
-    );
-  assert.equal(
-    state([{ ...match, transport: { type: "stdio", command: "fixture" } }]),
-    "conflict",
-  );
-  assert.equal(state([{ ...match, transport: { type: "stdio" } }]), "unknown");
-});
-
 test("built-in agent templates keep authentication references literal and mutate only user scope", () => {
   assert.deepEqual(registry.agents.map((agent) => agent.id).sort(), [
     "claude-code",
@@ -451,47 +323,6 @@ test("built-in agent templates keep authentication references literal and mutate
   assert.deepEqual(opencode.operations, []);
   assert.notEqual(opencode.logo, registry.defaultLogo);
   assert.notEqual(pi.logo, registry.defaultLogo);
-});
-
-test("user configuration inspection detects conflicts without launching health probes or exposing headers", async (t) => {
-  const dir = await mkdtemp(join(tmpdir(), "ct-agent-config-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  for (const agent of [claude, pi]) {
-    const status = agent.status!;
-    const { directoryEnv, file } = status.config!;
-    const env = { [directoryEnv]: dir };
-    const path = join(dir, file);
-    const read = () => configRegistration(status, vars, env);
-    assert.equal(await read(), "available");
-    const entry = {
-      ...(agent === claude ? { type: "http" } : {}),
-      url: vars.url,
-      headers: { Authorization: `Bearer \${${vars.token_env}}` },
-    };
-    const write = (value: unknown) =>
-      writeFile(path, JSON.stringify({ mcpServers: value }));
-    await write({ other: { command: "unused" } });
-    assert.equal(await read(), "available");
-    await write({ [vars.name]: entry });
-    assert.equal(await read(), "registered");
-    await write({
-      [vars.name]: {
-        ...entry,
-        headers: { ...entry.headers, "X-Other": target.token },
-      },
-    });
-    assert.equal(await read(), "conflict");
-    await write({ [vars.name]: null });
-    assert.equal(await read(), "unknown");
-    await write(null);
-    assert.equal(await read(), "unknown");
-    await writeFile(path, "{");
-    await assert.rejects(read);
-    assert.equal(
-      await configRegistration(status, vars, { [directoryEnv]: "relative" }),
-      "unknown",
-    );
-  }
 });
 
 test("explicit health checks distinguish connection, authentication, failure and unknown status", async () => {
@@ -556,247 +387,100 @@ test("explicit health checks distinguish connection, authentication, failure and
     connectionStatus(statuses("unrecognized"), pi.probe!, vars),
     "connectionUnknown",
   );
-  const executables: string[][] = [];
-  const manager = new AgentManager(
-    [pi, opencode],
-    async () => binary,
-    async (_bin, args, _signal, _env, probe) => {
-      if (args.includes("--version")) return "1.7.0";
-      if (args.includes("--help"))
-        return [
-          ...pi.capabilityIncludes!,
-          ...opencode.capabilityIncludes!,
-        ].join("\n");
-      executables.push(args);
-      assert.deepEqual(probe, {
-        credential: { name: vars.token_env, token: vars.token },
-        exitCode: 1,
-      });
-      return statuses("connected");
-    },
-    async () => true,
-    async () => "registered",
-  );
-  const rows = await manager.detect(target);
-  assert.equal(rows.find((row) => row.id === pi.id)?.state, "registered");
-  assert.equal(rows.find((row) => row.id === opencode.id)?.state, "manual");
-  await manager.change(pi, "check", target, async () => false);
-  assert.deepEqual(executables, []);
-  const checked = await manager.change(
-    pi,
-    "check",
-    target,
-    async (detail) => detail.startsOtherServers === true,
-  );
-  assert.deepEqual(executables, [["mcp", "list", "--json"]]);
-  assert.equal(checked.state, "connected");
-  assert.equal(checked.registered, true);
-  assert.ok(!JSON.stringify(checked).includes(vars.token));
 });
 
-function fixture() {
-  let rows: unknown[] = [];
-  let persisted = false;
-  let fail = false;
-  let help = "--url --bearer-token-env-var";
-  const writes: string[][] = [];
+test("registration requires live management, explicit consent and identity-scoped operations", async () => {
+  const id = "CL-" + "a".repeat(32);
+  const identity = {
+    agent_id: id,
+    display_name: "test",
+    agent_type: "codex",
+    credential_status: "active" as const,
+    created_at: "today",
+  };
+  let registered = false,
+    valid = true;
+  const calls: string[] = [];
+  const scoped = {
+    ...target,
+    identity: id,
+    active: true,
+    manage: async () => ({ agents: [identity] }),
+    valid: () => valid,
+  };
   const manager = new AgentManager(
     [spec],
-    async () => binary,
-    async (_binary, args) => {
-      if (args.includes("--version")) return "example-cli 1.2.3";
-      if (args.includes("--help")) return help;
-      if (args.includes("list")) return JSON.stringify(rows);
-      writes.push(args);
-      if (fail) throw Error(target.token);
-      rows = args.includes("remove") ? [] : [match];
-      return "";
+    {
+      product: async (action, _agent, _url, options) => {
+        if (action === "detect")
+          return { installed: true, compatible: true, version: "1.2.3" };
+        assert.equal(options.identity, id);
+        if (action === "inspect-cli")
+          return { state: registered ? "registered" : "available" };
+        calls.push(action);
+        registered = action === "register-cli";
+      },
     },
-    async (_name, _token, save) => {
-      if (save) persisted = true;
-      return persisted;
-    },
+    async () => true,
+    async () => "",
   );
-  return {
-    manager,
-    writes,
-    setRows: (value: unknown[]) => {
-      rows = value;
-    },
-    expire: () => {
-      persisted = false;
-    },
-    fail: () => {
-      fail = true;
-    },
-    older: () => {
-      help = "--url";
-    },
-    persisted: () => persisted,
-  };
-}
-test("detect and cancelled registration are read only; consent uses environment reference; duplicates, conflicts and stale requests are preserved", async () => {
-  const f = fixture();
-  assert.equal((await f.manager.detect(target))[0]?.state, "available");
-  await f.manager.change(spec, "register", target, async () => false);
-  assert.deepEqual(f.writes, []);
-  assert.equal(f.persisted(), false);
-  const registered = await f.manager.change(
-    spec,
-    "register",
-    target,
-    async (detail) => detail.persist && !detail.header,
-  );
-  assert.equal(registered.state, "registered");
-  assert.equal(f.writes.length, 1);
-  assert.ok(!JSON.stringify([registered, f.writes]).includes(target.token));
-  await f.manager.change(spec, "register", target, async () => assert.fail());
-  f.expire();
-  assert.equal((await f.manager.detect(target))[0]?.state, "credential");
-  await f.manager.change(spec, "register", target, async () => true);
-  assert.equal(f.writes.length, 1);
-  assert.equal(
-    (await f.manager.change(spec, "remove", target, async () => true)).state,
-    "available",
-  );
-  let valid = true;
-  await assert.rejects(() =>
-    f.manager.change(
+  await assert.rejects(
+    manager.change(
       spec,
       "register",
-      { ...target, valid: () => valid },
-      async () => {
-        valid = false;
-        return true;
-      },
+      { ...scoped, manage: undefined },
+      async () => true,
     ),
+    { code: "unauthorized" },
   );
-  const conflict = await f.manager.change(
-    spec,
-    "register",
-    target,
-    async () => {
-      f.setRows([{ ...match, enabled: false }]);
+  await manager.change(spec, "register", scoped, async () => false);
+  assert.deepEqual(calls, []);
+  await assert.rejects(
+    manager.change(spec, "register", scoped, async () => {
+      valid = false;
       return true;
-    },
+    }),
+    { code: "cancelled" },
   );
-  assert.equal(conflict.state, "conflict");
-  assert.equal(f.writes.length, 2);
+  valid = true;
   assert.equal(
-    (await f.manager.change(spec, "remove", target, async () => assert.fail()))
-      .canRemove,
-    false,
+    (await manager.change(spec, "register", scoped, async () => true)).state,
+    "registered",
   );
-});
-test("unsupported, offline, absent and failed CLI operations give safe actionable states", async () => {
-  const f = fixture();
-  const [offline] = await f.manager.detect({ ...target, token: undefined });
-  assert.equal(offline?.state, "credential");
-  assert.equal(offline?.canRegister, false);
-  f.fail();
-  const failed = await f.manager.change(
-    spec,
-    "register",
-    target,
-    async () => true,
+  await manager.change(spec, "register", scoped, async () => assert.fail());
+  assert.equal(
+    (await manager.change(spec, "remove", scoped, async () => true)).state,
+    "available",
   );
-  assert.equal(failed.state, "failed");
-  assert.ok(!JSON.stringify(failed).includes(target.token));
-  f.older();
-  assert.equal((await f.manager.detect(target))[0]?.state, "incompatible");
-  const missing = new AgentManager([spec], async () => undefined);
-  assert.equal((await missing.detect(target))[0]?.state, "absent");
-  await assert.rejects(() => missing.select(spec, "unavailable"));
-  assert.throws(() => missing.definition("outside"));
+  assert.deepEqual(calls, ["register-cli", "remove-cli"]);
 });
-test("plain and header registration follow the declared authentication contract", async () => {
-  for (const plain of [true, false]) {
-    const agent: AgentDefinition = plain
-      ? spec
-      : {
-          ...spec,
-          auth: ["bearer-header"],
-          commands: {
-            ...spec.commands,
-            registerBearer: ["add", "{{name}}", "{{url}}", "Bearer {{token}}"],
-          },
-          status: {
-            nameField: "name",
-            match: { url: "{{url}}", header: "Bearer {{token}}" },
-          },
-        };
-    let rows: unknown[] = [];
-    let mutation: string[] = [];
-    const manager = new AgentManager(
-      [agent],
-      async () => binary,
-      async (_binary, args) => {
-        if (args.includes("--version")) return "1.2.3";
-        if (args.includes("--help")) return "--url --bearer-token-env-var";
-        if (args.includes("list")) return JSON.stringify(rows);
-        mutation = args;
-        rows = plain
-          ? [
-              {
-                ...match,
-                transport: { ...match.transport, bearer_token_env_var: null },
-              },
-            ]
-          : [
-              {
-                name: "channelterm",
-                url: target.endpoint,
-                header: "Bearer " + target.token,
-              },
-            ];
-        return "";
-      },
-      async () => assert.fail("unexpected persistence"),
-    );
-    const row = await manager.change(
-      agent,
-      "register",
-      plain ? { ...target, token: undefined, authentication: "none" } : target,
-      async (detail) => !detail.persist && detail.header === !plain,
-    );
-    assert.equal(row.state, "registered");
-    assert.deepEqual(
-      mutation,
-      plain
-        ? ["mcp", "add", "channelterm", "--url", target.endpoint]
-        : ["add", "channelterm", target.endpoint, "Bearer " + target.token],
-    );
-    assert.ok(!JSON.stringify(row).includes(target.token));
-  }
-});
-test("discovery limits parallel probes and puts installed agents first", async () => {
-  const definitions = ["missing", "zeta", "alpha", "beta"].map((id) => ({
-    ...spec,
-    id,
-    name: id,
-    executable: id,
-  }));
-  let active = 0,
+test("discovery preserves unsupported and absent states and limits concurrent probes", async () => {
+  let running = 0,
     peak = 0;
   const manager = new AgentManager(
-    definitions,
-    async (name) => (name === "missing" ? undefined : binary),
-    async (_binary, args) => {
-      active++;
-      peak = Math.max(peak, active);
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      active--;
-      if (args.includes("--version")) return "1.2.3";
-      if (args.includes("--help")) return "--url --bearer-token-env-var";
-      return "[]";
+    registry.agents,
+    {
+      product: async (_action, product) => {
+        running++;
+        peak = Math.max(running, peak);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        running--;
+        if (product === "codex") return { installed: false };
+        return {
+          installed: true,
+          compatible: product !== "pi",
+          version: "1.0.0",
+        };
+      },
     },
+    undefined,
+    async () => "",
   );
   const rows = await manager.detect(target);
-  assert.deepEqual(
-    rows.map((row) => row.id),
-    ["alpha", "beta", "zeta", "missing"],
-  );
   assert.equal(peak, 2);
+  assert.equal(rows.at(-1)?.id, "codex");
+  assert.equal(rows.find((r) => r.id === "pi")?.state, "incompatible");
+  assert.equal(rows.find((r) => r.id === "opencode")?.state, "manual");
 });
 test(
   "shell persistence preserves the selected login profile, rotates the private file and is idempotent",
@@ -913,66 +597,3 @@ test("command output errors are sanitized and agent probes never inherit Host cr
     "true",
   );
 });
-
-test(
-  "Windows discovers local Node shims and global native shims without invoking cmd.exe",
-  { skip: process.platform !== "win32" },
-  async (t) => {
-    const root = await mkdtemp(join(tmpdir(), "ct-agent-shim-"));
-    t.after(() => rm(root, { recursive: true, force: true }));
-    const modules = join(root, "node_modules");
-    const local = join(modules, ".bin");
-    const pkg = join(modules, "example");
-    await mkdir(local, { recursive: true });
-    await mkdir(pkg);
-    const script = join(pkg, "cli.js");
-    const native = join(pkg, "example.exe");
-    await writeFile(script, "");
-    await writeFile(native, "");
-    const localShim = join(local, "example.cmd");
-    const globalShim = join(root, "example.cmd");
-    await writeFile(localShim, '"%_prog%" "%dp0%\\..\\example\\cli.js" %*\n');
-    await writeFile(
-      globalShim,
-      '"%dp0%\\node_modules\\example\\example.exe" %*\n',
-    );
-    assert.deepEqual((await findAgent("example", localShim))?.prefix, [script]);
-    assert.deepEqual(await findAgent("example", globalShim), {
-      file: native,
-      prefix: [],
-      entry: globalShim,
-      searchPath: process.env.PATH ?? "",
-    });
-    assert.equal(
-      (await findAgent("example", undefined, root))?.entry,
-      globalShim,
-    );
-    await writeFile(globalShim, '"%dp0%\\..\\example\\cli.js" %*\n');
-    assert.equal(await findAgent("example", globalShim), undefined);
-  },
-);
-
-test(
-  "POSIX PATH finds executable npm symlinks with the registry name",
-  { skip: process.platform === "win32" },
-  async (t) => {
-    const root = await mkdtemp(join(tmpdir(), "ct-agent-posix-"));
-    t.after(() => rm(root, { recursive: true, force: true }));
-    const bin = join(root, "node_modules", ".bin");
-    await mkdir(bin, { recursive: true });
-    const js = join(root, "cli.js");
-    await writeFile(js, "#!/usr/bin/env node\nconsole.log('1.2.3')\n", {
-      mode: 0o755,
-    });
-    const entry = join(bin, "example");
-    await symlink(js, entry);
-    const found = await findAgent(
-      "example",
-      undefined,
-      [bin, process.env.PATH].join(delimiter),
-    );
-    assert.equal(found?.entry, entry);
-    assert.equal((await runAgent(found!, [])).trim(), "1.2.3");
-    assert.equal(await findAgent("../cli.js", undefined, bin), undefined);
-  },
-);

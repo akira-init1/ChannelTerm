@@ -655,6 +655,11 @@ msgstr "Identität erstellen"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.advancedRepair"
+msgstr "Erweiterte Konfigurationsreparatur"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.all"
 msgstr "Alle Agenten"
 
@@ -875,6 +880,131 @@ msgstr "Prüfen Sie die Verbindung mit dem folgenden Befehl und rufen Sie im Age
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "agent.handoff.automatic"
+msgstr "Wird automatisch erzeugt"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.bearer"
+msgstr "Eigenes Bearer-Token"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeAnyway"
+msgstr "Schließen und Token verwerfen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeWarning"
+msgstr "Bewahren Sie das Token vor dem Schließen sicher auf. Falls Sie später ein neues Token benötigen, stellen Sie die Zugangsdaten unter Agent-Identitäten erneut aus."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyEndpoint"
+msgstr "Adresse kopieren"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyToken"
+msgstr "Token kopieren"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.create"
+msgstr "Identität erstellen und Konfiguration erzeugen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.created"
+msgstr "Identität erstellt. Prüfen Sie die MCP-Verbindung in Ihrem Agent."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.deliveryError"
+msgstr "Die Aktion mit den Zugangsdaten konnte nicht abgeschlossen werden. Falls die Übergabe abgelaufen ist, stellen Sie die Zugangsdaten unter Agent-Identitäten erneut aus."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpoint"
+msgstr "MCP-Dienstadresse"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpointCopied"
+msgstr "MCP-Adresse kopiert"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.format"
+msgstr "Konfigurationsformat"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.generic"
+msgstr "Passen Sie dieses Beispiel an die MCP-Einstellungen Ihres Agents an."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.invalidName"
+msgstr "Geben Sie einen Namen mit sichtbaren Zeichen und höchstens 128 UTF-8-Bytes ein."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.issueError"
+msgstr "Die Erstellung der Identität konnte nicht bestätigt werden. Prüfen Sie vor einem erneuten Versuch die Agent-Identitäten."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.keepOpen"
+msgstr "Geöffnet lassen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.preview"
+msgstr "Konfigurationsvorschau"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.remote"
+msgstr "Verwenden Sie für einen Agent auf einem anderen Rechner eine von dort erreichbare MCP-Adresse. Localhost und Loopback-Adressen funktionieren nur auf dem Host-Rechner."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.requiresHost"
+msgstr "Verbinden Sie sich mit einem Host, auf dem Sie Agents verwalten dürfen, um eine Identität zu erstellen."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.save"
+msgstr "Konfiguration speichern"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.saved"
+msgstr "Konfiguration gespeichert"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.title"
+msgstr "Agent eines Drittanbieters verbinden"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.tokenCopied"
+msgstr "Token kopiert"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.type"
+msgstr "Agent eines Drittanbieters"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.unverified"
+msgstr "Verbindung nicht geprüft"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "agent.header"
 msgstr "Die CLI erhält das Token als Befehlsargument und kann den Header im Klartext speichern."
 
@@ -902,6 +1032,12 @@ msgstr "Vorhandene Konfiguration behalten"
 #: src/shared/menu-messages.ts
 msgid "agent.keepHint"
 msgstr "Für diese CLI ist keine direkte Aktualisierung bestätigt. Bearbeiten oder benennen Sie den Eintrag im Agenten um und starten Sie die Erkennung erneut."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "agent.legacyEntry"
+msgstr "Ein alter channelterm-Eintrag ist vorhanden und bleibt erhalten."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3556,11 +3692,6 @@ msgstr "Vorher (bereinigt)"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.client"
-msgstr "MCP-Client"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.configure"
 msgstr "Einrichtung oder Reparatur vorschauen"
 
@@ -3571,18 +3702,8 @@ msgstr "Diese Konfiguration mit dem Datei-Adapter anwenden?"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.detected"
-msgstr "Erkannt"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.error.apply"
 msgstr "Einrichtung unvollständig. Prüfen Sie Wiederherstellung und ursprüngliche Konfiguration vor einer weiteren Änderung."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.error.authentication"
-msgstr "Zugangsdaten fehlen oder Authentifizierung abgelehnt. Prüfen Sie die Host-Authentifizierungsdomäne und reparieren Sie diesen Client ausdrücklich."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3601,11 +3722,6 @@ msgstr "Konfiguration beschädigt, überlagert, nicht verfügbar oder Geltungsbe
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "setup.error.network"
-msgstr "Host nicht erreichbar oder nicht verifizierbar. Prüfen Sie Endpunkt und Betriebsbereitschaft."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "setup.error.permission"
 msgstr "Der Host hat die Berechtigung verweigert. Prüfen Sie die Freigabe; neue Zugangsdaten gewähren keine Schreibrechte."
 
@@ -3613,17 +3729,6 @@ msgstr "Der Host hat die Berechtigung verweigert. Prüfen Sie die Freigabe; neue
 #: src/shared/menu-messages.ts
 msgid "setup.error.recovery"
 msgstr "Externe Änderungen oder fehlgeschlagene Bereinigung verhindern eine sichere Wiederherstellung. Bewahren Sie Dateien und Registrierungen zur manuellen Prüfung auf."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.error.unavailable"
-msgstr "Host-Authentifizierung nicht verfügbar. Prüfen Sie die Konfiguration, bevor Sie neue Zugangsdaten erstellen."
-
-#. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
-msgid "setup.fallback"
-msgstr "Zuerst werden offizielle Befehle geprüft. Bieten sie keine dauerhafte Authentifizierung und sichere Änderungsvorschau, muss der Datei-Adapter ausdrücklich bestätigt werden."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3638,39 +3743,8 @@ msgstr "Wählen Sie einen Client und einen eindeutigen Geltungsbereich. Prüfen 
 #. js-lingui-explicit-id
 #: src/main/index.ts
 #: src/shared/menu-messages.ts
-msgid "setup.newCredential"
-msgstr "Neue Zugangsdaten sind unabhängig und schreibgeschützt. Ein sicherer Rollback entfernt die neuen Zugangsdaten. Alte Zugangsdaten werden nie automatisch widerrufen."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.noneDetected"
-msgstr "Kein unterstützter Client erkannt. Wählen Sie einen bekannten Client ausdrücklich aus, um seine Konfiguration zu prüfen."
-
-#. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
 msgid "setup.normalization"
 msgstr "Der ausgewählte Eintrag wird vollständig ersetzt. Werte anderer Einstellungen bleiben erhalten. Die Serialisierung vereinheitlicht die Formatierung und entfernt TOML-Kommentare."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.notDetected"
-msgstr "Nicht erkannt"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.open"
-msgstr "MCP-Clients einrichten oder reparieren"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.permissions.read_only"
-msgstr "Neue Zugangsdaten: nur Lesen"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.permissions.unknown"
-msgstr "Wirksame Berechtigungen: ungeprüft"
 
 #. js-lingui-explicit-id
 #: src/main/index.ts
@@ -3684,14 +3758,10 @@ msgid "setup.project"
 msgstr "Ausgewählter Projektordner"
 
 #. js-lingui-explicit-id
+#: src/main/index.ts
 #: src/shared/menu-messages.ts
 msgid "setup.recover"
 msgstr "Unterbrochene Einrichtung prüfen"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.reload"
-msgstr "Starten oder laden Sie nach dem Speichern den gewählten Client neu und prüfen Sie seinen MCP-Status. Diese unabhängige Leseprüfung beweist nicht, dass der Client die Konfiguration geladen hat. Projekteinstellungen können Vorrang haben."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3701,7 +3771,7 @@ msgstr "Vorhandenen ChannelTerm-Eintrag ausdrücklich ersetzen"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.result.applied"
-msgstr "Konfiguration gespeichert und unabhängiger Lesezugriff geprüft. Der Client muss noch neu geladen werden."
+msgstr "Konfiguration gespeichert. Setzen Sie die Umgebungsvariable der Identität und laden Sie den Client neu."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3726,12 +3796,7 @@ msgstr "Die unterbrochene Einrichtung hatte bereits gespeichert. Die Zugangsdate
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.result.rolled_back"
-msgstr "Nicht veröffentlichte Einrichtung wiederhergestellt. Neue Zugangsdaten entfernt; ursprüngliche Konfiguration beibehalten."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.result.verified_existing"
-msgstr "Vorhandene Zugangsdaten haben die Leseprüfung bestanden. Ein Neuladen des Clients oder wirksame Berechtigungen werden daraus nicht abgeleitet."
+msgstr "Die Datei wurde nicht geschrieben. Die Wiederherstellung ist abgeschlossen."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3744,20 +3809,9 @@ msgid "setup.scope"
 msgstr "Geltungsbereich"
 
 #. js-lingui-explicit-id
-#: src/main/index.ts
-#: src/shared/menu-messages.ts
-msgid "setup.secret"
-msgstr "Die gespeicherte Datei enthält private Client-Zugangsdaten. Nicht teilen oder ins Repository einchecken."
-
-#. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "setup.user"
 msgstr "Benutzerkonfiguration"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
-msgid "setup.verify"
-msgstr "Bestehenden Zugriff prüfen"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

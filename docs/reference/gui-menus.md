@@ -73,7 +73,7 @@ for authentication, verification and cancellation.
 | Terminal > Debug send and snippets | `send.open` | Open an explicit text/HEX sender for the captured open, unleased attachment. No shortcut, timer or broadcast. |
 | Terminal > Enter U-Boot… | `uboot.open` | Open the [board-specific operation panel](../getting-started/serial-terminal.md#electron-operation-panel) for the captured writable, open, unleased serial attachment. Requires Host HTTP cancellation capability; no shortcut or automatic reset. |
 | Terminal > Continuous recording; recording status indicator | `logs.open` | Start explicit raw/text output recording for the captured view, inspect this window's records, stop them, or select one local log file for confirmed trash. Available offline for retained results. |
-| Host > Configure or repair MCP clients | `setup.open` | Inspect one local client, verify existing access, or explicitly confirm file-adapter setup/repair. Available offline; no token or configuration path enters Renderer. See the [setup workflow](../getting-started/mcp-server.md#desktop-client-setup-and-repair). |
+| Host > AI Integration | `setup.open` | Open Agent discovery, identity management and [configuration repair](../getting-started/mcp-server.md#desktop-client-setup-and-repair). |
 | Host > Host information and connection | `host.settings` | View connection status and edit the local endpoint. Expand **Versions and capabilities** to inspect the client and Host. For a connected desktop companion, **Keep MCP running in the background after disconnect** toggles idle exit immediately. Saving an endpoint disconnects this window. |
 | Host > Connect to Host...; Host panel | `host.connect` | Connect to the configured Host while disconnected and idle; the existing default-local companion startup policy is unchanged. |
 | Host > Disconnect from Host; Host panel | `host.disconnect` | Release this window's connection and attachments; enabled while connected and idle. |
@@ -606,9 +606,15 @@ provenance and update time. Unavailable/expired observations remain explicitly u
 ## AI Integration
 
 Open **AI Integration** on the welcome page to inspect the endpoint, Host connection and
-authentication state. **Agent identities** lists public IDs and credential status from the selected
-Host. Create an identity with a product type and display name, including a private or remote Agent.
-Creation and reissuance save a one-time secret to a new private file selected in Main.
+authentication state. **Connect a third-party Agent** is available in **Agents** even when local
+detection finds no agents. The dialog uses the selected Host and issues an independent `private`
+credential. Its preview stays masked. Main offers JSON, YAML, TOML, and
+HTTP examples, copy actions, and optional configuration export. See the
+[manual MCP client setup](../getting-started/mcp-server.md#connect-a-third-party-mcp-client-manually).
+
+**Agent identities** lists public IDs and credential status from the selected Host. Third-party
+identities show connection as unverified. Creating an identity for a named product here or
+reissuing a credential saves the one-time token to a new private file selected in Main.
 Select **Use for local setup** when a product has multiple identities. Revoking access disables
 subsequent requests. Deleting an identity also removes its metadata from the Host.
 
@@ -627,6 +633,8 @@ can be reselected or restored from the same menu.
 Windows checks the current system and user `PATH` before paths inherited at launch. On Linux and
 macOS, restart ChannelTerm from the updated environment if a different shell or session changed
 `PATH`. Restarting also refreshes inherited-only paths on Windows.
+
+The more menu offers passive inspection, advanced file repair and a guide according to product capabilities.
 
 Codex, Claude Code and Pi support user-level registration and removal of the identity-specific service entry.
 **Resolve conflict** compares the saved entry with the current Host and highlights verified

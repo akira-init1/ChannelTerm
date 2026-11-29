@@ -2,7 +2,6 @@ import { stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import type { AgentReply } from "../shared/agents";
-import type { Variables } from "./agent-status";
 
 export interface AgentGuideDefinition {
   docs: string;
@@ -23,7 +22,8 @@ export interface AgentGuideDefinition {
 export async function agentGuide(
   guide: AgentGuideDefinition,
   version: string | undefined,
-  vars: Variables,
+  template: () => Promise<string>,
+  variable?: string,
   env = process.env,
   home = homedir(),
 ): Promise<{ display: Extract<AgentReply, { kind: "guide" }>; docs: string }> {
@@ -45,24 +45,13 @@ export async function agentGuide(
           ))
         ? join(directory, guide.file + "c")
         : join(directory, guide.file);
-  let config: Record<string, unknown> = {
-    [vars.name]: {
-      type: "remote",
-      url: vars.url,
-      oauth: false,
-      ...(vars.token_env
-        ? { headers: { Authorization: `Bearer {env:${vars.token_env}}` } }
-        : {}),
-    },
-  };
-  for (const key of [...rule.section].reverse()) config = { [key]: config };
   return {
     display: {
       kind: "guide",
       reason: rule.reason,
       file,
-      config: JSON.stringify(config, null, 2),
-      variable: vars.token_env || undefined,
+      config: await template(),
+      variable,
       verify: rule.verify,
     },
     docs: rule.docs,

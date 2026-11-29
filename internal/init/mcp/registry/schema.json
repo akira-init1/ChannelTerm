@@ -45,6 +45,20 @@
         "enum": ["register", "remove"]
       }
     },
+    "repair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["adapter", "scopes"],
+      "properties": {
+        "adapter": { "$ref": "#/definitions/fileComponent" },
+        "scopes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["user", "project"] }
+        }
+      }
+    },
     "replaceInPlace": { "type": "boolean" },
     "guide": {
       "type": "object",

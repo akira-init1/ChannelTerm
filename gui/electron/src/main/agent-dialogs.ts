@@ -3,6 +3,11 @@ import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 import { clipboard, dialog, shell, type BrowserWindow } from "electron";
 import {
+  agentConfig,
+  isAgentHandoffRequest,
+  type AgentHandoffReply,
+} from "../shared/agent-handoff";
+import {
   isAgentRequest,
   isIdentityRequest,
   type AgentIdentity,
@@ -34,12 +39,31 @@ export class AgentDialogs {
   private readonly results = new Map<string, AgentRow>();
   private displayPath?: { id: string; path: string; target: AgentTarget };
   private review?: Review;
+  private handoff?: {
+    id: string;
+    identity: string;
+    target: AgentTarget;
+    token: string;
+    expires: number;
+  };
+  private handoffTimer?: ReturnType<typeof setTimeout>;
+
+  clearHandoff(identity?: string) {
+    if (identity && this.handoff?.identity !== identity) return;
+    clearTimeout(this.handoffTimer);
+    this.handoff = undefined;
+  }
+
   busy = false;
   constructor(
     private readonly manager: AgentManager,
     private readonly defaultLogo: string,
     private readonly window: BrowserWindow,
     private readonly target: () => AgentTarget,
+    private readonly invalidateCredential: (
+      endpoint: string,
+      identity: string,
+    ) => void,
   ) {}
 
   cancelScan() {
@@ -52,6 +76,7 @@ export class AgentDialogs {
     this.identities = [];
     this.selected.clear();
     this.managementAvailable = false;
+    this.clearHandoff();
   }
 
   detect() {
@@ -129,6 +154,45 @@ export class AgentDialogs {
     };
   }
 
+  repairTarget(product: string, endpoint: string, identity?: string) {
+    const target = this.forProduct(this.target(), product);
+    if (
+      endpoint !== target.endpoint ||
+      identity !== target.identity ||
+      !target.valid()
+    )
+      throw new HostError("cancelled", "Agent selection changed.");
+    return {
+      executable: this.manager.selectedPath(product),
+      authorize: async (write: boolean) => {
+        this.ensureTarget(target);
+        if (this.forProduct(this.target(), product).identity !== identity)
+          throw new HostError("cancelled", "Agent selection changed.");
+        if (!write) return;
+        if (!identity || !target.manage)
+          throw new HostError(
+            "unauthorized",
+            "Select a managed Agent identity.",
+          );
+        const result = await target.manage({ action: "list" });
+        this.ensureTarget(target);
+        if (
+          this.forProduct(this.target(), product).identity !== identity ||
+          !result.agents.some(
+            (a) =>
+              a.agent_id === identity &&
+              a.agent_type === product &&
+              a.credential_status === "active",
+          )
+        )
+          throw new HostError(
+            "unauthorized",
+            "Active Agent identity required.",
+          );
+      },
+    };
+  }
+
   private ensureTarget(target: AgentTarget) {
     if (!this.sameTarget(target, this.target()))
       throw new HostError("cancelled", "Host selection changed.");
@@ -169,6 +233,11 @@ export class AgentDialogs {
     };
     try {
       switch (input.action) {
+        case "inspectConfig": {
+          const state = await this.manager.inspectConfig(agent, target);
+          this.ensureTarget(target);
+          return { kind: "inspection", state };
+        }
         case "retry":
           return await refresh();
         case "choose": {
@@ -219,7 +288,13 @@ export class AgentDialogs {
           const { display, docs } = await agentGuide(
             agent.guide,
             this.results.get(agent.id)?.version,
-            variables(target),
+            () =>
+              this.manager.template(
+                agent,
+                target,
+                this.results.get(agent.id)?.version,
+              ),
+            variables(target).token_env || undefined,
           );
           this.ensureTarget(target);
           if (input.action === "guide") return display;
@@ -273,8 +348,7 @@ export class AgentDialogs {
               : input.action === "prepareRemove"
                 ? "remove"
                 : "check";
-          const bearer =
-            action === "register" && target.authentication !== "none";
+          const bearer = action === "register";
           return {
             kind: "confirm",
             action,
@@ -312,6 +386,17 @@ export class AgentDialogs {
             target.canIssue &&
             target.manage
           ) {
+            const current = await target.manage({ action: "list" });
+            this.ensureTarget(target);
+            if (
+              current.agents.some(
+                (identity) => identity.agent_type === agent.id,
+              )
+            )
+              throw new HostError(
+                "cancelled",
+                "Select an existing identity and refresh registration.",
+              );
             const result = await target.manage({
               action: "add",
               agent_type: agent.id,
@@ -380,6 +465,148 @@ export class AgentDialogs {
     }
   }
 
+  async handOff(input: unknown): Promise<AgentHandoffReply> {
+    if (!isAgentHandoffRequest(input))
+      throw new HostError("invalid_input", "Invalid Agent handoff request.");
+    const target = this.target();
+    if (this.handoff && Date.now() >= this.handoff.expires) this.clearHandoff();
+    if (this.busy && input.action !== "dismiss")
+      throw new HostError("busy", "Agent operation in progress.");
+    if ("endpoint" in input) {
+      if (!target.valid() || input.endpoint !== target.endpoint)
+        throw new HostError("cancelled", "Host selection changed.");
+      if (input.action === "copyEndpoint") {
+        clipboard.writeText(target.endpoint);
+        return { kind: "complete", completed: true };
+      }
+      if (!target.manage)
+        throw new HostError(
+          "unauthorized",
+          "Connect to the target Host first.",
+        );
+      if (this.handoff)
+        throw new HostError(
+          "busy",
+          "An Agent credential is awaiting delivery.",
+        );
+      this.busy = true;
+      try {
+        const issued = await target.manage({
+          action: "add",
+          agent_type: "private",
+          display_name: input.name.trim(),
+        });
+        this.ensureTarget(target);
+        if (
+          issued.identity?.agent_type !== "private" ||
+          issued.identity.credential_status !== "active" ||
+          !issued.credential
+        )
+          throw new HostError("tool_error", "Agent issuance failed.");
+        const {
+          agent_id,
+          agent_type,
+          display_name,
+          credential_status,
+          created_at,
+        } = issued.identity;
+        const identity = {
+          agent_id,
+          agent_type,
+          display_name,
+          credential_status,
+          created_at,
+        };
+        const id = randomUUID();
+        this.handoff = {
+          id,
+          identity: identity.agent_id,
+          target,
+          token: issued.credential,
+          expires: Date.now() + 300_000,
+        };
+        this.handoffTimer = setTimeout(() => this.clearHandoff(), 300_000);
+        this.identities = [...this.identities, identity];
+        return { kind: "issued", identity, handoff: id };
+      } finally {
+        this.busy = false;
+      }
+    }
+    const handoff = this.handoff;
+    if (!handoff || handoff.id !== input.handoff)
+      throw new HostError("cancelled", "Agent credential delivery expired.");
+    if (input.action === "dismiss") {
+      this.clearHandoff();
+      return { kind: "complete", completed: true };
+    }
+    this.ensureTarget(handoff.target);
+    switch (input.action) {
+      case "copyToken":
+        clipboard.writeText(handoff.token);
+        break;
+      case "copyConfig":
+        clipboard.writeText(
+          agentConfig(handoff.target.endpoint, input.format, handoff.token),
+        );
+        break;
+      case "saveConfig": {
+        this.busy = true;
+        try {
+          const choice = await dialog.showSaveDialog(this.window, {
+            defaultPath: "channelterm-mcp." + input.format.toLowerCase(),
+          });
+          if (choice.canceled || !choice.filePath)
+            return { kind: "complete", completed: false };
+          if (this.handoff !== handoff || Date.now() >= handoff.expires)
+            throw new HostError(
+              "cancelled",
+              "Agent credential delivery expired.",
+            );
+          this.ensureTarget(handoff.target);
+          const file = await open(choice.filePath, "wx", 0o600);
+          try {
+            try {
+              if (this.handoff !== handoff || Date.now() >= handoff.expires)
+                throw new HostError(
+                  "cancelled",
+                  "Agent credential delivery expired.",
+                );
+              this.ensureTarget(handoff.target);
+              await file.writeFile(
+                agentConfig(
+                  handoff.target.endpoint,
+                  input.format,
+                  handoff.token,
+                ),
+              );
+              await file.sync();
+              if (this.handoff !== handoff || Date.now() >= handoff.expires)
+                throw new HostError(
+                  "cancelled",
+                  "Agent credential delivery expired.",
+                );
+              this.ensureTarget(handoff.target);
+            } finally {
+              await file.close();
+            }
+          } catch (error) {
+            await unlink(choice.filePath);
+            throw error;
+          }
+        } catch {
+          throw new HostError(
+            "tool_error",
+            "Could not save Agent configuration.",
+          );
+        } finally {
+          this.busy = false;
+        }
+        break;
+      }
+    }
+    return { kind: "complete", completed: true };
+  }
+
   async identity(input: unknown): Promise<string | null> {
     if (
       !input ||
@@ -392,6 +619,9 @@ export class AgentDialogs {
       throw new HostError("invalid_input", "Invalid Agent identity request.");
     const target = this.target();
     const q = input.request;
+    if (q.action === "add" && q.agent_type === "private")
+      throw new HostError("invalid_input", "Use third-party Agent handoff.");
+    if (q.action === "add") this.manager.definition(q.agent_type);
     if (
       this.busy ||
       !target.manage ||
@@ -409,35 +639,21 @@ export class AgentDialogs {
           this.selected.set(identity.agent_type, identity.agent_id);
           return null;
         }
-        const vars = variables({ ...target, identity: identity.agent_id });
-        if (identity.agent_type === "codex")
-          return `[mcp_servers.${vars.name}]\nurl = ${JSON.stringify(vars.url)}\nbearer_token_env_var = ${JSON.stringify(vars.token_env)}`;
-        const header =
-          identity.agent_type === "opencode"
-            ? "Bearer {env:" + vars.token_env + "}"
-            : ["claude-code", "pi"].includes(identity.agent_type)
-              ? "Bearer ${" + vars.token_env + "}"
-              : "Bearer <AGENT_CREDENTIAL>";
-        const entry = { url: vars.url, headers: { Authorization: header } };
-        if (identity.agent_type === "claude-code")
-          return JSON.stringify(
-            { mcpServers: { [vars.name]: { ...entry, type: "http" } } },
-            null,
-            2,
-          );
-        if (identity.agent_type === "pi")
-          return JSON.stringify(
-            { mcpServers: { [vars.name]: entry } },
-            null,
-            2,
-          );
-        return JSON.stringify(
-          { name: vars.name, transport: "streamable-http", ...entry },
-          null,
-          2,
+        if (identity.agent_type === "private")
+          return agentConfig(target.endpoint, "JSON");
+        const product = this.manager.definitions.find(
+          (a) => a.id === identity.agent_type,
+        );
+        if (!product) return agentConfig(target.endpoint, "JSON");
+        return await this.manager.template(
+          product,
+          { ...target, identity: identity.agent_id },
+          this.results.get(product.id)?.version,
         );
       }
       if (q.action === "add" || q.action === "rotate") {
+        await target.manage({ action: "list" });
+        this.ensureTarget(target);
         const choice = await dialog.showSaveDialog(this.window, {
           title: "Save one-time Agent credential to a new private file",
         });
@@ -448,11 +664,15 @@ export class AgentDialogs {
         try {
           try {
             const issued = await target.manage(q);
+            if (q.action === "rotate")
+              this.invalidateCredential(target.endpoint, q.agent_id);
             if (q.action === "add") createdID = issued.identity?.agent_id;
+            this.ensureTarget(target);
             if (!issued.credential)
               throw new HostError("tool_error", "Credential delivery failed.");
             await file.writeFile(issued.credential + "\n");
             await file.sync();
+            this.ensureTarget(target);
           } finally {
             await file.close();
           }
@@ -465,7 +685,11 @@ export class AgentDialogs {
           }
           throw err;
         }
-      } else await target.manage(q);
+      } else {
+        await target.manage(q);
+        if (q.action === "remove" || q.action === "revoke")
+          this.invalidateCredential(target.endpoint, q.agent_id);
+      }
       this.ensureTarget(target);
       return null;
     } finally {

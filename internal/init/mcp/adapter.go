@@ -111,7 +111,7 @@ type Adapter interface {
 	Detect() (bool, error)
 	HasChannelTerm() (bool, error)
 	Example(Endpoint) (string, error)
-	Install(Endpoint) (InstallResult, error)
+	InstallStdio() (InstallResult, error)
 }
 
 // Options supplies locations and executable lookup to NewAdapters. Empty

@@ -376,7 +376,7 @@ channelterm serial --config ./channelterm.toml --profile board
 - [文件索引](docs/README.md)
 - [Electron GUI 原型與開發](docs/development/electron-gui.md) — 自動連線或啟動預設本機 Host，直接在 GUI 中建立序列埠和 SSH 工作階段。 支援瀏覽裝置目錄、序列埠雙向傳輸檔案及資料夾，並顯示 GUI 進度。 支援多個視窗及終端分頁，並可將分頁移至新視窗而不關閉共用工作階段。 可調整分頁順序，並使用左右或上下兩個終端檢視，各自保有獨立輸出游標。
 
-GUI 也提供 [MCP 用戶端設定與修復](docs/getting-started/mcp-server.md#desktop-client-setup-and-repair)：預覽單一用戶端設定、明確確認變更，並在重新載入用戶端前驗證獨立唯讀存取。
+在 **AI Integration** 中可註冊 Agent、檢查 MCP 設定，並確認修復所選身分的設定。 [設定與修復](docs/getting-started/mcp-server.md#desktop-client-setup-and-repair).
 
 本機未簽署的[桌面套件](docs/development/electron-gui.md#local-desktop-packages)包含 Electron 和相符的 Host/CLI 輔助程式，使用者無需安裝 Node 或 Go。已有 Windows x64 ZIP 與每使用者安裝程式檢查；其他原生目標及真實裝置仍需驗收。尚未設定簽署與桌面發佈。
 

@@ -1,4 +1,4 @@
-package command
+package mcp
 
 import (
 	"os/exec"

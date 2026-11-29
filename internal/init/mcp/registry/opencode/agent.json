@@ -6,6 +6,7 @@
   "logo": "logo.svg",
   "capabilityIncludes": ["opencode mcp add", "opencode mcp list"],
   "auth": [],
+  "repair": { "adapter": "opencode", "scopes": ["user", "project"] },
   "operations": [],
   "guide": {
     "docs": "https://opencode.ai/docs/mcp-servers/",

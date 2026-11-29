@@ -78,17 +78,6 @@ export async function checkMCPSetup(environment) {
     { env, windowsHide: true, stdio: "ignore" },
   );
   let desktop, observer;
-  const cli = async (args) =>
-    JSON.parse(
-      (
-        await execute(executable, args, {
-          env,
-          windowsHide: true,
-          timeout: 15000,
-          maxBuffer: 65536,
-        })
-      ).stdout,
-    );
   try {
     let token;
     await expect
@@ -135,22 +124,89 @@ export async function checkMCPSetup(environment) {
       .toBe(true);
     observer = new HostClient(endpoint, token);
     await observer.connect();
-    desktop = await electron.launch({
-      args: ["-r", preload, "--lang=en-US", "."],
-      env,
+    const issued = await observer.manageAgent({
+      action: "add",
+      agent_type: "codex",
+      display_name: "Disposable Codex",
     });
-    const page = await desktop.firstWindow();
-    await expect(page.locator('[data-menu="host"]')).toBeVisible();
-    const invalid = await page.evaluate(() =>
-      window.channelterm.mcpSetup({
-        client: "codex",
-        scope: "user",
-        action: "configure",
-        replace: false,
-        path: "arbitrary",
-      }),
+    const identity = issued.identity.agent_id;
+    const request = {
+      product: "codex",
+      identity,
+      endpoint,
+      scope: "user",
+      action: "configure",
+      replace: false,
+    };
+    const launch = async (overrides = {}) => {
+      desktop = await electron.launch({
+        args: ["-r", preload, "--lang=en-US", "."],
+        env: { ...env, ...overrides },
+      });
+      const page = await desktop.firstWindow();
+      await expect(page.locator('[data-menu="host"]')).toBeVisible();
+      const offline = await page.evaluate(
+        (q) => window.channelterm.agentRepair(q),
+        request,
+      );
+      assert.equal(offline.ok, false);
+      await page.getByRole("button", { name: "Connect to Host..." }).click();
+      await expect(
+        page
+          .locator(".host-panel")
+          .getByText("Host connected", { exact: true }),
+      ).toBeVisible({ timeout: 30000 });
+      await page.locator('[data-menu="host"]').click();
+      await page.locator('[data-action="setup.open"]').click();
+      await expect(page.locator("#agent-heading")).toBeVisible();
+      await expect(
+        page
+          .locator(".agent-page")
+          .getByRole("button", { name: "Detect again", exact: true })
+          .first(),
+      ).toBeEnabled({ timeout: 45000 });
+      return page;
+    };
+    let page = await launch({ CHANNELTERM_HTTP_AUTH_TOKEN: issued.credential });
+    assert.equal(
+      await page.evaluate(() => typeof window.channelterm.mcpSetup),
+      "undefined",
     );
-    assert.equal(invalid.error.code, "invalid_input");
+    assert.equal(
+      await page.evaluate(() => typeof window.channelterm.mcpSetupRecover),
+      "undefined",
+    );
+    for (const action of ["configure", "recover"]) {
+      const rejected = await page.evaluate(
+        (q) => window.channelterm.agentRepair(q),
+        { ...request, action },
+      );
+      assert.equal(rejected.ok, false);
+    }
+    const issue = await page.evaluate(
+      (endpoint) =>
+        window.channelterm.agentHandoff({
+          action: "issue",
+          endpoint,
+          name: "Denied",
+        }),
+      endpoint,
+    );
+    assert.equal(issue.ok, false);
+    assert.equal(
+      (await observer.manageAgent({ action: "list" })).agents.length,
+      1,
+    );
+    assert.equal(await readFile(config, "utf8"), 'unrelated = "keep-me"\n');
+    await desktop.close();
+    desktop = undefined;
+    page = await launch({ CHANNELTERM_HTTP_AUTH_TOKEN: token });
+    const repair = (q) =>
+      page.evaluate((q) => window.channelterm.agentRepair(q), q);
+    assert.equal(
+      (await repair({ ...request, path: "arbitrary" })).error.code,
+      "invalid_input",
+    );
     await desktop.evaluate(({ dialog }) => {
       globalThis.setupChoice = 0;
       globalThis.setupPreview = "";
@@ -159,225 +215,125 @@ export async function checkMCPSetup(environment) {
         return { response: globalThis.setupChoice };
       };
     });
-    const open = async () => {
-      await page.locator('[data-menu="host"]').click();
-      await page.locator('[data-action="setup.open"]').click();
-      await expect(
-        page.getByRole("button", {
-          name: "Preview configuration or repair",
-          exact: true,
-        }),
-      ).toBeEnabled({ timeout: 30000 });
-    };
-    await open();
+    const integration = page.locator(".agent-page");
+    await integration.locator("select").first().selectOption("all");
+    await integration
+      .getByRole("button", { name: "Codex · Executable actions", exact: true })
+      .click();
     await page
-      .getByRole("button", {
-        name: "Preview configuration or repair",
+      .getByRole("menuitem", {
+        name: "Advanced configuration repair",
         exact: true,
       })
       .click();
-    await expect(
-      page.getByText("Cancelled. No configuration was applied.", {
-        exact: true,
-      }),
-    ).toBeVisible();
+    const modal = page.locator(".mcp-setup-dialog");
+    await expect(modal).toContainText(identity);
+    await modal
+      .getByRole("button", { name: "Preview configuration or repair" })
+      .click();
+    await expect(modal).toContainText(
+      "Cancelled. No configuration was applied.",
+    );
     assert.equal(await readFile(config, "utf8"), 'unrelated = "keep-me"\n');
-    assert.equal((await cli(["clients", "list"])).length, 1);
     await desktop.evaluate(() => {
       globalThis.setupChoice = 1;
     });
-    await page
-      .getByRole("button", {
-        name: "Preview configuration or repair",
-        exact: true,
-      })
+    await modal
+      .getByRole("button", { name: "Preview configuration or repair" })
       .click();
-    await expect(
-      page.getByText(
-        "Configuration saved and independent read-only access verified. Client reload is still required.",
-        { exact: true },
-      ),
-    ).toBeVisible({ timeout: 30000 });
-    const clients = await cli(["clients", "list"]);
-    assert.equal(clients.length, 2);
-    const first = clients.find((client) => client.kind === "agent");
-    assert.equal(first.write_allowed, false);
-    const stored = await readFile(config, "utf8");
-    assert.ok(stored.includes("keep-me"));
-    assert.ok(stored.includes("Authorization"));
-    const preview = await desktop.evaluate(() => globalThis.setupPreview);
-    assert.ok(preview.includes(config));
-    assert.ok(preview.includes("[redacted]"));
-    const secret = stored.match(/Bearer ([a-f0-9]{64})/)[1];
-    assert.equal(preview.includes(secret), false);
-    assert.equal(
-      (await page.locator("body").innerText()).includes(secret),
-      false,
+    await expect(modal).toContainText("Configuration saved.");
+    const saved = await readFile(config, "utf8");
+    assert.ok(
+      saved.includes("keep-me") &&
+        saved.includes("channelterm-" + identity.toLowerCase()),
     );
-    assert.equal(
-      (await page.locator("body").innerText()).includes(config),
-      false,
+    assert.ok(
+      saved.includes("bearer_token_env_var") &&
+        !saved.includes(issued.credential) &&
+        !saved.includes(token),
     );
-    await page
-      .getByRole("button", {
-        name: "Preview configuration or repair",
-        exact: true,
-      })
-      .click();
-    await expect(
-      page.getByText(
-        "Existing entry preserved. Verify it, or explicitly select replacement to repair it.",
-        { exact: true },
-      ),
-    ).toBeVisible();
-    assert.equal(await readFile(config, "utf8"), stored);
-    await page
-      .getByRole("button", { name: "Verify existing access", exact: true })
-      .click();
-    await expect(
-      page.getByText(
-        "Existing credential passed a read-only probe. Client reload and effective permissions are not inferred.",
-        { exact: true },
-      ),
-    ).toBeVisible({ timeout: 15000 });
-    // Revoke only this test's own agent, then repair without touching the local admin.
-    await execute(executable, ["clients", "remove", first.client_id], {
-      env,
-      windowsHide: true,
-      timeout: 15000,
+    assert.equal((await repair(request)).value.state, "preserved");
+    assert.equal(
+      (await repair({ ...request, action: "recover" })).value.state,
+      "none",
+    );
+    assert.equal(await readFile(config, "utf8"), saved);
+    const native = await desktop.evaluate(() => globalThis.setupPreview);
+    assert.ok(
+      native.includes(config) &&
+        native.includes(identity) &&
+        !native.includes(token) &&
+        !native.includes(issued.credential),
+    );
+    assert.ok(!(await modal.innerText()).includes(config));
+    await desktop.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setSize(760, 500),
+    );
+    await expect(modal.locator("footer button").last()).toBeInViewport({
+      ratio: 1,
     });
-    await page
-      .getByRole("button", { name: "Verify existing access", exact: true })
-      .click();
-    await expect(
-      page.getByText(
-        "Credential missing or authentication rejected. Check the Host domain, then explicitly repair this client.",
-        { exact: true },
-      ),
-    ).toBeVisible({ timeout: 15000 });
-    await page.getByRole("checkbox").check();
-    await page
-      .getByRole("button", {
-        name: "Preview configuration or repair",
-        exact: true,
-      })
-      .click();
-    await expect(
-      page.getByText(
-        "Configuration saved and independent read-only access verified. Client reload is still required.",
-        { exact: true },
-      ),
-    ).toBeVisible({ timeout: 30000 });
-    assert.notEqual(await readFile(config, "utf8"), stored);
-    await page.getByRole("button", { name: "Close", exact: true }).click();
-    let previousLocale = "en";
-    for (const locale of locales) {
-      // Client discovery can change OS focus. Choose the language in the tested window.
-      const previous = setupI18n({
-        locale: previousLocale,
-        messages: menuCatalogs,
-      });
-      await page.locator('[data-menu="settings"]').click();
-      await page
-        .getByRole("menuitem", {
-          name: previous._("menu.language"),
-          exact: true,
-        })
-        .hover();
-      await page
-        .getByRole("menuitemradio", {
-          name: previous._("language." + locale),
-          exact: true,
-        })
-        .click();
-      const t = setupI18n({ locale, messages: menuCatalogs });
-      await expect(
-        page.getByRole("searchbox", {
-          name: t._("workbench.search"),
-          exact: true,
-        }),
-      ).toBeVisible();
-      previousLocale = locale;
-      await page.locator('[data-menu="host"]').click();
-      await page.locator('[data-action="setup.open"]').click();
-      const modal = page.getByRole("dialog", { name: t._("setup.open") });
-      await expect(
-        modal.getByRole("button", {
-          name: t._("setup.configure"),
-          exact: true,
-        }),
-      ).toBeEnabled({ timeout: 30000 });
-      if (locale === "zh-CN") {
-        await desktop.evaluate(({ BrowserWindow }) =>
-          BrowserWindow.getAllWindows()[0].setSize(760, 500),
-        );
-        await expect(modal.locator("footer button").last()).toBeInViewport({
-          ratio: 1,
-        });
-        await expect
-          .poll(() =>
-            modal
-              .locator(".recording-content")
-              .evaluate(
-                (element) => element.scrollWidth <= element.clientWidth,
-              ),
-          )
-          .toBe(true);
-        await page.screenshot({ path: "test-results/mcp-setup-compact.png" });
-      }
-      await modal
-        .getByRole("button", { name: t._("diagnostics.close"), exact: true })
-        .click();
-    }
-    const available = (
-      await page.evaluate(() => window.channelterm.mcpSetupClients())
-    ).value;
-    const official = async (name, args) =>
+    await modal.getByRole("button", { name: "Close", exact: true }).click();
+    const official = async (name, args, extra = {}) =>
       execute(
         process.platform === "win32" ? "cmd.exe" : name,
         process.platform === "win32"
           ? ["/d", "/c", [name, ...args].join(" ")]
           : args,
-        { env, cwd: home, windowsHide: true, timeout: 25000, maxBuffer: 65536 },
+        {
+          env: { ...env, ...extra },
+          cwd: home,
+          windowsHide: true,
+          timeout: 25000,
+          maxBuffer: 65536,
+        },
       );
-    if (available.find((client) => client.id === "codex")?.version) {
-      const parsed = await official("codex", ["mcp", "get", "channelterm"]);
+    const rows = (await page.evaluate(() => window.channelterm.detectAgents()))
+      .value.agents;
+    if (rows.find((a) => a.id === "codex")?.version) {
       assert.ok(
-        parsed.stdout.includes(endpoint),
-        "installed Codex must read the saved configuration in a new process",
-      );
-      console.log(
-        "PASS installed Codex reads isolated saved configuration in a new process (configuration parsing only; not a connection claim)",
+        (
+          await official("codex", [
+            "mcp",
+            "get",
+            "channelterm-" + identity.toLowerCase(),
+          ])
+        ).stdout.includes(endpoint),
       );
     }
-    if (available.find((client) => client.id === "opencode")?.version) {
-      const configured = await page.evaluate(() =>
-        window.channelterm.mcpSetup({
-          client: "opencode",
-          scope: "user",
-          action: "configure",
-          replace: false,
-        }),
-      );
-      assert.equal(configured.ok, true);
-      assert.equal(configured.value.state, "applied");
-      const listed = await official("opencode", ["--pure", "mcp", "list"]);
+    if (rows.find((a) => a.id === "opencode")?.version) {
+      const oc = await observer.manageAgent({
+        action: "add",
+        agent_type: "opencode",
+        display_name: "Disposable OpenCode",
+      });
+      await page.evaluate(() => window.channelterm.detectAgents());
+      const configured = await repair({
+        ...request,
+        product: "opencode",
+        identity: oc.identity.agent_id,
+      });
+      assert.equal(configured.value?.state, "applied");
+      const { tokenVariable } =
+        await import("../src/main/agent-environment.ts");
+      const variable = tokenVariable(endpoint + "\0" + oc.identity.agent_id);
+      const listed = await official("opencode", ["--pure", "mcp", "list"], {
+        [variable]: oc.credential,
+      });
       assert.ok(
-        /channelterm/.test(listed.stdout) && /connected/i.test(listed.stdout),
-        "installed OpenCode must authenticate and report connected after reading saved configuration",
+        listed.stdout.includes(
+          "channelterm-" + oc.identity.agent_id.toLowerCase(),
+        ) && /connected/i.test(listed.stdout),
       );
-      console.log(
-        "PASS installed OpenCode reloads isolated saved configuration and reports an authenticated MCP connection; no agent prompt sent",
-      );
-    } else
-      console.log(
-        "SKIP installed OpenCode reload: executable/version unavailable; adapter and native workflow checks still run",
-      );
-    await desktop.close();
-    desktop = undefined;
-    assert.deepEqual(await observer.list(), []);
+    }
+    for (const locale of locales) {
+      const t = setupI18n({ locale, messages: menuCatalogs });
+      assert.ok(t._("agent.advancedRepair") && t._("agent.legacyEntry"));
+    }
+    await observer.manageAgent({ action: "revoke", agent_id: identity });
+    assert.equal((await repair({ ...request, replace: true })).ok, false);
+    assert.equal(await readFile(config, "utf8"), saved);
     console.log(
-      "PASS native MCP setup: explicit fallback preview/cancel/apply, preserved config, read-only registration, revoked authentication/repair, secret and path isolation, nine locales and compact layout",
+      "PASS AI Integration identity-bound repair, ordinary Agent denial, native confirmation, preservation and credential isolation",
     );
   } finally {
     await desktop?.close();

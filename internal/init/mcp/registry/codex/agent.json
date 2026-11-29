@@ -5,6 +5,7 @@
   "website": "https://developers.openai.com/codex/",
   "capabilityIncludes": ["--url", "--bearer-token-env-var"],
   "auth": ["none", "bearer-env"],
+  "repair": { "adapter": "codex", "scopes": ["user"] },
   "operations": ["register", "remove"],
   "replaceInPlace": true,
   "commands": {

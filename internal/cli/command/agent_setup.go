@@ -27,7 +27,7 @@ func showAgentTemplates(ctx context.Context, out io.Writer, target, id, format s
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return errors.New("invalid HTTP MCP URL; supply a server address without credentials, query or fragment")
 	}
-	c := initmcp.AgentConfiguration{Name: "channelterm"}
+	c := initmcp.AgentConfiguration{Name: "channelterm-<agent-id>", URL: endpoint}
 	if id != "" {
 		result, err := manageAgent(ctx, target, app.AgentRequest{Action: "info", ID: id})
 		if err != nil {
@@ -48,29 +48,55 @@ func showAgentTemplates(ctx context.Context, out io.Writer, target, id, format s
 	if err := e.Validate(); err != nil {
 		return err
 	}
+	products, err := initmcp.Products()
+	if err != nil {
+		return err
+	}
+	byAdapter := make(map[string]initmcp.Product)
+	for _, p := range products {
+		if p.Repair != nil {
+			byAdapter[p.Repair.Adapter] = p
+		}
+	}
 	rendered := false
 	for _, adapter := range adapters {
-		if format != "" && format != adapter.ID() && !(format == "claude-code" && adapter.ID() == "claude") {
+		product, known := byAdapter[adapter.ID()]
+		if format != "" && format != adapter.ID() && format != product.ID {
 			continue
 		}
-		template := e
-		template.ExampleName = c.Name
-		if c.Variable != "" {
-			switch adapter.ID() {
-			case "codex":
-				template.TokenVariable = c.Variable
-				template.Headers = nil
-			case "claude":
-				template.Headers = map[string]string{"Authorization": "Bearer ${" + c.Variable + "}"}
-			case "opencode":
-				template.Headers = map[string]string{"Authorization": "Bearer {env:" + c.Variable + "}"}
+		var example string
+		if known && c.Variable != "" {
+			var version string
+			if product.ID == "opencode" {
+				if binary, _ := product.ResolveCLI(""); binary != "" {
+					version, _, _ = product.CheckCLI(ctx, binary)
+				}
 			}
+			example, err = product.Template(c, version)
+		} else {
+			template := e
+			template.ExampleName = c.Name
+			example, err = adapter.Example(template)
 		}
-		example, err := adapter.Example(template)
 		if err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "\n=== %s ===\n%s", adapter.Name(), example)
+		rendered = true
+	}
+	for _, p := range products {
+		if p.Repair != nil || p.Status.Config == nil || (format != "" && format != p.ID) {
+			continue
+		}
+		cfg := c
+		if cfg.Variable == "" {
+			cfg.Variable = "<AGENT_ENVIRONMENT_VARIABLE>"
+		}
+		example, err := p.Template(cfg, "")
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "\n=== %s ===\n%s", p.Name, example)
 		rendered = true
 	}
 	if !rendered {

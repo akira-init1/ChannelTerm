@@ -3,7 +3,6 @@ import { DebugSendDialog } from "../terminal/DebugSendDialog";
 import { ControlPanel } from "../sessions/ControlPanel";
 import { HostSettingsDialog } from "./HostSettings";
 import { ReleaseDialog, retentionLabel } from "../sessions/ReleaseDialog";
-import { MCPSetupDialog } from "./MCPSetup";
 import { RecordingDialog, useRecordings } from "../terminal/RecordingDialog";
 import { retainedTransfer } from "../../shared/transfers";
 import {
@@ -176,7 +175,6 @@ export function App() {
   const [ubootTarget, setUBootTarget] = useState<Attachment>();
   const [debugSendTarget, setDebugSendTarget] = useState<Attachment>();
   const [agentsOpen, setAgentsOpen] = useState(false);
-  const [mcpSetupOpen, setMCPSetupOpen] = useState(false);
   const [recordingDialog, setRecordingDialog] = useState<{
     attachment?: Attachment;
   }>();
@@ -339,11 +337,13 @@ export function App() {
   const [selectedTabId, setSelectedTabState] = useState<string>();
   const selectedTabRef = useRef(selectedTabId);
   function setSelectedTabId(id: string | undefined) {
+    setAgentsOpen(false);
     setSplitLayout(focusSplit(splitRef.current, selectedTabRef.current, id));
     selectedTabRef.current = id;
     setSelectedTabState(id);
   }
   function visibleTab(id: string) {
+    if (agentsOpen) return false;
     return split
       ? id === split.first || id === split.second
       : id === selectedTabId;
@@ -860,7 +860,6 @@ export function App() {
       busy:
         !!ubootTarget ||
         !!debugSendTarget ||
-        mcpSetupOpen ||
         !!recordingDialog ||
         hostSettingsOpen ||
         working ||
@@ -891,7 +890,6 @@ export function App() {
     [
       locale,
       hostSettingsOpen,
-      mcpSetupOpen,
       debugSendTarget,
       ubootTarget,
       info?.ubootAvailable,
@@ -1611,7 +1609,6 @@ export function App() {
       busy:
         !!ubootTarget ||
         !!debugSendTarget ||
-        mcpSetupOpen ||
         !!recordingDialog ||
         hostSettingsOpen ||
         working ||
@@ -1930,7 +1927,7 @@ export function App() {
     try {
       switch (action.id) {
         case "setup.open":
-          setMCPSetupOpen(true);
+          setAgentsOpen(true);
           break;
         case "logs.open":
           setRecordingDialog({
@@ -2235,13 +2232,6 @@ export function App() {
           attachment={debugSendTarget}
           t={t}
           onClose={() => setDebugSendTarget(undefined)}
-        />
-      )}
-      {mcpSetupOpen && (
-        <MCPSetupDialog
-          endpoint={info?.endpoint ?? ""}
-          t={t}
-          onClose={() => setMCPSetupOpen(false)}
         />
       )}
       {draggingFiles && (
@@ -3027,7 +3017,7 @@ export function App() {
                         writable={
                           !ubootTarget &&
                           !debugSendTarget &&
-                          !mcpSetupOpen &&
+                          !agentsOpen &&
                           !recordingDialog &&
                           !hostSettingsOpen &&
                           tab.id === selectedTabId &&
@@ -3063,7 +3053,7 @@ export function App() {
                   </div>
                 ),
             )}
-            {tabs.length === 0 && agentsOpen && (
+            {agentsOpen && (
               <AgentIntegration
                 key={String(connected) + (info?.endpoint ?? "")}
                 endpoint={info?.endpoint}

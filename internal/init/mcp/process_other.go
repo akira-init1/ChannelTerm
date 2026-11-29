@@ -1,6 +1,6 @@
 //go:build !windows
 
-package command
+package mcp
 
 import "os/exec"
 

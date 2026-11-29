@@ -149,10 +149,10 @@ gui/electron/
 |   |   |-- diagnostics.ts          Native destination selection lifecycle, verified archive saves and partial-file cleanup
 |   |   |-- snippets.ts             Explicit bounded plaintext command library, no execution
 |   |   |-- logging.ts              Bounded local recording, data/index rotation and joined stop/flush lifecycle
-|   |   |-- agents.ts               Local agent discovery and registration through declared CLI operations
-|   |   |-- agent-status.ts         Passive registration inspection and explicit connection status parsing
-|   |   |-- agent-guides.ts         Version-specific, credential-free configuration previews
-|   |   |-- mcp-setup.ts            Fixed CLI setup bridge and native configuration preview/confirmation lifecycle
+|   |   |-- agents.ts               Desktop consent and selections for registry-defined Go CLI operations
+|   |   |-- agent-status.ts         Explicit connection probe status parsing
+|   |   |-- agent-guides.ts         Version-specific guide display and native file location
+|   |   |-- mcp-setup.ts            Fixed Go product/repair bridge and native file confirmation
 |   |   |-- files.ts                Native picker/drop selections, local transfer preferences and fixed structured CLI file operations
 |   |   |-- ssh-files.ts            Dedicated SSH CLI lifecycle, bounded progress and private credentials
 |   |   |-- ssh-browser.ts          Dedicated SFTP browsing and confirmed management child lifecycle

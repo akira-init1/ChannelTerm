@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -45,6 +46,8 @@ type RepairLocations struct {
 // Path is for a trusted native confirmation, never an untrusted renderer response.
 // Serializing a plan cannot expose its private document or credentials.
 type RepairPlan struct {
+	serviceName string
+	Legacy      bool   `json:"legacy"`
 	Path        string `json:"path"`
 	Fingerprint string `json:"fingerprint"`
 	Existing    bool   `json:"existing"`
@@ -58,11 +61,21 @@ type RepairPlan struct {
 	toml        bool
 }
 
+var repairIdentity = regexp.MustCompile(`^CL-[a-f0-9]{32}$`)
+
 // PreviewRepair reads and validates a bounded ordinary file without creating any
 // directories or registrations. It reuses the existing adapters' entry encoders.
 // Applying a plan reserializes its document, preserving unrelated settings by
 // value; formatting and TOML comments are not retained and must be disclosed.
-func PreviewRepair(locations RepairLocations, target RepairTarget, endpoint Endpoint) (*RepairPlan, error) {
+func PreviewRepair(locations RepairLocations, target RepairTarget, address, agentID string) (*RepairPlan, error) {
+	if !SafeRepairEndpoint(address) || (agentID != "" && !repairIdentity.MatchString(agentID)) {
+		return nil, errors.New("invalid Agent repair target")
+	}
+	endpoint := ConfigurationFor(address, agentID).Endpoint(target.Client)
+	if agentID == "" {
+		endpoint.ExampleName = serverName
+	}
+
 	resolved, err := resolveOptions(locations.Options)
 	if err != nil {
 		return nil, err
@@ -76,7 +89,7 @@ func PreviewRepair(locations RepairLocations, target RepairTarget, endpoint Endp
 	if target.Scope == "user" && target.Project != "" {
 		return nil, errors.New("user scope does not accept a project directory")
 	}
-	plan := &RepairPlan{}
+	plan := &RepairPlan{serviceName: endpoint.exampleName()}
 	var encode func(Endpoint) (map[string]any, error)
 	var keys []string
 	switch target.Client {
@@ -160,7 +173,8 @@ func PreviewRepair(locations RepairLocations, target RepairTarget, endpoint Endp
 			return nil, errors.New("configuration container has an incompatible type")
 		}
 	}
-	old, exists := plan.servers[serverName]
+	_, plan.Legacy = plan.servers[serverName]
+	old, exists := plan.servers[plan.serviceName]
 	plan.Existing = exists
 	if exists {
 		if _, ok := old.(map[string]any); !ok {
@@ -172,31 +186,10 @@ func PreviewRepair(locations RepairLocations, target RepairTarget, endpoint Endp
 		return nil, err
 	}
 	plan.Before, plan.After = redactedEntry(old), redactedEntry(plan.entry)
-	return plan, nil
-}
-
-// ExistingCredential returns a bearer value only to the trusted local caller.
-// It does not resolve environment expressions or return an unrelated client secret.
-func (p *RepairPlan) ExistingCredential() string {
-	entry, _ := p.servers[serverName].(map[string]any)
-	for _, field := range []string{"http_headers", "headers"} {
-		headers, _ := entry[field].(map[string]any)
-		value, _ := headers["Authorization"].(string)
-		if strings.HasPrefix(value, "Bearer ") {
-			return strings.TrimPrefix(value, "Bearer ")
-		}
-		if headers, ok := entry[field].(map[string]string); ok {
-			return strings.TrimPrefix(headers["Authorization"], "Bearer ")
-		}
+	if agentID == "" {
+		plan.After = plan.Before
 	}
-	return ""
-}
-
-// ExistingURL returns only the selected entry's declared URL for trusted probes.
-func (p *RepairPlan) ExistingURL() string {
-	entry, _ := p.servers[serverName].(map[string]any)
-	value, _ := entry["url"].(string)
-	return value
+	return plan, nil
 }
 
 // ReplacementFingerprint identifies the exact serialized replacement for crash
@@ -232,13 +225,16 @@ func (p *RepairPlan) Apply(expected string) error {
 }
 
 func (p *RepairPlan) replacement() ([]byte, error) {
-	old, existed := p.servers[serverName]
-	p.servers[serverName] = p.entry
+	if p.serviceName == serverName {
+		return nil, errors.New("select an Agent identity before repair")
+	}
+	old, existed := p.servers[p.serviceName]
+	p.servers[p.serviceName] = p.entry
 	defer func() {
 		if existed {
-			p.servers[serverName] = old
+			p.servers[p.serviceName] = old
 		} else {
-			delete(p.servers, serverName)
+			delete(p.servers, p.serviceName)
 		}
 	}()
 	if p.toml {
@@ -315,7 +311,11 @@ func redactedEntry(value any) string {
 		}
 		if key == "url" {
 			if text, ok := value.(string); ok && SafeRepairEndpoint(text) {
-				result[key] = text
+				u, _ := url.Parse(text)
+				result[key] = u.Scheme + "://" + u.Host
+				if u.Path == "/mcp" {
+					result[key] = text
+				}
 			}
 		}
 		if key == "oauth" || key == "enabled" || key == "disabled" {

@@ -12,7 +12,7 @@ export function AgentIdentities({
   refresh: () => Promise<void>;
 }) {
   const [name, setName] = useState("");
-  const [product, setProduct] = useState("private");
+  const [product, setProduct] = useState("");
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState<AgentIdentityRequest>();
   const [message, setMessage] = useState("");
@@ -42,6 +42,7 @@ export function AgentIdentities({
         className="agent-controls"
         onSubmit={(e) => {
           e.preventDefault();
+          if (!snapshot.agents.some((agent) => agent.id === product)) return;
           void apply({
             action: "add",
             agent_type: product,
@@ -61,7 +62,6 @@ export function AgentIdentities({
           />
         </label>
         <datalist id="agent-products">
-          <option value="private" />
           {snapshot.agents.map((a) => (
             <option key={a.id} value={a.id} />
           ))}
@@ -75,7 +75,14 @@ export function AgentIdentities({
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <button disabled={busy} type="submit">
+        <button
+          disabled={
+            busy ||
+            !snapshot.agents.some((agent) => agent.id === product) ||
+            !name.trim()
+          }
+          type="submit"
+        >
           {t("agent.addIdentity")}
         </button>
       </form>
@@ -83,20 +90,27 @@ export function AgentIdentities({
         {snapshot.identities?.map((a) => (
           <li key={a.agent_id}>
             <div>
-              <strong>{a.display_name}</strong> · {a.agent_type} ·{" "}
-              {t("agent." + a.credential_status)}
+              <strong>{a.display_name}</strong> ·{" "}
+              {a.agent_type === "private"
+                ? t("agent.handoff.type")
+                : a.agent_type}{" "}
+              · {t("agent." + a.credential_status)}
+              {a.agent_type === "private" &&
+                " · " + t("agent.handoff.unverified")}
               <br />
               <code>{a.agent_id}</code>
             </div>
             <div className="agent-actions">
-              <button
-                disabled={busy}
-                onClick={() =>
-                  void apply({ action: "select", agent_id: a.agent_id })
-                }
-              >
-                {t("agent.selectIdentity")}
-              </button>
+              {a.agent_type !== "private" && (
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    void apply({ action: "select", agent_id: a.agent_id })
+                  }
+                >
+                  {t("agent.selectIdentity")}
+                </button>
+              )}
               <button
                 disabled={busy}
                 onClick={() =>
@@ -106,12 +120,12 @@ export function AgentIdentities({
                 {t("agent.guide")}
               </button>
               <button
-                disabled={busy || !name.trim()}
+                disabled={busy}
                 onClick={() =>
                   setReview({
                     action: "rename",
                     agent_id: a.agent_id,
-                    display_name: name,
+                    display_name: a.display_name,
                   })
                 }
               >
@@ -138,8 +152,20 @@ export function AgentIdentities({
               ? "agent.rename"
               : "agent." + review.action + "Identity",
           )}{" "}
-          {"display_name" in review && review.display_name}
-          <button onClick={() => void apply(review)}>
+          {review.action === "rename" && (
+            <input
+              aria-label={t("agent.displayName")}
+              value={review.display_name}
+              maxLength={128}
+              onChange={(event) =>
+                setReview({ ...review, display_name: event.target.value })
+              }
+            />
+          )}
+          <button
+            disabled={review.action === "rename" && !review.display_name.trim()}
+            onClick={() => void apply(review)}
+          >
             {t("agent.confirm")}
           </button>
           <button onClick={() => setReview(undefined)}>

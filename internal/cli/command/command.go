@@ -278,10 +278,10 @@ func runInitWithAdapters(ctx context.Context, args []string, input io.Reader, ou
 	id := flags.String("agent-id", "", "existing Agent identity for HTTP configuration")
 	target := flags.String("endpoint", "", "explicit target Host MCP URL")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm init --mcp | --mcp-show [codex|claude|opencode|zoo|pi|private] | --mcp-help")
+		fmt.Fprintln(output, "Usage: channelterm init --mcp | --mcp-show [CLIENT] | --mcp-help")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Install or display ChannelTerm MCP client configurations.")
-		fmt.Fprintln(output, "  --mcp-desktop    Local desktop JSON bridge for explicit preview/apply/recovery; reads one request on stdin.")
+		fmt.Fprintln(output, "  --mcp-desktop    Local desktop JSON bridge for product operations and identity-bound file repair; reads one request on stdin.")
 		fmt.Fprintln(output)
 		flags.PrintDefaults()
 		fmt.Fprintln(output)
@@ -317,26 +317,49 @@ func runInitWithAdapters(ctx context.Context, args []string, input io.Reader, ou
 	if *install && flags.NArg() != 0 {
 		return fmt.Errorf("unexpected init argument %q", flags.Arg(0))
 	}
-	selected := adapters
-	if *show && flags.Arg(0) != "private" && flags.Arg(0) != "pi" {
-		selectedAdapters, selectErr := selectMCPAdapters(adapters, flags.Arg(0))
-		if selectErr != nil {
-			return selectErr
-		}
-		selected = selectedAdapters
-	}
 	transport, err := promptMCPTransport(input, output)
 	if err != nil {
 		return err
 	}
+	selected := adapters
+	format := strings.ToLower(strings.TrimSpace(flags.Arg(0)))
+	if *show && format != "" {
+		client := format
+		adapterRequired := true
+		if transport == initmcp.TransportStreamableHTTP {
+			products, err := initmcp.Products()
+			if err != nil {
+				return err
+			}
+			adapterRequired = format != "private"
+			for _, p := range products {
+				if format == p.ID {
+					if p.Repair != nil {
+						client = p.Repair.Adapter
+					} else {
+						adapterRequired = false
+					}
+					break
+				}
+			}
+		}
+		if adapterRequired {
+			selected, err = selectMCPAdapters(adapters, client)
+			if err != nil {
+				return err
+			}
+		} else {
+			selected = nil
+		}
+	}
 	endpoint := initmcp.DefaultEndpoint()
 	if transport == initmcp.TransportStreamableHTTP {
 		if *show {
-			return showAgentTemplates(ctx, output, *target, *id, flags.Arg(0), selected)
+			return showAgentTemplates(ctx, output, *target, *id, format, selected)
 		}
 		return installHTTPAgents(ctx, output, *target, *id)
 	}
-	if *id != "" || *target != "" || flags.Arg(0) == "private" || flags.Arg(0) == "pi" {
+	if *id != "" || *target != "" {
 		return errors.New("selected Agent options require HTTP")
 	}
 
@@ -370,7 +393,7 @@ func runInitWithAdapters(ctx context.Context, args []string, input io.Reader, ou
 			continue
 		}
 		detected++
-		result, err := adapter.Install(endpoint)
+		result, err := adapter.InstallStdio()
 		if err != nil {
 			return fmt.Errorf("install %s MCP configuration: %w", adapter.Name(), err)
 		}
@@ -423,7 +446,7 @@ func selectMCPAdapters(adapters []initmcp.Adapter, identifier string) ([]initmcp
 			return []initmcp.Adapter{adapter}, nil
 		}
 	}
-	return nil, fmt.Errorf("unsupported MCP client %q; use codex, claude, opencode, or zoo", identifier)
+	return nil, fmt.Errorf("unsupported MCP client %q", identifier)
 }
 
 // runMCP starts an MCP Server using the normal terminal Tool Registry.

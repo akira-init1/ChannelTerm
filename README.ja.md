@@ -388,7 +388,7 @@ channelterm serial --config ./channelterm.toml --profile board
 - [ドキュメント索引](docs/README.md)
 - [Electron GUI プロトタイプと開発](docs/development/electron-gui.md) — 既定のローカル Host に自動接続し、未起動なら起動します。GUI から直接シリアル・SSH セッションを作成できます。 デバイスのディレクトリ閲覧、シリアル経由のファイル・フォルダーの双方向転送と GUI 進捗表示に対応しています。 複数のウィンドウとターミナルタブを開き、共有セッションを閉じずにタブを新しいウィンドウへ移動できます。 タブを並べ替え、独立した出力カーソルを持つ2つのターミナルビューを左右または上下に表示できます。
 
-GUI では [MCP クライアントの設定・修復](docs/getting-started/mcp-server.md#desktop-client-setup-and-repair)も行えます。個別の設定をプレビューして変更を明示的に確認し、再読み込み前に独立した読み取り専用アクセスを検証します。
+**AI Integration** で Agent の登録、MCP 設定の確認、選択した ID の設定修復を行えます。 [設定と修復](docs/getting-started/mcp-server.md#desktop-client-setup-and-repair).
 
 ローカルの未署名[デスクトップパッケージ](docs/development/electron-gui.md#local-desktop-packages)には Electron と対応する Host/CLI が含まれ、利用者は Node や Go をインストールする必要がありません。Windows x64 の ZIP とユーザー単位のインストーラー検証を用意しています。他のネイティブ環境と実機は引き続き検証が必要です。署名とデスクトップ版の公開は未設定です。
 

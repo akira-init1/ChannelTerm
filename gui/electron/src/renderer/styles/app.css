@@ -973,6 +973,41 @@ main {
 .agent-dialog footer {
   justify-content: flex-end;
 }
+.agent-handoff form,
+.agent-handoff figure {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.agent-handoff-endpoint,
+.agent-handoff-auth {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.agent-handoff-endpoint {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--editor-background);
+  overflow-wrap: anywhere;
+}
+.agent-handoff-endpoint code {
+  min-width: 0;
+  user-select: text;
+}
+.agent-handoff fieldset button {
+  margin: 4px 6px 0 0;
+}
+.agent-handoff fieldset button[aria-pressed="true"] {
+  background: var(--selection);
+  color: var(--foreground);
+}
+.agent-handoff pre,
+.agent-handoff p {
+  margin: 0;
+}
 .agent-difference-scroll {
   overflow: auto;
   max-height: 320px;

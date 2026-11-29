@@ -6,14 +6,15 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { loadRegistry } from "./agent-registry.mjs";
 import { AgentManager } from "../src/main/agents.ts";
-import { findAgent, runAgent } from "../src/main/agent-cli.ts";
+import { DesktopMCPSetup } from "../src/main/mcp-setup.ts";
+import { HostClient } from "../src/main/host/client.ts";
+import { resolve } from "node:path";
+import { agentSearchPath } from "../src/main/agent-cli.ts";
 import { variables } from "../src/main/agents.ts";
 import { startFixture } from "../tests/fixture.ts";
 
 // Opt-in acceptance uses a disposable Codex home, a fresh process and the real
 // ChannelTerm protocol stack. No model turn, physical I/O or user environment edit.
-const binary = await findAgent("codex");
-assert.ok(binary, "Install Codex CLI to run this acceptance check");
 const home = await mkdtemp(join(tmpdir(), "channelterm-agent-"));
 const fixture = await startFixture();
 const env = { ...process.env, CODEX_HOME: home };
@@ -34,7 +35,10 @@ const response = await fetch(new URL("/gui/v1/agents", fixture.endpoint), {
 assert.equal(response.status, 200);
 const issued = await response.json();
 assert.notEqual(issued.credential, fixture.token);
+const operator = new HostClient(fixture.endpoint, fixture.token);
+await operator.connect();
 const target = {
+  manage: operator.manageAgent.bind(operator),
   endpoint: fixture.endpoint,
   identity: issued.identity.agent_id,
   token: issued.credential,
@@ -47,13 +51,24 @@ const spec = (
 ).agents.find((agent) => agent.id === "codex");
 const manager = new AgentManager(
   [spec],
-  async () => binary,
-  (bin, args, signal) => runAgent(bin, args, signal, env),
+  new DesktopMCPSetup(
+    resolve(
+      "dist/files",
+      process.platform === "win32" ? "channelterm.exe" : "channelterm",
+    ),
+  ),
   async (key, token, save) => {
     if (save) env[key] = token;
     return env[key] === token;
   },
 );
+const binary = await manager.launcher(
+  spec,
+  target.endpoint,
+  await agentSearchPath(),
+);
+const previousHome = process.env.CODEX_HOME;
+process.env.CODEX_HOME = home;
 let server;
 try {
   assert.equal((await manager.detect(target))[0].state, "available");
@@ -144,6 +159,9 @@ try {
     await exited;
     clearTimeout(timer);
   }
+  if (previousHome === undefined) delete process.env.CODEX_HOME;
+  else process.env.CODEX_HOME = previousHome;
+  await operator.disconnect();
   await fixture.stop();
   await rm(home, {
     recursive: true,

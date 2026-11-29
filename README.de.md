@@ -399,7 +399,7 @@ unterstützt außerdem `--connection-policy ask|auto|deny`. `--config` ändert n
 - [Dokumentationsindex](docs/README.md)
 - [Electron-GUI-Prototyp und Entwicklung](docs/development/electron-gui.md) — Der lokale Standard-Host wird automatisch verbunden oder gestartet; serielle und SSH-Sitzungen lassen sich direkt in der GUI erstellen. Geräteverzeichnisse durchsuchen und Dateien/Ordner seriell in beide Richtungen mit GUI-Fortschritt übertragen. Öffnen Sie mehrere Fenster und Terminal-Tabs und verschieben Sie einen Tab in ein neues Fenster, ohne seine gemeinsame Sitzung zu schließen. Ordnen Sie Tabs neu an und zeigen Sie zwei Terminalansichten mit unabhängigen Ausgabecursorn neben- oder übereinander an.
 
-Die GUI bietet auch [MCP-Client-Einrichtung und Reparatur](docs/getting-started/mcp-server.md#desktop-client-setup-and-repair): einzelne Konfiguration vorschauen, Änderungen ausdrücklich bestätigen und unabhängigen Lesezugriff vor dem Neuladen des Clients prüfen.
+Öffnen Sie **AI Integration**, um einen Agenten zu registrieren, seine MCP-Konfiguration zu prüfen oder eine Reparatur für die ausgewählte Identität zu bestätigen. [Einrichtung und Reparatur](docs/getting-started/mcp-server.md#desktop-client-setup-and-repair).
 
 Lokale unsignierte [Desktop-Pakete](docs/development/electron-gui.md#local-desktop-packages) enthalten Electron und passende Host/CLI-Hilfsprogramme; Nutzer benötigen weder Node noch Go. Prüfungen für Windows-x64-ZIP und benutzerbezogene Installer sind verfügbar. Andere native Ziele und echte Geräte müssen noch abgenommen werden. Signierung und Desktop-Veröffentlichung sind nicht eingerichtet.
 

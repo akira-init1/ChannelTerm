@@ -2,51 +2,34 @@
 
 ## Desktop client setup and repair
 
-In Electron, open **Host > Configure or repair MCP clients**. This local workflow configures one
-selected client for the window's numeric loopback HTTP endpoint. It remains available when the GUI
-cannot authenticate. Start the matching Host under the same account/configuration domain first;
-repair never restarts it or changes shared Sessions.
+Open **Host > AI Integration** and choose the Agent on the machine running Electron. Codex,
+Claude Code and Pi support automatic user-level registration. OpenCode provides a guide for the
+installed major version. Local registration and a successful MCP connection have separate statuses.
 
-1. Choose Codex, Claude Code, OpenCode or Zoo Code. User scope is the default; project scope requires
-   a native folder selection and is unavailable for Codex. It never follows the GUI working directory.
-2. **View redacted configuration** shows the precise file and selected entry in a Main-owned native
-   dialog. **Verify existing access** probes the existing bearer with an independent read-only request.
-   It neither replaces credentials nor infers the external client's effective permissions.
-3. **Preview configuration or repair** checks installed official command capabilities. Current supported
-   commands cannot combine a durable bearer source, a safe exact replacement preview and rollback;
-   explicitly confirm file-adapter fallback to proceed. A temporary environment-variable reference
-   does not guarantee that a later client process can authenticate.
-4. Existing entries remain unchanged unless **Explicitly replace an existing ChannelTerm entry** is
-   selected. Confirm the exact target, redacted before/after entry and serialization notice: the selected
-   entry is replaced in full; other settings retain their values, while formatting is normalized and
-   TOML comments are removed. Configuration changes since preview require another preview.
-5. A new independent agent credential is read-only. Setup verifies a read-only Host request before
-   publishing it to the client file. It does not export the GUI management credential, grant writes,
-   revoke old credentials or replay a rejected operation. The resulting file contains a private bearer:
-   **do not share it or commit it**, especially with project-scoped configuration.
-6. Restart/reload the chosen client and inspect its own MCP status. **Saved**, **independent probe
-   verified**, and **client loaded/connected** are separate facts. Project overrides may shadow user
-   configuration. Codex `mcp get channelterm` checks parsing; it is not proof of an MCP connection.
+1. Connect with the target Host's management credential. Create or select the product's identity
+   under **Agent identities**. When several registrations belong to the same product, choose
+   **Use for local setup**. The service name and environment variable identify that registration.
+2. In the Agent's more menu, use **View redacted configuration** for a passive inspection.
+   Codex supports user files. Claude Code and OpenCode also support an explicitly selected
+   project folder. With no management connection, inspection can show a redacted legacy entry.
+3. For **Advanced configuration repair**, confirm the exact file and review the redacted changes.
+   Replacement requires explicit selection. A changed fingerprint requires a fresh preview.
+   The adapter preserves other settings by value. Serialization can change formatting and remove
+   TOML comments. Old fixed-name HTTP entries are left in place.
+4. Supply the selected identity's environment variable to the Agent process and reload the client.
+   Repair writes only a reference. If the original token is unavailable, explicitly rotate the
+   credential at the Host and update its variable. Use the client's MCP status or a tool call to
+   verify the connection.
 
-The repair adapter respects `CODEX_HOME` and OpenCode's `XDG_CONFIG_HOME` (otherwise `~/.config`)
-location. Installed OpenCode 1.x uses `mcp.channelterm`; supported 2.x uses `mcp.servers.channelterm`.
-An unknown OpenCode version, an adjacent `opencode.jsonc`, or custom Claude/OpenCode configuration
-overrides requires manual review rather than writing a possibly shadowed file. Claude user scope is
-`~/.claude.json` and project scope is the selected folder's `.mcp.json`; Zoo Code uses its existing
-global-storage adapter or the selected folder's `.roo/mcp.json`. Legacy `init --mcp` remains unchanged.
+The adapter respects `CODEX_HOME` and OpenCode's `XDG_CONFIG_HOME`. OpenCode 1.x uses `mcp`
+and 2.x uses `mcp.servers`. Unknown versions, shadowing JSONC files and unsupported location
+overrides require manual review. Claude user scope uses `~/.claude.json` and project scope uses
+the selected folder's `.mcp.json`.
 
-401 means missing/rejected authentication; 403 means denied permissions; 503 means the authentication
-service is unavailable. These are distinct from an unreachable Host. Do not repeatedly replace
-credentials to cure a permission or Host-availability problem.
-
-Failures before publication remove only the transaction's new registration when safe. The original
-client file and old registrations remain. **Inspect interrupted setup** checks a private recovery
-marker: an unchanged original rolls back the new registration; an already published replacement keeps
-it. Unexpected external changes or a changed registration stop recovery for manual inspection. No
-old file is copied over a user's intervening edit. Filesystem/power-loss guarantees depend on storage;
-ordinary crash recovery is not a multi-file filesystem transaction. See the
-[local JSON interface](../reference/cli.md#desktop-client-configuration-interface) and
-[configuration state](../reference/configuration.md#desktop-client-repair-state).
+After interruption, select the same identity and scope, choose **Inspect interrupted setup**,
+and confirm the target. Recovery checks the two file fingerprints. External changes and older
+recovery records require manual inspection. See the [local JSON interface](../reference/cli.md#desktop-client-configuration-interface)
+and [recovery state](../reference/configuration.md#desktop-client-repair-state).
 
 For files already on the Host, enable a dedicated
 [transfer root](../reference/configuration.md#managed-file-transfer-grants) and use `file_transfer`
@@ -83,11 +66,28 @@ The CLI prints the environment variable and the location of the private credenti
 it creates an identity. Set that variable for the Agent process and reload its configuration.
 A verified registration describes local configuration. Test an actual MCP tool to check connectivity.
 
-For a private Agent, an unsupported installer or a remote device, use
-`channelterm agent add --type private --name NAME --credential-file NEW_FILE`, then
-`channelterm init --mcp-show --agent-id ID private`. The preview contains a placeholder.
-See [Agent credentials](http-authentication-migration.md) for issuance, rotation and revocation.
 Selecting stdio in the setup prompt retains the local child-process workflow.
+
+### Connect a third-party MCP client manually
+
+Use this workflow for any client that accepts a custom Streamable HTTP MCP server and a bearer
+credential.
+
+1. In **AI Integration > Agents**, choose **Connect a third-party Agent**. Enter a **Display name**
+   and choose **Create identity and generate configuration**. A connected Host must allow Agent
+   management. The Host registers a `private` identity and issues its own bearer token.
+2. Select JSON, YAML, TOML, or HTTP and adapt the example to your client's MCP settings. Copy the
+   address, token, or complete configuration as needed. **Save configuration** is optional and
+   writes a new file containing the token. Keep the token in your client's secret settings or
+   another private location. The copy/save window lasts five minutes. After it expires or closes, choose **Reissue credential** in **Agent
+   identities** if you need a replacement.
+3. Add the Streamable HTTP server in the client and reload its configuration. Check the client's
+   MCP status and call `terminal_list_sessions` to verify access. For an Agent on another machine,
+   replace a localhost or loopback URL with an MCP address reachable from that machine. Follow the
+   [remote access and credential guide](http-authentication-migration.md) for that setup.
+
+For the CLI workflow, run `channelterm agent add --type private --name NAME --credential-file NEW_FILE`,
+then `channelterm init --mcp-show --agent-id ID private` to print a template with a credential placeholder.
 
 ## Install the bundled Agent Skill
 
