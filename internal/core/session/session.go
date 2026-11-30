@@ -288,7 +288,34 @@ func New(id string, source transport.Transport, options ...Option) (*Core, error
 	if isNilTransport(source) {
 		return nil, ErrNilTransport
 	}
+	s, err := newCore(id, options)
+	if err == nil {
+		s.transport = source
+	}
+	return s, err
+}
 
+// NewFromChannel starts a Session on an established stream. On success Core
+// owns the Channel and its reader. On error the caller retains the Channel.
+func NewFromChannel(id string, stream channel.Channel, options ...Option) (*Core, error) {
+	if id == "" {
+		return nil, ErrInvalidID
+	}
+	if isNilChannel(stream) {
+		return nil, ErrNilChannel
+	}
+	if stream.State() != channel.StateOpen {
+		return nil, channel.ErrNotOpen
+	}
+	s, err := newCore(id, options)
+	if err != nil {
+		return nil, err
+	}
+	s.startReader(stream)
+	return s, nil
+}
+
+func newCore(id string, options []Option) (*Core, error) {
 	cfg := config{
 		receiveBufferCapacity:      DefaultReceiveBufferSize,
 		activityBufferCapacity:     DefaultActivityBufferCapacity,
@@ -317,7 +344,6 @@ func New(id string, source transport.Transport, options ...Option) (*Core, error
 	}
 	return &Core{
 		id:          id,
-		transport:   source,
 		receive:     receive,
 		activity:    activity,
 		events:      events,
@@ -402,11 +428,16 @@ func (s *Core) Connect(ctx context.Context) error {
 		s.events.close(ErrNilChannel)
 		return ErrNilChannel
 	}
+	s.startReader(stream)
+	return nil
+}
+
+// startReader runs before publication or under mu during legacy Connect.
+func (s *Core) startReader(stream channel.Channel) {
 	s.channel = stream
 	s.state = StateOpen
 	s.readerDone = make(chan struct{})
 	go s.readLoop(s.readerDone)
-	return nil
 }
 
 // isNilChannel detects a typed nil returned through the Channel interface.

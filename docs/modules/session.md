@@ -44,8 +44,10 @@ receive the original reader error recorded before cleanup.
 
 ## Ownership and concurrency
 
-A Session keeps its Transport only for connection establishment and owns the returned Channel until
-close. Exactly one reader goroutine calls `Channel.Read` and appends bytes to the receive buffer.
+For SSH, Application establishes the PTY before transferring its Channel to
+`session.NewFromChannel`. The caller retains the stream if construction fails. Serial still
+uses `Core.Connect` to open its Channel. In both paths the Session owns the established
+Channel until close. One reader goroutine calls `Channel.Read` and appends bytes to the receive buffer.
 Session never delegates Channel reads to consumers.
 
 Writes use a separate mutex across the complete short-write retry loop. Concurrent callers therefore

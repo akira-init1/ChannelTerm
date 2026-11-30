@@ -61,7 +61,7 @@ func newSessionID() (string, error) {
 // closeSessionCandidate preserves an opening failure while releasing an
 // unregistered candidate. description identifies the Transport-specific
 // resource in the joined cleanup error.
-func closeSessionCandidate(primary error, candidate ConnectedSession, description string) error {
+func closeSessionCandidate(primary error, candidate session.Session, description string) error {
 	if err := candidate.Close(); err != nil {
 		return errors.Join(primary, fmt.Errorf("close incomplete %s: %w", description, err))
 	}

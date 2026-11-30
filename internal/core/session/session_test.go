@@ -12,6 +12,35 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
 )
 
+func TestNewFromChannelTransfersOwnershipOnlyOnSuccess(t *testing.T) {
+	stream := newFakeTransport()
+	if _, err := NewFromChannel("board", stream, WithReceiveBufferCapacity(0)); !errors.Is(err, ErrInvalidBufferCapacity) || stream.closeCount() != 0 {
+		t.Fatalf("invalid options: err=%v closes=%d", err, stream.closeCount())
+	}
+	var missing *fakeTransport
+	if _, err := NewFromChannel("board", missing); !errors.Is(err, ErrNilChannel) {
+		t.Fatalf("typed nil stream: %v", err)
+	}
+	core, err := NewFromChannel("board", stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = core.Close() })
+	if core.State() != StateOpen || core.Connect(t.Context()) == nil {
+		t.Fatal("established Session accepted a second connection")
+	}
+	stream.emit([]byte("ready"))
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	chunk, err := core.ReadOutput(ctx, 0, 5)
+	if err != nil || string(chunk.Data) != "ready" {
+		t.Fatalf("read: %q %v", chunk.Data, err)
+	}
+	if err := core.Close(); err != nil || stream.closeCount() != 1 {
+		t.Fatalf("close: err=%v closes=%d", err, stream.closeCount())
+	}
+}
+
 func TestCoreConnectAndOutput(t *testing.T) {
 	terminal := newFakeTransport()
 	s, err := New("board-1", terminal, WithReceiveBufferCapacity(64))

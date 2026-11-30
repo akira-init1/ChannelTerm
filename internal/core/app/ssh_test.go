@@ -47,10 +47,10 @@ func TestOpenSSHRegistersReusesAndSeparatesUsersAndPorts(t *testing.T) {
 	application, _ := New(Dependencies{Manager: manager})
 	request := OpenSSHRequest{Config: sshTestConfig(t), Label: "test shell"}
 	var created []*fakeConnectedSession
-	factory := func(id string, transport *sshtransport.Transport) (ConnectedSession, error) {
+	factory := func(ctx context.Context, id string, _ *sshtransport.Transport) (session.Session, error) {
 		terminal := newFakeConnectedSession(id)
 		created = append(created, terminal)
-		return terminal, nil
+		return terminal, terminal.Connect(ctx)
 	}
 	first, err := application.openSSH(WithLocalOperator(t.Context()), request, factory)
 	if err != nil {
@@ -87,14 +87,6 @@ func TestOpenSSHRegistersReusesAndSeparatesUsersAndPorts(t *testing.T) {
 	}
 }
 
-type failingSSHSession struct {
-	*fakeConnectedSession
-	connect func(context.Context) error
-}
-
-// Connect injects connection errors or cancellation before registration.
-func (s *failingSSHSession) Connect(ctx context.Context) error { return s.connect(ctx) }
-
 // TestOpenSSHFailureAndCancellationReleaseCandidate keeps failed opens outside the Manager.
 func TestOpenSSHFailureAndCancellationReleaseCandidate(t *testing.T) {
 	for _, cancelAfterConnect := range []bool{false, true} {
@@ -106,15 +98,14 @@ func TestOpenSSHFailureAndCancellationReleaseCandidate(t *testing.T) {
 			defer cancel()
 			failure := errors.New("test connection failure")
 			var candidate *fakeConnectedSession
-			_, err := application.openSSH(WithLocalOperator(ctx), OpenSSHRequest{Config: sshTestConfig(t)}, func(id string, _ *sshtransport.Transport) (ConnectedSession, error) {
+			_, err := application.openSSH(WithLocalOperator(ctx), OpenSSHRequest{Config: sshTestConfig(t)}, func(ctx context.Context, id string, _ *sshtransport.Transport) (session.Session, error) {
 				candidate = newFakeConnectedSession(id)
-				return &failingSSHSession{candidate, func(context.Context) error {
-					if cancelAfterConnect {
-						cancel()
-						return nil
-					}
-					return failure
-				}}, nil
+				if cancelAfterConnect {
+					err := candidate.Connect(ctx)
+					cancel()
+					return candidate, err
+				}
+				return candidate, failure
 			})
 			want := failure
 			if cancelAfterConnect {
@@ -135,11 +126,12 @@ func TestOpenSSHConcurrentReuse(t *testing.T) {
 	request := OpenSSHRequest{Config: sshTestConfig(t)}
 	var mu sync.Mutex
 	creates := 0
-	factory := func(id string, _ *sshtransport.Transport) (ConnectedSession, error) {
+	factory := func(ctx context.Context, id string, _ *sshtransport.Transport) (session.Session, error) {
 		mu.Lock()
 		creates++
 		mu.Unlock()
-		return newFakeConnectedSession(id), nil
+		terminal := newFakeConnectedSession(id)
+		return terminal, terminal.Connect(ctx)
 	}
 	var workers sync.WaitGroup
 	for range 8 {

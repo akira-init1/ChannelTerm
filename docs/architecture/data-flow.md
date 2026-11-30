@@ -18,7 +18,8 @@ Main-owned output cursor and input queue. Ordinary GUI writes reach the same
 Application lease checks and Session write serialization as other shared clients. A closed GUI
 cancels its client requests without closing the Host or Session. Main can also submit explicit creation intent to the Host: serial through existing MCP tools,
 and SSH through the authenticated [desktop Host API](../reference/gui-host-api.md).
-Application opens the Transport; the GUI never owns it. On initial default-local connection,
+Application opens the SSH PTY within the Manager's endpoint reservation, transfers the
+established Channel to a Session, then publishes the Session. On initial default-local connection,
 Main first reuses an existing listener or starts its fixed-path standalone companion after a TCP
 refusal. Authentication still precedes Session access; GUI exit leaves the Host running. See
 [GUI process ownership](electron-gui.md#multiple-frontends-and-release-boundaries).
