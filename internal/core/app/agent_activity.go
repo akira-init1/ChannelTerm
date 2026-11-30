@@ -90,7 +90,7 @@ type AgentCallActivity struct {
 // AgentChannelUse records the most recent observed use of one Channel by an Agent.
 type AgentChannelUse struct {
 	AgentID      string    `json:"agent_id"`
-	ChannelID    string    `json:"channel_id"`
+	ChannelID    string    `json:"channel_id,omitempty"`
 	SessionID    string    `json:"session_id"`
 	LastActiveAt time.Time `json:"last_active_at"`
 }
@@ -152,7 +152,7 @@ func agentTransferProgress(bytes, total int64, state string) AgentCallProgress {
 // ObserveAgentTransfer links the exact accepted transfer and its public
 // progress. It does not follow the worker or retain its private request.
 func ObserveAgentTransfer(ctx context.Context, status TransferStatus) {
-	ObserveAgentSession(ctx, status.SessionID)
+	observeAgentTarget(ctx, status.SessionID, status.activityChannelID)
 	UpdateAgentActivity(ctx, func(call *AgentCallActivity) {
 		call.TransferID = status.ID
 		call.Progress = agentTransferProgress(status.Bytes, status.TotalBytes, status.State)
@@ -163,7 +163,7 @@ func ObserveAgentTransfer(ctx context.Context, status TransferStatus) {
 	})
 }
 
-type agentChannelKey struct{ agent, session string }
+type agentChannelKey struct{ agent, channel, session string }
 
 // AgentActivityTracker owns volatile call and relationship observations for one
 // Host. Its mutex never spans a tool call, network request or terminal I/O.
@@ -254,6 +254,18 @@ func UpdateAgentActivity(ctx context.Context, update func(*AgentCallActivity)) {
 // ObserveAgentSession binds a Session ID obtained from a successful lookup or
 // a retained operation. The first actual target survives closing/reconnecting.
 func ObserveAgentSession(ctx context.Context, id string) {
+	observeAgentTarget(ctx, id, "")
+}
+
+// Bind activity to the exact registration used by the operation. A later call
+// on a reused Session ID cannot change the saved Channel in a retained record.
+func (a *Application) observeAgentRegistration(ctx context.Context, id, ref string) {
+	if ObservingAgentCall(ctx) {
+		observeAgentTarget(ctx, id, a.manager.BoundResourceID(id, ref))
+	}
+}
+
+func observeAgentTarget(ctx context.Context, id, channelID string) {
 	c, ok := ctx.Value(agentActivityCallKey{}).(agentActivityCall)
 	if !ok || id == "" || len(id) > 512 || !utf8.ValidString(id) || strings.ContainsFunc(id, unicode.IsControl) {
 		return
@@ -262,7 +274,7 @@ func ObserveAgentSession(ctx context.Context, id string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if record, ok := t.running[c.id]; ok && record.SessionID == "" {
-		record.SessionID, record.ChannelID = id, id
+		record.SessionID, record.ChannelID = id, channelID
 		t.running[c.id] = record
 		t.touch(record, t.clock().UTC())
 	}
@@ -285,7 +297,7 @@ func (a *Application) activityRegistration(ctx context.Context, identifier strin
 	if !ok || !a.matchesRequestRegistration(ctx, ref) {
 		return nil, "", ErrSessionNotFound
 	}
-	ObserveAgentSession(ctx, t.ID())
+	a.observeAgentRegistration(ctx, t.ID(), ref)
 	return t, ref, nil
 }
 
@@ -293,7 +305,7 @@ func (t *AgentActivityTracker) touch(record AgentCallActivity, now time.Time) {
 	if record.SessionID == "" {
 		return
 	}
-	key := agentChannelKey{record.AgentID, record.SessionID}
+	key := agentChannelKey{record.AgentID, record.ChannelID, record.SessionID}
 	if _, exists := t.uses[key]; !exists && len(t.uses) >= agentActivityRelationLimit {
 		var oldest agentChannelKey
 		var at time.Time
@@ -322,7 +334,7 @@ func (t *AgentActivityTracker) Snapshot(q AgentActivityQuery) AgentActivitySnaps
 	recent := newAgentPage[AgentCallActivity](limit, q.RecentBefore)
 	uses := newAgentPage[AgentChannelUse](limit, q.UsesBefore)
 	add := func(record AgentCallActivity, page *agentPage[AgentCallActivity], start bool) {
-		if !q.matches(record.AgentID, record.SessionID) || q.Status != "" && q.Status != record.Status {
+		if !q.matches(record.AgentID, record.ChannelID, record.SessionID) || q.Status != "" && q.Status != record.Status {
 			return
 		}
 		ended, order := record.FinishedAt, record.FinishedAt
@@ -343,8 +355,8 @@ func (t *AgentActivityTracker) Snapshot(q AgentActivityQuery) AgentActivitySnaps
 			delete(t.uses, key)
 			continue
 		}
-		if q.matches(key.agent, key.session) {
-			uses.add(agentOrderKey(at, key.agent+"/"+key.session), AgentChannelUse{key.agent, key.session, key.session, at})
+		if q.matches(key.agent, key.channel, key.session) {
+			uses.add(agentOrderKey(at, key.agent+"/"+key.channel+"/"+key.session), AgentChannelUse{key.agent, key.channel, key.session, at})
 		}
 	}
 	out := AgentActivitySnapshot{ObservedAt: now}
@@ -354,8 +366,10 @@ func (t *AgentActivityTracker) Snapshot(q AgentActivityQuery) AgentActivitySnaps
 	return out
 }
 
-func (q AgentActivityQuery) matches(agent, id string) bool {
-	return (q.AgentID == "" || q.AgentID == agent) && (q.ChannelID == "" || q.ChannelID == id) && (q.SessionID == "" || q.SessionID == id)
+func (q AgentActivityQuery) matches(agent, channelID, sessionID string) bool {
+	return (q.AgentID == "" || q.AgentID == agent) &&
+		(q.ChannelID == "" || q.ChannelID == channelID) &&
+		(q.SessionID == "" || q.SessionID == sessionID)
 }
 
 func agentOrderKey(at time.Time, id string) string {

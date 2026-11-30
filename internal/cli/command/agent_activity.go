@@ -23,7 +23,7 @@ func runAgentActivity(ctx context.Context, args []string, output io.Writer) erro
 	flags := flag.NewFlagSet("agent activity", flag.ContinueOnError)
 	flags.SetOutput(output)
 	agent := flags.String("agent", "", "registered Agent ID")
-	channel := flags.String("channel", "", "opaque Channel ID")
+	channel := flags.String("channel", "", "saved Channel ID captured for the operation")
 	session := flags.String("session", "", "opaque Session ID")
 	status := flags.String("status", "", "running, completed, failed, cancelled or timeout")
 	limit := flags.Int("limit", 50, "maximum rows per section (1..200)")
@@ -149,7 +149,10 @@ func printAgentActivity(output io.Writer, catalog activityCatalog, snapshot guia
 			}
 			target := catalog.label("global")
 			if call.SessionID != "" {
-				target = catalog.label("channel") + " " + call.ChannelID + " · " + catalog.label("session") + " " + call.SessionID
+				target = catalog.label("session") + " " + call.SessionID
+				if call.ChannelID != "" {
+					target = catalog.label("channel") + " " + call.ChannelID + " · " + target
+				}
 			}
 			fmt.Fprintf(&view, "  %s (%s) · %s · %s · %s · %s\n", activitySafeText(name), activitySafeText(call.AgentID),
 				activitySafeText(call.ToolName), activitySafeText(target), catalog.label(string(call.Status)), time.Duration(call.DurationMS)*time.Millisecond)
@@ -173,7 +176,11 @@ func printAgentActivity(output io.Writer, catalog activityCatalog, snapshot guia
 		fmt.Fprintln(&view, "  "+catalog.label("empty"))
 	}
 	for _, use := range snapshot.Uses {
-		fmt.Fprintf(&view, "  %s · %s · %s\n", activitySafeText(use.AgentID), activitySafeText(use.ChannelID), use.LastActiveAt.Local().Format(time.DateTime))
+		target := use.SessionID
+		if use.ChannelID != "" {
+			target = use.ChannelID + " · " + target
+		}
+		fmt.Fprintf(&view, "  %s · %s · %s\n", activitySafeText(use.AgentID), activitySafeText(target), use.LastActiveAt.Local().Format(time.DateTime))
 	}
 	if snapshot.UsesNext != "" {
 		fmt.Fprintln(&view, "  "+catalog.label("more"))

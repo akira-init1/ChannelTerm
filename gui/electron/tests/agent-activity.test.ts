@@ -69,6 +69,32 @@ test("Agent activity validates the IPC allowlist and strips arbitrary Host respo
     uses: [],
   };
   assert.equal(isAgentActivitySnapshot(snapshot), true);
+  const binding = {
+    session_id: "fixture-session",
+    channel_id: "CH-00000000000000000000000000000001",
+  };
+  const use = {
+    agent_id: running.agent_id,
+    session_id: binding.session_id,
+    last_active_at: started_at,
+  };
+  assert.ok(
+    isAgentActivitySnapshot({
+      ...snapshot,
+      running: [
+        { ...running, ...binding },
+        { ...running, session_id: binding.session_id },
+      ],
+      uses: [use, { ...use, ...binding }],
+    }),
+  );
+  assert.equal(
+    isAgentActivitySnapshot({
+      ...snapshot,
+      uses: [{ ...use, channel_id: binding.session_id }],
+    }),
+    false,
+  );
   assert.equal(
     isAgentActivitySnapshot({ ...snapshot, access_token: "private" }),
     false,

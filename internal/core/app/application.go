@@ -221,31 +221,31 @@ func (a *Application) ReadSessionEvents(ctx context.Context, identifier string, 
 
 // Resolve observations against the registration captured by the adapter. An
 // earlier check on an opaque ID cannot authorize its replacement.
-func (a *Application) observerTarget(ctx context.Context, identifier string) (session.Session, config.ManualConnection, error) {
+func (a *Application) observerTarget(ctx context.Context, identifier string) (session.Session, string, config.ManualConnection, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, config.ManualConnection{}, err
+		return nil, "", config.ManualConnection{}, err
 	}
 	if err := CheckClientAccess(ctx, ClientRead); err != nil {
-		return nil, config.ManualConnection{}, err
+		return nil, "", config.ManualConnection{}, err
 	}
 	if a == nil || a.manager == nil {
-		return nil, config.ManualConnection{}, ErrNilApplicationManager
+		return nil, "", config.ManualConnection{}, ErrNilApplicationManager
 	}
 	terminal, metadata, endpoint := a.manager.LookupRegistration(strings.TrimSpace(identifier))
 	if terminal == nil {
-		return nil, config.ManualConnection{}, ErrSessionNotFound
+		return nil, "", config.ManualConnection{}, ErrSessionNotFound
 	}
 	if !a.matchesRequestRegistration(ctx, metadata.Reference) {
-		return nil, config.ManualConnection{}, ErrSessionNotFound
+		return nil, "", config.ManualConnection{}, ErrSessionNotFound
 	}
-	return terminal, registeredConnectionKey(metadata.Transport, endpoint), nil
+	return terminal, metadata.Reference, registeredConnectionKey(metadata.Transport, endpoint), nil
 }
 
 // The final guard check discards buffered results if protection raced a read.
 func readSessionStream[C, R any](ctx context.Context, a *Application, identifier string, cursor *C, limit int,
 	recent func(session.Session, int) (R, error), wait func(session.Session, context.Context, C, int) (R, error)) (R, error) {
 	var zero R
-	terminal, endpoint, err := a.observerTarget(ctx, identifier)
+	terminal, ref, endpoint, err := a.observerTarget(ctx, identifier)
 	if err != nil {
 		return zero, err
 	}
@@ -253,7 +253,7 @@ func readSessionStream[C, R any](ctx context.Context, a *Application, identifier
 	if err != nil {
 		return zero, err
 	}
-	ObserveAgentSession(readCtx, terminal.ID())
+	a.observeAgentRegistration(readCtx, terminal.ID(), ref)
 	var chunk R
 	if cursor == nil {
 		chunk, err = recent(terminal, limit)
@@ -280,7 +280,7 @@ func (a *Application) DetachSession(ctx context.Context, identifier string) erro
 }
 
 func (a *Application) recordAttachment(ctx context.Context, identifier string, kind session.EventType) error {
-	terminal, key, err := a.observerTarget(ctx, identifier)
+	terminal, ref, key, err := a.observerTarget(ctx, identifier)
 	if err != nil {
 		return err
 	}
@@ -303,7 +303,7 @@ func (a *Application) recordAttachment(ctx context.Context, identifier string, k
 	if err := context.Cause(ctx); err != nil {
 		return err
 	}
-	ObserveAgentSession(ctx, terminal.ID())
+	a.observeAgentRegistration(ctx, terminal.ID(), ref)
 	terminal.PublishEvent(session.Event{Type: kind, Actor: actor, Client: client})
 	return nil
 }

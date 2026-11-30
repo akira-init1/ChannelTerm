@@ -524,7 +524,7 @@ func (a *Application) CloseRSPBridgeForClient(ctx context.Context, id, owner str
 	if err != nil {
 		return BridgeStatus{}, err
 	}
-	ObserveAgentSession(ctx, r.terminal.ID())
+	a.observeAgentRegistration(ctx, r.terminal.ID(), r.reference)
 	r.op.Lock()
 	defer r.op.Unlock()
 	r.end("closed", nil)
@@ -551,7 +551,7 @@ func (a *Application) RestoreRSPBridgeForClient(observation context.Context, id,
 	if err != nil {
 		return BridgeStatus{}, err
 	}
-	ObserveAgentSession(observation, r.terminal.ID())
+	a.observeAgentRegistration(observation, r.terminal.ID(), r.reference)
 	if !confirmShellReady || ttyState == "" || len(ttyState) > 512 || validateTerminalCommand(ttyState) != nil {
 		return r.snapshot(), errors.New("restore requires confirm_shell_ready and the saved pre-debug stty -g value (1..512 printable bytes)")
 	}

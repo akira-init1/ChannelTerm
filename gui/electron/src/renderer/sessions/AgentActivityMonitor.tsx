@@ -1,4 +1,4 @@
-﻿import {
+import {
   useEffect,
   useId,
   useMemo,
@@ -249,7 +249,7 @@ export function AgentActivityMonitor({
           const agent = agentName(call.agent_id);
           const identity = agents.get(call.agent_id);
           const description = localizedActivityTool(call.tool_name, t);
-          const id = call.session_id ?? call.channel_id;
+          const id = call.session_id;
           const targetLabel = targetName(id);
           const details = summaryParts(call, local, number, [
             targetLabel,
@@ -475,11 +475,23 @@ export function AgentActivityMonitor({
                   {snapshot.uses.map((use) => {
                     const agent = agentName(use.agent_id);
                     return (
-                      <li key={use.agent_id + "/" + use.channel_id}>
+                      <li
+                        key={JSON.stringify([
+                          use.agent_id,
+                          use.channel_id,
+                          use.session_id,
+                        ])}
+                      >
                         <span>
                           {agent.name}
                           {agent.tag ? " " + agent.tag : ""} ·{" "}
                           {targetName(use.session_id)}
+                          {use.channel_id && (
+                            <>
+                              {" "}
+                              · <code>{use.channel_id}</code>
+                            </>
+                          )}
                         </span>
                         <time dateTime={use.last_active_at}>
                           {time.format(new Date(use.last_active_at))}

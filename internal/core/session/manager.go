@@ -95,6 +95,18 @@ func (m *Manager) BindResource(id, reference, resourceID string) error {
 	return nil
 }
 
+// BoundResourceID returns the saved resource observed on this exact registration.
+// A removed or unbound registration has no current association.
+func (m *Manager) BoundResourceID(id, reference string) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	entry, ok := m.sessions[id]
+	if !ok || reference == "" || entry.metadata.Reference != reference {
+		return ""
+	}
+	return entry.resourceID
+}
+
 // ActiveResourceBindings maps saved resource IDs to their exact open registration
 // references. A captured reference can never resolve to a replacement Session.
 func (m *Manager) ActiveResourceBindings() map[string]string {

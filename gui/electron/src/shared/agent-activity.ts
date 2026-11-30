@@ -76,7 +76,7 @@ export interface AgentCall {
 
 interface AgentChannelUse {
   agent_id: string;
-  channel_id: string;
+  channel_id?: string;
   session_id: string;
   last_active_at: string;
 }
@@ -98,7 +98,7 @@ const requestLengths: Readonly<Record<string, number>> = {
   session_id: 512,
   running_before: 700,
   recent_before: 700,
-  uses_before: 700,
+  uses_before: 768,
 };
 
 /** Restrict request handles to opaque, window-owned UUIDs. */
@@ -173,7 +173,7 @@ export function isAgentActivitySnapshot(
     isArray(value.uses, 200, isChannelUse) &&
     optionalText(value.running_next, 700) &&
     optionalText(value.recent_next, 700) &&
-    optionalText(value.uses_next, 700)
+    optionalText(value.uses_next, 768)
   );
 }
 
@@ -199,7 +199,8 @@ function isCall(value: unknown): value is AgentCall {
     isText(value.display_name, 128) &&
     isText(value.tool_name, 128) &&
     optionalText(value.session_id, 512) &&
-    value.channel_id === value.session_id &&
+    (value.channel_id === undefined ||
+      (isText(value.session_id, 512) && isSavedChannelID(value.channel_id))) &&
     isObject(value.operation_details) &&
     Object.entries(value.operation_details).every(([key, v]) =>
       activityTextDetails.some((detail) => detail === key)
@@ -226,13 +227,17 @@ function isCall(value: unknown): value is AgentCall {
   );
 }
 
+function isSavedChannelID(value: unknown): boolean {
+  return typeof value === "string" && /^CH-[0-9a-f]{32}$/.test(value);
+}
+
 function isChannelUse(value: unknown): value is AgentChannelUse {
   return (
     isObject(value) &&
     only(value, ["agent_id", "channel_id", "session_id", "last_active_at"]) &&
     isText(value.agent_id, 128) &&
-    isText(value.channel_id, 512) &&
-    value.channel_id === value.session_id &&
+    isText(value.session_id, 512) &&
+    (value.channel_id === undefined || isSavedChannelID(value.channel_id)) &&
     isTime(value.last_active_at)
   );
 }

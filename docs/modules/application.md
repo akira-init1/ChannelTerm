@@ -700,7 +700,7 @@ The HTTP Host composes one volatile tracker for authenticated Agent MCP invocati
 assigns a call ID and retains the original public tool name. Application use cases supply the
 actual resolved target, including short references and authorized operation records. Pure inventory
 calls and independent SSH file transfers have no terminal target. Agent–Channel relationships
-record the latest observed use at target binding and call finish.
+record the latest observed use for each Agent, runtime Session and observed saved Channel. A Session-only observation has no saved ID. The tracker captures a binding using the original registration and preserves it through call completion and paging.
 
 Running records are retained until dispatch returns and have bounded fields. Ended records are
 kept in a 512-entry ring. The 2,048-entry relationship cache expires after 24 hours and evicts

@@ -43,7 +43,7 @@ func (a *Application) ReportRSPBridge(ctx context.Context, q BridgeReportRequest
 	if err != nil {
 		return BridgeReportResult{}, err
 	}
-	ObserveAgentSession(ctx, r.terminal.ID())
+	a.observeAgentRegistration(ctx, r.terminal.ID(), r.reference)
 	if q.Kind != "command" && q.Kind != "result" && q.Kind != "state" {
 		return BridgeReportResult{}, errors.New("report kind must be command, result, or state")
 	}

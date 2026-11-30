@@ -43,6 +43,7 @@ type TransferRequest struct {
 // restoration and lease release. A failed/cancelled upload can leave remote
 // partial data; ResolvedPath identifies the attempted destination when known.
 type TransferStatus struct {
+	activityChannelID string // Captured at admission for management activity after disconnection.
 	// RecordWarning reports a Host storage failure independently of the device outcome.
 	RecordWarning string `json:"record_warning,omitempty"`
 	// StopReason records the first human interruption or permission revocation.
@@ -322,6 +323,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	}
 	c.runs[id] = r
 	r.status.SessionID = sessionID
+	r.status.activityChannelID = a.manager.BoundResourceID(sessionID, q.SessionID)
 	finishPreparation := func() {}
 	if preparation.Version != "" {
 		finishPreparation = a.bindPreparingControl(sessionID, preparation, cancel)

@@ -378,7 +378,7 @@ func (a *Application) EndClientUse(ctx context.Context, proof InstanceProof, id 
 		}
 		return nil
 	}
-	ObserveAgentSession(ctx, use.SessionID)
+	a.observeAgentRegistration(ctx, use.SessionID, use.reference)
 	events := a.expiredInstancesLocked(r.clock())
 	delete(e.keys, use.Label)
 	delete(e.uses, id)
@@ -422,7 +422,7 @@ func (a *Application) DelegateClientInstance(ctx context.Context, proof Instance
 	if !ok || !a.liveOperationUse(use) {
 		return "", ErrClientInstanceInput
 	}
-	ObserveAgentSession(ctx, use.SessionID)
+	a.observeAgentRegistration(ctx, use.SessionID, use.reference)
 	if len(r.delegations) >= maxClientInstances {
 		return "", ErrClientInstanceLimit
 	}

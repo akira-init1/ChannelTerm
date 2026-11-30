@@ -363,7 +363,6 @@ try {
             agent_id: agentId,
             display_name: displayName,
             tool_name: "file_transfer",
-            channel_id: sessionId,
             session_id: sessionId,
             operation_details: { direction: "send" },
             started_at: new Date(state.started).toISOString(),

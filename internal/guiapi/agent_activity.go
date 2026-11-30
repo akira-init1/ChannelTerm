@@ -98,7 +98,7 @@ func parseAgentActivityQuery(raw string) (app.AgentActivityQuery, error) {
 				return q, invalid
 			}
 		case "running_before", "recent_before", "uses_before":
-			if len(value) > 700 {
+			if len(value) > 700 && (name != "uses_before" || len(value) > 768) {
 				return q, invalid
 			}
 			switch name {

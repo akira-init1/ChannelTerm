@@ -32,11 +32,11 @@ func TestAgentActivityUsesAndBoundedHistory(t *testing.T) {
 		})
 	}
 	group.Wait()
-	page := tracker.Snapshot(AgentActivityQuery{ChannelID: "shared", Limit: 1})
+	page := tracker.Snapshot(AgentActivityQuery{SessionID: "shared", Limit: 1})
 	if len(page.Running) != 1 || len(page.Recent) != 1 || len(page.Uses) != 1 || page.UsesNext == "" || page.RecentNext == "" {
 		t.Fatalf("unexpected page: %+v", page)
 	}
-	page2 := tracker.Snapshot(AgentActivityQuery{ChannelID: "shared", Limit: 1, UsesBefore: page.UsesNext, RecentBefore: page.RecentNext})
+	page2 := tracker.Snapshot(AgentActivityQuery{SessionID: "shared", Limit: 1, UsesBefore: page.UsesNext, RecentBefore: page.RecentNext})
 	if len(page2.Uses) != 1 || page2.Uses[0] == page.Uses[0] || len(page2.Recent) != 1 || page2.Recent[0].CallID == page.Recent[0].CallID || page2.Recent[0].Status != AgentCallCompleted {
 		t.Fatalf("unexpected following page: %+v", page2)
 	}
@@ -62,6 +62,58 @@ func TestAgentActivityUsesAndBoundedHistory(t *testing.T) {
 	last := tracker.Snapshot(AgentActivityQuery{SessionID: "shared"})
 	if len(last.Running) != 0 || len(last.Recent) != 1 || last.Recent[0].Status != AgentCallTimeout || len(last.Uses) != 1 {
 		t.Fatalf("ending the active call did not update its original relationship: %+v", last)
+	}
+}
+
+func TestAgentActivityKeepsSavedChannelAcrossSessionIDReuse(t *testing.T) {
+	a, base, _ := instanceFixture(t)
+	tracker := NewAgentActivityTracker()
+	ctx := WithAgentActivityTracker(base, tracker)
+	const id = "board"
+	ref, _ := a.manager.Reference(id)
+	observe := func(reference string) func(AgentCallStatus) {
+		call, finish := BeginAgentActivity(ctx, "terminal_read")
+		a.observeAgentRegistration(call, id, reference)
+		return finish
+	}
+	observe(ref)(AgentCallCompleted)
+	const first = "CH-00000000000000000000000000000001"
+	const second = "CH-00000000000000000000000000000002"
+	if err := a.manager.BindResource(id, ref, first); err != nil {
+		t.Fatal(err)
+	}
+	finishOriginal := observe(ref)
+	original, ok := a.manager.Remove(id)
+	if !ok {
+		t.Fatal("missing original Session")
+	}
+	defer original.Close()
+	next := newFakeConnectedSession(id)
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.Register(next); err != nil {
+		t.Fatal(err)
+	}
+	newRef, _ := a.manager.Reference(id)
+	if err := a.manager.BindResource(id, newRef, second); err != nil {
+		t.Fatal(err)
+	}
+	observe(newRef)(AgentCallCompleted)
+	observe(ref)(AgentCallCompleted)
+	finishOriginal(AgentCallCompleted)
+	for _, channel := range []string{first, second} {
+		page := tracker.Snapshot(AgentActivityQuery{ChannelID: channel, SessionID: id})
+		if len(page.Recent) != 1 || len(page.Uses) != 1 || page.Recent[0].ChannelID != channel {
+			t.Fatalf("wrong original association for %q: %+v", channel, page)
+		}
+	}
+	if page := tracker.Snapshot(AgentActivityQuery{ChannelID: id}); len(page.Recent)+len(page.Uses) != 0 {
+		t.Fatal("Session ID matched a saved Channel filter")
+	}
+	all := tracker.Snapshot(AgentActivityQuery{SessionID: id})
+	if len(all.Uses) != 3 || len(all.Recent) != 4 {
+		t.Fatalf("unbound or distinct saved associations lost: %+v", all)
 	}
 }
 

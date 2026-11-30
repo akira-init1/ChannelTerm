@@ -49,6 +49,11 @@ func TestAgentActivityThroughHostAndCLI(t *testing.T) {
 		return board
 	}
 	board := makeSession("shared-board", shared)
+	const savedID = "CH-00000000000000000000000000000001"
+	ref, _ := manager.Reference(board.ID())
+	if err := manager.BindResource(board.ID(), ref, savedID); err != nil {
+		t.Fatal(err)
+	}
 	makeSession("other-board", newAttachTestTransport())
 	application, err := app.New(app.Dependencies{Manager: manager, Devices: newTestDeviceRegistry(t)})
 	if err != nil {
@@ -161,7 +166,7 @@ func TestAgentActivityThroughHostAndCLI(t *testing.T) {
 	poll(func(s guiapi.AgentActivityReply) bool {
 		return len(s.Running) == 4 && len(s.Uses) == 3
 	})
-	if s := query("?channel_id=shared-board&status=running"); len(s.Running) != 3 || len(s.Recent) != 0 || len(s.Uses) != 2 {
+	if s := query("?channel_id=" + savedID + "&status=running"); len(s.Running) != 3 || len(s.Recent) != 0 || len(s.Uses) != 2 {
 		t.Fatalf("combined filter returned wrong activity: %+v", s)
 	}
 	if s := query("?agent_id=" + b.ID); len(s.Running) != 2 || len(s.Uses) != 1 {

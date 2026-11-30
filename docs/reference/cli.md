@@ -298,7 +298,7 @@ credential unless `CHANNELTERM_HTTP_AUTH_TOKEN` is set. An explicit `--endpoint`
 credential in that environment variable.
 
 `--agent ID`, `--channel ID`, `--session ID`, and `--status STATUS` combine as filters.
-Use the opaque IDs displayed in the monitor. `--limit` defaults to 50 rows per section and accepts
+Use `--channel` for a saved Channel ID (across its observed Sessions) and `--session` for a runtime Session ID. Migrate scripts that supplied a Session ID to `--channel` by using `--session`. `--limit` defaults to 50 rows per section and accepts
 1 through 200. `--lang` selects the display language. The default uses the first set locale in
 `LC_ALL`, `LC_MESSAGES`, and `LANG`, with English as fallback.
 

@@ -105,7 +105,7 @@ func (a *Application) WaitForHuman(ctx context.Context, id string, p ControlProo
 	if err != nil {
 		return WaitNotice{}, err
 	}
-	ObserveAgentSession(ctx, t.ID())
+	a.observeAgentRegistration(ctx, t.ID(), ref)
 	if err = a.validateControlIdentity(ctx, t.ID()); err != nil {
 		return WaitNotice{}, err
 	}

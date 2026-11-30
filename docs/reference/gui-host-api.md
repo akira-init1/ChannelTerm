@@ -73,9 +73,9 @@ Pages reflect live data and are ordered newest first by start, finish, or last u
 Each call has `call_id`, `agent_id`, `display_name`, `tool_name`, `operation_details`,
 `started_at`, `duration_ms`, and `status`. Status is `running`, `completed`, `failed`,
 `cancelled`, or `timeout`. Ended calls include `finished_at`. A resolved terminal target
-has both `channel_id` and `session_id`, with the same opaque ID. Unbound calls omit both.
+has a `session_id`. An observed binding also supplies the immutable saved `channel_id`. A call without a terminal target omits both fields. Older clients that used `channel_id` as a Session filter must use `session_id`.
 Optional `progress` has `bytes`, known positive `total_bytes`, and an optional `job_state`
-separate from call status. Each use has `agent_id`, `channel_id`, `session_id`, and
+separate from call status. Each use has `agent_id`, `session_id`, optional saved `channel_id`, and
 `last_active_at`. See the [Application lifecycle](../modules/application.md#agent-activity-monitor).
 
 ## Saved Channel binding
