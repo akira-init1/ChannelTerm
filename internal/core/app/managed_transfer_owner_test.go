@@ -37,6 +37,100 @@ func TestProfileConnectionSettingsDoNotAuthorizeAnExternalTransfer(t *testing.T)
 	}
 }
 
+func TestSerialFilesRequireTheCurrentRegistrationAndDirection(t *testing.T) {
+	root := t.TempDir()
+	a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
+	a.configPath = filepath.Join(t.TempDir(), "file.toml")
+	peer := newFileTransferTestSession(nil)
+	peer.wire = FileTransferWireBase64
+	board := managedSerialFixture{newFakeConnectedSession("board"), peer}
+	if err := board.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.RegisterWithMetadata(board, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	_, ref, _ := a.manager.GetWithReference("board")
+	tag := config.CredentialGenerationTag("test-issuance")
+	ctx := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-test", Kind: "agent"}), ClientAccess{Write: true})
+	ctx = WithCredentialGeneration(ctx, tag)
+	_, proof := registerInstance(t, a, ctx)
+	ctx, err := a.BindClientInstance(WithInstanceProof(ctx, proof), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx = ExternalControl(ctx)
+	idle, err := a.SessionControl(ctx, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx = WithControlProof(ctx, controlProof(idle))
+	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("serial fixture"))
+	q := TransferRequest{RequestID: "ungranted", Direction: "send", Transport: "serial", SessionID: "board", Sources: []string{"source"}, Destination: "/out"}
+	for _, target := range []string{"absent", "board"} {
+		q.SessionID = target
+		if result, err := a.StartFileTransfer(ctx, q); !errors.Is(err, ErrClientPermissionDenied) || result.ID != "" {
+			t.Fatalf("Host write alone returned %+v, %v for %q", result, err, target)
+		}
+	}
+	grant := config.FilePermission{ClientID: "CL-test", CredentialGeneration: tag, Protocol: "serial", Direction: "send"}
+	publish := func(reference string, permission config.FilePermission) error {
+		t.Helper()
+		cfg := config.File{FileTransfer: config.FileTransfer{Root: root, LiveSessions: map[string]config.LiveFilePolicy{
+			"board": {Reference: reference, Allow: []config.FilePermission{permission}},
+		}}}
+		if err := config.Save(a.configPath, cfg); err != nil {
+			t.Fatal(err)
+		}
+		return a.ReloadFileTransferConfig(transferOperator(t.Context()))
+	}
+	if err := publish(ref, grant); err != nil {
+		t.Fatal(err)
+	}
+	wrong := grant
+	wrong.Protocol = "sftp"
+	if err := publish(ref, wrong); err == nil {
+		t.Fatal("accepted an SSH protocol for a serial resource")
+	}
+	if err := publish("SER-stale", grant); err == nil {
+		t.Fatal("accepted a stale registration")
+	}
+	for _, id := range []string{"board", ref} {
+		q.SessionID, q.Direction = id, "receive"
+		q.Sources, q.Destination = []string{"/out"}, "received"
+		if _, err := a.StartFileTransfer(ctx, q); !errors.Is(err, ErrClientPermissionDenied) {
+			t.Fatal("download inherited upload permission", err)
+		}
+		q.Direction = "send"
+		q.Sources, q.Destination = []string{"source"}, "/out"
+		if _, err := a.StartFileTransfer(WithCredentialGeneration(ctx, config.CredentialGenerationTag("rotated")), q); !errors.Is(err, ErrClientPermissionDenied) {
+			t.Fatal("replacement credential inherited upload permission", err)
+		}
+	}
+	q.RequestID = "granted"
+	if s := managedWait(t, a, ctx, q); s.State != "completed" {
+		t.Fatalf("explicit upload permission failed: %+v", s)
+	}
+	old, ok := a.manager.Remove("board")
+	if !ok {
+		t.Fatal("original registration missing")
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next := newFakeConnectedSession("board")
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.RegisterWithMetadata(next, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	q.RequestID, q.SessionID = "replacement", "board"
+	if _, err := a.StartFileTransfer(ctx, q); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatal("replacement serial registration inherited file permission", err)
+	}
+}
+
 func TestRotatedCredentialCannotReadRetainedTransfer(t *testing.T) {
 	a := managedTestApplication(t, t.TempDir(), managedFileServer(t, 1<<30, false))
 	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}

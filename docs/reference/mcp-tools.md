@@ -230,7 +230,8 @@ It does not upload bytes from another MCP client's computer. Enable the
   direction for the configured account and pinned host key. The Host checks admission
   before accepting a new task or dialing its target.
 - `action=start` requires `request_id`, `direction=send|receive`, `transport=serial|sftp|scp`,
-  `sources` (1..128 literal paths) and `destination`. Serial requires only `session_id`; SSH
+  `sources` (1..128 literal paths) and `destination`. Serial takes `session_id` and requires a
+  live `serial` permission for the selected direction on that registration. SSH
   requires exactly one of `ssh_profile` (dedicated connection) and `session_id` (operator-granted live connection). Starting on a live connection requires an open terminal, current Session control and instance metadata, and a grant for this credential issuance, protocol and direction. An admitted task can finish after the remote shell exits. Explicit disconnect or loss of the physical connection interrupts its file tasks. No credentials, key paths, globs or
   shell expressions are accepted. Host paths are relative children of the configured root;
   remote paths are absolute, normalized POSIX paths. Source basenames must be distinct,

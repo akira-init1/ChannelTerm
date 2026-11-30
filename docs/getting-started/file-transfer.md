@@ -46,7 +46,9 @@ required protocol and direction for that login, then reload. For instance, grant
 `sftp` with `receive` allows a download through SFTP. An upload needs `send`.
 See the [live SSH grant example](../reference/configuration.md#grant-configuration).
 
-With `firmware.bin` and `configs/` under the configured Host root:
+For the serial upload below, confirm the board on the current connection, grant the
+client `protocol = "serial"` and `direction = "send"` on that registration, and run
+`channelterm file reload`. Place `firmware.bin` and `configs/` under the configured Host root.
 
 ```json
 {"action":"start","request_id":"deploy-001","direction":"send","transport":"serial","session_id":"SER-1","sources":["firmware.bin","configs"],"destination":"/tmp/release","mode":"auto"}

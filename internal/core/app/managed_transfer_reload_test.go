@@ -187,7 +187,7 @@ func TestProfileReloadWithdrawsOneDirectionFromActiveJobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy.Allow = []config.SSHFilePermission{download}
+	policy.Allow = []config.FilePermission{download}
 	policy.User = "wrong-account"
 	if err := publish(); err == nil {
 		t.Fatal("published permissions for a different login")
@@ -210,6 +210,65 @@ func TestProfileReloadWithdrawsOneDirectionFromActiveJobs(t *testing.T) {
 	}
 	if _, err := a.FileTransferStatus(ctx, down.ID, true, 5*time.Second); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestReloadCancelsOnlySerialJobsLosingTheirDirection(t *testing.T) {
+	root := t.TempDir()
+	a := managedTestApplication(t, root, fileServer(t, true))
+	a.configPath = filepath.Join(t.TempDir(), "config.toml")
+	tag := config.CredentialGenerationTag("fixture-issuance")
+	permissions := map[string]config.LiveFilePolicy{}
+	var uploads, downloads []*transferRun
+	a.transfers.runs = map[string]*transferRun{}
+	for _, id := range []string{"first", "second"} {
+		board := newFakeConnectedSession(id)
+		if err := board.Connect(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.manager.RegisterWithMetadata(board, session.SessionMetadata{Transport: "serial", Endpoint: id}); err != nil {
+			t.Fatal(err)
+		}
+		_, ref, _ := a.manager.GetWithReference(id)
+		policy := config.LiveFilePolicy{Reference: ref}
+		for _, direction := range []string{"send", "receive"} {
+			policy.Allow = append(policy.Allow, config.FilePermission{ClientID: "CL-test", CredentialGeneration: tag, Protocol: "serial", Direction: direction})
+			_, stop := context.WithCancel(t.Context())
+			r := &transferRun{owner: transferOwner{clientID: "CL-test", credential: tag},
+				request: TransferRequest{SessionID: ref, Transport: "serial", Direction: direction},
+				status:  TransferStatus{ID: id + direction, State: "running", Bytes: 1024}, cancel: stop, done: make(chan struct{})}
+			a.transfers.runs[r.status.ID] = r
+			defer close(r.done)
+			defer stop()
+			if direction == "send" {
+				uploads = append(uploads, r)
+			} else {
+				downloads = append(downloads, r)
+			}
+		}
+		permissions[id] = policy
+	}
+	publish := func() {
+		t.Helper()
+		if err := config.Save(a.configPath, config.File{FileTransfer: config.FileTransfer{Root: root, LiveSessions: permissions}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.ReloadFileTransferConfig(transferOperator(t.Context())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish()
+	first := permissions["first"]
+	first.Allow = first.Allow[1:]
+	permissions["first"] = first
+	publish()
+	if s := uploads[0].snapshot(); s.StopReason != "permission_revoked" || s.State != "running" || s.Bytes != 1024 {
+		t.Fatalf("cancellation lost the original worker state: %+v", s)
+	}
+	for _, unaffected := range []*transferRun{uploads[1], downloads[0], downloads[1]} {
+		if s := unaffected.snapshot(); s.StopReason != "" {
+			t.Fatalf("unrelated job interrupted: %+v", s)
+		}
 	}
 }
 

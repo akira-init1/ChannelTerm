@@ -112,6 +112,11 @@ allow = [
 ```
 
 The Host checks both registration identifiers and the authenticated credential issuance.
+Managed serial transfers use the same table. Select the board's current opaque Session ID
+and `SER-<n>` reference, and set `protocol = "serial"` with `direction = "send"` or
+`"receive"`. After upgrading, explicitly grant each intended direction and reload
+before starting an external serial file task. A known port or a Host write grant
+alone cannot authorize the transfer. Reconfirm the board after reconnecting.
 Credential rotation and a later SSH login each require explicit new authorization.
 The previous client-ID list format is rejected. Keep a copy of the original TOML,
 replace each old list with the intended permissions, then reload. An invalid candidate

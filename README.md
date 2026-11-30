@@ -259,7 +259,7 @@ Opt-in resumable transfers support files and directories in both directions, inc
 
 AI clients can use the single `file_transfer` MCP tool for Host-local files, multiple selections,
 directories and optional TAR/gzip bundles over serial or SSH. Enable a dedicated Host transfer root
-first; see the [managed transfer workflow](docs/getting-started/file-transfer.md#managed-mcp-transfers).
+and authorize the client for the target, protocol and direction. See the [managed transfer workflow](docs/getting-started/file-transfer.md#managed-mcp-transfers).
 With a per-Session grant, an agent can use the existing SSH login for SCP or SFTP without receiving credentials.
 
 <a id="gdb-debugging"></a>

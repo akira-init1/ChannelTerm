@@ -147,19 +147,19 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	}
 	echo()
 	reference := opened.Info.Metadata.Reference
-	publish := func(target, ref string, allow []config.SSHFilePermission) {
+	publish := func(target, ref string, allow []config.FilePermission) {
 		t.Helper()
 		policy := config.LiveFilePolicy{Reference: ref, Allow: allow}
 		if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: root, LiveSessions: map[string]config.LiveFilePolicy{target: policy}}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	permit := func(clientID, protocol, direction string) config.SSHFilePermission {
-		return config.SSHFilePermission{ClientID: clientID, CredentialGeneration: tag, Protocol: protocol, Direction: direction}
+	permit := func(clientID, protocol, direction string) config.FilePermission {
+		return config.FilePermission{ClientID: clientID, CredentialGeneration: tag, Protocol: protocol, Direction: direction}
 	}
 	grant := func(target, clientID string) {
 		t.Helper()
-		var allow []config.SSHFilePermission
+		var allow []config.FilePermission
 		for _, protocol := range []string{"scp", "sftp"} {
 			for _, direction := range []string{"send", "receive"} {
 				allow = append(allow, permit(clientID, protocol, direction))
@@ -179,7 +179,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	}
 	deny()
 	humanCtx := testControlContext(t.Context())
-	publish(id, "SSH-stale", []config.SSHFilePermission{permit("CL-file-agent", "scp", "send")})
+	publish(id, "SSH-stale", []config.FilePermission{permit("CL-file-agent", "scp", "send")})
 	if err := a.ReloadFileTransferConfig(humanCtx); err == nil {
 		t.Fatal("granted stale connection reference")
 	}
@@ -193,7 +193,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	}
 	deny()
 	// An unrelated protocol or direction for this same credential cannot authorize SCP send.
-	publish(id, reference, []config.SSHFilePermission{permit("CL-file-agent", "sftp", "send"), permit("CL-file-agent", "scp", "receive")})
+	publish(id, reference, []config.FilePermission{permit("CL-file-agent", "sftp", "send"), permit("CL-file-agent", "scp", "receive")})
 	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +276,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		}
 		echo()
 		if action == "revoke" {
-			publish(id, reference, []config.SSHFilePermission{permit("CL-file-agent", "scp", "receive")})
+			publish(id, reference, []config.FilePermission{permit("CL-file-agent", "scp", "receive")})
 		}
 		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 			t.Fatalf("active grant reload returned %v", err)

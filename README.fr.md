@@ -263,7 +263,7 @@ La reprise facultative prend en charge les fichiers et dossiers dans les deux se
 
 Les clients IA peuvent utiliser l'outil MCP unique `file_transfer` pour transférer des fichiers du
 Host, plusieurs sélections, des répertoires et des archives TAR/gzip facultatives par liaison série
-ou SSH. Configurez d'abord un répertoire de transfert dédié sur le Host ; consultez le
+ou SSH. Configurez un répertoire de transfert dédié sur le Host et autorisez la cible, le protocole et le sens du transfert pour ce client. Consultez le
 [guide de transfert](docs/getting-started/file-transfer.md#managed-mcp-transfers).
 Une autorisation propre à la Session permet à un agent de réutiliser la connexion SSH pour SCP ou SFTP sans recevoir les identifiants.
 

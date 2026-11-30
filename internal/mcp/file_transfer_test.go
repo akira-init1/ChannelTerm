@@ -73,7 +73,7 @@ func testProtocolFilePolicy(user, pin string) config.ProfileFilePolicy {
 	policy := config.ProfileFilePolicy{User: user, HostKey: pin}
 	for _, protocol := range []string{"sftp", "scp"} {
 		for _, direction := range []string{"send", "receive"} {
-			policy.Allow = append(policy.Allow, config.SSHFilePermission{ClientID: "CL-protocol-test", CredentialGeneration: config.CredentialGenerationTag("protocol-test-issuance"), Protocol: protocol, Direction: direction})
+			policy.Allow = append(policy.Allow, config.FilePermission{ClientID: "CL-protocol-test", CredentialGeneration: config.CredentialGenerationTag("protocol-test-issuance"), Protocol: protocol, Direction: direction})
 		}
 	}
 	return policy

@@ -79,8 +79,8 @@ func grantTestProfileUpload(t *testing.T, a *Application, ctx context.Context) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	allow := config.SSHFilePermission{ClientID: ClientIdentityFromContext(ctx).ID, CredentialGeneration: credentialGeneration(ctx), Protocol: "sftp", Direction: "send"}
-	settings.ProfileGrants = map[string]config.ProfileFilePolicy{"board": {User: p.User, HostKey: gossh.FingerprintSHA256(key), Allow: []config.SSHFilePermission{allow}}}
+	allow := config.FilePermission{ClientID: ClientIdentityFromContext(ctx).ID, CredentialGeneration: credentialGeneration(ctx), Protocol: "sftp", Direction: "send"}
+	settings.ProfileGrants = map[string]config.ProfileFilePolicy{"board": {User: p.User, HostKey: gossh.FingerprintSHA256(key), Allow: []config.FilePermission{allow}}}
 	if a.configPath == "" {
 		a.configPath = filepath.Join(t.TempDir(), "config.toml")
 	}

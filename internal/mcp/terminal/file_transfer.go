@@ -47,7 +47,7 @@ func (t *fileTransferTool) InputSchema() tool.InputSchema {
 		"wait_ms":         {Type: "integer", Description: "status/cancel only: 0..30000 ms; timeout returns a snapshot without cancelling work."},
 		"direction":       {Type: "string", Enum: []string{"send", "receive"}, Description: "Required for start. Host to remote, or remote to Host."},
 		"transport":       {Type: "string", Enum: []string{"serial", "sftp", "scp"}, Description: "Required for start. Managed SCP uses legacy scp, POSIX shell, stat and sha256sum on the SSH target."},
-		"session_id":      {Type: "string", Description: "Live serial or explicitly authorized SSH Session on this Host. For SSH use exactly one of session_id or ssh_profile."},
+		"session_id":      {Type: "string", Description: "Live serial or SSH Session with a Host grant for this credential, protocol and direction. For SSH use exactly one of session_id or ssh_profile."},
 		"ssh_profile":     {Type: "string", Description: "sftp/scp only: name under Host file_transfer.ssh for a dedicated authenticated connection. Omit when using an authorized session_id."},
 		"sources":         {Type: "array", Items: &tool.InputProperty{Type: "string"}, Description: "start: 1..128 literal paths with distinct basenames. Host paths relative to transfer root; remote paths absolute POSIX. No glob or shell expansion."},
 		"destination":     {Type: "string", Description: "start: exact output path, with existing parent on Host/SSH. One directory copies its contents; multiple sources retain basenames under this directory. Archive modes require an output file path."},

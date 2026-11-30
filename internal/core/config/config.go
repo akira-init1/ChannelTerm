@@ -55,19 +55,19 @@ type FileTransfer struct {
 	LiveSessions map[string]LiveFilePolicy `toml:"live_sessions,omitempty"`
 }
 
-// LiveFilePolicy pairs the opaque SSH ID used as its table key with the
+// LiveFilePolicy pairs the opaque Session ID used as its table key with the
 // operator-confirmed registration. Reconnecting requires a new grant.
 type LiveFilePolicy struct {
-	Reference string              `toml:"reference"`
-	Allow     []SSHFilePermission `toml:"allow"`
+	Reference string           `toml:"reference"`
+	Allow     []FilePermission `toml:"allow"`
 }
 
 // ProfileFilePolicy identifies the authorized SSH principal separately from
 // the connection settings. A profile name or network address is insufficient.
 type ProfileFilePolicy struct {
-	User    string              `toml:"user"`
-	HostKey string              `toml:"host_key"`
-	Allow   []SSHFilePermission `toml:"allow"`
+	User    string           `toml:"user"`
+	HostKey string           `toml:"host_key"`
+	Allow   []FilePermission `toml:"allow"`
 }
 
 // MatchesProfile requires the configured account and a canonical OpenSSH
@@ -76,9 +76,9 @@ func (p ProfileFilePolicy) MatchesProfile(profile FileTransferSSH) bool {
 	return p.User != "" && p.User == profile.User && validHostFingerprint(p.HostKey)
 }
 
-// SSHFilePermission permits one transfer direction and protocol for one
+// FilePermission permits one transfer direction and protocol for one
 // credential issuance. The generation tag cannot authenticate a request.
-type SSHFilePermission struct {
+type FilePermission struct {
 	ClientID             string `toml:"client_id"`
 	CredentialGeneration string `toml:"credential_generation"`
 	Protocol             string `toml:"protocol"`

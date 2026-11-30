@@ -77,7 +77,7 @@ type transferCoordinator struct {
 	reload        sync.Mutex // serializes candidate reads through publication
 	mu            sync.Mutex
 	settings      config.FileTransfer
-	live          map[string]sshFileGrant
+	live          map[string]fileGrant
 	profiles      map[string]profileFileGrant
 	runs          map[string]*transferRun
 	closed        bool
@@ -236,35 +236,31 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	if !filepath.IsAbs(settings.Root) {
 		return nil, errors.New("file_transfer.root must be an absolute Host directory")
 	}
-	if q.SessionID != "" {
-		if err := a.CheckSessionControl(ctx, q.SessionID); err != nil {
-			return nil, err
-		}
-	}
-	if active >= 4 {
-		return nil, errors.New("four file transfers are already active; wait or cancel one")
-	}
 	var live *sshtransport.Connection
-	if q.Transport == "serial" {
-		target, ref, ok := a.manager.GetWithReference(q.SessionID)
-		if !ok {
+	if q.SessionID != "" {
+		target, metadata, _ := a.manager.LookupRegistration(q.SessionID)
+		if target == nil || target.State() != session.StateOpen {
+			if !owner.local {
+				return nil, ErrClientPermissionDenied
+			}
 			return nil, ErrSessionNotFound
 		}
-		serial := false
-		for _, info := range a.ListSessions() {
-			if info.ID == target.ID() && info.Metadata.Reference == ref && info.Metadata.Transport == "serial" {
-				serial = true
+		ref := metadata.Reference
+		if guard, ok := ctx.Value(guardedRegistrationKey{}).(guardedRegistration); ok && (guard.manager != a.manager || guard.reference != ref) {
+			return nil, ErrSessionNotFound
+		}
+		localSerial := owner.local && q.Transport == "serial" && metadata.Transport == "serial"
+		if !localSerial && !c.live[ref].allows(owner, q) {
+			return nil, ErrClientPermissionDenied
+		}
+		if q.Transport != "serial" {
+			live = a.sshConnections.connection(ref)
+			if live == nil {
+				return nil, ErrClientPermissionDenied
 			}
 		}
-		if !serial {
-			return nil, errors.New("serial transfer requires an active serial Session; use an SSH profile for SFTP/SCP")
-		}
-		q.SessionID = ref // A reference is never reused, even if an opaque ID is.
-	} else if q.SessionID != "" {
-		target, ref, ok := a.manager.GetWithReference(q.SessionID)
-		live = a.sshConnections.connection(ref)
-		if !ok || live == nil || target.State() != session.StateOpen || !c.live[ref].allows(owner, q) {
-			return nil, ErrClientPermissionDenied
+		if err := a.CheckSessionControl(ctx, ref); err != nil {
+			return nil, err
 		}
 		q.SessionID = ref
 	} else {
@@ -274,6 +270,9 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		if _, ok := settings.SSH[q.SSHProfile]; !ok {
 			return nil, errors.New("unknown Host file-transfer SSH profile")
 		}
+	}
+	if active >= 4 {
+		return nil, errors.New("four file transfers are already active; wait or cancel one")
 	}
 	if q.Mode == "" {
 		q.Mode = "auto"
