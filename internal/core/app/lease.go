@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"strings"
@@ -149,18 +150,16 @@ func (*SessionBusyError) Unwrap() error { return ErrSessionBusy }
 // uses Session metadata only; raw buffering and write serialization remain
 // Session responsibilities. It owns no stream or Session lifecycle.
 type leaseCoordinator struct {
-	controls          controlStore
-	mu                sync.Mutex
-	leases            map[string]SessionLease
-	timers            map[string]*time.Timer
-	gates             map[string]*sync.Mutex
-	fileTransfers     map[string]*fileTransferControl
-	activeWrites      map[string]int
-	recovering        map[string]SessionLease
-	nextCancelRequest uint64
-	nextTransferID    uint64
-	ttl               time.Duration
-	onExpired         func(SessionLease, bool)
+	controls      controlStore
+	mu            sync.Mutex
+	leases        map[string]SessionLease
+	timers        map[string]*time.Timer
+	gates         map[string]*sync.Mutex
+	fileTransfers map[string]*fileTransferControl
+	activeWrites  map[string]int
+	recovering    map[string]SessionLease
+	ttl           time.Duration
+	onExpired     func(SessionLease, bool)
 }
 
 func newLeaseCoordinator() *leaseCoordinator {
@@ -222,8 +221,7 @@ func (c *leaseCoordinator) acquireUnderGate(sessionID, owner string, typ LeaseTy
 	}
 	lease := SessionLease{Client: client, SessionID: sessionID, Owner: owner, Type: typ, CreatedAt: now, ExpiresAt: now.Add(c.ttl), State: "active", sessionReference: reference}
 	if typ == LeaseTypeFileTransfer {
-		c.nextTransferID++
-		lease.TransferID = fmt.Sprintf("FT-%d", c.nextTransferID)
+		lease.TransferID = "FL-" + rand.Text()
 	}
 	if created != nil {
 		created(&lease)
@@ -434,8 +432,7 @@ func (c *leaseCoordinator) beginFileTransferCancel(target transferLeaseTarget) (
 	if control.state != "running" {
 		return FileTransferCancelRequest{}, ErrFileTransferCancelPending
 	}
-	c.nextCancelRequest++
-	control.requestID = fmt.Sprintf("file-transfer-cancel-%d", c.nextCancelRequest)
+	control.requestID = "file-transfer-cancel-" + rand.Text()
 	control.state = "confirming"
 	control.confirmationDeadline = time.Now().Add(FileTransferCancelConfirmationTimeout)
 	requestID := control.requestID

@@ -367,7 +367,7 @@ when a leased write is still in flight. Channel has no generic write cancellatio
 blocked I/O. Already delivered bytes cannot be rolled back. Local closure does not prove that a
 device-side program exited, its TTY recovered, or reconnecting is safe.
 
-Acquiring a `file-transfer` lease allocates a non-secret process-local `transfer_id`. Lease
+Acquiring a `file-transfer` lease allocates a fresh random `transfer_id` for Session event correlation. Lease
 acquire/release and every transfer event carry it, while the owner capability is never published. An
 expired file-transfer lease publishes `FILE_TRANSFER_FAILED` with `reason: lease_expired`, followed
 by `LEASE_RELEASED` with `state: expired`. `ReportFileTransferEvent` accepts status only from that

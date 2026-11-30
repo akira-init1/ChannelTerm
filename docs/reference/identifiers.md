@@ -20,7 +20,7 @@ event cursors. See [diagnostic tools](mcp-tools.md#terminal_export_diagnostics).
 | Opaque `session_id` | One live Manager registration | `0123456789abcdef0123456789abcdef` |
 | `device_id` | A Device Registry identity record | `dev_0123456789abcdef0123456789abcdef` |
 | `debug_id` | One managed user-space debug operation | `DBG-example` |
-| `transfer_id` | One file-transfer lease and its events | `FT-123` |
+| `transfer_id` | One file-transfer lease and its events | `FL-KP2FK32MS3WMAY7CX3EY2DRZ7A` |
 
 ## Native serial target
 
@@ -110,8 +110,9 @@ The Session Host allocates a `transfer_id` when it acquires a `file-transfer` le
 acquire/release and every STARTED, PROGRESS, COMPLETED, FAILED, or CANCELLED event for that transfer
 carry the same value. It is a correlation identifier, not the secret lease `owner` capability, and
 is valid only for that Host process. Pass it together with the Session and an event cursor to
-`terminal_wait_file_transfer`; do not use it as a Session ID or assume its current `FT-` formatting
-is globally unique.
+`terminal_wait_file_transfer`. Each acquisition receives a fresh random value, currently prefixed
+with `FL-`. A Host-managed file task has its own `FT-` identifier for status and cancellation.
+Treat both values as opaque. A new Host issues fresh cancellation confirmation IDs as well.
 
 ## Correct usage
 

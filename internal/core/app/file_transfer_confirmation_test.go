@@ -11,6 +11,42 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
+func TestRestartedHostRejectsPriorFileTransferAndConfirmationIDs(t *testing.T) {
+	operator := WithLocalOperator(t.Context())
+	start := func() (*Application, string, string, string) {
+		t.Helper()
+		a, terminal := newSerialTestApplication(t)
+		lease, err := a.AcquireLease(operator, terminal.ID(), "test-owner", LeaseTypeFileTransfer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := a.ReleaseLease(context.WithoutCancel(operator), terminal.ID(), "test-owner"); err != nil {
+				t.Error(err)
+			}
+		})
+		prompt, err := a.BeginFileTransferCancel(operator, terminal.ID())
+		if err != nil || !prompt.Active {
+			t.Fatal(prompt, err)
+		}
+		return a, terminal.ID(), lease.TransferID, prompt.RequestID
+	}
+	_, _, previousLease, previousPrompt := start()
+	a, target, currentLease, currentPrompt := start()
+	if currentLease == previousLease {
+		t.Error("two Hosts issued the same file lease ID")
+	}
+	if err := a.ReportFileTransferEvent(operator, target, "test-owner", previousLease, session.EventFileTransferProgress, "user", nil); !errors.Is(err, ErrFileTransferIDMismatch) {
+		t.Errorf("previous Host's progress reached the current transfer: %v", err)
+	}
+	if _, err := a.ResolveFileTransferCancel(operator, target, previousPrompt, false); !errors.Is(err, ErrFileTransferCancelRequest) {
+		t.Errorf("previous Host's prompt changed the current transfer: %v", err)
+	}
+	if _, err := a.ResolveFileTransferCancel(operator, target, currentPrompt, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFileTransferConfirmationRequiresCurrentManagementAndOriginalRegistration(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	operator := WithLocalOperator(t.Context())

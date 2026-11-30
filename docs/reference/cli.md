@@ -964,7 +964,7 @@ resume. Unreadable state is reported as unknown. JSON transfer records are uncha
 
 `send` and `receive` accept optional `--json` for desktop integration. Default human output is
 unchanged. JSON mode suppresses the local ANSI progress bar and emits newline-delimited records:
-`{"type":"started","transfer_id":"FT-..."}` after acquiring the Host lease, and
+`{"type":"started","transfer_id":"FL-..."}` after acquiring the Host lease, and
 `{"type":"verified","sha256":"...","resolved_path":"..."}` after verification. A verified
 record alone does not prove lease release: consumers must also wait for successful process exit
 or the Host's matching final result. Failures retain a nonzero exit status and stderr; stderr is

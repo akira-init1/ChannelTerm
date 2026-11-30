@@ -602,7 +602,7 @@ events do not include or consume terminal output.
 ```
 
 ```json
-{"events":[{"id":3,"timestamp":"2026-09-02T09:02:00Z","session_id":"0123456789abcdef0123456789abcdef","type":"FILE_TRANSFER_PROGRESS","actor":"user","metadata":{"transfer_id":"FT-123","sent":622592,"total":1048576,"percent":59.4,"speed":850000}}],"next":4,"dropped":false}
+{"events":[{"id":3,"timestamp":"2026-09-02T09:02:00Z","session_id":"0123456789abcdef0123456789abcdef","type":"FILE_TRANSFER_PROGRESS","actor":"user","metadata":{"transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","sent":622592,"total":1048576,"percent":59.4,"speed":850000}}],"next":4,"dropped":false}
 ```
 
 Current event types are `SESSION_CREATED`, `SESSION_ATTACHED`, `SESSION_DETACHED`, `LEASE_ACQUIRED`,
@@ -654,17 +654,17 @@ history while `transfer_id` prevents another transfer's terminal event or lease 
 satisfying the wait.
 
 ```json
-{"session_id":"SER-1","transfer_id":"FT-123","cursor":7,"timeout_ms":30000}
+{"session_id":"SER-1","transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","cursor":7,"timeout_ms":30000}
 ```
 
 ```json
-{"state":"cancelled","transfer_id":"FT-123","lease_released":true,"event":{"id":11,"timestamp":"2026-09-15T08:51:51Z","session_id":"0123456789abcdef0123456789abcdef","type":"FILE_TRANSFER_CANCELLED","actor":"user","metadata":{"transfer_id":"FT-123","transferred":32768,"total":98304,"percent":33.3,"reason":"user_cancelled","lease_released":true}},"next":12,"dropped":false}
+{"state":"cancelled","transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","lease_released":true,"event":{"id":11,"timestamp":"2026-09-15T08:51:51Z","session_id":"0123456789abcdef0123456789abcdef","type":"FILE_TRANSFER_CANCELLED","actor":"user","metadata":{"transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","transferred":32768,"total":98304,"percent":33.3,"reason":"user_cancelled","lease_released":true}},"next":12,"dropped":false}
 ```
 
 A successful send whose requested name already exists returns the resolved name directly:
 
 ```json
-{"state":"completed","transfer_id":"FT-123","lease_released":true,"source_path":"app.bin","requested_path":"/tmp/cterm/mcp-files/app.bin","resolved_path":"/tmp/cterm/mcp-files/app_1.bin","renamed":true,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","event":{"type":"FILE_TRANSFER_COMPLETED","metadata":{"transfer_id":"FT-123","source_path":"app.bin","requested_path":"/tmp/cterm/mcp-files/app.bin","resolved_path":"/tmp/cterm/mcp-files/app_1.bin","renamed":true,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}},"next":14,"dropped":false}
+{"state":"completed","transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","lease_released":true,"source_path":"app.bin","requested_path":"/tmp/cterm/mcp-files/app.bin","resolved_path":"/tmp/cterm/mcp-files/app_1.bin","renamed":true,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","event":{"type":"FILE_TRANSFER_COMPLETED","metadata":{"transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","source_path":"app.bin","requested_path":"/tmp/cterm/mcp-files/app.bin","resolved_path":"/tmp/cterm/mcp-files/app_1.bin","renamed":true,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}},"next":14,"dropped":false}
 ```
 
 Clients should always use the top-level `resolved_path` for subsequent operations on the saved file.
@@ -1018,7 +1018,7 @@ deadline or a separate confirmation-status query.
 `cancel`. `cancel: false` returns `state: "resumed"` immediately. `cancel: true` signals the lease
 owner and normally returns `state: "cancelled"` with last confirmed `transferred`, `total`, and
 `percent` after lease release. If the owner disappeared, TTL expiry returns `state: "expired"`
-instead of waiting indefinitely. A stale request ID is rejected. Only a direct user `y`/`Y` answer
+instead of waiting indefinitely. A stale request ID, including an answer carried over from another Host, is rejected. Only a direct user `y`/`Y` answer
 should set `cancel: true`. An answer after the confirmation deadline uses the existing invalid-request
 error. A completed transfer can still return its existing `completed` result if release won before
 the answer. Removing the registration while the answer is waiting ends the call with an error
