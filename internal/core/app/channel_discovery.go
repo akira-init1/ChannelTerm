@@ -3,6 +3,9 @@ package app
 import (
 	"context"
 	"errors"
+	"net"
+	"strconv"
+	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
@@ -55,12 +58,57 @@ func (a *Application) DiscoverChannels(ctx context.Context) ([]ChannelInfo, erro
 	if err != nil {
 		return nil, errors.New("Host Channel catalog unavailable")
 	}
+	bound := a.manager.ActiveResourceBindings()
 	for _, c := range saved {
+		state, availability := "unbound", "no_bound_session"
+		if bound[c.ID] {
+			state, availability = "connected", "discovery_only"
+		}
 		out = append(out, ChannelInfo{
 			ID: c.ID, Name: c.Name, Type: "terminal", Backend: c.Backend,
 			Capabilities: []string{"terminal.read", "terminal.write"},
-			Permissions:  []string{"channel.discover"}, State: "unbound", Availability: "no_bound_session",
+			Permissions:  []string{"channel.discover"}, State: state, Availability: availability,
 		})
 	}
 	return out, ctx.Err()
+}
+
+// BindSavedChannel records a human-confirmed association with this generation
+// of a live terminal. It verifies the configured endpoint and exact registration.
+// A catalog nickname, endpoint match or discovery grant alone cannot bind it.
+func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID, reference string) error {
+	if err := checkReleaseAccess(ctx); err != nil {
+		return err
+	}
+	client := ClientIdentityFromContext(ctx)
+	if client.ParentInstanceID != "" {
+		return ErrClientPermissionDenied
+	}
+	if client.InstanceID != "" {
+		if err := a.validateControlIdentity(ctx, sessionID); err != nil {
+			return err
+		}
+	}
+	if a.catalog.Path == "" {
+		return errors.New("Host has no saved Channel catalog")
+	}
+	saved, err := a.catalog.ByID(channelID)
+	if err != nil {
+		return errors.New("saved Channel unavailable")
+	}
+	endpoint := saved.Endpoint
+	if saved.Backend == "ssh" {
+		if a.sshConnections.connection(reference) == nil {
+			return errors.New("Session has no Host-owned SSH connection")
+		}
+		user, host, _ := strings.Cut(endpoint, "@")
+		endpoint = user + "@" + net.JoinHostPort(host, strconv.Itoa(saved.SSHPort))
+	}
+	if actual := a.connectionFor(reference); actual != connectionKey(saved.Backend, endpoint) {
+		return errors.New("saved Channel and Session endpoints differ")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return a.manager.BindResource(sessionID, reference, saved.ID)
 }

@@ -19,7 +19,10 @@ flowchart TB
     sessions <-->|"Established I/O"| channel
 ```
 
-Saved Channels are durable resource definitions managed by the local account. The Application projects metadata for authorized callers. Runtime byte streams and Sessions retain their existing ownership. [Catalog persistence](../reference/configuration.md#saved-channel-catalog).
+Saved Channels are durable resource definitions managed by the local account. Application checks
+operator-confirmed bindings against the saved endpoint and live registration. Manager holds the
+resource ID for the lifetime of that registration. Discovery projects its state for authorized
+callers. [Catalog persistence](../reference/configuration.md#saved-channel-catalog).
 
 The Transport-to-Channel arrows show connection establishment and ownership transfer. Once open,
 Session reads and writes the Channel directly; Transport is not an extra runtime I/O hop.

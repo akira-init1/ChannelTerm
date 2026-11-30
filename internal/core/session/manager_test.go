@@ -60,6 +60,47 @@ func TestManagerPublishesOnlyAcceptedCandidates(t *testing.T) {
 	}
 }
 
+func TestManagerConcurrentResourceBindingHasOneWinner(t *testing.T) {
+	m := NewManager()
+	defer m.Close()
+	results := make(chan error, 2)
+	start := make(chan struct{})
+	for _, id := range []string{"first", "second"} {
+		stream, err := newFakeTransport().Connect(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := NewFromChannel(id, stream)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.Register(s); err != nil {
+			t.Fatal(err)
+		}
+		ref, _ := m.Reference(id)
+		go func() {
+			<-start
+			results <- m.BindResource(id, ref, "resource")
+		}()
+	}
+	close(start)
+	var accepted, rejected int
+	for range 2 {
+		err := <-results
+		switch {
+		case err == nil:
+			accepted++
+		case errors.Is(err, ErrResourceBindingConflict):
+			rejected++
+		default:
+			t.Fatal(err)
+		}
+	}
+	if accepted != 1 || rejected != 1 || !m.ActiveResourceBindings()["resource"] {
+		t.Fatalf("accepted %d, rejected %d", accepted, rejected)
+	}
+}
+
 func TestManagerListReturnsSessionSnapshot(t *testing.T) {
 	manager := NewManager()
 	first, err := New("board-1", newFakeTransport())

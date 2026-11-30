@@ -53,6 +53,7 @@ func NewHandler(application *app.Application) http.Handler {
 	mux := newSSHRoutes(application)
 	mux.Handle(SerialProfilesPath, newSerialProfilesHandler(application))
 	mux.Handle(FileTransferReloadPath, fileTransferReloadHandler(application))
+	mux.Handle(ChannelBindingPath, channelBindingHandler(application))
 	mux.Handle(BackgroundPath, backgroundHandler(application))
 	return mux
 }

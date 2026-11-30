@@ -662,7 +662,7 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 	// Preserve every existing custom MCP path, including a collision with this
 	// optional management endpoint. Each Host supplies its supported routes.
 	if gui != nil {
-		for _, route := range []string{guiapi.SSHPath, guiapi.SSHConfirmPath, guiapi.SerialProfilesPath, guiapi.ResizePath, guiapi.BackgroundPath, guiapi.ReleasePath, guiapi.FileTransferReloadPath} {
+		for _, route := range []string{guiapi.SSHPath, guiapi.SSHConfirmPath, guiapi.SerialProfilesPath, guiapi.ResizePath, guiapi.BackgroundPath, guiapi.ReleasePath, guiapi.FileTransferReloadPath, guiapi.ChannelBindingPath} {
 			if path != route {
 				mux.Handle(route, authenticate(requireDesktopManagement(gui)))
 			}

@@ -49,7 +49,19 @@ channelterm channel info board-shell
 ```
 
 Use the ID printed by `create` for `rename`, `remove`, `show-to` and `hide-from`.
-For example, `channelterm channel show-to CHANNEL_ID AGENT_ID` grants that Agent's current credential discovery of one resource. Substitute both actual IDs. Reverse it with `hide-from`. A renamed resource keeps its ID. Recreating a removed resource gives it a new ID and requires a new grant. CLI catalog management relies on local filesystem access and works with the Host stopped. Run `channelterm channel --help` for the command grammar.
+For example, `channelterm channel show-to CHANNEL_ID AGENT_ID` grants that Agent's current credential discovery of one resource. Substitute both actual IDs. Reverse it with `hide-from`. A renamed resource keeps its ID. Recreating a removed resource gives it a new ID and requires a new grant. These catalog edits use local filesystem access and work with the Host stopped.
+
+To associate an open terminal with a saved resource, first verify the device in that terminal.
+Use its opaque Session ID and current short reference from the same Host:
+
+```sh
+channelterm channel bind CHANNEL_ID SESSION_ID SESSION_REF
+```
+
+This contacts the running standalone HTTP Host with its human management credential. An explicit
+`--endpoint MCP_URL` uses the selected Host and requires its explicit credential. The configured
+serial endpoint or SSH login and port must match. The binding ends with the registration.
+Discovery can then report the active connection. Binding supplies no terminal or file grant.
 
 ## Runtime presence
 

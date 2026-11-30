@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -12,9 +14,132 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
+	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 	"github.com/akira-init1/ChannelTerm/internal/mcp"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
+	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())
+	ctx := t.Context()
+	catalog, err := config.DefaultChannelCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	resource, err := catalog.Create(ctx, "bench", "serial", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := config.DefaultClientStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	operator, err := store.LoadOrCreateLocalClientToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, token, err := store.AddAgent("observer", "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.SetVisibility(ctx, store, resource.ID, agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	m := session.NewManager()
+	defer m.Close()
+	open := func() string {
+		stream, err := newAttachTestTransport().Connect(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		core, err := session.NewFromChannel("fixture-session", stream)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.RegisterWithMetadata(core, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+			t.Fatal(err)
+		}
+		ref, _ := m.Reference(core.ID())
+		return ref
+	}
+	first := open()
+	a, err := app.New(app.Dependencies{Manager: m, Catalog: catalog})
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := newMCPRegistryForApplication(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostCtx, stop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() {
+		done <- serveMCPHTTP(hostCtx, registry, listener, "/custom", store, false, io.Discard, true, guiapi.NewHandler(a), a)
+	}()
+	defer func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	bind := func(id, ref string) error {
+		return runChannel(ctx, []string{"bind", id, "fixture-session", ref, "--endpoint", "http://" + listener.Addr().String() + "/custom"}, io.Discard)
+	}
+	reader := app.WithChannelCredential(app.WithClientAccess(app.WithClientIdentity(ctx, session.ClientIdentity{ID: agent.ID, Kind: "agent"}), app.ClientAccess{}), config.ChannelDiscoveryTag(token))
+	check := func(want string) {
+		t.Helper()
+		rows, err := a.DiscoverChannels(reader)
+		if err != nil || len(rows) != 1 || rows[0].State != want || len(rows[0].Permissions) != 1 || rows[0].Permissions[0] != "channel.discover" {
+			t.Fatalf("discovery: %+v, %v", rows, err)
+		}
+	}
+	t.Setenv(httpAuthTokenEnvVar, token)
+	if bind(resource.ID, first) == nil {
+		t.Fatal("agent could bind a Session")
+	}
+	check("unbound")
+	t.Setenv(httpAuthTokenEnvVar, operator)
+	wrong, err := catalog.Create(ctx, "other", "serial", "different-port", 0)
+	if err != nil || bind(wrong.ID, first) == nil || bind(resource.ID, "stale") == nil {
+		t.Fatal("endpoint or registration mismatch accepted", err)
+	}
+	if err := bind(resource.ID, first); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.Rename(ctx, resource.ID, "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	check("connected")
+	if _, err := a.CloseSession(app.WithLocalOperator(ctx), first); err != nil {
+		t.Fatal(err)
+	}
+	second := open()
+	check("unbound")
+	if bind(resource.ID, first) == nil || first == second {
+		t.Fatal("stale confirmation affected successor")
+	}
+	if err := bind(resource.ID, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.Remove(ctx, resource.ID); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := catalog.Create(ctx, "renamed", "serial", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.SetVisibility(ctx, store, replacement.ID, agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	check("unbound")
+	if bind(replacement.ID, second) == nil {
+		t.Fatal("moved an existing live registration to a replacement resource")
+	}
+}
 
 func TestChannelCatalogDiscoveryThroughAuthenticatedHost(t *testing.T) {
 	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())

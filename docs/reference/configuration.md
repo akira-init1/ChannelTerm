@@ -26,6 +26,9 @@ The local Host directory selected by `CHANNELTERM_HOST_CONFIG_DIR` (or the defau
 
 Each resource can record discovery grants for up to 128 Agent IDs in the catalog. A grant is bound to the current credential generation. Subsequent authenticated requests see withdrawals, and a rotated or revoked credential loses access. Removing the resource deletes its grants. Older binaries can still use the existing credential store. Existing serial profiles, SSH file grants and Session IDs require no migration. Creating a saved definition performs no device I/O.
 
+The running Host can associate a verified open Session with a saved ID. That association is
+held in memory and expires with the registration. See [binding a saved Channel](cli.md#saved-channels).
+
 ## Managed file-transfer grants
 
 Managed MCP transfers are disabled until the Host's `config.toml` contains an absolute existing

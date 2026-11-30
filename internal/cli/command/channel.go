@@ -1,14 +1,18 @@
 package command
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
 
 func runChannel(ctx context.Context, args []string, output io.Writer) error {
@@ -22,10 +26,21 @@ func runChannel(ctx context.Context, args []string, output io.Writer) error {
   remove CHANNEL_ID
   show-to CHANNEL_ID AGENT_ID
   hide-from CHANNEL_ID AGENT_ID
+  bind CHANNEL_ID SESSION_ID SESSION_REF [--endpoint MCP_URL]
 
 Manage the saved catalog of the local Host account. Create, list and info return JSON.
-Use the ID returned by create for changes. Removing a definition leaves live Sessions alone.`)
+Use the ID returned by create for changes. Removing a definition leaves live Sessions alone.
+Bind confirms the device you verified on the running Host for this connection only.`)
 		return err
+	}
+	if args[0] == "bind" {
+		if len(args) == 4 {
+			return bindChannel(ctx, "", args[1], args[2], args[3])
+		}
+		if len(args) == 6 && args[4] == "--endpoint" && args[5] != "" {
+			return bindChannel(ctx, args[5], args[1], args[2], args[3])
+		}
+		return errors.New("channel bind requires CHANNEL_ID SESSION_ID SESSION_REF [--endpoint MCP_URL]")
 	}
 	catalog, err := config.DefaultChannelCatalog()
 	if err != nil {
@@ -88,4 +103,31 @@ Use the ID returned by create for changes. Removing a definition leaves live Ses
 		return catalog.SetVisibility(ctx, store, args[1], args[2], visible)
 	}
 	return errors.New("invalid channel arguments; see channel --help")
+}
+
+func bindChannel(ctx context.Context, endpoint, id, sessionID, ref string) error {
+	u, token, err := hostManagementTarget(endpoint, guiapi.ChannelBindingPath)
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(guiapi.ChannelBindingRequest{ChannelID: id, SessionID: sessionID, Reference: ref})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	client := http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("bind Channel: HTTP %d; check management credentials, the configured endpoint and the current Session ID and reference", resp.StatusCode)
+	}
+	return nil
 }

@@ -36,7 +36,7 @@ by opening a port. Check ownership/permissions before retrying; ChannelTerm does
 
 `channel_list` takes `{}` and returns `channels` in creation order. `channel_info` takes an exact nickname, for example `{"channel":"board-console"}`, and returns a single `channel`. The authenticated standalone HTTP Host filters both results using the credential's discovery grants. A management credential can inspect all definitions. Unregistered stdio, delegated operations and Hosts without a catalog see an empty list. An absent nickname and an undisclosed nickname produce the same lookup error.
 
-Each object includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), backend terminal capabilities, effective catalog permissions, `state` and `availability`. The current catalog grants only `channel.discover`. Definitions have state `unbound` and availability `no_bound_session`. These tools do not infer a live Session from a matching address or label. Login names, ports, addresses, credentials and local paths are omitted. Continue to use the existing Session and transfer tools for live work.
+Each object includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), backend terminal capabilities, effective catalog permissions, `state` and `availability`. The current catalog grants only `channel.discover`. A resource without an explicit live binding reports `unbound` and `no_bound_session`. An operator-confirmed active binding reports `connected` and `discovery_only`. These tools do not infer a live Session from a matching address or label. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted. Continue to use the existing Session and transfer tools for live work.
 
 ## Client instance presence
 

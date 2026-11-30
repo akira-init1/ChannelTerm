@@ -63,8 +63,52 @@ type SessionInfo struct {
 type registeredSession struct {
 	independent bool
 	reuseKey    string
+	resourceID  string // Host-assigned runtime binding, scoped to this registration
 	session     Session
 	metadata    SessionMetadata
+}
+
+// ErrResourceBindingConflict reports a stale registration or an attempt to
+// replace an existing binding. A binding ends when its registration is removed.
+var ErrResourceBindingConflict = errors.New("Session resource binding no longer matches")
+
+// BindResource associates an opaque persistent resource ID with one exact
+// live registration. Only the Host validates the catalog, target and caller.
+// A second binding cannot silently move either end of this association.
+func (m *Manager) BindResource(id, reference, resourceID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entry, ok := m.sessions[id]
+	if !ok || reference == "" || resourceID == "" || entry.metadata.Reference != reference || entry.session.State() != StateOpen || m.closeDone != nil {
+		return ErrResourceBindingConflict
+	}
+	if entry.resourceID != "" && entry.resourceID != resourceID {
+		return ErrResourceBindingConflict
+	}
+	for otherID, other := range m.sessions {
+		if otherID != id && other.resourceID == resourceID {
+			return ErrResourceBindingConflict
+		}
+	}
+	entry.resourceID = resourceID
+	m.sessions[id] = entry
+	return nil
+}
+
+// ActiveResourceBindings snapshots resource IDs explicitly attached to open
+// registrations. Catalog discovery uses this without opening or retaining I/O.
+func (m *Manager) ActiveResourceBindings() map[string]bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	active := make(map[string]bool)
+	if m.closeDone == nil {
+		for _, entry := range m.sessions {
+			if entry.resourceID != "" && entry.session.State() == StateOpen {
+				active[entry.resourceID] = true
+			}
+		}
+	}
+	return active
 }
 
 // managedLifecycleSession exposes internal lifecycle information implemented

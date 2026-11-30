@@ -131,6 +131,11 @@ Channels therefore do not need a meaningless resize method.
 `Reference`). Labels may be empty or duplicate. References are allocated from a per-transport
 monotonically increasing counter and are not reused during Manager lifetime.
 
+The Host may bind one verified persistent resource to an exact open registration. Manager
+checks the opaque ID and the reference together under the registration lock. Concurrent attempts
+to assign the same resource to different registrations cannot both succeed. Removing the entry
+discards its binding. Registering another Session with the same opaque ID creates a fresh entry.
+
 Lookup and removal accept the opaque Session ID or short reference. `Remove` transfers ownership
 without closing; its caller must close the returned Session. `Close` removes and attempts to close
 every current registration, joining cleanup errors after all Sessions have been processed. Shutdown

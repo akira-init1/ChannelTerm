@@ -27,6 +27,36 @@ func TestMCPAuthenticatedSSHFileTransfer(t *testing.T) {
 	}
 	t.Run("terminal-exit/password", func(t *testing.T) { checkLiveFileTransfer(t, true) })
 }
+
+func TestBindSavedSSHChannelRequiresMatchingAuthenticatedLogin(t *testing.T) {
+	cfg, peer := liveFilePeer(t, "password", 1)
+	ctx := t.Context()
+	catalog := config.ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
+	m := session.NewManager()
+	defer m.Close()
+	a, err := app.New(app.Dependencies{Manager: m, Catalog: catalog})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, err := a.OpenSSH(app.WithLocalOperator(ctx), app.OpenSSHRequest{Config: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	human := testControlContext(ctx)
+	for _, user := range []string{"other", cfg.User} {
+		saved, err := catalog.Create(ctx, user, "ssh", user+"@"+cfg.Host, cfg.Port)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = a.BindSavedChannel(human, saved.ID, opened.Info.ID, opened.Info.Metadata.Reference)
+		if (err == nil) != (user == cfg.User) {
+			t.Fatalf("bind login %q: %v", user, err)
+		}
+	}
+	if peer.authenticated.Load() != 1 || peer.channels.Load() != 1 {
+		t.Fatal("binding opened another connection or channel")
+	}
+}
 func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	logins := 1
 	if terminalExit {
