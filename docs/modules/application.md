@@ -694,7 +694,10 @@ register explicitly and must not replay writes. One-use child delegation binds t
 parent operation and exact Session without granting additional permissions.
 
 
-Trusted HTTP adapters also bind request grants, independently of the public actor label.
+Trusted HTTP adapters bind both an authenticated identity and request grants.
+The shared access check rejects an empty context, a grant without an identity, or an identity
+without grants. Direct local composition explicitly declares the operator. The stdio server
+declares its read-only observer role so existing unregistered monitoring remains available.
 Application defines read/write/management checks; terminal tool adapters classify the actual use
 case before invocation. Unclassified tools are denied for every caller. Desktop routes apply the
 same checks before mutation. Grants are snapshots for one accepted request, not leases or

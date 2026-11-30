@@ -19,7 +19,7 @@ func TestReleaseMatchesHostSerialPortWithoutOpeningIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := WithClientIdentity(context.Background(), session.ClientIdentity{Kind: "user"})
+	ctx := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "operator", Kind: "user"}), ClientAccess{Manage: true})
 	port := "COM8"
 	alias := "com8"
 	if runtime.GOOS != "windows" {

@@ -46,7 +46,7 @@ func TestRegisteredToolsHaveReviewedEffects(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, entry := range registered {
-		if err := app.CheckClientAccess(t.Context(), clientEffect(entry.Name())); err != nil {
+		if err := app.CheckClientAccess(app.WithLocalOperator(t.Context()), clientEffect(entry.Name())); err != nil {
 			t.Errorf("tool %q has no reviewed effect: %v", entry.Name(), err)
 		}
 	}

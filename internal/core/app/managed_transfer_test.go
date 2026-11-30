@@ -86,7 +86,7 @@ func TestManagedTransferRetainsInstanceAfterCallerEnds(t *testing.T) {
 	root := t.TempDir()
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "one.txt"), []byte("provenance"))
 	a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
-	ctx := WithClientIdentity(context.Background(), session.ClientIdentity{ID: "CL-test", Kind: "agent"})
+	ctx := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-test", Kind: "agent"}), ClientAccess{Write: true})
 	_, proof := registerInstance(t, a, ctx)
 	bound, err := a.BindClientInstance(WithInstanceProof(ctx, proof), "mcp")
 	if err != nil {
@@ -118,7 +118,7 @@ func TestManagedTransferSFTPRoundTripSelectionAndArchives(t *testing.T) {
 				t.Fatal(err)
 			}
 			a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
-			ctx := context.Background()
+			ctx := WithLocalOperator(t.Context())
 			q := TransferRequest{RequestID: "send", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"one.txt", "a folder"}, Destination: "/output", Mode: mode}
 			sent := managedWait(t, a, ctx, q)
 			if sent.State != "completed" || sent.SHA256 == "" {
@@ -193,12 +193,12 @@ func TestManagedTransferReceiveMultipleAsCompressedArchive(t *testing.T) {
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("payload"))
 	a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
 	for _, name := range []string{"a", "b"} {
-		s := managedWait(t, a, context.Background(), TransferRequest{RequestID: name, Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/" + name})
+		s := managedWait(t, a, WithLocalOperator(t.Context()), TransferRequest{RequestID: name, Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/" + name})
 		if s.State != "completed" {
 			t.Fatal(s)
 		}
 	}
-	s := managedWait(t, a, context.Background(), TransferRequest{RequestID: "bundle", Direction: "receive", Transport: "sftp", SSHProfile: "board", Sources: []string{"/a", "/b"}, Destination: "out.tar.gz", Mode: "tar.gz"})
+	s := managedWait(t, a, WithLocalOperator(t.Context()), TransferRequest{RequestID: "bundle", Direction: "receive", Transport: "sftp", SSHProfile: "board", Sources: []string{"/a", "/b"}, Destination: "out.tar.gz", Mode: "tar.gz"})
 	if s.State != "completed" || s.ChecksumScope != "archive" {
 		t.Fatal(s)
 	}
@@ -211,7 +211,7 @@ func TestManagedTransferRejectsUnknownOrInsufficientCapacityBeforeUpload(t *test
 			mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("payload"))
 			cfg := managedFileServer(t, 0, unknown)
 			a := managedTestApplication(t, root, cfg)
-			s := managedWait(t, a, context.Background(), TransferRequest{RequestID: "space", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/target"})
+			s := managedWait(t, a, WithLocalOperator(t.Context()), TransferRequest{RequestID: "space", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/target"})
 			if s.State != "failed" || !strings.Contains(s.Error, "storage space") {
 				t.Fatal(s)
 			}
@@ -227,7 +227,7 @@ func TestManagedTransferRetryOwnershipCancellationAndShutdown(t *testing.T) {
 	root := t.TempDir()
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("payload"))
 	a := managedTestApplication(t, root, fileServer(t, true))
-	ctx := WithClientAccess(WithClientIdentity(context.Background(), session.ClientIdentity{ID: "client-a"}), ClientAccess{Write: true})
+	ctx := WithClientAccess(WithClientIdentity(context.Background(), session.ClientIdentity{ID: "client-a", Kind: "agent"}), ClientAccess{Write: true})
 	q := TransferRequest{RequestID: "retry", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/target"}
 	var wg sync.WaitGroup
 	ids := make(chan string, 12)
@@ -253,7 +253,7 @@ func TestManagedTransferRetryOwnershipCancellationAndShutdown(t *testing.T) {
 	if _, err := a.StartFileTransfer(ctx, q); err == nil {
 		t.Fatal("conflicting retry accepted")
 	}
-	other := WithClientIdentity(ctx, session.ClientIdentity{ID: "client-b"})
+	other := WithClientIdentity(ctx, session.ClientIdentity{ID: "client-b", Kind: "agent"})
 	if _, err := a.FileTransferStatus(other, id, true, 0); err == nil {
 		t.Fatal("cross-client cancellation")
 	}
@@ -281,7 +281,7 @@ func TestManagedTransferRetryOwnershipCancellationAndShutdown(t *testing.T) {
 func TestManagedTransferDisabledAndRootContainment(t *testing.T) {
 	q := TransferRequest{RequestID: "safety", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"file"}, Destination: "/target"}
 	a := managedTestApplication(t, "", sshtransport.Config{})
-	if _, err := a.StartFileTransfer(context.Background(), q); err == nil || !strings.Contains(err.Error(), "disabled") {
+	if _, err := a.StartFileTransfer(WithLocalOperator(t.Context()), q); err == nil || !strings.Contains(err.Error(), "disabled") {
 		t.Fatal(err)
 	}
 	for _, source := range []string{"../outside", filepath.Join(t.TempDir(), "absolute")} {
@@ -434,13 +434,13 @@ func TestManagedTransferSerialCompletionReleasesLeaseAndRestoresShell(t *testing
 			if err := a.manager.RegisterWithMetadata(terminal, session.SessionMetadata{Transport: "serial", Endpoint: "fake"}); err != nil {
 				t.Fatal(err)
 			}
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(WithLocalOperator(t.Context()))
 			s, err := a.StartFileTransfer(ctx, TransferRequest{RequestID: "serial", Direction: "send", Transport: "serial", SessionID: "board", Sources: []string{"source"}, Destination: "/out"})
 			cancel() // Accepted work survives loss of its initiating MCP request.
 			if err != nil {
 				t.Fatal(err)
 			}
-			s, err = a.FileTransferStatus(context.Background(), s.ID, false, 10*time.Second)
+			s, err = a.FileTransferStatus(WithLocalOperator(t.Context()), s.ID, false, 10*time.Second)
 			want := "completed"
 			if failInit {
 				want = "failed"
@@ -549,11 +549,11 @@ func TestManagedTransferSCPOnlyRoundTripAndSourceChange(t *testing.T) {
 		}
 	})
 	a := managedTestApplication(t, root, cfg)
-	sent := managedWait(t, a, context.Background(), TransferRequest{RequestID: "scp-send", Direction: "send", Transport: "scp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/target"})
+	sent := managedWait(t, a, WithLocalOperator(t.Context()), TransferRequest{RequestID: "scp-send", Direction: "send", Transport: "scp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/target"})
 	if sent.State != "completed" || sent.FilesVerified != 1 {
 		t.Fatal(sent)
 	}
-	got := managedWait(t, a, context.Background(), TransferRequest{RequestID: "scp-receive", Direction: "receive", Transport: "scp", SSHProfile: "board", Sources: []string{"/target"}, Destination: "received"})
+	got := managedWait(t, a, WithLocalOperator(t.Context()), TransferRequest{RequestID: "scp-receive", Direction: "receive", Transport: "scp", SSHProfile: "board", Sources: []string{"/target"}, Destination: "received"})
 	if got.State != "completed" || got.SHA256 != sent.SHA256 {
 		t.Fatal(got)
 	}
@@ -562,7 +562,7 @@ func TestManagedTransferSCPOnlyRoundTripAndSourceChange(t *testing.T) {
 	mu.Lock()
 	untilChange = 3
 	mu.Unlock()
-	changed := managedWait(t, a, context.Background(), TransferRequest{RequestID: "changed", Direction: "receive", Transport: "scp", SSHProfile: "board", Sources: []string{"/target"}, Destination: "unstable"})
+	changed := managedWait(t, a, WithLocalOperator(t.Context()), TransferRequest{RequestID: "changed", Direction: "receive", Transport: "scp", SSHProfile: "board", Sources: []string{"/target"}, Destination: "unstable"})
 	if changed.State != "failed" {
 		t.Fatal(changed)
 	}

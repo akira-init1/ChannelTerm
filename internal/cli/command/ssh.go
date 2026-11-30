@@ -198,7 +198,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}
 	// Only the foreground owner installs a watcher. Ordinary attachments have
 	// no resize path, preventing competing windows from changing the shared PTY.
-	resizeCtx, stopResize := context.WithCancel(hostCtx)
+	resizeCtx, stopResize := context.WithCancel(app.WithLocalOperator(hostCtx))
 	resizeDone := make(chan error, 1)
 	if terminal == nil {
 		resizeDone <- nil

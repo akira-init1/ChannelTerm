@@ -16,7 +16,7 @@ func TestDebugObservationPortsIdentityFreshnessAndMI(t *testing.T) {
 	m := session.NewManager()
 	defer m.Close()
 	a, _ := New(Dependencies{Manager: m})
-	ctx := WithClientIdentity(context.Background(), session.ClientIdentity{ID: "CL-test", Name: "Test executor", Kind: "agent"})
+	ctx := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-test", Name: "Test executor", Kind: "agent"}), ClientAccess{Write: true})
 	q := DebugRegistration{Owner: strings.Repeat("fake-owner", 4), RequestID: "one", Name: "TCP target", Mode: "tcp", Executor: "mi", Ports: []DebugPort{{Role: "target", Configured: "[::1]:0"}}}
 	r, err := a.RegisterDebugObservation(ctx, q)
 	if err != nil {
@@ -49,7 +49,7 @@ func TestDebugObservationPortsIdentityFreshnessAndMI(t *testing.T) {
 	if got.TargetState != "stopped" || got.Client.ID != "CL-test" || got.Source != "client_report" {
 		t.Fatal(got)
 	}
-	other := WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-other"})
+	other := WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-other", Kind: "agent"})
 	if _, err := a.ReportDebugObservation(other, report); err == nil {
 		t.Fatal("foreign client reported")
 	}
@@ -87,7 +87,7 @@ func TestDebugObservationModesAndManualLimits(t *testing.T) {
 	m := session.NewManager()
 	defer m.Close()
 	a, _ := New(Dependencies{Manager: m})
-	ctx := context.Background()
+	ctx := WithLocalOperator(t.Context())
 	ssh := newFakeConnectedSession("opaque-ssh")
 	_ = ssh.Connect(ctx)
 	_ = m.RegisterWithMetadata(ssh, session.SessionMetadata{Transport: "ssh"})
@@ -136,7 +136,7 @@ func TestDebugObservationConcurrentRetryAndSnapshot(t *testing.T) {
 	m := session.NewManager()
 	defer m.Close()
 	a, _ := New(Dependencies{Manager: m})
-	ctx := context.Background()
+	ctx := WithLocalOperator(t.Context())
 	q := DebugRegistration{Owner: strings.Repeat("test", 8), RequestID: "concurrent", Name: "Concurrent target", Mode: "tcp", Executor: "mi"}
 	var workers sync.WaitGroup
 	for range 8 {
@@ -168,7 +168,7 @@ func TestDebugObservationConcurrentRetryAndSnapshot(t *testing.T) {
 
 func TestDebugOverviewHostSnapshotsDoNotRenewOrRequireOwner(t *testing.T) {
 	a, s := bridgeFixture(t)
-	ctx := context.Background()
+	ctx := WithLocalOperator(t.Context())
 	start, err := a.StartRSPBridge(ctx, bridgeRequest())
 	if err != nil {
 		t.Fatal(err)

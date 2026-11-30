@@ -40,7 +40,7 @@ func NewServer(registry *tool.Registry, version string) (*protocol.Server, error
 }
 
 // newServer advertises HTTP-only behavior only when composed with its lifetime adapter.
-func newServer(registry *tool.Registry, version string, httpCancellation bool) (*protocol.Server, error) {
+func newServer(registry *tool.Registry, version string, httpTransport bool) (*protocol.Server, error) {
 	adapter, err := newAdapter(registry)
 	if err != nil {
 		return nil, err
@@ -61,7 +61,7 @@ func newServer(registry *tool.Registry, version string, httpCancellation bool) (
 	for _, exposed := range adapter.exposed {
 		exposed := exposed
 		var metadata protocol.Meta
-		if httpCancellation && exposed.name == "terminal_enter_uboot" {
+		if httpTransport && exposed.name == "terminal_enter_uboot" {
 			metadata = protocol.Meta{"io.channelterm/uboot-http-cancellation": 1}
 		}
 		server.AddTool(&protocol.Tool{
@@ -72,7 +72,7 @@ func newServer(registry *tool.Registry, version string, httpCancellation bool) (
 			InputSchema:  exposed.schema,
 			OutputSchema: exposed.outputSchema,
 			Annotations:  exposed.annotations,
-		}, adapter.handler(exposed))
+		}, adapter.handler(exposed, httpTransport))
 	}
 	return server, nil
 }
@@ -402,7 +402,7 @@ func waitSchema(schema tool.InputSchema) tool.InputSchema {
 // handler converts one MCP request to a Registry call and returns all Tool
 // failures as MCP tool results. This keeps recoverable terminal errors visible
 // to an Agent instead of hiding them behind a protocol-level JSON-RPC failure.
-func (a *adapter) handler(exposed exposedTool) protocol.ToolHandler {
+func (a *adapter) handler(exposed exposedTool, httpTransport bool) protocol.ToolHandler {
 	return func(ctx context.Context, request *protocol.CallToolRequest) (response *protocol.CallToolResult, responseErr error) {
 		ctx, finish := app.BeginAgentActivity(ctx, exposed.name)
 		var callErr error
@@ -422,7 +422,11 @@ func (a *adapter) handler(exposed exposedTool) protocol.ToolHandler {
 				}
 			}
 		}
-		ctx = app.ExternalControl(ctx)
+		if httpTransport {
+			ctx = app.ExternalControl(ctx)
+		} else {
+			ctx = app.WithStdioObserver(ctx)
+		}
 		var input json.RawMessage
 		if request != nil && request.Params != nil {
 			input = request.Params.Arguments

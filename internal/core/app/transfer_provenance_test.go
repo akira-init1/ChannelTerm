@@ -18,6 +18,7 @@ func TestTransferSummaryPublicProjectionDoesNotGrantPrivateStatus(t *testing.T) 
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "secret-source.txt"), []byte("test"))
 	a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
 	creator := WithClientIdentity(context.Background(), session.ClientIdentity{ID: "CL-agent", Name: "Agent", Kind: "agent", InstanceID: "CI-origin", OperationID: "CU-origin", Entry: "mcp", DeclaredEntry: "cli"})
+	creator = WithClientAccess(creator, ClientAccess{Write: true})
 	// Direct composition uses a real registered instance, as adapters do.
 	_, proof := registerInstance(t, a, creator)
 	creator, err := a.BindClientInstance(WithInstanceProof(creator, proof), "mcp")

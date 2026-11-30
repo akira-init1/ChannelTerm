@@ -31,7 +31,7 @@ func TestReloadFileTransferRejectsActiveAndPublishesWholeGrant(t *testing.T) {
 	if err := config.Save(a.configPath, file); err != nil {
 		t.Fatal(err)
 	}
-	ctx := t.Context()
+	ctx := WithLocalOperator(t.Context())
 	operator := transferOperator(ctx)
 	q := TransferRequest{RequestID: "original", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"old.txt"}, Destination: "/old.txt"}
 	started, err := a.StartFileTransfer(ctx, q)
@@ -107,7 +107,7 @@ func TestFileTransferAdmissionRacingReload(t *testing.T) {
 	a := managedTestApplication(t, root, fileServer(t, true))
 	a.configPath = filepath.Join(t.TempDir(), "config.toml")
 	enabled := config.File{FileTransfer: a.transfers.settings}
-	ctx := t.Context()
+	ctx := WithLocalOperator(t.Context())
 	operator := transferOperator(ctx)
 	for i := range 12 {
 		if err := config.Save(a.configPath, enabled); err != nil {

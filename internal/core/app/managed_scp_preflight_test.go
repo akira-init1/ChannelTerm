@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"io"
 	"path/filepath"
 	"strings"
@@ -46,7 +45,7 @@ func TestManagedSCPPreflightFailsBeforePayload(t *testing.T) {
 				_, _ = ch.SendRequest("exit-status", false, gossh.Marshal(struct{ Status uint32 }{status}))
 			})
 			a := managedTestApplication(t, root, cfg)
-			got := managedWait(t, a, context.Background(), TransferRequest{RequestID: "preflight", Direction: "send", Transport: "scp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/out"})
+			got := managedWait(t, a, WithLocalOperator(t.Context()), TransferRequest{RequestID: "preflight", Direction: "send", Transport: "scp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/out"})
 			if got.State != "failed" || !strings.Contains(got.Error, tc.want) {
 				t.Fatalf("%s: %s", got.State, got.Error)
 			}

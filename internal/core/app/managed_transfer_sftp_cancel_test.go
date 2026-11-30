@@ -87,15 +87,16 @@ func TestManagedSFTPCancelDuringBody(t *testing.T) {
 			})
 			a := managedTestApplication(t, root, cfg)
 			defer close(release)
+			ctx := WithLocalOperator(t.Context())
 			q := TransferRequest{RequestID: "upload", SSHProfile: "board", Transport: "sftp", Direction: "send", Sources: []string{"source"}, Destination: "/remote"}
 			if direction == "receive" {
-				if s := managedWait(t, a, t.Context(), q); s.State != "completed" {
+				if s := managedWait(t, a, ctx, q); s.State != "completed" {
 					t.Fatal(s)
 				}
 				q.RequestID, q.Direction, q.Sources, q.Destination = "download", "receive", []string{"/remote"}, "received"
 			}
 			armed.Store(true)
-			started, err := a.StartFileTransfer(t.Context(), q)
+			started, err := a.StartFileTransfer(ctx, q)
 			if err == nil {
 				a.transfers.mu.Lock()
 				run = a.transfers.runs[started.ID]
@@ -110,7 +111,7 @@ func TestManagedSFTPCancelDuringBody(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("SFTP body did not reach the reply gate")
 			}
-			s, err := a.FileTransferStatus(t.Context(), started.ID, true, 5*time.Second)
+			s, err := a.FileTransferStatus(ctx, started.ID, true, 5*time.Second)
 			if err != nil || s.State != "cancelled" || s.CurrentBytes == 0 {
 				t.Fatalf("body cancellation: %+v, %v", s, err)
 			}

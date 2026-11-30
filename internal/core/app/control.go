@@ -508,13 +508,10 @@ func finishControlLocked(r *sessionControl) {
 }
 
 func requireHumanControl(ctx context.Context) error {
-	if err := CheckClientAccess(ctx, ClientManage); err != nil {
-		return err
-	}
 	if !controlIdentity(ctx) || ClientIdentityFromContext(ctx).Kind != "user" {
 		return ErrClientPermissionDenied
 	}
-	return nil
+	return CheckClientAccess(ctx, ClientManage)
 }
 
 // AllowAI invalidates the old generation and permits new explicit work. A human

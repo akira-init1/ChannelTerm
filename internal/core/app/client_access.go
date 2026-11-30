@@ -14,8 +14,8 @@ var ErrClientPermissionDenied = errors.New("client permission denied; ask the lo
 var ErrDevicePermissionDenied = fmt.Errorf("%w: device operations are read-only", ErrClientPermissionDenied)
 
 // ClientAccess is trusted adapter authorization for one accepted HTTP request.
-// The adapter reloads grants for every request. Missing access denotes an
-// in-process/stdio caller under the local account's existing trust boundary.
+// The adapter reloads grants for every request and binds the authenticated
+// identity separately. Grants alone cannot establish a principal.
 type ClientAccess struct{ Write, Manage bool }
 
 // ClientEffect classifies a use case's minimum authorization independently of
@@ -23,25 +23,38 @@ type ClientAccess struct{ Write, Manage bool }
 type ClientEffect uint8
 
 const (
+	// ClientUnknown rejects an operation whose minimum authorization is undefined.
+	ClientUnknown ClientEffect = iota
 	// ClientRead covers observations and attachment bookkeeping without device
 	// writes, lease changes or shared-resource management.
-	ClientRead ClientEffect = iota
+	ClientRead
 	// ClientWrite covers device operations and the caller's capability-bound leases.
 	ClientWrite
 	// ClientManage covers actions affecting other clients or Host configuration.
 	ClientManage
-	// ClientUnknown rejects an operation whose minimum authorization is undefined.
-	ClientUnknown
 )
 
 type clientAccessKey struct{}
 type localOperatorKey struct{}
+type stdioObserverKey struct{}
 
 // WithLocalOperator identifies a direct action initiated by local CLI composition.
 // Externally dispatched requests and authenticated clients retain their own
 // identity and grants when this marker is present.
 func WithLocalOperator(ctx context.Context) context.Context {
 	return context.WithValue(ctx, localOperatorKey{}, true)
+}
+
+// WithStdioObserver declares the read-only observations supported by the
+// local stdio transport. It cannot grant write access or management authority.
+func WithStdioObserver(ctx context.Context) context.Context {
+	return context.WithValue(ExternalControl(ctx), stdioObserverKey{}, true)
+}
+
+func localOperator(ctx context.Context) bool {
+	local, _ := ctx.Value(localOperatorKey{}).(bool)
+	return local && !controlExternal(ctx) && ctx.Value(clientAccessKey{}) == nil &&
+		ctx.Value(clientContextKey{}) == nil && ctx.Value(instanceProofKey{}) == nil
 }
 
 // checkOpenAccess runs before reading profiles, reserving endpoints or authenticating
@@ -54,20 +67,15 @@ func (a *Application) checkOpenAccess(ctx context.Context, effect ClientEffect) 
 	if effect != ClientWrite && effect != ClientManage {
 		return ErrClientPermissionDenied
 	}
-	client := ClientIdentityFromContext(ctx)
-	_, bound := ctx.Value(clientAccessKey{}).(ClientAccess)
-	local, _ := ctx.Value(localOperatorKey{}).(bool)
-	if local && !bound && !controlExternal(ctx) && client.ID == "" && client.Kind == "" {
-		return nil
-	}
-	if !bound || client.ID == "" || (client.Kind != "user" && client.Kind != "agent") {
-		return ErrControlRequired
-	}
 	if err := CheckClientAccess(ctx, effect); err != nil {
 		return err
 	}
+	if localOperator(ctx) {
+		return nil
+	}
+	client := ClientIdentityFromContext(ctx)
 	if effect == ClientManage {
-		if client.Kind != "user" || client.ParentInstanceID != "" {
+		if client.ParentInstanceID != "" {
 			return ErrClientPermissionDenied
 		}
 		// The human desktop connection dialog authenticates without a terminal
@@ -88,17 +96,31 @@ func WithClientAccess(ctx context.Context, access ClientAccess) context.Context 
 // CheckClientAccess rejects insufficient grants before a use case begins. It is
 // deliberately separate from lease ownership and in-flight cancellation.
 func CheckClientAccess(ctx context.Context, effect ClientEffect) error {
+	if effect != ClientRead && effect != ClientWrite && effect != ClientManage {
+		return ErrClientPermissionDenied
+	}
+	if localOperator(ctx) {
+		return nil
+	}
 	access, bound := ctx.Value(clientAccessKey{}).(ClientAccess)
+	client := ClientIdentityFromContext(ctx)
+	if !bound || client.ID == "" || (client.Kind != "user" && client.Kind != "agent") {
+		stdio, _ := ctx.Value(stdioObserverKey{}).(bool)
+		if stdio && !bound && client.ID == "" && (client.Kind == "" || client.Kind == "unknown") && effect == ClientRead {
+			return nil
+		}
+		return ErrControlRequired
+	}
 	switch effect {
 	case ClientRead:
 		return nil
 	case ClientWrite:
-		if !bound || access.Write {
+		if access.Write {
 			return nil
 		}
 		return ErrDevicePermissionDenied
 	case ClientManage:
-		if !bound || access.Manage {
+		if client.Kind == "user" && access.Manage {
 			return nil
 		}
 	}

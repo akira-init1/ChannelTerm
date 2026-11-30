@@ -220,6 +220,7 @@ Terminal access and write-capable/network interfaces are security-sensitive:
 - Never commit secrets, passwords, private keys, device credentials, or personal config. Tests/examples use obviously fake credentials and non-sensitive addresses.
 - Do not weaken localhost/default-safe listeners without explicit maintainer approval, or incidentally broaden remote access, authentication/authorization, or write capability.
 - Document exposure/command/write security effects and test safe defaults. Validate untrusted protocol input at the proper boundary, use protocol-safe errors, and avoid leaking internal state or silently logging sensitive config/terminal contents.
+- Declare local operator and stdio access at their composition boundaries. Bind authenticated HTTP identity and grants before dispatch. Classify every new operation in Application and test missing identity, insufficient grants and the supported success path through its adapter.
 
 Add a dependency only for a concrete need; prefer the standard library. Check maintenance, all six
 platforms, CGO portability, binary/runtime cost, and Apache-2.0 distribution compatibility; add the

@@ -49,7 +49,12 @@ func TestResizeRouteRejectsUnauthorizedAndMalformedRequests(t *testing.T) {
 			if test.name != "agent" && test.name != "read-only" {
 				access = app.ClientAccess{Manage: true, Write: true}
 			}
-			r = r.WithContext(app.WithClientAccess(r.Context(), access))
+			kind := "user"
+			if !access.Manage {
+				kind = "agent"
+			}
+			ctx := app.WithClientIdentity(r.Context(), session.ClientIdentity{ID: "test-client", Kind: kind})
+			r = r.WithContext(app.WithClientAccess(ctx, access))
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, r)
 			if w.Code != test.status {

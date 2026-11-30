@@ -71,10 +71,10 @@ func TestDebugOwnerAndLostEventCursor(t *testing.T) {
 	}
 	r.next = 1000
 	r.events = []DebugEvent{{Sequence: 999}}
-	if _, e := a.ReadDebugEvents(context.Background(), "debug", r.request.Owner, 0); e == nil {
+	if _, e := a.ReadDebugEvents(WithLocalOperator(t.Context()), "debug", r.request.Owner, 0); e == nil {
 		t.Fatal("lost events silently skipped")
 	}
-	if _, e := a.ReadDebugEvents(context.Background(), "debug", r.request.Owner, 1001); e == nil {
+	if _, e := a.ReadDebugEvents(WithLocalOperator(t.Context()), "debug", r.request.Owner, 1001); e == nil {
 		t.Fatal("future cursor accepted")
 	}
 }

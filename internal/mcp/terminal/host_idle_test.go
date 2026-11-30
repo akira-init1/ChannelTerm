@@ -1,7 +1,6 @@
 package terminal
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -19,7 +18,7 @@ func TestHostIdleStatusIsReadOnlyAndLegacyMonitoringRequiresRegistration(t *test
 		t.Fatal(err)
 	}
 	wrapped := authorizedTool{Tool: &hostIdleTool{application: a}, application: a}
-	ctx := app.ExternalControl(app.WithClientAccess(context.Background(), app.ClientAccess{}))
+	ctx := app.WithStdioObserver(t.Context())
 	result, err := wrapped.Call(ctx, json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)

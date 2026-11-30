@@ -20,7 +20,7 @@ func TestResizeControlCreationTakeoverReleaseAndRegistration(t *testing.T) {
 	if err := m.RegisterWithMetadata(terminal, session.SessionMetadata{Transport: "ssh"}); err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.Background()
+	ctx := WithLocalOperator(t.Context())
 	first, err := a.takeResizeControl(ctx, terminal.ID(), true)
 	if err != nil || len(first) != 64 {
 		t.Fatalf("initial control: %q %v", first, err)
@@ -55,11 +55,11 @@ func TestResizeControlCreationTakeoverReleaseAndRegistration(t *testing.T) {
 	if err := a.ResizeSessionOwned(ctx, terminal.ID(), second, 90, 30); !errors.Is(err, ErrResizeNotOwned) {
 		t.Fatal(err)
 	}
-	if _, err := a.TakeResizeControl(WithClientAccess(ctx, ClientAccess{Write: true}), terminal.ID()); !errors.Is(err, ErrClientPermissionDenied) {
+	if _, err := a.TakeResizeControl(WithClientAccess(WithClientIdentity(ctx, session.ClientIdentity{ID: "reader", Kind: "agent"}), ClientAccess{Write: true}), terminal.ID()); !errors.Is(err, ErrClientPermissionDenied) {
 		t.Fatal("agent takeover", err)
 	}
 	third, _ := a.TakeResizeControl(ctx, terminal.ID())
-	if err := a.ResizeSessionOwned(WithClientAccess(ctx, ClientAccess{}), terminal.ID(), third, 90, 30); !errors.Is(err, ErrClientPermissionDenied) {
+	if err := a.ResizeSessionOwned(WithClientAccess(WithClientIdentity(ctx, session.ClientIdentity{ID: "reader", Kind: "agent"}), ClientAccess{}), terminal.ID(), third, 90, 30); !errors.Is(err, ErrClientPermissionDenied) {
 		t.Fatal(err)
 	}
 	if err := a.ResizeSessionOwned(ctx, terminal.ID(), third, 0, 30); !errors.Is(err, ErrResizeDimensions) {
@@ -96,7 +96,7 @@ type blockedResizeSession struct {
 func (s *blockedResizeSession) Resize(uint16, uint16) error { close(s.started); <-s.finish; return nil }
 
 func TestResizeControlDoesNotQueueTakeoverOrBlockOtherSessions(t *testing.T) {
-	ctx := context.Background()
+	ctx := WithLocalOperator(t.Context())
 	m := session.NewManager()
 	defer m.Close()
 	a, _ := New(Dependencies{Manager: m})

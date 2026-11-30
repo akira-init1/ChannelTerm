@@ -587,13 +587,13 @@ func TestTerminalExecSchemaAndInputValidation(t *testing.T) {
 	if _, ok := schema.Properties["actor"]; ok {
 		t.Error("terminal_exec schema unexpectedly exposes actor")
 	}
-	if _, err := execute.Call(context.Background(), json.RawMessage(`{"session_id":"SER-1","command":"pwd\nwhoami"}`)); !errors.Is(err, app.ErrTerminalCommandControlCharacter) {
+	if _, err := execute.Call(app.WithLocalOperator(t.Context()), json.RawMessage(`{"session_id":"SER-1","command":"pwd\nwhoami"}`)); !errors.Is(err, app.ErrTerminalCommandControlCharacter) {
 		t.Fatalf("terminal_exec multiline error = %v, want ErrTerminalCommandControlCharacter", err)
 	}
-	if _, err := execute.Call(context.Background(), json.RawMessage(`{"session_id":"SER-1","command":"pwd","timeout_ms":0}`)); !errors.Is(err, ErrInvalidWaitTimeout) {
+	if _, err := execute.Call(app.WithLocalOperator(t.Context()), json.RawMessage(`{"session_id":"SER-1","command":"pwd","timeout_ms":0}`)); !errors.Is(err, ErrInvalidWaitTimeout) {
 		t.Fatalf("terminal_exec timeout error = %v, want ErrInvalidWaitTimeout", err)
 	}
-	if _, err := execute.Call(context.Background(), json.RawMessage(`{"session_id":"missing","command":"pwd"}`)); !errors.Is(err, app.ErrSessionNotFound) {
+	if _, err := execute.Call(app.WithLocalOperator(t.Context()), json.RawMessage(`{"session_id":"missing","command":"pwd"}`)); !errors.Is(err, app.ErrSessionNotFound) {
 		t.Fatalf("terminal_exec missing Session error = %v, want ErrSessionNotFound", err)
 	}
 }
@@ -1674,7 +1674,7 @@ func newTestToolsWithPortLister(t *testing.T, manager *session.Manager, file con
 func callTool(tools []tool.Tool, name string, ctx context.Context, input string) (tool.Result, error) {
 	for _, candidate := range tools {
 		if candidate.Name() == name {
-			return candidate.Call(ctx, json.RawMessage(input))
+			return candidate.Call(app.WithLocalOperator(ctx), json.RawMessage(input))
 		}
 	}
 	return nil, fmt.Errorf("test tool %q not found", name)

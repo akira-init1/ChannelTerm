@@ -13,7 +13,7 @@ import (
 func idleFixture(t *testing.T) (*Application, context.Context, *time.Time) {
 	a, ctx, now := instanceFixture(t)
 	a.idle.policy = IdlePolicy{SessionTimeout: 30 * time.Second}
-	return a, ctx, now
+	return a, WithClientAccess(ctx, ClientAccess{Write: true}), now
 }
 
 func sweepIdle(t *testing.T, a *Application) bool {
@@ -67,7 +67,7 @@ func TestLastHumanMonitorClosesOriginalSessionWithoutSweep(t *testing.T) {
 		t.Run(map[bool]string{false: "tab", true: "window"}[endInstance], func(t *testing.T) {
 			a, ctx, _ := idleFixture(t)
 			a.idle.policy.ReleaseOnDetach = true
-			human := WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-human", Kind: "user"})
+			human := WithClientAccess(WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-human", Kind: "user"}), ClientAccess{Manage: true})
 			_, p := registerInstance(t, a, human)
 			_, q := registerInstance(t, a, human)
 			add := func(proof InstanceProof, key string) InstanceUse {
@@ -108,7 +108,7 @@ func TestLastHumanMonitorClosesOriginalSessionWithoutSweep(t *testing.T) {
 func TestDetachDuringActiveCallClosesWhenCallCompletes(t *testing.T) {
 	a, ctx, _ := idleFixture(t)
 	a.idle.policy.ReleaseOnDetach = true
-	human := WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-human", Kind: "user"})
+	human := WithClientAccess(WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-human", Kind: "user"}), ClientAccess{Manage: true})
 	_, p := registerInstance(t, a, human)
 	monitor, err := a.SetClientUse(human, p, "tab", "board", "monitor")
 	if err != nil {
@@ -139,7 +139,7 @@ func TestDetachDuringActiveCallClosesWhenCallCompletes(t *testing.T) {
 func TestOldMonitorDepartureLeavesReplacementOpen(t *testing.T) {
 	a, ctx, _ := idleFixture(t)
 	a.idle.policy.ReleaseOnDetach = true
-	human := WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-human", Kind: "user"})
+	human := WithClientAccess(WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-human", Kind: "user"}), ClientAccess{Manage: true})
 	_, p := registerInstance(t, a, human)
 	u, err := a.SetClientUse(human, p, "old", "board", "monitor")
 	if err != nil {

@@ -68,7 +68,7 @@ func TestUBootHTTPContextCancellationIsRequestScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &adapter{registry: registry}
-	handler := a.handler(exposedTool{name: boot.Name(), target: boot.Name()})
+	handler := a.handler(exposedTool{name: boot.Name(), target: boot.Name()}, true)
 	first, cancelFirst := context.WithCancel(context.Background())
 	second, cancelSecond := context.WithCancel(context.Background())
 	defer cancelFirst()

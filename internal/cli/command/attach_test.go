@@ -949,6 +949,7 @@ func newAttachTestHostWithLifetime(t *testing.T, temporary bool) *attachTestHost
 				kind = "agent"
 			}
 			ctx = app.WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-test-" + kind, Name: "Test " + kind, Kind: kind})
+			ctx = app.WithClientAccess(ctx, app.ClientAccess{Write: true, Manage: kind == "user"})
 		}
 		base.ServeHTTP(w, r.WithContext(ctx))
 	})

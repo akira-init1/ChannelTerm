@@ -228,7 +228,7 @@ func TestDebugExpiredHeartbeatCannotBeResurrected(t *testing.T) {
 	r.mu.Lock()
 	r.appendLocked(debugger.Record{Kind: "lifecycle", Class: "stopped"})
 	r.mu.Unlock()
-	if _, e := r.app.ReadDebugEvents(context.Background(), r.id, r.request.Owner, 0); e != nil {
+	if _, e := r.app.ReadDebugEvents(WithLocalOperator(t.Context()), r.id, r.request.Owner, 0); e != nil {
 		t.Fatal(e)
 	}
 	if r.status().ExpiresAt.After(time.Now()) {

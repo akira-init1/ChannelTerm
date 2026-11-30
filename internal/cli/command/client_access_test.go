@@ -11,6 +11,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -133,7 +134,12 @@ func TestDesktopMutationsRequireManagementNotAgentWriteGrant(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			handler := requireDesktopManagement(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
 			r := httptest.NewRequest(test.method, "/gui/v1/serial-profiles", nil)
-			r = r.WithContext(app.WithClientAccess(r.Context(), test.access))
+			kind := "agent"
+			if test.name == "management" {
+				kind = "user"
+			}
+			ctx := app.WithClientIdentity(r.Context(), session.ClientIdentity{ID: "test-client", Kind: kind})
+			r = r.WithContext(app.WithClientAccess(ctx, test.access))
 			w := httptest.NewRecorder()
 			handler.ServeHTTP(w, r)
 			if w.Code != test.want {

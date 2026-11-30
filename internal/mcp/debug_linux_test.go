@@ -610,7 +610,7 @@ func TestGDBLocalMCPAuthorizationAndIdempotency(t *testing.T) {
 	if _, e = f.app.StopDebug(context.Background(), f.id, "wrong", false); e == nil {
 		t.Fatal("wrong stop owner accepted")
 	}
-	if _, e = f.app.ReadDebugEvents(context.Background(), f.id, "wrong", 0); e == nil {
+	if _, e = f.app.ReadDebugEvents(app.WithLocalOperator(t.Context()), f.id, "wrong", 0); e == nil {
 		t.Fatal("wrong event owner accepted")
 	}
 	f.command(t, "renew", "")
