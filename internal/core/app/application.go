@@ -187,34 +187,18 @@ func (a *Application) ListSessions() []session.SessionInfo {
 // ReadSession returns retained terminal output or waits for output after the
 // supplied cursor. A nil cursor reads recent output without waiting.
 //
-// ctx controls only cursor waits. The returned OutputChunk is raw terminal
-// data and is never converted to CLI or protocol presentation text.
+// The caller needs read access. Endpoint protection interrupts pending reads
+// and discards their data. Returned bytes retain their raw terminal encoding.
 func (a *Application) ReadSession(ctx context.Context, identifier string, cursor *session.OutputCursor, maxBytes int) (session.OutputChunk, error) {
-	terminal, err := a.activitySession(ctx, identifier)
-	if err != nil {
-		return session.OutputChunk{}, err
-	}
-	if cursor == nil {
-		return terminal.ReadRecent(maxBytes)
-	}
-	return terminal.ReadOutput(ctx, *cursor, maxBytes)
+	return readSessionStream(ctx, a, identifier, cursor, maxBytes, session.Session.ReadRecent, session.Session.ReadOutput)
 }
 
 // ReadSessionActivity returns retained operation activity or waits after the
 // supplied cursor. A nil cursor reads the most recent retained events.
 //
-// ctx controls only cursor waits. Activity remains separate from terminal
-// output so adapters cannot accidentally interpret local metadata as device
-// bytes.
+// Read access and cancellation follow the same policy as raw output.
 func (a *Application) ReadSessionActivity(ctx context.Context, identifier string, cursor *session.ActivityCursor, maxEvents int) (session.ActivityChunk, error) {
-	terminal, err := a.activitySession(ctx, identifier)
-	if err != nil {
-		return session.ActivityChunk{}, err
-	}
-	if cursor == nil {
-		return terminal.ReadRecentActivity(maxEvents)
-	}
-	return terminal.ReadActivity(ctx, *cursor, maxEvents)
+	return readSessionStream(ctx, a, identifier, cursor, maxEvents, session.Session.ReadRecentActivity, session.Session.ReadActivity)
 }
 
 // ReadSessionEvents returns retained structured Session events or waits after
@@ -222,14 +206,46 @@ func (a *Application) ReadSessionActivity(ctx context.Context, identifier string
 // are separate from raw output and activity, so each observer has an
 // independent cursor and cannot consume terminal data for another client.
 func (a *Application) ReadSessionEvents(ctx context.Context, identifier string, cursor *session.EventCursor, maxEvents int) (session.EventChunk, error) {
-	terminal, err := a.activitySession(ctx, identifier)
+	return readSessionStream(ctx, a, identifier, cursor, maxEvents, session.Session.ReadRecentEvents, session.Session.ReadEvents)
+}
+
+// Resolve the endpoint policy and stream from the same registration. The
+// final guard check discards buffered results if protection raced a read.
+func readSessionStream[C, R any](ctx context.Context, a *Application, identifier string, cursor *C, limit int,
+	recent func(session.Session, int) (R, error), wait func(session.Session, context.Context, C, int) (R, error)) (R, error) {
+	var zero R
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
+	if err := CheckClientAccess(ctx, ClientRead); err != nil {
+		return zero, err
+	}
+	if a == nil || a.manager == nil {
+		return zero, ErrNilApplicationManager
+	}
+	terminal, metadata, endpoint := a.manager.LookupRegistration(strings.TrimSpace(identifier))
+	if terminal == nil {
+		return zero, ErrSessionNotFound
+	}
+	if target, ok := ctx.Value(guardedRegistrationKey{}).(guardedRegistration); ok &&
+		(target.manager != a.manager || target.reference != metadata.Reference) {
+		return zero, ErrSessionNotFound
+	}
+	readCtx, finish, err := a.guardConnection(ctx, registeredConnectionKey(metadata.Transport, endpoint))
 	if err != nil {
-		return session.EventChunk{}, err
+		return zero, err
 	}
+	ObserveAgentSession(readCtx, terminal.ID())
+	var chunk R
 	if cursor == nil {
-		return terminal.ReadRecentEvents(maxEvents)
+		chunk, err = recent(terminal, limit)
+	} else {
+		chunk, err = wait(terminal, readCtx, *cursor, limit)
 	}
-	return terminal.ReadEvents(ctx, *cursor, maxEvents)
+	if denied := finish(); denied != nil {
+		return zero, denied
+	}
+	return chunk, err
 }
 
 // AttachSession records one adapter attachment to an active Session. It does

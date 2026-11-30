@@ -179,7 +179,7 @@ func TestClientInstanceOperationProvenanceSurvivesEnd(t *testing.T) {
 		t.Fatal("in-flight operation lost")
 	}
 	ref.PublishEvent(session.Event{Type: session.EventOperationState, Actor: "system"})
-	chunk, err := a.ReadSessionEvents(ctx, "board", nil, 20)
+	chunk, err := a.ReadSessionEvents(WithClientAccess(ctx, ClientAccess{}), "board", nil, 20)
 	if err != nil {
 		t.Fatal(err)
 	}

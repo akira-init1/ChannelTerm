@@ -849,6 +849,12 @@ that wins admission prevents exit; a late one receives `host_draining`. Session 
 Host require a registered instance (`instance_required` for old clients); retained monitoring should
 also declare a Session use across polling/thinking gaps. Existing write authorization is unchanged.
 
+Raw output, activity and structured event reads require a declared reader at the Application
+boundary. Application captures the stream and policy endpoint together. A compound request
+cannot continue reading a successor registration using the old Session ID. Enabling manual-only
+protection discards pending automation results even if the policy is subsequently lifted.
+A local operator who cancels a read can still receive bytes already returned by the stream.
+
 Human management can apply a manual-only policy to a transport and actual endpoint. Application
 loads persisted rules before serving clients. It binds pending automation requests to the
 connection and discards their results upon revocation. Session aliases and view IDs have no

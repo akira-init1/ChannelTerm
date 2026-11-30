@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
 )
 
@@ -21,7 +22,16 @@ type connectionAccess struct {
 	blocked map[config.ManualConnection]bool
 	calls   map[*protectedCall]config.ManualConnection
 }
-type protectedCall struct{ cancel context.CancelCauseFunc }
+type protectedCall struct {
+	cancel  context.CancelCauseFunc
+	revoked bool // guarded by connectionAccess.mu, including after a later allow
+}
+type protectedCallKey struct{}
+type guardedRegistrationKey struct{}
+type guardedRegistration struct {
+	manager   *session.Manager
+	reference string
+}
 
 func connectionKey(transport, endpoint string) config.ManualConnection {
 	if transport == "serial" {
@@ -36,13 +46,17 @@ func connectionKey(transport, endpoint string) config.ManualConnection {
 }
 func (a *Application) connectionFor(id string) config.ManualConnection {
 	transport, key := a.manager.ConnectionEndpoint(id)
+	return registeredConnectionKey(transport, key)
+}
+
+func registeredConnectionKey(transport, key string) config.ManualConnection {
 	if transport == "serial" {
 		return config.ManualConnection{Transport: transport, Endpoint: serialtransport.PortNameKey(key)}
 	}
 	return connectionKey(transport, key)
 }
 func manualClient(ctx context.Context) bool {
-	return ClientIdentityFromContext(ctx).Kind == "user" || !controlExternal(ctx) && ClientIdentityFromContext(ctx).ID == ""
+	return localOperator(ctx) || ClientIdentityFromContext(ctx).Kind == "user" && CheckClientAccess(ctx, ClientRead) == nil
 }
 func (a *Application) checkConnectionAccess(ctx context.Context, key config.ManualConnection) error {
 	if manualClient(ctx) {
@@ -64,10 +78,12 @@ func (a *Application) SessionVisible(ctx context.Context, id string) bool {
 // GuardSessionCall registers a cancellable external call. Its completion check
 // discards buffered results even if the underlying reader raced cancellation.
 func (a *Application) GuardSessionCall(ctx context.Context, id string) (context.Context, func() error, error) {
-	if id == "" || manualClient(ctx) {
+	if id == "" {
 		return ctx, func() error { return nil }, nil
 	}
-	return a.guardConnection(ctx, a.connectionFor(id))
+	_, metadata, endpoint := a.manager.LookupRegistration(strings.TrimSpace(id))
+	ctx = context.WithValue(ctx, guardedRegistrationKey{}, guardedRegistration{a.manager, metadata.Reference})
+	return a.guardConnection(ctx, registeredConnectionKey(metadata.Transport, endpoint))
 }
 
 func (a *Application) guardConnection(ctx context.Context, key config.ManualConnection) (context.Context, func() error, error) {
@@ -79,23 +95,40 @@ func (a *Application) guardConnection(ctx context.Context, key config.ManualConn
 	if a.access.blocked[key] {
 		return nil, nil, ErrManualOnly
 	}
+	// MCP protects the entire request. Nested reads on the same endpoint
+	// share its cancellation, without removing the outer request's guard.
+	if outer, _ := ctx.Value(protectedCallKey{}).(*protectedCall); outer != nil {
+		if target, active := a.access.calls[outer]; active && target == key {
+			return ctx, func() error {
+				a.access.mu.Lock()
+				defer a.access.mu.Unlock()
+				return outer.denial(ctx)
+			}, nil
+		}
+	}
 	child, cancel := context.WithCancelCause(ctx)
-	call := &protectedCall{cancel}
+	call := &protectedCall{cancel: cancel}
 	if a.access.calls == nil {
 		a.access.calls = make(map[*protectedCall]config.ManualConnection)
 	}
 	a.access.calls[call] = key
-	return child, func() error {
+	return context.WithValue(child, protectedCallKey{}, call), func() error {
 		a.access.mu.Lock()
 		defer a.access.mu.Unlock()
 		delete(a.access.calls, call)
-		cause := context.Cause(child)
+		denied := call.denial(child)
 		cancel(nil)
-		if errors.Is(cause, ErrManualOnly) || a.access.blocked[key] {
-			return ErrManualOnly
-		}
-		return nil
+		return denied
 	}, nil
+}
+
+// The caller holds the access lock. A parent context may have been canceled
+// before revocation, so cancellation cause alone cannot describe the policy.
+func (p *protectedCall) denial(ctx context.Context) error {
+	if p.revoked || errors.Is(context.Cause(ctx), ErrManualOnly) {
+		return ErrManualOnly
+	}
+	return nil
 }
 
 // SetManualOnly persists endpoint policy and fences all matching calls and active
@@ -240,6 +273,7 @@ func (a *Application) applyConnectionPolicy(key config.ManualConnection, enabled
 		a.access.blocked[key] = true
 		for call, target := range a.access.calls {
 			if target == key {
+				call.revoked = true
 				call.cancel(ErrManualOnly)
 			}
 		}

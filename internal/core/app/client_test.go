@@ -2,10 +2,156 @@ package app
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
+
+// Model a read that already copied bytes when the endpoint policy changed.
+type bufferedPolicyRead struct {
+	*fakeConnectedSession
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s bufferedPolicyRead) ReadOutput(ctx context.Context, _ session.OutputCursor, _ int) (session.OutputChunk, error) {
+	close(s.started)
+	<-ctx.Done()
+	<-s.release
+	return session.OutputChunk{Data: []byte("private"), Next: 7}, nil
+}
+
+func TestReadDiscardsBufferedBytesWhenEndpointBecomesManual(t *testing.T) {
+	manager := session.NewManager()
+	defer manager.Close()
+	terminal := bufferedPolicyRead{newFakeConnectedSession("board"), make(chan struct{}), make(chan struct{})}
+	if err := terminal.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.RegisterWithMetadata(terminal, session.SessionMetadata{Transport: "serial", Endpoint: "fixture-a"}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := New(Dependencies{Manager: manager})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "reader", Kind: "agent"}), ClientAccess{})
+	ctx, stop := context.WithTimeout(agent, 3*time.Second)
+	defer stop()
+	type outcome struct {
+		chunk session.OutputChunk
+		err   error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		var cursor session.OutputCursor
+		chunk, err := a.ReadSession(ctx, "board", &cursor, 100)
+		done <- outcome{chunk, err}
+	}()
+	select {
+	case <-terminal.started:
+	case <-ctx.Done():
+		t.Fatal("read did not start")
+	}
+	a.applyConnectionPolicy(a.connectionFor("board"), true)
+	a.applyConnectionPolicy(a.connectionFor("board"), false)
+	close(terminal.release)
+	result := <-done
+	if !errors.Is(result.err, ErrManualOnly) || len(result.chunk.Data) != 0 || result.chunk.Next != 0 {
+		t.Fatalf("revoked read returned %+v, %v", result.chunk, result.err)
+	}
+}
+
+func TestManualRevocationSurvivesEarlierRequestCancellation(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	parent, stop := context.WithCancel(WithStdioObserver(t.Context()))
+	ctx, finish, err := a.GuardSessionCall(parent, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := a.connectionFor("board")
+	_, finishRead, err := a.guardConnection(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	a.applyConnectionPolicy(key, true)
+	a.applyConnectionPolicy(key, false)
+	if err := finishRead(); !errors.Is(err, ErrManualOnly) {
+		t.Fatal("nested read retained data", err)
+	}
+	if err := finish(); !errors.Is(err, ErrManualOnly) {
+		t.Fatal("request retained data", err)
+	}
+}
+
+func TestTerminalHistoryChecksPrincipalAndManualPolicyAtApplication(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	agent := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "reader", Kind: "agent"}), ClientAccess{})
+	reads := map[string]func(context.Context, string) error{
+		"output": func(ctx context.Context, id string) error { _, err := a.ReadSession(ctx, id, nil, 1); return err },
+		"activity": func(ctx context.Context, id string) error {
+			_, err := a.ReadSessionActivity(ctx, id, nil, 1)
+			return err
+		},
+		"events": func(ctx context.Context, id string) error { _, err := a.ReadSessionEvents(ctx, id, nil, 1); return err },
+	}
+	for name, read := range reads {
+		t.Run(name, func(t *testing.T) {
+			for _, id := range []string{"board", "absent"} {
+				if err := read(t.Context(), id); !errors.Is(err, ErrControlRequired) {
+					t.Fatalf("anonymous read %q returned %v", id, err)
+				}
+			}
+			if err := read(agent, "board"); err != nil {
+				t.Fatal(err)
+			}
+			key := a.connectionFor("board")
+			a.applyConnectionPolicy(key, true)
+			defer a.applyConnectionPolicy(key, false)
+			if err := read(agent, "board"); !errors.Is(err, ErrManualOnly) {
+				t.Fatal("protected read", err)
+			}
+			if err := read(WithStdioObserver(t.Context()), "board"); !errors.Is(err, ErrManualOnly) {
+				t.Fatal("stdio observed protected data", err)
+			}
+			if err := read(WithLocalOperator(t.Context()), "board"); err != nil {
+				t.Fatal("operator read", err)
+			}
+		})
+	}
+}
+
+func TestGuardedReadRejectsReplacementWithSameID(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	ctx, finish, err := a.GuardSessionCall(WithStdioObserver(t.Context()), "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finish()
+	old, ok := a.manager.Remove("board")
+	if !ok {
+		t.Fatal("original registration missing")
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next := newFakeConnectedSession("board")
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.Register(next); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.ReadSessionEvents(ctx, "board", nil, 8); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatal("original read crossed registrations", err)
+	}
+	if _, err := a.ReadSessionEvents(WithStdioObserver(t.Context()), "board", nil, 8); err != nil {
+		t.Fatal("fresh read rejected", err)
+	}
+}
 
 func TestClientProvenanceRetainedDuringDetachedLeaseCleanup(t *testing.T) {
 	manager := session.NewManager()
@@ -53,7 +199,7 @@ func TestClientProvenanceRetainedDuringDetachedLeaseCleanup(t *testing.T) {
 	if observed.Client.ID != "" {
 		t.Fatal("payload forged authentication")
 	}
-	events, err := application.ReadSessionEvents(context.Background(), "board", nil, 10)
+	events, err := application.ReadSessionEvents(WithLocalOperator(t.Context()), "board", nil, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

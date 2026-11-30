@@ -304,7 +304,7 @@ func TestSSHRealAuthenticationTrustAndSharedLifecycle(t *testing.T) {
 			cursor := session.OutputCursor(0)
 			var received []byte
 			for !bytes.Contains(received, []byte("echo\n")) {
-				chunk, err := application.ReadSession(ctx, opened.ID, &cursor, 1024)
+				chunk, err := application.ReadSession(app.WithLocalOperator(ctx), opened.ID, &cursor, 1024)
 				if err != nil {
 					t.Fatalf("shared echo read: %v (received %q)", err, received)
 				}

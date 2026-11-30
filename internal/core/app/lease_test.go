@@ -67,7 +67,7 @@ func TestApplicationLeaseBlocksOtherWritersAndPreservesOtherSessions(t *testing.
 	if err := application.ReleaseLease(WithLocalOperator(t.Context()), "SER-1", "file-transfer-owner"); err != nil {
 		t.Fatalf("ReleaseLease() error = %v", err)
 	}
-	events, err := application.ReadSessionEvents(context.Background(), "SER-1", nil, 8)
+	events, err := application.ReadSessionEvents(WithLocalOperator(t.Context()), "SER-1", nil, 8)
 	if err != nil {
 		t.Fatalf("ReadSessionEvents() error = %v", err)
 	}
@@ -405,7 +405,7 @@ func TestFileTransferCancellationConfirmationPausesResumesAndCancels(t *testing.
 	if result.err != nil || result.resolution.State != "cancelled" || result.resolution.Transferred != 24576 || result.resolution.Total != 65536 || result.resolution.Percent != 37.5 {
 		t.Fatalf("ResolveFileTransferCancel(true) = %#v, %v", result.resolution, result.err)
 	}
-	events, err := application.ReadSessionEvents(context.Background(), "SER-1", nil, 16)
+	events, err := application.ReadSessionEvents(WithLocalOperator(t.Context()), "SER-1", nil, 16)
 	if err != nil {
 		t.Fatal(err)
 	}

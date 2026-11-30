@@ -384,10 +384,18 @@ func (m *Manager) Reference(identifier string) (string, bool) {
 // ConnectionEndpoint returns the registration-time transport and comparison key.
 // The key remains stable if an OS device symlink is removed or retargeted.
 func (m *Manager) ConnectionEndpoint(identifier string) (string, string) {
+	_, metadata, endpoint := m.LookupRegistration(identifier)
+	return metadata.Transport, endpoint
+}
+
+// LookupRegistration returns the stream, fixed metadata and endpoint comparison
+// key under one lock. A missing registration returns a nil Session. The caller
+// may observe the stream without taking ownership or retargeting a later one.
+func (m *Manager) LookupRegistration(identifier string) (Session, SessionMetadata, string) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	entry, _ := m.sessionLocked(identifier)
-	return entry.metadata.Transport, entry.reuseKey
+	return entry.session, entry.metadata, entry.reuseKey
 }
 
 // List returns a snapshot of every currently registered Session.
