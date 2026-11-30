@@ -62,7 +62,7 @@ func TestFileTransferRecoveryDeterminesConnectionReuse(t *testing.T) {
 				if scenario == "close-rpc-failed" {
 					// The CLI must retain this lease on a failed close request;
 					// its defer behavior is separately covered in command tests.
-					if _, writeErr := a.WriteSession(context.Background(), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(writeErr, ErrSessionBusy) {
+					if _, writeErr := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(writeErr, ErrSessionBusy) {
 						t.Fatalf("failed close lost exclusion: %v", writeErr)
 					}
 					_ = a.ReleaseLease(terminal.ID(), "transfer") // test cleanup only
@@ -74,7 +74,7 @@ func TestFileTransferRecoveryDeterminesConnectionReuse(t *testing.T) {
 				if terminal.State() != session.StateClosed {
 					t.Fatal("unconfirmed recovery retained Session")
 				}
-				if _, writeErr := a.WriteSession(context.Background(), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(writeErr, ErrSessionNotFound) {
+				if _, writeErr := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(writeErr, ErrSessionNotFound) {
 					t.Fatalf("write after recovery failure: %v", writeErr)
 				}
 			} else {
@@ -85,7 +85,7 @@ func TestFileTransferRecoveryDeterminesConnectionReuse(t *testing.T) {
 					t.Fatal(err)
 				}
 				terminal.onWrite = nil
-				if _, err := a.WriteSession(context.Background(), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("next\n")}); err != nil {
+				if _, err := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("next\n")}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -136,10 +136,10 @@ func (s *leasedRecoverySession) WriteContext(ctx context.Context, request sessio
 	request.Actor = session.ActorSystem
 	if s.scenario == "bootstrap-write-uncertain" {
 		request.Data = request.Data[:12]
-		n, err := s.app.WriteSessionWithLease(ctx, s.terminal.ID(), "transfer", request)
+		n, err := s.app.WriteSessionWithLease(WithLocalOperator(ctx), s.terminal.ID(), "transfer", request)
 		return n, errors.Join(err, errors.New("injected partial bootstrap write"))
 	}
-	if _, err := s.app.WriteSessionWithLease(ctx, s.terminal.ID(), "transfer", request); err != nil {
+	if _, err := s.app.WriteSessionWithLease(WithLocalOperator(ctx), s.terminal.ID(), "transfer", request); err != nil {
 		return 0, err
 	}
 	return s.count, s.writeErr
@@ -158,7 +158,7 @@ func TestFileTransferRecoveryClosesBlockedHeartbeatWithoutWriteLock(t *testing.T
 	synctest.Test(t, func(t *testing.T) {
 		peer := &blockedRecoveryHeartbeatSession{fileTransferTestSession: newFileTransferTestSession(nil), entered: make(chan struct{}), closed: make(chan struct{})}
 		shell := &shellFileTransferSession{terminal: peer, started: true, idle: true, heartbeatOn: true, stop: make(chan struct{}), done: make(chan struct{})}
-		go func() { shell.heartbeat(); close(shell.done) }()
+		go func() { shell.heartbeat(WithLocalOperator(t.Context())); close(shell.done) }()
 		<-peer.entered
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()

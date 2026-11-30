@@ -93,7 +93,7 @@ func TestFileTransferLeaseRejectsPendingShellInput(t *testing.T) {
 	for _, input := range []string{"echo unfinished", "\x1b[A"} {
 		t.Run(input, func(t *testing.T) {
 			a, terminal := newSerialTestApplication(t)
-			_, err := a.WriteSession(context.Background(), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte(input)})
+			_, err := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte(input)})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -106,7 +106,7 @@ func TestFileTransferLeaseRejectsPendingShellInput(t *testing.T) {
 			if got := string(terminal.writtenData()); got != input {
 				t.Fatalf("rejection changed pending user input: %q", got)
 			}
-			if _, err := a.WriteSession(context.Background(), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte{3}}); err != nil {
+			if _, err := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte{3}}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := a.AcquireLease(terminal.ID(), "retry", LeaseTypeFileTransfer); err != nil {

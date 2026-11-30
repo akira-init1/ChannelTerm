@@ -55,10 +55,10 @@ func TestFileTransferConfirmationExpiresWhileOwnerRenews(t *testing.T) {
 		if _, err := a.ResolveFileTransferCancel(context.Background(), terminal.ID(), request.RequestID, true); !errors.Is(err, ErrFileTransferCancelRequest) {
 			t.Fatalf("late answer: %v", err)
 		}
-		if _, err := a.WriteSession(context.Background(), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionBusy) {
+		if _, err := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionBusy) {
 			t.Fatalf("ordinary write: %v", err)
 		}
-		if _, err := a.WriteSessionWithLease(context.Background(), terminal.ID(), "owner", session.WriteRequest{Actor: session.ActorSystem, Data: []byte("next block")}); err != nil {
+		if _, err := a.WriteSessionWithLease(WithLocalOperator(context.Background()), terminal.ID(), "owner", session.WriteRequest{Actor: session.ActorSystem, Data: []byte("next block")}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := a.CloseSession(terminal.ID()); err != nil {
@@ -351,7 +351,7 @@ func TestFileTransferConfirmationTimeoutCannotBypassOverdueLeaseTimer(t *testing
 		if terminal.State() != session.StateClosed {
 			t.Fatal("overdue lease did not follow task A closure")
 		}
-		if _, err := a.WriteSession(context.Background(), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionNotFound) {
+		if _, err := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionNotFound) {
 			t.Fatalf("timeout reopened writing: %v", err)
 		}
 	})

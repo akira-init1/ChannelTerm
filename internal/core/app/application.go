@@ -367,7 +367,7 @@ func eventActor(actor string) string {
 // request larger than MaxSessionWriteBytes returns ErrWritePayloadTooLarge
 // without looking up or writing to a Session.
 func (a *Application) WriteSession(ctx context.Context, identifier string, request session.WriteRequest) (int, error) {
-	return a.writeSession(ctx, identifier, "", request)
+	return a.writeForClient(ctx, identifier, "", request)
 }
 
 // WriteSessionWithLease writes one complete payload using owner as the
@@ -378,7 +378,26 @@ func (a *Application) WriteSessionWithLease(ctx context.Context, identifier, own
 	if strings.TrimSpace(owner) == "" {
 		return 0, ErrInvalidLeaseOwner
 	}
-	return a.writeSession(ctx, identifier, owner, request)
+	return a.writeForClient(ctx, identifier, owner, request)
+}
+
+// A client-facing write requires a declared principal even when it presents
+// a lease. Credentialed callers must pass the instance and generation fence
+// at the write gate regardless of which adapter admitted the request.
+func (a *Application) writeForClient(ctx context.Context, id, owner string, request session.WriteRequest) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return 0, err
+	}
+	if !localOperator(ctx) {
+		ctx = ExternalControl(ctx)
+		if err := RequireControlIdentity(ctx); err != nil {
+			return 0, err
+		}
+	}
+	return a.writeSession(ctx, id, owner, request)
 }
 
 func (a *Application) writeSession(ctx context.Context, identifier, owner string, request session.WriteRequest) (int, error) {

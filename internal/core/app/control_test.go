@@ -29,6 +29,40 @@ func controlProof(v ControlStatus) ControlProof {
 	return ControlProof{Version: v.Version, OperationID: v.OperationID}
 }
 
+func TestSessionWriteRequiresPrincipalEvenWithLease(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	request := session.WriteRequest{Actor: session.ActorUser, Data: []byte("test")}
+	ctx := t.Context()
+	identity := WithClientIdentity(ctx, session.ClientIdentity{ID: "reader", Kind: "user"})
+	for _, leased := range []bool{false, true} {
+		if leased {
+			if _, err := a.AcquireLease("board", "owned", LeaseTypeTerminal); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, tc := range []struct {
+			ctx  context.Context
+			want error
+		}{
+			{ctx, ErrControlRequired},
+			{WithLocalOperator(WithClientAccess(ctx, ClientAccess{Write: true})), ErrControlRequired},
+			{WithClientAccess(identity, ClientAccess{}), ErrDevicePermissionDenied},
+			{WithClientAccess(identity, ClientAccess{Write: true}), ErrControlRequired},
+		} {
+			var n int
+			var err error
+			if leased {
+				n, err = a.WriteSessionWithLease(tc.ctx, "board", "owned", request)
+			} else {
+				n, err = a.WriteSession(tc.ctx, "board", request)
+			}
+			if n != 0 || !errors.Is(err, tc.want) {
+				t.Fatalf("leased=%v wrote %d, got %v, want %v", leased, n, err, tc.want)
+			}
+		}
+	}
+}
+
 func TestControlRequiresVersionAndExplicitAgentScope(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	user := controlTestClient(t, a, "CL-human", "user")

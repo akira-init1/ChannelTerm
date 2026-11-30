@@ -160,7 +160,7 @@ func TestEnterUBootCancellationCloseAndBusy(t *testing.T) {
 			done := make(chan UBootResult, 1)
 			go func() { r, _ := a.EnterUBoot(ctx, "SER-1", bootTestRequest()); done <- r }()
 			waitBootReady(t, s)
-			if _, e := a.WriteSession(context.Background(), "SER-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("x")}); !errors.Is(e, ErrSessionBusy) {
+			if _, e := a.WriteSession(WithLocalOperator(context.Background()), "SER-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("x")}); !errors.Is(e, ErrSessionBusy) {
 				t.Fatalf("concurrent write: %v", e)
 			}
 			if closeSession {

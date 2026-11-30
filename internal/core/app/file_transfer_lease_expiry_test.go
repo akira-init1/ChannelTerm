@@ -33,7 +33,7 @@ func TestFileTransferExpiryExcludesWritersWhileWaitingForPeer(t *testing.T) {
 					t.Fatal(err)
 				}
 				request := session.WriteRequest{Actor: session.ActorSystem, Data: []byte("announced block\n")}
-				if _, err := a.WriteSessionWithLease(context.Background(), terminal.ID(), lease.Owner, request); err != nil {
+				if _, err := a.WriteSessionWithLease(WithLocalOperator(context.Background()), terminal.ID(), lease.Owner, request); err != nil {
 					t.Fatal(err)
 				}
 				readDone := make(chan error, 1)
@@ -61,13 +61,13 @@ func TestFileTransferExpiryExcludesWritersWhileWaitingForPeer(t *testing.T) {
 				var writers sync.WaitGroup
 				for range 16 {
 					writers.Go(func() {
-						if _, err := a.WriteSession(context.Background(), terminal.ID(), request); !errors.Is(err, ErrSessionBusy) {
+						if _, err := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), request); !errors.Is(err, ErrSessionBusy) {
 							t.Errorf("ordinary write during expiry: %v", err)
 						}
 						if _, err := a.AcquireLease(terminal.ID(), "next", LeaseTypeTerminal); !errors.Is(err, ErrSessionBusy) {
 							t.Errorf("new operation during expiry: %v", err)
 						}
-						if _, err := a.WriteSessionWithLease(context.Background(), terminal.ID(), lease.Owner, request); !errors.Is(err, ErrLeaseNotOwned) {
+						if _, err := a.WriteSessionWithLease(WithLocalOperator(context.Background()), terminal.ID(), lease.Owner, request); !errors.Is(err, ErrLeaseNotOwned) {
 							t.Errorf("stale transfer write: %v", err)
 						}
 					})
@@ -89,7 +89,7 @@ func TestFileTransferExpiryExcludesWritersWhileWaitingForPeer(t *testing.T) {
 				if terminal.State() != session.StateClosed {
 					t.Fatal("expired Session was not closed")
 				}
-				if _, err := a.WriteSession(context.Background(), terminal.ID(), request); !errors.Is(err, ErrSessionNotFound) {
+				if _, err := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), request); !errors.Is(err, ErrSessionNotFound) {
 					t.Fatalf("write after closure: %v", err)
 				}
 				if phase != "client-disconnected" && !errors.Is(<-readDone, session.ErrNotOpen) {
@@ -191,7 +191,7 @@ func TestDelayedFileTransferExpiryDoesNotCloseReplacementRegistration(t *testing
 		if replacement.State() != session.StateOpen {
 			t.Fatal("delayed expiry closed replacement")
 		}
-		if _, err := a.WriteSession(context.Background(), replacement.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionBusy) {
+		if _, err := a.WriteSession(WithLocalOperator(context.Background()), replacement.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionBusy) {
 			t.Fatalf("replacement lost protection: %v", err)
 		}
 		if _, err := a.RenewLease(replacement.ID(), current.Owner); err != nil {
@@ -280,7 +280,7 @@ func TestFileTransferExpiryInterruptsWriteWithoutRollingBackPrefix(t *testing.T)
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			n, err := a.WriteSessionWithLease(context.Background(), terminal.ID(), "owner", session.WriteRequest{Actor: session.ActorSystem, Data: []byte("payload")})
+			n, err := a.WriteSessionWithLease(WithLocalOperator(context.Background()), terminal.ID(), "owner", session.WriteRequest{Actor: session.ActorSystem, Data: []byte("payload")})
 			if n != 3 || !errors.Is(err, session.ErrNotOpen) {
 				t.Errorf("interrupted write = %d, %v", n, err)
 			}

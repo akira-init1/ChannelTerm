@@ -258,7 +258,7 @@ func run() error {
 			exit, actionErr = application.SweepIdle(context.Background())
 			data = fmt.Sprint(exit)
 		case "agent-input":
-			_, actionErr = application.WriteSession(context.Background(), core.ID(), session.WriteRequest{Actor: session.ActorAgent, Data: []byte(command.Data)})
+			_, actionErr = application.WriteSession(app.WithLocalOperator(context.Background()), core.ID(), session.WriteRequest{Actor: session.ActorAgent, Data: []byte(command.Data)})
 		case "debug-overview":
 			// Explicit fixture registration exercises the real Application snapshot.
 			ctx := app.WithClientIdentity(context.Background(), session.ClientIdentity{ID: "CL-fixture", Name: "Fixture executor", Kind: "user"})

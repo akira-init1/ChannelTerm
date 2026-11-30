@@ -296,7 +296,7 @@ func TestSSHRealAuthenticationTrustAndSharedLifecycle(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
-			if _, err := application.WriteSession(ctx, opened.ID, session.WriteRequest{Data: []byte("echo\n"), Actor: "user"}); err != nil {
+			if _, err := application.WriteSession(app.WithLocalOperator(ctx), opened.ID, session.WriteRequest{Data: []byte("echo\n"), Actor: "user"}); err != nil {
 				t.Fatal(err)
 			}
 			// A nil cursor is an immediate history snapshot, not a wait for the

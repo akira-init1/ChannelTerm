@@ -39,16 +39,16 @@ func TestApplicationLeaseBlocksOtherWritersAndPreservesOtherSessions(t *testing.
 	if lease.SessionID != "first" || lease.Type != LeaseTypeFileTransfer || lease.TransferID == "" || lease.State != "active" || lease.CreatedAt.IsZero() {
 		t.Errorf("AcquireLease() = %#v, want active lease for first", lease)
 	}
-	if _, err := application.WriteSession(context.Background(), "SER-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionBusy) || !strings.Contains(err.Error(), "Session SER-1 is locked by file-transfer") {
+	if _, err := application.WriteSession(WithLocalOperator(context.Background()), "SER-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionBusy) || !strings.Contains(err.Error(), "Session SER-1 is locked by file-transfer") {
 		t.Errorf("WriteSession() error = %v, want friendly file-transfer busy error", err)
 	}
 	if got := string(first.writtenData()); got != "" {
 		t.Errorf("blocked Session bytes = %q, want none", got)
 	}
-	if _, err := application.WriteSessionWithLease(context.Background(), "SER-1", "file-transfer-owner", session.WriteRequest{Actor: session.ActorUser, Data: []byte("transfer")}); err != nil {
+	if _, err := application.WriteSessionWithLease(WithLocalOperator(context.Background()), "SER-1", "file-transfer-owner", session.WriteRequest{Actor: session.ActorUser, Data: []byte("transfer")}); err != nil {
 		t.Fatalf("WriteSessionWithLease() error = %v", err)
 	}
-	if _, err := application.WriteSession(context.Background(), "SER-2", session.WriteRequest{Actor: session.ActorAgent, Data: []byte("other")}); err != nil {
+	if _, err := application.WriteSession(WithLocalOperator(context.Background()), "SER-2", session.WriteRequest{Actor: session.ActorAgent, Data: []byte("other")}); err != nil {
 		t.Fatalf("WriteSession(other Session) error = %v", err)
 	}
 	if got := string(second.writtenData()); got != "other" {
@@ -81,7 +81,7 @@ func TestApplicationLeaseBlocksOtherWritersAndPreservesOtherSessions(t *testing.
 	if _, active, err := application.LeaseStatus("SER-1"); err != nil || active {
 		t.Errorf("LeaseStatus() = active:%t err:%v, want inactive nil", active, err)
 	}
-	if _, err := application.WriteSession(context.Background(), "SER-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("restored")}); err != nil {
+	if _, err := application.WriteSession(WithLocalOperator(context.Background()), "SER-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("restored")}); err != nil {
 		t.Fatalf("WriteSession(after release) error = %v", err)
 	}
 	if got := string(first.writtenData()); got != "transferrestored" {
@@ -154,22 +154,22 @@ func TestApplicationLeasedWriteRequiresCurrentOwner(t *testing.T) {
 	}
 	request := session.WriteRequest{Actor: session.ActorSystem, Data: []byte("protocol")}
 
-	if _, err := application.WriteSessionWithLease(context.Background(), "SER-1", "", request); !errors.Is(err, ErrInvalidLeaseOwner) {
+	if _, err := application.WriteSessionWithLease(WithLocalOperator(context.Background()), "SER-1", "", request); !errors.Is(err, ErrInvalidLeaseOwner) {
 		t.Fatalf("empty-owner leased write error = %v, want ErrInvalidLeaseOwner", err)
 	}
-	if _, err := application.WriteSessionWithLease(context.Background(), "SER-1", "stale-owner", request); !errors.Is(err, ErrLeaseNotOwned) {
+	if _, err := application.WriteSessionWithLease(WithLocalOperator(context.Background()), "SER-1", "stale-owner", request); !errors.Is(err, ErrLeaseNotOwned) {
 		t.Fatalf("unleased write error = %v, want ErrLeaseNotOwned", err)
 	}
 	if _, err := application.AcquireLease("SER-1", "current-owner", LeaseTypeFileTransfer); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := application.WriteSessionWithLease(context.Background(), "SER-1", "stale-owner", request); !errors.Is(err, ErrLeaseNotOwned) {
+	if _, err := application.WriteSessionWithLease(WithLocalOperator(context.Background()), "SER-1", "stale-owner", request); !errors.Is(err, ErrLeaseNotOwned) {
 		t.Fatalf("wrong-owner write error = %v, want ErrLeaseNotOwned", err)
 	}
 	if err := application.ReleaseLease("SER-1", "current-owner"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := application.WriteSessionWithLease(context.Background(), "SER-1", "current-owner", request); !errors.Is(err, ErrLeaseNotOwned) {
+	if _, err := application.WriteSessionWithLease(WithLocalOperator(context.Background()), "SER-1", "current-owner", request); !errors.Is(err, ErrLeaseNotOwned) {
 		t.Fatalf("released-owner write error = %v, want ErrLeaseNotOwned", err)
 	}
 	if got := terminal.writtenData(); len(got) != 0 {
@@ -197,7 +197,7 @@ func TestExpiredLeaseClosesSessionWithInFlightWrite(t *testing.T) {
 
 	writeResult := make(chan error, 1)
 	go func() {
-		_, writeErr := application.WriteSessionWithLease(context.Background(), "SER-1", "blocked-owner", session.WriteRequest{Actor: session.ActorSystem, Data: []byte("blocked")})
+		_, writeErr := application.WriteSessionWithLease(WithLocalOperator(context.Background()), "SER-1", "blocked-owner", session.WriteRequest{Actor: session.ActorSystem, Data: []byte("blocked")})
 		writeResult <- writeErr
 	}()
 	select {

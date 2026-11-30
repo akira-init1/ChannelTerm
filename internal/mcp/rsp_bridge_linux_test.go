@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -22,7 +23,7 @@ type externalBridgeFixture struct {
 func newExternalBridgeFixture(t *testing.T, timeout time.Duration) *externalBridgeFixture {
 	t.Helper()
 	f := newDebugFixture(t) // Opt-in: CHANNELTERM_TEST_GDB=1, with GDB tools on PATH.
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	ctx, cancel := context.WithTimeout(app.WithLocalOperator(t.Context()), timeout)
 	t.Cleanup(cancel)
 	dir := t.TempDir()
 	helper := filepath.Join(dir, "channelterm")

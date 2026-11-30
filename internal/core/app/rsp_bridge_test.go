@@ -89,7 +89,7 @@ func TestRSPBridgeReadinessLeaseAndBinaryRelay(t *testing.T) {
 	if len(s.writtenData()) != 0 {
 		t.Fatal("start sent target commands")
 	}
-	if _, err = a.WriteSession(context.Background(), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("bad")}); !errors.Is(err, ErrSessionBusy) {
+	if _, err = a.WriteSession(WithLocalOperator(context.Background()), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("bad")}); !errors.Is(err, ErrSessionBusy) {
 		t.Fatalf("lease bypass: %v", err)
 	}
 	if err := a.ReleaseLease(s.ID(), a.bridges.runs[result.Status.BridgeID].owner); err == nil {
@@ -246,7 +246,7 @@ func TestRSPBridgeVerifiedRestorationAndEchoFailure(t *testing.T) {
 				if err != nil || status.State != "restored" || status.TargetState != "shell_verified" {
 					t.Fatalf("restore: %+v %v", status, err)
 				}
-				if _, err := a.WriteSession(context.Background(), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("safe\n")}); err != nil {
+				if _, err := a.WriteSession(WithLocalOperator(context.Background()), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("safe\n")}); err != nil {
 					t.Fatal(err)
 				}
 				if _, err := a.RestoreRSPBridge(status.BridgeID, bridgeTestOwner, "1:2:3", true); err != nil {

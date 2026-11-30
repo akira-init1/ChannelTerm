@@ -198,7 +198,7 @@ func TestDebugLostOutputClosesSession(t *testing.T) {
 	if !r.terminal.(*fakeConnectedSession).closed {
 		t.Fatal("output loss left Session open")
 	}
-	if _, e := r.app.WriteSession(context.Background(), r.terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe")}); e == nil {
+	if _, e := r.app.WriteSession(WithLocalOperator(context.Background()), r.terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe")}); e == nil {
 		t.Fatal("ordinary writes reopened")
 	}
 }

@@ -19,6 +19,7 @@ import (
 // uncertain terminal payload into a replacement or recovered Session.
 type managedTransferSession struct {
 	app        *Application
+	worker     context.Context
 	ref, owner string
 	terminal   session.Session
 }
@@ -35,7 +36,7 @@ func (s managedTransferSession) ReadOutput(ctx context.Context, cursor session.O
 
 // Write satisfies the protocol's synchronous leased-write capability.
 func (s managedTransferSession) Write(q session.WriteRequest) (int, error) {
-	return s.WriteContext(context.Background(), q)
+	return s.WriteContext(s.worker, q)
 }
 
 // WriteContext closes the original stream if cancellation interrupts a write
@@ -47,7 +48,7 @@ func (s managedTransferSession) WriteContext(ctx context.Context, q session.Writ
 	done := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() { _ = s.terminal.Close(); close(done) })
 	q.Actor = session.ActorSystem
-	n, err := s.app.WriteSessionWithLease(ctx, s.ref, s.owner, q)
+	n, err := s.app.writeSession(ctx, s.ref, s.owner, q)
 	if !stop() {
 		<-done
 		err = errors.Join(err, ctx.Err(), ErrFileTransferRecoveryUnconfirmed)
@@ -139,7 +140,7 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 	if err := a.ReportFileTransferEventForClient(ctx, q.SessionID, owner, lease.TransferID, session.EventFileTransferStarted, "system", map[string]any{"managed_transfer_id": r.snapshot().ID, "direction": q.Direction}); err != nil {
 		return err
 	}
-	scoped := managedTransferSession{app: a, ref: q.SessionID, owner: owner, terminal: terminal}
+	scoped := managedTransferSession{app: a, worker: worker, ref: q.SessionID, owner: owner, terminal: terminal}
 	return WithFileTransferShell(worker, scoped, func(terminal FileTransferSession) error { return work(worker, terminal) })
 }
 

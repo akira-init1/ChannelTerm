@@ -87,7 +87,7 @@ func TestRSPBridgeAutomaticRenewalRequiresLiveControl(t *testing.T) {
 	if status := r.snapshot(); status.AutoKeepalive || !status.ExpiresAt.Equal(before) {
 		t.Fatalf("disconnected bridge auto-renewed: %+v", status)
 	}
-	if _, err := a.WriteSession(context.Background(), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe")}); !errors.Is(err, ErrSessionBusy) {
+	if _, err := a.WriteSession(WithLocalOperator(context.Background()), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe")}); !errors.Is(err, ErrSessionBusy) {
 		t.Fatalf("disconnect opened shell writes: %v", err)
 	}
 	if status, err := a.RenewRSPBridge(r.id, bridgeTestOwner); err != nil || !status.ExpiresAt.After(before) {
@@ -140,7 +140,7 @@ func TestRSPBridgeLeaseFailureAndMaximumFailClosed(t *testing.T) {
 			if s.State() != session.StateClosed {
 				t.Fatal("expiry retained open serial Session")
 			}
-			if _, err := a.WriteSession(context.Background(), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe")}); err == nil {
+			if _, err := a.WriteSession(WithLocalOperator(context.Background()), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe")}); err == nil {
 				t.Fatal("expiry enabled ordinary writes")
 			}
 		})

@@ -89,7 +89,7 @@ func TestReleaseInterruptsBlockedWriteAndRejectsStaleRegistration(t *testing.T) 
 	}
 	wrote := make(chan error, 1)
 	go func() {
-		_, err := a.WriteSessionWithLease(context.Background(), row.ID, "worker", session.WriteRequest{Actor: session.ActorSystem, Data: []byte("test")})
+		_, err := a.WriteSessionWithLease(WithLocalOperator(context.Background()), row.ID, "worker", session.WriteRequest{Actor: session.ActorSystem, Data: []byte("test")})
 		wrote <- err
 	}()
 	select {

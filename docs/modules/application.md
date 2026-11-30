@@ -700,6 +700,9 @@ Trusted HTTP adapters bind both an authenticated identity and request grants.
 The shared access check rejects an empty context, a grant without an identity, or an identity
 without grants. Direct local composition explicitly declares the operator. The stdio server
 declares its read-only observer role so existing unregistered monitoring remains available.
+Public Session writes, including leased writes, require a write grant or a declared local
+operator. Credentialed writes also check the live instance and control generation at the
+write gate. File-transfer heartbeats inherit the admitted operation's cancellation.
 Application defines read/write/management checks; terminal tool adapters classify the actual use
 case before invocation. Unclassified tools are denied for every caller. Desktop routes apply the
 same checks before mutation. Grants are snapshots for one accepted request, not leases or

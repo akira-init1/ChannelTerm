@@ -302,7 +302,7 @@ func (f *debugFixture) assertShell(t *testing.T) {
 func TestGDBLocalMCPAddition(t *testing.T) {
 	f := newDebugFixture(t)
 	f.start(t, 0)
-	if _, e := f.app.WriteSession(context.Background(), "debug-pty", session.WriteRequest{Actor: session.ActorUser, Data: []byte("bad")}); e == nil {
+	if _, e := f.app.WriteSession(app.WithLocalOperator(context.Background()), "debug-pty", session.WriteRequest{Actor: session.ActorUser, Data: []byte("bad")}); e == nil {
 		t.Fatal("ordinary write bypassed lease")
 	}
 	f.command(t, "break_insert", "add")
@@ -578,7 +578,7 @@ func TestGDBLocalLostShellFailsClosed(t *testing.T) {
 	if e == nil || !strings.Contains(e.Error(), "recovery failed") {
 		t.Fatalf("missing shell falsely recovered: %v", e)
 	}
-	if _, e = f.app.WriteSession(context.Background(), "debug-pty", session.WriteRequest{Actor: session.ActorUser, Data: []byte("printf should-not-run\n")}); e == nil {
+	if _, e = f.app.WriteSession(app.WithLocalOperator(context.Background()), "debug-pty", session.WriteRequest{Actor: session.ActorUser, Data: []byte("printf should-not-run\n")}); e == nil {
 		t.Fatal("ordinary input reopened after failed recovery")
 	}
 	if _, e = f.app.StopDebug(context.Background(), f.id, f.owner, false); e == nil {

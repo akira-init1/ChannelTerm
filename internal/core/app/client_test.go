@@ -32,7 +32,7 @@ func TestClientProvenanceRetainedDuringDetachedLeaseCleanup(t *testing.T) {
 	}
 	var observed session.WriteRequest
 	terminal.onWrite = func(request session.WriteRequest) { observed = request }
-	if _, err := application.WriteSessionWithLease(context.Background(), "board", "example-owner", session.WriteRequest{Actor: session.ActorSystem, Data: []byte{3}}); err != nil {
+	if _, err := application.WriteSessionWithLease(WithLocalOperator(context.Background()), "board", "example-owner", session.WriteRequest{Actor: session.ActorSystem, Data: []byte{3}}); err != nil {
 		t.Fatal(err)
 	}
 	if observed.Client != client || observed.Actor != session.ActorSystem {
@@ -42,7 +42,7 @@ func TestClientProvenanceRetainedDuringDetachedLeaseCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A later unregistered request cannot inject a client identity in the payload.
-	if _, err := application.WriteSession(context.Background(), "board", session.WriteRequest{Client: client, Actor: session.ActorUser, Data: []byte("x")}); err != nil {
+	if _, err := application.WriteSession(WithLocalOperator(context.Background()), "board", session.WriteRequest{Client: client, Actor: session.ActorUser, Data: []byte("x")}); err != nil {
 		t.Fatal(err)
 	}
 	if observed.Client.ID != "" {

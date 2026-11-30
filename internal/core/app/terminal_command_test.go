@@ -97,7 +97,7 @@ func TestExecuteTerminalCommandRejectsPendingInteractiveInputWithoutBootstrap(t 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := application.WriteSession(context.Background(), "session-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("ls")}); err != nil {
+	if _, err := application.WriteSession(WithLocalOperator(context.Background()), "session-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("ls")}); err != nil {
 		t.Fatal(err)
 	}
 

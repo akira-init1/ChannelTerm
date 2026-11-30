@@ -130,7 +130,7 @@ func TestApplicationOwnsTransportNeutralSessionLifecycle(t *testing.T) {
 	if len(listed) != 1 || listed[0].Metadata.Reference != "SSH-1" || listed[0].Metadata.Transport != "ssh" {
 		t.Fatalf("ListSessions() = %#v, want one SSH Session", listed)
 	}
-	if written, err := application.WriteSession(context.Background(), "SSH-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("status\n")}); err != nil || written != 7 {
+	if written, err := application.WriteSession(WithLocalOperator(context.Background()), "SSH-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("status\n")}); err != nil || written != 7 {
 		t.Fatalf("WriteSession() = %d, %v, want 7, nil", written, err)
 	}
 	closed, err := application.CloseSession("SSH-1")
@@ -190,7 +190,7 @@ func TestApplicationRoutesCoreUseCases(t *testing.T) {
 	if !decision.Present || !decision.Connected || decision.Action != connectionpolicy.ActionNone || decision.SessionReference != "SER-1" {
 		t.Errorf("ConnectionDecision() = %#v, want present active Session with none action", decision)
 	}
-	if written, err := application.WriteSession(context.Background(), "SER-1", session.WriteRequest{Actor: session.ActorAgent, Data: []byte("status\n")}); err != nil || written != 7 {
+	if written, err := application.WriteSession(WithLocalOperator(context.Background()), "SER-1", session.WriteRequest{Actor: session.ActorAgent, Data: []byte("status\n")}); err != nil || written != 7 {
 		t.Fatalf("WriteSession() = %d, %v", written, err)
 	}
 	if got := string(terminal.writtenData()); got != "status\n" {
@@ -239,12 +239,12 @@ func TestApplicationWriteSessionBoundsPayloadSize(t *testing.T) {
 	}
 
 	allowed := make([]byte, MaxSessionWriteBytes)
-	if written, err := application.WriteSession(context.Background(), "session-1", session.WriteRequest{Actor: session.ActorAgent, Data: allowed}); err != nil || written != len(allowed) {
+	if written, err := application.WriteSession(WithLocalOperator(context.Background()), "session-1", session.WriteRequest{Actor: session.ActorAgent, Data: allowed}); err != nil || written != len(allowed) {
 		t.Fatalf("WriteSession(maximum) = (%d, %v), want (%d, nil)", written, err, len(allowed))
 	}
 	before := len(terminal.writtenData())
 	tooLarge := make([]byte, MaxSessionWriteBytes+1)
-	written, err := application.WriteSession(context.Background(), "session-1", session.WriteRequest{Actor: session.ActorAgent, Data: tooLarge})
+	written, err := application.WriteSession(WithLocalOperator(context.Background()), "session-1", session.WriteRequest{Actor: session.ActorAgent, Data: tooLarge})
 	if !errors.Is(err, ErrWritePayloadTooLarge) || written != 0 {
 		t.Fatalf("WriteSession(too large) = (%d, %v), want (0, ErrWritePayloadTooLarge)", written, err)
 	}

@@ -948,14 +948,14 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 			return errors.New("serial profile name for --save must not be empty")
 		}
 	}
-	sessionCtx, cancel := context.WithCancel(ctx)
+	sessionCtx, cancel := context.WithCancel(app.WithLocalOperator(ctx))
 	defer cancel()
 
 	application, err := newCLISerialApplication(newSession)
 	if err != nil {
 		return err
 	}
-	opened, err := application.OpenSerial(app.WithLocalOperator(sessionCtx), app.OpenSerialRequest{
+	opened, err := application.OpenSerial(sessionCtx, app.OpenSerialRequest{
 		Profile:    *profileName,
 		ConfigPath: *configPath,
 		Overrides:  serialOverrides(flags, port, baudRate, dataBits, parity, stopBits, flowControl, wake),
@@ -964,7 +964,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	if err != nil {
 		return formatCLISerialOpenError(err, *configPath)
 	}
-	terminal := applicationSession{application: application, identifier: opened.Info.ID}
+	terminal := applicationSession{application: application, identifier: opened.Info.ID, ctx: sessionCtx}
 	rawInput, stopInputEcho, err := terminalinput.MakeRaw(input)
 	if err != nil {
 		_, _ = application.CloseSession(opened.Info.ID)
@@ -1332,6 +1332,7 @@ func listSerialPorts(ctx context.Context) ([]serialtransport.Port, error) {
 type applicationSession struct {
 	application *app.Application
 	identifier  string
+	ctx         context.Context
 }
 
 // ReadOutput waits for output through Application while preserving the CLI's
@@ -1342,7 +1343,7 @@ func (s applicationSession) ReadOutput(ctx context.Context, next session.OutputC
 
 // Write forwards local input through Application as an atomic Session write.
 func (s applicationSession) Write(request session.WriteRequest) (int, error) {
-	return s.application.WriteSession(context.Background(), s.identifier, request)
+	return s.application.WriteSession(s.ctx, s.identifier, request)
 }
 
 // formatCLISerialOpenError preserves the direct CLI guidance for a missing
