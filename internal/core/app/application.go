@@ -66,8 +66,8 @@ type Dependencies struct {
 	ListSerialPorts func() ([]serialtransport.Port, error)
 	// FileTransfer is an explicit Host filesystem/SSH grant. Empty disables it.
 	FileTransfer config.FileTransfer
-	// TransferInterruptions records admitted transfers for persistent serving Hosts.
-	TransferInterruptions config.TransferInterruptions
+	// TaskInterruptions records admitted device tasks for persistent serving Hosts.
+	TaskInterruptions config.TaskInterruptions
 }
 
 // Application is the UI-independent entry point for ChannelTerm use cases.
@@ -78,6 +78,7 @@ type Dependencies struct {
 // host stdin/stdout, or Host process lifetime. The Composition Root owns the
 // supplied Manager and Registry.
 type Application struct {
+	interruptions   config.TaskInterruptions
 	catalog         config.ChannelCatalog
 	observe         func(LifecycleEvent)
 	configPath      string
@@ -153,7 +154,7 @@ func New(dependencies Dependencies) (*Application, error) {
 	}
 	application.transfers.profiles = profiles
 	application.transfers.settings.ProfileGrants = nil
-	application.transfers.interruptions = dependencies.TransferInterruptions
+	application.interruptions = dependencies.TaskInterruptions
 	// Live grants require an explicit reload after the target Session exists.
 	application.transfers.settings.LiveSessions = nil
 	application.transfers.settings.SSH = make(map[string]config.FileTransferSSH, len(dependencies.FileTransfer.SSH))

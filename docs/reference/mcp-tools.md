@@ -866,6 +866,11 @@ original command once in its local `AI` block; raw command output remains in the
 `output_start` and `output_end`. Internal wrapper writes use the `system` actor and do not create a
 second Agent activity block.
 
+For managed commands and U-Boot operations, the standalone Host records the task ID before
+device I/O. A successful device result can carry an optional `record_warning` if cleanup
+could not clear the local interruption record. Inspect the original result before starting
+any new work. [Interruption records](configuration.md#device-task-interruption-records).
+
 The parent prompt must be interactive Bash so it can delete the current bootstrap history entry. The
 child cannot persist `cd`, `export`, aliases, shell functions, or other state into the human shell
 or a later `terminal_exec` call. Use one compound command when state must be shared within a call.

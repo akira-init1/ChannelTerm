@@ -50,11 +50,12 @@ var (
 // OutputStart and OutputEnd delimit only command output in the raw Session
 // stream; each observer retains its own independent output cursor.
 type TerminalCommandResult struct {
-	SessionID   string
-	CommandID   string
-	ExitCode    int
-	OutputStart session.OutputCursor
-	OutputEnd   session.OutputCursor
+	RecordWarning string `json:"record_warning,omitempty"`
+	SessionID     string
+	CommandID     string
+	ExitCode      int
+	OutputStart   session.OutputCursor
+	OutputEnd     session.OutputCursor
 }
 
 // ExecuteTerminalCommand runs command in a non-interactive child shell of an
@@ -94,6 +95,12 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 	}
 	commandID := "CMD-" + token
 	result = TerminalCommandResult{SessionID: terminal.ID(), CommandID: commandID}
+	var record taskRecord
+	defer func() {
+		if recordErr := record.finish(); recordErr != nil {
+			result.RecordWarning = recordErr.Error()
+		}
+	}()
 	released := false
 	defer func() {
 		if released {
@@ -111,6 +118,19 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		return result, ErrTerminalCommandInputPending
 	}
 
+	executionCtx, cancelExecution := context.WithCancelCause(ctx)
+	defer a.bindControlCancellation(terminal.ID(), owner, cancelExecution)()
+	renewDone := make(chan struct{})
+	go a.renewTerminalCommandLease(executionCtx, cancelExecution, terminal.ID(), reference, owner, renewDone)
+	defer func() {
+		cancelExecution(nil)
+		<-renewDone
+	}()
+
+	record, err = beginTaskRecord(executionCtx, a.interruptions, commandID)
+	if err != nil {
+		return result, err
+	}
 	startCursor := sessionOutputCursor(terminal)
 	terminal.PublishEvent(session.Event{
 		Type:  session.EventTerminalCommandStarted,
@@ -121,15 +141,6 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 			"output_cursor": uint64(startCursor),
 		},
 	})
-
-	executionCtx, cancelExecution := context.WithCancelCause(ctx)
-	defer a.bindControlCancellation(terminal.ID(), owner, cancelExecution)()
-	renewDone := make(chan struct{})
-	go a.renewTerminalCommandLease(executionCtx, cancelExecution, terminal.ID(), reference, owner, renewDone)
-	defer func() {
-		cancelExecution(nil)
-		<-renewDone
-	}()
 
 	protocol := &terminalCommandProtocol{terminal: terminal, cursor: startCursor, token: token}
 	bootstrap := terminalCommandBootstrap(command, token)

@@ -28,6 +28,7 @@ func TestExecuteTerminalCommandUsesIsolatedHistoryFreeShell(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	application.interruptions.Directory = t.TempDir()
 
 	terminal.onWrite = func(request session.WriteRequest) {
 		if request.Actor != session.ActorSystem || len(request.Data) == 1 {
@@ -81,6 +82,9 @@ func TestExecuteTerminalCommandUsesIsolatedHistoryFreeShell(t *testing.T) {
 	}
 	if _, active, err := application.LeaseStatus("SER-1"); err != nil || active {
 		t.Errorf("LeaseStatus() = active:%t err:%v, want released", active, err)
+	}
+	if rows, err := application.interruptions.List(t.Context()); err != nil || len(rows) != 0 || result.RecordWarning != "" {
+		t.Fatal("completed command retained its interruption record", rows, err, result.RecordWarning)
 	}
 }
 

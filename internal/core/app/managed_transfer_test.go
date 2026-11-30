@@ -51,7 +51,7 @@ func managedFileServer(t *testing.T, blocks uint64, unknown bool) sshtransport.C
 func managedTestApplication(t *testing.T, root string, ssh sshtransport.Config) *Application {
 	t.Helper()
 	manager := session.NewManager()
-	a, err := New(Dependencies{Manager: manager, TransferInterruptions: config.TransferInterruptions{Directory: t.TempDir()}, FileTransfer: config.FileTransfer{Root: root, SSH: map[string]config.FileTransferSSH{"board": {User: ssh.User, Host: ssh.Host, Port: ssh.Port, PrivateKey: ssh.PrivateKeyPath, KnownHosts: ssh.KnownHostsPath}}}})
+	a, err := New(Dependencies{Manager: manager, TaskInterruptions: config.TaskInterruptions{Directory: t.TempDir()}, FileTransfer: config.FileTransfer{Root: root, SSH: map[string]config.FileTransferSSH{"board": {User: ssh.User, Host: ssh.Host, Port: ssh.Port, PrivateKey: ssh.PrivateKeyPath, KnownHosts: ssh.KnownHostsPath}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestManagedTransferRecordsBeforeReturningAndDropsMarkerAfterCleanup(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := a.transfers.interruptions
+	store := a.interruptions
 	path := filepath.Join(store.Directory, job.ID+".pending")
 	if st, err := os.Stat(path); err != nil || st.Size() != 0 {
 		t.Fatal("admitted without a private marker", err)
@@ -162,7 +162,7 @@ func TestManagedTransferRefusesWorkWhenInterruptionStorageFails(t *testing.T) {
 	root := t.TempDir()
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("fixture"))
 	a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
-	a.transfers.interruptions.Directory = filepath.Join(root, "source")
+	a.interruptions.Directory = filepath.Join(root, "source")
 	ctx := WithLocalOperator(t.Context())
 	q := TransferRequest{RequestID: "refused", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/out", Mode: "files"}
 	for range 2 {
@@ -180,7 +180,7 @@ func TestTransferRevokedBeforeDurableAdmissionReportsPermissionDenial(t *testing
 	defer stop()
 	r := &transferRun{admitted: make(chan struct{}), cancel: stop, status: TransferStatus{State: "running"}}
 	r.requestStop("permission_revoked")
-	_, err := r.confirmAdmission(t.Context(), worker, config.TransferInterruptions{}, "unused")
+	_, err := r.confirmAdmission(t.Context(), worker, config.TaskInterruptions{}, "unused")
 	if !errors.Is(err, ErrClientPermissionDenied) || !errors.Is(err, context.Canceled) || r.admissionErr != err {
 		t.Fatal("lost revocation while preparing transfer", err)
 	}

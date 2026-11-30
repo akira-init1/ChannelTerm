@@ -40,12 +40,12 @@ registered connection. The worker keeps that reference through cleanup, includin
 remote shell exits during preflight. New starts require an open terminal. Takeover cancels
 matching agent jobs.
 
-The standalone Host records each managed transfer before acknowledging admission or starting
-device work. Retries wait for the same admission result. Record I/O runs outside the grant
-lock. A process exit can leave an interrupted task whose device outcome is unknown. The next
+The standalone Host records terminal commands, U-Boot operations and managed transfers before
+device I/O. Managed-transfer retries wait for the same admission result. Record I/O runs outside
+the grant lock. A process exit can leave an interrupted task whose device outcome is unknown. The next
 Host starts with fresh runtime state. Inspecting or acknowledging a record performs no replay
 or cleanup on the device. An optional `record_warning` in a final status reports a failure
-to clear the local marker independently of the verified transfer result.
+to clear the local marker independently of the verified device result.
 
 `ReloadFileTransferConfig` reads only managed transfer grants from the startup configuration
 path for an authenticated human manager. Candidate reads and validation are serialized with

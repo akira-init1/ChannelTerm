@@ -38,6 +38,7 @@ type UBootRequest struct {
 // disambiguate a real match at cursor zero from no match. DiagnosticError never
 // contains raw terminal contents.
 type UBootResult struct {
+	RecordWarning    string `json:"record_warning,omitempty"`
 	OperationID      string `json:"operation_id"`
 	SessionID        string `json:"session_id"`
 	Status           string `json:"status"`
@@ -126,6 +127,12 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	if _, err = a.acquireSessionLease(ctx, t, reference, owner, LeaseTypeTerminal); err != nil {
 		return result, err
 	}
+	var record taskRecord
+	defer func() {
+		if recordErr := record.finish(); recordErr != nil {
+			result.RecordWarning = recordErr.Error()
+		}
+	}()
 	started := time.Now()
 	result = UBootResult{OperationID: "BOOT-" + token, SessionID: t.ID(), Status: "failed"}
 	ctx, stop := context.WithTimeout(ctx, r.Timeout)
@@ -176,6 +183,10 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 			result.Status = "input_pending"
 			return result, ErrTerminalCommandInputPending
 		}
+	}
+	record, err = beginTaskRecord(runCtx, a.interruptions, result.OperationID)
+	if err != nil {
+		return result, err
 	}
 	tail, err := t.ReadRecent(1)
 	if err != nil {

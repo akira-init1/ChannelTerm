@@ -1115,13 +1115,17 @@ func (t *executeCommandTool) Call(ctx context.Context, input json.RawMessage) (t
 	if err != nil {
 		return nil, fmt.Errorf("execute terminal command on session %q: %w", args.SessionID, err)
 	}
-	return tool.Result{
+	reply := tool.Result{
 		"session_id":   result.SessionID,
 		"command_id":   result.CommandID,
 		"exit_code":    result.ExitCode,
 		"output_start": uint64(result.OutputStart),
 		"output_end":   uint64(result.OutputEnd),
-	}, nil
+	}
+	if result.RecordWarning != "" {
+		reply["record_warning"] = result.RecordWarning
+	}
+	return reply, nil
 }
 
 // Name returns the stable terminal_write Tool identifier.

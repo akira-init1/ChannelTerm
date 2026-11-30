@@ -2,7 +2,6 @@ package command
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -193,23 +192,6 @@ func runFileWithDependencies(ctx context.Context, args []string, output io.Write
 	}
 	if args[0] == "reload" {
 		return runFileReload(ctx, args[1:], output)
-	}
-	if args[0] == "interrupted" {
-		store, err := config.DefaultTransferInterruptions()
-		if err != nil {
-			return err
-		}
-		if len(args) == 3 && args[1] == "acknowledge" {
-			return store.Acknowledge(ctx, args[2])
-		}
-		if len(args) != 1 {
-			return errors.New("usage: channelterm file interrupted [acknowledge TRANSFER_ID]")
-		}
-		rows, err := store.List(ctx)
-		if err != nil {
-			return err
-		}
-		return json.NewEncoder(output).Encode(rows)
 	}
 	if dependencies.newAttach == nil || dependencies.listSessions == nil {
 		return errors.New("file command dependencies must not be nil")
@@ -1266,7 +1248,6 @@ func writeFileUsage(output io.Writer) {
 	fmt.Fprintln(output, "Usage: channelterm file send LOCAL_PATH [REMOTE_PATH] [options]")
 	fmt.Fprintln(output, "       channelterm file preferences [--directory-mode ask|tar|files] [--config PATH] [--json]")
 	fmt.Fprintln(output, "       channelterm file reload [--endpoint MCP_URL] (apply Host file transfer grants)")
-	fmt.Fprintln(output, "       channelterm file interrupted [acknowledge TRANSFER_ID] (inspect or acknowledge local interruption records)")
 	fmt.Fprintln(output, "       channelterm file receive REMOTE_PATH LOCAL_PATH [options]")
 	fmt.Fprintln(output, "       channelterm file browse [REMOTE_DIRECTORY] [options] (JSON directory snapshot)")
 	fmt.Fprintln(output, "       channelterm file jobs [--json] [--session SESSION] [--endpoint URL]")

@@ -17,7 +17,7 @@ func TestTransferInterruptionAcrossOwnerProcessExit(t *testing.T) {
 	const id = "FT-AAAAAAAAAAAAAAAAAAAAAAAAAA"
 	const childDir = "CHANNELTERM_TEST_INTERRUPTION_OWNER"
 	if dir := os.Getenv(childDir); dir != "" {
-		s := TransferInterruptions{Directory: dir}
+		s := TaskInterruptions{Directory: dir}
 		finish, err := s.Begin(t.Context(), id)
 		if err != nil {
 			t.Fatal(err)
@@ -30,7 +30,7 @@ func TestTransferInterruptionAcrossOwnerProcessExit(t *testing.T) {
 		}
 		os.Exit(23) // Abrupt owner exit deliberately skips worker cleanup.
 	}
-	s := TransferInterruptions{Directory: filepath.Join(t.TempDir(), "records")}
+	s := TaskInterruptions{Directory: filepath.Join(t.TempDir(), "records")}
 	if rows, err := s.List(t.Context()); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
@@ -71,7 +71,7 @@ func TestTransferInterruptionAcrossOwnerProcessExit(t *testing.T) {
 	if err := child.Wait(); !errors.As(err, &exited) || exited.ExitCode() != 23 {
 		t.Fatal("unexpected child exit", err)
 	}
-	want := []InterruptedTransfer{{ID: id, State: "interrupted", DeviceOutcome: "unknown"}}
+	want := []InterruptedTask{{ID: id, State: "interrupted", DeviceOutcome: "unknown"}}
 	for range 2 {
 		rows, err := s.List(ctx)
 		if err != nil || !reflect.DeepEqual(rows, want) {
@@ -90,7 +90,7 @@ func TestTransferInterruptionAcrossOwnerProcessExit(t *testing.T) {
 }
 
 func TestTransferInterruptionPreservesUnrecognizedData(t *testing.T) {
-	s := TransferInterruptions{Directory: t.TempDir()}
+	s := TaskInterruptions{Directory: t.TempDir()}
 	const id = "FT-BBBBBBBBBBBBBBBBBBBBBBBBBB"
 	path := filepath.Join(s.Directory, id+".pending")
 	if err := os.WriteFile(path, []byte("operator data"), 0600); err != nil {
@@ -111,7 +111,7 @@ func TestTransferInterruptionPreservesUnrecognizedData(t *testing.T) {
 }
 
 func TestFinishingTransferPreservesChangedMarker(t *testing.T) {
-	s := TransferInterruptions{Directory: t.TempDir()}
+	s := TaskInterruptions{Directory: t.TempDir()}
 	const id = "FT-CCCCCCCCCCCCCCCCCCCCCCCCCC"
 	finish, err := s.Begin(t.Context(), id)
 	if err != nil {

@@ -145,6 +145,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "attach" {
 		return runAttachWithInterrupts(ctx, args[1:], input, output, newAttach, interrupts)
 	}
+	if len(args) > 0 && args[0] == "task" {
+		return runTask(ctx, args[1:], output)
+	}
 	if len(args) > 0 && args[0] == "file" {
 		return runFile(ctx, args[1:], output, newAttach)
 	}
@@ -202,6 +205,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "  diagnostics Export a Session diagnostic ZIP to this machine")
 		fmt.Fprintln(output, "  attach  Attach to a Session hosted by local MCP HTTP")
 		fmt.Fprintln(output, "  events  Stream structured events from a shared Session")
+		fmt.Fprintln(output, "  task    Inspect and acknowledge interrupted Host tasks")
 		fmt.Fprintln(output, "  file    Send or receive a file through a shared Session")
 		fmt.Fprintln(output, "  gdb-list List GDB bridge ports or unified registered debug state")
 		fmt.Fprintln(output, "  help    Show this help message")
@@ -550,12 +554,12 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	interruptions, err := config.DefaultTransferInterruptions()
+	interruptions, err := config.DefaultTaskInterruptions()
 	if err != nil {
 		return err
 	}
 	host, err := startTerminalHost(ctx, app.Dependencies{
-		Catalog: catalog, TransferInterruptions: interruptions,
+		Catalog: catalog, TaskInterruptions: interruptions,
 		Devices: devices, Policy: resolvedPolicy, ConfigPath: configPath, ManualOnly: file.ManualOnly,
 		FileTransfer: file.FileTransfer, Idle: idlePolicy,
 		Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime},

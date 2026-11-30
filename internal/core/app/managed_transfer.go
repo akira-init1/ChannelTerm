@@ -73,14 +73,13 @@ type TransferStatus struct {
 // Completed records are evicted oldest first only when admitting new requests.
 // No worker holds this mutex during filesystem, network or terminal operations.
 type transferCoordinator struct {
-	interruptions config.TransferInterruptions
-	reload        sync.Mutex // serializes candidate reads through publication
-	mu            sync.Mutex
-	settings      config.FileTransfer
-	live          map[string]fileGrant
-	profiles      map[string]profileFileGrant
-	runs          map[string]*transferRun
-	closed        bool
+	reload   sync.Mutex // serializes candidate reads through publication
+	mu       sync.Mutex
+	settings config.FileTransfer
+	live     map[string]fileGrant
+	profiles map[string]profileFileGrant
+	runs     map[string]*transferRun
+	closed   bool
 }
 
 type transferRun struct {
@@ -360,7 +359,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		close(controlDone)
 	}
 	go func() {
-		finishRecord, err := r.confirmAdmission(ctx, worker, c.interruptions, id)
+		finishRecord, err := r.confirmAdmission(ctx, worker, a.interruptions, id)
 		if err == nil {
 			err = r.execute(worker, settings)
 		}
@@ -384,12 +383,8 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 			r.liveSSH = nil
 		}
 		var recordWarning string
-		if finishRecord != nil {
-			cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
-			if err := finishRecord(cleanup); err != nil {
-				recordWarning = "could not clear the Host interruption record; verify the recorded device result before acknowledging it"
-			}
-			stop()
+		if recordErr := finishRecord.finish(); recordErr != nil {
+			recordWarning = recordErr.Error()
 		}
 		r.update(func(s *TransferStatus) {
 			s.Phase = "finished"
@@ -404,13 +399,13 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 // Only the worker publishes admission. The initiating request can cancel
 // preparation, and grant revocation or shutdown can stop the independent
 // worker. No protocol work starts before all waiting retries can see the result.
-func (r *transferRun) confirmAdmission(request, worker context.Context, store config.TransferInterruptions, id string) (func(context.Context) error, error) {
-	var finish func(context.Context) error
+func (r *transferRun) confirmAdmission(request, worker context.Context, store config.TaskInterruptions, id string) (taskRecord, error) {
+	var finish taskRecord
 	var err error
 	if store.Directory != "" {
 		ctx, cancel := context.WithCancel(request)
 		stop := context.AfterFunc(worker, cancel)
-		finish, err = store.Begin(ctx, id)
+		finish, err = beginTaskRecord(ctx, store, id)
 		stop()
 		cancel()
 	}
@@ -422,9 +417,7 @@ func (r *transferRun) confirmAdmission(request, worker context.Context, store co
 		if r.snapshot().StopReason == "permission_revoked" {
 			err = fmt.Errorf("%w: managed transfer disabled by grant revocation: %w", ErrClientPermissionDenied, err)
 		}
-	case err != nil:
-		err = errors.New("cannot record transfer admission; check Host storage and outstanding interruption records")
-	default:
+	case err == nil:
 		r.update(func(s *TransferStatus) { s.Phase = "preflight" })
 	}
 	r.admissionErr = err

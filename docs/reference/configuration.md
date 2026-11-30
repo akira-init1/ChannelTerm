@@ -38,18 +38,18 @@ Each resource can record discovery grants for up to 128 Agent IDs in the catalog
 The running Host can associate a verified open Session with a saved ID. That association is
 held in memory and expires with the registration. See [binding a saved Channel](cli.md#saved-channels).
 
+## Device task interruption records
+
+A standalone Host records each managed transfer, terminal command and U-Boot operation before
+device work in its Host configuration directory. The existing `transfer-interruptions-v1/`
+directory holds an empty `TASK_ID.pending` file per task. IDs begin with `FT-`, `CMD-` or
+`BOOT-`. The owner holds an OS file lock through cleanup. Ordinary completion removes the
+marker. After a process exits, an operator can inspect any surviving marker and acknowledge
+it locally. Storage must support OS locks. A full (512 pending records) or unwritable directory
+rejects new tasks before device I/O. The markers contain no payloads, command text, device
+paths, credentials or authority to replay a task. [Operator commands](cli.md#task-interrupted).
+
 ## Managed file-transfer grants
-
-### Managed transfer interruption records
-
-A standalone Host writes one empty `FT-….pending` marker in `transfer-interruptions-v1/`
-in its Host configuration directory before a managed transfer can perform device I/O.
-Use a local filesystem supporting OS file locks. The owner holds a per-transfer lock until
-cleanup ends. Ordinary completion removes the marker. Process exit releases the lock,
-allowing the operator to see surviving markers on the next inspection. The directory has a
-limit of 512 pending records across Hosts. A full or unwritable directory rejects new work.
-Records contain only generated transfer IDs. Credentials, filenames, payloads, retry keys,
-control proofs and resume instructions are never persisted here. [Inspect and acknowledge records](cli.md#file).
 
 ### Grant configuration
 

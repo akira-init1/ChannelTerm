@@ -37,6 +37,7 @@ func waitBootReady(t *testing.T, s *fakeConnectedSession) {
 
 func TestEnterUBootNoiseSplitCountdownAndFreshPrompt(t *testing.T) {
 	a, s := newSerialTestApplication(t)
+	a.interruptions.Directory = t.TempDir()
 	s.emitOutput([]byte("Hit any key\r\nZynq> ")) // Old evidence is not eligible.
 	s.onWrite = func(r session.WriteRequest) {
 		if string(r.Data) != " " {
@@ -84,6 +85,9 @@ func TestEnterUBootNoiseSplitCountdownAndFreshPrompt(t *testing.T) {
 	completed, _ := s.ReadRecentEvents(1)
 	if completed.Events[0].Metadata["diagnostic_id"] != out.r.DiagnosticID {
 		t.Fatal("completion event lost archive ID")
+	}
+	if rows, err := a.interruptions.List(t.Context()); err != nil || len(rows) != 0 || out.r.RecordWarning != "" {
+		t.Fatal("completed boot operation retained an interruption record", rows, err, out.r.RecordWarning)
 	}
 }
 

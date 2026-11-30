@@ -20,9 +20,9 @@ import (
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestFileInterruptedCLIObservesAndAcknowledgesOneLocalRecord(t *testing.T) {
+func TestTaskInterruptedCLIObservesAndAcknowledgesOneLocalRecord(t *testing.T) {
 	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())
-	s, err := config.DefaultTransferInterruptions()
+	s, err := config.DefaultTaskInterruptions()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestFileInterruptedCLIObservesAndAcknowledgesOneLocalRecord(t *testing.T) {
 	var out bytes.Buffer
 	call := func(args ...string) error {
 		out.Reset()
-		return Run(t.Context(), append([]string{"file", "interrupted"}, args...), nil, &out, io.Discard)
+		return Run(t.Context(), append([]string{"task", "interrupted"}, args...), nil, &out, io.Discard)
 	}
 	if err := call(); err != nil || !strings.Contains(out.String(), id) || !strings.Contains(out.String(), "unknown") {
 		t.Fatal(out.String(), err)
