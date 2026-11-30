@@ -966,6 +966,10 @@ Authenticated calls to acquire, renew or release a lease need write access, a li
 instance and the current Session control proof. Renewal and release require the initiating
 instance or its authorized delegate as well as the owner capability.
 
+On a persistent Host, acquisition records the client file lease before returning its ID. If Host storage
+is unavailable, acquisition fails before device I/O. Release after cleanup retires the record.
+An interrupted lease can be inspected with the [local operator command](cli.md#task-interrupted).
+
 A `file-transfer` acquisition rejects unsubmitted interactive input, including a recalled shell
 history line. The error instructs the user to clear the line with `Ctrl+C` at the normal prompt
 before retrying. Rejection writes no terminal bytes and leaves no active lease.

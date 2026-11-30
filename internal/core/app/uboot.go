@@ -124,7 +124,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	}
 	owner := "uboot-" + ownerToken
 	ctx = context.WithValue(ctx, controlKindKey{}, "uboot")
-	if _, err = a.acquireSessionLease(ctx, t, reference, owner, LeaseTypeTerminal); err != nil {
+	if _, err = a.acquireSessionLease(ctx, t, reference, owner, LeaseTypeTerminal, nil); err != nil {
 		return result, err
 	}
 	var record taskRecord

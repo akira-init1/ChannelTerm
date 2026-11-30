@@ -22,7 +22,7 @@ func TestTransferInterruptionAcrossOwnerProcessExit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer func() { _ = finish(context.Background()) }()
+		defer func() { _ = finish.Finish(context.Background()) }()
 		fmt.Println("recorded")
 		var single [1]byte
 		if _, err := os.Stdin.Read(single[:]); err != nil {
@@ -127,7 +127,7 @@ func TestFinishingTransferPreservesChangedMarker(t *testing.T) {
 	if err := errors.Join(writeErr, f.Close()); err != nil {
 		t.Fatal(err)
 	}
-	if err := finish(t.Context()); err == nil {
+	if err := finish.Finish(t.Context()); err == nil {
 		t.Fatal("deleted changed marker")
 	}
 	if data, err := os.ReadFile(path); err != nil || len(data) != 12 || string(data[8:]) != "user" {

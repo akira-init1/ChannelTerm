@@ -311,7 +311,7 @@ func (a *Application) closeIdle(terminal session.Session, ref, reason string) er
 		a.observe(LifecycleEvent{Type: "session_reclaimed", Reference: ref, Reason: reason})
 	}
 	err := a.manager.CloseRemoved(terminal, ref, reason)
-	a.leases.removeRegistration(terminal.ID(), ref)
+	err = errors.Join(err, a.leases.removeRegistration(terminal.ID(), ref))
 	a.instances.mu.Lock()
 	a.idle.closing--
 	a.idle.epoch++

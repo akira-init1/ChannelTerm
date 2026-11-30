@@ -109,7 +109,8 @@ USB-location identities do not prove physical continuity. Manual port entry keep
 The Session Host allocates a `transfer_id` when it acquires a `file-transfer` lease. The lease
 acquire/release and every STARTED, PROGRESS, COMPLETED, FAILED, or CANCELLED event for that transfer
 carry the same value. It is a correlation identifier, not the secret lease `owner` capability, and
-is valid only for that Host process. Pass it together with the Session and an event cursor to
+addresses live events only in that Host process. A persistent Host can also retain this ID in an
+interruption record after loss of the executor. Pass the live ID together with the Session and an event cursor to
 `terminal_wait_file_transfer`. Each acquisition receives a fresh random value, currently prefixed
 with `FL-`. A Host-managed file task has its own `FT-` identifier for status and cancellation.
 Treat both values as opaque. A new Host issues fresh cancellation confirmation IDs as well.

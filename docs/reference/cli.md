@@ -925,7 +925,8 @@ change `attach`, `terminal_read`, or another observer's cursor.
 ## `task interrupted`
 
 On the Host account, `channelterm task interrupted` lists managed transfers, terminal commands,
-U-Boot operations and GDB or RSP tasks whose Host exited before recording the end of cleanup. Each JSON row has
+U-Boot operations and GDB or RSP tasks whose Host exited before recording the end of cleanup.
+It also lists client-executed file leases whose Session or Host stopped before the client confirmed release. Each JSON row has
 a `task_id`, state `interrupted` and device outcome `unknown`. A live owner in the same directory
 keeps its task private. Inspect the device and any partial results independently. Use
 `channelterm task interrupted acknowledge TASK_ID` to remove one reviewed marker. Inspection

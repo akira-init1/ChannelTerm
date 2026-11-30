@@ -278,6 +278,25 @@ func (a *Application) checkControlGenerationLocked(ctx context.Context, t sessio
 	return nil
 }
 
+// retireFailedLeaseProof consumes the automatic control generation used to
+// attempt a file lease. A takeover or an explicit user scope survives a late
+// preparation failure; only the originally admitted generation can change.
+func (a *Application) retireFailedLeaseProof(ctx context.Context, id, reference string) {
+	if !controlExternal(ctx) {
+		return
+	}
+	p, ok := ctx.Value(controlProofKey{}).(ControlProof)
+	a.leases.mu.Lock()
+	defer a.leases.mu.Unlock()
+	r := a.leases.controls.entries[id]
+	if !ok || r == nil || r.reference != reference || r.view.Version != p.Version || r.view.OperationID != p.OperationID {
+		return
+	}
+	if r.view.State == "idle" || r.view.State == "human" || r.view.State == "active" && r.lifetime != explicitScope {
+		finishControlLocked(r)
+	}
+}
+
 // CheckOperationControl resolves existing opaque debug/task IDs without exposing
 // private status. The original tool must still validate its owner capability.
 func (a *Application) CheckOperationControl(ctx context.Context, id string) error {
@@ -965,6 +984,5 @@ func (a *Application) CloseSession(ctx context.Context, id string) (session.Sess
 		return session.SessionInfo{}, ErrSessionNotFound
 	}
 	err = a.closeDisconnectedRegistration(removed, ref, "client_close")
-	a.leases.removeRegistration(t.ID(), ref)
-	return info, err
+	return info, errors.Join(err, a.leases.removeRegistration(t.ID(), ref))
 }

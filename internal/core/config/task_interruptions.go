@@ -26,7 +26,7 @@ type InterruptedTask struct {
 
 const maxPendingTasks = 512
 
-var taskMarkerID = regexp.MustCompile(`^(FT-[A-Z2-7]{16,64}|(CMD|BOOT|DBG|RSP)-[a-f0-9]{24})$`)
+var taskMarkerID = regexp.MustCompile(`^(F[TL]-[A-Z2-7]{16,64}|(CMD|BOOT|DBG|RSP)-[a-f0-9]{24})$`)
 
 // DefaultTaskInterruptions returns the record directory for the local Host
 // account. Resolving it performs no I/O and creates no credentials.
@@ -47,16 +47,24 @@ func (s TaskInterruptions) transaction(ctx context.Context, f func() error) erro
 	return withConfigLock(ctx, filepath.Join(s.Directory, "records"), 0700, f)
 }
 
-// Begin publishes a durable marker before a worker can use its device. The
-// caller owns the returned finish function and invokes it once after cleanup.
-func (s TaskInterruptions) Begin(ctx context.Context, id string) (finish func(context.Context) error, err error) {
+// ActiveTaskRecord holds the OS lock on an admitted task's marker. Its owner
+// calls Finish after confirmed cleanup or Interrupt after losing the executor.
+type ActiveTaskRecord struct {
+	store    TaskInterruptions
+	path     string
+	original os.FileInfo
+	owner    *flock.Flock
+}
+
+// Begin publishes and locks a durable marker before the task can use its device.
+func (s TaskInterruptions) Begin(ctx context.Context, id string) (*ActiveTaskRecord, error) {
 	if !taskMarkerID.MatchString(id) {
 		return nil, errors.New("invalid task record ID")
 	}
 	path := filepath.Join(s.Directory, id+".pending")
 	owner := flock.New(path, flock.SetFlag(os.O_CREATE|os.O_EXCL|os.O_RDWR|os.O_SYNC))
 	var original os.FileInfo
-	err = s.transaction(ctx, func() error {
+	err := s.transaction(ctx, func() error {
 		entries, err := os.ReadDir(s.Directory)
 		if err != nil {
 			return err
@@ -89,17 +97,24 @@ func (s TaskInterruptions) Begin(ctx context.Context, id string) (finish func(co
 	if err != nil {
 		return nil, fmt.Errorf("record task admission: %w", err)
 	}
-	return func(ctx context.Context) error {
-		err := s.transaction(ctx, func() error {
-			if err := owner.Close(); err != nil {
-				return err
-			}
-			return s.removeMarker(path, original)
-		})
-		// Even on storage failure the finished worker releases its OS lock.
-		// A surviving record then conservatively reports an unknown outcome.
-		return errors.Join(err, owner.Close())
-	}, nil
+	return &ActiveTaskRecord{store: s, path: path, original: original, owner: owner}, nil
+}
+
+// Finish retires the original marker. Storage failure releases the lock and
+// leaves a surviving marker available for independent inspection.
+func (r *ActiveTaskRecord) Finish(ctx context.Context) error {
+	err := r.store.transaction(ctx, func() error {
+		if err := r.owner.Close(); err != nil {
+			return err
+		}
+		return r.store.removeMarker(r.path, r.original)
+	})
+	return errors.Join(err, r.owner.Close())
+}
+
+// Interrupt releases ownership while preserving the marker and unknown outcome.
+func (r *ActiveTaskRecord) Interrupt() error {
+	return r.owner.Close()
 }
 
 func (s TaskInterruptions) removeMarker(path string, original os.FileInfo) error {

@@ -222,7 +222,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 		close(r.finished)
 		return r.status(), e
 	}
-	_, e = a.acquireSessionLease(ctx, terminal, reference, r.owner, LeaseTypeDebug)
+	_, e = a.acquireSessionLease(ctx, terminal, reference, r.owner, LeaseTypeDebug, nil)
 	if e != nil {
 		r.transition("failed", e)
 		close(r.finished)

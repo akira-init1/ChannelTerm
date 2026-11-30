@@ -92,7 +92,7 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 		return ErrSessionNotFound
 	}
 	owner := "transfer-" + rand.Text()
-	lease, err := a.acquireSessionLease(ctx, terminal, ref, owner, LeaseTypeFileTransfer)
+	lease, err := a.acquireSessionLease(ctx, terminal, ref, owner, LeaseTypeFileTransfer, nil)
 	if err != nil {
 		return err
 	}

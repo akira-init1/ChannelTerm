@@ -520,19 +520,44 @@ func (a *Application) AcquireLease(ctx context.Context, identifier, owner string
 	if err != nil {
 		return SessionLease{}, err
 	}
-	return a.acquireSessionLease(ctx, terminal, reference, owner, typ)
+	var journal *config.TaskInterruptions
+	if typ == LeaseTypeFileTransfer {
+		journal = &a.interruptions
+	}
+	return a.acquireSessionLease(ctx, terminal, reference, owner, typ, journal)
 }
 
-func (a *Application) acquireSessionLease(ctx context.Context, terminal session.Session, reference, owner string, typ LeaseType) (SessionLease, error) {
+func (a *Application) acquireSessionLease(ctx context.Context, terminal session.Session, reference, owner string, typ LeaseType, journal *config.TaskInterruptions) (SessionLease, error) {
 	// Publish the acquisition and its output cursor before a competing writer
 	// or normal release can use this Session gate.
 	gate := a.leases.gate(terminal.ID())
 	gate.Lock()
 	defer gate.Unlock()
+	check := func() error { return a.checkControlLocked(ctx, terminal, reference, "") }
+	draft, err := a.leases.prepareUnderGate(terminal.ID(), owner, typ, reference, ClientIdentityFromContext(ctx), check)
+	if err != nil {
+		return SessionLease{}, err
+	}
+	if typ == LeaseTypeFileTransfer {
+		// The Session gate excludes other writers throughout inspection and
+		// storage. No control scope or expiry timer exists for an unissued lease.
+		var pending bool
+		pending, err = terminalHasPendingInteractiveInput(terminal)
+		if pending && err == nil {
+			err = fmt.Errorf("%w; clear the shell line with Ctrl+C before starting file transfer", ErrTerminalCommandInputPending)
+		}
+		if err == nil && journal != nil {
+			admission, cancel := context.WithTimeout(ctx, 5*time.Second)
+			draft.fileRecord, err = openTaskRecord(admission, *journal, draft.TransferID)
+			cancel()
+		}
+		if err != nil {
+			a.retireFailedLeaseProof(ctx, terminal.ID(), reference)
+			return SessionLease{}, err
+		}
+	}
 	presentationCursor := sessionOutputCursor(terminal)
-	lease, err := a.leases.acquireUnderGate(terminal.ID(), owner, typ, reference, ClientIdentityFromContext(ctx), func() error {
-		return a.checkControlLocked(ctx, terminal, reference, "")
-	}, func(lease *SessionLease) {
+	lease, err := a.leases.publishUnderGate(draft, check, func(lease *SessionLease) {
 		if controlExternal(ctx) {
 			r := a.leases.controls.entries[terminal.ID()]
 			if r.view.State != "active" {
@@ -544,20 +569,10 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 		}
 	})
 	if err != nil {
-		return SessionLease{}, err
-	}
-	if typ == LeaseTypeFileTransfer {
-		// Inspect after acquiring ownership so another client cannot append input
-		// between validation and the transfer bootstrap. Never clear or execute a
-		// user's unfinished command merely to make a transfer possible.
-		pending, inspectErr := terminalHasPendingInteractiveInput(terminal)
-		if inspectErr != nil || pending {
-			_, _, _, releaseErr := a.leases.releaseUnderGate(terminal.ID(), reference, lease.Owner, nil)
-			if inspectErr == nil {
-				inspectErr = fmt.Errorf("%w; clear the shell line with Ctrl+C before starting file transfer", ErrTerminalCommandInputPending)
-			}
-			return SessionLease{}, errors.Join(inspectErr, releaseErr)
+		if draft.fileRecord != nil {
+			err = errors.Join(err, taskRecord(draft.fileRecord.Finish).finish())
 		}
+		return SessionLease{}, err
 	}
 	terminal.PublishEvent(session.Event{
 		Type:   session.EventLeaseAcquired,
@@ -675,6 +690,9 @@ func (a *Application) releaseLease(terminal session.Session, reference, owner st
 				},
 			})
 		}
+		if lease.fileRecord != nil {
+			return taskRecord(lease.fileRecord.Finish).finish()
+		}
 	}
 	return nil
 }
@@ -736,8 +754,7 @@ func (a *Application) closeTaskRegistration(id, ref, reason string) error {
 		return nil
 	}
 	err := a.manager.CloseRemoved(terminal, ref, reason)
-	a.leases.removeRegistration(id, ref)
-	return err
+	return errors.Join(err, a.leases.removeRegistration(id, ref))
 }
 
 // BeginFileTransferCancel atomically opens a confirmation request only when
@@ -847,7 +864,7 @@ func (a *Application) closeSession(ctx context.Context, identifier string) (sess
 			return session.SessionInfo{}, ErrSessionNotFound
 		}
 		closeErr := a.closeDisconnectedRegistration(terminal, ref, "close_requested")
-		a.leases.removeRegistration(info.ID, ref)
+		closeErr = errors.Join(closeErr, a.leases.removeRegistration(info.ID, ref))
 		if closeErr != nil {
 			return session.SessionInfo{}, closeErr
 		}

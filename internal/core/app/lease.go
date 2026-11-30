@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -66,6 +67,9 @@ func (typ LeaseType) Valid() bool {
 // Owner is an opaque caller-selected capability and must not be presented as a
 // human identity.
 type SessionLease struct {
+	// Client-executed file leases own their interruption marker. Managed workers
+	// record their enclosing task independently of any subordinate Session lease.
+	fileRecord *config.ActiveTaskRecord
 	// Control fences this lease's external calls without revealing its owner.
 	Control        ControlProof
 	controlVersion string
@@ -178,9 +182,9 @@ func newLeaseCoordinatorWithTTL(ttl time.Duration) *leaseCoordinator {
 	}
 }
 
-// acquireUnderGate runs admission and lease creation under the coordinator
-// mutex. Its caller holds the Session gate through publication of acquisition.
-func (c *leaseCoordinator) acquireUnderGate(sessionID, owner string, typ LeaseType, reference string, client session.ClientIdentity, check func() error, created func(*SessionLease)) (SessionLease, error) {
+// prepareUnderGate checks the caller and reserves the Session through its
+// caller-held write gate. The draft has no effect until publishUnderGate.
+func (c *leaseCoordinator) prepareUnderGate(sessionID, owner string, typ LeaseType, reference string, client session.ClientIdentity, check func() error) (SessionLease, error) {
 	owner = strings.TrimSpace(owner)
 	if owner == "" {
 		return SessionLease{}, ErrInvalidLeaseOwner
@@ -210,28 +214,37 @@ func (c *leaseCoordinator) acquireUnderGate(sessionID, owner string, typ LeaseTy
 		if abortSession {
 			return SessionLease{}, ErrSessionBusy
 		}
-		c.mu.Lock()
+	} else {
+		c.mu.Unlock()
 	}
-	now := time.Now().UTC()
-	if check != nil {
-		if err := check(); err != nil {
-			c.mu.Unlock()
-			return SessionLease{}, err
-		}
-	}
-	lease := SessionLease{Client: client, SessionID: sessionID, Owner: owner, Type: typ, CreatedAt: now, ExpiresAt: now.Add(c.ttl), State: "active", sessionReference: reference}
+	lease := SessionLease{Client: client, SessionID: sessionID, Owner: owner, Type: typ, sessionReference: reference}
 	if typ == LeaseTypeFileTransfer {
 		lease.TransferID = "FL-" + rand.Text()
 	}
+	return lease, nil
+}
+
+// publishUnderGate rechecks authority after any blocking preparation. Starting
+// the TTL here prevents a stalled journal from expiring an unissued lease.
+func (c *leaseCoordinator) publishUnderGate(lease SessionLease, check func() error, created func(*SessionLease)) (SessionLease, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if check != nil {
+		if err := check(); err != nil {
+			return SessionLease{}, err
+		}
+	}
+	lease.CreatedAt = time.Now().UTC()
+	lease.ExpiresAt = lease.CreatedAt.Add(c.ttl)
+	lease.State = "active"
 	if created != nil {
 		created(&lease)
 	}
-	c.leases[sessionID] = lease
+	c.leases[lease.SessionID] = lease
 	c.scheduleExpiryLocked(lease)
-	if typ == LeaseTypeFileTransfer {
-		c.fileTransfers[sessionID] = &fileTransferControl{reference: reference, state: "running", changed: make(chan struct{}), released: make(chan struct{})}
+	if lease.Type == LeaseTypeFileTransfer {
+		c.fileTransfers[lease.SessionID] = &fileTransferControl{reference: lease.sessionReference, state: "running", changed: make(chan struct{}), released: make(chan struct{})}
 	}
-	c.mu.Unlock()
 	return lease, nil
 }
 
@@ -708,17 +721,21 @@ func (c *leaseCoordinator) write(sessionID, owner, displayID string, operation f
 
 // removeRegistration releases only the original registration's exclusion.
 // A completed confirmation can outlive its lease while an attachment reads it.
-func (c *leaseCoordinator) removeRegistration(sessionID, reference string) {
+func (c *leaseCoordinator) removeRegistration(sessionID, reference string) error {
 	gate := c.gate(sessionID)
 	gate.Lock()
 	defer gate.Unlock()
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	if lease, ok := c.leases[sessionID]; ok && lease.sessionReference != reference {
-		return
-	}
-	if lease, ok := c.recovering[sessionID]; ok && lease.sessionReference != reference {
-		return
+	record := c.removeRegistrationLocked(sessionID, reference)
+	c.mu.Unlock()
+	return interruptClientFileRecord(record)
+}
+
+func (c *leaseCoordinator) removeRegistrationLocked(sessionID, reference string) *config.ActiveTaskRecord {
+	active, live := c.leases[sessionID]
+	recovering, expired := c.recovering[sessionID]
+	if live && active.sessionReference != reference || expired && recovering.sessionReference != reference {
+		return nil
 	}
 	c.stopExpiryLocked(sessionID)
 	delete(c.leases, sessionID)
@@ -734,6 +751,10 @@ func (c *leaseCoordinator) removeRegistration(sessionID, reference string) {
 		}
 		delete(c.fileTransfers, sessionID)
 	}
+	if expired {
+		return recovering.fileRecord
+	}
+	return active.fileRecord
 }
 
 // gate returns a stable per-Session operation gate. Holding it over a complete

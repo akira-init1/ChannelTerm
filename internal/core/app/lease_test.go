@@ -16,7 +16,11 @@ func (c *leaseCoordinator) acquire(id, owner string, typ LeaseType) (SessionLeas
 	gate := c.gate(id)
 	gate.Lock()
 	defer gate.Unlock()
-	return c.acquireUnderGate(id, owner, typ, "", session.ClientIdentity{}, nil, nil)
+	lease, err := c.prepareUnderGate(id, owner, typ, "", session.ClientIdentity{}, nil)
+	if err != nil {
+		return SessionLease{}, err
+	}
+	return c.publishUnderGate(lease, nil, nil)
 }
 
 func (c *leaseCoordinator) release(id, ref, owner string, check func() error) (SessionLease, bool, *FileTransferCancelResolution, error) {

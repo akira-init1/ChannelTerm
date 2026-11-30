@@ -45,8 +45,8 @@ registered connection. The worker keeps that reference through cleanup, includin
 remote shell exits during preflight. New starts require an open terminal. Takeover cancels
 matching agent jobs.
 
-The standalone Host records terminal commands, U-Boot operations, managed transfers and debugging tasks before
-device I/O. Managed-transfer retries wait for the same admission result. Record I/O runs outside
+The standalone Host records terminal commands, U-Boot operations, managed transfers, client-executed
+Session file leases and debugging tasks before device I/O. Managed-transfer retries wait for the same admission result. Record I/O runs outside
 the grant lock. A process exit can leave an interrupted task whose device outcome is unknown. The next
 Host starts with fresh runtime state. Inspecting or acknowledging a record performs no replay
 or cleanup on the device. An optional `record_warning` in a final status reports a failure
@@ -367,8 +367,11 @@ when a leased write is still in flight. Channel has no generic write cancellatio
 blocked I/O. Already delivered bytes cannot be rolled back. Local closure does not prove that a
 device-side program exited, its TTY recovered, or reconnecting is safe.
 
-Acquiring a `file-transfer` lease allocates a fresh random `transfer_id` for Session event correlation. Lease
-acquire/release and every transfer event carry it, while the owner capability is never published. An
+Acquiring a `file-transfer` lease allocates a fresh random `transfer_id` for Session event correlation.
+A persistent Host records a client-executed lease before publishing it and rechecks the original
+registration after storage returns. Its TTL starts at publication. A managed serial worker already owns
+a task record for the transfer. Lease acquire/release and every transfer event carry the same transfer ID.
+The owner capability remains private. An
 expired file-transfer lease publishes `FILE_TRANSFER_FAILED` with `reason: lease_expired`, followed
 by `LEASE_RELEASED` with `state: expired`. `ReportFileTransferEvent` accepts status only from that
 lease owner with the matching transfer ID and rejects a completed event without the required source,

@@ -89,7 +89,7 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		return TerminalCommandResult{}, err
 	}
 	owner := "terminal-command-" + ownerToken
-	_, err = a.acquireSessionLease(ctx, terminal, reference, owner, LeaseTypeTerminal)
+	_, err = a.acquireSessionLease(ctx, terminal, reference, owner, LeaseTypeTerminal, nil)
 	if err != nil {
 		return TerminalCommandResult{}, err
 	}

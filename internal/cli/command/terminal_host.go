@@ -77,7 +77,11 @@ func (h *terminalHost) Close() error {
 		if h.devices != nil {
 			h.devices.Close()
 		}
-		if err := h.manager.Close(); err != nil {
+		closeSessions := h.manager.Close
+		if h.application != nil {
+			closeSessions = h.application.CloseSessions
+		}
+		if err := closeSessions(); err != nil {
 			h.lifecycle.record(lifecycleRecord{Event: "host_cleanup_error", Reason: "sessions"})
 			h.closeErr = errors.Join(h.closeErr, fmt.Errorf("close Host terminal sessions: %w", err))
 		}

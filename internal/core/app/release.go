@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
@@ -115,6 +116,5 @@ func (a *Application) ReleaseRegistration(ctx context.Context, id, reference str
 	}
 	a.transfers.mu.Unlock()
 	err = a.closeDisconnectedRegistration(t, reference, "operator_release")
-	a.leases.removeRegistration(id, reference)
-	return err
+	return errors.Join(err, a.leases.removeRegistration(id, reference))
 }

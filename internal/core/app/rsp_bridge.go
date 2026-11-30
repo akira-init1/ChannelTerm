@@ -212,7 +212,7 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 		return nil, err
 	}
 	owner := "rsp-bridge-" + secret
-	lease, err := a.acquireSessionLease(ctx, terminal, reference, owner, LeaseTypeDebug)
+	lease, err := a.acquireSessionLease(ctx, terminal, reference, owner, LeaseTypeDebug, nil)
 	if err != nil {
 		return nil, err
 	}
