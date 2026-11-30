@@ -136,8 +136,6 @@ func NewTools(application *app.Application) ([]tool.Tool, error) {
 	return authorizeTools(tools, application), nil
 }
 
-type connectableSession = app.ConnectedSession
-type serialSessionFactory = app.SerialSessionFactory
 type serialPortLister func() ([]serialtransport.Port, error)
 
 // serialTools contains the Application dependency for serial endpoint tools.

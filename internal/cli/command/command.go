@@ -1309,8 +1309,15 @@ func newCLISerialApplication(factory serialSessionFactory) (*app.Application, er
 	}
 	return app.New(app.Dependencies{
 		Manager: session.NewManager(),
-		Serial: app.SerialDependencies{NewSession: func(_ string, configuration serialtransport.Config) (app.ConnectedSession, error) {
-			return factory(configuration)
+		Serial: app.SerialDependencies{OpenSession: func(ctx context.Context, _ string, configuration serialtransport.Config) (session.Session, error) {
+			terminal, err := factory(configuration)
+			if err != nil {
+				return terminal, fmt.Errorf("create serial session: %w", err)
+			}
+			if err := terminal.Connect(ctx); err != nil {
+				return terminal, fmt.Errorf("connect serial port %q: %w", configuration.Port, err)
+			}
+			return terminal, nil
 		}},
 	})
 }

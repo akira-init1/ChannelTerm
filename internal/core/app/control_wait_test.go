@@ -111,7 +111,8 @@ func TestSavedPolicyPrecedesSessionPublicationAndSurvivesRestart(t *testing.T) {
 		if err := terminal.Connect(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		_, created, err := manager.CreateIndependent(context.Background(), session.SessionMetadata{Transport: "ssh", Endpoint: "dev@build:22", Label: id}, func() (session.Session, error) { return terminal, nil })
+		meta := session.SessionMetadata{Transport: "ssh", Endpoint: "dev@build:22", Label: id}
+		_, created, err := manager.Open(context.Background(), meta, meta.Endpoint, true, func(context.Context) (session.Session, error) { return terminal, nil }, nil)
 		if !created || err != nil {
 			t.Fatal(err)
 		}

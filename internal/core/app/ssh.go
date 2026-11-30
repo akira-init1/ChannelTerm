@@ -68,7 +68,7 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, conne
 	var connection *sshtransport.Connection
 	info, created, err := a.manager.Open(ctx, session.SessionMetadata{
 		Transport: "ssh", Endpoint: transport.Endpoint(), Label: request.Label,
-	}, transport.Endpoint(), request.Independent, func() (session.Session, error) {
+	}, transport.Endpoint(), request.Independent, func(ctx context.Context) (session.Session, error) {
 		id, err := allocateSessionID(ctx, a.manager, newSessionID)
 		if err != nil {
 			return nil, err

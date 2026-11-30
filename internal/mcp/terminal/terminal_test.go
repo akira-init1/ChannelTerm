@@ -89,10 +89,10 @@ func TestOpenSerialCreatesRegisteredSessionAndReturnsID(t *testing.T) {
 		Serial: config.Serial{Profiles: map[string]config.SerialProfile{
 			"board": {Port: "COM7", BaudRate: 57600, DataBits: 7, Parity: "even", StopBits: "2", Wake: true},
 		}},
-	}, func(id string, serialConfig serialtransport.Config) (connectableSession, error) {
+	}, func(ctx context.Context, id string, serialConfig serialtransport.Config) (session.Session, error) {
 		gotConfig = serialConfig
 		created = newFakeSession(id)
-		return created, nil
+		return created, created.Connect(ctx)
 	})
 
 	result, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"profile":"board","label":"imx6ull-left"}`)
@@ -129,9 +129,9 @@ func TestOpenSerialCreatesRegisteredSessionAndReturnsID(t *testing.T) {
 func TestOpenSerialReusesActiveSessionForSameEndpoint(t *testing.T) {
 	manager := session.NewManager()
 	created := 0
-	tools := newTestTools(t, manager, config.File{}, func(id string, _ serialtransport.Config) (connectableSession, error) {
+	tools := newTestTools(t, manager, config.File{}, func(ctx context.Context, id string, c serialtransport.Config) (session.Session, error) {
 		created++
-		return newFakeSession(id), nil
+		return openFakeSerialSession(ctx, id, c)
 	})
 	first, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM8","label":"first"}`)
 	if err != nil {
@@ -164,7 +164,7 @@ func TestOpenSerialSavesResolvedProfileBeforeOpening(t *testing.T) {
 		app.SerialDependencies{
 			ConfigPath:   func() (string, error) { return path, nil },
 			LoadConfig:   config.LoadOrCreate,
-			NewSession:   func(id string, _ serialtransport.Config) (connectableSession, error) { return newFakeSession(id), nil },
+			OpenSession:  openFakeSerialSession,
 			NewSessionID: func() (string, error) { return "saved-session", nil },
 		},
 		func() ([]serialtransport.Port, error) { return nil, nil },
@@ -193,10 +193,10 @@ func TestOpenSerialAppliesExplicitProfileOverrides(t *testing.T) {
 		Serial: config.Serial{Profiles: map[string]config.SerialProfile{
 			"board": {Port: "COM7", BaudRate: 57600, DataBits: 7, Parity: "even", StopBits: "2", Wake: true},
 		}},
-	}, func(id string, serialConfig serialtransport.Config) (connectableSession, error) {
+	}, func(ctx context.Context, id string, serialConfig serialtransport.Config) (session.Session, error) {
 		gotConfig = serialConfig
 		created = newFakeSession(id)
-		return created, nil
+		return created, created.Connect(ctx)
 	})
 
 	_, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"profile":"board","port":"COM9","baud":115200,"data_bits":8,"parity":"none","stop_bits":"1","flow_control":"hardware","wake":false}`)
@@ -221,9 +221,9 @@ func TestOpenSerialBindsMetadataToEachSession(t *testing.T) {
 	tools, err := newSerialTools(
 		manager,
 		app.SerialDependencies{
-			ConfigPath: func() (string, error) { return "test.toml", nil },
-			LoadConfig: func(string) (config.File, error) { return config.File{}, nil },
-			NewSession: func(id string, _ serialtransport.Config) (connectableSession, error) { return newFakeSession(id), nil },
+			ConfigPath:  func() (string, error) { return "test.toml", nil },
+			LoadConfig:  func(string) (config.File, error) { return config.File{}, nil },
+			OpenSession: openFakeSerialSession,
 			NewSessionID: func() (string, error) {
 				id := ids[0]
 				ids = ids[1:]
@@ -1638,9 +1638,14 @@ func TestTerminalListDevicesReturnsBestEffortSerialMetadata(t *testing.T) {
 	}
 }
 
+func openFakeSerialSession(ctx context.Context, id string, _ serialtransport.Config) (session.Session, error) {
+	terminal := newFakeSession(id)
+	return terminal, terminal.Connect(ctx)
+}
+
 // newTestTools creates serial tools with in-memory config and a deterministic
 // ID so Tool tests never open a physical serial port or write user config.
-func newTestTools(t *testing.T, manager *session.Manager, file config.File, factory serialSessionFactory) []tool.Tool {
+func newTestTools(t *testing.T, manager *session.Manager, file config.File, factory app.SerialSessionOpener) []tool.Tool {
 	return newTestToolsWithPortLister(t, manager, file, factory, func() ([]serialtransport.Port, error) {
 		return nil, nil
 	})
@@ -1648,19 +1653,17 @@ func newTestTools(t *testing.T, manager *session.Manager, file config.File, fact
 
 // newTestToolsWithPortLister adds a fake device enumerator so port-list tests
 // remain deterministic without requiring a host serial device.
-func newTestToolsWithPortLister(t *testing.T, manager *session.Manager, file config.File, factory serialSessionFactory, listPorts serialPortLister) []tool.Tool {
+func newTestToolsWithPortLister(t *testing.T, manager *session.Manager, file config.File, factory app.SerialSessionOpener, listPorts serialPortLister) []tool.Tool {
 	t.Helper()
 	if factory == nil {
-		factory = func(id string, _ serialtransport.Config) (connectableSession, error) {
-			return newFakeSession(id), nil
-		}
+		factory = openFakeSerialSession
 	}
 	tools, err := newSerialTools(
 		manager,
 		app.SerialDependencies{
 			ConfigPath:   func() (string, error) { return "test.toml", nil },
 			LoadConfig:   func(string) (config.File, error) { return file, nil },
-			NewSession:   factory,
+			OpenSession:  factory,
 			NewSessionID: func() (string, error) { return "session-1", nil },
 		},
 		listPorts,
@@ -1692,7 +1695,7 @@ func findTool(t *testing.T, tools []tool.Tool, name string) tool.Tool {
 }
 
 // fakeSession records calls while implementing the same public lifecycle that
-// terminal tools use through Session and connectableSession interfaces.
+// terminal tools use through the Session interface.
 type fakeSession struct {
 	mu sync.Mutex
 
@@ -1864,7 +1867,7 @@ func (s *fakeSession) writeActors() []session.Actor {
 	return append([]session.Actor(nil), s.actors...)
 }
 
-var _ connectableSession = (*fakeSession)(nil)
+var _ session.Session = (*fakeSession)(nil)
 
 // waitingSession blocks cursor reads until a test publishes an output chunk or
 // closes it. It makes timeout and cancellation tests independent of a real
@@ -1904,4 +1907,4 @@ func (s *waitingSession) emit(chunk session.OutputChunk) {
 	s.output <- chunk
 }
 
-var _ connectableSession = (*waitingSession)(nil)
+var _ session.Session = (*waitingSession)(nil)

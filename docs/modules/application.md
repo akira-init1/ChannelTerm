@@ -114,14 +114,18 @@ already submitted window change. No OS descriptors or SSH-library types cross th
 Direct CLI composition declares the local operator. Remote serial opens require a registered
 credential with write access and a live instance authorized to open new targets.
 
-`serialService` uses the Manager's `GetOrCreate` operation to share one active Session per exact
-`transport + endpoint` within that Manager. A Transport connection opens and transfers one Channel
-to Session. Opening can block, so Manager coordination occurs without holding its registration lock.
+`serialService` reserves the platform-normalized serial endpoint with Manager, opens the port
+through the serial driver, and hands the established stream to Session. The stream owns the
+physical port's sole close handle. Opening can block and runs outside the registration lock.
 Concurrent callers receive the first successful Session or the same opening error.
 
 A Session candidate is connected before Manager registration. On construction, connection,
 cancellation, or wake failure, the service closes the unregistered candidate. A reused Session keeps
 the original profile, label, and Transport configuration.
+
+If flow control blocks the optional wake write, cancelling the opening context closes the
+unpublished stream and waits for the write to return. Host shutdown also cancels that context.
+A driver open already inside the operating system can still take time to return.
 
 Generated Session IDs use 16 random bytes encoded as hex. ID generation is retried a bounded number
 of times if it collides with an existing registration.

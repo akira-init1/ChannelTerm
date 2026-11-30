@@ -29,13 +29,13 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 			}}}, nil
 		},
 		NewSessionID: func() (string, error) { return "session-1", nil },
-		NewSession: func(id string, got serialtransport.Config) (ConnectedSession, error) {
+		OpenSession: func(ctx context.Context, id string, got serialtransport.Config) (session.Session, error) {
 			created++
 			if want := (serialtransport.Config{Port: "COM7", BaudRate: 57600, DataBits: 7, Parity: serialtransport.ParityEven, StopBits: serialtransport.StopBitsTwo, FlowControl: serialtransport.FlowControlNone}); got != want {
 				t.Errorf("serial configuration = %+v, want %+v", got, want)
 			}
 			terminal = newFakeConnectedSession(id)
-			return terminal, nil
+			return terminal, terminal.Connect(ctx)
 		},
 	})
 	if err != nil {
@@ -84,9 +84,10 @@ func TestOpenSerialIgnoresPreferences(t *testing.T) {
 			}, nil
 		},
 		NewSessionID: func() (string, error) { return "session-preferences", nil },
-		NewSession: func(id string, value serialtransport.Config) (ConnectedSession, error) {
+		OpenSession: func(ctx context.Context, id string, value serialtransport.Config) (session.Session, error) {
 			got = value
-			return newFakeConnectedSession(id), nil
+			terminal := newFakeConnectedSession(id)
+			return terminal, terminal.Connect(ctx)
 		},
 	})
 	if err != nil {
@@ -108,6 +109,58 @@ func TestOpenSerialIgnoresPreferences(t *testing.T) {
 	}
 	if err := manager.Close(); err != nil {
 		t.Fatalf("Manager.Close() error = %v", err)
+	}
+}
+
+func TestSerialLateOpenClosesPortBeforeWakeOrPublication(t *testing.T) {
+	m := session.NewManager()
+	defer m.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	var candidate *fakeConnectedSession
+	s, err := newSerialService(m, SerialDependencies{
+		LoadConfig: func(string) (config.File, error) { return config.File{}, nil },
+		OpenSession: func(ctx context.Context, id string, _ serialtransport.Config) (session.Session, error) {
+			candidate = newFakeConnectedSession(id)
+			err := candidate.Connect(ctx)
+			cancel()
+			return candidate, err
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, wake := "fixture", true
+	_, err = s.open(ctx, OpenSerialRequest{ConfigPath: "fixture.toml", Overrides: config.SerialOverrides{Port: &port, Wake: &wake}})
+	if !errors.Is(err, context.Canceled) || candidate == nil || !candidate.closed || len(candidate.writtenData()) > 0 || len(m.List()) > 0 {
+		t.Fatalf("late opening: %+v, %v", candidate, err)
+	}
+}
+
+func TestSerialHostShutdownInterruptsUnpublishedWake(t *testing.T) {
+	m := session.NewManager()
+	candidate := newBlockingWriteSession("fixture")
+	s, err := newSerialService(m, SerialDependencies{
+		LoadConfig: func(string) (config.File, error) { return config.File{}, nil },
+		OpenSession: func(ctx context.Context, _ string, _ serialtransport.Config) (session.Session, error) {
+			return candidate, candidate.Connect(ctx)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		port, wake := "fixture", true
+		_, err := s.open(t.Context(), OpenSerialRequest{ConfigPath: "fixture.toml", Overrides: config.SerialOverrides{Port: &port, Wake: &wake}})
+		done <- err
+	}()
+	<-candidate.writeStarted
+	if err := m.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, context.Canceled) || candidate.State() != session.StateClosed || len(m.List()) != 0 {
+		t.Fatalf("shutdown during wake: %s, %v", candidate.State(), err)
 	}
 }
 
@@ -401,4 +454,4 @@ func (s *fakeConnectedSession) writtenData() []byte {
 	return append([]byte(nil), s.writes...)
 }
 
-var _ ConnectedSession = (*fakeConnectedSession)(nil)
+var _ session.Session = (*fakeConnectedSession)(nil)

@@ -126,20 +126,22 @@ Resolve settings before asking the Manager to open or reuse a Session:
 ```text
 CLI flags / MCP input -> Application.OpenSerial
   -> load/create TOML and resolve profile -> apply explicit overrides
-  -> save resolved profile if requested -> Manager.GetOrCreate
+  -> save resolved profile if requested -> Manager.Open
 ```
 
 ```mermaid
 flowchart TB
-    manager["Manager.GetOrCreate<br/>(transport, endpoint)"] --> exists{"Active Session?"}
+    manager["Manager.Open<br/>(transport, endpoint)"] --> exists{"Active Session?"}
     exists -->|"Yes"| reused["Return existing Session<br/>reused=true"]
     exists -->|"No"| transport["Create Serial Transport<br/>and open Channel"]
-    transport --> reader["Start Session reader"]
+    transport --> reader["Hand established stream to Session and start reader"]
     reader --> wake["Send wake byte if enabled"]
     wake --> register["Manager registration"]
 ```
 
-Concurrent opens for the same exact endpoint wait on one in-progress open. Failed and closed
+Concurrent opens for the same normalized serial endpoint wait on one in-progress open. The
+opening service checks cancellation after port acquisition and before the optional wake byte.
+Manager checks again before publication and closes a rejected candidate. Failed and closed
 Sessions do not permanently reserve the endpoint.
 
 ## SSH open and sharing
@@ -149,12 +151,12 @@ The CLI validates settings and reserves its sharing listener before opening SSH:
 ```text
 channelterm ssh USER@HOST
   -> resolve key/trust paths and validate config via Transport
-  -> reserve loopback listener -> Application.OpenSSH -> Manager.GetOrCreate
+  -> reserve loopback listener -> Application.OpenSSH -> Manager.Open
 ```
 
 ```mermaid
 flowchart TB
-    manager["Manager.GetOrCreate<br/>(ssh, user@host:port)"] -->|"New connection"| transport["SSH Transport setup"]
+    manager["Manager.Open<br/>(ssh, user@host:port)"] -->|"New connection"| transport["SSH Transport setup"]
     transport --> channel["Private SSH Channel"]
     channel --> session["Shared Session"]
     manager -->|"Reuse active Session"| session

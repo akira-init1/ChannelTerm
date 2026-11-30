@@ -126,7 +126,8 @@ The main ownership distinctions are deliberate:
   sharing one TOML file.
 - **Transport:** `internal/core/transport` defines protocol-specific Channel establishment.
   `internal/core/transport/serial` owns serial connection setup and discovery; its opened port is
-  transferred to a Channel. `internal/transport/ssh` owns credential-file parsing, host-key
+  transferred to a Channel. Application opens that stream under the Host's endpoint reservation
+  and passes it to Session. `internal/transport/ssh` owns credential-file parsing, host-key
   verification/persistence, authentication, and PTY/shell setup, then transfers the stream to a Channel with
   optional resizing on the same shell. The Host registers the authenticated connection and the
   driver counts its terminal and admitted file uses through cleanup. Dedicated file clients use the same authenticated setup but

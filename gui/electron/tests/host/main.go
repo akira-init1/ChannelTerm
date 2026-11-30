@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -29,12 +30,17 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
 )
 
-// echoTransport hands one in-memory endpoint to the real Channel and Session.
-type echoTransport struct{ stream net.Conn }
-
-// Connect transfers the fixture stream to an established Core Channel.
-func (t echoTransport) Connect(context.Context) (channel.Channel, error) {
-	return channel.NewStream(t.stream)
+// echoSession transfers one established in-memory stream to a real Session.
+func echoSession(id string, conn net.Conn, options ...session.Option) (*session.Core, error) {
+	stream, err := channel.NewStream(conn)
+	if err != nil {
+		return nil, errors.Join(err, conn.Close())
+	}
+	core, err := session.NewFromChannel(id, stream, options...)
+	if err != nil {
+		return nil, errors.Join(err, stream.Close())
+	}
+	return core, nil
 }
 
 func main() {
@@ -76,7 +82,7 @@ func run() error {
 		},
 		Serial: app.SerialDependencies{
 			ConfigPath: func() (string, error) { return filepath.Join(configDirectory, "config.toml"), nil },
-			NewSession: func(id string, c serialtransport.Config) (app.ConnectedSession, error) {
+			OpenSession: func(_ context.Context, id string, c serialtransport.Config) (session.Session, error) {
 				if err := discovery.opening(); err != nil {
 					return nil, err
 				}
@@ -89,7 +95,11 @@ func run() error {
 					_, _ = remote.Write([]byte("Serial fixture ready\r\n"))
 					_, _ = io.Copy(remote, remote)
 				}()
-				return session.New(id, echoTransport{local})
+				core, err := echoSession(id, local)
+				if err != nil {
+					return nil, err
+				}
+				return core, nil
 			},
 		},
 	})
@@ -98,11 +108,8 @@ func run() error {
 	}
 	local, remote := net.Pipe()
 	defer remote.Close()
-	core, err := session.New("electron-fixture", echoTransport{local}, session.WithReceiveBufferCapacity(1024))
+	core, err := echoSession("electron-fixture", local, session.WithReceiveBufferCapacity(1024))
 	if err != nil {
-		return err
-	}
-	if err := core.Connect(context.Background()); err != nil {
 		return err
 	}
 	if err := manager.RegisterWithMetadata(core, session.SessionMetadata{Transport: "serial", Endpoint: "in-memory", Label: "Isolated echo"}); err != nil {

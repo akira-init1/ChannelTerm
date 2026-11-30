@@ -41,7 +41,7 @@ func TestManagerPublishesOnlyAcceptedCandidates(t *testing.T) {
 	publish := func(info SessionInfo) { published = append(published, info) }
 	ctx, cancel := context.WithCancel(t.Context())
 	late, _ := New("late", newFakeTransport())
-	_, _, err := m.Open(ctx, meta, meta.Endpoint, false, func() (Session, error) {
+	_, _, err := m.Open(ctx, meta, meta.Endpoint, false, func(context.Context) (Session, error) {
 		cancel()
 		return late, nil
 	}, publish)
@@ -53,7 +53,7 @@ func TestManagerPublishesOnlyAcceptedCandidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range 2 {
-		info, created, err := m.Open(t.Context(), meta, meta.Endpoint, false, func() (Session, error) { return active, nil }, publish)
+		info, created, err := m.Open(t.Context(), meta, meta.Endpoint, false, func(context.Context) (Session, error) { return active, nil }, publish)
 		if err != nil || created != (i == 0) || len(published) != 1 || published[0] != info {
 			t.Fatalf("open %d: %+v, created %v, published %+v, %v", i, info, created, published, err)
 		}
@@ -331,7 +331,7 @@ func TestManagerIgnoresRemovedSessionLifecycleAfterIDReuse(t *testing.T) {
 	}
 }
 
-func TestManagerGetOrCreateSharesOneEndpointSession(t *testing.T) {
+func TestManagerOpenSharesOneEndpointSession(t *testing.T) {
 	manager := NewManager()
 	metadata := SessionMetadata{Transport: "serial", Endpoint: "COM8"}
 	var createdCount int
@@ -343,12 +343,12 @@ func TestManagerGetOrCreateSharesOneEndpointSession(t *testing.T) {
 	}, 2)
 	for range 2 {
 		go func() {
-			info, created, err := manager.GetOrCreate(context.Background(), metadata, func() (Session, error) {
+			info, created, err := manager.Open(context.Background(), metadata, metadata.Endpoint, false, func(context.Context) (Session, error) {
 				createdMu.Lock()
 				createdCount++
 				createdMu.Unlock()
 				return New("shared-board", newFakeTransport())
-			})
+			}, nil)
 			results <- struct {
 				info    SessionInfo
 				created bool
@@ -359,7 +359,7 @@ func TestManagerGetOrCreateSharesOneEndpointSession(t *testing.T) {
 	first := <-results
 	second := <-results
 	if first.err != nil || second.err != nil {
-		t.Fatalf("GetOrCreate() errors = %v, %v", first.err, second.err)
+		t.Fatalf("Open() errors = %v, %v", first.err, second.err)
 	}
 	createdMu.Lock()
 	count := createdCount
@@ -382,13 +382,13 @@ func TestManagerCloseWaitsForOpeningAndRejectsRegistration(t *testing.T) {
 	created := make(chan Session, 1)
 	result := make(chan error, 1)
 	go func() {
-		_, _, err := manager.GetOrCreate(context.Background(), SessionMetadata{Transport: "serial", Endpoint: "COM8"}, func() (Session, error) {
+		_, _, err := manager.Open(context.Background(), SessionMetadata{Transport: "serial", Endpoint: "COM8"}, "COM8", false, func(context.Context) (Session, error) {
 			close(createStarted)
 			<-allowCreate
 			terminal, createErr := New("opening", newFakeTransport())
 			created <- terminal
 			return terminal, createErr
-		})
+		}, nil)
 		result <- err
 	}()
 	<-createStarted
@@ -402,7 +402,7 @@ func TestManagerCloseWaitsForOpeningAndRejectsRegistration(t *testing.T) {
 	}
 	close(allowCreate)
 	if err := <-result; !errors.Is(err, ErrManagerClosed) {
-		t.Fatalf("GetOrCreate() error = %v, want ErrManagerClosed", err)
+		t.Fatalf("Open() error = %v, want ErrManagerClosed", err)
 	}
 	if err := <-closed; err != nil {
 		t.Fatalf("Close() error = %v", err)

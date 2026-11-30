@@ -44,9 +44,9 @@ receive the original reader error recorded before cleanup.
 
 ## Ownership and concurrency
 
-For SSH, Application establishes the PTY before transferring its Channel to
-`session.NewFromChannel`. The caller retains the stream if construction fails. Serial still
-uses `Core.Connect` to open its Channel. In both paths the Session owns the established
+For both serial and SSH, Application establishes the stream before handing it to
+`session.NewFromChannel`. The opening service closes the stream if construction fails.
+After successful handoff the Session owns the established
 Channel until close. One reader goroutine calls `Channel.Read` and appends bytes to the receive buffer.
 Session never delegates Channel reads to consumers.
 
@@ -134,12 +134,12 @@ monotonically increasing counter and are not reused during Manager lifetime.
 Lookup and removal accept the opaque Session ID or short reference. `Remove` transfers ownership
 without closing; its caller must close the returned Session. `Close` removes and attempts to close
 every current registration, joining cleanup errors after all Sessions have been processed. Shutdown
-is irreversible: it first rejects new registration, waits for every in-progress `GetOrCreate`
+is irreversible: it first rejects new registration, waits for every in-progress `Open`
 attempt, and closes any candidate that finishes after shutdown began. Concurrent callers of
 `Manager.Close` wait for the same cleanup. All callers receive its joined error, including callers
 that arrive after shutdown completes.
 
-`GetOrCreate` reserves an endpoint while one connection attempt is in progress. Within one Manager,
+`Open` reserves an endpoint while one connection attempt is in progress. Within one Manager,
 it returns the existing active Session for the same exact `transport + endpoint` pair. `new`,
 `connecting`, `open`, and `closing` Sessions still own an endpoint. `failed` and `closed`
 registrations do not prevent a later attempt.

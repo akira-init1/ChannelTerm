@@ -29,6 +29,8 @@ type Manager struct {
 	closeDone      chan struct{} // non-nil once shutdown has taken ownership
 	closeErr       error         // published by closing closeDone
 	openingDone    sync.WaitGroup
+	openingContext context.Context
+	cancelOpenings context.CancelFunc
 }
 
 // SessionMetadata describes fixed, display-oriented information for a Session.
@@ -90,11 +92,14 @@ func NewManager() *Manager {
 // NewObservedManager reports Session registration and closure outside Manager locks.
 // The optional observer must be safe for concurrent calls.
 func NewObservedManager(observe func(event, reference, reason string)) *Manager {
+	openingContext, cancelOpenings := context.WithCancel(context.Background())
 	manager := &Manager{
 		observe:        observe,
 		sessions:       make(map[string]registeredSession),
 		nextReferences: make(map[string]uint64),
 		openings:       make(map[string]*endpointOpening),
+		openingContext: openingContext,
+		cancelOpenings: cancelOpenings,
 	}
 	return manager
 }
@@ -134,30 +139,14 @@ func (m *Manager) RegisterWithMetadata(s Session, metadata SessionMetadata) erro
 	return nil
 }
 
-// GetOrCreate returns the active Session for metadata's transport and endpoint
-// or creates exactly one new Session through create.
-//
-// create runs without Manager's lock because opening a Transport can block. Its
-// caller retains ownership of a failed candidate, while Manager takes ownership
-// only after successful registration. Concurrent callers for the same endpoint
-// wait for the first attempt and receive the same successful Session or error.
-// Failed and closed Sessions do not prevent a later retry.
-func (m *Manager) GetOrCreate(ctx context.Context, metadata SessionMetadata, create func() (Session, error)) (SessionInfo, bool, error) {
-	return m.GetOrCreateByKey(ctx, metadata, metadata.Endpoint, create)
-}
-
-// GetOrCreateByKey compares a Transport-provided endpoint key while preserving
-// the actual endpoint in public metadata. Concurrent equivalent opens share one result.
-func (m *Manager) GetOrCreateByKey(ctx context.Context, metadata SessionMetadata, reuseKey string, create func() (Session, error)) (SessionInfo, bool, error) {
-	return m.Open(ctx, metadata, reuseKey, false, create, nil)
-}
-
 // Open reserves an endpoint, creates a candidate outside the lock, and publishes
-// its registration. independent bypasses reuse. On success publish, if provided,
+// its registration. The create context bounds setup and is cancelled on shutdown.
+// Concurrent openers with the same reuse key share one result unless independent
+// is set. On success publish, if provided,
 // binds the Host's companion resources to the allocated reference before readers
 // or concurrent openers can observe it. This callback must perform only local
 // bookkeeping and must never call Manager methods, wait for I/O, or close resources.
-func (m *Manager) Open(ctx context.Context, metadata SessionMetadata, reuseKey string, independent bool, create func() (Session, error), publish func(SessionInfo)) (SessionInfo, bool, error) {
+func (m *Manager) Open(ctx context.Context, metadata SessionMetadata, reuseKey string, independent bool, create func(context.Context) (Session, error), publish func(SessionInfo)) (SessionInfo, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return SessionInfo{}, false, err
 	}
@@ -220,17 +209,14 @@ func (m *Manager) Open(ctx context.Context, metadata SessionMetadata, reuseKey s
 	}
 }
 
-// CreateIndependent reserves a separate connection attempt, even if an endpoint
-// already has a live Session. Close waits for candidate cleanup. These Sessions
-// are selected by ID or reference and do not replace the default reusable shell.
-func (m *Manager) CreateIndependent(ctx context.Context, metadata SessionMetadata, create func() (Session, error)) (SessionInfo, bool, error) {
-	return m.Open(ctx, metadata, metadata.Endpoint, true, create, nil)
-}
-
 // createReserved transfers ownership only after registration. The caller has
 // reserved an opening, so shutdown waits until any rejected candidate is closed.
-func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, reuseKey string, create func() (Session, error), independent bool, publish func(SessionInfo)) (SessionInfo, error) {
-	candidate, err := create()
+func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, reuseKey string, create func(context.Context) (Session, error), independent bool, publish func(SessionInfo)) (SessionInfo, error) {
+	setup, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(m.openingContext, cancel)
+	defer stop()
+	defer cancel()
+	candidate, err := create(setup)
 	if err == nil && candidate == nil {
 		err = errors.New("session create function returned nil session")
 	}
@@ -448,6 +434,7 @@ func (m *Manager) Close() error {
 		return m.closeErr
 	}
 	m.closeDone = make(chan struct{})
+	m.cancelOpenings()
 	m.mu.Unlock()
 	m.openingDone.Wait()
 	m.mu.Lock()

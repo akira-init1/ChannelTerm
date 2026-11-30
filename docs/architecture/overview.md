@@ -14,7 +14,7 @@ flowchart TB
     application --> sessions["Session / Manager"]
     application --> devices["Device Registry"]
     application --> policy["Connection Policy"]
-    sessions -.->|"Connection setup"| transport["Transport"]
+    application -->|"Open under an endpoint reservation"| transport["Transport"]
     transport -->|"Establishes and transfers the stream"| channel["Channel"]
     sessions <-->|"Established I/O"| channel
 ```
