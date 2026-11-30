@@ -84,6 +84,9 @@ func TestExternalBridgeMCPLifecycle(t *testing.T) {
 	if status := callTool(t, other, "debug_bridge_status", control); !status.IsError || strings.Contains(resultText(t, status), start.Status.Address) {
 		t.Fatal("foreign credential received detailed bridge status")
 	}
+	if r := callTool(t, other, "debug_bridge_renew", control); !r.IsError {
+		t.Fatal("foreign credential renewed the bridge heartbeat")
+	}
 	if r := callTool(t, client, "debug_bridge_renew", control); r.IsError {
 		t.Fatal(resultText(t, r))
 	}

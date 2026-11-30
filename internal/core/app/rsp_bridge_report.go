@@ -40,17 +40,11 @@ func (a *Application) ReportRSPBridge(ctx context.Context, q BridgeReportRequest
 	if err != nil {
 		return BridgeReportResult{}, err
 	}
-	ctx, finish, err := a.guardConnection(ctx, r.connection)
+	ctx, finish, err := a.guardBridgeWriter(ctx, r)
 	if err != nil {
 		return BridgeReportResult{}, err
 	}
 	defer finish()
-	if !a.matchesRequestRegistration(ctx, r.reference) {
-		return BridgeReportResult{}, ErrSessionNotFound
-	}
-	if !localOperator(ctx) {
-		ctx = ExternalControl(ctx)
-	}
 	if q.Kind != "command" && q.Kind != "result" && q.Kind != "state" {
 		return BridgeReportResult{}, errors.New("report kind must be command, result, or state")
 	}

@@ -494,6 +494,18 @@ func (a *Application) ownedBridge(ctx context.Context, id, owner string, effect 
 	return r, nil
 }
 
+// guardBridgeWriter fences queued requests across endpoint revocation. Each
+// mutation checks its writer proof again under the relevant admission lock.
+func (a *Application) guardBridgeWriter(ctx context.Context, r *bridgeRun) (context.Context, func() error, error) {
+	if !a.matchesRequestRegistration(ctx, r.reference) {
+		return nil, nil, ErrSessionNotFound
+	}
+	if !localOperator(ctx) {
+		ctx = ExternalControl(ctx)
+	}
+	return a.guardConnection(ctx, r.connection)
+}
+
 // RSPBridgeStatus reads active or retained state for the original credential
 // and delegation. Reading never renews a lease or acts on a successor Session.
 func (a *Application) RSPBridgeStatus(ctx context.Context, id, owner string) (status BridgeStatus, err error) {
@@ -527,18 +539,43 @@ func (a *Application) RSPBridgeStatus(ctx context.Context, id, owner string) (st
 // RenewRSPBridge renews the internal lease before extending the 60-second
 // management TTL, capped by the absolute lifetime. An expired or ended operation
 // cannot be resurrected, even if the timer has not run yet.
-func (a *Application) RenewRSPBridge(id, owner string) (BridgeStatus, error) {
-	r, err := a.bridges.get(id, owner)
+func (a *Application) RenewRSPBridge(ctx context.Context, id, owner string) (BridgeStatus, error) {
+	r, err := a.ownedBridge(ctx, id, owner, ClientWrite)
 	if err != nil {
 		return BridgeStatus{}, err
 	}
+	ctx, finish, err := a.guardBridgeWriter(ctx, r)
+	if err != nil {
+		return BridgeStatus{}, err
+	}
+	defer finish()
 	r.op.Lock()
 	defer r.op.Unlock()
 	s := r.snapshot()
 	if bridgeEnded(s.State) || !time.Now().Before(s.ExpiresAt) || !time.Now().Before(s.MaxExpiresAt) {
-		return s, errors.New("bridge is ended or heartbeat expired")
+		return BridgeStatus{}, errors.New("bridge is ended or heartbeat expired")
 	}
-	if _, err := a.renewTaskLease(r.terminal.ID(), r.reference, r.owner); err != nil {
+	// A denied caller must neither extend the lease nor end a legitimate
+	// debugger. Only failure of an admitted renewal triggers resource cleanup.
+	var admissionErr error
+	checkWriter := a.leaseMutationCheck(ctx, r.terminal, r.reference)
+	check := func() error {
+		admissionErr = checkWriter()
+		if admissionErr != nil {
+			return admissionErr
+		}
+		if !time.Now().Before(s.ExpiresAt) || !time.Now().Before(s.MaxExpiresAt) {
+			return errors.New("bridge heartbeat expired while waiting for renewal")
+		}
+		return nil
+	}
+	if _, err := a.renewSessionLease(r.terminal.ID(), r.reference, r.owner, check); err != nil {
+		if admissionErr != nil {
+			if cause := context.Cause(ctx); cause != nil {
+				return BridgeStatus{}, cause
+			}
+			return BridgeStatus{}, admissionErr
+		}
 		r.end("failed", err)
 		return r.snapshot(), err
 	}

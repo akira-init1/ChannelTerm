@@ -1281,6 +1281,10 @@ write. A failure isolated to the data socket with unacknowledged traffic can sti
 TCP retransmission timeout; idle keepalive is not a per-write delivery deadline. The absolute
 lifetime below remains a bound. Validate packet-loss behavior on the deployed OS/network separately.
 
+Manual renewal requires the initiating credential and delegation, a live writer instance and the
+current control proof on the original registration. A denied renewal leaves the running bridge
+and its existing deadlines intact.
+
 Call `debug_bridge_renew` every thirty seconds **while listening, arranging recovery after a
 disconnect, or using a legacy helper**. It also renews the internal lease and fails closed if that
 lease has expired. Status reads, reports, and RSP traffic alone do not renew management time.

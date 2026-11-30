@@ -685,6 +685,10 @@ claiming target cleanup. There are no ACK-mode assumptions, injected detach comm
 signals in this lifecycle. See the [MCP contracts](../reference/mcp-tools.md#external-rsp-bridge-tools)
 and [external workflow](../getting-started/gdb-debugging.md#external-gdb-over-a-prepared-serial-session).
 
+Manual bridge renewal authenticates the original caller and rechecks current writer control
+under the lease lock. A rejected caller cannot change either deadline or close the bridge. An
+admitted renewal that encounters an expired lease follows the original Session's cleanup path.
+
 `ReportRSPBridge` is an independent observation path. Publication and identical retries require the initiating
 credential and delegation, the management capability, and current write control on the original
 registration and lease. After waiting for a concurrent report or shutdown, Application checks

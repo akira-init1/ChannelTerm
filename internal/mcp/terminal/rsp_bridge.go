@@ -36,7 +36,7 @@ func (t *bridgeTool) Description() string {
 	case "debug_bridge_status":
 		return "Read external RSP bridge status without renewing its heartbeat or disclosing connection secrets. Disconnected retains exclusive ownership and does not mean the target or shell has recovered."
 	case "debug_bridge_renew":
-		return "Renew the external RSP bridge's management heartbeat and internal lease, including while listening or disconnected. Current authenticated rsp-client connections renew automatically. The 60-second grace and 24-hour absolute maximum cannot be resurrected. Expiry closes the serial Session without claiming target restoration."
+		return "Use the original credential and current writer control to renew the bridge heartbeat and internal lease, including while listening or disconnected. Current authenticated rsp-client connections renew automatically. The 60-second grace and 24-hour absolute maximum cannot be resurrected. Expiry closes the serial Session without claiming target restoration."
 	case "debug_bridge_restore":
 		return "After external GDB disconnects and the target returns to its shell, explicitly confirm readiness and supply the pre-debug stty -g value. Applies and reads back that value, then verifies a fresh shell marker before releasing the lease. Never injects RSP detach. Failure or ten-second timeout closes the Session."
 	default:
@@ -129,7 +129,7 @@ func (t *bridgeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resu
 	case "debug_bridge_status":
 		status, err = t.application.RSPBridgeStatus(ctx, q.BridgeID, q.Owner)
 	case "debug_bridge_renew":
-		status, err = t.application.RenewRSPBridge(q.BridgeID, q.Owner)
+		status, err = t.application.RenewRSPBridge(ctx, q.BridgeID, q.Owner)
 	default:
 		status, err = t.application.CloseRSPBridgeForClient(ctx, q.BridgeID, q.Owner)
 	}

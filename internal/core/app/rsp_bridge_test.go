@@ -329,7 +329,7 @@ func TestRSPBridgeAuthorizationRetryAndExpiry(t *testing.T) {
 	if _, err := a.RSPBridgeStatus(WithLocalOperator(t.Context()), id, "wrong"); err == nil {
 		t.Fatal("wrong read owner")
 	}
-	if _, err := a.RenewRSPBridge(id, "wrong"); err == nil {
+	if _, err := a.RenewRSPBridge(WithLocalOperator(t.Context()), id, "wrong"); err == nil {
 		t.Fatal("wrong renew owner")
 	}
 	// Model elapsed lease time without sleeping or requiring a finer OS clock.
@@ -340,7 +340,7 @@ func TestRSPBridgeAuthorizationRetryAndExpiry(t *testing.T) {
 	beforeRenewal := r.status.ExpiresAt
 	r.mu.Unlock()
 	r.op.Unlock()
-	renewed, err := a.RenewRSPBridge(id, bridgeTestOwner)
+	renewed, err := a.RenewRSPBridge(WithLocalOperator(t.Context()), id, bridgeTestOwner)
 	if err != nil || !renewed.ExpiresAt.After(beforeRenewal) {
 		t.Fatalf("renew: %v", err)
 	}
@@ -355,7 +355,7 @@ func TestRSPBridgeAuthorizationRetryAndExpiry(t *testing.T) {
 	r.mu.Lock()
 	r.status.ExpiresAt = time.Now().Add(-time.Second)
 	r.mu.Unlock()
-	if _, err := a.RenewRSPBridge(id, bridgeTestOwner); err == nil {
+	if _, err := a.RenewRSPBridge(WithLocalOperator(t.Context()), id, bridgeTestOwner); err == nil {
 		t.Fatal("expired heartbeat resurrected")
 	}
 	waitBridgeState(t, a, id, "failed")
