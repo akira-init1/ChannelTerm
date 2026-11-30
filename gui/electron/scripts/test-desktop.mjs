@@ -190,7 +190,7 @@ await copyFile(
 const fixture = await startFixture();
 // Shortcut settings persist: keep every test window off the user's GUI profile.
 const profile = await mkdtemp(resolve("test-results/desktop-profile-"));
-const codexProfile = resolve(profile, "codex");
+const codexProfile = resolve(profile, "codex-profile");
 await mkdir(codexProfile);
 const profilePreload = resolve(profile, "profile.cjs");
 await writeFile(
