@@ -79,7 +79,9 @@ and Host/credential. Internal connections reuse it; attach declares a monitor us
 that use, and command exit best-effort ends the instance. Heartbeats renew presence only. A failed
 renewal rejects subsequent calls, requiring explicit reconnection without replaying input. Commands
 that never contact a Host, including independent SSH file connections, do not start a Host merely
-to advertise presence. Older Hosts without the tool retain instance-unknown behavior.
+to advertise presence. Host-backed MCP commands require `client_instance` and `terminal_control`
+with single-operation support (`multi_call`). If the Host lacks either, update and restart it
+before reconnecting. The CLI rejects the connection before registration or terminal work.
 
 The authenticated credential determines user/agent identity, not the CLI executable. A caller may
 link a CLI child to an exact parent operation using the private

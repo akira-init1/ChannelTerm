@@ -29,7 +29,7 @@ func (s *mcpAttachSession) controlStatus(ctx context.Context) (app.ControlStatus
 		Control app.ControlStatus `json:"control"`
 	}
 	c, ok := s.client.(*instanceMCPClient)
-	if !ok || !c.controls.available {
+	if !ok {
 		return out.Control, app.ErrControlRequired
 	}
 	err := c.controlCall(ctx, map[string]any{"action": "status", "session_id": s.id}, &out)
@@ -41,7 +41,7 @@ func (s *mcpAttachSession) controlAction(ctx context.Context, request attachCont
 		Result  app.ControlResult `json:"result"`
 	}
 	c, ok := s.client.(*instanceMCPClient)
-	if !ok || !c.controls.available || request.target.SessionID != s.id {
+	if !ok || request.target.SessionID != s.id {
 		return attachControlReply{}, app.ErrControlRequired
 	}
 	err := c.controlCall(ctx, map[string]any{"action": request.action, "session_id": request.target.SessionID, "version": request.target.Version, "operation_id": request.target.OperationID}, &out)

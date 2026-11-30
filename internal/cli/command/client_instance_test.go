@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
@@ -13,6 +14,73 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+func TestCLIRequiresHostPresenceAndSingleOperationControl(t *testing.T) {
+	t.Setenv("CHANNELTERM_CLIENT_DELEGATION", "")
+	for _, tc := range []struct {
+		name              string
+		presence, control bool
+		property          string
+	}{
+		{"missing presence", false, true, "boolean"},
+		{"missing control", true, false, ""},
+		{"old control", true, true, ""},
+		{"malformed control", true, true, "string"},
+		{"paginated current host", true, true, "boolean"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := protocol.NewServer(&protocol.Implementation{Name: "fixture", Version: "test"}, &protocol.ServerOptions{PageSize: 1})
+			var presenceCalls atomic.Int32
+			if tc.presence {
+				server.AddTool(&protocol.Tool{Name: "client_instance", InputSchema: map[string]any{"type": "object"}}, func(_ context.Context, _ *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
+					presenceCalls.Add(1)
+					return &protocol.CallToolResult{StructuredContent: map[string]any{
+						"credential": app.InstanceProof{ID: "fixture-id", Secret: "fixture-secret"},
+						"instance":   app.ClientInstance{Client: session.ClientIdentity{Kind: "user"}},
+					}}, nil
+				})
+			}
+			if tc.control {
+				properties := map[string]any{}
+				if tc.property != "" {
+					properties["multi_call"] = map[string]any{"type": tc.property}
+				}
+				server.AddTool(&protocol.Tool{Name: "terminal_control", InputSchema: map[string]any{"type": "object", "properties": properties}}, func(_ context.Context, _ *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
+					t.Error("capability discovery dispatched terminal control")
+					return &protocol.CallToolResult{}, nil
+				})
+			}
+			ctx := t.Context()
+			st, ct := protocol.NewInMemoryTransports()
+			s, err := server.Connect(ctx, st, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			client := protocol.NewClient(&protocol.Implementation{Name: "fixture-cli", Version: "test"}, nil)
+			remote, err := client.Connect(ctx, ct, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer remote.Close()
+			cli, err := newInstanceMCPClient(ctx, remote, "memory")
+			if cli != nil {
+				defer cli.Close()
+			}
+			want := tc.presence && tc.control && tc.property == "boolean"
+			if (err == nil) != want || (cli != nil) != want {
+				t.Fatalf("usable client = %t, error = %v, want usable = %t", cli != nil, err, want)
+			}
+			var wantCalls int32
+			if want {
+				wantCalls = 1
+			}
+			if got := presenceCalls.Load(); got != wantCalls {
+				t.Fatalf("registration calls = %d, want %d", got, wantCalls)
+			}
+		})
+	}
+}
 
 func TestCLIInstanceDelegationPreservesAgentAndRejectsForgery(t *testing.T) {
 	host := newAttachTestHost(t)

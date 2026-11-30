@@ -14,13 +14,11 @@ import (
 type capturedInputControlKey struct{}
 
 type commandControls struct {
-	mu              sync.Mutex
-	available       bool
-	singleOperation bool
-	kind            string
-	scopes          map[string]app.ControlProof
-	leases          map[string]app.ControlProof
-	targets         map[string]string
+	mu      sync.Mutex
+	kind    string
+	scopes  map[string]app.ControlProof
+	leases  map[string]app.ControlProof
+	targets map[string]string
 }
 
 func (c *instanceMCPClient) controlCall(ctx context.Context, args map[string]any, out any) error {
@@ -39,7 +37,7 @@ func (c controlProofClient) CallTool(ctx context.Context, q *protocol.CallToolPa
 }
 
 func (c *instanceMCPClient) controlMetadata(ctx context.Context, q *protocol.CallToolParams) (string, error) {
-	if !c.controls.available || q.Name == "terminal_control" || q.Name == "client_instance" {
+	if q.Name == "terminal_control" || q.Name == "client_instance" {
 		return "", nil
 	}
 	encoded, err := json.Marshal(q.Arguments)
@@ -97,7 +95,7 @@ func (c *instanceMCPClient) controlMetadata(ctx context.Context, q *protocol.Cal
 				return "", err
 			}
 			p = app.ControlProof{Version: result.Control.Version, OperationID: result.Control.OperationID}
-			if q.Name != "terminal_write" || !c.controls.singleOperation {
+			if q.Name != "terminal_write" {
 				c.controls.scopes[args.SessionID] = p
 			}
 		}
@@ -136,7 +134,7 @@ func (c *instanceMCPClient) endControls(ctx context.Context) {
 // captureControlInput pins queued foreground input before it waits behind I/O.
 func (s *mcpAttachSession) captureControlInput(ctx context.Context) (context.Context, error) {
 	c, ok := s.client.(*instanceMCPClient)
-	if !ok || !c.controls.available {
+	if !ok {
 		return ctx, nil
 	}
 	q := &protocol.CallToolParams{Name: "terminal_write", Arguments: map[string]any{"session_id": s.id}}

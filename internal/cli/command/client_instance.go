@@ -52,38 +52,38 @@ func newInstanceMCPClient(ctx context.Context, remote *protocol.ClientSession, e
 	c.controls.targets = make(map[string]string)
 	c.controls.scopes = make(map[string]app.ControlProof)
 	c.controls.leases = make(map[string]app.ControlProof)
-	// Capability discovery distinguishes old Hosts from registration failures. Never
-	// silently downgrade provenance after a new Host rejects an offered delegation.
-	listed, err := remote.ListTools(ctx, nil)
-	if err != nil {
-		return nil, err
-	}
-	found := false
-	for _, t := range listed.Tools {
-		found = found || t.Name == "client_instance"
-		if t.Name == "terminal_control" {
-			c.controls.available = true
-			schema, _ := t.InputSchema.(map[string]any)
-			properties, _ := schema["properties"].(map[string]any)
-			c.controls.singleOperation = properties["multi_call"] != nil
+	// The CLI relies on instance attribution and on agent raw writes ending
+	// the operation. Check both contracts before creating remote state.
+	var presence, control bool
+	for tool, err := range remote.Tools(ctx, nil) {
+		if err != nil {
+			return nil, err
 		}
+		switch tool.Name {
+		case "client_instance":
+			presence = true
+		case "terminal_control":
+			schema, _ := tool.InputSchema.(map[string]any)
+			properties, _ := schema["properties"].(map[string]any)
+			option, _ := properties["multi_call"].(map[string]any)
+			control = option["type"] == "boolean"
+		}
+		if presence && control {
+			break
+		}
+	}
+	if !presence || !control {
+		return nil, errors.New("incompatible Host: update and restart the Host to provide client_instance and terminal_control with multi_call")
 	}
 	delegation := os.Getenv("CHANNELTERM_CLIENT_DELEGATION")
 	if delegation != "" && os.Getenv("CHANNELTERM_CLIENT_DELEGATION_ENDPOINT") != endpoint {
 		return nil, errors.New("client delegation endpoint mismatch")
 	}
-	if !found {
-		if delegation != "" {
-			return nil, errors.New("Host does not support client delegation")
-		}
-		close(c.done)
-		return c, nil
-	}
 	var registered struct {
 		Credential app.InstanceProof  `json:"credential"`
 		Instance   app.ClientInstance `json:"instance"`
 	}
-	err = callMCPTool(ctx, remote, "client_instance", map[string]any{"action": "register", "name": "ChannelTerm CLI", "entry": "cli", "delegation": delegation}, &registered)
+	err := callMCPTool(ctx, remote, "client_instance", map[string]any{"action": "register", "name": "ChannelTerm CLI", "entry": "cli", "delegation": delegation}, &registered)
 	if err != nil {
 		return nil, err
 	}
@@ -129,19 +129,17 @@ func (c *instanceMCPClient) CallTool(ctx context.Context, params *protocol.CallT
 		return nil, errors.New("client presence renewal failed; reconnect explicitly, input was not retried")
 	}
 	q := *params
-	if c.proof.ID != "" {
-		q.Meta = protocol.Meta{}
-		for k, v := range params.Meta {
-			q.Meta[k] = v
-		}
-		q.Meta["io.channelterm/instance"] = c.proof
+	q.Meta = protocol.Meta{}
+	for k, v := range params.Meta {
+		q.Meta[k] = v
 	}
+	q.Meta["io.channelterm/instance"] = c.proof
 	target, controlErr := c.controlMetadata(ctx, &q)
 	if controlErr != nil {
 		return nil, controlErr
 	}
 	result, err := c.ClientSession.CallTool(ctx, &q)
-	if c.controls.kind == "agent" && c.controls.singleOperation && err == nil && !result.IsError &&
+	if c.controls.kind == "agent" && err == nil && !result.IsError &&
 		(q.Name == "debug_stop" || q.Name == "debug_bridge_close" || q.Name == "debug_bridge_restore") {
 		c.controls.mu.Lock()
 		delete(c.controls.scopes, target)
@@ -189,7 +187,7 @@ func (c *instanceMCPClient) CallTool(ctx context.Context, params *protocol.CallT
 		delete(c.controls.leases, target)
 		c.controls.mu.Unlock()
 	}
-	if err != nil || result.IsError || c.proof.ID == "" {
+	if err != nil || result.IsError {
 		return result, err
 	}
 	// Attachment monitoring is explicit and ends on detach, including during a
@@ -230,12 +228,10 @@ func (c *instanceMCPClient) finish() error {
 	c.once.Do(func() {
 		close(c.stop)
 		<-c.done
-		if c.proof.ID != "" {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			c.endControls(ctx)
-			_ = callMCPTool(ctx, c.ClientSession, "client_instance", map[string]any{"action": "end", "credential": c.proof}, nil)
-			cancel()
-		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		c.endControls(ctx)
+		_ = callMCPTool(ctx, c.ClientSession, "client_instance", map[string]any{"action": "end", "credential": c.proof}, nil)
+		cancel()
 		err = c.ClientSession.Close()
 	})
 	return err
