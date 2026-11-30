@@ -203,6 +203,11 @@ event followed by one terminal `result` or `error` event. HTTP 200 may therefore
 error; clients must inspect `event`. Validation/authentication errors before streaming keep their
 normal HTTP statuses. Without opt-in, existing JSON responses and strict unknown-key rejection remain.
 
+The shared SSH CLI checks the response media type against the requested mode. It accepts one JSON
+object (8 KiB maximum) in strict mode. In confirmation mode each newline-terminated event must fit
+in 8 KiB including its newline, and the terminal event must end the stream. A mismatched, truncated
+or ambiguous response fails the command. Check the Host's Session list before retrying creation.
+
 ```json
 {"event":"trust","challenge_id":"64-lowercase-hex-capability","address":"[example.invalid]:2222","algorithm":"ssh-ed25519","fingerprint":"SHA256:verified-server-fingerprint"}
 {"event":"result","session_id":"opaque-session-id","reused":false}

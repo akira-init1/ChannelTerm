@@ -98,6 +98,7 @@ func TestSharedSSHConfirmsHandshake(t *testing.T) {
 			}
 			switch r.URL.Path {
 			case guiapi.SSHPath:
+				w.Header().Set("Content-Type", "application/x-ndjson")
 				var req guiapi.SSHRequest
 				if json.NewDecoder(r.Body).Decode(&req) != nil || !req.ConfirmHostKey || req.Password == nil || *req.Password != "fixture-password" {
 					t.Error("missing shared credentials/confirmation")
@@ -140,5 +141,61 @@ func TestSharedSSHConfirmsHandshake(t *testing.T) {
 		if approve && (err != nil || id != "fixture-session") || !approve && (err == nil || id != "") {
 			t.Fatalf("approve=%t id=%q err=%v", approve, id, err)
 		}
+	}
+}
+
+func TestSharedSSHRequiresRequestedResponseProtocol(t *testing.T) {
+	t.Setenv(httpAuthTokenEnvVar, "fixture-management")
+	const plain = `{"session_id":"fixture-session"}`
+	const result = `{"event":"result","session_id":"fixture-session"}` + "\n"
+	const failure = `{"error":"authentication_failed"}`
+	const streamFailure = `{"event":"error","error":"authentication_failed"}` + "\n"
+	for _, test := range []struct {
+		name, media, body string
+		confirm           bool
+		status            int
+		wantID, wantError string
+	}{
+		{"strict success", "application/json; charset=utf-8", plain, false, 200, "fixture-session", ""},
+		{"strict setup failure", "application/json", failure, false, 422, "", "SSH authentication failed"},
+		{"known key stream", "application/x-ndjson", result, true, 200, "fixture-session", ""},
+		{"stream failure", "application/x-ndjson", streamFailure, true, 200, "", "SSH authentication failed"},
+		{"unexpected stream", "application/x-ndjson", result, false, 200, "", "invalid shared SSH result"},
+		{"unexpected result tag", "application/json", result, false, 200, "", "invalid shared SSH result"},
+		{"ambiguous strict result", "application/json", plain + failure, false, 200, "", "invalid shared SSH result"},
+		{"strict response limit", "application/json", plain + strings.Repeat(" ", 8192), false, 200, "", "invalid shared SSH result"},
+		{"result with failure status", "application/json", plain, false, 422, "", "invalid shared SSH result"},
+		{"unexpected plain reply", "application/json", plain, true, 200, "", "invalid shared SSH result"},
+		{"ambiguous stream result", "application/x-ndjson", result + streamFailure, true, 200, "", "invalid shared SSH result"},
+		{"wrong terminal event", "application/x-ndjson", `{"event":"trust","error":"authentication_failed"}` + "\n", true, 200, "", "invalid shared SSH result"},
+		{"stream frame limit", "application/x-ndjson", strings.Repeat(" ", 8192) + result, true, 200, "", "invalid shared SSH result"},
+		{"unfinished frame", "application/x-ndjson", strings.TrimSuffix(result, "\n"), true, 200, "", "invalid shared SSH result"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != guiapi.SSHPath {
+					t.Error("unexpected confirmation request")
+				}
+				w.Header().Set("Content-Type", test.media)
+				w.WriteHeader(test.status)
+				io.WriteString(w, test.body)
+			}))
+			defer host.Close()
+			endpoint, err := url.Parse(host.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings := sshtransport.Config{PrivateKeyPath: "fixture-key"}
+			if test.confirm {
+				settings.ConfirmHostKey = func(context.Context, sshtransport.HostKey) (bool, error) {
+					t.Error("unexpected trust prompt")
+					return false, nil
+				}
+			}
+			id, err := createSharedSSH(context.Background(), endpoint, settings, "", false, false)
+			if id != test.wantID || test.wantError == "" && err != nil || test.wantError != "" && (err == nil || !strings.Contains(err.Error(), test.wantError)) {
+				t.Fatalf("id=%q err=%v", id, err)
+			}
+		})
 	}
 }

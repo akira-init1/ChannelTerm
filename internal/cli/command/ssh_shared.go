@@ -1,12 +1,14 @@
 package command
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -161,36 +163,45 @@ func createSharedSSH(ctx context.Context, endpoint *url.URL, c sshtransport.Conf
 	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusUnprocessableEntity {
 		return "", fmt.Errorf("shared SSH creation returned HTTP %d; check Host version, management credential and SSH settings", response.StatusCode)
 	}
-	decoder := json.NewDecoder(io.LimitReader(response.Body, 8192))
-	for attempt := 0; attempt < 2; attempt++ {
-		var event struct {
-			Event                                  string
-			SessionID                              string `json:"session_id"`
-			Challenge                              string `json:"challenge_id"`
-			Address, Algorithm, Fingerprint, Error string
+	const maxFrame = 8192
+	media, _, err := mime.ParseMediaType(response.Header.Get("Content-Type"))
+	if err != nil {
+		return "", errSharedSSHResult
+	}
+	if !request.ConfirmHostKey {
+		if media != "application/json" {
+			return "", errSharedSSHResult
 		}
-		if err := decoder.Decode(&event); err != nil {
-			return "", fmt.Errorf("read SSH creation result (check channelterm list before retrying): %w", err)
+		body, err := io.ReadAll(io.LimitReader(response.Body, maxFrame+1))
+		var result sharedSSHEvent
+		if err != nil || len(body) > maxFrame || json.Unmarshal(body, &result) != nil || result.Event != "" {
+			return "", errSharedSSHResult
 		}
-		if event.Error != "" {
-			switch event.Error {
-			case "authentication_failed":
-				return "", errors.New("SSH authentication failed; verify the identity or use --ask-password or --ask-passphrase")
-			case "host_key_rejected":
-				return "", errors.New("SSH host key rejected; check known_hosts")
-			case "cancelled":
-				return "", errors.New("SSH setup cancelled")
-			default:
-				return "", errors.New("Host could not open SSH; check the target and connection settings")
-			}
+		return result.outcome(response.StatusCode == http.StatusOK)
+	}
+	if response.StatusCode != http.StatusOK || media != "application/x-ndjson" {
+		return "", errSharedSSHResult
+	}
+	// Read one complete frame before prompting. Waiting for EOF here would
+	// deadlock while the Host waits for the decision on the live handshake.
+	reader := bufio.NewReaderSize(response.Body, maxFrame)
+	readEvent := func() (sharedSSHEvent, error) {
+		line, err := reader.ReadSlice('\n')
+		var event sharedSSHEvent
+		if err != nil || json.Unmarshal(line, &event) != nil {
+			return event, errSharedSSHResult
 		}
-		if response.StatusCode == http.StatusOK && (event.Event == "result" || !request.ConfirmHostKey && event.Event == "") && sharedSSHIdentifier.MatchString(event.SessionID) {
-			return event.SessionID, nil
-		}
-		if attempt != 0 || c.ConfirmHostKey == nil || event.Event != "trust" || !sharedSSHChallenge.MatchString(event.Challenge) ||
+		return event, nil
+	}
+	event, err := readEvent()
+	if err != nil {
+		return "", err
+	}
+	if event.Event == "trust" {
+		if event.SessionID != "" || event.Error != "" || !sharedSSHChallenge.MatchString(event.Challenge) ||
 			event.Address == "" || event.Algorithm == "" || event.Fingerprint == "" ||
 			strings.ContainsFunc(event.Address+event.Algorithm+event.Fingerprint, unicode.IsControl) {
-			return "", errors.New("invalid shared SSH result; check channelterm list before retrying")
+			return "", errSharedSSHResult
 		}
 		accept, err := c.ConfirmHostKey(ctx, sshtransport.HostKey{Address: event.Address, Algorithm: event.Algorithm, Fingerprint: event.Fingerprint})
 		if err != nil {
@@ -204,6 +215,54 @@ func createSharedSSH(ctx context.Context, endpoint *url.URL, c sshtransport.Conf
 		if decision.StatusCode != http.StatusOK || !accept {
 			return "", errors.New("SSH host key was not approved")
 		}
+		event, err = readEvent()
+		if err != nil {
+			return "", err
+		}
 	}
-	return "", errors.New("missing SSH creation result")
+	if _, err := reader.ReadByte(); err != io.EOF {
+		return "", errSharedSSHResult
+	}
+	switch event.Event {
+	case "result":
+		return event.outcome(true)
+	case "error":
+		return event.outcome(false)
+	default:
+		return "", errSharedSSHResult
+	}
+}
+
+var errSharedSSHResult = errors.New("invalid shared SSH result; check channelterm list before retrying")
+
+type sharedSSHEvent struct {
+	Event                                  string
+	SessionID                              string `json:"session_id"`
+	Challenge                              string `json:"challenge_id"`
+	Address, Algorithm, Fingerprint, Error string
+}
+
+func (e sharedSSHEvent) outcome(success bool) (string, error) {
+	if e.Challenge != "" || e.Address != "" || e.Algorithm != "" || e.Fingerprint != "" {
+		return "", errSharedSSHResult
+	}
+	if success {
+		if e.Error != "" || !sharedSSHIdentifier.MatchString(e.SessionID) {
+			return "", errSharedSSHResult
+		}
+		return e.SessionID, nil
+	}
+	if e.Error == "" || e.SessionID != "" {
+		return "", errSharedSSHResult
+	}
+	switch e.Error {
+	case "authentication_failed":
+		return "", errors.New("SSH authentication failed; verify the identity or use --ask-password or --ask-passphrase")
+	case "host_key_rejected":
+		return "", errors.New("SSH host key rejected; check known_hosts")
+	case "cancelled":
+		return "", errors.New("SSH setup cancelled")
+	default:
+		return "", errors.New("Host could not open SSH; check the target and connection settings")
+	}
 }
