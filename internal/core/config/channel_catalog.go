@@ -47,7 +47,10 @@ func DefaultChannelCatalog() (ChannelCatalog, error) {
 	return ChannelCatalog{Path: filepath.Join(filepath.Dir(path), "channels.json")}, nil
 }
 
-const maxCatalogBytes = 1 << 20
+const (
+	maxCatalogBytes = 1 << 20
+	catalogVersion  = 3
+)
 
 var (
 	channelIDPattern   = regexp.MustCompile("^CH-[0-9a-f]{32}$")
@@ -118,9 +121,10 @@ type channelRecord struct {
 }
 
 type channelCatalogFile struct {
-	Version    int             `json:"version"`
-	Channels   []channelRecord `json:"channels"`
-	originalV1 []byte
+	Version  int               `json:"version"`
+	Channels []channelRecord   `json:"channels"`
+	Retired  map[string]string `json:"retired_names,omitempty"` // exact nickname to last owning resource ID
+	original []byte
 }
 
 // List returns a detached snapshot in creation order. A missing catalog is
@@ -154,7 +158,7 @@ func (s ChannelCatalog) selectChannels(id, tag string, all bool) ([]SavedChannel
 func (s ChannelCatalog) read() (channelCatalogFile, error) {
 	f, err := os.Open(s.Path)
 	if errors.Is(err, os.ErrNotExist) {
-		return channelCatalogFile{Version: 2, Channels: []channelRecord{}}, nil
+		return channelCatalogFile{Version: catalogVersion, Channels: []channelRecord{}}, nil
 	}
 	if err != nil {
 		return channelCatalogFile{}, err
@@ -167,10 +171,10 @@ func (s ChannelCatalog) read() (channelCatalogFile, error) {
 	var file channelCatalogFile
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
-	if len(data) > maxCatalogBytes || !utf8.Valid(data) || d.Decode(&file) != nil || d.Decode(new(any)) != io.EOF || (file.Version != 1 && file.Version != 2) || file.Channels == nil {
+	if len(data) > maxCatalogBytes || !utf8.Valid(data) || d.Decode(&file) != nil || d.Decode(new(any)) != io.EOF || file.Version < 1 || file.Version > catalogVersion || file.Channels == nil {
 		return channelCatalogFile{}, errors.New("invalid or unsupported Channel catalog")
 	}
-	if err := validateChannels(file.Channels); err != nil {
+	if err := file.validate(); err != nil {
 		return channelCatalogFile{}, err
 	}
 	if file.Version == 1 {
@@ -179,17 +183,22 @@ func (s ChannelCatalog) read() (channelCatalogFile, error) {
 				return channelCatalogFile{}, errors.New("version 1 Channel catalog cannot define SSH trust")
 			}
 		}
-		file.originalV1 = data
+	}
+	if file.Version < catalogVersion {
+		if file.Retired != nil {
+			return channelCatalogFile{}, errors.New("retired Channel names require catalog version 3")
+		}
+		file.original = data
 	}
 	return file, nil
 }
 
-func validateChannels(channels []channelRecord) error {
-	if len(channels) > 512 {
+func (f channelCatalogFile) validate() error {
+	if len(f.Channels) > 512 {
 		return errors.New("Channel catalog limit exceeded")
 	}
 	names, ids := map[string]bool{}, map[string]bool{}
-	for _, c := range channels {
+	for _, c := range f.Channels {
 		if err := c.validate(); err != nil {
 			return err
 		}
@@ -208,23 +217,29 @@ func validateChannels(channels []channelRecord) error {
 		}
 		names[c.Name], ids[c.ID] = true, true
 	}
+	for name, id := range f.Retired {
+		if names[name] || !validClientName(name) || strings.TrimSpace(name) != name || !channelIDPattern.MatchString(id) {
+			return errors.New("invalid retired Channel name or owner")
+		}
+	}
 	return nil
 }
 
-func (s ChannelCatalog) update(ctx context.Context, change func([]channelRecord) ([]channelRecord, error)) error {
+func (s ChannelCatalog) update(ctx context.Context, change func(*channelCatalogFile) error) error {
 	return withConfigLock(ctx, s.Path, 0o700, func() error {
 		current, err := s.read()
 		if err != nil {
 			return err
 		}
-		next, err := change(current.Channels)
-		if err != nil {
+		if err := change(&current); err != nil {
 			return err
 		}
-		if err := validateChannels(next); err != nil {
+		if err := current.validate(); err != nil {
 			return err
 		}
-		data, err := json.MarshalIndent(channelCatalogFile{Version: 2, Channels: next}, "", "  ")
+		previousVersion := current.Version
+		current.Version = catalogVersion
+		data, err := json.MarshalIndent(current, "", "  ")
 		if err != nil {
 			return err
 		}
@@ -234,8 +249,8 @@ func (s ChannelCatalog) update(ctx context.Context, change func([]channelRecord)
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if current.originalV1 != nil {
-			if err := s.preserveV1(current.originalV1); err != nil {
+		if current.original != nil {
+			if err := s.preserveOriginal(previousVersion, current.original); err != nil {
 				return err
 			}
 			if err := ctx.Err(); err != nil {
@@ -249,8 +264,8 @@ func (s ChannelCatalog) update(ctx context.Context, change func([]channelRecord)
 // Preserve the exact source bytes before the first operator edit upgrades the
 // catalog. A conflicting backup blocks publication. All catalog writers hold
 // the same lock. A backup is never used as runtime authority.
-func (s ChannelCatalog) preserveV1(original []byte) error {
-	path := s.Path + ".v1.bak"
+func (s ChannelCatalog) preserveOriginal(version int, original []byte) error {
+	path := fmt.Sprintf("%s.v%d.bak", s.Path, version)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, os.ErrExist) {
 		info, err := os.Lstat(path)
@@ -287,7 +302,7 @@ func (s ChannelCatalog) preserveV1(original []byte) error {
 	return syncDirectory(filepath.Dir(path))
 }
 
-// Create allocates a new identity even if an operator reuses a deleted name.
+// Create allocates a new identity under a previously unused nickname.
 // The default SSH port is 22. No credentials are accepted or generated.
 func (s ChannelCatalog) Create(ctx context.Context, name, backend, endpoint string, port int) (SavedChannel, error) {
 	var random [16]byte
@@ -298,35 +313,67 @@ func (s ChannelCatalog) Create(ctx context.Context, name, backend, endpoint stri
 		port = 22
 	}
 	c := SavedChannel{ID: "CH-" + hex.EncodeToString(random[:]), Name: name, Backend: backend, Endpoint: endpoint, SSHPort: port}
-	if err := s.update(ctx, func(all []channelRecord) ([]channelRecord, error) {
-		return append(all, channelRecord{SavedChannel: c}), nil
+	if err := s.update(ctx, func(f *channelCatalogFile) error {
+		if err := f.claimName(name, c.ID, ""); err != nil {
+			return err
+		}
+		f.Channels = append(f.Channels, channelRecord{SavedChannel: c})
+		return nil
 	}); err != nil {
 		return SavedChannel{}, err
 	}
 	return c, nil
 }
 
-// Rename changes only the nickname of the exact resource ID. Its target and
-// identity survive the rename. A stale ID cannot affect a replacement.
-func (s ChannelCatalog) Rename(ctx context.Context, id, name string) error {
-	return s.update(ctx, func(all []channelRecord) ([]channelRecord, error) {
-		i, err := channelIndex(all, id)
+// Rename changes the nickname of the exact resource ID. Reassigning another
+// resource's retired name requires an explicit, matching previous owner ID.
+func (s ChannelCatalog) Rename(ctx context.Context, id, name, previousOwner string) error {
+	return s.update(ctx, func(f *channelCatalogFile) error {
+		i, err := channelIndex(f.Channels, id)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		all[i].Name = name
-		return all, nil
+		if err := f.claimName(name, id, previousOwner); err != nil {
+			return err
+		}
+		c := &f.Channels[i]
+		if c.Name != name {
+			f.retire(c.Name, id)
+			c.Name = name
+		}
+		return nil
 	})
+}
+
+func (f *channelCatalogFile) claimName(name, id, previousOwner string) error {
+	last := f.Retired[name]
+	if previousOwner != "" && last != previousOwner {
+		return errors.New("previous owner does not match the retired Channel name")
+	}
+	if last != "" && last != id && previousOwner != last {
+		return fmt.Errorf("Channel name %q was retired by %s; rename an existing Channel with the confirmed previous owner", name, last)
+	}
+	delete(f.Retired, name)
+	return nil
+}
+
+func (f *channelCatalogFile) retire(name, id string) {
+	if f.Retired == nil {
+		f.Retired = make(map[string]string)
+	}
+	f.Retired[name] = id
 }
 
 // Remove deletes a saved definition by ID without changing any live Session.
 func (s ChannelCatalog) Remove(ctx context.Context, id string) error {
-	return s.update(ctx, func(all []channelRecord) ([]channelRecord, error) {
-		i, err := channelIndex(all, id)
+	return s.update(ctx, func(f *channelCatalogFile) error {
+		i, err := channelIndex(f.Channels, id)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		return slices.Delete(all, i, i+1), nil
+		f.retire(f.Channels[i].Name, id)
+		f.Channels = slices.Delete(f.Channels, i, i+1)
+		return nil
 	})
 }
 
@@ -349,20 +396,20 @@ func (s ChannelCatalog) PinSSHHostKey(ctx context.Context, id, fingerprint strin
 	if !validHostFingerprint(fingerprint) {
 		return errors.New("expected an OpenSSH SHA256 host key fingerprint")
 	}
-	return s.update(ctx, func(all []channelRecord) ([]channelRecord, error) {
-		i, err := channelIndex(all, id)
+	return s.update(ctx, func(f *channelCatalogFile) error {
+		i, err := channelIndex(f.Channels, id)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		c := &all[i]
+		c := &f.Channels[i]
 		if c.Backend != "ssh" {
-			return nil, errors.New("only SSH Channels have a host key")
+			return errors.New("only SSH Channels have a host key")
 		}
 		if c.SSHHostKey != "" && c.SSHHostKey != fingerprint {
-			return nil, errors.New("a changed SSH host key requires a new saved Channel")
+			return errors.New("a changed SSH host key requires a new saved Channel")
 		}
 		c.SSHHostKey = fingerprint
-		return all, nil
+		return nil
 	})
 }
 
@@ -379,28 +426,29 @@ func channelIndex(all []channelRecord, id string) (int, error) {
 // inactive or rotated credential cannot inherit an earlier grant. Withdrawal
 // also works after removal of the Agent registration.
 func (s ChannelCatalog) SetVisibility(ctx context.Context, store ClientStore, id, agentID string, visible bool) error {
-	return s.update(ctx, func(all []channelRecord) ([]channelRecord, error) {
-		i, err := channelIndex(all, id)
+	return s.update(ctx, func(f *channelCatalogFile) error {
+		i, err := channelIndex(f.Channels, id)
 		if err != nil {
-			return nil, err
+			return err
 		}
+		record := &f.Channels[i]
 		if !visible {
-			delete(all[i].Readers, agentID)
-			return all, nil
+			delete(record.Readers, agentID)
+			return nil
 		}
 		file, err := store.read()
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, c := range file.Clients {
 			if c.ID == agentID && c.AgentType != "" && c.Digest != "" {
-				if all[i].Readers == nil {
-					all[i].Readers = make(map[string]string)
+				if record.Readers == nil {
+					record.Readers = make(map[string]string)
 				}
-				all[i].Readers[c.ID] = credentialTagFromDigest(c.Digest)
-				return all, nil
+				record.Readers[c.ID] = credentialTagFromDigest(c.Digest)
+				return nil
 			}
 		}
-		return nil, ErrAgentNotFound
+		return ErrAgentNotFound
 	})
 }

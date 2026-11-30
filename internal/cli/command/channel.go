@@ -22,7 +22,7 @@ func runChannel(ctx context.Context, args []string, output io.Writer) error {
   create NAME ssh USER@HOST [PORT]
   list
   info NAME
-  rename CHANNEL_ID NEW_NAME
+  rename CHANNEL_ID NEW_NAME [--previous-owner RETIRED_CHANNEL_ID]
   remove CHANNEL_ID
   show-to CHANNEL_ID AGENT_ID
   hide-from CHANNEL_ID AGENT_ID
@@ -31,6 +31,7 @@ func runChannel(ctx context.Context, args []string, output io.Writer) error {
 
 Manage the saved catalog of the local Host account. Create, list and info return JSON.
 Use the ID returned by create for changes. Removing a definition leaves live Sessions alone.
+Retired names remain reserved. Reassignment requires both the new and previous resource IDs.
 Pin an SSH resource to its independently verified host key before binding it.
 Bind confirms the device you verified on the running Host for this connection only.`)
 		return err
@@ -87,7 +88,10 @@ Bind confirms the device you verified on the running Host for this connection on
 		return json.NewEncoder(output).Encode(resource)
 	case "rename":
 		if len(args) == 3 {
-			return catalog.Rename(ctx, args[1], args[2])
+			return catalog.Rename(ctx, args[1], args[2], "")
+		}
+		if len(args) == 5 && args[3] == "--previous-owner" && args[4] != "" {
+			return catalog.Rename(ctx, args[1], args[2], args[4])
 		}
 	case "remove":
 		if len(args) == 2 {

@@ -110,7 +110,7 @@ func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
 	if err := bind(resource.ID, first); err != nil {
 		t.Fatal(err)
 	}
-	if err := catalog.Rename(ctx, resource.ID, "renamed"); err != nil {
+	if err := catalog.Rename(ctx, resource.ID, "renamed", ""); err != nil {
 		t.Fatal(err)
 	}
 	check("connected")
@@ -128,8 +128,11 @@ func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
 	if err := catalog.Remove(ctx, resource.ID); err != nil {
 		t.Fatal(err)
 	}
-	replacement, err := catalog.Create(ctx, "renamed", "serial", "fixture", 0)
+	replacement, err := catalog.Create(ctx, "replacement", "serial", "fixture", 0)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.Rename(ctx, replacement.ID, "renamed", resource.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := catalog.SetVisibility(ctx, store, replacement.ID, agent.ID, true); err != nil {
@@ -272,6 +275,13 @@ func TestChannelCatalogDiscoveryThroughAuthenticatedHost(t *testing.T) {
 	cli("show-to", saved.ID, agent.ID)
 	list("bench")
 	cli("remove", saved.ID)
-	cli("create", "bench", "serial", "COM9")
+	var replacement config.SavedChannel
+	if err := json.Unmarshal(cli("create", "new-board", "serial", "COM9"), &replacement); err != nil {
+		t.Fatal(err)
+	}
+	if err := runChannel(ctx, []string{"rename", replacement.ID, "bench"}, io.Discard); err == nil {
+		t.Fatal("ordinary CLI rename reused the old nickname")
+	}
+	cli("rename", replacement.ID, "bench", "--previous-owner", saved.ID)
 	list("")
 }

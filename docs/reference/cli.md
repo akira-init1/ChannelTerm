@@ -51,6 +51,12 @@ channelterm channel info board-shell
 Use the ID printed by `create` for `rename`, `remove`, `show-to` and `hide-from`.
 For example, `channelterm channel show-to CHANNEL_ID AGENT_ID` grants that Agent's current credential discovery of one resource. Substitute both actual IDs. Reverse it with `hide-from`. A renamed resource keeps its ID. Recreating a removed resource gives it a new ID and requires a new grant. These catalog edits use local filesystem access and work with the Host stopped.
 
+Renaming or removing a Channel reserves its old nickname for the original ID. To assign it
+to a different device, create that device under a fresh nickname, verify its ID, then run
+`channelterm channel rename NEW_CHANNEL_ID OLD_NAME --previous-owner PREVIOUS_CHANNEL_ID`.
+The Host checks both IDs in the same catalog edit. Grants, target settings and live bindings
+stay with their respective IDs. A Channel can reclaim its own retired nickname with plain `rename`.
+
 To associate an open terminal with a saved resource, first verify the device in that terminal.
 For SSH, obtain the host key fingerprint from a trusted source such as the device console.
 Save the verified fingerprint under the Channel ID:

@@ -33,7 +33,7 @@ func TestChannelCatalogPreservesV1BeforeExplicitEdit(t *testing.T) {
 			if err != nil || len(visible) != 1 || visible[0].SSHHostKey != "" {
 				t.Fatal(visible, err)
 			}
-			if err := s.Rename(t.Context(), "unknown", "name"); err == nil {
+			if err := s.Rename(t.Context(), "unknown", "name", ""); err == nil {
 				t.Fatal("unknown edit accepted")
 			}
 			assertFile(s.Path, original)
@@ -74,7 +74,7 @@ func TestChannelCatalogPreservesV1BeforeExplicitEdit(t *testing.T) {
 			}
 			assertFile(path, original)
 			f, err := s.read()
-			if err != nil || f.Version != 2 {
+			if err != nil || f.Version != catalogVersion {
 				t.Fatal("catalog version after edit", f.Version, err)
 			}
 			visible, err = s.VisibleTo(agent, tag)
@@ -116,7 +116,7 @@ func TestChannelCatalogPinIsImmutableAndCanonical(t *testing.T) {
 	if a, b := <-done, <-done; (a == nil) == (b == nil) {
 		t.Fatalf("competing pins: %v / %v", a, b)
 	}
-	if err := s.Rename(ctx, saved.ID, "renamed"); err != nil {
+	if err := s.Rename(ctx, saved.ID, "renamed", ""); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.ByID(saved.ID)
@@ -151,22 +151,70 @@ func TestChannelCatalogConcurrentCreateAndRestart(t *testing.T) {
 		t.Fatalf("reopen: %v %v", all, err)
 	}
 	id := all[0].ID
-	if err := reopened.Rename(ctx, id, "lab"); err != nil {
+	if err := reopened.Rename(ctx, id, "lab", ""); err != nil {
 		t.Fatal(err)
 	}
 	entry, err := store.ByID(id)
 	if err != nil || entry.Name != "lab" || entry.Endpoint != "COM8" {
 		t.Fatalf("rename: %+v %v", entry, err)
 	}
+	if err := store.Rename(ctx, id, "board", ""); err != nil {
+		t.Fatal("same resource could not reclaim its name", err)
+	}
+	if err := store.Rename(ctx, id, "lab", ""); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.Remove(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	replacement, err := store.Create(ctx, "lab", "ssh", "operator@192.0.2.1", 0)
+	for _, name := range []string{"board", "lab"} {
+		if _, err := reopened.Create(ctx, name, "ssh", "operator@192.0.2.1", 0); err == nil {
+			t.Errorf("a different resource silently acquired retired nickname %q", name)
+		}
+	}
+	replacement, err := store.Create(ctx, "replacement", "ssh", "operator@192.0.2.1", 0)
 	if err != nil || replacement.SSHPort != 22 || replacement.ID == id {
 		t.Fatalf("replacement: %+v %v", replacement, err)
 	}
+	if err := reopened.Rename(ctx, replacement.ID, "lab", replacement.ID); err == nil {
+		t.Fatal("wrong previous owner confirmed a reassignment")
+	}
+	if err := reopened.Rename(ctx, replacement.ID, "lab", id); err != nil {
+		t.Fatal("confirmed reassignment failed", err)
+	}
+	if err := reopened.Rename(ctx, replacement.ID, "lab", id); err == nil {
+		t.Fatal("previous confirmation replayed after reassignment")
+	}
 	if err := store.Remove(ctx, id); err == nil {
 		t.Fatal("stale removal accepted")
+	}
+}
+
+func TestChannelCatalogPreservesV2BeforeRecordingRetiredNames(t *testing.T) {
+	const id = "CH-0123456789abcdef0123456789abcdef"
+	const pin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	original := []byte(" { \"version\":2,\"channels\":[{\"id\":\"" + id + "\",\"name\":\"one\",\"backend\":\"ssh\",\"endpoint\":\"u@host\",\"ssh_port\":22,\"ssh_host_key\":\"" + pin + "\"}]}\r\n")
+	s := ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
+	if err := os.WriteFile(s.Path, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	row, err := s.ByID(id)
+	if err != nil || row.SSHHostKey != pin {
+		t.Fatal("old pin unavailable", row, err)
+	}
+	if _, err := os.Stat(s.Path + ".v2.bak"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("read generated backup", err)
+	}
+	if err := s.Rename(t.Context(), id, "two", ""); err != nil {
+		t.Fatal(err)
+	}
+	backup, err := os.ReadFile(s.Path + ".v2.bak")
+	if err != nil || !bytes.Equal(backup, original) {
+		t.Fatal("version 2 source bytes changed", err)
+	}
+	f, err := s.read()
+	if err != nil || f.Retired["one"] != id || len(f.Channels) != 1 || f.Channels[0].SSHHostKey != pin {
+		t.Fatal("resource identity changed across the first edit", f, err)
 	}
 }
 

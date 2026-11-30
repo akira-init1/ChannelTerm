@@ -22,13 +22,16 @@ configuration fields or automatic raw-terminal logging settings.
 
 ## Saved Channel catalog
 
-The local Host directory selected by `CHANNELTERM_HOST_CONFIG_DIR` (or the default directory beside `http-host.json`) contains `channels.json`. Its version 2 catalog holds up to 512 terminal definitions in creation order, each with a random ID, exact case-sensitive nickname, backend and endpoint. SSH also stores a port (default 22) and an optional `ssh_host_key`. Binding an SSH terminal requires the pin. It is the SHA-256 fingerprint of the exact SSH public key blob accepted during the handshake, including the certificate blob if a host certificate is presented. Confirm the expected value independently. A replacement key or certificate requires a new saved resource. Concurrent writers lock the catalog and publish the complete replacement atomically. [Catalog commands](cli.md#saved-channels).
+The local Host directory selected by `CHANNELTERM_HOST_CONFIG_DIR` (or the default directory beside `http-host.json`) contains `channels.json`. Its catalog holds up to 512 terminal definitions in creation order, each with a random ID, exact case-sensitive nickname, backend and endpoint. SSH also stores a port (default 22) and an optional `ssh_host_key`. Binding an SSH terminal requires the pin. It is the SHA-256 fingerprint of the exact SSH public key blob accepted during the handshake, including the certificate blob if a host certificate is presented. Confirm the expected value independently. A replacement key or certificate requires a new saved resource. Concurrent writers lock the catalog and publish the complete replacement atomically. [Catalog commands](cli.md#saved-channels).
 
-Reading a version 1 catalog leaves it untouched. Its existing SSH definitions have no pin.
-The first successful edit preserves the original bytes in `channels.json.v1.bak` before publishing
-version 2. A conflicting backup blocks the edit and both files are preserved. Unknown or malformed
-catalogs reject edits. To revert to an older binary, stop the Host and catalog writers, save the
-current file separately and restore the version 1 backup. That snapshot predates subsequent edits.
+Version 3 records retired nicknames and their previous Channel IDs in `retired_names`.
+Only the local catalog contains this history. A version 1 or 2 file stays untouched on read.
+Its first successful edit saves the exact original bytes as `channels.json.v1.bak` or
+`channels.json.v2.bak` before publishing version 3. A conflicting backup blocks the edit.
+Version 1 has no SSH pin. Existing pins and grants in version 2 survive the upgrade.
+Nickname history starts with the first version 3 edit. Unknown and malformed catalogs reject
+edits. To return to an older binary, stop the Host and catalog writers, save the current file
+separately and restore the corresponding backup. Later edits belong to the newer file.
 
 Each resource can record discovery grants for up to 128 Agent IDs in the catalog. A grant is bound to the current credential generation. Catalog upgrade preserves those grants and adds no new permissions. Subsequent authenticated requests see withdrawals, and a rotated or revoked credential loses access. Removing the resource deletes its grants. Creating a saved definition performs no device I/O.
 
