@@ -174,7 +174,14 @@ confirmation and hidden password entry through cancellable local-console adapter
 adapter supplies ephemeral password/passphrase callbacks. Clients that opt into interactive
 trust receive a challenge tied to the pending handshake. Channel and Session remain library-neutral.
 
-The foreground SSH command owns the Manager and Host. Exiting that command closes its Sessions;
+Standalone HTTP, attachment-started HTTP, stdio, and foreground SSH share one Host constructor.
+It creates the Session Manager, Application, and tool registry for the process. The standalone
+and attachment-started hosts and stdio supply device discovery and configured transfer grants.
+Foreground SSH supplies the configuration path and manual access policy. On shutdown the Host
+cancels managed file transfers and allows time for recovery before releasing discovery and
+Sessions. Concurrent shutdown callers wait for the same result.
+
+The foreground SSH command owns this Host. Exiting that command closes its Sessions;
 closing a secondary attachment only detaches that client. The default sharing listener is
 `127.0.0.1:37099`; an occupied listener fails before connecting to SSH. `--listen` can select a
 separate loopback Host. With `--shared` the CLI acts as a management client of the existing

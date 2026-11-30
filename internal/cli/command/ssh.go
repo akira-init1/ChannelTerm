@@ -15,7 +15,6 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
-	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 	"golang.org/x/term"
@@ -74,12 +73,12 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	if flags.NArg() != 1 {
 		return errors.New("ssh requires exactly one USER@HOST destination")
 	}
-	user, host, found := strings.Cut(flags.Arg(0), "@")
-	if !found || user == "" || host == "" {
+	user, remoteHost, found := strings.Cut(flags.Arg(0), "@")
+	if !found || user == "" || remoteHost == "" {
 		return errors.New("SSH destination must be USER@HOST")
 	}
-	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
-		host = host[1 : len(host)-1]
+	if strings.HasPrefix(remoteHost, "[") && strings.HasSuffix(remoteHost, "]") {
+		remoteHost = remoteHost[1 : len(remoteHost)-1]
 	}
 	if *port < 1 || *port > 65535 || *timeout <= 0 {
 		return errors.New("SSH port must be between 1 and 65535 and timeout must be positive")
@@ -109,7 +108,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		*rows = int(initialSize.Rows)
 	}
 	configuration := sshtransport.Config{
-		User: user, Host: host, Port: *port, KnownHostsPath: *hosts,
+		User: user, Host: remoteHost, Port: *port, KnownHostsPath: *hosts,
 		Term: *terminalType, Columns: *columns, Rows: *rows, Timeout: *timeout,
 		KeepAliveInterval: *keepAlive, KeepAliveCountMax: *keepAliveCount, WriteTimeout: *writeTimeout,
 	}
@@ -141,10 +140,6 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		return fmt.Errorf("reserve SSH sharing address %s (use --endpoint %s to join a running Host, or --listen with a free address): %w", *listen, httpEndpoint(*listen, defaultMCPPath), err)
 	}
 	defer listener.Close()
-	manager := session.NewManager()
-	// Earlier teardown hooks may interrupt Session I/O. Collect the shared
-	// shutdown result once, after those hooks have joined their workers.
-	defer func() { err = errors.Join(err, manager.Close()) }()
 	configPath, err := config.DefaultPath()
 	if err != nil {
 		return err
@@ -153,14 +148,14 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	if err != nil {
 		return err
 	}
-	application, err := app.New(app.Dependencies{Manager: manager, ConfigPath: configPath, ManualOnly: file.ManualOnly})
+	host, err := startTerminalHost(ctx, app.Dependencies{ConfigPath: configPath, ManualOnly: file.ManualOnly}, nil)
 	if err != nil {
 		return err
 	}
-	registry, err := newMCPRegistryForApplication(application)
-	if err != nil {
-		return err
-	}
+	// Earlier teardown hooks interrupt blocked Session I/O. Report the shared
+	// result once, after the HTTP and resize workers have joined.
+	defer func() { err = errors.Join(err, host.Close()) }()
+	application := host.application
 	hostCtx, stopHost := context.WithCancel(ctx)
 	defer stopHost()
 	// During setup any process signal cancels the connection. Once attached,
@@ -233,7 +228,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		stopResize()
 		// A request can block in a socket write. Close the owned Channel before
 		// joining the watcher, including on failures before the HTTP Host starts.
-		_ = manager.Close()
+		_ = host.Close()
 		err = errors.Join(err, <-resizeDone)
 	}()
 	endpoint := httpEndpoint(listener.Addr().String(), defaultMCPPath)
@@ -246,14 +241,14 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	defer stopServer()
 	serverDone := make(chan error, 1)
 	go func() {
-		serverDone <- serveMCPHTTP(serverCtx, registry, listener, defaultMCPPath, store, false, io.Discard, true, guiapi.NewSSHHostHandler(application), application)
+		serverDone <- serveMCPHTTP(serverCtx, host.tools, listener, defaultMCPPath, store, false, io.Discard, true, guiapi.NewSSHHostHandler(application), application)
 		stopHost()
 	}()
 	defer func() {
 		// Release Session readers/writers before closing the Host's remaining
 		// client connections. No shared resource outlives this foreground owner.
 		stopResize()
-		_ = manager.Close()
+		_ = host.Close()
 		stopServer()
 		err = errors.Join(err, <-serverDone)
 	}()
@@ -264,7 +259,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	ownerCtx := context.WithValue(hostCtx, localHTTPTokenKey{}, ownerToken)
 	return runAttachSessionWithInputEnd(ownerCtx, []string{
 		"--endpoint", endpoint, "--highlight=" + strconv.FormatBool(*highlight), "--status-bar=" + strconv.FormatBool(*statusBar), opened.Info.ID,
-	}, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = manager.Close() })
+	}, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = host.Close() })
 }
 
 // sshOwnerAttachment releases the local MCP client after its owning Manager

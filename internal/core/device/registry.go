@@ -147,7 +147,7 @@ type Registry struct {
 	initialized        bool
 	lastSuccessfulScan time.Time
 	scanFailed         bool
-	started            bool
+	runDone            chan struct{} // covers the initial scan and the periodic worker
 	closed             bool
 	cancel             context.CancelFunc
 
@@ -211,48 +211,49 @@ func (r *Registry) Start(ctx context.Context) error {
 		r.mu.Unlock()
 		return ErrRegistryClosed
 	}
-	if r.started {
-		r.mu.Unlock()
-		return ErrRegistryStarted
-	}
-	r.mu.Unlock()
-
-	if err := r.scan(ctx); err != nil {
-		return err
-	}
-
-	r.mu.Lock()
-	if r.closed {
-		r.mu.Unlock()
-		return ErrRegistryClosed
-	}
-	if r.started {
+	if r.runDone != nil {
 		r.mu.Unlock()
 		return ErrRegistryStarted
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
-	r.started = true
-	r.cancel = cancel
+	done := make(chan struct{})
+	r.cancel, r.runDone = cancel, done
 	r.mu.Unlock()
-	go r.watch(watchCtx)
+
+	err := r.scan(watchCtx)
+	r.mu.Lock()
+	if r.closed {
+		err = ErrRegistryClosed
+	}
+	if err != nil {
+		cancel()
+		close(done)
+		r.cancel, r.runDone = nil, nil
+		r.mu.Unlock()
+		return err
+	}
+	r.mu.Unlock()
+	go func() {
+		defer close(done)
+		r.watch(watchCtx)
+	}()
 	return nil
 }
 
-// Close stops periodic scanning and releases pending event readers.
+// Close cancels discovery, releases event readers and waits for the active
+// scan to return. Native enumeration may finish after cancellation.
 func (r *Registry) Close() {
 	r.mu.Lock()
-	if r.closed {
-		r.mu.Unlock()
-		return
-	}
 	r.closed = true
-	cancel := r.cancel
-	r.cancel = nil
+	cancel, done := r.cancel, r.runDone
 	r.mu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
 	r.events.close()
+	if done != nil {
+		<-done
+	}
 }
 
 // List returns currently present devices in stable transport and endpoint order.

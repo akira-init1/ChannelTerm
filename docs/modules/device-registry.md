@@ -55,7 +55,9 @@ that cannot survive restart.
 ## Lifecycle
 
 The composition root owns Registry start and close. Cancelling its context stops periodic scanning;
-`Close` is idempotent and wakes event readers. `Application` and MCP device tools only borrow the
+`Close` wakes event readers and joins the initial scan or periodic worker, including on concurrent
+calls. Native enumeration can delay completion until the platform call returns. A failed initial
+scan permits a later start while the Registry is open. `Application` and MCP device tools only borrow the
 Registry.
 
 Device presence, DeviceID persistence, Session ownership, and connection policy are separate

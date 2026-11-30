@@ -534,13 +534,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		return err
 	}
 
-	var observe func(app.LifecycleEvent)
-	var observeSession func(string, string, string)
 	if lifecycle != nil {
-		observe = lifecycle.observe
-		observeSession = func(event, ref, reason string) {
-			observe(app.LifecycleEvent{Type: event, Reference: ref, Reason: reason})
-		}
 		origin := idlePolicy.Origin
 		if os.Getenv(internalTemporaryHostEnvVar) == "1" {
 			origin = "attachment"
@@ -548,16 +542,6 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		sessionMS, exitMS := idlePolicy.SessionTimeout.Milliseconds(), idlePolicy.ExitTimeout.Milliseconds()
 		lifecycle.record(lifecycleRecord{Event: "host_policy", Origin: origin, SessionMS: &sessionMS, ExitMS: &exitMS, ReleaseOnDetach: &idlePolicy.ReleaseOnDetach})
 	}
-	manager := session.NewObservedManager(observeSession)
-	defer func() {
-		if closeErr := manager.Close(); closeErr != nil {
-			lifecycle.record(lifecycleRecord{Event: "host_cleanup_error", Reason: "sessions"})
-			if err == nil {
-				err = fmt.Errorf("close MCP terminal sessions: %w", closeErr)
-				stage = "cleanup"
-			}
-		}
-	}()
 	statePath, err := config.DefaultStatePath()
 	if err != nil {
 		return fmt.Errorf("resolve device state path: %w", err)
@@ -570,33 +554,26 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	defer devices.Close()
-	if err := devices.Start(ctx); err != nil {
-		return fmt.Errorf("initialize device registry: %w", err)
-	}
-	application, err := app.New(app.Dependencies{Manager: manager, Devices: devices, Policy: resolvedPolicy, ConfigPath: configPath, ManualOnly: file.ManualOnly, FileTransfer: file.FileTransfer, Idle: idlePolicy, Lifecycle: observe, Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime}})
+	host, err := startTerminalHost(ctx, app.Dependencies{
+		Devices: devices, Policy: resolvedPolicy, ConfigPath: configPath, ManualOnly: file.ManualOnly,
+		FileTransfer: file.FileTransfer, Idle: idlePolicy,
+		Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime},
+	}, lifecycle)
 	if err != nil {
-		return fmt.Errorf("create Host application: %w", err)
+		return err
 	}
-	ctx, stopIdle := runHostIdlePolicy(ctx, application, idlePolicy, os.Stderr)
-	defer stopIdle()
 	defer func() {
-		shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if closeErr := application.CloseFileTransfers(shutdown); closeErr != nil {
-			lifecycle.record(lifecycleRecord{Event: "host_cleanup_error", Reason: "transfers"})
+		if closeErr := host.Close(); closeErr != nil {
 			if err == nil {
 				stage = "cleanup"
 			}
 			err = errors.Join(err, closeErr)
 		}
 	}()
-	registry, err := newMCPRegistryForApplication(application)
-	if err != nil {
-		return err
-	}
+	ctx, stopIdle := runHostIdlePolicy(ctx, host.application, idlePolicy, os.Stderr)
+	defer stopIdle()
 	if selectedTransport == "stdio" {
-		return mcp.Run(ctx, registry, version, &protocol.StdioTransport{})
+		return mcp.Run(ctx, host.tools, version, &protocol.StdioTransport{})
 	}
 	clientStore, err := config.DefaultClientStore()
 	if err != nil {
@@ -604,7 +581,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	}
 	temporaryHost := os.Getenv(internalTemporaryHostEnvVar) == "1"
 	stage = "http_service"
-	return runMCPHTTP(ctx, registry, *listen, endpointPath, clientStore, temporaryHost, os.Stderr, guiapi.NewHandler(application), application)
+	return runMCPHTTP(ctx, host.tools, *listen, endpointPath, clientStore, temporaryHost, os.Stderr, guiapi.NewHandler(host.application), host.application)
 }
 
 // normalizeMCPPath validates the endpoint mounted for the HTTP MCP handler.
