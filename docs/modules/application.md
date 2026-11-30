@@ -744,6 +744,9 @@ declares its read-only observer role so existing unregistered monitoring remains
 Public Session writes, including leased writes, require a write grant or a declared local
 operator. Credentialed writes also check the live instance and control generation at the
 write gate. File-transfer heartbeats inherit the admitted operation's cancellation.
+Nested targeted dispatch, reads, writes and managed-worker stream lookups check the
+Manager and registration reference captured by the request. Reconnecting with the
+same opaque ID requires a fresh request for the new stream.
 Application defines read/write/management checks; terminal tool adapters classify the actual use
 case before invocation. Unclassified tools are denied for every caller. Desktop routes apply the
 same checks before mutation. Grants are snapshots for one accepted request, not leases or
@@ -876,7 +879,9 @@ A local operator who cancels a read can still receive bytes already returned by 
 A worker that outlives its initiating request retains a separate cancellation registration.
 Later endpoint protection still interrupts that worker after the request has exited.
 
-Human management can apply a manual-only policy to a transport and actual endpoint. Application
+An authenticated human manager can apply a manual-only policy to a transport and actual endpoint.
+This requires its own instance because the policy also affects sibling Sessions on that endpoint.
+Application confines each sibling's cleanup to its captured registration. Application
 loads persisted rules before serving clients. It binds pending automation requests to the
 connection and discards their results upon revocation. Session aliases and view IDs have no
 authority. An interrupted operation retains its original authenticated instance, generation and

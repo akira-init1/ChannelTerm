@@ -121,3 +121,74 @@ func TestSavedPolicyPrecedesSessionPublicationAndSurvivesRestart(t *testing.T) {
 		}
 	}
 }
+
+func TestGuardedManualPolicyStopsOnlyRegistrationsOnConfirmedEndpoint(t *testing.T) {
+	m := session.NewManager()
+	defer m.Close()
+	a, err := New(Dependencies{Manager: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := controlTestClient(t, a, "CL-operator", "user")
+	agent := controlTestClient(t, a, "CL-worker", "agent")
+	for _, tc := range []struct{ id, endpoint string }{
+		{"selected", "dev@board:22"}, {"sibling", "dev@board:22"}, {"unrelated", "dev@other:22"},
+	} {
+		term := newFakeConnectedSession(tc.id)
+		if err := term.Connect(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		_, created, err := m.Open(t.Context(), session.SessionMetadata{Transport: "ssh", Endpoint: tc.endpoint}, tc.endpoint, true,
+			func(context.Context) (session.Session, error) { return term, nil }, nil)
+		if err != nil || !created {
+			t.Fatal(tc, err)
+		}
+		if tc.id != "selected" {
+			idle, err := a.SessionControl(agent, tc.id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := a.BeginControl(agent, tc.id, controlProof(idle)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	ctx, finish, err := a.GuardSessionCall(user, "selected")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finish()
+	selected, err := a.SessionControl(ctx, "selected")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := user.Value(instanceProofKey{}).(InstanceProof)
+	use, err := a.SetClientUse(user, proof, "task", "selected", "operation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, err := a.DelegateClientInstance(user, proof, use.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, childProof, err := a.RegisterClientInstance(user, InstanceRegistration{Name: "child", Entry: "cli", Delegation: ticket})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := a.BindClientInstance(WithInstanceProof(ctx, childProof), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.SetManualOnly(child, "selected", controlProof(selected), true); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatal("delegate changed endpoint policy", err)
+	}
+	if _, err := a.SetManualOnly(ctx, "selected", controlProof(selected), true); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := a.SessionControl(user, "sibling"); !errors.Is(err, ErrSessionNotFound) && (err != nil || s.State == "active") {
+		t.Fatal("original sibling operation retained control or failed lookup", s, err)
+	}
+	if s, err := a.SessionControl(user, "unrelated"); err != nil || s.State != "active" || s.AIPaused {
+		t.Fatalf("unrelated endpoint changed: %+v, %v", s, err)
+	}
+}

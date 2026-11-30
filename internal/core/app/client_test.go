@@ -229,6 +229,47 @@ func TestGuardedReadRejectsReplacementWithSameID(t *testing.T) {
 	}
 }
 
+func TestGuardedOperationCannotChangeRegistration(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	ctx, finish, err := a.GuardSessionCall(WithLocalOperator(t.Context()), "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finish()
+	old, ok := a.manager.Remove("board")
+	if !ok {
+		t.Fatal("missing original Session")
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next := newFakeConnectedSession("board")
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.Register(next); err != nil {
+		t.Fatal(err)
+	}
+	if _, stop, err := a.GuardSessionCall(ctx, "board"); !errors.Is(err, ErrSessionNotFound) {
+		if stop != nil {
+			stop()
+		}
+		t.Error("nested dispatch replaced the original target", err)
+	}
+	if n, err := a.WriteSession(ctx, "board", session.WriteRequest{Actor: session.ActorUser, Data: []byte("fixture")}); n != 0 || !errors.Is(err, ErrSessionNotFound) {
+		t.Error("write reached the replacement registration", n, err)
+	}
+	if terminal, _, err := a.clientRegistration(ctx, "other"); terminal != nil || !errors.Is(err, ErrSessionNotFound) {
+		t.Error("worker switched to a different device", err)
+	}
+	if _, err := a.SessionControl(ctx, "board"); !errors.Is(err, ErrSessionNotFound) {
+		t.Error("old request read successor control", err)
+	}
+	if _, err := a.CloseSession(ctx, "board"); !errors.Is(err, ErrSessionNotFound) {
+		t.Error("old request closed successor", err)
+	}
+}
+
 func TestClientProvenanceRetainedDuringDetachedLeaseCleanup(t *testing.T) {
 	manager := session.NewManager()
 	defer manager.Close()

@@ -169,12 +169,12 @@ func (a *Application) controlLocked(t session.Session, reference string) (*sessi
 	return r, nil
 }
 
-func (a *Application) controlTarget(id string) (session.Session, string, error) {
+func (a *Application) controlTarget(ctx context.Context, id string) (session.Session, string, error) {
 	if a == nil || a.manager == nil {
 		return nil, "", ErrNilApplicationManager
 	}
 	t, ref, ok := a.manager.GetWithReference(strings.TrimSpace(id))
-	if !ok || t.State() != session.StateOpen {
+	if !ok || !a.matchesRequestRegistration(ctx, ref) || t.State() != session.StateOpen {
 		return nil, "", ErrSessionNotFound
 	}
 	return t, ref, nil
@@ -185,7 +185,7 @@ func (a *Application) SessionControl(ctx context.Context, id string) (ControlSta
 	if err := CheckClientAccess(ctx, ClientRead); err != nil {
 		return ControlStatus{}, err
 	}
-	t, ref, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return ControlStatus{}, err
 	}
@@ -216,7 +216,7 @@ func (a *Application) checkSessionControl(ctx context.Context, id, expectedRefer
 	if !controlExternal(ctx) {
 		return nil
 	}
-	t, ref, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -237,7 +237,7 @@ func (a *Application) CheckControlGeneration(ctx context.Context, id string) err
 	if err := RequireControlIdentity(ctx); err != nil {
 		return err
 	}
-	t, ref, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -400,7 +400,7 @@ func (a *Application) BeginOperationControl(ctx context.Context, id string, expe
 
 func (a *Application) beginControl(ctx context.Context, id string, expected ControlProof, lifetime scopeLifetime) (ControlStatus, error) {
 	ctx = WithControlProof(ExternalControl(ctx), expected)
-	t, ref, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return ControlStatus{}, err
 	}
@@ -449,7 +449,7 @@ func (a *Application) renewControlLocked(r *sessionControl) {
 
 // RenewControl extends only a live scope owned by the same authenticated instance.
 func (a *Application) RenewControl(ctx context.Context, id string, p ControlProof) (ControlStatus, error) {
-	t, ref, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return ControlStatus{}, err
 	}
@@ -468,7 +468,7 @@ func (a *Application) RenewControl(ctx context.Context, id string, p ControlProo
 
 // EndControl ends only an idle protocol scope, never an active lease or pending write.
 func (a *Application) EndControl(ctx context.Context, id string, p ControlProof) (ControlStatus, error) {
-	t, ref, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return ControlStatus{}, err
 	}
@@ -526,7 +526,7 @@ func (a *Application) AllowAI(ctx context.Context, id string, p ControlProof) (C
 	if err := requireHumanControl(ctx); err != nil {
 		return ControlStatus{}, err
 	}
-	t, ref, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return ControlStatus{}, err
 	}
@@ -618,7 +618,7 @@ func (a *Application) TakeControl(ctx context.Context, id string, p ControlProof
 	if old, err := a.ControlOutcome(ctx, id, p); err == nil {
 		return old, nil
 	}
-	t, ref, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return ControlResult{}, err
 	}
@@ -863,13 +863,13 @@ func (a *Application) CloseSession(ctx context.Context, id string) (session.Sess
 		return session.SessionInfo{}, err
 	}
 	if localOperator(ctx) {
-		return a.closeSession(id)
+		return a.closeSession(ctx, id)
 	}
 	ctx = ExternalControl(ctx)
 	if err := RequireControlIdentity(ctx); err != nil {
 		return session.SessionInfo{}, err
 	}
-	t, ref, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return session.SessionInfo{}, err
 	}

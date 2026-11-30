@@ -32,6 +32,14 @@ type guardedRegistration struct {
 	reference string
 }
 
+// matchesRequestRegistration keeps all lookups in a targeted request on the
+// original Host registration, including after an opaque Session ID is reused.
+// A direct call without a captured target still resolves its first registration.
+func (a *Application) matchesRequestRegistration(ctx context.Context, ref string) bool {
+	target, captured := ctx.Value(guardedRegistrationKey{}).(guardedRegistration)
+	return !captured || target.manager == a.manager && target.reference == ref
+}
+
 func connectionKey(transport, endpoint string) config.ManualConnection {
 	if transport == "serial" {
 		endpoint = serialtransport.EndpointKey(endpoint)
@@ -81,6 +89,9 @@ func (a *Application) GuardSessionCall(ctx context.Context, id string) (context.
 		return ctx, func() error { return nil }, nil
 	}
 	_, metadata, endpoint := a.manager.LookupRegistration(strings.TrimSpace(id))
+	if !a.matchesRequestRegistration(ctx, metadata.Reference) {
+		return nil, nil, ErrSessionNotFound
+	}
 	ctx = context.WithValue(ctx, guardedRegistrationKey{}, guardedRegistration{a.manager, metadata.Reference})
 	return a.guardConnection(ctx, registeredConnectionKey(metadata.Transport, endpoint))
 }
@@ -123,23 +134,26 @@ func (a *Application) SetManualOnly(ctx context.Context, id string, p ControlPro
 	if err := requireHumanControl(ctx); err != nil {
 		return ControlStatus{}, err
 	}
+	if ClientIdentityFromContext(ctx).ParentInstanceID != "" {
+		return ControlStatus{}, ErrClientPermissionDenied
+	}
 	a.access.update.Lock()
 	defer a.access.update.Unlock()
-	t, _, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return ControlStatus{}, err
 	}
 	if err = a.validateControlIdentity(ctx, t.ID()); err != nil {
 		return ControlStatus{}, err
 	}
-	status, err := a.SessionControl(ctx, id)
+	status, err := a.SessionControl(ctx, ref)
 	if err != nil {
 		return ControlStatus{}, err
 	}
 	if p.Version != status.Version || p.OperationID != status.OperationID {
 		return ControlStatus{}, ErrControlStale
 	}
-	key := a.connectionFor(t.ID())
+	key := a.connectionFor(ref)
 	if key.Endpoint == "" {
 		return ControlStatus{}, ErrSessionNotFound
 	}
@@ -147,20 +161,24 @@ func (a *Application) SetManualOnly(ctx context.Context, id string, p ControlPro
 
 	if enabled {
 		for _, info := range a.ListSessions() {
-			if a.connectionFor(info.ID) != key {
+			other := info.Metadata.Reference
+			if a.connectionFor(other) != key {
 				continue
 			}
+			// The human authorized this endpoint-wide fence. Each sibling
+			// cleanup must target only the registration in this snapshot.
+			cleanup := context.WithValue(ctx, guardedRegistrationKey{}, guardedRegistration{a.manager, other})
 			a.leases.mu.Lock()
-			if r := a.leases.controls.entries[info.ID]; r != nil && r.wait != nil {
+			if r := a.leases.controls.entries[info.ID]; r != nil && r.reference == other && r.wait != nil {
 				r.wait.finish("superseded")
 				r.wait = nil
 			}
 			a.leases.mu.Unlock()
-			view, e := a.SessionControl(ctx, info.ID)
+			view, e := a.SessionControl(cleanup, other)
 			if e != nil || view.State != "active" || view.Client.Kind != "agent" {
 				continue
 			}
-			if _, e = a.TakeControl(ctx, info.ID, ControlProof{Version: view.Version, OperationID: view.OperationID}); e != nil && !errors.Is(e, ErrControlStale) {
+			if _, e = a.TakeControl(cleanup, other, ControlProof{Version: view.Version, OperationID: view.OperationID}); e != nil && !errors.Is(e, ErrControlStale) && !errors.Is(e, ErrSessionNotFound) {
 				return ControlStatus{}, e
 			}
 		}
@@ -168,7 +186,7 @@ func (a *Application) SetManualOnly(ctx context.Context, id string, p ControlPro
 	if saveErr != nil {
 		return ControlStatus{}, saveErr
 	}
-	return a.SessionControl(ctx, id)
+	return a.SessionControl(ctx, ref)
 }
 
 // ManualConnections lists protected endpoint keys for the authenticated operator.

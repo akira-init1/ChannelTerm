@@ -234,8 +234,7 @@ func (a *Application) observerTarget(ctx context.Context, identifier string) (se
 	if terminal == nil {
 		return nil, config.ManualConnection{}, ErrSessionNotFound
 	}
-	if target, ok := ctx.Value(guardedRegistrationKey{}).(guardedRegistration); ok &&
-		(target.manager != a.manager || target.reference != metadata.Reference) {
+	if !a.matchesRequestRegistration(ctx, metadata.Reference) {
 		return nil, config.ManualConnection{}, ErrSessionNotFound
 	}
 	return terminal, registeredConnectionKey(metadata.Transport, endpoint), nil
@@ -811,9 +810,9 @@ func (a *Application) LeaseStatus(identifier string) (SessionLease, bool, error)
 
 // closeSession releases the local operator's selected registration. Task
 // recovery uses its captured ID and reference directly.
-func (a *Application) closeSession(identifier string) (session.SessionInfo, error) {
+func (a *Application) closeSession(ctx context.Context, identifier string) (session.SessionInfo, error) {
 	t, ref, ok := a.manager.GetWithReference(strings.TrimSpace(identifier))
-	if !ok {
+	if !ok || !a.matchesRequestRegistration(ctx, ref) {
 		return session.SessionInfo{}, ErrSessionNotFound
 	}
 	for _, info := range a.ListSessions() {

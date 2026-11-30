@@ -282,7 +282,7 @@ func (a *Application) activityRegistration(ctx context.Context, identifier strin
 		return nil, "", ErrNilApplicationManager
 	}
 	t, ref, ok := a.manager.GetWithReference(strings.TrimSpace(identifier))
-	if !ok {
+	if !ok || !a.matchesRequestRegistration(ctx, ref) {
 		return nil, "", ErrSessionNotFound
 	}
 	ObserveAgentSession(ctx, t.ID())

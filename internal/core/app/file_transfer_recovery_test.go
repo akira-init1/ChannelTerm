@@ -145,12 +145,12 @@ func (s *leasedRecoverySession) WriteContext(ctx context.Context, request sessio
 	return s.count, s.writeErr
 }
 
-func (s *leasedRecoverySession) AbortFileTransferRecovery(context.Context) error {
+func (s *leasedRecoverySession) AbortFileTransferRecovery(ctx context.Context) error {
 	s.aborts++
 	if s.scenario == "close-rpc-failed" {
 		return errors.New("injected close RPC failure")
 	}
-	_, err := s.app.closeSession(s.terminal.ID())
+	_, err := s.app.CloseSession(WithLocalOperator(ctx), s.terminal.ID())
 	return err
 }
 

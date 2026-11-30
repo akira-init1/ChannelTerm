@@ -246,7 +246,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 			return nil, ErrSessionNotFound
 		}
 		ref := metadata.Reference
-		if guard, ok := ctx.Value(guardedRegistrationKey{}).(guardedRegistration); ok && (guard.manager != a.manager || guard.reference != ref) {
+		if !a.matchesRequestRegistration(ctx, ref) {
 			return nil, ErrSessionNotFound
 		}
 		localSerial := owner.local && q.Transport == "serial" && metadata.Transport == "serial"

@@ -78,18 +78,18 @@ func (w *interruptedTask) notice(endpoint string) WaitNotice {
 // InterruptedTaskNotice is scoped to the original credential and instance. The
 // original proof identifies one task even after a later control generation.
 func (a *Application) InterruptedTaskNotice(ctx context.Context, id string, p ControlProof) (WaitNotice, bool) {
-	t, _, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return WaitNotice{}, false
 	}
-	info := a.diagnosticSessionInfo(t.ID())
+	_, metadata, _ := a.manager.LookupRegistration(ref)
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
 	r := a.leases.controls.entries[t.ID()]
-	if r == nil || r.wait == nil || r.wait.delivered || (p.Version != "" && p.Version != r.view.Version && p.Version != r.wait.original.Version) || (p.OperationID != "" && p.OperationID != r.wait.original.OperationID) || !r.wait.owns(ctx) {
+	if r == nil || r.reference != ref || r.wait == nil || r.wait.delivered || (p.Version != "" && p.Version != r.view.Version && p.Version != r.wait.original.Version) || (p.OperationID != "" && p.OperationID != r.wait.original.OperationID) || !r.wait.owns(ctx) {
 		return WaitNotice{}, false
 	}
-	return r.wait.notice(info.Metadata.Endpoint), true
+	return r.wait.notice(metadata.Endpoint), true
 }
 
 // InterruptedNoticeForRequest resolves the original version from trusted request context.
@@ -101,7 +101,7 @@ func (a *Application) InterruptedNoticeForRequest(ctx context.Context, id string
 // WaitForHuman registers one live request for the exact interrupted operation.
 // Cancellation, expired presence and timeout never change write permission.
 func (a *Application) WaitForHuman(ctx context.Context, id string, p ControlProof) (WaitNotice, error) {
-	t, _, err := a.controlTarget(id)
+	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return WaitNotice{}, err
 	}
@@ -109,10 +109,11 @@ func (a *Application) WaitForHuman(ctx context.Context, id string, p ControlProo
 	if err = a.validateControlIdentity(ctx, t.ID()); err != nil {
 		return WaitNotice{}, err
 	}
-	endpoint := a.diagnosticSessionInfo(t.ID()).Metadata.Endpoint
+	_, metadata, _ := a.manager.LookupRegistration(ref)
+	endpoint := metadata.Endpoint
 	a.leases.mu.Lock()
 	r := a.leases.controls.entries[t.ID()]
-	if r == nil || r.wait == nil || r.wait.original != p || !r.wait.owns(ctx) {
+	if r == nil || r.reference != ref || r.wait == nil || r.wait.original != p || !r.wait.owns(ctx) {
 		a.leases.mu.Unlock()
 		return WaitNotice{}, ErrControlStale
 	}
@@ -146,7 +147,7 @@ func (a *Application) WaitForHuman(ctx context.Context, id string, p ControlProo
 			if err := a.validateControlIdentity(ctx, t.ID()); err != nil {
 				return WaitNotice{}, err
 			}
-			if _, _, err := a.controlTarget(id); err != nil {
+			if _, _, err := a.controlTarget(ctx, ref); err != nil {
 				return WaitNotice{}, err
 			}
 			continue

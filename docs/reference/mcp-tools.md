@@ -1511,8 +1511,10 @@ const result = await client.callTool(
 );
 ```
 
-Registered user management may call `protect` or `unprotect` with the captured Session
-generation. `policies` returns protected connection keys. For a saved connection without an
+Registered user management may call `protect` or `unprotect` from its own instance with
+the captured Session generation. These actions apply to the whole endpoint, so a
+delegate scoped to one target cannot change them. Cleanup targets each sibling's
+original registration. `policies` returns protected connection keys. For a saved connection without an
 open Session, use `protect_saved` or `unprotect_saved` with `transport` and `endpoint`.
 All three connection-level actions omit `session_id`. Live connections require the Session
 operation. Protected targets are omitted from agent Session listings. Reads, pending output
