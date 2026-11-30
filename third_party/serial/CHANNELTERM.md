@@ -8,7 +8,8 @@ README and BSD-3-Clause `LICENSE` are retained. Do not run the example programs 
 real devices as automated tests. Local modifications follow ChannelTerm's Apache-2.0
 license; the upstream license and binary notice remain required.
 
-The root module replaces only this dependency. Local changes are:
+The root module resolves `go.bug.st/serial` to this directory. It also carries a
+[separate SSH replacement](../xcrypto/CHANNELTERM.md). The serial changes include
 
 - `Mode.FlowControl` with native none, bidirectional XON/XOFF, or RTS/CTS.
   Invalid modes fail before opening a port. Zero preserves the upstream default.

@@ -229,6 +229,11 @@ minimum needed module/package. Avoid unrelated upgrades. Never copy/vendor code 
 incompatible provenance/licensing. Review required attribution/NOTICE redistribution and update
 legal notices in the same change; do not add/remove attribution without a concrete requirement.
 
+For locally patched modules, record the verified upstream version, checksum, license, local
+delta and update procedure beside the patch. Recheck upstream advisories and run both the
+module-specific tests and the affected product paths. See the
+[dependency checks](docs/development/building-and-testing.md#required-checks).
+
 ## 8. Git and Commit Messages
 
 - Continue an appropriate existing branch, including its tests/docs/follow-up fixes. On `main`/`master`, obtain explicit authorization to create/switch to a focused branch or work directly there before editing; use the branch names below. Do not create or switch branches automatically.
