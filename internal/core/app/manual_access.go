@@ -222,7 +222,7 @@ func (a *Application) SetSavedConnectionPolicy(ctx context.Context, transport, e
 	defer a.access.update.Unlock()
 	key := connectionKey(transport, endpoint)
 	for _, info := range a.ListSessions() {
-		if a.connectionFor(info.ID) == key {
+		if a.connectionFor(info.Metadata.Reference) == key {
 			return ErrControlStale
 		}
 	}

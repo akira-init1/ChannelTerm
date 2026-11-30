@@ -103,19 +103,19 @@ type transferRun struct {
 	lastProgress   time.Time
 }
 
-// Fence matching file workers on dedicated and shared SSH connections
-// after pausing the shell, using the same mutex as new admissions.
-func (a *Application) cancelSSHTransfers(key config.ManualConnection) {
+// The caller holds the admission lock while capturing workers. A later
+// reconnect or request on the same login cannot join an earlier cancellation.
+func (c *transferCoordinator) agentCancellationsLocked(key config.ManualConnection) []context.CancelFunc {
 	if key.Transport != "ssh" {
-		return
+		return nil
 	}
-	a.transfers.mu.Lock()
-	defer a.transfers.mu.Unlock()
-	for _, run := range a.transfers.runs {
+	var stops []context.CancelFunc
+	for _, run := range c.runs {
 		if run.connection == key && run.snapshot().Client.Kind == "agent" {
-			run.cancel()
+			stops = append(stops, run.cancel)
 		}
 	}
+	return stops
 }
 
 func (r *transferRun) snapshot() TransferStatus {
@@ -209,9 +209,11 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	if !filepath.IsAbs(settings.Root) {
 		return nil, errors.New("file_transfer.root must be an absolute Host directory")
 	}
+	var key config.ManualConnection
+	var sessionID string
 	var live *sshtransport.Connection
 	if q.SessionID != "" {
-		target, metadata, _ := a.manager.LookupRegistration(q.SessionID)
+		target, metadata, endpoint := a.manager.LookupRegistration(q.SessionID)
 		if target == nil || target.State() != session.StateOpen {
 			if !owner.local {
 				return nil, ErrClientPermissionDenied
@@ -236,6 +238,8 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 			return nil, err
 		}
 		q.SessionID = ref
+		sessionID = target.ID()
+		key = registeredConnectionKey(metadata.Transport, endpoint)
 	} else {
 		if !owner.local && !c.profiles[q.SSHProfile].allowed.allows(owner, q) {
 			return nil, ErrClientPermissionDenied
@@ -269,7 +273,6 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		operationContext = context.WithValue(WithControlProof(operationContext, preparation), controlWorkerKey{}, true)
 	}
 	worker, cancel := context.WithTimeout(context.WithoutCancel(operationContext), time.Duration(q.TimeoutSeconds)*time.Second)
-	key := a.connectionFor(q.SessionID)
 	if q.SessionID == "" {
 		profile := settings.SSH[q.SSHProfile]
 		port := profile.Port
@@ -290,12 +293,6 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		return nil, accessErr
 	}
 	id := "FT-" + rand.Text()
-	sessionID := ""
-	if q.SessionID != "" {
-		if terminal, lookupErr := a.session(q.SessionID); lookupErr == nil {
-			sessionID = terminal.ID()
-		}
-	}
 	var use *sshtransport.FileUse
 	if live != nil {
 		var err error

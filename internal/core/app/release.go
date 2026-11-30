@@ -50,7 +50,7 @@ func (a *Application) ReleaseTargets(ctx context.Context, selector string) ([]Re
 			if m.Transport != "serial" || key == "" {
 				continue
 			}
-			if a.connectionFor(item.ID).Endpoint != key {
+			if a.connectionFor(m.Reference).Endpoint != key {
 				continue
 			}
 		}

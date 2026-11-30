@@ -793,6 +793,10 @@ transport call cannot be recalled. Recovery cannot prove that a reboot or backgr
 stopped. A verified end marker accounts for the writes of a completed, automatically scoped terminal command, so a later idle takeover keeps the Session open. Known command/transfer recovery waits at most ten seconds before closing. A successful
 human takeover pins control to that instance. Releasing the pause requires the controller or its valid target-bound delegate and advances the generation. No operation or input is automatically replayed.
 
+SSH takeover captures the Agent file tasks on the original login when the pause takes effect.
+It dispatches their cancellation after releasing the admission locks. Reconnecting during
+cleanup cannot redirect that cancellation or publish recovery events on the replacement Session.
+
 Control records are volatile and limited to 256 live Session registrations. Dead registrations are
 pruned; live human pauses are never evicted. Scopes have a 30-second TTL. Accepted Host-managed
 serial preparation owns and renews its captured scope, survives request/presence loss, and must pass

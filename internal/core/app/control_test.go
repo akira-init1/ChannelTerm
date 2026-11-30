@@ -292,6 +292,67 @@ func TestControlTakeoverPinsHumanAndRequiresExplicitAllow(t *testing.T) {
 	}
 }
 
+func TestTakeoverCancelsOnlySSHWorkersPresentAtFence(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	user := controlTestClient(t, a, "CL-human", "user")
+	agent := controlTestClient(t, a, "CL-agent", "agent")
+	const id = "ssh-board"
+	register := func(endpoint string) {
+		stream := newFakeConnectedSession(id)
+		if err := stream.Connect(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.manager.RegisterWithMetadata(stream, session.SessionMetadata{Transport: "ssh", Endpoint: endpoint}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const original = "fixture@original.invalid:22"
+	const replacement = "fixture@replacement.invalid:22"
+	register(original)
+	ref, _ := a.manager.Reference(id)
+	idle, err := a.SessionControl(user, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope, err := a.BeginControl(agent, ref, controlProof(idle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	addWorker := func(name, endpoint string) context.Context {
+		ctx, cancel := context.WithCancel(t.Context())
+		t.Cleanup(cancel)
+		a.transfers.mu.Lock()
+		defer a.transfers.mu.Unlock()
+		if a.transfers.runs == nil {
+			a.transfers.runs = make(map[string]*transferRun)
+		}
+		a.transfers.runs[name] = &transferRun{cancel: cancel, connection: connectionKey("ssh", endpoint),
+			status: TransferStatus{Client: ClientIdentityFromContext(agent)}}
+		return ctx
+	}
+	first := addWorker("first", original)
+	unrelated := addWorker("unrelated", replacement)
+	var later context.Context
+	a.leases.mu.Lock()
+	a.leases.controls.entries[id].cancel = func(error) {
+		// Reconnect before worker cleanup, including new work on the old login.
+		stream, ok := a.manager.RemoveRegistration(id, ref)
+		if !ok {
+			t.Fatal("original registration disappeared")
+		}
+		_ = stream.Close()
+		register(replacement)
+		later = addWorker("later", original)
+	}
+	a.leases.mu.Unlock()
+	if _, err := a.TakeControl(user, ref, controlProof(scope)); err != nil {
+		t.Fatal(err)
+	}
+	if first.Err() == nil || unrelated.Err() != nil || later == nil || later.Err() != nil {
+		t.Fatal("takeover cancellation did not match the workers present at the fence")
+	}
+}
+
 func TestControlUnknownRawRecoveryClosesOnlyCapturedSession(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	user := controlTestClient(t, a, "CL-human", "user")

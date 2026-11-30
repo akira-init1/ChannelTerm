@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -86,6 +87,7 @@ const (
 )
 
 type sessionControl struct {
+	connection  config.ManualConnection
 	wait        *interruptedTask
 	view        ControlStatus
 	humanOwner  session.ClientIdentity
@@ -141,7 +143,8 @@ func sameController(a, b session.ClientIdentity) bool {
 func (a *Application) controlLocked(t session.Session, reference string) (*sessionControl, error) {
 	// Idle and explicit removal fence callers that resolved the old registration
 	// before obtaining admission. Never attach authority to a successor ID.
-	if current, ref, ok := a.manager.GetWithReference(t.ID()); !ok || ref != reference || current.ID() != t.ID() {
+	current, metadata, endpoint := a.manager.LookupRegistration(t.ID())
+	if current == nil || metadata.Reference != reference || current.ID() != t.ID() {
 		return nil, ErrSessionNotFound
 	}
 	c := &a.leases.controls
@@ -164,7 +167,7 @@ func (a *Application) controlLocked(t session.Session, reference string) (*sessi
 	if len(c.entries) >= 256 {
 		return nil, errors.New("Session control capacity reached")
 	}
-	r := &sessionControl{reference: reference, view: ControlStatus{SessionID: t.ID(), Version: "CV-" + rand.Text(), State: "idle"}}
+	r := &sessionControl{connection: registeredConnectionKey(metadata.Transport, endpoint), reference: reference, view: ControlStatus{SessionID: t.ID(), Version: "CV-" + rand.Text(), State: "idle"}}
 	c.entries[t.ID()] = r
 	return r, nil
 }
@@ -197,7 +200,7 @@ func (a *Application) SessionControl(ctx context.Context, id string) (ControlSta
 	}
 	view := r.view
 	a.access.mu.Lock()
-	view.ManualOnly = a.access.blocked[a.connectionFor(t.ID())]
+	view.ManualOnly = a.access.blocked[r.connection]
 	a.access.mu.Unlock()
 	view.Waiting = r.wait != nil && r.wait.pending && time.Now().Before(r.wait.deadline)
 	client := ClientIdentityFromContext(ctx)
@@ -304,7 +307,7 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	if recovery, _ := ctx.Value(controlRecoveryKey{}).(bool); recovery && owner != "" {
 		return nil
 	}
-	if err := a.checkConnectionAccess(ctx, a.connectionFor(t.ID())); err != nil {
+	if err := a.checkConnectionAccess(ctx, r.connection); err != nil {
 		return err
 	}
 	if !controlExternal(ctx) {
@@ -577,7 +580,7 @@ func (a *Application) AllowAI(ctx context.Context, id string, p ControlProof) (C
 		return ControlStatus{}, ErrControlBusy
 	}
 	a.access.mu.Lock()
-	blocked := a.access.blocked[a.connectionFor(t.ID())]
+	blocked := a.access.blocked[r.connection]
 	a.access.mu.Unlock()
 	if blocked {
 		return ControlStatus{}, ErrManualOnly
@@ -645,30 +648,40 @@ func (a *Application) TakeControl(ctx context.Context, id string, p ControlProof
 	if err := a.validateControlIdentity(ctx, t.ID()); err != nil {
 		return ControlResult{}, err
 	}
+	result, cleanup, err := a.fenceTakeover(ctx, t, ref, p)
+	if cleanup != nil {
+		cleanup()
+	}
+	return result, err
+}
+
+// File admission takes the transfer lock before the lease lock. Publish the
+// pause and capture exactly the workers it affects in that same lock order.
+// The caller dispatches cancellation after releasing both locks.
+func (a *Application) fenceTakeover(ctx context.Context, t session.Session, ref string, p ControlProof) (ControlResult, func(), error) {
+	a.transfers.mu.Lock()
+	defer a.transfers.mu.Unlock()
 	a.leases.mu.Lock()
+	defer a.leases.mu.Unlock()
 	r, err := a.controlLocked(t, ref)
 	if err != nil {
-		a.leases.mu.Unlock()
-		return ControlResult{}, err
+		return ControlResult{}, nil, err
 	}
 	if old, ok := a.leases.controls.results[controlResultKey(t.ID(), p)]; ok {
-		a.leases.mu.Unlock()
-		return old.result, nil
+		return old.result, nil, nil
 	}
 	if r.view.Version != p.Version || r.view.OperationID != p.OperationID {
-		a.leases.mu.Unlock()
-		return ControlResult{}, ErrControlStale
+		return ControlResult{}, nil, ErrControlStale
 	}
 	if r.view.State == "stopping" || r.view.State == "failed" {
-		a.leases.mu.Unlock()
-		return ControlResult{}, ErrControlBusy
+		return ControlResult{}, nil, ErrControlBusy
 	}
 	if r.wait != nil {
 		r.wait.finish("superseded")
 	}
 	r.wait = nil
 	a.access.mu.Lock()
-	manualOnly := a.access.blocked[a.connectionFor(t.ID())]
+	manualOnly := a.access.blocked[r.connection]
 	a.access.mu.Unlock()
 	if !manualOnly && r.view.State == "active" && r.view.Client.Kind == "agent" {
 		opts, _ := ctx.Value(waitOptionsKey{}).(WaitOptions)
@@ -680,13 +693,16 @@ func (a *Application) TakeControl(ctx context.Context, id string, p ControlProof
 	result := a.stopControlLocked(r, ClientIdentityFromContext(ctx), "user_interrupted")
 	lease := a.leases.leases[t.ID()]
 	cancel := r.cancel
-	a.leases.mu.Unlock()
-	if cancel != nil {
-		cancel(ErrControlInterrupted)
-	}
-	a.cancelSSHTransfers(a.connectionFor(t.ID()))
-	go a.recoverControl(r, lease, result)
-	return result, nil
+	fileCancels := a.transfers.agentCancellationsLocked(r.connection)
+	return result, func() {
+		if cancel != nil {
+			cancel(ErrControlInterrupted)
+		}
+		for _, stop := range fileCancels {
+			stop()
+		}
+		go a.recoverControl(r, lease, result)
+	}, nil
 }
 
 func (a *Application) stopControlLocked(r *sessionControl, requester session.ClientIdentity, reason string) ControlResult {
@@ -721,6 +737,11 @@ func (a *Application) expireControl(r *sessionControl, version, operation string
 // Known managed workers restore through their own private path. Unknown raw or
 // external execution is fenced and closed rather than falsely marked safe.
 func (a *Application) recoverControl(r *sessionControl, lease SessionLease, result ControlResult) {
+	// The expiry timer can outlive its registration. A lease that arrived
+	// under the same Session ID belongs to an independent operation.
+	if lease.sessionReference != r.reference {
+		lease = SessionLease{}
+	}
 	restored := false
 	if lease.Owner == "" {
 		gate := a.leases.gate(result.SessionID)
@@ -747,8 +768,12 @@ func (a *Application) recoverControl(r *sessionControl, lease SessionLease, resu
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
-	t, ref, ok := a.manager.GetWithReference(result.SessionID)
-	if !ok || ref != r.reference || t.State() != session.StateOpen {
+	t, ref, _ := a.manager.GetWithReference(result.SessionID)
+	if ref != r.reference {
+		// Recovery evidence belongs only to the original stream.
+		t = nil
+	}
+	if t == nil || t.State() != session.StateOpen {
 		restored = false
 	}
 	if result.RequestedBy.ID == "" {
