@@ -391,7 +391,7 @@ msgstr "ファイルとディレクトリを転送"
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.file_transfer_list"
-msgstr "公開されている転送を一覧表示"
+msgstr "ファイル転送の概要を一覧表示"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts

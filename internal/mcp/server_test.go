@@ -122,7 +122,7 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 	}
 	wantTitle := map[string]string{
 		"channel_info": "Inspect Saved Channel", "channel_list": "List Saved Channels",
-		"host_idle_status": "Read Host Idle Policy", "terminal_control": "Session Control and Human Takeover", "client_instance": "Client Instance Presence", "file_transfer_list": "List Public Transfer Sources", "file_transfer": "Transfer Files and Directories", "terminal_enter_uboot": "Enter U-Boot", "terminal_export_diagnostics": "Export Session Diagnostics", "terminal_read_diagnostic": "Download Diagnostic Archive",
+		"host_idle_status": "Read Host Idle Policy", "terminal_control": "Session Control and Human Takeover", "client_instance": "Client Instance Presence", "file_transfer_list": "List File Transfer Summaries", "file_transfer": "Transfer Files and Directories", "terminal_enter_uboot": "Enter U-Boot", "terminal_export_diagnostics": "Export Session Diagnostics", "terminal_read_diagnostic": "Download Diagnostic Archive",
 		"debug_overview": "Read Unified GDB Overview", "debug_observation_register": "Register External Debug Observation", "debug_observation_report": "Report Structured Debug Observation",
 		"debug_bridge_list": "List External GDB Bridge Ports", "debug_bridge_start": "Open External GDB Bridge", "debug_bridge_status": "Read External GDB Bridge Status", "debug_bridge_renew": "Renew External GDB Bridge", "debug_bridge_close": "Close External GDB Bridge and Session", "debug_bridge_restore": "Verify Terminal Restoration after RSP", "debug_bridge_report": "Report External GDB Activity from Codex",
 		"debug_start": "Start User-Space Debugging", "debug_command": "Control GDB", "debug_events": "Read Debug Events", "debug_stop": "End User-Space Debugging",

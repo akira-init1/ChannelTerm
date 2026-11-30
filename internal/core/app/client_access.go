@@ -37,6 +37,18 @@ const (
 type clientAccessKey struct{}
 type localOperatorKey struct{}
 type stdioObserverKey struct{}
+type credentialGenerationKey struct{}
+
+// WithCredentialGeneration binds a verified credential issuance to a request.
+// Only a trusted authenticator can supply the tag. It conveys no permission.
+func WithCredentialGeneration(ctx context.Context, tag string) context.Context {
+	return context.WithValue(ctx, credentialGenerationKey{}, tag)
+}
+
+func credentialGeneration(ctx context.Context) string {
+	tag, _ := ctx.Value(credentialGenerationKey{}).(string)
+	return tag
+}
 
 // WithLocalOperator identifies a direct action initiated by local CLI composition.
 // Externally dispatched requests and authenticated clients retain their own

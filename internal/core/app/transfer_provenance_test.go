@@ -14,12 +14,13 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
-func TestTransferSummaryPublicProjectionDoesNotGrantPrivateStatus(t *testing.T) {
+func TestTransferSummaryManagementProjectionDoesNotGrantPrivateStatus(t *testing.T) {
 	root := t.TempDir()
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "secret-source.txt"), []byte("test"))
 	a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
 	creator := WithClientIdentity(context.Background(), session.ClientIdentity{ID: "CL-agent", Name: "Agent", Kind: "agent", InstanceID: "CI-origin", OperationID: "CU-origin", Entry: "mcp", DeclaredEntry: "cli"})
 	creator = WithClientAccess(creator, ClientAccess{Write: true})
+	creator = WithCredentialGeneration(creator, "creator-issuance")
 	// Direct composition uses a real registered instance, as adapters do.
 	_, proof := registerInstance(t, a, creator)
 	creator, err := a.BindClientInstance(WithInstanceProof(creator, proof), "mcp")
@@ -27,7 +28,10 @@ func TestTransferSummaryPublicProjectionDoesNotGrantPrivateStatus(t *testing.T) 
 		t.Fatal(err)
 	}
 	status := managedWait(t, a, creator, TransferRequest{RequestID: "source", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"secret-source.txt"}, Destination: "/private-destination", Mode: "files"})
-	reader := WithClientAccess(WithClientIdentity(context.Background(), session.ClientIdentity{ID: "CL-reader", Kind: "agent"}), ClientAccess{})
+	reader := WithCredentialGeneration(WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-reader", Kind: "user"}), ClientAccess{Manage: true}), "reader-issuance")
+	if rows, err := a.ListFileTransfers(WithClientAccess(reader, ClientAccess{})); err != nil || len(rows) != 0 {
+		t.Fatalf("ordinary reader received another owner's inventory: %+v %v", rows, err)
+	}
 	summaries, err := a.ListFileTransfers(reader)
 	if err != nil || len(summaries) != 1 || summaries[0].Client != status.Client || summaries[0].ID != status.ID {
 		t.Fatalf("summary: %+v %v", summaries, err)
@@ -182,7 +186,7 @@ func TestHumanInterruptSSHTransferIsExactAndPublic(t *testing.T) {
 	agent := controlTestClient(t, a, "CL-agent", "agent")
 	id := "FT-abcdefghijklmnopqrst"
 	var cancelled atomic.Int32
-	a.transfers.runs = map[string]*transferRun{id: {status: TransferStatus{ID: id, State: "running", Transport: "sftp", ResolvedPath: "/private/path"}, request: TransferRequest{Transport: "sftp", Direction: "send"}, client: "CL-agent", cancel: func() { cancelled.Add(1) }}}
+	a.transfers.runs = map[string]*transferRun{id: {status: TransferStatus{ID: id, State: "running", Transport: "sftp", ResolvedPath: "/private/path"}, request: TransferRequest{Transport: "sftp", Direction: "send"}, owner: transferOwner{clientID: "CL-agent", credential: "agent-issuance"}, cancel: func() { cancelled.Add(1) }}}
 	for _, ctx := range []context.Context{agent, WithClientAccess(user, ClientAccess{Write: true}), context.Background()} {
 		if _, err := a.InterruptSSHFileTransfer(ctx, id); !errors.Is(err, ErrClientPermissionDenied) {
 			t.Fatalf("permission: %v", err)

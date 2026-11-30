@@ -126,7 +126,7 @@ export const activityMessages = [
   },
   /* i18n */ {
     id: "activityMonitor.tool.file_transfer_list",
-    message: "List Public Transfer Sources",
+    message: "List File Transfer Summaries",
   },
   /* i18n */ {
     id: "activityMonitor.tool.host_idle_status",

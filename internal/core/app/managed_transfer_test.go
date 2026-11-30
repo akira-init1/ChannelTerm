@@ -168,6 +168,7 @@ func TestManagedTransferRetainsInstanceAfterCallerEnds(t *testing.T) {
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "one.txt"), []byte("provenance"))
 	a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
 	ctx := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-test", Kind: "agent"}), ClientAccess{Write: true})
+	ctx = WithCredentialGeneration(ctx, "test-issuance")
 	_, proof := registerInstance(t, a, ctx)
 	bound, err := a.BindClientInstance(WithInstanceProof(ctx, proof), "mcp")
 	if err != nil {
@@ -309,6 +310,7 @@ func TestManagedTransferRetryOwnershipCancellationAndShutdown(t *testing.T) {
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("payload"))
 	a := managedTestApplication(t, root, fileServer(t, true))
 	ctx := WithClientAccess(WithClientIdentity(context.Background(), session.ClientIdentity{ID: "client-a", Kind: "agent"}), ClientAccess{Write: true})
+	ctx = WithCredentialGeneration(ctx, "client-a-issuance")
 	q := TransferRequest{RequestID: "retry", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/target"}
 	var wg sync.WaitGroup
 	ids := make(chan string, 12)

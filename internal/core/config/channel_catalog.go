@@ -375,9 +375,9 @@ func channelIndex(all []channelRecord, id string) (int, error) {
 	return -1, fmt.Errorf("persistent Channel ID %q not found", id)
 }
 
-// ChannelDiscoveryTag binds a verified bearer to its issuance for resource
-// discovery. The tag cannot authenticate HTTP requests.
-func ChannelDiscoveryTag(token string) string {
+// CredentialGenerationTag binds a verified bearer to its issuance for resource
+// grants and task ownership. The tag cannot authenticate HTTP requests.
+func CredentialGenerationTag(token string) string {
 	digest := sha256.Sum256([]byte(token))
 	return discoveryTag(hex.EncodeToString(digest[:]))
 }

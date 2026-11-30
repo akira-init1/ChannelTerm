@@ -391,7 +391,7 @@ msgstr "傳輸檔案和目錄"
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.file_transfer_list"
-msgstr "列出公開的傳輸作業"
+msgstr "列出檔案傳輸摘要"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts

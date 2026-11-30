@@ -701,8 +701,10 @@ Transfer reports check the current writer, registration, lease expiry, owner cap
 transfer ID while updating progress under the lease lock. They retain the initiating operation's
 identity across reporting requests. After cancellation a managed worker can still report its
 cleanup result on its captured stream while its original lease is valid. `ListFileTransfers`
-copies bounded public summaries from the existing coordinator, with no filesystem paths, profiles,
-errors, private status access or cancellation authority. It is independent of Session event cursors.
+limits ordinary readers to their own credential generation and delegation. Only human management
+or the local operator can list summaries across clients. Local tasks have an explicit owner that
+stdio cannot assume. Retry keys and private status use the same owner. Summaries omit paths,
+profiles and errors. Listing operates independently of Session event cursors.
 Resumable checkpoints retain an optional initial public identity; reports normalize that local claim
 separately from authenticated current provenance. Neither observation path changes lease lifetime.
 

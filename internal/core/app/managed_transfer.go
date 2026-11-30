@@ -91,7 +91,7 @@ type transferRun struct {
 	status       TransferStatus
 	request      TransferRequest
 	fingerprint  string
-	client       string
+	owner        transferOwner
 	created      time.Time
 	cancel       context.CancelFunc
 	done         chan struct{}
@@ -99,6 +99,33 @@ type transferRun struct {
 	// Progress reporting is worker-owned; snapshots alone are read concurrently.
 	reportProgress func(TransferStatus) error
 	lastProgress   time.Time
+}
+
+// A retained task belongs to one credential issuance or to the local operator.
+// A delegated instance is confined to its own tasks even when it authenticates
+// with its parent's credential. The zero value never authorizes access.
+type transferOwner struct {
+	clientID, credential, delegation string
+	local                            bool
+}
+
+func transferOwnerFromContext(ctx context.Context) (transferOwner, bool) {
+	if localOperator(ctx) {
+		return transferOwner{local: true}, true
+	}
+	client := ClientIdentityFromContext(ctx)
+	tag := credentialGeneration(ctx)
+	if client.ID == "" || tag == "" {
+		return transferOwner{}, false
+	}
+	owner := transferOwner{clientID: client.ID, credential: tag}
+	if client.ParentInstanceID != "" {
+		if client.InstanceID == "" {
+			return transferOwner{}, false
+		}
+		owner.delegation = client.InstanceID
+	}
+	return owner, true
 }
 
 // Fence matching file workers on dedicated and shared SSH connections
@@ -162,6 +189,9 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 		if r.admissionErr != nil {
 			return TransferStatus{}, r.admissionErr
 		}
+		if err := a.checkConnectionAccess(ctx, r.connection); err != nil {
+			return TransferStatus{}, err
+		}
 		return r.snapshot(), nil
 	}
 }
@@ -173,11 +203,14 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	if c.closed {
 		return nil, errors.New("file transfer service is closed")
 	}
-	client := ClientIdentityFromContext(ctx).ID
+	owner, ok := transferOwnerFromContext(ctx)
+	if !ok {
+		return nil, ErrClientPermissionDenied
+	}
 	active := 0
 	var oldest *transferRun
 	for _, r := range c.runs {
-		if r.client == client && r.request.RequestID == q.RequestID {
+		if r.owner == owner && r.request.RequestID == q.RequestID {
 			if r.fingerprint != fingerprint {
 				return nil, errors.New("request_id was already used with different arguments")
 			}
@@ -228,7 +261,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	} else if q.SessionID != "" {
 		target, ref, ok := a.manager.GetWithReference(q.SessionID)
 		live = a.sshConnections.connection(ref)
-		if !ok || live == nil || target.State() != session.StateOpen || !c.live[ref][client] {
+		if !ok || live == nil || target.State() != session.StateOpen || !c.live[ref][owner.clientID] {
 			return nil, ErrClientPermissionDenied
 		}
 		q.SessionID = ref
@@ -295,7 +328,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 			return nil, err
 		}
 	}
-	r := &transferRun{liveSSH: use, connection: key, app: a, request: q, fingerprint: fingerprint, client: client, created: time.Now(), cancel: cancel, admitted: make(chan struct{}), done: make(chan struct{}), status: TransferStatus{Client: ClientIdentityFromContext(operationContext), ID: id, State: "running", Phase: "admitting", Transport: q.Transport, Mode: q.Mode}}
+	r := &transferRun{liveSSH: use, connection: key, app: a, request: q, fingerprint: fingerprint, owner: owner, created: time.Now(), cancel: cancel, admitted: make(chan struct{}), done: make(chan struct{}), status: TransferStatus{Client: ClientIdentityFromContext(operationContext), ID: id, State: "running", Phase: "admitting", Transport: q.Transport, Mode: q.Mode}}
 	if c.runs == nil {
 		c.runs = make(map[string]*transferRun)
 	}
@@ -474,7 +507,8 @@ func (a *Application) FileTransferStatus(ctx context.Context, id string, cancel 
 	a.transfers.mu.Lock()
 	r := a.transfers.runs[id]
 	a.transfers.mu.Unlock()
-	if r == nil || r.client != ClientIdentityFromContext(ctx).ID {
+	owner, ok := transferOwnerFromContext(ctx)
+	if !ok || r == nil || r.owner != owner {
 		return TransferStatus{}, errors.New("unknown file transfer for this client")
 	}
 	ctx, finishAccess, accessErr := a.guardConnection(ctx, r.connection)
@@ -522,7 +556,8 @@ type TransferSummary struct {
 }
 
 // ListFileTransfers copies at most 128 retained task summaries without renewing,
-// cancelling or waiting for I/O. The existing coordinator bounds retention.
+// cancelling or waiting for I/O. Only a human administrator or local operator
+// can inspect another owner's summaries. Stdio has no managed task identity.
 func (a *Application) ListFileTransfers(ctx context.Context) ([]TransferSummary, error) {
 	if err := CheckClientAccess(ctx, ClientRead); err != nil {
 		return nil, err
@@ -530,11 +565,15 @@ func (a *Application) ListFileTransfers(ctx context.Context) ([]TransferSummary,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	owner, hasOwner := transferOwnerFromContext(ctx)
+	manage := CheckClientAccess(ctx, ClientManage) == nil && ClientIdentityFromContext(ctx).ParentInstanceID == ""
 	a.transfers.mu.Lock()
 	defer a.transfers.mu.Unlock()
 	rows := make([]TransferSummary, 0, len(a.transfers.runs))
 	for _, r := range a.transfers.runs {
-		rows = append(rows, r.summary())
+		if (manage || (hasOwner && r.owner == owner)) && a.checkConnectionAccess(ctx, r.connection) == nil {
+			rows = append(rows, r.summary())
+		}
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
 	return rows, nil

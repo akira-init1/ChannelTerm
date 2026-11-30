@@ -54,7 +54,7 @@ func requireHTTPIdentity(store config.ClientStore, scheme, kind string, next htt
 			return
 		}
 		ctx := app.WithClientAccess(r.Context(), app.ClientAccess{Write: client.WriteAllowed || client.Kind == "user", Manage: client.Kind == "user"})
-		ctx = app.WithChannelCredential(ctx, config.ChannelDiscoveryTag(token))
+		ctx = app.WithCredentialGeneration(ctx, config.CredentialGenerationTag(token))
 		ctx = app.WithClientIdentity(ctx, session.ClientIdentity{ID: client.ID, Name: client.Name, Kind: client.Kind})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

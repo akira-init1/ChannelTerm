@@ -120,6 +120,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		}
 	}
 	agent := app.WithClientAccess(app.WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-file-agent", Kind: "agent", Name: "File agent"}), app.ClientAccess{Write: true})
+	agent = app.WithCredentialGeneration(agent, "file-agent-issuance")
 	client, closeClient := connectTestClientAs(t, registry, agent)
 	defer closeClient()
 	human, closeHuman := connectTestClient(t, registry)

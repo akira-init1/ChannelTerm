@@ -391,7 +391,7 @@ msgstr "传输文件和目录"
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.file_transfer_list"
-msgstr "列出公开的传输作业"
+msgstr "列出文件传输摘要"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts

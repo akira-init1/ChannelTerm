@@ -391,7 +391,7 @@ msgstr "파일 및 디렉터리 전송"
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.file_transfer_list"
-msgstr "공개 전송 목록 조회"
+msgstr "파일 전송 요약 목록 보기"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts

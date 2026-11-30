@@ -84,7 +84,7 @@ func (r *transferRun) grantRetained(previous, next config.FileTransfer, live map
 		profile, ok := next.SSH[name]
 		return ok && effectiveFileProfile(previous.SSH[name]) == effectiveFileProfile(profile)
 	}
-	return r.request.Transport == "serial" || live[r.request.SessionID][r.client]
+	return r.request.Transport == "serial" || live[r.request.SessionID][r.owner.clientID]
 }
 
 func effectiveFileProfile(profile config.FileTransferSSH) config.FileTransferSSH {

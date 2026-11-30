@@ -89,7 +89,7 @@ func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
 	bind := func(id, ref string) error {
 		return runChannel(ctx, []string{"bind", id, "fixture-session", ref, "--endpoint", "http://" + listener.Addr().String() + "/custom"}, io.Discard)
 	}
-	reader := app.WithChannelCredential(app.WithClientAccess(app.WithClientIdentity(ctx, session.ClientIdentity{ID: agent.ID, Kind: "agent"}), app.ClientAccess{}), config.ChannelDiscoveryTag(token))
+	reader := app.WithCredentialGeneration(app.WithClientAccess(app.WithClientIdentity(ctx, session.ClientIdentity{ID: agent.ID, Kind: "agent"}), app.ClientAccess{}), config.CredentialGenerationTag(token))
 	check := func(want string) {
 		t.Helper()
 		rows, err := a.DiscoverChannels(reader)
@@ -245,7 +245,7 @@ func TestChannelCatalogDiscoveryThroughAuthenticatedHost(t *testing.T) {
 	info("lab", true)
 	cli("show-to", saved.ID, agent.ID)
 	list("lab")
-	tagged := app.WithChannelCredential(ctx, config.ChannelDiscoveryTag(token))
+	tagged := app.WithCredentialGeneration(ctx, config.CredentialGenerationTag(token))
 	actor := session.ClientIdentity{ID: agent.ID, Kind: "agent"}
 	if _, err := application.DiscoverChannels(app.WithClientIdentity(tagged, actor)); !errors.Is(err, app.ErrControlRequired) {
 		t.Fatal("credential generation without an authenticated read grant", err)

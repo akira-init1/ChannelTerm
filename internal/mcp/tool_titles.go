@@ -13,7 +13,7 @@ func terminalToolTitle(name string) (string, bool) {
 	case "terminal_control":
 		return "Session Control and Human Takeover", true
 	case "file_transfer_list":
-		return "List Public Transfer Sources", true
+		return "List File Transfer Summaries", true
 	case "client_instance":
 		return "Client Instance Presence", true
 	case "file_transfer":

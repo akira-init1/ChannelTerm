@@ -136,7 +136,7 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 | --- | --- |
 | `client_instance` | Client Instance Presence |
 | `host_idle_status` | Read Host Idle Policy |
-| `file_transfer_list` | List Public Transfer Sources |
+| `file_transfer_list` | List File Transfer Summaries |
 | `file_transfer` | Transfer Files and Directories |
 | `terminal_enter_uboot` | Enter U-Boot |
 | `terminal_export_diagnostics` | Export Session Diagnostics |
@@ -195,7 +195,9 @@ do not authorize operations. See the [HTTP upgrade workflow](../getting-started/
 ### Public source inventory
 
 `file_transfer_list` accepts an empty object and returns `transfers`, at most 128 retained public
-Host-managed task summaries across credentials. Each contains `transfer_id`, optional full
+Host-managed task summaries. Agents see their current credential issuance's tasks within the
+same delegation scope. Human management can review summaries across credentials. Unregistered
+stdio has an empty inventory. Each summary contains `transfer_id`, optional full
 `session_id` and `session_transfer_id`, optional public `client`, `transport`, `direction`,
 `state`, `phase`, `bytes`, `total_bytes`, and optional `stop_reason`. Independent SSH tasks have no terminal Session;
 no artificial Session ID is created. The list omits paths, SSH profiles, errors, digests and
@@ -207,7 +209,9 @@ unless an earlier interruption already requested cancellation. A running result 
 is still pending. A final result retains the observed progress and any reported partial effects.
 
 This projection does not authorize private `file_transfer status` or `cancel`: those remain bound
-to the initiating registered client and existing grants. Independent CLI/desktop SSH copies do not
+to the initiating credential issuance and delegation. A rotated credential starts a new request
+namespace even when its client ID is unchanged. Inspect the previous device outcome before
+deliberately starting another transfer. Independent CLI/desktop SSH copies do not
 appear here. Serial managed tasks also emit Session events with `managed_transfer_id`, correlating
 with their `session_transfer_id` without duplicate jobs.
 

@@ -391,7 +391,7 @@ msgstr "Передать файлы и каталоги"
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.file_transfer_list"
-msgstr "Вывести список общедоступных передач"
+msgstr "Показать сводки о передаче файлов"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts

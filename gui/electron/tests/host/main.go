@@ -192,6 +192,8 @@ func run() error {
 			manage = false
 		}
 		ctx := app.WithClientIdentity(r.Context(), identity)
+		_, verifiedToken, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+		ctx = app.WithCredentialGeneration(ctx, config.CredentialGenerationTag(verifiedToken))
 		r = r.WithContext(app.WithClientAccess(ctx, app.ClientAccess{Write: write, Manage: manage}))
 		if r.URL.Path == guiapi.AgentsPath {
 			agents.ServeHTTP(w, r)

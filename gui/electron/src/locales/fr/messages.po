@@ -391,7 +391,7 @@ msgstr "Transférer des fichiers et des répertoires"
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.file_transfer_list"
-msgstr "Lister les transferts publics"
+msgstr "Lister les résumés des transferts de fichiers"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts

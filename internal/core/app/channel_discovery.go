@@ -10,14 +10,6 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
-type channelVisibilityKey struct{}
-
-// WithChannelCredential binds the authenticated credential generation to
-// this request. Protocol arguments may never supply this tag.
-func WithChannelCredential(ctx context.Context, tag string) context.Context {
-	return context.WithValue(ctx, channelVisibilityKey{}, tag)
-}
-
 // ChannelInfo is the public metadata projection of a saved resource.
 // Connection hints and credentials stay on the operator's machine.
 type ChannelInfo struct {
@@ -40,8 +32,8 @@ func (a *Application) DiscoverChannels(ctx context.Context) ([]ChannelInfo, erro
 	}
 	out := []ChannelInfo{}
 	client := ClientIdentityFromContext(ctx)
-	tag, authenticated := ctx.Value(channelVisibilityKey{}).(string)
-	if !authenticated || tag == "" || client.ID == "" || client.ParentInstanceID != "" || a.catalog.Path == "" {
+	tag := credentialGeneration(ctx)
+	if tag == "" || client.ID == "" || client.ParentInstanceID != "" || a.catalog.Path == "" {
 		return out, nil
 	}
 	if err := CheckClientAccess(ctx, ClientRead); err != nil {
