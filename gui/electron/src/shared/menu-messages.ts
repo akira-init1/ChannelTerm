@@ -1549,7 +1549,12 @@ export const menuMessages = [
   /* i18n */ {
     id: "file.resumeHint",
     message:
-      "Snapshots use additional disk space. Resume on the same Host and serial endpoint after reconnecting manually. Source and confirmed bytes are checked; writes are never replayed automatically.",
+      "Snapshots use extra disk space. Resume on the original live Session. Check the board and shell first. The transfer verifies the source and confirmed bytes.",
+  },
+  /* i18n */ {
+    id: "file.legacyCheckpoint",
+    message:
+      "This older checkpoint has no target identity. Inspect the snapshot or start a new transfer.",
   },
   /* i18n */ {
     id: "file.noCheckpoints",

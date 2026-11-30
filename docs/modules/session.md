@@ -129,6 +129,10 @@ Channels therefore do not need a meaningless resize method.
 `Reference`). Labels may be empty or duplicate. References are allocated from a per-transport
 monotonically increasing counter and are not reused during Manager lifetime.
 
+Manager assigns each registration a random, non-secret generation. It changes even if a new
+Host assigns the same Session ID and short reference. The file lease returns this generation
+for [manual checkpoint verification](../getting-started/file-transfer.md#manual-resume-for-serial-files-and-directories).
+
 The Host may bind one verified persistent resource to an exact open registration. Manager
 checks the opaque ID and the reference together under the registration lock. Concurrent attempts
 to assign the same resource to different registrations cannot both succeed. Removing the entry

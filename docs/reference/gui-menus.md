@@ -47,8 +47,9 @@ See [limits, cancellation and destination behavior](../getting-started/file-tran
 
 **Session > File Transfer > Resume transfer** (`file.resume`) also appears on a serial Session's context menu.
 It binds to that clicked open, unleased Session and lists saved jobs for its Host/endpoint. Execution
-revalidates the job and target in Main and CLI before acquiring the existing Host Lease. A saved
-`publishing` job is visible for inspection with no enabled Resume button. Starting a new transfer
+validates the job in Main and compares the actual file lease with the original registration in the
+companion. Older jobs without target identity and jobs in `publishing` remain visible for inspection
+with no Resume button. Starting a new transfer
 only saves resumable data when **Keep a checkpoint for manual resume** is checked.
 
 Send/Receive also accepts open SSH Sessions, using a separate SFTP/SCP connection. Its dialog

@@ -18,7 +18,7 @@ func TestTransferCheckpointSnapshotValidationAndLock(t *testing.T) {
 	if err := os.WriteFile(source, []byte("snapshot"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := CreateTransferCheckpoint(ctx, root, "send", source, "/tmp/out", "test-peer", FileTransferWireBase64)
+	c, err := CreateTransferCheckpoint(ctx, root, "send", source, "/tmp/out", "test-peer", CheckpointTarget{Registration: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}, FileTransferWireBase64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestTransferCheckpointCancelledSnapshotLeavesNoJob(t *testing.T) {
 	if err := os.WriteFile(source, []byte("data"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := CreateTransferCheckpoint(ctx, root, "send", source, "/tmp/out", "", FileTransferWireBase64)
+	_, err := CreateTransferCheckpoint(ctx, root, "send", source, "/tmp/out", "", CheckpointTarget{Registration: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}, FileTransferWireBase64)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestResumableActualShellFilesAndDirectories(t *testing.T) {
 				if err := os.WriteFile(source, content, 0600); err != nil {
 					t.Fatal(err)
 				}
-				c, err := CreateTransferCheckpoint(ctx, root, direction, local, remote, "fixture", FileTransferWireBase64)
+				c, err := CreateTransferCheckpoint(ctx, root, direction, local, remote, "fixture", CheckpointTarget{Registration: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}, FileTransferWireBase64)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -222,7 +222,7 @@ func TestResumableUncertainPublicationNeverReplays(t *testing.T) {
 	if err := os.WriteFile(source, []byte("source"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := CreateTransferCheckpoint(context.Background(), root, "send", source, "/tmp/result", "", FileTransferWireBase64)
+	c, err := CreateTransferCheckpoint(context.Background(), root, "send", source, "/tmp/result", "", CheckpointTarget{Registration: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}, FileTransferWireBase64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestResumableUncertainPublicationNeverReplays(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A nil terminal proves the guard runs before even opening a child shell.
-	_, err = RunResumableTransfer(context.Background(), nil, root, c.ID, nil)
+	_, err = RunResumableTransfer(context.Background(), nil, root, c.ID, c.Target, nil)
 	if !errors.Is(err, ErrTransferPublicationUncertain) {
 		t.Fatal(err)
 	}
@@ -287,7 +287,7 @@ func TestResumableRejectsChangedPrefixAndSource(t *testing.T) {
 			if err := os.WriteFile(source, bytes.Repeat([]byte("x"), FileTransferChunkSize*2), 0600); err != nil {
 				t.Fatal(err)
 			}
-			c, err := CreateTransferCheckpoint(ctx, root, direction, local, remote, "", FileTransferWireBase64)
+			c, err := CreateTransferCheckpoint(ctx, root, direction, local, remote, "", CheckpointTarget{Registration: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}, FileTransferWireBase64)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -340,7 +340,7 @@ func TestResumableRemotePublicationRefusesRacingDestination(t *testing.T) {
 		} else if err := os.WriteFile(source, []byte("new"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		c, err := CreateTransferCheckpoint(ctx, root, "send", source, target, "", FileTransferWireBase64)
+		c, err := CreateTransferCheckpoint(ctx, root, "send", source, target, "", CheckpointTarget{Registration: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}, FileTransferWireBase64)
 		if err != nil {
 			t.Fatal(err)
 		}

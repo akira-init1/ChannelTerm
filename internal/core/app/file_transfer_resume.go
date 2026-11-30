@@ -19,7 +19,7 @@ var ErrTransferPublicationUncertain = errors.New("transfer publication is uncert
 // caller's existing Host Lease. It never reconnects, acquires authority, or
 // retries rejected writes. Each invocation reloads and exclusively locks state.
 // Cancellation retains snapshots and only durably acknowledged offsets.
-func RunResumableTransfer(ctx context.Context, terminal FileTransferSession, root, id string, progress FileTransferProgress) (TransferCheckpoint, error) {
+func RunResumableTransfer(ctx context.Context, terminal FileTransferSession, root, id string, target CheckpointTarget, progress FileTransferProgress) (TransferCheckpoint, error) {
 	lock, err := lockTransferCheckpoint(root, id)
 	if err != nil {
 		return TransferCheckpoint{}, err
@@ -34,6 +34,9 @@ func RunResumableTransfer(ctx context.Context, terminal FileTransferSession, roo
 	}
 	if c.Phase == "completed" {
 		return c, errors.New("transfer is already completed")
+	}
+	if err := c.Target.Check(target); err != nil {
+		return c, err
 	}
 	if terminal == nil {
 		return c, errors.New("file transfer session must not be nil")

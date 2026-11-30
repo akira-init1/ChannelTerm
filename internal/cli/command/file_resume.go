@@ -24,9 +24,8 @@ func fileCheckpointRoot(dependencies fileCommandDependencies) (string, error) {
 	return config.DefaultTransferPath()
 }
 
-// Bind durable intent to the Host URL and physical endpoint, not a recycled
-// short reference or a Session ID that changes when the Host restarts. Content
-// and prefix verification remains mandatory; a port name is not device identity.
+// Filter local candidates by Host URL and endpoint. Only the acquired lease
+// identifies the registration that will actually receive protocol bytes.
 func fileCheckpointPeer(ctx context.Context, options fileOptions, dependencies fileCommandDependencies) (string, string, error) {
 	endpoint, err := url.Parse(options.endpoint)
 	if err != nil || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" {
@@ -105,6 +104,9 @@ func runFileResume(ctx context.Context, args []string, output io.Writer, depende
 	if c.Phase == "publishing" {
 		return app.ErrTransferPublicationUncertain
 	}
+	if c.Version == 1 {
+		return errors.New("legacy checkpoint has no verified target; its snapshot is retained for inspection. Start a new transfer")
+	}
 	peer, id, err := fileCheckpointPeer(ctx, options, dependencies)
 	if err != nil {
 		return err
@@ -116,6 +118,13 @@ func runFileResume(ctx context.Context, args []string, output io.Writer, depende
 	return executeFileCheckpoint(ctx, root, c, options, output, dependencies, false)
 }
 
+func acquiredCheckpointTarget(attached attachSession) app.CheckpointTarget {
+	if source, ok := attached.(interface{ fileCheckpointTarget() app.CheckpointTarget }); ok {
+		return source.fileCheckpointTarget()
+	}
+	return app.CheckpointTarget{}
+}
+
 func executeFileCheckpoint(ctx context.Context, root string, c app.TransferCheckpoint, options fileOptions, output io.Writer, dependencies fileCommandDependencies, create bool) (err error) {
 	output = machineFileOutput(output, options.json)
 	attached, id, err := attachFileSession(ctx, options, output, dependencies)
@@ -124,6 +133,13 @@ func executeFileCheckpoint(ctx context.Context, root string, c app.TransferCheck
 	}
 	defer func() { err = errors.Join(err, attached.Close()) }()
 	err = withFileTransferLease(ctx, attached, id, func(ctx context.Context) (operationErr error) {
+		targetIdentity := acquiredCheckpointTarget(attached)
+		if create {
+			c.Target = targetIdentity
+		}
+		if err := c.Target.Check(targetIdentity); err != nil {
+			return err
+		}
 		ctx = app.WithClientIdentity(ctx, fileTransferClient(attached))
 		source, target := c.LocalPath, c.RemotePath
 		if c.Direction == "receive" {
@@ -150,7 +166,7 @@ func executeFileCheckpoint(ctx context.Context, root string, c app.TransferCheck
 			// Host operation, with cancellation available before any device bytes.
 			err := withFilePreparationCancellation(ctx, terminal, func(snapshotCtx context.Context) error {
 				var createErr error
-				c, createErr = app.CreateTransferCheckpoint(snapshotCtx, root, c.Direction, c.LocalPath, c.RemotePath, c.Peer, c.Wire)
+				c, createErr = app.CreateTransferCheckpoint(snapshotCtx, root, c.Direction, c.LocalPath, c.RemotePath, c.Peer, targetIdentity, c.Wire)
 				return createErr
 			})
 			if err != nil {
@@ -169,7 +185,7 @@ func executeFileCheckpoint(ctx context.Context, root string, c app.TransferCheck
 		if err := reportFileTransferEvent(ctx, attached, session.EventFileTransferProgress, metadata); err != nil {
 			return err
 		}
-		result, err := app.RunResumableTransfer(ctx, terminal, root, c.ID, fileTransferProgressWithCancellation(progress.Report, dependencies.transferCancelRequested))
+		result, err := app.RunResumableTransfer(ctx, terminal, root, c.ID, targetIdentity, fileTransferProgressWithCancellation(progress.Report, dependencies.transferCancelRequested))
 		if err != nil && result.Phase != "completed" {
 			return err
 		}
@@ -203,7 +219,7 @@ func executeFileCheckpoint(ctx context.Context, root string, c app.TransferCheck
 		}
 		return errors.Join(writeFileTransferVerificationSummary(output, result.SHA256, resolved), cleanupErr)
 	})
-	if err != nil && c.ID != "" {
+	if err != nil && c.ID != "" && !errors.Is(err, app.ErrCheckpointTarget) {
 		if !options.json {
 			err = errors.Join(err, writeCheckpointRecovery(output, root, c.ID, options))
 		}
@@ -249,14 +265,15 @@ func withFilePreparationCancellation(ctx context.Context, terminal internalFileT
 // fileCheckpointSummary intentionally omits local paths and Host binding from
 // the machine listing used by the GUI. Job IDs are validated again on execution.
 type fileCheckpointSummary struct {
-	Origin    session.ClientIdentity `json:"origin,omitzero"`
-	ID        string                 `json:"id"`
-	Name      string                 `json:"name"`
-	Direction string                 `json:"direction"`
-	Kind      app.RemotePathKind     `json:"kind"`
-	Offset    int64                  `json:"offset"`
-	Total     int64                  `json:"total"`
-	Phase     string                 `json:"phase"`
+	TargetRecorded bool                   `json:"target_recorded"`
+	Origin         session.ClientIdentity `json:"origin,omitzero"`
+	ID             string                 `json:"id"`
+	Name           string                 `json:"name"`
+	Direction      string                 `json:"direction"`
+	Kind           app.RemotePathKind     `json:"kind"`
+	Offset         int64                  `json:"offset"`
+	Total          int64                  `json:"total"`
+	Phase          string                 `json:"phase"`
 }
 
 func runFileJobs(ctx context.Context, args []string, output io.Writer, dependencies fileCommandDependencies) error {
@@ -288,7 +305,10 @@ func runFileJobs(ctx context.Context, args []string, output io.Writer, dependenc
 		if c.Direction == "receive" {
 			name = path.Base(c.RemotePath)
 		}
-		rows = append(rows, fileCheckpointSummary{c.Origin, c.ID, name, c.Direction, c.Kind, c.Offset, c.Size, c.Phase})
+		rows = append(rows, fileCheckpointSummary{
+			ID: c.ID, Name: name, Origin: c.Origin, Direction: c.Direction, Kind: c.Kind,
+			Offset: c.Offset, Total: c.Size, Phase: c.Phase, TargetRecorded: c.Target.Registration != "",
+		})
 	}
 	if options.json {
 		return json.NewEncoder(output).Encode(map[string]any{"jobs": rows})
@@ -296,6 +316,11 @@ func runFileJobs(ctx context.Context, args []string, output io.Writer, dependenc
 	for _, c := range rows {
 		if _, err := fmt.Fprintf(output, "%s  %s  %s  %d/%d B  %s  %q\n", c.ID, c.Direction, c.Kind, c.Offset, c.Total, c.Phase, c.Name); err != nil {
 			return err
+		}
+		if !c.TargetRecorded {
+			if _, err := fmt.Fprintln(output, "  Legacy checkpoint: inspection only. Start a new transfer."); err != nil {
+				return err
+			}
 		}
 		if _, err := fmt.Fprintf(output, "  Original source (checkpoint report): %s\n", formatTransferClient(c.Origin)); err != nil {
 			return err

@@ -239,22 +239,28 @@ Opt in when starting a transfer. Without `--resumable`, the existing cleanup beh
 channelterm file send .\build\release /tmp/release --session SER-1 --resumable
 channelterm file receive /var/log/myapp .\myapp --session SER-1 --resumable
 channelterm file jobs --json
-channelterm file resume JOB_ID --session SER-2
+channelterm file resume JOB_ID --session SER-1
 ```
 
 Replace `JOB_ID` with the printed checkpoint ID. In Electron, enable **Keep a checkpoint for
-manual resume** in the send/receive dialog. After interruption, reconnect the Host and open the
-same serial endpoint manually, then choose **Session > File Transfer > Resume transfer** (also available in a
-Session's context menu). The list is filtered by Host URL and serial endpoint, not the old Session
-ID or `SER-N` reference. It shows up to 128 incomplete records; each start still acquires the
-ordinary Host file-transfer Lease. Neither GUI nor CLI reconnects or retries writes automatically.
+manual resume** in the send/receive dialog. After interruption, select the original open Session
+and choose **Session > File Transfer > Resume transfer**. Check the physical board and shell first.
+The list filters up to 128 incomplete records by Host URL and serial endpoint. Before sending any
+device bytes, the companion takes a fresh file lease and checks its registration against the checkpoint.
+Version-1 records remain available for inspection. Start a new transfer to use their original source.
+
+An independently authenticated human manager can also resume through the CLI after a reconnect
+if the original lease recorded a saved Channel and the manager has verified the board and explicitly
+bound the new Session to that same Channel. A serial binding records the operator's identification
+of the board. A port name alone cannot establish continuity. Delegated clients, including the
+desktop companion, require the original open Session.
 The GUI progress bar uses Host events for these operations, including transfers initiated by CLI/MCP
 clients using the CLI workflow.
 
 In a shared serial CLI attachment, press `Ctrl+] f`, then `k` to enable retention for the next
 send/receive. The menu starts with retention off each time. Retained directories always use TAR;
 `f`/`g` use TAR while retention is enabled, and per-file `u`/`d` fail before transferring. After an
-interruption, check that the same endpoint is attached and its shell is ready, then press
+interruption, check the board, the attached registration and its shell, then press
 `Ctrl+] f`, `j`. Read the filtered job list and enter the intended checkpoint ID; Enter on an empty
 line or Escape cancels. This menu is unavailable on private connections and SSH. It uses the same
 checkpoint validation and file-transfer lease as `file resume`.

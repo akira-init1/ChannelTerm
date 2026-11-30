@@ -949,11 +949,12 @@ Invalid configuration or a denied credential leaves the live grant in place.
 Serial `send` and `receive` accept opt-in `--resumable`. This saves a snapshot/checkpoint for files
 and directories; it requires an absolute device path and additional storage. `file jobs [--json]`
 lists up to 128 incomplete jobs; `--session SESSION` filters by the current Host and serial endpoint.
-The JSON object contains `jobs` with `id`, `name`, `direction`, `kind`, `offset`, `total`, and `phase`.
+The JSON object contains `jobs` with `id`, `name`, `direction`, `kind`, `offset`, `total`, `phase`, and `target_recorded`.
 Human job listings quote filenames with escaped control characters; JSON fields are unchanged.
 `file resume JOB_ID --session SESSION` requires an explicit open serial Session on the saved Host
-and endpoint, and uses the saved wire mode. It rejects `--wire` and `--resumable`; it does not open a
-device or reconnect. Resumable JSON transfer output additionally emits a `checkpoint` record with
+and endpoint, and uses the saved wire mode. A fresh lease must identify the original registration or
+carry the same operator-verified saved Channel binding. Version-1 records are inspection-only.
+The command rejects `--wire` and `--resumable` and requires an already open device. Resumable JSON transfer output additionally emits a `checkpoint` record with
 `checkpoint_id` alongside the existing `started`/`verified` records. There are no new MCP tools.
 See the [resume workflow](../getting-started/file-transfer.md#manual-resume-for-serial-files-and-directories)
 for snapshot semantics, cancellation, peer tool requirements and uncertain publication handling.

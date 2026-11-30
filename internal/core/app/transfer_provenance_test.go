@@ -141,7 +141,7 @@ func TestCheckpointOriginSurvivesReloadAndRejectsUnboundedClaims(t *testing.T) {
 	}
 	origin := session.ClientIdentity{ID: "CL-agent", Name: "Original", Kind: "agent", InstanceID: "CI-original", OperationID: "CU-original"}
 	ctx := WithClientIdentity(context.Background(), origin)
-	c, err := CreateTransferCheckpoint(ctx, root, "send", source, "/tmp/output", "test-peer", FileTransferWireBase64)
+	c, err := CreateTransferCheckpoint(ctx, root, "send", source, "/tmp/output", "test-peer", CheckpointTarget{Registration: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}, FileTransferWireBase64)
 	if err != nil {
 		t.Fatal(err)
 	}

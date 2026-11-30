@@ -12,6 +12,52 @@ import (
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
 
+func TestCheckpointTargetRequiresFreshBindingOnRestart(t *testing.T) {
+	dir := t.TempDir()
+	catalog := config.ChannelCatalog{Path: filepath.Join(dir, "channels.json")}
+	operator := WithCredentialGeneration(transferOperator(t.Context()), "operator-generation")
+	saved, err := catalog.Create(operator, "bench", "serial", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func() (*Application, string) {
+		a := managedTestApplication(t, dir, sshtransport.Config{})
+		a.catalog = catalog
+		terminal := newFakeConnectedSession("reused-id")
+		if err := terminal.Connect(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.manager.RegisterWithMetadata(terminal, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+			t.Fatal(err)
+		}
+		ref, _ := a.manager.Reference(terminal.ID())
+		return a, ref
+	}
+	first, ref := open()
+	if err := first.BindSavedChannel(operator, saved.ID, "reused-id", ref); err != nil {
+		t.Fatal(err)
+	}
+	original := first.fileCheckpointTarget(operator, "reused-id", ref)
+	if err := first.manager.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second, next := open()
+	if next != ref {
+		t.Fatal("fixture must reuse the short reference across restart")
+	}
+	replacement := second.fileCheckpointTarget(operator, "reused-id", next)
+	if err := original.Check(replacement); !errors.Is(err, ErrCheckpointTarget) || !replacement.valid() {
+		t.Fatalf("unbound replacement: %+v %v", replacement, err)
+	}
+	if err := second.BindSavedChannel(operator, saved.ID, "reused-id", next); err != nil {
+		t.Fatal(err)
+	}
+	rebound := second.fileCheckpointTarget(operator, "reused-id", next)
+	if err := original.Check(rebound); err != nil || rebound.Registration == original.Registration || rebound.ChannelID != saved.ID {
+		t.Fatalf("verified rebound target: %+v %v", rebound, err)
+	}
+}
+
 func TestChannelDiscoveryAndControlUsePublishedFilePermissions(t *testing.T) {
 	root := t.TempDir()
 	a := managedTestApplication(t, root, sshtransport.Config{})
@@ -53,6 +99,17 @@ func TestChannelDiscoveryAndControlUsePublishedFilePermissions(t *testing.T) {
 	ref, _ := a.manager.Reference(terminal.ID())
 	if err := a.BindSavedChannel(operator, saved.ID, terminal.ID(), ref); err != nil {
 		t.Fatal(err)
+	}
+
+	original := a.fileCheckpointTarget(WithCredentialGeneration(operator, "operator-generation"), terminal.ID(), ref)
+	if !original.valid() || original.ChannelID != saved.ID {
+		t.Fatalf("bound operator target = %+v", original)
+	}
+	for _, limited := range []context.Context{ctx, operator, WithClientIdentity(WithCredentialGeneration(operator, "operator-generation"), session.ClientIdentity{ID: "operator", Kind: "user", ParentInstanceID: "parent"})} {
+		target := a.fileCheckpointTarget(limited, terminal.ID(), ref)
+		if target.Registration != original.Registration || target.ChannelID != "" {
+			t.Fatalf("catalog scope leaked: %+v", target)
+		}
 	}
 
 	grant := config.FilePermission{ClientID: agent.ID, CredentialGeneration: generation, Protocol: "serial", Direction: "send"}

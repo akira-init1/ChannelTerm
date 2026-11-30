@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
 )
 
 // shortcutCheckpointTarget is optional local adapter metadata, not a generic
@@ -35,6 +37,10 @@ func (s nonClosingAttachSession) fileTransferTarget(ctx context.Context) (string
 		return source.fileTransferTarget(ctx)
 	}
 	return "", mcpListedSession{}, errors.New("checkpoint needs a shared serial Host Session; use channelterm attach first")
+}
+
+func (s nonClosingAttachSession) fileCheckpointTarget() app.CheckpointTarget {
+	return acquiredCheckpointTarget(s.attachSession)
 }
 
 func (s nonClosingAttachSession) keepFileCheckpoint() bool { return s.keepCheckpoint }

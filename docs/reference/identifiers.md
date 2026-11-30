@@ -185,6 +185,10 @@ while each execution has a new transfer/operation ID and current initiator. Its 
 is a client report, never a capability or proof of the original Host identity. GUI abbreviations
 are display only; expanded details retain complete public identifiers.
 
+A serial file checkpoint also records a non-secret Host-issued registration identifier. It changes
+on every new registration, including when a restarted Host reuses `SER-1`. It cannot select a Session
+or authorize a write. See the [manual resume workflow](../getting-started/file-transfer.md#manual-resume-for-serial-files-and-directories).
+
 ## Debug observation IDs
 
 Unified debug inventory uses an operation `id`, distinct from its optional full `session_id`.

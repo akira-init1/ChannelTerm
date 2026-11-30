@@ -2503,6 +2503,11 @@ msgstr "需要閒置的 Linux Shell。按兩下資料夾進入；此處瀏覽不
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "file.legacyCheckpoint"
+msgstr "此舊檢查點未記錄目標身分。您可以檢查快照或開始新的傳輸。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "file.loading"
 msgstr "正在讀取目錄…"
 
@@ -2655,7 +2660,7 @@ msgstr "恢復傳輸"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "file.resumeHint"
-msgstr "快照會佔用額外磁碟空間。手動重新連線同一 Host 和序列埠後再恢復；恢復前校驗來源及已確認位元組，不自動重播寫入。"
+msgstr "快照會佔用額外磁碟空間。請在原工作階段仍開啟時續傳，先確認板卡和 Shell。傳輸會驗證來源及已確認的位元組。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

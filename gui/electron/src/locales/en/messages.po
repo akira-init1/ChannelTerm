@@ -2503,6 +2503,11 @@ msgstr "Requires an idle Linux shell. Double-click a folder to browse; navigatio
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "file.legacyCheckpoint"
+msgstr "This older checkpoint has no target identity. Inspect the snapshot or start a new transfer."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "file.loading"
 msgstr "Reading directory…"
 
@@ -2655,7 +2660,7 @@ msgstr "Resume transfer"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "file.resumeHint"
-msgstr "Snapshots use additional disk space. Resume on the same Host and serial endpoint after reconnecting manually. Source and confirmed bytes are checked; writes are never replayed automatically."
+msgstr "Snapshots use extra disk space. Resume on the original live Session. Check the board and shell first. The transfer verifies the source and confirmed bytes."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

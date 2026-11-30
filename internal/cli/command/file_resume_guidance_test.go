@@ -38,7 +38,7 @@ func TestCheckpointGuidanceReadsActualPhaseAndNeverResumesUncertainPublication(t
 	if err := os.WriteFile(source, []byte("snapshot"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	saved, err := app.CreateTransferCheckpoint(context.Background(), root, "send", source, "/tmp/file", "peer", app.FileTransferWireBase64)
+	saved, err := app.CreateTransferCheckpoint(context.Background(), root, "send", source, "/tmp/file", "peer", app.CheckpointTarget{Registration: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}, app.FileTransferWireBase64)
 	if err != nil {
 		t.Fatal(err)
 	}

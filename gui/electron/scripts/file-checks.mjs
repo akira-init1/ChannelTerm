@@ -320,6 +320,7 @@ export async function checkFiles(desktop, page, fixture) {
         {
           id: "a".repeat(24),
           name: "firmware.bin",
+          targetRecorded: true,
           direction: "send",
           kind: "file",
           offset: 8192,
@@ -329,11 +330,22 @@ export async function checkFiles(desktop, page, fixture) {
         {
           id: "b".repeat(24),
           name: "uncertain-folder",
+          targetRecorded: true,
           direction: "receive",
           kind: "directory",
           offset: 10240,
           total: 10240,
           phase: "publishing",
+        },
+        {
+          id: "c".repeat(24),
+          name: "legacy-file",
+          direction: "send",
+          kind: "file",
+          offset: 0,
+          total: 4,
+          phase: "preparing",
+          targetRecorded: false,
         },
       ],
     }));
@@ -360,6 +372,9 @@ export async function checkFiles(desktop, page, fixture) {
     resumeDialog.getByRole("button", { name: "Resume transfer" }),
   ).toHaveCount(1);
   await expect(resumeDialog).toContainText("Publication is uncertain.");
+  await expect(resumeDialog).toContainText(
+    "This older checkpoint has no target identity.",
+  );
   await page.screenshot({ path: "test-results/file-resume-dialog.png" });
   await resumeDialog.getByRole("button", { name: "Resume transfer" }).click();
   await expect(resumeDialog).not.toBeVisible();

@@ -586,6 +586,9 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 			"output_cursor": uint64(presentationCursor),
 		}),
 	})
+	if journal != nil {
+		lease.CheckpointTarget = a.fileCheckpointTarget(ctx, terminal.ID(), reference)
+	}
 	return lease, nil
 }
 

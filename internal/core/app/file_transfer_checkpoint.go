@@ -23,9 +23,37 @@ import (
 var checkpointID = regexp.MustCompile(`^[a-f0-9]{24}$`)
 var checkpointDigest = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
+// ErrCheckpointTarget reports missing or conflicting evidence on a manual transfer attempt.
+var ErrCheckpointTarget = errors.New("checkpoint target cannot be verified")
+
+// CheckpointTarget identifies the registration on an admitted file lease. An
+// optional catalog ID represents an operator-confirmed binding. Neither grants access.
+type CheckpointTarget struct {
+	Registration string `json:"registration"`
+	ChannelID    string `json:"channel_id,omitempty"`
+}
+
+func (t CheckpointTarget) valid() bool {
+	if len(t.Registration) < 26 || len(t.Registration) > 128 || strings.Trim(t.Registration, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" {
+		return false
+	}
+	return len(t.ChannelID) <= 128 && !strings.ContainsFunc(t.ChannelID, unicode.IsControl)
+}
+
+// Check compares the saved receipt with a newly admitted lease before device I/O.
+func (t CheckpointTarget) Check(live CheckpointTarget) error {
+	if !t.valid() || !live.valid() {
+		return fmt.Errorf("%w: this operation requires a Host-issued registration identity", ErrCheckpointTarget)
+	}
+	if t.Registration == live.Registration || (t.ChannelID != "" && t.ChannelID == live.ChannelID) {
+		return nil
+	}
+	return fmt.Errorf("%w: select the original Session or its explicitly rebound saved Channel", ErrCheckpointTarget)
+}
+
 // TransferCheckpoint describes a client-owned resumable copy. It contains no
-// credentials or Session authority. Peer is an adapter-supplied endpoint binding;
-// the caller must validate it against the explicitly selected live Session.
+// credentials or Session authority. Peer filters candidates by endpoint. Target
+// identifies the admitted registration or the explicitly bound saved Channel.
 // Directory transfers use an immutable tar snapshot; offsets count archive bytes.
 type TransferCheckpoint struct {
 	// Origin is client-retained provenance, not authenticated Host evidence or authority.
@@ -37,6 +65,7 @@ type TransferCheckpoint struct {
 	Kind         RemotePathKind           `json:"kind"`
 	LocalPath    string                   `json:"local_path"`
 	RemotePath   string                   `json:"remote_path"`
+	Target       CheckpointTarget         `json:"target,omitzero"`
 	Peer         string                   `json:"peer"`
 	Wire         FileTransferWireEncoding `json:"wire"`
 	Size         int64                    `json:"size"`
@@ -55,10 +84,13 @@ type TransferCheckpoint struct {
 // CreateTransferCheckpoint snapshots uploads before device access. Downloads
 // reserve a local record; remote discovery runs later under the caller's Lease.
 // root must be a private, client-owned directory, not a device-supplied path.
-func CreateTransferCheckpoint(ctx context.Context, root, direction, localPath, remotePath, peer string, wire FileTransferWireEncoding) (TransferCheckpoint, error) {
+func CreateTransferCheckpoint(ctx context.Context, root, direction, localPath, remotePath, peer string, target CheckpointTarget, wire FileTransferWireEncoding) (TransferCheckpoint, error) {
 	var c TransferCheckpoint
 	if err := ctx.Err(); err != nil {
 		return c, err
+	}
+	if !target.valid() {
+		return c, ErrCheckpointTarget
 	}
 	if direction != "send" && direction != "receive" {
 		return c, errors.New("invalid resumable transfer direction")
@@ -84,7 +116,7 @@ func CreateTransferCheckpoint(ctx context.Context, root, direction, localPath, r
 	if _, err := rand.Read(id[:]); err != nil {
 		return c, err
 	}
-	c = TransferCheckpoint{Version: 1, ID: hex.EncodeToString(id[:]), Direction: direction, Kind: RemotePathFile, LocalPath: localPath, RemotePath: remotePath, Peer: peer, Wire: wire, Phase: "preparing", PrefixSHA256: emptyTransferDigest()}
+	c = TransferCheckpoint{Version: 2, Target: target, ID: hex.EncodeToString(id[:]), Direction: direction, Kind: RemotePathFile, LocalPath: localPath, RemotePath: remotePath, Peer: peer, Wire: wire, Phase: "preparing", PrefixSHA256: emptyTransferDigest()}
 	c.Origin = ClientIdentityFromContext(ctx)
 	if !validCheckpointOrigin(c.Origin) {
 		return c, errors.New("invalid checkpoint origin")
@@ -198,12 +230,16 @@ func ReadTransferCheckpoint(root, id string) (TransferCheckpoint, error) {
 	if !validCheckpointOrigin(c.Origin) {
 		return c, errors.New("invalid checkpoint origin")
 	}
-	if c.Version != 1 || c.ID != id || (c.Direction != "send" && c.Direction != "receive") ||
+	if (c.Version != 1 && c.Version != 2) || (c.Version == 2 && !c.Target.valid()) || c.ID != id || (c.Direction != "send" && c.Direction != "receive") ||
 		(c.Kind != RemotePathFile && c.Kind != RemotePathDirectory) || !filepath.IsAbs(c.LocalPath) ||
 		len(c.LocalPath) > 4096 || len(c.Peer) > 8192 || c.RemotePath == "" || c.RemotePath[0] != '/' ||
 		(c.Wire != FileTransferWireRaw && c.Wire != FileTransferWireBase64) || c.Size < 0 || c.Offset < 0 || c.Offset > c.Size || c.StorageBytes < 0 || c.StorageEntries < 0 ||
 		(c.Offset != c.Size && c.Offset%FileTransferChunkSize != 0) || !checkpointDigest.MatchString(c.PrefixSHA256) {
 		return c, errors.New("invalid transfer checkpoint")
+	}
+	if c.Version == 1 {
+		// Addresses in older records cannot establish continuity, even if extra fields exist.
+		c.Target = CheckpointTarget{}
 	}
 	if _, err := quoteRemotePath(c.RemotePath); err != nil {
 		return c, err

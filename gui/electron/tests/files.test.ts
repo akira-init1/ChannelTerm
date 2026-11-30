@@ -146,12 +146,19 @@ test("saved transfer summaries are bounded and never expose paths or credentials
     offset: 8192,
     total: 16384,
     phase: "transferring",
+    target_recorded: true,
     local_path: "private",
     peer: "private",
   };
   const [result] = checkpointResult({ jobs: [row] });
   assert.ok(result);
   assert.equal(result.offset, 8192);
+  assert.equal(result.targetRecorded, true);
+  assert.equal(
+    checkpointResult({ jobs: [{ ...row, target_recorded: false }] })[0]
+      ?.targetRecorded,
+    false,
+  );
   assert.equal("local_path" in result, false);
   assert.equal("peer" in result, false);
   for (const bad of ["../file", "a".repeat(25), "--endpoint", null])
@@ -160,6 +167,7 @@ test("saved transfer summaries are bounded and never expose paths or credentials
     [row, row],
     [{ ...row, total: -1 }],
     [{ ...row, phase: "auto-retry" }],
+    [{ ...row, target_recorded: "true" }],
     [{ ...row, offset: 1.5 }],
     Array(129).fill(row),
   ])

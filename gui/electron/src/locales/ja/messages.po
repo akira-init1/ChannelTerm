@@ -2503,6 +2503,11 @@ msgstr "待機中のLinuxシェルが必要です。フォルダーをダブル�
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "file.legacyCheckpoint"
+msgstr "この古いチェックポイントには対象の識別情報がありません。スナップショットを確認するか、新しい転送を開始してください。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "file.loading"
 msgstr "ディレクトリを読み込み中…"
 
@@ -2655,7 +2660,7 @@ msgstr "転送を再開"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "file.resumeHint"
-msgstr "スナップショットには追加のディスク容量が必要です。同じ Host とシリアルポートに手動で再接続して再開します。ソースと確認済みデータを検証し、書き込みを自動で再実行しません。"
+msgstr "スナップショットには追加のディスク容量が必要です。元のセッションが開いている間に再開してください。先にボードとシェルを確認してください。転送時に転送元と確認済みのバイトを検証します。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

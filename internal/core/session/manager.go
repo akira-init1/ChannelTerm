@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"strconv"
 	"strings"
@@ -61,6 +62,7 @@ type SessionInfo struct {
 // same map entry. Keeping metadata beside, rather than inside, a Transport
 // preserves the protocol-neutral Session boundary.
 type registeredSession struct {
+	generation  string // random per registration, including after a Manager restart
 	independent bool
 	reuseKey    string
 	resourceID  string // Host-assigned runtime binding, scoped to this registration
@@ -93,6 +95,18 @@ func (m *Manager) BindResource(id, reference, resourceID string) error {
 	entry.resourceID = resourceID
 	m.sessions[id] = entry
 	return nil
+}
+
+// RegistrationIdentity returns the non-secret generation and optional saved
+// resource of one exact open registration. Neither value grants stream access.
+func (m *Manager) RegistrationIdentity(id, reference string) (string, string) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	entry, ok := m.sessions[id]
+	if !ok || reference == "" || entry.metadata.Reference != reference || m.closeDone != nil || entry.session.State() != StateOpen {
+		return "", ""
+	}
+	return entry.generation, entry.resourceID
 }
 
 // BoundResourceID returns the saved resource observed on this exact registration.
@@ -203,7 +217,7 @@ func (m *Manager) RegisterWithMetadata(s Session, metadata SessionMetadata) erro
 		return err
 	}
 	metadata.Reference = m.nextReferenceLocked(metadata.Transport)
-	m.sessions[s.ID()] = registeredSession{session: s, metadata: metadata, reuseKey: metadata.Endpoint}
+	m.sessions[s.ID()] = registeredSession{generation: rand.Text(), session: s, metadata: metadata, reuseKey: metadata.Endpoint}
 	m.mu.Unlock()
 	m.publishSessionCreated(s, metadata)
 	m.watchLifecycle(s, metadata.Reference)
@@ -300,7 +314,7 @@ func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, 
 			err = ctx.Err()
 		} else if err = m.checkSessionIDLocked(candidate.ID()); err == nil {
 			metadata.Reference = m.nextReferenceLocked(metadata.Transport)
-			m.sessions[candidate.ID()] = registeredSession{session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
+			m.sessions[candidate.ID()] = registeredSession{generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
 			info = SessionInfo{ID: candidate.ID(), Metadata: metadata, State: candidate.State()}
 			if publish != nil {
 				publish(info)

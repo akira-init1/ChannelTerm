@@ -1658,6 +1658,9 @@ func leaseResult(lease app.SessionLease) tool.Result {
 	if lease.TransferID != "" {
 		result["transfer_id"] = lease.TransferID
 	}
+	if lease.CheckpointTarget.Registration != "" {
+		result["checkpoint_target"] = lease.CheckpointTarget
+	}
 	return result
 }
 

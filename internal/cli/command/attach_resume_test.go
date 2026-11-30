@@ -160,7 +160,7 @@ func TestAttachCheckpointUsesSavedBindingAndRefusesChangedReadOnlyOrNonSerialTar
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved, err := app.CreateTransferCheckpoint(context.Background(), root, "send", source, "/tmp/out", peer, app.FileTransferWireBase64)
+	saved, err := app.CreateTransferCheckpoint(context.Background(), root, "send", source, "/tmp/out", peer, app.CheckpointTarget{Registration: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}, app.FileTransferWireBase64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,6 +211,26 @@ func TestMCPCheckpointTargetKeepsOriginalRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer attached.Close()
+	lease := attached.(fileLeaseSession)
+	if err := lease.AcquireFileTransferLease(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	first := acquiredCheckpointTarget(nonClosingAttachSession{attachSession: attached})
+	if first.Registration == "" || first.ChannelID != "" {
+		t.Fatalf("acquired MCP target = %+v", first)
+	}
+	if err := lease.ReleaseFileTransferLease(t.Context()); err != nil || acquiredCheckpointTarget(attached).Registration != "" {
+		t.Fatalf("released MCP receipt: %v", err)
+	}
+	if err := lease.AcquireFileTransferLease(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Check(acquiredCheckpointTarget(attached)); err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.ReleaseFileTransferLease(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	source := attached.(shortcutCheckpointTarget)
 	endpoint, target, err := source.fileTransferTarget(context.Background())
 	if err != nil || endpoint != host.server.URL || target.ID != "board" {

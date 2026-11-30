@@ -3,6 +3,7 @@ package command
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -36,7 +37,7 @@ func TestFileResumePeerBindingAndExplicitTarget(t *testing.T) {
 	if err := os.WriteFile(source, []byte("data"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	c, err := app.CreateTransferCheckpoint(ctx, root, "send", source, "/tmp/firmware", peer, app.FileTransferWireBase64)
+	c, err := app.CreateTransferCheckpoint(ctx, root, "send", source, "/tmp/firmware", peer, app.CheckpointTarget{Registration: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}, app.FileTransferWireBase64)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,6 +70,85 @@ func TestResumedProgressDoesNotCountOldBytesAsThroughput(t *testing.T) {
 	if s.speed != 0 || s.percent != 50 {
 		t.Fatalf("resumed progress %+v", s)
 	}
+}
+
+func TestFileResumeChecksActualLeaseBeforeReportingOrWriting(t *testing.T) {
+	ctx := t.Context()
+	root := t.TempDir()
+	original := app.CheckpointTarget{Registration: "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
+	replacement := app.CheckpointTarget{Registration: "ZYXWVUTSRQPONMLKJIHGFEDCBA"}
+	endpoint := mcpListedSession{ID: "same-id", Reference: "SER-1", Transport: "serial", Endpoint: "same-port", State: "open"}
+	var live *resumeTargetFixture
+	d := fileCommandDependencies{
+		transferRoot: func() (string, error) { return root, nil },
+		listSessions: func(context.Context, string) ([]mcpListedSession, error) { return []mcpListedSession{endpoint}, nil },
+		newAttach: func(context.Context, string, string) (attachSession, error) {
+			if live == nil {
+				t.Fatal("legacy record opened a device attachment")
+			}
+			return live, nil
+		},
+	}
+	peer, _, err := fileCheckpointPeer(ctx, fileOptions{session: endpoint.ID, endpoint: defaultMCPEndpoint}, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := app.CreateTransferCheckpoint(ctx, root, "receive", filepath.Join(root, "destination"), "/tmp/source", peer, original, app.FileTransferWireBase64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, saved.ID, "checkpoint.json")
+	read := func() []byte {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	job := []string{saved.ID, "--session", endpoint.Reference}
+	for _, target := range []app.CheckpointTarget{replacement, {}} {
+		before := read()
+		live = &resumeTargetFixture{receipt: target}
+		err := runFileResume(ctx, job, io.Discard, d)
+		if !errors.Is(err, app.ErrCheckpointTarget) || !live.released || len(live.events) != 0 || len(live.writtenData()) != 0 || !bytes.Equal(read(), before) {
+			t.Fatalf("refused target: released %v, events %v, writes %q, err %v", live.released, live.events, live.writtenData(), err)
+		}
+	}
+	live = &resumeTargetFixture{receipt: original}
+	// An output failure at the first checkpoint record stops the accepted run
+	// before the peer protocol. The Host start event proves admission succeeded.
+	err = runFileResume(ctx, append(job, "--json"), checkpointOutputFailure{}, d)
+	if err == nil || errors.Is(err, app.ErrCheckpointTarget) || len(live.events) == 0 || !live.released {
+		t.Fatalf("original target: released %v, events %v, err %v", live.released, live.events, err)
+	}
+	live = nil
+	saved.Version = 1
+	legacy, err := json.Marshal(saved)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(path, legacy, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var rows bytes.Buffer
+	if err := runFileJobs(ctx, []string{"--json"}, &rows, d); err != nil || !strings.Contains(rows.String(), saved.ID) {
+		t.Fatalf("legacy listing %s, %v", rows.String(), err)
+	}
+	if err := runFileResume(ctx, job, io.Discard, d); err == nil || !strings.Contains(err.Error(), "legacy checkpoint") || !bytes.Equal(legacy, read()) {
+		t.Fatalf("legacy resume = %v", err)
+	}
+}
+
+type resumeTargetFixture struct {
+	checkpointShortcutSession
+	receipt  app.CheckpointTarget
+	released bool
+}
+
+func (f *resumeTargetFixture) fileCheckpointTarget() app.CheckpointTarget { return f.receipt }
+func (f *resumeTargetFixture) ReleaseFileTransferLease(context.Context) error {
+	f.released = true
+	return nil
 }
 
 type cancelledPreparationSession struct{ fakeAttachSession }

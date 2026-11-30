@@ -687,6 +687,11 @@ invalid limit or timeout, cancellation, deadline, EOF, or event-buffer failure.
 
 ## Attachment and file-transfer reporting tools
 
+For client-executed file transfers, `terminal_acquire_lease` returns `checkpoint_target.registration`,
+an opaque nonsecret value unique to the open registration. An authenticated, nondelegated human
+manager may also receive `checkpoint_target.channel_id` after the Host verifies an explicit saved
+Channel binding. The receipt is for target comparison only. A new operation requires a new lease.
+
 Lease acquisition/renewal results include optional public `client` provenance. Transfer event
 reports retain that lease's initiator and operation ID across separate reporting calls; a later
 reporter cannot replace the initiating identity. Legacy leases without identity retain request

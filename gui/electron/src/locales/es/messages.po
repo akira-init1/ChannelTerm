@@ -2503,6 +2503,11 @@ msgstr "Requiere una shell Linux inactiva. Abra carpetas con doble clic; no camb
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "file.legacyCheckpoint"
+msgstr "Este punto de control antiguo no identifica el destino. Examine la instantánea o inicie una transferencia nueva."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "file.loading"
 msgstr "Leyendo carpeta…"
 
@@ -2655,7 +2660,7 @@ msgstr "Reanudar transferencia"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "file.resumeHint"
-msgstr "Las instantáneas ocupan espacio adicional. Reconecta manualmente al mismo Host y puerto serie. Se verifican el origen y los bytes confirmados; nunca se repiten escrituras automáticamente."
+msgstr "Las instantáneas ocupan espacio adicional. Reanude la transferencia en la sesión original mientras siga abierta. Compruebe primero la placa y el shell. Se verifican el origen y los bytes confirmados."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

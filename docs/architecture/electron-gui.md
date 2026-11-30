@@ -425,7 +425,8 @@ Optional resumable transfers use the same companion and Lease. Main adds a finit
 boolean, lists bounded checkpoint summaries using `file jobs --json`, and resumes only a validated
 24-hex job ID on the captured Session. Paths and peer bindings remain in the Go client checkpoint
 store; Renderer receives only basename, direction, kind, confirmed bytes, total and phase. The CLI
-revalidates Host/serial endpoint binding and source/prefix checksums after GUI or Host restart.
+checks the fresh lease against the recorded registration before device I/O and verifies the source
+and confirmed prefix. Desktop delegation is scoped to the original open registration.
 The separate Resume dialog never reconnects, grants authority or replays an uncertain publication.
 All menu surfaces share `file.resume`; unknown/closed/leased serial targets stay unavailable.
 

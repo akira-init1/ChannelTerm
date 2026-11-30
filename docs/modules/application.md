@@ -497,8 +497,11 @@ its checksum as a manifest digest and counts original regular-file bytes.
 
 `CreateTransferCheckpoint`, `ListTransferCheckpoints`, and `RunResumableTransfer` provide opt-in
 client-side persistence above the same transfer protocol. The CLI supplies the private store path,
-validates the saved Host/serial endpoint against an explicit live Session, and retains Host Lease
-authority. Application owns snapshot creation, prefix/source SHA-256 validation, per-job OS locks,
+filters by Host URL and serial endpoint, and acquires a fresh Host lease. The client checks the
+registration receipt before reporting file activity. Application repeats the target check under the
+job lock before device I/O. Registrations have a random generation across Host restarts. A human
+manager can carry forward an explicitly verified saved Channel binding. Delegated clients receive
+only the registration. Application owns snapshot creation, prefix/source SHA-256 validation, per-job OS locks,
 synced offset records, streaming and final publication. It stores no credential or live Session
 capability. Uploads snapshot files/tar locally; directory downloads snapshot tar on the board;
 file downloads validate the original source before and after streaming. Cancelled resumable jobs

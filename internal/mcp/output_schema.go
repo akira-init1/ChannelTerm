@@ -325,14 +325,15 @@ func fileTransferResultSchema() jsonSchema {
 
 func leaseSchema() jsonSchema {
 	return objectSchema(map[string]jsonSchema{
-		"control":     objectSchema(map[string]jsonSchema{"version": stringSchema(), "operation_id": stringSchema()}, "version"),
-		"client":      clientIdentitySchema(),
-		"session_id":  stringSchema(),
-		"type":        leaseTypeSchema(),
-		"transfer_id": stringSchema(),
-		"created_at":  dateTimeSchema(),
-		"expires_at":  dateTimeSchema(),
-		"state":       stringSchema("active"),
+		"checkpoint_target": objectSchema(map[string]jsonSchema{"registration": stringSchema(), "channel_id": stringSchema()}, "registration"),
+		"control":           objectSchema(map[string]jsonSchema{"version": stringSchema(), "operation_id": stringSchema()}, "version"),
+		"client":            clientIdentitySchema(),
+		"session_id":        stringSchema(),
+		"type":              leaseTypeSchema(),
+		"transfer_id":       stringSchema(),
+		"created_at":        dateTimeSchema(),
+		"expires_at":        dateTimeSchema(),
+		"state":             stringSchema("active"),
 	}, "session_id", "type", "created_at", "expires_at", "state")
 }
 

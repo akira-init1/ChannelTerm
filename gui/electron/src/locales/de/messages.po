@@ -2503,6 +2503,11 @@ msgstr "Erfordert eine freie Linux-Shell. Ordner per Doppelklick öffnen; das Te
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "file.legacyCheckpoint"
+msgstr "Dieser ältere Prüfpunkt enthält keine Zielidentität. Prüfen Sie den Snapshot oder starten Sie eine neue Übertragung."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "file.loading"
 msgstr "Verzeichnis wird gelesen…"
 
@@ -2655,7 +2660,7 @@ msgstr "Übertragung fortsetzen"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "file.resumeHint"
-msgstr "Momentaufnahmen benötigen zusätzlichen Speicherplatz. Nach manueller Wiederverbindung am selben Host und seriellen Anschluss fortsetzen. Quelle und bestätigte Bytes werden geprüft; Schreibvorgänge werden nie automatisch wiederholt."
+msgstr "Snapshots benötigen zusätzlichen Speicherplatz. Setzen Sie die Übertragung in der ursprünglichen offenen Sitzung fort. Prüfen Sie zuerst Board und Shell. Quelle und bestätigte Bytes werden überprüft."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

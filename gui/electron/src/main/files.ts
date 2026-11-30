@@ -40,6 +40,7 @@ export function checkpointResult(value: unknown): TransferCheckpoint[] {
       (row.phase !== "preparing" &&
         row.phase !== "transferring" &&
         row.phase !== "publishing") ||
+      typeof row.target_recorded !== "boolean" ||
       typeof row.offset !== "number" ||
       typeof row.total !== "number" ||
       !Number.isSafeInteger(row.offset) ||
@@ -56,6 +57,7 @@ export function checkpointResult(value: unknown): TransferCheckpoint[] {
       offset: row.offset,
       total: row.total,
       phase: row.phase,
+      targetRecorded: row.target_recorded,
       originalSource: operationSource(row.origin),
     };
   });
@@ -522,10 +524,10 @@ export class DesktopFiles {
     const id = checkpointIdentifier(value);
     const jobs = await this.checkpoints(host, sessionId);
     const job = jobs.find((entry) => entry.id === id);
-    if (!job || job.phase === "publishing")
+    if (!job || !job.targetRecorded || job.phase === "publishing")
       throw new HostError(
         "invalid_input",
-        "Checkpoint is unavailable or publication needs manual inspection.",
+        "Checkpoint is unavailable or requires manual inspection.",
       );
     await this.run(host, sessionId, ["file", "resume", id], false);
   }

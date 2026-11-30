@@ -2503,6 +2503,11 @@ msgstr "需要空闲的 Linux Shell。双击文件夹进入；此处浏览不改
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "file.legacyCheckpoint"
+msgstr "此旧检查点没有记录目标身份。可以检查快照，或发起新的传输。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "file.loading"
 msgstr "正在读取目录…"
 
@@ -2655,7 +2660,7 @@ msgstr "恢复传输"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "file.resumeHint"
-msgstr "快照会占用额外磁盘空间。手动重新连接同一 Host 和串口后再恢复；恢复前校验源数据及已确认字节，不自动重放写入。"
+msgstr "快照会占用额外磁盘空间。请在原 Session 仍打开时续传，先确认板卡和 Shell。传输会核验源数据及已确认的字节。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

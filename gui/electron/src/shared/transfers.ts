@@ -110,6 +110,7 @@ export interface TransferRequest {
 
 /** Persisted intent summary only; Main/CLI retain paths and validate the selected peer. */
 export interface TransferCheckpoint {
+  targetRecorded: boolean;
   originalSource?: OperationSource;
   id: string;
   name: string;

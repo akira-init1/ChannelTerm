@@ -2503,6 +2503,11 @@ msgstr "Nécessite un shell Linux au repos. Double-cliquez sur un dossier ; le d
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "file.legacyCheckpoint"
+msgstr "Cet ancien point de reprise n’identifie pas la cible. Examinez l’instantané ou lancez un nouveau transfert."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "file.loading"
 msgstr "Lecture du dossier…"
 
@@ -2655,7 +2660,7 @@ msgstr "Reprendre le transfert"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "file.resumeHint"
-msgstr "Les instantanés utilisent un espace disque supplémentaire. Reconnectez-vous manuellement au même Host et port série. La source et les octets confirmés sont vérifiés ; aucune écriture ne sera répétée automatiquement."
+msgstr "Les instantanés occupent de l’espace disque. Reprenez le transfert dans la session d’origine encore ouverte. Vérifiez d’abord la carte et le shell. La source et les octets confirmés seront vérifiés."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

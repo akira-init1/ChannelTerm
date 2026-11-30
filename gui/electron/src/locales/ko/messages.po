@@ -2503,6 +2503,11 @@ msgstr "유휴 Linux 셸이 필요합니다. 폴더를 두 번 클릭하세요. 
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "file.legacyCheckpoint"
+msgstr "이전 체크포인트에는 대상 식별 정보가 없습니다. 스냅샷을 확인하거나 새 전송을 시작하세요."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "file.loading"
 msgstr "폴더 읽는 중…"
 
@@ -2655,7 +2660,7 @@ msgstr "전송 재개"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "file.resumeHint"
-msgstr "스냅샷에는 추가 디스크 공간이 필요합니다. 같은 Host와 직렬 포트에 수동으로 다시 연결한 후 재개하세요. 원본과 확인된 바이트를 검증하며 쓰기를 자동으로 반복하지 않습니다."
+msgstr "스냅샷은 추가 디스크 공간을 사용합니다. 원래 세션이 열려 있는 동안 전송을 재개하세요. 먼저 보드와 셸을 확인하세요. 전송 시 원본과 확인된 바이트를 검증합니다."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

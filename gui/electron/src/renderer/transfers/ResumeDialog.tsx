@@ -71,6 +71,8 @@ export function ResumeDialog({
             </span>
             {job.phase === "publishing" ? (
               <p role="status">{t("file.publicationUncertain")}</p>
+            ) : !job.targetRecorded ? (
+              <p role="status">{t("file.legacyCheckpoint")}</p>
             ) : (
               <button
                 disabled={busy}

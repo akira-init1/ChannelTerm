@@ -2503,6 +2503,11 @@ msgstr "Нужна свободная оболочка Linux. Двойной щ�
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "file.legacyCheckpoint"
+msgstr "В этой старой контрольной точке не указан идентификатор цели. Проверьте снимок или начните новую передачу."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "file.loading"
 msgstr "Чтение каталога…"
 
@@ -2655,7 +2660,7 @@ msgstr "Возобновить передачу"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "file.resumeHint"
-msgstr "Снимки занимают дополнительное место. Подключитесь вручную к тому же Host и последовательному порту. Источник и подтверждённые байты проверяются; запись никогда не повторяется автоматически."
+msgstr "Снимки занимают дополнительное место на диске. Возобновите передачу в исходном открытом сеансе. Сначала проверьте плату и оболочку. При передаче проверяются источник и подтверждённые байты."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

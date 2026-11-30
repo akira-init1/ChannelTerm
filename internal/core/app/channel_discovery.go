@@ -167,6 +167,21 @@ func (a *Application) BoundChannelReference(id string) string {
 	return ref
 }
 
+// fileCheckpointTarget describes the admitted registration. Only a credential
+// with management visibility may carry a catalog binding between registrations.
+// A delegated client can still resume on its original live registration.
+func (a *Application) fileCheckpointTarget(ctx context.Context, id, reference string) CheckpointTarget {
+	generation, channelID := a.manager.RegistrationIdentity(id, reference)
+	target := CheckpointTarget{Registration: generation}
+	if channelID == "" || credentialGeneration(ctx) == "" || ClientIdentityFromContext(ctx).ParentInstanceID != "" || checkReleaseAccess(ctx) != nil {
+		return target
+	}
+	if a.BoundChannelReference(channelID) == reference {
+		target.ChannelID = channelID
+	}
+	return target
+}
+
 // FileChannelControl reads the control generation needed to start a managed
 // transfer by saved ID. A catalog reader cannot obtain this device information
 // without a current file permission. The start checks the exact operation again.
