@@ -51,7 +51,7 @@ func managedFileServer(t *testing.T, blocks uint64, unknown bool) sshtransport.C
 func managedTestApplication(t *testing.T, root string, ssh sshtransport.Config) *Application {
 	t.Helper()
 	manager := session.NewManager()
-	a, err := New(Dependencies{Manager: manager, FileTransfer: config.FileTransfer{Root: root, SSH: map[string]config.FileTransferSSH{"board": {User: ssh.User, Host: ssh.Host, Port: ssh.Port, PrivateKey: ssh.PrivateKeyPath, KnownHosts: ssh.KnownHostsPath}}}})
+	a, err := New(Dependencies{Manager: manager, TransferInterruptions: config.TransferInterruptions{Directory: t.TempDir()}, FileTransfer: config.FileTransfer{Root: root, SSH: map[string]config.FileTransferSSH{"board": {User: ssh.User, Host: ssh.Host, Port: ssh.Port, PrivateKey: ssh.PrivateKeyPath, KnownHosts: ssh.KnownHostsPath}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +80,87 @@ func managedWait(t *testing.T, a *Application, ctx context.Context, q TransferRe
 		t.Fatalf("task did not finish: %+v", s)
 	}
 	return s
+}
+
+func TestManagedTransferRecordsBeforeReturningAndDropsMarkerAfterCleanup(t *testing.T) {
+	root := t.TempDir()
+	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("fixture"))
+	entered, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	var unblock sync.Once
+	resume := func() { unblock.Do(func() { close(release) }) }
+	defer resume()
+	handlers := sftp.InMemHandler()
+	handlers.FileCmd = managedStorageLister{handlers.FileCmd, 1 << 30, false}
+	server := fileServerWithHandler(t, false, func(ch gossh.Channel) {
+		once.Do(func() { close(entered) })
+		<-release
+		h := sftp.NewRequestServer(ch, handlers)
+		_ = h.Serve()
+		_ = h.Close()
+	})
+	a := managedTestApplication(t, root, server)
+	ctx := WithLocalOperator(t.Context())
+	q := TransferRequest{RequestID: "record", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/out", Mode: "files"}
+	job, err := a.StartFileTransfer(ctx, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := a.transfers.interruptions
+	path := filepath.Join(store.Directory, job.ID+".pending")
+	if st, err := os.Stat(path); err != nil || st.Size() != 0 {
+		t.Fatal("admitted without a private marker", err)
+	}
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("SFTP worker never started")
+	}
+	if err := store.Acknowledge(ctx, job.ID); err == nil {
+		t.Fatal("acknowledged a live transfer")
+	}
+	if duplicate, err := a.StartFileTransfer(ctx, q); err != nil || duplicate.ID != job.ID {
+		t.Fatal("duplicate admission", duplicate, err)
+	}
+	resume()
+	final, err := a.FileTransferStatus(ctx, job.ID, false, 10*time.Second)
+	if err != nil || final.State != "completed" || final.RecordWarning != "" || final.SHA256 == "" {
+		t.Fatal(final, err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("normal cleanup retained marker", err)
+	}
+}
+
+func TestManagedTransferRefusesWorkWhenInterruptionStorageFails(t *testing.T) {
+	root := t.TempDir()
+	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("fixture"))
+	a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
+	a.transfers.interruptions.Directory = filepath.Join(root, "source")
+	ctx := WithLocalOperator(t.Context())
+	q := TransferRequest{RequestID: "refused", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/out", Mode: "files"}
+	for range 2 {
+		if job, err := a.StartFileTransfer(ctx, q); err == nil || job.ID != "" {
+			t.Fatal("unrecorded task admitted", job, err)
+		}
+	}
+	if err := a.CloseFileTransfers(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTransferRevokedBeforeDurableAdmissionReportsPermissionDenial(t *testing.T) {
+	worker, stop := context.WithCancel(t.Context())
+	defer stop()
+	r := &transferRun{admitted: make(chan struct{}), cancel: stop, status: TransferStatus{State: "running"}}
+	r.requestStop("permission_revoked")
+	_, err := r.confirmAdmission(t.Context(), worker, config.TransferInterruptions{}, "unused")
+	if !errors.Is(err, ErrClientPermissionDenied) || !errors.Is(err, context.Canceled) || r.admissionErr != err {
+		t.Fatal("lost revocation while preparing transfer", err)
+	}
+	if state, _ := r.outcome(worker, err); state != "cancelled" {
+		t.Fatal("incorrect outcome for unstarted transfer", state)
+	}
 }
 
 func TestManagedTransferRetainsInstanceAfterCallerEnds(t *testing.T) {

@@ -66,6 +66,8 @@ type Dependencies struct {
 	ListSerialPorts func() ([]serialtransport.Port, error)
 	// FileTransfer is an explicit Host filesystem/SSH grant. Empty disables it.
 	FileTransfer config.FileTransfer
+	// TransferInterruptions records admitted transfers for persistent serving Hosts.
+	TransferInterruptions config.TransferInterruptions
 }
 
 // Application is the UI-independent entry point for ChannelTerm use cases.
@@ -145,6 +147,7 @@ func New(dependencies Dependencies) (*Application, error) {
 	application.leases.onExpired = application.publishExpiredLease
 	application.idle.policy = dependencies.Idle
 	application.transfers.settings = dependencies.FileTransfer
+	application.transfers.interruptions = dependencies.TransferInterruptions
 	// Live grants require an explicit reload after the target Session exists.
 	application.transfers.settings.LiveSessions = nil
 	application.transfers.settings.SSH = make(map[string]config.FileTransferSSH, len(dependencies.FileTransfer.SSH))

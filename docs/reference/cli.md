@@ -919,6 +919,14 @@ HTTPS or a numeric loopback HTTP address. The command takes no configuration pat
 effect immediately for new tasks and requests cancellation of active jobs that lost their grants.
 Invalid configuration or a denied credential leaves the live grant in place.
 
+On the Host account, `channelterm file interrupted` lists interruption records for managed
+transfers as a JSON array. After an abrupt exit a record reports its `transfer_id`, state
+`interrupted` and device outcome `unknown`. A running job owned by another Host process
+in the same directory stays hidden from this list. Inspect the device and any partial files
+independently. Then use `channelterm file interrupted acknowledge TRANSFER_ID` to remove
+that single local record. Neither command contacts the device. Starting new work requires
+fresh authorization. [Interruption storage](configuration.md#managed-transfer-interruption-records).
+
 Serial `send` and `receive` accept opt-in `--resumable`. This saves a snapshot/checkpoint for files
 and directories; it requires an absolute device path and additional storage. `file jobs [--json]`
 lists up to 128 incomplete jobs; `--session SESSION` filters by the current Host and serial endpoint.

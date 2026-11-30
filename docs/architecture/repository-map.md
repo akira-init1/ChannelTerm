@@ -117,6 +117,8 @@ The main ownership distinctions are deliberate:
   `tool` own their protocol-neutral responsibilities. Channel owns established stream I/O and
   lifecycle; Session owns sharing, retained bytes, activity, and write serialization above it.
   `config` owns persistent terminal definitions and credential-bound discovery grants.
+  It stores minimal managed-transfer interruption records and coordinates their cross-process
+  ownership. Application decides when device work can begin and when cleanup has finished.
   Application validates operator-selected bindings and returns caller-visible metadata.
   Session Manager retains each binding with the exact live registration. The established stream
   interface remains in `core/channel`.

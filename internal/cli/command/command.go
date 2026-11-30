@@ -550,8 +550,12 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
+	interruptions, err := config.DefaultTransferInterruptions()
+	if err != nil {
+		return err
+	}
 	host, err := startTerminalHost(ctx, app.Dependencies{
-		Catalog: catalog,
+		Catalog: catalog, TransferInterruptions: interruptions,
 		Devices: devices, Policy: resolvedPolicy, ConfigPath: configPath, ManualOnly: file.ManualOnly,
 		FileTransfer: file.FileTransfer, Idle: idlePolicy,
 		Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime},

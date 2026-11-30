@@ -42,6 +42,8 @@ type TransferRequest struct {
 // restoration and lease release. A failed/cancelled upload can leave remote
 // partial data; ResolvedPath identifies the attempted destination when known.
 type TransferStatus struct {
+	// RecordWarning reports a Host storage failure independently of the device outcome.
+	RecordWarning string `json:"record_warning,omitempty"`
 	// StopReason records the first human interruption or permission revocation.
 	StopReason        string                 `json:"stop_reason,omitempty"`
 	SessionID         string                 `json:"session_id,omitempty"`
@@ -71,26 +73,29 @@ type TransferStatus struct {
 // Completed records are evicted oldest first only when admitting new requests.
 // No worker holds this mutex during filesystem, network or terminal operations.
 type transferCoordinator struct {
-	reload   sync.Mutex // serializes candidate reads through publication
-	mu       sync.Mutex
-	settings config.FileTransfer
-	live     map[string]liveSSHGrant
-	runs     map[string]*transferRun
-	closed   bool
+	interruptions config.TransferInterruptions
+	reload        sync.Mutex // serializes candidate reads through publication
+	mu            sync.Mutex
+	settings      config.FileTransfer
+	live          map[string]liveSSHGrant
+	runs          map[string]*transferRun
+	closed        bool
 }
 
 type transferRun struct {
-	connection  config.ManualConnection
-	liveSSH     *sshtransport.FileUse
-	mu          sync.Mutex
-	status      TransferStatus
-	request     TransferRequest
-	fingerprint string
-	client      string
-	created     time.Time
-	cancel      context.CancelFunc
-	done        chan struct{}
-	app         *Application
+	admitted     chan struct{}
+	admissionErr error // written once before admitted is closed
+	connection   config.ManualConnection
+	liveSSH      *sshtransport.FileUse
+	mu           sync.Mutex
+	status       TransferStatus
+	request      TransferRequest
+	fingerprint  string
+	client       string
+	created      time.Time
+	cancel       context.CancelFunc
+	done         chan struct{}
+	app          *Application
 	// Progress reporting is worker-owned; snapshots alone are read concurrently.
 	reportProgress func(TransferStatus) error
 	lastProgress   time.Time
@@ -144,21 +149,39 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	}
 	q.Sources = append([]string(nil), q.Sources...)
 	encoded, _ := json.Marshal(q)
+	r, err := a.reserveFileTransfer(ctx, q, string(encoded))
+	if err != nil {
+		return TransferStatus{}, err
+	}
+	// Duplicate requests wait for the same durable admission. No caller holds
+	// the grant lock while the worker is publishing its interruption record.
+	select {
+	case <-ctx.Done():
+		return TransferStatus{}, ctx.Err()
+	case <-r.admitted:
+		if r.admissionErr != nil {
+			return TransferStatus{}, r.admissionErr
+		}
+		return r.snapshot(), nil
+	}
+}
+
+func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest, fingerprint string) (*transferRun, error) {
 	c := &a.transfers
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
-		return TransferStatus{}, errors.New("file transfer service is closed")
+		return nil, errors.New("file transfer service is closed")
 	}
 	client := ClientIdentityFromContext(ctx).ID
 	active := 0
 	var oldest *transferRun
 	for _, r := range c.runs {
 		if r.client == client && r.request.RequestID == q.RequestID {
-			if r.fingerprint != string(encoded) {
-				return TransferStatus{}, errors.New("request_id was already used with different arguments")
+			if r.fingerprint != fingerprint {
+				return nil, errors.New("request_id was already used with different arguments")
 			}
-			return r.snapshot(), nil
+			return r, nil
 		}
 		select {
 		case <-r.done:
@@ -173,24 +196,24 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	// for admission, connection authorization and all asynchronous I/O.
 	settings := c.settings
 	if settings.Root == "" {
-		return TransferStatus{}, errors.New("managed file transfer is disabled; configure file_transfer.root on the Host")
+		return nil, errors.New("managed file transfer is disabled; configure file_transfer.root on the Host")
 	}
 	if !filepath.IsAbs(settings.Root) {
-		return TransferStatus{}, errors.New("file_transfer.root must be an absolute Host directory")
+		return nil, errors.New("file_transfer.root must be an absolute Host directory")
 	}
 	if q.SessionID != "" {
 		if err := a.CheckSessionControl(ctx, q.SessionID); err != nil {
-			return TransferStatus{}, err
+			return nil, err
 		}
 	}
 	if active >= 4 {
-		return TransferStatus{}, errors.New("four file transfers are already active; wait or cancel one")
+		return nil, errors.New("four file transfers are already active; wait or cancel one")
 	}
 	var live *sshtransport.Connection
 	if q.Transport == "serial" {
 		target, ref, ok := a.manager.GetWithReference(q.SessionID)
 		if !ok {
-			return TransferStatus{}, ErrSessionNotFound
+			return nil, ErrSessionNotFound
 		}
 		serial := false
 		for _, info := range a.ListSessions() {
@@ -199,18 +222,18 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 			}
 		}
 		if !serial {
-			return TransferStatus{}, errors.New("serial transfer requires an active serial Session; use an SSH profile for SFTP/SCP")
+			return nil, errors.New("serial transfer requires an active serial Session; use an SSH profile for SFTP/SCP")
 		}
 		q.SessionID = ref // A reference is never reused, even if an opaque ID is.
 	} else if q.SessionID != "" {
 		target, ref, ok := a.manager.GetWithReference(q.SessionID)
 		live = a.sshConnections.connection(ref)
 		if !ok || live == nil || target.State() != session.StateOpen || !c.live[ref][client] {
-			return TransferStatus{}, ErrClientPermissionDenied
+			return nil, ErrClientPermissionDenied
 		}
 		q.SessionID = ref
 	} else if _, ok := settings.SSH[q.SSHProfile]; !ok {
-		return TransferStatus{}, errors.New("unknown Host file-transfer SSH profile")
+		return nil, errors.New("unknown Host file-transfer SSH profile")
 	}
 	if q.Mode == "" {
 		q.Mode = "auto"
@@ -220,7 +243,7 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	}
 	operationContext, finishUse, presenceErr := a.BeginClientCall(ctx, q.SessionID, "file_transfer", true)
 	if presenceErr != nil {
-		return TransferStatus{}, presenceErr
+		return nil, presenceErr
 	}
 	var preparation ControlProof
 	if q.Transport == "serial" && controlExternal(ctx) {
@@ -228,7 +251,7 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 		scope, err := a.beginControl(ctx, q.SessionID, p, managedScope)
 		if err != nil {
 			finishUse()
-			return TransferStatus{}, err
+			return nil, err
 		}
 		preparation = ControlProof{Version: scope.Version, OperationID: scope.OperationID}
 		operationContext = context.WithValue(WithControlProof(operationContext, preparation), controlWorkerKey{}, true)
@@ -246,13 +269,13 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	if err := a.checkTransferPause(ctx, key); err != nil {
 		cancel()
 		finishUse()
-		return TransferStatus{}, err
+		return nil, err
 	}
 	worker, finishAccess, accessErr := a.guardConnection(worker, key)
 	if accessErr != nil {
 		cancel()
 		finishUse()
-		return TransferStatus{}, accessErr
+		return nil, accessErr
 	}
 	id := "FT-" + rand.Text()
 	sessionID := ""
@@ -269,10 +292,10 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 			cancel()
 			finishAccess()
 			finishUse()
-			return TransferStatus{}, err
+			return nil, err
 		}
 	}
-	r := &transferRun{liveSSH: use, connection: key, app: a, request: q, fingerprint: string(encoded), client: client, created: time.Now(), cancel: cancel, done: make(chan struct{}), status: TransferStatus{Client: ClientIdentityFromContext(operationContext), ID: id, State: "running", Phase: "preflight", Transport: q.Transport, Mode: q.Mode}}
+	r := &transferRun{liveSSH: use, connection: key, app: a, request: q, fingerprint: fingerprint, client: client, created: time.Now(), cancel: cancel, admitted: make(chan struct{}), done: make(chan struct{}), status: TransferStatus{Client: ClientIdentityFromContext(operationContext), ID: id, State: "running", Phase: "admitting", Transport: q.Transport, Mode: q.Mode}}
 	if c.runs == nil {
 		c.runs = make(map[string]*transferRun)
 	}
@@ -327,7 +350,10 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 		close(controlDone)
 	}
 	go func() {
-		err := r.execute(worker, settings)
+		finishRecord, err := r.confirmAdmission(ctx, worker, c.interruptions, id)
+		if err == nil {
+			err = r.execute(worker, settings)
+		}
 		if live != nil && err != nil {
 			select {
 			case <-terminalDone:
@@ -335,7 +361,7 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 			default:
 			}
 		}
-		state, detail := managedTransferOutcome(worker, r.request.Transport, err)
+		state, detail := r.outcome(worker, err)
 		cancel()
 		finishUse()
 		finishPreparation()
@@ -347,26 +373,71 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 			}
 			r.liveSSH = nil
 		}
+		var recordWarning string
+		if finishRecord != nil {
+			cleanup, stop := context.WithTimeout(context.Background(), 5*time.Second)
+			if err := finishRecord(cleanup); err != nil {
+				recordWarning = "could not clear the Host interruption record; verify the recorded device result before acknowledging it"
+			}
+			stop()
+		}
 		r.update(func(s *TransferStatus) {
 			s.Phase = "finished"
 			s.State, s.Error = state, detail
+			s.RecordWarning = recordWarning
 		})
 		close(r.done)
 	}()
-	return r.snapshot(), nil
+	return r, nil
+}
+
+// Only the worker publishes admission. The initiating request can cancel
+// preparation, and grant revocation or shutdown can stop the independent
+// worker. No protocol work starts before all waiting retries can see the result.
+func (r *transferRun) confirmAdmission(request, worker context.Context, store config.TransferInterruptions, id string) (func(context.Context) error, error) {
+	var finish func(context.Context) error
+	var err error
+	if store.Directory != "" {
+		ctx, cancel := context.WithCancel(request)
+		stop := context.AfterFunc(worker, cancel)
+		finish, err = store.Begin(ctx, id)
+		stop()
+		cancel()
+	}
+	switch {
+	case request.Err() != nil:
+		err = request.Err()
+	case worker.Err() != nil:
+		err = worker.Err()
+		if r.snapshot().StopReason == "permission_revoked" {
+			err = fmt.Errorf("%w: managed transfer disabled by grant revocation: %w", ErrClientPermissionDenied, err)
+		}
+	case err != nil:
+		err = errors.New("cannot record transfer admission; check Host storage and outstanding interruption records")
+	default:
+		r.update(func(s *TransferStatus) { s.Phase = "preflight" })
+	}
+	r.admissionErr = err
+	close(r.admitted)
+	return finish, err
 }
 
 // A completed operation wins a late cancel. pkg/sftp can wake blocked I/O
 // with connection-lost or wrapped EOF instead of the file context's cause.
 // Preserve independent failures, including a physical disconnect joined above.
-func managedTransferOutcome(ctx context.Context, protocol string, err error) (string, string) {
+func (r *transferRun) outcome(ctx context.Context, err error) (string, string) {
 	if err == nil {
 		return "completed", ""
 	}
 	if errors.Is(err, errSSHConnectionClosed) {
 		return "failed", err.Error()
 	}
-	if protocol == "sftp" {
+	// A cancelled reservation never entered a protocol engine. It cannot
+	// carry an ambiguous SFTP error or have transferred device bytes.
+	if errors.Is(r.admissionErr, context.Canceled) {
+		return "cancelled", r.admissionErr.Error()
+	}
+	if r.request.Transport == "sftp" {
 		if cause := ctx.Err(); cause != nil && sshtransport.IsSFTPInterruption(err, cause) {
 			if cause == context.Canceled {
 				return "cancelled", cause.Error()

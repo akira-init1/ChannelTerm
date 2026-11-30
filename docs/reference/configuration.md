@@ -37,6 +37,19 @@ held in memory and expires with the registration. See [binding a saved Channel](
 
 ## Managed file-transfer grants
 
+### Managed transfer interruption records
+
+A standalone Host writes one empty `FT-….pending` marker in `transfer-interruptions-v1/`
+in its Host configuration directory before a managed transfer can perform device I/O.
+Use a local filesystem supporting OS file locks. The owner holds a per-transfer lock until
+cleanup ends. Ordinary completion removes the marker. Process exit releases the lock,
+allowing the operator to see surviving markers on the next inspection. The directory has a
+limit of 512 pending records across Hosts. A full or unwritable directory rejects new work.
+Records contain only generated transfer IDs. Credentials, filenames, payloads, retry keys,
+control proofs and resume instructions are never persisted here. [Inspect and acknowledge records](cli.md#file).
+
+### Grant configuration
+
 Managed MCP transfers are disabled until the Host's `config.toml` contains an absolute existing
 `file_transfer.root`. On a running standalone HTTP Host, save the file and run
 `channelterm file reload` with human management credentials. The Host reads its own startup

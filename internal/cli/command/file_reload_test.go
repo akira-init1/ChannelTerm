@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -18,6 +19,38 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+func TestFileInterruptedCLIObservesAndAcknowledgesOneLocalRecord(t *testing.T) {
+	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())
+	s, err := config.DefaultTransferInterruptions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(s.Directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const id = "FT-AAAAAAAAAAAAAAAAAAAAAAAAAA"
+	if err := os.WriteFile(filepath.Join(s.Directory, id+".pending"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	call := func(args ...string) error {
+		out.Reset()
+		return Run(t.Context(), append([]string{"file", "interrupted"}, args...), nil, &out, io.Discard)
+	}
+	if err := call(); err != nil || !strings.Contains(out.String(), id) || !strings.Contains(out.String(), "unknown") {
+		t.Fatal(out.String(), err)
+	}
+	if err := call("acknowledge", "../other"); err == nil {
+		t.Fatal("accepted invalid record selector")
+	}
+	if err := call("acknowledge", id); err != nil {
+		t.Fatal(err)
+	}
+	if err := call(); err != nil || strings.TrimSpace(out.String()) != "[]" {
+		t.Fatal(out.String(), err)
+	}
+}
 
 func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	dir := t.TempDir()

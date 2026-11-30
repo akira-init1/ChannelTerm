@@ -40,7 +40,8 @@ func TestManagedSFTPOutcome(t *testing.T) {
 		{"independent deadline", "failed", "deadline exceeded", cancelled, errors.Join(context.DeadlineExceeded, lost)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			state, detail := managedTransferOutcome(tc.ctx, "sftp", tc.err)
+			run := transferRun{request: TransferRequest{Transport: "sftp"}}
+			state, detail := run.outcome(tc.ctx, tc.err)
 			if state != tc.state || !strings.Contains(detail, tc.detail) {
 				t.Fatalf("outcome = %q, %q", state, detail)
 			}

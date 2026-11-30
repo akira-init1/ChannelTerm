@@ -269,6 +269,11 @@ authenticated client. Unregistered stdio is read-only under default Session cont
 identity/instance and configured grants. At most four tasks run concurrently and 128 retry records are retained; admission evicts
 the oldest completed record. Exact `request_id` retries are deduplicated only while retained in
 this Host process; conflicting reuse fails. No persistent resume/replay survives Host restart.
+On a standalone Host, a start that cannot record the transfer ID fails before device work.
+An optional `record_warning` in a final status means local interruption-record cleanup failed.
+Use the reported device verification results and inspect the local record independently.
+After a process exit the operator can list interrupted IDs with an unknown device outcome.
+[Local interruption inspection](cli.md#file).
 
 Space checks fail closed when capacity is unavailable. They include headroom but cannot reserve
 space against other writers. SFTP uploads require `statvfs`. Managed SCP uses the selected SSH connection for all channels in a task. The peer must support legacy `scp -t/-f --` (also `-r` for directories),
