@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -33,14 +34,31 @@ func clientActor(ctx context.Context, actor session.Actor) session.Actor {
 	return actor
 }
 
-// clientRegistration captures the initiating client, stream and registration
-// together for a managed operation's events, writes and recovery.
-func (a *Application) clientRegistration(ctx context.Context, identifier string) (session.Session, string, error) {
-	terminal, ref, err := a.activityRegistration(ctx, identifier)
+// Capture the owner and registered endpoint before observing any bytes. Both
+// remain available to operation cleanup after the original Session disconnects.
+type operationSource struct {
+	metadata   session.SessionMetadata
+	connection config.ManualConnection
+	owner      resultOwner
+}
+
+func (a *Application) operationTarget(ctx context.Context, identifier string) (context.Context, session.Session, operationSource, error) {
+	ctx, terminal, ref, err := a.writeTarget(ctx, identifier)
 	if err != nil {
-		return nil, "", err
+		return ctx, nil, operationSource{}, err
 	}
-	return sessionForClient(terminal, ClientIdentityFromContext(ctx)), ref, nil
+	owner, ok := resultOwnerFromContext(ctx)
+	if !ok {
+		return ctx, nil, operationSource{}, ErrClientPermissionDenied
+	}
+	_, metadata, endpoint := a.manager.LookupRegistration(ref)
+	if metadata.Reference != ref {
+		return ctx, nil, operationSource{}, ErrSessionNotFound
+	}
+	if err := a.checkSessionControl(ctx, terminal.ID(), ref); err != nil {
+		return ctx, nil, operationSource{}, err
+	}
+	return ctx, sessionForClient(terminal, ClientIdentityFromContext(ctx)), operationSource{metadata, registeredConnectionKey(metadata.Transport, endpoint), owner}, nil
 }
 
 func sessionForClient(terminal session.Session, client session.ClientIdentity) session.Session {

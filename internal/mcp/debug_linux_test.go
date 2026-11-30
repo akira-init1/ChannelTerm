@@ -289,7 +289,7 @@ func (f *debugFixture) assertShell(t *testing.T) {
 	if _, active, e := f.app.LeaseStatus("debug-pty"); e != nil || active {
 		t.Fatalf("lease still active=%t err=%v", active, e)
 	}
-	result, e := f.app.ExecuteTerminalCommand(context.Background(), "debug-pty", "printf 'AFTER_DEBUG_UNIQUE_241809'")
+	result, e := f.app.ExecuteTerminalCommand(app.WithLocalOperator(t.Context()), "debug-pty", "printf 'AFTER_DEBUG_UNIQUE_241809'")
 	if e != nil || result.ExitCode != 0 {
 		t.Fatalf("shell unusable: %+v %v", result, e)
 	}
@@ -514,7 +514,7 @@ func TestGDBLocalMCPAttachDetach(t *testing.T) {
 
 func TestGDBLocalRejectsUnsafeAttachAndMismatchedELF(t *testing.T) {
 	f := newDebugFixture(t)
-	ctx := context.Background()
+	ctx := app.WithLocalOperator(t.Context())
 	// A Bash process owns the very PTY used by this Session.
 	bash, e := os.Readlink(fmt.Sprintf("/proc/%d/exe", f.shell.Process.Pid))
 	if e != nil {

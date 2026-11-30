@@ -101,14 +101,13 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	if err = ctx.Err(); err != nil {
 		return result, err
 	}
-	ctx, terminal, source, err := a.operationTarget(ctx, identifier)
+	ctx, t, source, err := a.operationTarget(ctx, identifier)
 	if err != nil {
 		return result, err
 	}
 	if source.metadata.Transport != "serial" {
 		return result, fmt.Errorf("%w: requires an open serial Session", ErrInvalidUBootRequest)
 	}
-	t := sessionForClient(terminal, ClientIdentityFromContext(ctx))
 	reference := source.metadata.Reference
 	if t.State() != session.StateOpen {
 		return result, session.ErrNotOpen

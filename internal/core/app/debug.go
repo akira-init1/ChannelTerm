@@ -73,10 +73,16 @@ type DebugEvents struct {
 	Next   uint64       `json:"next"`
 }
 
+// A start retry belongs to one credential issuance (or local operator) and delegation.
+type debugStartKey struct {
+	principal resultOwner
+	requestID string
+}
+
 type debugCoordinator struct {
 	mu       sync.Mutex
 	runs     map[string]*debugRun
-	requests map[string]*debugRun
+	requests map[debugStartKey]*debugRun
 }
 type debugCommandResult struct {
 	request DebugCommandRequest
@@ -146,30 +152,37 @@ func (c *debugCoordinator) get(id, owner string) (*debugRun, error) {
 // be proven; a duplicate request returns the original operation, never launches
 // another inferior. At most 128 operations are retained per Application.
 func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest) (DebugStatus, error) {
+	ctx = context.WithValue(ctx, controlKindKey{}, "debug")
+	if len(request.Owner) < 32 || len(request.Owner) > 128 || len(request.RequestID) < 1 || len(request.RequestID) > 128 {
+		return DebugStatus{}, errors.New("owner must have 32..128 characters and request_id 1..128")
+	}
+	ctx, terminal, source, e := a.operationTarget(ctx, request.SessionID)
+	if e != nil {
+		return DebugStatus{}, e
+	}
 	finish, idleErr := a.beginIdleWork()
 	if idleErr != nil {
 		return DebugStatus{}, idleErr
 	}
 	defer finish()
-	ctx = context.WithValue(ctx, controlKindKey{}, "debug")
-	if len(request.Owner) < 32 || len(request.Owner) > 128 || len(request.RequestID) < 1 || len(request.RequestID) > 128 {
-		return DebugStatus{}, errors.New("owner must have 32..128 characters and request_id 1..128")
-	}
-	terminal, reference, e := a.clientRegistration(ctx, request.SessionID)
-	if e != nil {
-		return DebugStatus{}, e
-	}
+	reference := source.metadata.Reference
 	request.SessionID = terminal.ID()
 	encoded, _ := json.Marshal(request)
-	key := request.SessionID + "\x00" + request.RequestID
+	key := debugStartKey{source.owner, request.RequestID}
 	a.debug.mu.Lock()
 	if r := a.debug.requests[key]; r != nil {
 		a.debug.mu.Unlock()
+		if r.reference != reference {
+			return DebugStatus{}, ErrControlStale
+		}
 		if r.fingerprint != string(encoded) {
 			return DebugStatus{}, errors.New("debug request_id reused with different parameters")
 		}
 		r.op.Lock()
 		defer r.op.Unlock()
+		if _, _, _, err := a.operationTarget(ctx, reference); err != nil {
+			return DebugStatus{}, err
+		}
 		return r.status(), r.err
 	}
 	if len(a.debug.runs) >= 128 {
@@ -188,12 +201,12 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 	}
 	r := &debugRun{updated: time.Now(), clientIdentity: ClientIdentityFromContext(ctx), app: a, terminal: terminal, request: request, fingerprint: string(encoded), id: "DBG-" + token, token: token, owner: "debug-" + owner, state: "starting", expires: time.Now().Add(debugClientTTL), changed: make(chan struct{}), commands: map[string]debugCommandResult{}, finished: make(chan struct{})}
 	r.reference = reference
-	r.connection = a.connectionFor(reference)
+	r.connection = source.connection
 	r.op.Lock()
 	defer r.op.Unlock()
 	if a.debug.runs == nil {
 		a.debug.runs = map[string]*debugRun{}
-		a.debug.requests = map[string]*debugRun{}
+		a.debug.requests = map[debugStartKey]*debugRun{}
 	}
 	a.debug.runs[r.id] = r
 	a.debug.requests[key] = r

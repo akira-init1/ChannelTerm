@@ -50,7 +50,7 @@ func TestRSPBridgeIdleFiveMinutes(t *testing.T) {
 func liveBridge(t *testing.T) (*Application, *fakeConnectedSession, *bridgeRun, func()) {
 	t.Helper()
 	a, s := bridgeFixture(t)
-	result, err := a.StartRSPBridge(context.Background(), bridgeRequest())
+	result, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}

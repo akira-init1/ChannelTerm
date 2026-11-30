@@ -84,7 +84,7 @@ func TestRSPBridgePTYBinaryAndShellRestoration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := a.StartRSPBridge(context.Background(), bridgeRequest())
+	result, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}

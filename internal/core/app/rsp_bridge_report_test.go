@@ -16,7 +16,7 @@ import (
 
 func TestRSPBridgeReportsDoNotControlRelay(t *testing.T) {
 	a, s := bridgeFixture(t)
-	start, err := a.StartRSPBridge(context.Background(), bridgeRequest())
+	start, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +119,7 @@ func TestRSPBridgeReportsDoNotControlRelay(t *testing.T) {
 
 func TestRSPBridgeReportDoesNotRenewExpiredHeartbeat(t *testing.T) {
 	a, _ := bridgeFixture(t)
-	start, err := a.StartRSPBridge(context.Background(), bridgeRequest())
+	start, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}

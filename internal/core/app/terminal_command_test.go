@@ -42,7 +42,7 @@ func TestExecuteTerminalCommandUsesIsolatedHistoryFreeShell(t *testing.T) {
 		terminal.emitOutput(append(append(append([]byte{}, request.Data...), []byte(startMarker)...), []byte("command output\r\n"+endMarker+"root# ")...))
 	}
 
-	result, err := application.ExecuteTerminalCommand(context.Background(), "SER-1", "printf command-output")
+	result, err := application.ExecuteTerminalCommand(WithLocalOperator(t.Context()), "SER-1", "printf command-output")
 	if err != nil {
 		t.Fatalf("ExecuteTerminalCommand() error = %v", err)
 	}
@@ -101,7 +101,7 @@ func TestExecuteTerminalCommandRejectsPendingInteractiveInputWithoutBootstrap(t 
 		t.Fatal(err)
 	}
 
-	_, err = application.ExecuteTerminalCommand(context.Background(), "session-1", "pwd")
+	_, err = application.ExecuteTerminalCommand(WithLocalOperator(t.Context()), "session-1", "pwd")
 	if !errors.Is(err, ErrTerminalCommandInputPending) {
 		t.Fatalf("ExecuteTerminalCommand() error = %v, want ErrTerminalCommandInputPending", err)
 	}
@@ -134,7 +134,7 @@ func TestExecuteTerminalCommandRejectsNonBashParentAndReleasesLease(t *testing.T
 		terminal.emitOutput([]byte("\x1d\x1c" + token + ":UNSUPPORTED\x1c\x1d"))
 	}
 
-	_, err = application.ExecuteTerminalCommand(context.Background(), "session-1", "pwd")
+	_, err = application.ExecuteTerminalCommand(WithLocalOperator(t.Context()), "session-1", "pwd")
 	if !errors.Is(err, ErrTerminalCommandRequiresBash) {
 		t.Fatalf("ExecuteTerminalCommand() error = %v, want ErrTerminalCommandRequiresBash", err)
 	}
@@ -174,7 +174,7 @@ func TestExecuteTerminalCommandCancellationRestoresProtocolAndReleasesLease(t *t
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	_, err = application.ExecuteTerminalCommand(ctx, "session-1", "sleep 60")
+	_, err = application.ExecuteTerminalCommand(WithLocalOperator(ctx), "session-1", "sleep 60")
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("ExecuteTerminalCommand() error = %v, want deadline exceeded", err)
 	}
@@ -198,7 +198,7 @@ func TestTerminalCommandCancellationAfterReconnectPreservesReplacement(t *testin
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := a.ExecuteTerminalCommand(ctx, original.ID(), "pwd")
+		_, err := a.ExecuteTerminalCommand(WithLocalOperator(ctx), original.ID(), "pwd")
 		done <- err
 	}()
 	select {

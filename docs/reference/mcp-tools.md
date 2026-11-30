@@ -1079,6 +1079,10 @@ Existing HTTP bearer authentication and loopback defaults remain unchanged. `deb
 `debug_command`, and `debug_stop` are destructive, open-world, and idempotent-with-identical-request
 operations. `debug_events` changes the client heartbeat and therefore is not annotated read-only.
 
+A start retry requires current control of the original live Session registration, the same
+credential issuance and delegation, and the original arguments and owner. A reconnect or
+credential rotation requires fresh authorization for a new operation.
+
 | Tool | Required additional parameters | Optional parameters | Successful result |
 | --- | --- | --- | --- |
 | `debug_start` | `session_id`, `request_id`, `elf` | `args` string array, `pid`, absolute `gdb` / `gdbserver` paths | `status` |
@@ -1212,8 +1216,9 @@ Authentication attempts have a three-second deadline
 and are processed sequentially. Use the `rsp-client` CLI helper, not an unauthenticated raw TCP GDB
 connection. The MCP listener's authentication/configuration is unchanged.
 
-Start `request_id` is 1..128 characters, scoped to the supplied owner. Exact retries return the
-retained operation/descriptor, including its current terminal state. Reusing that request ID with
+Start `request_id` is 1..128 characters, scoped to the authenticated credential issuance and
+delegation. A retry with current control, the original live registration and identical owner
+and arguments returns the retained descriptor. Reusing that request ID with
 different arguments is an error. At most 128 bridges are retained per Host lifetime. Requests are
 limited to 32 KiB and reject unknown fields. Start refuses non-serial/closed Sessions, conflicting
 leases, pending interactive input, and incomplete input history when no persistent summary exists.

@@ -94,39 +94,12 @@ func (c *diagnosticCapture) append(chunk session.OutputChunk) {
 	c.data = append(c.data, chunk.Data[:n]...)
 }
 
-// Capture the owner and registered endpoint before observing any bytes. Both
-// remain available to operation cleanup after the original Session disconnects.
-type operationSource struct {
-	metadata   session.SessionMetadata
-	connection config.ManualConnection
-	owner      resultOwner
-}
-
-func (a *Application) operationTarget(ctx context.Context, identifier string) (context.Context, session.Session, operationSource, error) {
-	ctx, terminal, ref, err := a.writeTarget(ctx, identifier)
-	if err != nil {
-		return ctx, nil, operationSource{}, err
-	}
-	owner, ok := resultOwnerFromContext(ctx)
-	if !ok {
-		return ctx, nil, operationSource{}, ErrClientPermissionDenied
-	}
-	_, metadata, endpoint := a.manager.LookupRegistration(ref)
-	if metadata.Reference != ref {
-		return ctx, nil, operationSource{}, ErrSessionNotFound
-	}
-	return ctx, terminal, operationSource{metadata, registeredConnectionKey(metadata.Transport, endpoint), owner}, nil
-}
-
 // ExportDiagnostics exports independently sampled retained buffers, not an atomic
 // full-session recording. includeRaw explicitly permits terminal contents and
 // write bytes. Unknown serial settings and missing history remain explicit.
 func (a *Application) ExportDiagnostics(ctx context.Context, identifier string, includeRaw bool) (archive DiagnosticArchive, err error) {
 	ctx, t, source, err := a.operationTarget(ctx, identifier)
 	if err != nil {
-		return DiagnosticArchive{}, err
-	}
-	if err := a.checkSessionControl(ctx, t.ID(), source.metadata.Reference); err != nil {
 		return DiagnosticArchive{}, err
 	}
 	ctx, finish, err := a.guardConnection(ctx, source.connection)

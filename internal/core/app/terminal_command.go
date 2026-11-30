@@ -74,10 +74,11 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 	if err := validateTerminalCommand(command); err != nil {
 		return TerminalCommandResult{}, err
 	}
-	terminal, reference, err := a.clientRegistration(ctx, identifier)
+	ctx, terminal, source, err := a.operationTarget(ctx, identifier)
 	if err != nil {
 		return TerminalCommandResult{}, err
 	}
+	reference := source.metadata.Reference
 	token, err := newTerminalCommandToken()
 	if err != nil {
 		return TerminalCommandResult{}, err

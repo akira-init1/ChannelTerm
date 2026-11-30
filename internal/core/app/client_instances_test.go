@@ -274,6 +274,7 @@ func TestClientInstanceCapabilityAndDelegationBoundaries(t *testing.T) {
 
 func TestClientInstanceOperationProvenanceSurvivesEnd(t *testing.T) {
 	a, ctx, now := instanceFixture(t)
+	ctx = WithCredentialGeneration(WithClientAccess(ctx, ClientAccess{Write: true}), "fixture-issuance")
 	_, p := registerInstance(t, a, ctx)
 	bound, err := a.BindClientInstance(WithInstanceProof(ctx, p), "mcp")
 	if err != nil {
@@ -283,7 +284,11 @@ func TestClientInstanceOperationProvenanceSurvivesEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, _, err := a.clientRegistration(bound, "board")
+	status, err := a.SessionControl(bound, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ref, _, err := a.operationTarget(WithControlProof(bound, controlProof(status)), "board")
 	if err != nil {
 		t.Fatal(err)
 	}

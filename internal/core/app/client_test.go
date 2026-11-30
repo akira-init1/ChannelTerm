@@ -259,7 +259,7 @@ func TestGuardedOperationCannotChangeRegistration(t *testing.T) {
 	if n, err := a.WriteSession(ctx, "board", session.WriteRequest{Actor: session.ActorUser, Data: []byte("fixture")}); n != 0 || !errors.Is(err, ErrSessionNotFound) {
 		t.Error("write reached the replacement registration", n, err)
 	}
-	if terminal, _, err := a.clientRegistration(ctx, "other"); terminal != nil || !errors.Is(err, ErrSessionNotFound) {
+	if _, terminal, _, err := a.operationTarget(ctx, "other"); terminal != nil || !errors.Is(err, ErrSessionNotFound) {
 		t.Error("worker switched to a different device", err)
 	}
 	if _, err := a.SessionControl(ctx, "board"); !errors.Is(err, ErrSessionNotFound) {
@@ -339,15 +339,8 @@ func TestClientOperationReferencePreservesEventsAndInputTracker(t *testing.T) {
 	if err := manager.Register(terminal); err != nil {
 		t.Fatal(err)
 	}
-	application, err := New(Dependencies{Manager: manager})
-	if err != nil {
-		t.Fatal(err)
-	}
 	client := session.ClientIdentity{ID: "CL-example", Name: "AI", Kind: "agent"}
-	ref, _, err := application.clientRegistration(WithClientIdentity(context.Background(), client), "board")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ref := sessionForClient(terminal, client)
 	if err := checkDebugPendingInput(ref); err != nil {
 		t.Fatalf("changed empty input semantics: %v", err)
 	}

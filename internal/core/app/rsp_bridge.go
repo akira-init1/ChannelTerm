@@ -65,7 +65,7 @@ type bridgeCoordinator struct {
 	endpoints debugger.EndpointAllocator
 	mu        sync.Mutex
 	runs      map[string]*bridgeRun
-	requests  map[string]*bridgeRun
+	requests  map[debugStartKey]*bridgeRun
 }
 
 type bridgeRun struct {
@@ -117,27 +117,42 @@ func (c *bridgeCoordinator) get(id, owner string) (*bridgeRun, error) {
 // begins at the current cursor, never by replaying terminal history. Setup errors
 // release the lease without mutating target bytes. Retention is bounded to 128.
 func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) (BridgeStartResult, error) {
-	finish, idleErr := a.beginIdleWork()
-	if idleErr != nil {
-		return BridgeStartResult{}, idleErr
-	}
-	defer finish()
 	if err := ctx.Err(); err != nil {
 		return BridgeStartResult{}, err
 	}
 	if len(q.Owner) < 32 || len(q.Owner) > 128 || len(q.RequestID) == 0 || len(q.RequestID) > 128 {
 		return BridgeStartResult{}, errors.New("owner must have 32..128 characters and request_id 1..128")
 	}
+	ctx, terminal, source, err := a.operationTarget(ctx, q.SessionID)
+	if err != nil {
+		return BridgeStartResult{}, err
+	}
+	if source.metadata.Transport != serialTransportName || terminal.State() != session.StateOpen {
+		return BridgeStartResult{}, errors.New("RSP bridge requires an open serial Session")
+	}
+	finish, idleErr := a.beginIdleWork()
+	if idleErr != nil {
+		return BridgeStartResult{}, idleErr
+	}
+	defer finish()
+	reference := source.metadata.Reference
+	q.SessionID = terminal.ID()
 	encoded, _ := json.Marshal(q)
-	key := q.Owner + "\x00" + q.RequestID
+	key := debugStartKey{source.owner, q.RequestID}
 	a.bridges.mu.Lock()
 	if r := a.bridges.requests[key]; r != nil {
 		a.bridges.mu.Unlock()
+		if r.reference != reference {
+			return BridgeStartResult{}, ErrControlStale
+		}
 		if r.fingerprint != string(encoded) {
 			return BridgeStartResult{}, errors.New("bridge request_id reused with different parameters")
 		}
 		r.op.Lock()
 		defer r.op.Unlock()
+		if _, _, _, err := a.operationTarget(ctx, reference); err != nil {
+			return BridgeStartResult{}, err
+		}
 		return r.startResult(), nil
 	}
 	defer a.bridges.mu.Unlock()
@@ -146,19 +161,6 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 	}
 	if len(a.bridges.runs) >= 128 {
 		return BridgeStartResult{}, errors.New("bridge retention limit reached; restart Host after closing Sessions")
-	}
-	terminal, reference, err := a.clientRegistration(ctx, q.SessionID)
-	if err != nil {
-		return BridgeStartResult{}, err
-	}
-	serial := false
-	for _, info := range a.manager.ListInfo() {
-		if info.ID == terminal.ID() && info.Metadata.Reference == reference && info.Metadata.Transport == serialTransportName {
-			serial = true
-		}
-	}
-	if !serial || terminal.State() != session.StateOpen {
-		return BridgeStartResult{}, errors.New("RSP bridge requires an open serial Session")
 	}
 	id, err := newTerminalCommandToken()
 	if err != nil {
@@ -196,7 +198,7 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 	r.reference = reference
 	if a.bridges.runs == nil {
 		a.bridges.runs = make(map[string]*bridgeRun)
-		a.bridges.requests = make(map[string]*bridgeRun)
+		a.bridges.requests = make(map[debugStartKey]*bridgeRun)
 	}
 	a.bridges.runs[r.id] = r
 	a.bridges.requests[key] = r

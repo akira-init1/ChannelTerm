@@ -52,7 +52,7 @@ func TestRSPBridgeListObservesWithoutRenewingOrDisclosingSecrets(t *testing.T) {
 	if err != nil || items == nil || len(items) != 0 {
 		t.Fatalf("empty inventory = %+v, %v", items, err)
 	}
-	start, err := a.StartRSPBridge(context.Background(), bridgeRequest())
+	start, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func TestRSPBridgeListConcurrentStartAndClose(t *testing.T) {
 		}
 		q := bridgeRequest()
 		q.SessionID, q.RequestID = s.ID(), s.ID()
-		start, err := a.StartRSPBridge(context.Background(), q)
+		start, err := a.StartRSPBridge(WithLocalOperator(t.Context()), q)
 		if err != nil {
 			t.Fatal(err)
 		}

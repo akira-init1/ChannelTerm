@@ -14,6 +14,7 @@ import (
 func controlTestClient(t *testing.T, a *Application, id, kind string) context.Context {
 	t.Helper()
 	ctx := WithClientAccess(WithClientIdentity(context.Background(), session.ClientIdentity{ID: id, Kind: kind, Name: id}), ClientAccess{Write: true, Manage: true})
+	ctx = WithCredentialGeneration(ctx, "control-test-issuance")
 	_, proof, err := a.RegisterClientInstance(ctx, InstanceRegistration{Name: id, Entry: "test"})
 	if err != nil {
 		t.Fatal(err)

@@ -53,7 +53,7 @@ func (t *bridgeTool) InputSchema() tool.InputSchema {
 	required := []string{"owner"}
 	if t.name == "debug_bridge_start" {
 		props["session_id"] = tool.InputProperty{Type: "string", Description: activeSessionIDDescription + " Must be an open serial Session."}
-		props["request_id"] = tool.InputProperty{Type: "string", Description: "Unique start request ID, 1..128 characters; exact retries return the original bridge."}
+		props["request_id"] = tool.InputProperty{Type: "string", Description: "Start request ID, 1..128 characters. Retry with the original credential, delegation, live Session registration, owner, arguments and current control."}
 		props["listen_address"] = tool.InputProperty{Type: "string", Description: "Specific numeric IP:port. Omit to rotate through unallocated loopback ports 37100..37999 then fall back to an OS dynamic port. Explicit ports never fall back; explicit zero requests an OS dynamic port. No wildcard binds."}
 		props["strict_port_pool"] = tool.InputProperty{Type: "boolean", Description: "When listen_address is omitted, fail if ports 37100..37999 are exhausted instead of using an OS dynamic port. Default false. Explicit listen_address overrides the pool policy."}
 		props["allowed_peer"] = tool.InputProperty{Type: "string", Description: "One numeric client IP. Required for non-loopback binding. Authentication is still mandatory."}

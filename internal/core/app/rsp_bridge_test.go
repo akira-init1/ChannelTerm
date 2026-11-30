@@ -69,7 +69,7 @@ func waitBridgeState(t *testing.T, a *Application, id, want string) BridgeStatus
 
 func TestRSPBridgeCloseAfterReconnectKeepsNewSessionAndLease(t *testing.T) {
 	a, first := bridgeFixture(t)
-	started, err := a.StartRSPBridge(t.Context(), bridgeRequest())
+	started, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestRSPBridgeReadinessLeaseAndBinaryRelay(t *testing.T) {
 	a, s := bridgeFixture(t)
 	q := bridgeRequest()
 	q.AcknowledgeUnverifiedTarget = false
-	if _, err := a.StartRSPBridge(context.Background(), q); err == nil || !strings.Contains(err.Error(), "unverified") {
+	if _, err := a.StartRSPBridge(WithLocalOperator(t.Context()), q); err == nil || !strings.Contains(err.Error(), "unverified") {
 		t.Fatalf("readiness: %v", err)
 	}
 	if _, active, _ := a.LeaseStatus(s.ID()); active {
@@ -108,7 +108,7 @@ func TestRSPBridgeReadinessLeaseAndBinaryRelay(t *testing.T) {
 	}
 	q.AcknowledgeUnverifiedTarget = true
 	s.emitOutput([]byte("old shell history"))
-	result, err := a.StartRSPBridge(context.Background(), q)
+	result, err := a.StartRSPBridge(WithLocalOperator(t.Context()), q)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,23 +180,91 @@ func assertBridgePortReleased(t *testing.T, address string) {
 	listener.Close()
 }
 
-func TestRSPBridgeAuthorizationRetryAndExpiry(t *testing.T) {
-	a, s := bridgeFixture(t)
-	q := bridgeRequest()
-	first, err := a.StartRSPBridge(context.Background(), q)
+func TestManagedOperationsRequireExplicitPrincipal(t *testing.T) {
+	a, target := bridgeFixture(t)
+	for _, ctx := range []context.Context{t.Context(), WithStdioObserver(t.Context())} {
+		if result, err := a.ExecuteTerminalCommand(ctx, target.ID(), "pwd"); err == nil || result.CommandID != "" {
+			t.Fatal("command admitted without a writer")
+		}
+		q := bridgeRequest()
+		if result, err := a.StartDebug(ctx, DebugStartRequest{SessionID: q.SessionID, RequestID: q.RequestID, Owner: q.Owner}); err == nil || result.DebugID != "" {
+			t.Fatal("debug task recorded without a writer")
+		}
+		if result, err := a.StartRSPBridge(ctx, q); err == nil || result.Connection != nil {
+			t.Fatal("bridge admitted without a writer")
+		}
+	}
+	if len(a.debug.runs) != 0 || len(a.bridges.runs) != 0 || len(target.writtenData()) != 0 {
+		t.Fatal("denied operation created work or wrote terminal bytes")
+	}
+}
+
+func TestDebugStartRetryRequiresOriginalRegistration(t *testing.T) {
+	a, original := bridgeFixture(t)
+	operator := WithLocalOperator(t.Context())
+	bridge := bridgeRequest()
+	first, err := a.StartRSPBridge(operator, bridge)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := a.StartRSPBridge(context.Background(), q)
+	// An invalid ELF is rejected before any debugger process starts. Its
+	// retained error still belongs to the original registration.
+	debug := DebugStartRequest{SessionID: original.ID(), RequestID: "debug", Owner: bridge.Owner}
+	failed, err := a.StartDebug(operator, debug)
+	if err == nil || failed.DebugID == "" {
+		t.Fatal("expected the original debug setup failure to be retained")
+	}
+	if _, err := a.CloseRSPBridge(first.Status.BridgeID, bridge.Owner); err != nil {
+		t.Fatal(err)
+	}
+	a.manager.Remove(original.ID())
+	next := newFakeConnectedSession(original.ID())
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.RegisterWithMetadata(next, session.SessionMetadata{Transport: "serial", Endpoint: "replacement"}); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := a.StartRSPBridge(operator, bridge); !errors.Is(err, ErrControlStale) || result.Connection != nil {
+		t.Fatal("bridge retry crossed a new registration", err)
+	}
+	if result, err := a.StartDebug(operator, debug); !errors.Is(err, ErrControlStale) || result.DebugID != "" {
+		t.Fatal("debug retry crossed a new registration", err)
+	}
+}
+
+func TestRSPBridgeAuthorizationRetryAndExpiry(t *testing.T) {
+	a, s := bridgeFixture(t)
+	q := bridgeRequest()
+	first, err := a.StartRSPBridge(WithLocalOperator(t.Context()), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := a.StartRSPBridge(WithLocalOperator(t.Context()), q)
 	if err != nil || first.Status.BridgeID != again.Status.BridgeID || *first.Connection != *again.Connection {
 		t.Fatalf("retry changed operation: %v", err)
 	}
+	for _, denied := range []context.Context{t.Context(), WithStdioObserver(t.Context())} {
+		result, err := a.StartRSPBridge(denied, q)
+		if err == nil || result.Connection != nil || result.Status.BridgeID != "" {
+			t.Fatal("retry exposed private bridge data without an authorized principal")
+		}
+	}
+	other := controlTestClient(t, a, "CL-other", "user")
+	view, err := a.SessionControl(other, q.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := a.StartRSPBridge(WithControlProof(other, controlProof(view)), q)
+	if err == nil || result.Status.BridgeID != "" || result.Connection != nil {
+		t.Fatal("another authenticated caller recovered the original descriptor")
+	}
 	q.AllowedPeer = "127.0.0.1"
-	if _, err = a.StartRSPBridge(context.Background(), q); err == nil {
+	if _, err = a.StartRSPBridge(WithLocalOperator(t.Context()), q); err == nil {
 		t.Fatal("conflicting retry accepted")
 	}
 	q.RequestID = "other"
-	if _, err = a.StartRSPBridge(context.Background(), q); !errors.Is(err, ErrSessionBusy) {
+	if _, err = a.StartRSPBridge(WithLocalOperator(t.Context()), q); !errors.Is(err, ErrSessionBusy) {
 		t.Fatalf("second bridge: %v", err)
 	}
 	id := first.Status.BridgeID
@@ -256,7 +324,7 @@ func TestRSPBridgeVerifiedRestorationAndEchoFailure(t *testing.T) {
 					s.emitOutput(q.Data)
 				}
 			}
-			result, err := a.StartRSPBridge(context.Background(), bridgeRequest())
+			result, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -372,18 +440,18 @@ func TestRSPBridgeSerialLossAndPreflightFailure(t *testing.T) {
 	a, s := bridgeFixture(t)
 	q := bridgeRequest()
 	q.ListenAddress = "0.0.0.0:0"
-	if _, err := a.StartRSPBridge(context.Background(), q); err == nil {
+	if _, err := a.StartRSPBridge(WithLocalOperator(t.Context()), q); err == nil {
 		t.Fatal("unsafe listener")
 	}
 	if _, active, _ := a.LeaseStatus(s.ID()); active {
 		t.Fatal("failed setup retained lease")
 	}
 	s.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("pending")})
-	if _, err := a.StartRSPBridge(context.Background(), bridgeRequest()); !errors.Is(err, ErrTerminalCommandInputPending) {
+	if _, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest()); !errors.Is(err, ErrTerminalCommandInputPending) {
 		t.Fatalf("pending input: %v", err)
 	}
 	s.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("\n")})
-	result, err := a.StartRSPBridge(context.Background(), bridgeRequest())
+	result, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +471,7 @@ func TestRSPBridgeCloseInterruptsBlockedSerialWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := a.StartRSPBridge(context.Background(), bridgeRequest())
+	result, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +517,7 @@ func TestRSPBridgeLostBytesFailClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := a.StartRSPBridge(context.Background(), bridgeRequest())
+	result, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
