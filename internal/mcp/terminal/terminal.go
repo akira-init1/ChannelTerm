@@ -1328,7 +1328,7 @@ func (t *beginFileTransferCancelTool) Call(ctx context.Context, input json.RawMe
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	request, err := t.application.BeginFileTransferCancelForClient(ctx, args.SessionID)
+	request, err := t.application.BeginFileTransferCancel(ctx, args.SessionID)
 	if err != nil {
 		return nil, err
 	}

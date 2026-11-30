@@ -402,9 +402,20 @@ func (c *leaseCoordinator) stopExpiryLocked(sessionID string) {
 	}
 }
 
-func (c *leaseCoordinator) beginFileTransferCancel(sessionID string) (FileTransferCancelRequest, error) {
+// transferLeaseTarget keeps the admitted registration and rechecks its caller
+// under the lease lock before changing a confirmation or passing a checkpoint.
+type transferLeaseTarget struct {
+	sessionID, reference string
+	check                func() error
+}
+
+func (c *leaseCoordinator) beginFileTransferCancel(target transferLeaseTarget) (FileTransferCancelRequest, error) {
+	sessionID := target.sessionID
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if err := target.check(); err != nil {
+		return FileTransferCancelRequest{}, err
+	}
 	lease, exists := c.leases[sessionID]
 	if !exists || lease.Type != LeaseTypeFileTransfer {
 		return FileTransferCancelRequest{Active: false, State: "inactive"}, nil
@@ -413,6 +424,9 @@ func (c *leaseCoordinator) beginFileTransferCancel(sessionID string) (FileTransf
 		return FileTransferCancelRequest{}, ErrLeaseNotOwned
 	}
 	control := c.fileTransfers[sessionID]
+	if lease.sessionReference != target.reference || control != nil && control.reference != target.reference {
+		return FileTransferCancelRequest{}, ErrLeaseNotOwned
+	}
 	if control == nil {
 		return FileTransferCancelRequest{}, errors.New("active file-transfer lease has no control state")
 	}
@@ -477,24 +491,33 @@ func (c *fileTransferControl) stopConfirmationTimer() {
 	}
 }
 
-func (c *leaseCoordinator) resolveFileTransferCancel(ctx context.Context, sessionID, requestID string, cancel bool) (FileTransferCancelResolution, error) {
+func (c *leaseCoordinator) resolveFileTransferCancel(ctx context.Context, target transferLeaseTarget, requestID string, cancel bool) (FileTransferCancelResolution, error) {
+	sessionID := target.sessionID
 	c.mu.Lock()
+	if err := target.check(); err != nil {
+		c.mu.Unlock()
+		return FileTransferCancelResolution{}, err
+	}
 	control := c.fileTransfers[sessionID]
-	if control != nil && control.state == "completed" && control.requestID == requestID {
+	if control == nil || control.reference != target.reference {
+		c.mu.Unlock()
+		return FileTransferCancelResolution{}, ErrFileTransferCancelRequest
+	}
+	if control.state == "completed" && control.requestID == requestID {
 		result := control.resolution
 		delete(c.fileTransfers, sessionID)
 		c.mu.Unlock()
 		return result, nil
 	}
 	lease, exists := c.leases[sessionID]
-	if control != nil && exists && time.Now().Before(lease.ExpiresAt) {
+	if exists && lease.sessionReference == target.reference && time.Now().Before(lease.ExpiresAt) {
 		control.expireConfirmation()
 	}
-	if control == nil || control.state != "confirming" || control.requestID != requestID {
+	if control.state != "confirming" || control.requestID != requestID {
 		c.mu.Unlock()
 		return FileTransferCancelResolution{}, ErrFileTransferCancelRequest
 	}
-	if !exists || !time.Now().Before(lease.ExpiresAt) {
+	if !exists || lease.sessionReference != target.reference || !time.Now().Before(lease.ExpiresAt) {
 		c.mu.Unlock()
 		return FileTransferCancelResolution{}, ErrLeaseNotOwned
 	}
@@ -518,16 +541,22 @@ func (c *leaseCoordinator) resolveFileTransferCancel(ctx context.Context, sessio
 	case <-ctx.Done():
 		return FileTransferCancelResolution{}, ctx.Err()
 	case <-released:
+		// Removing a registration also wakes waiters. Only the owner release
+		// or lease expiry paths publish a confirmed resolution.
+		if control.resolution.State == "" {
+			return FileTransferCancelResolution{}, ErrSessionNotFound
+		}
 		return control.resolution, nil
 	}
 }
 
-func (c *leaseCoordinator) fileTransferCheckpoint(ctx context.Context, sessionID, owner string) (FileTransferControlAction, error) {
+func (c *leaseCoordinator) fileTransferCheckpoint(ctx context.Context, target transferLeaseTarget, owner string) (FileTransferControlAction, error) {
+	sessionID := target.sessionID
 	var transferID string
 	for {
 		c.mu.Lock()
 		lease, exists := c.leases[sessionID]
-		if !exists || lease.Owner != owner || lease.Type != LeaseTypeFileTransfer || !time.Now().Before(lease.ExpiresAt) {
+		if !exists || lease.sessionReference != target.reference || lease.Owner != owner || lease.Type != LeaseTypeFileTransfer || !time.Now().Before(lease.ExpiresAt) {
 			c.mu.Unlock()
 			return "", ErrLeaseNotOwned
 		}
@@ -536,11 +565,17 @@ func (c *leaseCoordinator) fileTransferCheckpoint(ctx context.Context, sessionID
 			return "", ErrLeaseNotOwned
 		}
 		transferID = lease.TransferID
-		control := c.fileTransfers[sessionID]
-		if control != nil {
-			control.expireConfirmation()
+		if err := target.check(); err != nil {
+			c.mu.Unlock()
+			return "", err
 		}
-		if control == nil || control.state == "running" {
+		control := c.fileTransfers[sessionID]
+		if control == nil || control.reference != target.reference {
+			c.mu.Unlock()
+			return "", ErrLeaseNotOwned
+		}
+		control.expireConfirmation()
+		if control.state == "running" {
 			c.mu.Unlock()
 			return FileTransferContinue, nil
 		}

@@ -66,7 +66,7 @@ func (s managedTransferSession) FileTransferWireEncoding() FileTransferWireEncod
 
 // FileTransferCancellationCheckpoint honors existing attachment cancellation.
 func (s managedTransferSession) FileTransferCancellationCheckpoint(ctx context.Context) error {
-	action, err := s.app.FileTransferCheckpoint(ctx, s.ref, s.owner)
+	action, err := s.app.transferCheckpoint(ctx, s.terminal, s.ref, s.owner)
 	if err != nil {
 		return err
 	}

@@ -745,17 +745,28 @@ func (a *Application) closeTaskRegistration(id, ref, reason string) error {
 // input can therefore preserve its existing Ctrl+C byte semantics. The Host
 // withdraws an unanswered request after FileTransferCancelConfirmationTimeout,
 // independently of client disconnection and lease renewal.
-func (a *Application) BeginFileTransferCancel(identifier string) (FileTransferCancelRequest, error) {
-	return a.BeginFileTransferCancelForClient(context.Background(), identifier)
-}
-
-// BeginFileTransferCancelForClient observes the resolved cancellation target.
-func (a *Application) BeginFileTransferCancelForClient(ctx context.Context, identifier string) (FileTransferCancelRequest, error) {
-	terminal, err := a.activitySession(ctx, identifier)
+func (a *Application) BeginFileTransferCancel(ctx context.Context, identifier string) (FileTransferCancelRequest, error) {
+	target, err := a.transferConfirmationTarget(ctx, identifier)
 	if err != nil {
 		return FileTransferCancelRequest{}, err
 	}
-	return a.leases.beginFileTransferCancel(terminal.ID())
+	return a.leases.beginFileTransferCancel(target)
+}
+
+func (a *Application) transferConfirmationTarget(ctx context.Context, identifier string) (transferLeaseTarget, error) {
+	if err := CheckClientAccess(ctx, ClientManage); err != nil {
+		return transferLeaseTarget{}, err
+	}
+	if !localOperator(ctx) && !controlIdentity(ctx) {
+		return transferLeaseTarget{}, ErrControlRequired
+	}
+	terminal, ref, err := a.activityRegistration(ctx, identifier)
+	if err != nil {
+		return transferLeaseTarget{}, err
+	}
+	return transferLeaseTarget{sessionID: terminal.ID(), reference: ref, check: func() error {
+		return a.checkControlGenerationLocked(ctx, terminal, ref)
+	}}, nil
 }
 
 // ResolveFileTransferCancel answers a Host-owned confirmation. A negative
@@ -763,11 +774,11 @@ func (a *Application) BeginFileTransferCancelForClient(ctx context.Context, iden
 // restores protocol state and releases its lease. Answers after the confirmation
 // deadline are rejected; a confirmed cancellation never times out into resume.
 func (a *Application) ResolveFileTransferCancel(ctx context.Context, identifier, requestID string, cancel bool) (FileTransferCancelResolution, error) {
-	terminal, err := a.activitySession(ctx, identifier)
+	target, err := a.transferConfirmationTarget(ctx, identifier)
 	if err != nil {
 		return FileTransferCancelResolution{}, err
 	}
-	return a.leases.resolveFileTransferCancel(ctx, terminal.ID(), requestID, cancel)
+	return a.leases.resolveFileTransferCancel(ctx, target, requestID, cancel)
 }
 
 // FileTransferCheckpoint blocks a lease owner at a safe protocol boundary
@@ -775,15 +786,16 @@ func (a *Application) ResolveFileTransferCancel(ctx context.Context, identifier,
 // unanswered confirmation expires independently; continuation still requires
 // the original transfer's valid lease.
 func (a *Application) FileTransferCheckpoint(ctx context.Context, identifier, owner string) (FileTransferControlAction, error) {
-	terminal, err := a.activitySession(ctx, identifier)
+	ctx, terminal, reference, err := a.writeTarget(ctx, identifier)
 	if err != nil {
 		return "", err
 	}
-	reference, ok := a.manager.Reference(terminal.ID())
-	if !ok {
-		return "", ErrSessionNotFound
-	}
-	action, err := a.leases.fileTransferCheckpoint(ctx, terminal.ID(), owner)
+	return a.transferCheckpoint(ctx, terminal, reference, owner)
+}
+
+func (a *Application) transferCheckpoint(ctx context.Context, terminal session.Session, reference, owner string) (FileTransferControlAction, error) {
+	target := transferLeaseTarget{sessionID: terminal.ID(), reference: reference, check: a.leaseMutationCheck(ctx, terminal, reference)}
+	action, err := a.leases.fileTransferCheckpoint(ctx, target, owner)
 	if err != nil {
 		return "", err
 	}

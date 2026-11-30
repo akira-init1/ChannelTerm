@@ -374,7 +374,10 @@ by `LEASE_RELEASED` with `state: expired`. `ReportFileTransferEvent` accepts sta
 lease owner with the matching transfer ID and rejects a completed event without the required source,
 requested, resolved, and renamed fields.
 
-Each `file-transfer` lease also owns cancellation state. `BeginFileTransferCancel` changes `running`
+Each `file-transfer` lease also owns cancellation state. Application checks the caller's
+management authority and rechecks the control generation on the original registration while
+holding the lease lock. An external transfer checkpoint rechecks its writer's instance and
+lease after every wait. `BeginFileTransferCancel` changes `running`
 to `confirming` only for that lease, with a fixed 30-second Host confirmation deadline. This allows
 time for a human answer while bounding a pause if the initiating client disappears. Lease renewal
 does not extend this deadline. An unanswered request returns to `running`, invalidates its request

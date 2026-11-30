@@ -297,13 +297,13 @@ func TestLeaseExpiryReleasesConfirmedCancellationWait(t *testing.T) {
 	if _, err := coordinator.acquire("session-1", "abandoned-owner", LeaseTypeFileTransfer); err != nil {
 		t.Fatal(err)
 	}
-	request, err := coordinator.beginFileTransferCancel("session-1")
+	request, err := coordinator.beginFileTransferCancel(confirmationFixtureTarget("session-1"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	resolved := make(chan FileTransferCancelResolution, 1)
 	go func() {
-		resolution, _ := coordinator.resolveFileTransferCancel(context.Background(), "session-1", request.RequestID, true)
+		resolution, _ := coordinator.resolveFileTransferCancel(context.Background(), confirmationFixtureTarget("session-1"), request.RequestID, true)
 		resolved <- resolution
 	}()
 
@@ -418,13 +418,13 @@ func TestFileTransferCancellationConfirmationPausesResumesAndCancels(t *testing.
 		t.Fatal(err)
 	}
 
-	request, err := application.BeginFileTransferCancel("SER-1")
+	request, err := application.BeginFileTransferCancel(WithLocalOperator(t.Context()), "SER-1")
 	if err != nil || !request.Active || request.RequestID == "" || request.State != "confirming" {
 		t.Fatalf("BeginFileTransferCancel() = %#v, %v", request, err)
 	}
 	checkpoint := make(chan FileTransferControlAction, 1)
 	go func() {
-		action, checkpointErr := application.FileTransferCheckpoint(context.Background(), "SER-1", "transfer-owner")
+		action, checkpointErr := application.FileTransferCheckpoint(WithLocalOperator(t.Context()), "SER-1", "transfer-owner")
 		if checkpointErr != nil {
 			checkpoint <- FileTransferControlAction(checkpointErr.Error())
 			return
@@ -436,7 +436,7 @@ func TestFileTransferCancellationConfirmationPausesResumesAndCancels(t *testing.
 		t.Fatalf("checkpoint returned %q while confirmation was pending", action)
 	case <-time.After(20 * time.Millisecond):
 	}
-	resumed, err := application.ResolveFileTransferCancel(context.Background(), "SER-1", request.RequestID, false)
+	resumed, err := application.ResolveFileTransferCancel(WithLocalOperator(t.Context()), "SER-1", request.RequestID, false)
 	if err != nil || resumed.State != "resumed" {
 		t.Fatalf("ResolveFileTransferCancel(false) = %#v, %v", resumed, err)
 	}
@@ -444,7 +444,7 @@ func TestFileTransferCancellationConfirmationPausesResumesAndCancels(t *testing.
 		t.Fatalf("checkpoint action = %q, want continue", action)
 	}
 
-	request, err = application.BeginFileTransferCancel("SER-1")
+	request, err = application.BeginFileTransferCancel(WithLocalOperator(t.Context()), "SER-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -454,10 +454,10 @@ func TestFileTransferCancellationConfirmationPausesResumesAndCancels(t *testing.
 	}
 	resolved := make(chan resolutionResult, 1)
 	go func() {
-		resolution, resolveErr := application.ResolveFileTransferCancel(context.Background(), "SER-1", request.RequestID, true)
+		resolution, resolveErr := application.ResolveFileTransferCancel(WithLocalOperator(t.Context()), "SER-1", request.RequestID, true)
 		resolved <- resolutionResult{resolution: resolution, err: resolveErr}
 	}()
-	action, err := application.FileTransferCheckpoint(context.Background(), "SER-1", "transfer-owner")
+	action, err := application.FileTransferCheckpoint(WithLocalOperator(t.Context()), "SER-1", "transfer-owner")
 	if err != nil || action != FileTransferCancel {
 		t.Fatalf("FileTransferCheckpoint() = %q, %v, want cancel", action, err)
 	}

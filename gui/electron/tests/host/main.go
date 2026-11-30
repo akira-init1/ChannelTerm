@@ -306,7 +306,7 @@ func run() error {
 			}
 			writeOutput([]byte("transfer-finished\r\n"))
 		case "transfer-cancel":
-			checkpointCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+			checkpointCtx, cancel := context.WithTimeout(operator, time.Second)
 			var action app.FileTransferControlAction
 			action, actionErr = application.FileTransferCheckpoint(checkpointCtx, core.ID(), "fixture-file-owner")
 			cancel()

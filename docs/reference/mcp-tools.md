@@ -1001,7 +1001,10 @@ bundled CLI renews every 10 seconds.
 
 Cancellation has two stages: begin a confirmation when the user requests stopping a transfer,
 then submit the user's answer with resolve. Beginning confirmation alone does not cancel the
-transfer or release its lease.
+transfer or release its lease. Both decisions require a human management credential and a
+current instance and control proof for the original registration. A replacement Session
+requires a fresh observation. A checkpoint requires the admitted writer's authority as well
+as the lease owner value.
 
 `terminal_begin_file_transfer_cancel` requires `session_id`. It returns `active: false` and
 `state: "inactive"` when no `file-transfer` lease exists, preserving ordinary terminal Ctrl+C
@@ -1018,7 +1021,9 @@ owner and normally returns `state: "cancelled"` with last confirmed `transferred
 instead of waiting indefinitely. A stale request ID is rejected. Only a direct user `y`/`Y` answer
 should set `cancel: true`. An answer after the confirmation deadline uses the existing invalid-request
 error. A completed transfer can still return its existing `completed` result if release won before
-the answer. A delayed confirmation timer never revokes an already accepted cancellation.
+the answer. Removing the registration while the answer is waiting ends the call with an error
+when the Host has no confirmed cleanup result. A delayed confirmation timer never revokes an
+already accepted cancellation.
 
 `terminal_file_transfer_checkpoint` requires `session_id` and the active lease `owner`. The bundled
 transfer process calls it only at safe protocol block boundaries. It returns `action: "continue"`,

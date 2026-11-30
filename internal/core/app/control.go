@@ -246,8 +246,23 @@ func (a *Application) CheckControlGeneration(ctx context.Context, id string) err
 	}
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
+	return a.checkControlGenerationLocked(ctx, t, ref)
+}
+
+// checkControlGenerationLocked fences a management decision at its mutation
+// point, including after it has waited behind renewal, takeover or reconnect.
+func (a *Application) checkControlGenerationLocked(ctx context.Context, t session.Session, ref string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	r, err := a.controlLocked(t, ref)
 	if err != nil {
+		return err
+	}
+	if localOperator(ctx) {
+		return nil
+	}
+	if err := a.validateControlIdentity(ctx, ref); err != nil {
 		return err
 	}
 	if r.view.AIPaused && ClientIdentityFromContext(ctx).Kind != "user" {
