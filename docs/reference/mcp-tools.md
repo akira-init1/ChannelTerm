@@ -1081,6 +1081,9 @@ open.
 
 `debug_start`, `debug_command`, `debug_events`, and `debug_stop` implement native Linux user-space
 GDB/MI. The Host, GDB, gdbserver, ELF, and idle Bash Session must share one Linux environment.
+The Host resolves both debugger executables on its own PATH. Older clients must omit the
+`gdb` and `gdbserver` fields. Launching the requested inferior still executes that program
+with the permissions of the target shell.
 Only one inferior, multiple threads, and all-stop execution are supported. See the
 [workflow and examples](../getting-started/gdb-debugging.md) and
 [Application lifecycle contract](../modules/application.md#user-space-debug-operations).
@@ -1097,7 +1100,7 @@ credential rotation requires fresh authorization for a new operation.
 
 | Tool | Required additional parameters | Optional parameters | Successful result |
 | --- | --- | --- | --- |
-| `debug_start` | `session_id`, `request_id`, `elf` | `args` string array, `pid`, absolute `gdb` / `gdbserver` paths | `status` |
+| `debug_start` | `session_id`, `request_id`, `elf` | `args` string array, `pid` | `status` |
 | `debug_command` | `debug_id`, `request_id`, `action` | `argument` | parsed MI `record` |
 | `debug_events` | `debug_id`, integer `cursor` | `timeout_ms` (default 10000, range 1..30000) | `status`, ordered `events`, `next` |
 | `debug_stop` | `debug_id` | `terminate` (default false) | `status` |

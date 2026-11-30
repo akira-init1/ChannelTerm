@@ -30,7 +30,8 @@ func (p *debugProcess) close() {
 	_ = unix.Close(p.fd)
 }
 
-func validateDebugStart(q *DebugStartRequest) error {
+func (r *debugRun) validateStart() error {
+	q := r.request
 	if !filepath.IsAbs(q.ELF) {
 		return errors.New("elf must be an absolute local path")
 	}
@@ -46,33 +47,19 @@ func validateDebugStart(q *DebugStartRequest) error {
 	if f.Type != elf.ET_EXEC && f.Type != elf.ET_DYN {
 		return errors.New("ELF must be an executable or PIE")
 	}
-	for _, p := range []*string{&q.GDB, &q.GDBServer} {
-		if *p == "" {
-			name := "gdb"
-			if p == &q.GDBServer {
-				name = "gdbserver"
-			}
-			*p, e = exec.LookPath(name)
-			if e != nil {
-				return e
-			}
-		}
-		if !filepath.IsAbs(*p) {
-			return errors.New("gdb and gdbserver must be absolute local executable paths")
-		}
-		info, e := os.Stat(*p)
-		if e != nil {
-			return e
-		}
-		if !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
-			return errors.New("debugger path is not executable")
-		}
+	r.gdbPath, e = hostDebuggerPath("gdb")
+	if e != nil {
+		return e
+	}
+	r.gdbserverPath, e = hostDebuggerPath("gdbserver")
+	if e != nil {
+		return e
 	}
 	if q.PID < 0 || len(q.Args) > 128 {
 		return errors.New("invalid PID or too many inferior arguments")
 	}
 	size := 0
-	for _, arg := range append([]string{q.ELF, q.GDB, q.GDBServer}, q.Args...) {
+	for _, arg := range append([]string{q.ELF, r.gdbPath, r.gdbserverPath}, q.Args...) {
 		size += len(arg)
 		if strings.ContainsAny(arg, "\x00\r\n") {
 			return errors.New("debug paths and arguments must not contain NUL or newline")
@@ -88,6 +75,24 @@ func validateDebugStart(q *DebugStartRequest) error {
 		return validateDebugAttach(q.PID, q.ELF)
 	}
 	return nil
+}
+
+func hostDebuggerPath(name string) (string, error) {
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("Host PATH must locate %s in an absolute directory", name)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+		return "", fmt.Errorf("Host %s is not a regular executable", name)
+	}
+	return path, nil
 }
 
 func validateDebugAttach(pid int, path string) error {
@@ -170,7 +175,7 @@ func (r *debugRun) start(ctx context.Context) error {
 	if e = os.Chmod(socket, 0600); e != nil {
 		return e
 	}
-	r.client, e = debugger.Start(r.request.GDB, r.record)
+	r.client, e = debugger.Start(r.gdbPath, r.record)
 	if e != nil {
 		return e
 	}
@@ -299,7 +304,7 @@ func (r *debugRun) openServer(ctx context.Context) error {
 						}
 					}
 					actual, ae := os.Stat(fmt.Sprintf("/proc/%d/exe", pid))
-					expected, ee := os.Stat(r.request.GDBServer)
+					expected, ee := os.Stat(r.gdbserverPath)
 					if r.server != nil && ae == nil && ee == nil && os.SameFile(actual, expected) {
 						return nil
 					}
@@ -316,7 +321,7 @@ func (r *debugRun) openServer(ctx context.Context) error {
 
 func (r *debugRun) bootstrap() string {
 	q := quoteTerminalCommand
-	command := "env SHELL=/bin/sh " + q(r.request.GDBServer) + " --once "
+	command := "env SHELL=/bin/sh " + q(r.gdbserverPath) + " --once "
 	if r.request.PID > 0 {
 		command += "--attach stdio " + strconv.Itoa(r.request.PID)
 	} else {

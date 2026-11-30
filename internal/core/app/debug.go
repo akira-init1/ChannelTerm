@@ -23,7 +23,8 @@ const debugClientTTL = 60 * time.Second
 // DebugStartRequest starts one Linux all-stop inferior on an idle Bash Session.
 // Owner is a caller-generated secret capability (at least 32 characters).
 // RequestID must be reused unchanged after a lost response; conflicting reuse
-// is rejected. GDB, GDBServer and ELF are absolute local paths. PID zero launches
+// is rejected. The Host selects its debugger executables. ELF is an absolute
+// local path. PID zero launches
 // ELF; a positive PID attaches only after local terminal-isolation checks.
 type DebugStartRequest struct {
 	SessionID string   `json:"session_id"`
@@ -32,8 +33,6 @@ type DebugStartRequest struct {
 	ELF       string   `json:"elf"`
 	Args      []string `json:"args,omitempty"`
 	PID       int      `json:"pid,omitempty"`
-	GDB       string   `json:"gdb,omitempty"`
-	GDBServer string   `json:"gdbserver,omitempty"`
 }
 
 // DebugStatus describes a debug operation without disclosing owner capabilities.
@@ -91,6 +90,8 @@ type debugCommandResult struct {
 	err     error
 }
 type debugRun struct {
+	gdbPath       string // resolved on the Host before acquiring the device lease
+	gdbserverPath string
 	interruption  taskRecord
 	recordWarning string // guarded by mu
 	// controlRecovery permits only this run's relay while stop holds op.
@@ -216,7 +217,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 	a.debug.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, debugTimeout)
 	defer cancel()
-	if e = validateDebugStart(&r.request); e != nil {
+	if e = r.validateStart(); e != nil {
 		r.transition("failed", e)
 		close(r.finished)
 		return r.status(), e

@@ -49,9 +49,6 @@ func (t *debugTool) InputSchema() tool.InputSchema {
 		props["elf"] = tool.InputProperty{Type: "string", Description: "Absolute executable ELF path; must match native Linux architecture and attached /proc/PID/exe."}
 		props["args"] = tool.InputProperty{Type: "array", Items: &tool.InputProperty{Type: "string"}, Description: "Launch arguments; at most 128. No shell expansion."}
 		props["pid"] = tool.InputProperty{Type: "integer", Description: "Existing isolated process PID; omit or zero to launch. Attach never permits terminate."}
-		for _, key := range []string{"gdb", "gdbserver"} {
-			props[key] = tool.InputProperty{Type: "string", Description: "Absolute executable path; defaults to executable found on Host PATH."}
-		}
 		required = append(required, "session_id", "request_id", "elf")
 	} else {
 		props["debug_id"] = tool.InputProperty{Type: "string", Description: "Opaque debug_id returned by debug_start."}

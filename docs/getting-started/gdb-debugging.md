@@ -64,7 +64,9 @@ Call `debug_start`:
 {"session_id":"SSH-1","owner":"EXAMPLE-ONLY-REPLACE-WITH-RANDOM-OWNER","request_id":"start-addition-1","elf":"/tmp/addition","args":[]}
 ```
 
-Keep `status.debug_id`. Optional absolute `gdb` and `gdbserver` paths override Host PATH lookup.
+Keep `status.debug_id`. The Host looks up `gdb` and `gdbserver` on its own PATH. To select a
+toolchain, configure trusted absolute directories in the Host process environment before startup.
+Remove executable path overrides from older `debug_start` calls.
 The initial remote stop occurs before `main`; consume `debug_events` starting at `cursor: 0` before
 continuing. Use each returned `next` as the next cursor:
 
