@@ -30,6 +30,8 @@ const (
 	ClientWrite
 	// ClientManage covers actions affecting other clients or Host configuration.
 	ClientManage
+	// ClientUnknown rejects an operation whose minimum authorization is undefined.
+	ClientUnknown
 )
 
 type clientAccessKey struct{}
@@ -44,19 +46,16 @@ func WithClientAccess(ctx context.Context, access ClientAccess) context.Context 
 // deliberately separate from lease ownership and in-flight cancellation.
 func CheckClientAccess(ctx context.Context, effect ClientEffect) error {
 	access, bound := ctx.Value(clientAccessKey{}).(ClientAccess)
-	if !bound {
-		return nil
-	}
 	switch effect {
 	case ClientRead:
 		return nil
 	case ClientWrite:
-		if access.Write {
+		if !bound || access.Write {
 			return nil
 		}
 		return ErrDevicePermissionDenied
 	case ClientManage:
-		if access.Manage {
+		if !bound || access.Manage {
 			return nil
 		}
 	}

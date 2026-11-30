@@ -688,7 +688,7 @@ parent operation and exact Session without granting additional permissions.
 
 Trusted HTTP adapters also bind request grants, independently of the public actor label.
 Application defines read/write/management checks; terminal tool adapters classify the actual use
-case before invocation, with unclassified tools requiring management. Desktop routes apply the
+case before invocation. Unclassified tools are denied for every caller. Desktop routes apply the
 same checks before mutation. Grants are snapshots for one accepted request, not leases or
 cancellation tokens; revocation affects subsequent requests and does not stop accepted work.
 

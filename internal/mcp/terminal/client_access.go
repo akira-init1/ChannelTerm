@@ -16,7 +16,8 @@ type authorizedTool struct {
 }
 
 func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result tool.Result, callErr error) {
-	if err := app.CheckClientAccess(ctx, clientEffect(t.Name())); err != nil {
+	effect := clientEffect(t.Name())
+	if err := app.CheckClientAccess(ctx, effect); err != nil {
 		return nil, err
 	}
 	if t.application != nil && t.Name() != "client_instance" {
@@ -63,7 +64,7 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 				}
 			}
 		}()
-		if t.Name() != "terminal_control" && clientEffect(t.Name()) != app.ClientRead {
+		if t.Name() != "terminal_control" && effect != app.ClientRead {
 			if err = app.RequireControlIdentity(ctx); err != nil {
 				return nil, err
 			}
@@ -83,7 +84,7 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 			}
 		}
 		var done func()
-		ctx, done, err = t.application.BeginClientCall(ctx, callTarget, t.Name(), clientEffect(t.Name()) != app.ClientRead)
+		ctx, done, err = t.application.BeginClientCall(ctx, callTarget, t.Name(), effect != app.ClientRead)
 		if err != nil {
 			return nil, err
 		}
@@ -92,8 +93,7 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 	return t.Tool.Call(ctx, input)
 }
 
-// clientEffect is deliberately an allowlist. Newly added tools require management
-// authorization until their actual side effects have been reviewed here.
+// clientEffect admits only tools whose minimum access has been reviewed.
 func clientEffect(name string) app.ClientEffect {
 	switch name {
 	case "client_instance", "terminal_control", "file_transfer", "file_transfer_list", "host_idle_status":
@@ -109,8 +109,10 @@ func clientEffect(name string) app.ClientEffect {
 		"terminal_release_lease", "terminal_file_transfer_checkpoint", "terminal_export_diagnostics",
 		"debug_observation_register", "debug_observation_report", "debug_start", "debug_command", "debug_events", "debug_stop", "debug_bridge_start", "debug_bridge_renew", "debug_bridge_close", "debug_bridge_restore", "debug_bridge_report":
 		return app.ClientWrite
-	default:
+	case "terminal_close", "terminal_begin_file_transfer_cancel", "terminal_resolve_file_transfer_cancel":
 		return app.ClientManage
+	default:
+		return app.ClientUnknown
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 )
 
@@ -20,16 +21,33 @@ func (p *accessProbe) Call(context.Context, json.RawMessage) (tool.Result, error
 	return tool.Result{}, nil
 }
 
-func TestUnclassifiedToolsRequireManagementBeforeInvocation(t *testing.T) {
+func TestUnclassifiedToolsNeverReachInvocation(t *testing.T) {
 	probe := &accessProbe{}
 	wrapped := authorizedTool{Tool: probe}
-	for _, access := range []app.ClientAccess{{}, {Write: true}} {
-		_, err := wrapped.Call(app.WithClientAccess(context.Background(), access), nil)
+	for _, ctx := range []context.Context{
+		t.Context(),
+		app.WithClientAccess(t.Context(), app.ClientAccess{}),
+		app.WithClientAccess(t.Context(), app.ClientAccess{Write: true, Manage: true}),
+	} {
+		_, err := wrapped.Call(ctx, nil)
 		if !errors.Is(err, app.ErrClientPermissionDenied) || probe.called {
-			t.Fatal("unclassified side effect reached without management")
+			t.Fatalf("unclassified tool called = %v, error = %v", probe.called, err)
 		}
 	}
-	if _, err := wrapped.Call(app.WithClientAccess(context.Background(), app.ClientAccess{Manage: true}), nil); err != nil || !probe.called {
-		t.Fatal("management rejected")
+}
+
+func TestRegisteredToolsHaveReviewedEffects(t *testing.T) {
+	application, err := app.New(app.Dependencies{Manager: session.NewManager()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	registered, err := NewTools(application)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range registered {
+		if err := app.CheckClientAccess(t.Context(), clientEffect(entry.Name())); err != nil {
+			t.Errorf("tool %q has no reviewed effect: %v", entry.Name(), err)
+		}
 	}
 }
