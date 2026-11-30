@@ -375,17 +375,6 @@ func channelIndex(all []channelRecord, id string) (int, error) {
 	return -1, fmt.Errorf("persistent Channel ID %q not found", id)
 }
 
-// CredentialGenerationTag binds a verified bearer to its issuance for resource
-// grants and task ownership. The tag cannot authenticate HTTP requests.
-func CredentialGenerationTag(token string) string {
-	digest := sha256.Sum256([]byte(token))
-	return discoveryTag(hex.EncodeToString(digest[:]))
-}
-func discoveryTag(digest string) string {
-	tag := sha256.Sum256([]byte("channelterm.channel.discover:" + digest))
-	return hex.EncodeToString(tag[:])
-}
-
 // SetVisibility updates one resource grant while its catalog is locked. An
 // inactive or rotated credential cannot inherit an earlier grant. Withdrawal
 // also works after removal of the Agent registration.
@@ -408,7 +397,7 @@ func (s ChannelCatalog) SetVisibility(ctx context.Context, store ClientStore, id
 				if all[i].Readers == nil {
 					all[i].Readers = make(map[string]string)
 				}
-				all[i].Readers[c.ID] = discoveryTag(c.Digest)
+				all[i].Readers[c.ID] = credentialTagFromDigest(c.Digest)
 				return all, nil
 			}
 		}

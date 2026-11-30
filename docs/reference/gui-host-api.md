@@ -31,7 +31,7 @@ SSH creation when unavailable; existing shared SSH Sessions can still be attache
 
 ## Managed transfer configuration
 
-`POST /gui/v1/file-transfer/reload` accepts an empty request with a human management
+`POST /gui/v1/file-transfer/reload` accepts an empty request with a non-delegated human management
 credential on the standalone HTTP Host. The Host rejects a body or query string (400)
 and browser origins (403). A 204 response confirms publication and cancellation requests
 for affected jobs. Read each job's status to confirm cleanup. Invalid configurations return 422.

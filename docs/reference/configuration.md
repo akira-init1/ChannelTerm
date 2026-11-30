@@ -72,17 +72,29 @@ known_hosts = '/home/operator/.ssh/known_hosts'
 ```
 
 To grant an authenticated SSH Session on the same standalone HTTP Host, log in through the
-desktop or `channelterm ssh --shared`. Identify the open Session's full opaque ID and the
-authorized client's registered credential ID. Add the following table and run
-`channelterm file reload` as a human manager. Replace both example IDs with actual values.
+desktop or `channelterm ssh --shared`. Obtain the open Session's opaque ID and current
+reference. On the Host account, run `channelterm clients grant-ref CLIENT_ID` to obtain
+the current credential generation. The command prints a non-secret reference. Keep the
+bearer token in its private credential file.
+
+This example permits an SFTP download from the board into the Host root. Replace the
+Session ID, reference, client ID and generation with the actual values. Add one
+`allow` entry for each intended protocol (`scp` or `sftp`) and direction (`send` or
+`receive`). Publish the saved configuration with `channelterm file reload`.
 
 ```toml
-[file_transfer.live_sessions]
-"0123456789abcdef0123456789abcdef" = ["CL-example"]
+[file_transfer.live_sessions."0123456789abcdef0123456789abcdef"]
+reference = "SSH-1"
+allow = [
+  { client_id = "CL-example", credential_generation = "<64 lowercase hex digits>", protocol = "sftp", direction = "receive" },
+]
 ```
 
-The Host binds the grant to this live registration. An SSH short reference, wildcard or
-empty client list is rejected. A later login, even at the same address, needs its own grant.
+The Host checks both registration identifiers and the authenticated credential issuance.
+Credential rotation and a later SSH login each require explicit new authorization.
+The previous client-ID list format is rejected. Keep a copy of the original TOML,
+replace each old list with the intended permissions, then reload. An invalid candidate
+leaves the running policy in force. To withdraw all live grants, remove the live tables and reload.
 An admitted file task can outlive the remote shell. Its original grant can be retained or
 revoked on reload while that connection still exists. New starts require an open Session.
 Live grants take effect only on human reload. Remove stale entries before granting new
@@ -101,7 +113,8 @@ transfer fields, and validates every named SSH profile, including its local key 
 without connecting to the destination. A failed check preserves the entire previous grant.
 Each newly admitted job uses the published root and endpoint grants together. Changing or
 disabling the root cancels existing jobs. Changing or removing a named SSH profile cancels
-its jobs. Removing a live grant cancels the jobs for that Session registration and credential.
+its jobs. Removing a live permission cancels jobs that need that registration, credential
+generation, direction and protocol.
 Other jobs continue. Cleanup proceeds asynchronously and partial files can remain.
 Stdio Hosts read grants at startup.
 

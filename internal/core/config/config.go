@@ -48,9 +48,24 @@ type Host struct {
 type FileTransfer struct {
 	Root string                     `toml:"root,omitempty"`
 	SSH  map[string]FileTransferSSH `toml:"ssh,omitempty"`
-	// LiveSessions binds opaque SSH Session IDs to authorized client IDs only
-	// on explicit human reload. A restarted Host must receive a new live grant.
-	LiveSessions map[string][]string `toml:"live_sessions,omitempty"`
+	// LiveSessions takes effect only upon explicit management reload.
+	LiveSessions map[string]LiveFilePolicy `toml:"live_sessions,omitempty"`
+}
+
+// LiveFilePolicy pairs the opaque SSH ID used as its table key with the
+// operator-confirmed registration. Reconnecting requires a new grant.
+type LiveFilePolicy struct {
+	Reference string              `toml:"reference"`
+	Allow     []SSHFilePermission `toml:"allow"`
+}
+
+// SSHFilePermission permits one transfer direction and protocol for one
+// credential issuance. The generation tag cannot authenticate a request.
+type SSHFilePermission struct {
+	ClientID             string `toml:"client_id"`
+	CredentialGeneration string `toml:"credential_generation"`
+	Protocol             string `toml:"protocol"`
+	Direction            string `toml:"direction"`
 }
 
 // FileTransferSSH describes a noninteractive, strictly host-key-checked SSH

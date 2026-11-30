@@ -41,6 +41,11 @@ the updated profile or a path relative to the updated root. Check affected jobs 
 `file_transfer status` to see when cleanup finishes and inspect any partial results.
 See the [CLI reference](../reference/cli.md#file) for remote Hosts.
 
+To use an open SSH terminal for a transfer, grant the selected client credential the
+required protocol and direction for that login, then reload. For instance, granting
+`sftp` with `receive` allows a download through SFTP. An upload needs `send`.
+See the [live SSH grant example](../reference/configuration.md#grant-configuration).
+
 With `firmware.bin` and `configs/` under the configured Host root:
 
 ```json

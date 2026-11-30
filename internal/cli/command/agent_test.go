@@ -57,6 +57,13 @@ func TestAgentManagementCLIAndHTTPShareOnlyPublicIdentity(t *testing.T) {
 		t.Fatal("invalid delivery")
 	}
 	output.Reset()
+	if err := runClients([]string{"grant-ref", issued.Identity.ID}, &output); err != nil || strings.TrimSpace(output.String()) != config.CredentialGenerationTag(token) {
+		t.Fatal("incorrect credential issuance reference", err)
+	}
+	if _, ok, err := store.Authenticate(strings.TrimSpace(output.String())); err != nil || ok {
+		t.Fatal("grant reference used as bearer", err)
+	}
+	output.Reset()
 	if err := runAgent(t.Context(), []string{"info", issued.Identity.ID}, nil, &output); err != nil || !strings.Contains(output.String(), issued.Identity.ID) || strings.Contains(output.String(), token) {
 		t.Fatal("local and remote identity view differ", err)
 	}

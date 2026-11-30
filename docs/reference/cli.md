@@ -1241,6 +1241,10 @@ post-disconnect recovery, or with legacy helpers. All bridges have a 24-hour max
 
 ## Named HTTP clients
 
+`channelterm clients grant-ref CLIENT_ID` prints the current credential generation used in
+live SSH file permissions. It requires local access to the Host registration store.
+A revoked Agent credential has no grant reference. See the [grant example](configuration.md#grant-configuration).
+
 `channelterm clients --help` describes local registration, public JSON listing,
 write grants/revocation, and removal. New agents are read-only; `clients grant CL-...`
 allows device operations across this Host, and `clients revoke CL-...` rejects new

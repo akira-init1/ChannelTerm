@@ -261,7 +261,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	} else if q.SessionID != "" {
 		target, ref, ok := a.manager.GetWithReference(q.SessionID)
 		live = a.sshConnections.connection(ref)
-		if !ok || live == nil || target.State() != session.StateOpen || !c.live[ref][owner.clientID] {
+		if !ok || live == nil || target.State() != session.StateOpen || !c.live[ref].allows(owner, q) {
 			return nil, ErrClientPermissionDenied
 		}
 		q.SessionID = ref

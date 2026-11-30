@@ -62,3 +62,20 @@ func TestLoadFileTransferIsScopedAndStrict(t *testing.T) {
 		}
 	}
 }
+
+func TestLegacyLiveFileGrantsRequireExplicitReplacement(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	const original = "# operator note\n[file_transfer.live_sessions]\nboard = ['CL-example']\n"
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadFileTransfer(path); err == nil {
+		t.Error("accepted a list of bare client IDs as a live file grant")
+	}
+	if err := Update(path, func(*File) error { return nil }); err == nil {
+		t.Error("rewrote a configuration containing obsolete live grants")
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != original {
+		t.Fatal("original configuration was not preserved", err)
+	}
+}

@@ -104,6 +104,34 @@ func (s ClientStore) List() ([]ClientIdentity, error) {
 	return result, nil
 }
 
+// GrantReference returns a non-bearer reference to a registered credential's
+// current issuance. Revoked credentials and retired Agent registrations have none.
+func (s ClientStore) GrantReference(clientID string) (string, error) {
+	file, err := s.read()
+	if err != nil {
+		return "", err
+	}
+	for _, c := range file.Clients {
+		if c.ID == clientID && c.Digest != "" && (c.Kind == "user" || c.AgentType != "") {
+			return credentialTagFromDigest(c.Digest), nil
+		}
+	}
+	return "", errors.New("active client credential not found")
+}
+
+// CredentialGenerationTag binds a verified bearer to its issuance for resource
+// grants and task ownership. The tag cannot authenticate HTTP requests.
+func CredentialGenerationTag(token string) string {
+	digest := sha256.Sum256([]byte(token))
+	return credentialTagFromDigest(hex.EncodeToString(digest[:]))
+}
+
+func credentialTagFromDigest(digest string) string {
+	// This domain is part of the persisted Channel visibility grant format.
+	tag := sha256.Sum256([]byte("channelterm.channel.discover:" + digest))
+	return hex.EncodeToString(tag[:])
+}
+
 // Authenticate reads the current registrations on every request so removal takes
 // effect without restarting a Host. Existing in-flight requests are not cancelled.
 func (s ClientStore) Authenticate(token string) (ClientIdentity, bool, error) {

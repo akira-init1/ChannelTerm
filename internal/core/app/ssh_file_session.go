@@ -1,6 +1,8 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,9 +14,13 @@ import (
 
 var errSSHConnectionClosed = errors.New("authenticated SSH Session connection closed")
 
-// liveSSHGrant contains credential IDs, never SSH credentials or a reference
-// that would retain the terminal after it closes.
-type liveSSHGrant map[string]bool
+// liveSSHGrant is immutable after publication. Entries carry no connection
+// reference, so unused permissions cannot keep an SSH login alive.
+type liveSSHGrant map[config.SSHFilePermission]bool
+
+func (g liveSSHGrant) allows(owner transferOwner, request TransferRequest) bool {
+	return g[config.SSHFilePermission{ClientID: owner.clientID, CredentialGeneration: owner.credential, Protocol: request.Transport, Direction: request.Direction}]
+}
 
 // closeDisconnectedRegistration preserves explicit disconnect semantics. The
 // physical owner fences admissions and wakes every use of this registration.
@@ -48,31 +54,33 @@ func (a *Application) disconnectSSH(c *sshtransport.Connection, ref string) erro
 // references. A subsequent Session at the same endpoint needs a fresh grant.
 func (a *Application) resolveLiveSSHGrants(cfg config.FileTransfer) (map[string]liveSSHGrant, error) {
 	grants := make(map[string]liveSSHGrant, len(cfg.LiveSessions))
-	owners := a.sshConnections.snapshot()
-	for id, clients := range cfg.LiveSessions {
-		var ref string
-		for _, owner := range owners {
-			if owner.id == id {
-				if ref != "" {
-					return nil, errors.New("ambiguous SSH connection identity")
-				}
-				ref = owner.reference
+	current := make(map[string]string)
+	for _, owner := range a.sshConnections.snapshot() {
+		current[owner.reference] = owner.id
+	}
+	for id, policy := range cfg.LiveSessions {
+		if id == "" || current[policy.Reference] != id {
+			return nil, errors.New("live file grant requires the current SSH Session ID and registration reference")
+		}
+		if len(policy.Allow) == 0 {
+			return nil, fmt.Errorf("missing file permissions for SSH Session %q", id)
+		}
+		allowed := make(liveSSHGrant, len(policy.Allow))
+		for _, permission := range policy.Allow {
+			tag, err := hex.DecodeString(permission.CredentialGeneration)
+			if err != nil || len(tag) != sha256.Size || permission.CredentialGeneration != hex.EncodeToString(tag) {
+				return nil, errors.New("live file grant requires a credential generation from clients grant-ref")
 			}
-		}
-		if ref == "" {
-			return nil, fmt.Errorf("live file grant requires a Host-owned SSH connection with exact opaque Session ID %q", id)
-		}
-		allowed := make(map[string]bool, len(clients))
-		for _, client := range clients {
-			if client == "" || strings.TrimSpace(client) != client || client == "*" || allowed[client] {
-				return nil, fmt.Errorf("invalid or duplicate client ID for live SSH Session %q", id)
+			if permission.ClientID == "" || strings.TrimSpace(permission.ClientID) != permission.ClientID || permission.ClientID == "*" ||
+				(permission.Protocol != "sftp" && permission.Protocol != "scp") || (permission.Direction != "send" && permission.Direction != "receive") {
+				return nil, errors.New("live file grant requires a client ID, sftp or scp protocol, and send or receive direction")
 			}
-			allowed[client] = true
+			if allowed[permission] {
+				return nil, fmt.Errorf("duplicate file permission for SSH Session %q", id)
+			}
+			allowed[permission] = true
 		}
-		if len(allowed) == 0 {
-			return nil, fmt.Errorf("no authorized client IDs for live SSH Session %q", id)
-		}
-		grants[ref] = allowed
+		grants[policy.Reference] = allowed
 	}
 	return grants, nil
 }

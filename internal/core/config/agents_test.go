@@ -36,6 +36,9 @@ func TestAgentCredentialLifecycleIsIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 	reopened := ClientStore{Path: store.Path}
+	if ref, err := reopened.GrantReference(first.ID); err != nil || ref != CredentialGenerationTag(current) || ref == CredentialGenerationTag(old) {
+		t.Fatal("grant reference did not follow credential rotation", err)
+	}
 	if _, ok, err := reopened.Authenticate(old); err != nil || ok {
 		t.Fatal("accepted old credential", err)
 	}
@@ -44,6 +47,9 @@ func TestAgentCredentialLifecycleIsIndependent(t *testing.T) {
 	}
 	if err := reopened.RevokeAgent(first.ID); err != nil {
 		t.Fatal(err)
+	}
+	if ref, err := reopened.GrantReference(first.ID); err == nil || ref != "" {
+		t.Fatal("revoked credential still had a grant reference")
 	}
 	if _, ok, err := store.Authenticate(current); err != nil || ok {
 		t.Fatal("revoked credential accepted", err)

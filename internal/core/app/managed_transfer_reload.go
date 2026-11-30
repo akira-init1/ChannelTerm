@@ -18,7 +18,7 @@ import (
 func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	user := ClientIdentityFromContext(ctx)
 	access, ok := ctx.Value(clientAccessKey{}).(ClientAccess)
-	if !ok || !access.Manage || user.ID == "" || user.Kind != "user" {
+	if !ok || !access.Manage || user.ID == "" || user.Kind != "user" || user.ParentInstanceID != "" {
 		return ErrClientPermissionDenied
 	}
 	c := &a.transfers
@@ -84,7 +84,7 @@ func (r *transferRun) grantRetained(previous, next config.FileTransfer, live map
 		profile, ok := next.SSH[name]
 		return ok && effectiveFileProfile(previous.SSH[name]) == effectiveFileProfile(profile)
 	}
-	return r.request.Transport == "serial" || live[r.request.SessionID][r.owner.clientID]
+	return r.request.Transport == "serial" || live[r.request.SessionID].allows(r.owner, r.request)
 }
 
 func effectiveFileProfile(profile config.FileTransferSSH) config.FileTransferSSH {

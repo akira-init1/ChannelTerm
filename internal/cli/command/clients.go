@@ -15,9 +15,10 @@ import (
 // configuration is the authority; these commands do not expose a remote admin API.
 func runClients(args []string, output io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(output, "Usage: channelterm clients <add|list|grant|revoke|remove> [options]")
+		fmt.Fprintln(output, "Usage: channelterm clients <add|list|grant-ref|grant|revoke|remove> [options]")
 		fmt.Fprintln(output, "  add --name NAME --kind user|agent --credential-file NEW_FILE")
 		fmt.Fprintln(output, "  list                  List public client registrations and grants as JSON")
+		fmt.Fprintln(output, "  grant-ref CLIENT_ID   Print current credential generation for a file grant")
 		fmt.Fprintln(output, "  New agents are read-only. Granting writes does not grant Host management; revocation does not stop accepted work.")
 		fmt.Fprintln(output, "  grant CLIENT_ID       Allow agent device operations across this Host")
 		fmt.Fprintln(output, "  revoke CLIENT_ID      Reject new agent device operations; keep reads")
@@ -33,8 +34,8 @@ func runClients(args []string, output io.Writer) error {
 		flags.StringVar(&name, "name", "", "public display name")
 		flags.StringVar(&kind, "kind", "agent", "registered source: user or agent")
 		flags.StringVar(&destination, "credential-file", "", "new private file receiving the credential (never stdout)")
-	} else if args[0] != "list" && args[0] != "remove" && args[0] != "grant" && args[0] != "revoke" {
-		return errors.New("expected clients add, list, grant, revoke, or remove")
+	} else if args[0] != "list" && args[0] != "remove" && args[0] != "grant" && args[0] != "revoke" && args[0] != "grant-ref" {
+		return errors.New("expected clients add, list, grant-ref, grant, revoke, or remove")
 	}
 	if err := flags.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -42,7 +43,7 @@ func runClients(args []string, output io.Writer) error {
 		}
 		return err
 	}
-	needsID := args[0] == "remove" || args[0] == "grant" || args[0] == "revoke"
+	needsID := args[0] != "add" && args[0] != "list"
 	if (needsID && flags.NArg() != 1) || (!needsID && flags.NArg() != 0) {
 		return errors.New("unexpected client arguments; see clients --help")
 	}
@@ -54,6 +55,13 @@ func runClients(args []string, output io.Writer) error {
 		return err
 	}
 	switch args[0] {
+	case "grant-ref":
+		ref, err := store.GrantReference(flags.Arg(0))
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(output, ref)
+		return err
 	case "list":
 		clients, err := store.List()
 		if err != nil {

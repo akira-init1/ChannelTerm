@@ -94,7 +94,8 @@ func TestFileTransferReloadRequiresAuthenticatedHumanManagement(t *testing.T) {
 	ctx := t.Context()
 	human := WithClientIdentity(ctx, session.ClientIdentity{Kind: "user", ID: "human"})
 	agent := WithClientIdentity(ctx, session.ClientIdentity{Kind: "agent", ID: "agent"})
-	for _, denied := range []context.Context{ctx, human, WithClientAccess(human, ClientAccess{Write: true}), WithClientAccess(agent, ClientAccess{Manage: true})} {
+	child := WithClientIdentity(ctx, session.ClientIdentity{Kind: "user", ID: "human", ParentInstanceID: "parent"})
+	for _, denied := range []context.Context{ctx, human, WithClientAccess(human, ClientAccess{Write: true}), WithClientAccess(agent, ClientAccess{Manage: true}), WithClientAccess(child, ClientAccess{Manage: true})} {
 		if err := a.ReloadFileTransferConfig(denied); !errors.Is(err, ErrClientPermissionDenied) {
 			t.Fatalf("expected permission denial before reading configuration, got %v", err)
 		}
