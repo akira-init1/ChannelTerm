@@ -284,10 +284,10 @@ func TestSSHRealAuthenticationTrustAndSharedLifecycle(t *testing.T) {
 			if opened.ID == "" || len(application.ListSessions()) != 1 || application.ListSessions()[0].Metadata.Transport != "ssh" {
 				t.Fatal("not shared through Manager")
 			}
-			if err := application.AttachSession(opened.ID, "user"); err != nil {
+			if err := application.AttachSession(app.WithLocalOperator(t.Context()), opened.ID); err != nil {
 				t.Fatal(err)
 			}
-			if err := application.DetachSession(opened.ID, "user"); err != nil {
+			if err := application.DetachSession(app.WithLocalOperator(t.Context()), opened.ID); err != nil {
 				t.Fatal(err)
 			}
 			live, ok := manager.Get(opened.ID)

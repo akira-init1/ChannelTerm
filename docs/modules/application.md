@@ -401,7 +401,10 @@ reported successful only when byte count and digest match.
 
 `AttachSession`, `DetachSession`, and authorized `ReportFileTransferEvent` calls publish the
 corresponding state changes on the independent event stream. Readers, cursors, raw output, Channel,
-and Session internals are unaffected. See [Session](session.md).
+and Session internals are unaffected. Attachment events require observer access to the same
+registration as history reads. Application derives their actor from the admitted principal.
+An explicit local operator is recorded as `user` and an unidentified stdio observer as `unknown`.
+See [Session](session.md).
 
 Terminal command execution publishes `TERMINAL_COMMAND_STARTED`, `TERMINAL_COMMAND_OUTPUT_STARTED`,
 `TERMINAL_COMMAND_COMPLETED`, or `TERMINAL_COMMAND_FAILED`. Lease events still delimit exclusive

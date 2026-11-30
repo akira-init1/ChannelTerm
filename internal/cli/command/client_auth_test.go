@@ -98,7 +98,7 @@ func TestRegisteredMCPClientProvenanceSurvivesCLIActorAndLease(t *testing.T) {
 		}
 		return result
 	}
-	call("terminal_session_attach", map[string]any{"session_id": "board", "actor": "user"})
+	call("terminal_session_attach", map[string]any{"session_id": "board"})
 	call("terminal_write", map[string]any{"session_id": "board", "actor": "user", "data": "hello\n"})
 	call("terminal_acquire_lease", map[string]any{"session_id": "board", "owner": "example-owner", "type": "terminal"})
 	call("terminal_write_leased", map[string]any{"session_id": "board", "owner": "example-owner", "actor": "system", "data": "leased\n"})

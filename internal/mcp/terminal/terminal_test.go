@@ -1440,7 +1440,10 @@ func TestSessionEventsToolReturnsLifecycleLeaseAndFileProgressWithoutTerminalDat
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := callTool(tools, "terminal_session_attach", context.Background(), `{"session_id":"SER-1","actor":"user"}`); err != nil {
+	if _, err := callTool(tools, "terminal_session_attach", context.Background(), `{"session_id":"SER-1","actor":"system"}`); err == nil {
+		t.Fatal("accepted caller-supplied attachment provenance")
+	}
+	if _, err := callTool(tools, "terminal_session_attach", context.Background(), `{"session_id":"SER-1"}`); err != nil {
 		t.Fatal(err)
 	}
 	lease, err := callTool(tools, "terminal_acquire_lease", context.Background(), `{"session_id":"SER-1","owner":"transfer-owner","type":"file-transfer"}`)

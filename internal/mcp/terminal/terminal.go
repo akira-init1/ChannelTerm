@@ -979,11 +979,10 @@ func (*attachSessionTool) Description() string {
 	return "Record one client attachment on the Session event stream without acquiring a lease or writing terminal bytes."
 }
 
-// InputSchema describes the attached Session and optional display actor.
+// InputSchema identifies the Session. The Host supplies event provenance.
 func (*attachSessionTool) InputSchema() tool.InputSchema {
 	return tool.InputSchema{Type: "object", Properties: map[string]tool.InputProperty{
 		"session_id": {Type: "string", Description: activeSessionIDDescription},
-		"actor":      {Type: "string", Description: "Optional adapter actor label; defaults to system."},
 	}, Required: []string{"session_id"}}
 }
 
@@ -993,7 +992,7 @@ func (t *attachSessionTool) Call(ctx context.Context, input json.RawMessage) (to
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	if err := t.application.AttachSessionForClient(ctx, args.SessionID, args.Actor); err != nil {
+	if err := t.application.AttachSession(ctx, args.SessionID); err != nil {
 		return nil, err
 	}
 	return tool.Result{"attached": true}, nil
@@ -1010,7 +1009,7 @@ func (*detachSessionTool) Description() string {
 	return "Record one client detachment on the Session event stream without closing it for other clients; use terminal_close only to close the shared Session for everyone."
 }
 
-// InputSchema describes the detached Session and optional display actor.
+// InputSchema identifies the detached Session.
 func (*detachSessionTool) InputSchema() tool.InputSchema { return (&attachSessionTool{}).InputSchema() }
 
 // Call records a detachment event.
@@ -1019,7 +1018,7 @@ func (t *detachSessionTool) Call(ctx context.Context, input json.RawMessage) (to
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	if err := t.application.DetachSessionForClient(ctx, args.SessionID, args.Actor); err != nil {
+	if err := t.application.DetachSession(ctx, args.SessionID); err != nil {
 		return nil, err
 	}
 	return tool.Result{"detached": true}, nil
@@ -1522,7 +1521,6 @@ type fileTransferWaitInput struct {
 
 type attachmentInput struct {
 	SessionID string `json:"session_id"`
-	Actor     string `json:"actor"`
 }
 
 type fileTransferEventInput struct {

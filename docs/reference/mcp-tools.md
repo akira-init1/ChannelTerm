@@ -689,9 +689,11 @@ replaces the event's independently assigned `client`, changes permissions or aut
 New executions have new transfer IDs even when the checkpoint ID remains the same. Old records
 without these fields have unknown original provenance; missing event history is not reconstructed.
 
-`terminal_session_attach` and `terminal_session_detach` record a CLI attachment lifecycle event.
-They require `session_id` and accept an optional `actor`; they neither acquire a lease nor write or
-close a Session. The bundled CLI calls them while opening and closing an MCP attachment.
+`terminal_session_attach` and `terminal_session_detach` record one client's arrival or departure
+on the Session event stream. Send only `session_id`. Remove the former `actor` argument from
+existing calls. The Host checks observer access to the original registration and derives the event
+actor from the authenticated client. An unidentified stdio observer is recorded as `unknown`.
+Other clients keep their attachments and any current writer retains its lease.
 
 `terminal_report_file_transfer` is the bundled CLI's status bridge to the host-owned event stream.
 It requires `session_id`, the active lease's opaque `owner`, its `transfer_id`, and `type`

@@ -1293,7 +1293,6 @@ export class HostClient {
         throw new HostError("cancelled", "Attachment cancelled.");
       const attached = await this.call("terminal_session_attach", {
         session_id: sessionId,
-        actor: "user",
       });
       if (attached.attached !== true) throw incompatible();
       if (connection.signal.aborted || !this.client)
@@ -1427,7 +1426,7 @@ export class HostClient {
     try {
       await this.call(
         "terminal_session_detach",
-        { session_id: active.sessionId, actor: "user" },
+        { session_id: active.sessionId },
         AbortSignal.timeout(1000),
       );
     } catch {
@@ -1635,7 +1634,7 @@ export class HostClient {
       ) {
         await this.call(
           "terminal_session_detach",
-          { session_id: sessionId, actor: "user" },
+          { session_id: sessionId },
           AbortSignal.timeout(500),
         ).catch(() => {});
       }
@@ -1645,7 +1644,7 @@ export class HostClient {
       combined.throwIfAborted();
       const result = await this.call(
         "terminal_session_attach",
-        { session_id: sessionId, actor: "user" },
+        { session_id: sessionId },
         combined,
       );
       if (result.attached !== true) throw incompatible();
@@ -2168,7 +2167,7 @@ export class HostClient {
               {
                 name: "terminal_session_detach",
                 _meta: presence?.metadata(),
-                arguments: { session_id: active.sessionId, actor: "user" },
+                arguments: { session_id: active.sessionId },
               },
               undefined,
               { signal: AbortSignal.timeout(500), timeout: 500 },

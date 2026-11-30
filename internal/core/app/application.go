@@ -218,29 +218,38 @@ func (a *Application) ReadSessionEvents(ctx context.Context, identifier string, 
 	return readSessionStream(ctx, a, identifier, cursor, maxEvents, session.Session.ReadRecentEvents, session.Session.ReadEvents)
 }
 
-// Resolve the endpoint policy and stream from the same registration. The
-// final guard check discards buffered results if protection raced a read.
-func readSessionStream[C, R any](ctx context.Context, a *Application, identifier string, cursor *C, limit int,
-	recent func(session.Session, int) (R, error), wait func(session.Session, context.Context, C, int) (R, error)) (R, error) {
-	var zero R
+// Resolve observations against the registration captured by the adapter. An
+// earlier check on an opaque ID cannot authorize its replacement.
+func (a *Application) observerTarget(ctx context.Context, identifier string) (session.Session, config.ManualConnection, error) {
 	if err := ctx.Err(); err != nil {
-		return zero, err
+		return nil, config.ManualConnection{}, err
 	}
 	if err := CheckClientAccess(ctx, ClientRead); err != nil {
-		return zero, err
+		return nil, config.ManualConnection{}, err
 	}
 	if a == nil || a.manager == nil {
-		return zero, ErrNilApplicationManager
+		return nil, config.ManualConnection{}, ErrNilApplicationManager
 	}
 	terminal, metadata, endpoint := a.manager.LookupRegistration(strings.TrimSpace(identifier))
 	if terminal == nil {
-		return zero, ErrSessionNotFound
+		return nil, config.ManualConnection{}, ErrSessionNotFound
 	}
 	if target, ok := ctx.Value(guardedRegistrationKey{}).(guardedRegistration); ok &&
 		(target.manager != a.manager || target.reference != metadata.Reference) {
-		return zero, ErrSessionNotFound
+		return nil, config.ManualConnection{}, ErrSessionNotFound
 	}
-	readCtx, finish, err := a.guardConnection(ctx, registeredConnectionKey(metadata.Transport, endpoint))
+	return terminal, registeredConnectionKey(metadata.Transport, endpoint), nil
+}
+
+// The final guard check discards buffered results if protection raced a read.
+func readSessionStream[C, R any](ctx context.Context, a *Application, identifier string, cursor *C, limit int,
+	recent func(session.Session, int) (R, error), wait func(session.Session, context.Context, C, int) (R, error)) (R, error) {
+	var zero R
+	terminal, endpoint, err := a.observerTarget(ctx, identifier)
+	if err != nil {
+		return zero, err
+	}
+	readCtx, finish, err := a.guardConnection(ctx, endpoint)
 	if err != nil {
 		return zero, err
 	}
@@ -260,35 +269,42 @@ func readSessionStream[C, R any](ctx context.Context, a *Application, identifier
 // AttachSession records one adapter attachment to an active Session. It does
 // not acquire writer ownership or alter Session lifecycle; it only publishes
 // observer-visible metadata on the separate Session event stream.
-func (a *Application) AttachSession(identifier, actor string) error {
-	return a.AttachSessionForClient(context.Background(), identifier, actor)
-}
-
-// AttachSessionForClient records authenticated request provenance alongside the event.
-// Actor arguments cannot override a registered client identity.
-func (a *Application) AttachSessionForClient(ctx context.Context, identifier, actor string) error {
-	terminal, err := a.activitySession(ctx, identifier)
-	if err != nil {
-		return err
-	}
-	terminal.PublishEvent(session.Event{Type: session.EventSessionAttached, Actor: string(clientActor(ctx, session.Actor(eventActor(actor)))), Client: ClientIdentityFromContext(ctx)})
-	return nil
+func (a *Application) AttachSession(ctx context.Context, identifier string) error {
+	return a.recordAttachment(ctx, identifier, session.EventSessionAttached)
 }
 
 // DetachSession records one adapter detachment from an active Session. It does
 // not close the shared Session or affect any other attachment.
-func (a *Application) DetachSession(identifier, actor string) error {
-	return a.DetachSessionForClient(context.Background(), identifier, actor)
+func (a *Application) DetachSession(ctx context.Context, identifier string) error {
+	return a.recordAttachment(ctx, identifier, session.EventSessionDetached)
 }
 
-// DetachSessionForClient records authenticated request provenance alongside the event.
-// Actor arguments cannot override a registered client identity.
-func (a *Application) DetachSessionForClient(ctx context.Context, identifier, actor string) error {
-	terminal, err := a.activitySession(ctx, identifier)
+func (a *Application) recordAttachment(ctx context.Context, identifier string, kind session.EventType) error {
+	terminal, key, err := a.observerTarget(ctx, identifier)
 	if err != nil {
 		return err
 	}
-	terminal.PublishEvent(session.Event{Type: session.EventSessionDetached, Actor: string(clientActor(ctx, session.Actor(eventActor(actor)))), Client: ClientIdentityFromContext(ctx)})
+	client := ClientIdentityFromContext(ctx)
+	actor := client.Kind
+	if localOperator(ctx) {
+		actor = "user"
+	} else if client.ID == "" {
+		actor = "unknown"
+	}
+	// Event publication only appends to the Session buffer. Serialize it with a
+	// policy change so a revoked observer cannot add a late attachment event.
+	if !manualClient(ctx) {
+		a.access.mu.Lock()
+		defer a.access.mu.Unlock()
+		if a.access.blocked[key] {
+			return ErrManualOnly
+		}
+	}
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
+	ObserveAgentSession(ctx, terminal.ID())
+	terminal.PublishEvent(session.Event{Type: kind, Actor: actor, Client: client})
 	return nil
 }
 

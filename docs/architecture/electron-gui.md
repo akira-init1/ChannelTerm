@@ -591,7 +591,7 @@ The check is not an atomic hardware identity guarantee; see [identity limits](..
 | Scan / create serial | `terminal_list_serial_ports` / `terminal_open_serial`, explicit settings and per-form wake opt-in (off by default) |
 | Read / save serial profiles | Fixed authenticated `/gui/v1/serial-profiles` route; shared CLI configuration, no device open |
 | Create SSH | Main POSTs bounded settings to the fixed authenticated `/gui/v1/ssh` route; no MCP schema changes |
-| Attach / detach | `terminal_session_attach` / `terminal_session_detach` with actor `user` |
+| Attach / detach | `terminal_session_attach` / `terminal_session_detach` with the Session ID. The Host supplies the authenticated actor. |
 | Initial output | `terminal_read` without cursor, Base64, at most 64 KiB |
 | Further output | `terminal_read` with Main-owned cursor and a one-second Host wait |
 | Ordinary input | `terminal_write`, UTF-8, actor `user`; no delimiter inserted |

@@ -124,7 +124,7 @@ func newMCPAttachSession(ctx context.Context, endpoint, id string) (_ attachSess
 	if err := attached.verify(ctx); err != nil {
 		return nil, err
 	}
-	if err := attached.call(ctx, "terminal_session_attach", map[string]any{"session_id": id, "actor": "user"}, nil); err != nil {
+	if err := attached.call(ctx, "terminal_session_attach", map[string]any{"session_id": id}, nil); err != nil {
 		return nil, err
 	}
 	attached.attached = true
@@ -1190,7 +1190,7 @@ func (s *mcpAttachSession) Close() error {
 	var detachErr error
 	if s.attached {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		detachErr = s.call(ctx, "terminal_session_detach", map[string]any{"session_id": s.id, "actor": "user"}, nil)
+		detachErr = s.call(ctx, "terminal_session_detach", map[string]any{"session_id": s.id}, nil)
 		cancel()
 		if detachErr == nil {
 			s.attached = false
