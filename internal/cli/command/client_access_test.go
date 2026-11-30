@@ -97,8 +97,8 @@ func TestHTTPClientGrantsEnforceReadOnlyAndImmediateRevocation(t *testing.T) {
 	call(ai, "terminal_write", write, false)
 	call(ai, "terminal_close", map[string]any{"session_id": "board"}, true)
 	ai.endControls(context.Background())
-	list, err := manageAgent(t.Context(), manager.URL, app.AgentRequest{Action: "list_permissions"})
-	if err != nil || list.Permissions == nil || len(*list.Permissions) != 2 || !(*list.Permissions)[0].WriteAllowed || (*list.Permissions)[1].WriteAllowed || list.Token != "" {
+	list, err := manageAgent(t.Context(), manager.URL, app.AgentRequest{Action: "list"})
+	if err != nil || list.Agents == nil || len(list.Agents) != 2 || !list.Agents[0].WriteAllowed || list.Agents[1].WriteAllowed || list.Token != "" {
 		t.Fatalf("unexpected permission snapshot: %v", err)
 	}
 	t.Setenv(httpAuthTokenEnvVar, token)

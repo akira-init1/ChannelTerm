@@ -951,4 +951,4 @@ See [the protocol](../reference/mcp-tools.md#session-control).
 
 ## Agent administration
 
-The trusted local CLI and authenticated Agent management route call `ManageAgent` against the selected Host store. The use case manages public identity metadata, Host-wide device grants and one-time credential issuance. GUI grant changes use the same atomic store operation as CLI grants. Local product discovery and client configuration belong to the initialization adapter. See [Agent identities](../reference/gui-host-api.md#agent-identities).
+The trusted local CLI and authenticated Agent management route call `ManageAgent` against the selected Host store. The use case manages public identity metadata, Host-wide device grants and one-time credential issuance. CLI and GUI management lists read one snapshot of identities and explicit grants. Activity views use its public identity fields. GUI grant changes use the same atomic store operation as CLI grants. Local product discovery and client configuration belong to the initialization adapter. See [Agent identities](../reference/gui-host-api.md#agent-identities).

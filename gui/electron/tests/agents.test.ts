@@ -405,7 +405,7 @@ test("registration requires live management, explicit consent and identity-scope
     ...target,
     identity: id,
     active: true,
-    manage: async () => ({ agents: [identity] }),
+    manage: async () => ({ agents: [{ ...identity, write_allowed: false }] }),
     valid: () => valid,
   };
   const manager = new AgentManager(

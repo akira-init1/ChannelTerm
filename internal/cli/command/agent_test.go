@@ -39,6 +39,13 @@ func TestAgentManagementCLIAndHTTPShareOnlyPublicIdentity(t *testing.T) {
 	server := httptest.NewServer(requireClientToken(store, guiapi.AgentHandler(store)))
 	defer server.Close()
 	t.Setenv(httpAuthTokenEnvVar, operator)
+	empty, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: "list"})
+	if err != nil || empty.Agents == nil || len(empty.Agents) != 0 {
+		t.Fatalf("empty management list: %+v, %v", empty, err)
+	}
+	if _, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: "list_permissions"}); err == nil || !strings.Contains(err.Error(), "HTTP 400") {
+		t.Fatalf("retired list operation: %v", err)
+	}
 	path := filepath.Join(t.TempDir(), "issued")
 	var output bytes.Buffer
 	if err := runAgent(t.Context(), []string{"add", "--endpoint", server.URL, "--name", "Private", "--credential-file", path}, nil, &output); err != nil {
@@ -70,8 +77,8 @@ func TestAgentManagementCLIAndHTTPShareOnlyPublicIdentity(t *testing.T) {
 	if err := runClients([]string{"grant", issued.Identity.ID}, &output); err != nil {
 		t.Fatal(err)
 	}
-	grants, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: "list_permissions"})
-	if err != nil || grants.Permissions == nil || len(*grants.Permissions) != 1 || !(*grants.Permissions)[0].WriteAllowed {
+	grants, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: "list"})
+	if err != nil || grants.Agents == nil || len(grants.Agents) != 1 || !grants.Agents[0].WriteAllowed {
 		t.Fatal("management snapshot did not reflect CLI grant", err)
 	}
 	if _, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: "revoke_write", ID: issued.Identity.ID}); err != nil {
@@ -102,7 +109,7 @@ func TestAgentManagementCLIAndHTTPShareOnlyPublicIdentity(t *testing.T) {
 		if err := store.SetWriteAllowed(issued.Identity.ID, write); err != nil {
 			t.Fatal(err)
 		}
-		for _, action := range []string{"list", "add", "rotate", "remove", "revoke", "list_permissions", "grant_write", "revoke_write"} {
+		for _, action := range []string{"list", "add", "rotate", "remove", "revoke", "grant_write", "revoke_write"} {
 			if _, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: action, ID: issued.Identity.ID}); err == nil || !strings.Contains(err.Error(), "403") {
 				t.Fatal("agent accessed management", action, err)
 			}
@@ -348,7 +355,7 @@ func TestAutomaticAgentRegistrationVerifiesAndRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := func() error {
-		agents, err := store.Agents()
+		agents, err := store.AgentPermissions()
 		if err != nil {
 			return err
 		}

@@ -46,16 +46,10 @@ test("Host identity operations issue once and isolate two installations of the s
     );
     assert.equal(revoked?.credential_status, "revoked");
     assert.equal(revoked.display_name, "Renamed");
-    const permissions = await admin.manageAgent({ action: "list_permissions" });
-    assert.equal(
-      permissions.permissions?.find((a) => a.agent_id === agent_id)
-        ?.write_allowed,
-      true,
-    );
-    assert.equal(permissions.credential, undefined);
+    assert.equal(revoked.write_allowed, true);
     await admin.manageAgent({ action: "revoke_write", agent_id });
-    const after = await admin.manageAgent({ action: "list_permissions" });
-    const saved = after.permissions?.find((a) => a.agent_id === agent_id);
+    const after = await admin.manageAgent({ action: "list" });
+    const saved = after.agents.find((a) => a.agent_id === agent_id);
     assert.equal(saved?.write_allowed, false);
     assert.equal(saved.credential_status, "revoked");
     await assert.rejects(replacement.list());

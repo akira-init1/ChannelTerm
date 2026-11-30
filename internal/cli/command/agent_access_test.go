@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
@@ -164,9 +165,9 @@ func TestAgentAccessUpdatesLiveHostPermission(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkWrite(false)
-	snapshot, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list_permissions"})
-	if err != nil || snapshot.Permissions == nil || len(*snapshot.Permissions) != 2 ||
-		(*snapshot.Permissions)[0].ID != agent.ID || !(*snapshot.Permissions)[0].WriteAllowed || (*snapshot.Permissions)[1].WriteAllowed {
+	snapshot, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list"})
+	if err != nil || snapshot.Agents == nil || len(snapshot.Agents) != 2 ||
+		snapshot.Agents[0].ID != agent.ID || !snapshot.Agents[0].WriteAllowed || snapshot.Agents[1].WriteAllowed {
 		t.Fatalf("GUI permission snapshot: %+v, %v", snapshot, err)
 	}
 	t.Setenv(httpAuthTokenEnvVar, token)
@@ -192,37 +193,48 @@ func TestAgentAccessUpdatesLiveHostPermission(t *testing.T) {
 	}
 }
 
-// TestAgentListKeepsCompatibilityWithOlderHosts verifies that a Host supporting
-// identity listing alone keeps the existing JSON response and rejects access.
-func TestAgentListKeepsCompatibilityWithOlderHosts(t *testing.T) {
+// TestAgentManagementRequiresCompleteList covers the list and write workflows
+// against a Host that rejects or incompletely describes its permission snapshot.
+func TestAgentManagementRequiresCompleteList(t *testing.T) {
 	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
 	agent, _ := addAccessTestAgent(t, store, "Codex")
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var q app.AgentRequest
-		if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
-			http.Error(w, "bad request", http.StatusBadRequest)
-			return
-		}
-		switch q.Action {
-		case "list":
-			_ = json.NewEncoder(w).Encode(app.AgentResult{Agents: []config.AgentIdentity{agent}})
-		case "list_permissions":
-			http.Error(w, "unsupported action", http.StatusBadRequest)
-		default:
-			t.Errorf("unexpected action: %q", q.Action)
-		}
-	}))
-	defer server.Close()
-	t.Setenv(httpAuthTokenEnvVar, "test-management-credential")
-	var output bytes.Buffer
-	if err := Run(t.Context(), []string{"agent", "list", "--endpoint", server.URL}, nil, &output, io.Discard); err != nil {
+	identity, err := json.Marshal(agent)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(output.String(), agent.ID) || strings.Contains(output.String(), "write_allowed") {
-		t.Fatalf("unexpected legacy output: %s", &output)
-	}
-	if err := Run(t.Context(), []string{"agent", "access", "Codex", "--write", "--endpoint", server.URL}, nil, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "Host version") {
-		t.Fatalf("unexpected legacy access result: %v", err)
+	row := strings.TrimSuffix(string(identity), "}") + `,"write_allowed":false}`
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"rejected", http.StatusBadRequest, ""},
+		{"missing list", http.StatusOK, "{}"},
+		{"null list", http.StatusOK, `{"agents":null}`},
+		{"missing grant", http.StatusOK, `{"agents":[` + string(identity) + `]}`},
+		{"null grant", http.StatusOK, `{"agents":[` + strings.Replace(row, "false}", "null}", 1) + `]}`},
+		{"duplicate", http.StatusOK, `{"agents":[` + row + "," + row + `]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				var q app.AgentRequest
+				if err := json.NewDecoder(r.Body).Decode(&q); err != nil || q.Action != "list" {
+					t.Errorf("unexpected request: %q, %v", q.Action, err)
+				}
+				w.WriteHeader(tc.status)
+				io.WriteString(w, tc.body)
+			}))
+			defer server.Close()
+			t.Setenv(httpAuthTokenEnvVar, "test-management-credential")
+			for i, args := range [][]string{{"agent", "list"}, {"agent", "access", "Codex", "--write"}} {
+				var output bytes.Buffer
+				if err := Run(t.Context(), append(args, "--endpoint", server.URL), nil, &output, io.Discard); err == nil || output.Len() != 0 || calls.Load() != int32(i+1) {
+					t.Fatalf("calls=%d output=%q err=%v", calls.Load(), output.String(), err)
+				}
+			}
+		})
 	}
 }
 

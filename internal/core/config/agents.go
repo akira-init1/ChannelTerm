@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"regexp"
 	"strings"
@@ -26,6 +27,26 @@ type AgentIdentity struct {
 type AgentPermission struct {
 	AgentIdentity
 	WriteAllowed bool `json:"write_allowed"`
+}
+
+// UnmarshalJSON requires an explicit grant so that missing or null metadata
+// cannot be presented to an operator as a verified read-only registration.
+func (p *AgentPermission) UnmarshalJSON(data []byte) error {
+	var row struct {
+		AgentIdentity
+		WriteAllowed *bool `json:"write_allowed"`
+	}
+	if err := json.Unmarshal(data, &row); err != nil {
+		return err
+	}
+	if row.WriteAllowed == nil {
+		return errors.New("missing Agent write_allowed grant")
+	}
+	if err := row.AgentIdentity.Validate(); err != nil {
+		return err
+	}
+	*p = AgentPermission{AgentIdentity: row.AgentIdentity, WriteAllowed: *row.WriteAllowed}
+	return nil
 }
 
 // AgentPermissions reads identities and grants from a single registration snapshot.
@@ -107,15 +128,13 @@ func (s ClientStore) AddAgent(product, name string) (AgentIdentity, string, erro
 
 // Agents lists public metadata for this Host's registered Agent identities.
 func (s ClientStore) Agents() ([]AgentIdentity, error) {
-	file, err := s.read()
+	rows, err := s.AgentPermissions()
 	if err != nil {
 		return nil, err
 	}
-	agents := make([]AgentIdentity, 0)
-	for _, c := range file.Clients {
-		if c.AgentType != "" {
-			agents = append(agents, c.agent())
-		}
+	agents := make([]AgentIdentity, len(rows))
+	for i, row := range rows {
+		agents[i] = row.AgentIdentity
 	}
 	return agents, nil
 }

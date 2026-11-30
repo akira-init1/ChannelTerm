@@ -74,9 +74,6 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 	if (needsID && flags.NArg() != 1) || (!needsID && flags.NArg() != 0) || (issuing && destination == "") {
 		return errors.New("invalid agent arguments; see agent --help")
 	}
-	if q.Action == "list" {
-		return runAgentList(ctx, *endpoint, output)
-	}
 	q.ID = flags.Arg(0)
 	var file *os.File
 	if issuing {
@@ -149,7 +146,7 @@ func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return app.AgentResult{}, agentManagementHTTPError(resp.StatusCode)
+		return app.AgentResult{}, fmt.Errorf("Host agent management: HTTP %d", resp.StatusCode)
 	}
 	var result app.AgentResult
 	data, err = io.ReadAll(io.LimitReader(resp.Body, 131073))
@@ -168,18 +165,19 @@ func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.
 		(q.Action == "info" && result.Identity.ID != q.ID) || (q.Action == "add" && result.Identity.Type != q.Product)) {
 		return app.AgentResult{}, errors.New("Host returned an invalid agent identity")
 	}
-	for _, identity := range result.Agents {
-		if err := identity.Validate(); err != nil {
-			return app.AgentResult{}, err
+	if q.Action == "list" {
+		if result.Agents == nil {
+			return app.AgentResult{}, errors.New("Host did not return an Agent permission list")
+		}
+		seen := make(map[string]bool, len(result.Agents))
+		for _, row := range result.Agents {
+			if seen[row.ID] {
+				return app.AgentResult{}, errors.New("Host returned a duplicate Agent ID")
+			}
+			seen[row.ID] = true
 		}
 	}
 	return result, nil
-}
-
-type agentManagementHTTPError int
-
-func (e agentManagementHTTPError) Error() string {
-	return fmt.Sprintf("Host agent management: HTTP %d", int(e))
 }
 
 func agentManagementEndpoint(endpoint string) (*url.URL, error) {

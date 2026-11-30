@@ -263,8 +263,7 @@ administer identities. See [Agent setup](../getting-started/http-authentication-
 
 `agent list` includes `write_allowed` in each JSON identity. `false` means read-only and
 `true` means the Host has saved a device-operation grant. The separate `credential_status`
-field reports whether the credential is active or revoked. Older remote Hosts that only support
-identity listing omit `write_allowed`.
+field reports whether the credential is active or revoked. An empty list is `{"agents":[]}`. The CLI reports an error if the Host omits the list or a row's grant. Upgrade the Host before using the V2 management CLI.
 
 ```powershell
 channelterm agent access

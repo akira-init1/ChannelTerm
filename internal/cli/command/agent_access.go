@@ -2,12 +2,10 @@ package command
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"strings"
 
@@ -16,49 +14,6 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"golang.org/x/term"
 )
-
-// runAgentList keeps the public identity JSON envelope and adds the saved
-// device grant to each row. Older Hosts can still supply the identity metadata.
-func runAgentList(ctx context.Context, endpoint string, output io.Writer) error {
-	permissions, err := listAgentPermissions(ctx, endpoint)
-	encoder := json.NewEncoder(output)
-	if errors.Is(err, agentManagementHTTPError(http.StatusBadRequest)) {
-		result, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list"})
-		if err != nil {
-			return err
-		}
-		return encoder.Encode(result)
-	}
-	if err != nil {
-		return err
-	}
-	return encoder.Encode(struct {
-		Agents []config.AgentPermission `json:"agents,omitempty"`
-	}{Agents: permissions})
-}
-
-// listAgentPermissions reads the same authenticated snapshot used by the GUI.
-func listAgentPermissions(ctx context.Context, endpoint string) ([]config.AgentPermission, error) {
-	result, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list_permissions"})
-	if err != nil {
-		return nil, err
-	}
-	if result.Permissions == nil {
-		return nil, errors.New("Host did not return an Agent permission list")
-	}
-	permissions := *result.Permissions
-	seen := make(map[string]bool, len(permissions))
-	for _, row := range permissions {
-		if err := row.AgentIdentity.Validate(); err != nil {
-			return nil, err
-		}
-		if seen[row.ID] {
-			return nil, errors.New("Host returned a duplicate Agent ID")
-		}
-		seen[row.ID] = true
-	}
-	return permissions, nil
-}
 
 // runAgentAccess resolves a public selector to one stable ID before applying
 // a Host-wide grant through the existing Agent administration path.
@@ -94,13 +49,11 @@ func runAgentAccess(ctx context.Context, args []string, input io.Reader, output 
 	if interactive && (console == nil || !term.IsTerminal(int(console.Fd()))) {
 		return errors.New("interactive Agent access requires a terminal; use channelterm agent access AGENT_NAME_OR_ID --write or --read-only")
 	}
-	permissions, err := listAgentPermissions(ctx, *endpoint)
-	if errors.Is(err, agentManagementHTTPError(http.StatusBadRequest)) {
-		return errors.New("Host did not accept Agent permission listing; check the target Host version and use agent access --help")
-	}
+	result, err := manageAgent(ctx, *endpoint, app.AgentRequest{Action: "list"})
 	if err != nil {
 		return err
 	}
+	permissions := result.Agents
 	host := "the local Host account"
 	if *endpoint != "" {
 		host = fmt.Sprintf("Host at %q", *endpoint)

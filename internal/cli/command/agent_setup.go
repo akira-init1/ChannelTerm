@@ -118,7 +118,7 @@ func installHTTPAgents(ctx context.Context, out io.Writer, target, id string) er
 	if id != "" {
 		for _, a := range result.Agents {
 			if a.ID == id {
-				selected = &a
+				selected = &a.AgentIdentity
 				break
 			}
 		}
@@ -156,7 +156,7 @@ func installHTTPAgents(ctx context.Context, out io.Writer, target, id string) er
 	return nil
 }
 
-func installHTTPProduct(ctx context.Context, out io.Writer, target, binary string, product initmcp.Product, agents []config.AgentIdentity, selected *config.AgentIdentity) error {
+func installHTTPProduct(ctx context.Context, out io.Writer, target, binary string, product initmcp.Product, agents []config.AgentPermission, selected *config.AgentIdentity) error {
 	url := agentEndpoint(target)
 	if selected == nil {
 		for _, a := range agents {

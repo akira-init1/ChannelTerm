@@ -46,10 +46,13 @@ Send a JSON object with `action` set to `add`, `list`, `info`, `rename`, `rotate
 `agent_id`. Rename also takes `display_name`. Only add and rotate return a one-time
 `credential` in the no-store response. This route never executes a local registration command.
 
-The same management endpoint accepts `list_permissions` with no arguments. Its
-`permissions` array contains public Agent identities with a boolean `write_allowed`
-from one Host store snapshot. `grant_write` and `revoke_write` take an `agent_id`
-and return an empty object on success. The grant applies to subsequent requests
+`list` takes no arguments and returns `{"agents":[]}` when there are no registrations.
+Each row contains a public Agent identity and a required boolean `write_allowed` from
+one Host store snapshot. Clients previously calling `list_permissions` must switch to
+`list` and read `agents`. Upgrade identity-only Hosts before using the V2 clients.
+
+`grant_write` and `revoke_write` take an `agent_id` and return an empty object
+on success. The grant applies to subsequent requests
 across this Host. It survives credential rotation. Revoking the Bearer Token
 disables authentication even if a write grant remains recorded.
 

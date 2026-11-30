@@ -16,10 +16,9 @@ type AgentRequest struct {
 
 // AgentResult carries a one-time secret only for successful issuance.
 type AgentResult struct {
-	Permissions *[]config.AgentPermission `json:"permissions,omitempty"`
-	Agents      []config.AgentIdentity    `json:"agents,omitempty"`
-	Identity    *config.AgentIdentity     `json:"identity,omitempty"`
-	Token       string                    `json:"credential,omitempty"`
+	Agents   []config.AgentPermission `json:"agents,omitzero"`
+	Identity *config.AgentIdentity    `json:"identity,omitempty"`
+	Token    string                   `json:"credential,omitempty"`
 }
 
 // ManageAgent dispatches trusted local or authenticated HTTP requests to the
@@ -28,13 +27,11 @@ func ManageAgent(store config.ClientStore, q AgentRequest) (AgentResult, error) 
 	var result AgentResult
 	var err error
 	switch q.Action {
-	case "list_permissions":
+	case "list":
 		if q.ID != "" || q.Product != "" || q.Name != "" {
 			return result, errors.New("unexpected permission list arguments")
 		}
-		var permissions []config.AgentPermission
-		permissions, err = store.AgentPermissions()
-		result.Permissions = &permissions
+		result.Agents, err = store.AgentPermissions()
 	case "grant_write", "revoke_write":
 		if q.ID == "" || q.Product != "" || q.Name != "" {
 			return result, errors.New("expected only an agent identity")
@@ -46,10 +43,11 @@ func ManageAgent(store config.ClientStore, q AgentRequest) (AgentResult, error) 
 		if err == nil {
 			result.Identity = &identity
 		}
-	case "list", "info":
-		result.Agents, err = store.Agents()
-		if err == nil && q.Action == "info" {
-			for _, identity := range result.Agents {
+	case "info":
+		var identities []config.AgentIdentity
+		identities, err = store.Agents()
+		if err == nil {
+			for _, identity := range identities {
 				if identity.ID == q.ID {
 					return AgentResult{Identity: &identity}, nil
 				}

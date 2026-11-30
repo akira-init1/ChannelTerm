@@ -91,7 +91,10 @@ export class AgentDialogs {
       let available = false;
       if (target.manage) {
         try {
-          identities = (await target.manage({ action: "list" })).agents;
+          const snapshot = await target.manage({ action: "list" });
+          identities = snapshot.agents.map(
+            ({ write_allowed: _, ...identity }) => identity,
+          );
           available = true;
         } catch {
           // Discovery is local and still works for read-only or older Hosts.
@@ -611,14 +614,9 @@ export class AgentDialogs {
     const target = this.target();
     if (!target.manage || endpoint !== target.endpoint || !target.valid())
       throw new HostError("cancelled", "Host selection changed.");
-    const result = await target.manage({ action: "list_permissions" });
+    const result = await target.manage({ action: "list" });
     this.ensureTarget(target);
-    if (!result.permissions)
-      throw new HostError(
-        "incompatible",
-        "Host did not return Agent permissions.",
-      );
-    return result.permissions;
+    return result.agents;
   }
 
   async identity(input: unknown): Promise<string | null> {

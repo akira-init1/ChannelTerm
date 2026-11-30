@@ -336,11 +336,8 @@ export class HostClient {
     );
   }
 
-  async manageAgent(
-    q: AgentIdentityRequest | { action: "list" | "list_permissions" },
-  ): Promise<{
-    permissions?: AgentPermission[];
-    agents: AgentIdentity[];
+  async manageAgent(q: AgentIdentityRequest | { action: "list" }): Promise<{
+    agents: AgentPermission[];
     identity?: AgentIdentity;
     credential?: string;
   }> {
@@ -364,31 +361,24 @@ export class HostClient {
       throw new HostError(
         response.status === 401 || response.status === 403
           ? "unauthorized"
-          : q.action === "list_permissions" && response.status === 400
-            ? "incompatible"
-            : "tool_error",
+          : "tool_error",
         "Host rejected Agent management.",
       );
     }
     const value = object(await boundedHostJSON(response));
-    if (q.action === "list_permissions") {
-      const rows = value.permissions;
+    if (q.action === "list") {
+      const rows = value.agents;
       if (
         Object.keys(value).length !== 1 ||
         !Array.isArray(rows) ||
         rows.length > 128 ||
-        !rows.every(isAgentPermission)
+        !rows.every(isAgentPermission) ||
+        new Set(rows.map((row) => row.agent_id)).size !== rows.length
       )
         throw incompatible();
-      return { agents: [], permissions: rows };
+      return { agents: rows };
     }
-    const agents: unknown = value.agents ?? [];
-    if (
-      !Array.isArray(agents) ||
-      agents.length > 128 ||
-      !agents.every(isAgentIdentity)
-    )
-      throw incompatible();
+    if (value.agents !== undefined) throw incompatible();
     if (q.action === "add" && !isAgentIdentity(value.identity))
       throw incompatible();
     if (
@@ -398,7 +388,7 @@ export class HostClient {
     )
       throw incompatible();
     return {
-      agents,
+      agents: [],
       identity: isAgentIdentity(value.identity) ? value.identity : undefined,
       credential:
         q.action === "add" || q.action === "rotate"
