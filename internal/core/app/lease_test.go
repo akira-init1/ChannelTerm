@@ -348,7 +348,7 @@ func TestFileTransferCancellationConfirmationPausesResumesAndCancels(t *testing.
 	if lease.TransferID == "" {
 		t.Fatal("file-transfer lease has empty TransferID")
 	}
-	if err := application.ReportFileTransferEvent("SER-1", "transfer-owner", lease.TransferID, session.EventFileTransferProgress, "user", map[string]any{"sent": int64(24576), "total": int64(65536), "percent": 37.5}); err != nil {
+	if err := application.ReportFileTransferEvent(WithLocalOperator(t.Context()), "SER-1", "transfer-owner", lease.TransferID, session.EventFileTransferProgress, "user", map[string]any{"sent": int64(24576), "total": int64(65536), "percent": 37.5}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -395,7 +395,7 @@ func TestFileTransferCancellationConfirmationPausesResumesAndCancels(t *testing.
 	if err != nil || action != FileTransferCancel {
 		t.Fatalf("FileTransferCheckpoint() = %q, %v, want cancel", action, err)
 	}
-	if err := application.ReportFileTransferEvent("SER-1", "transfer-owner", lease.TransferID, session.EventFileTransferFailed, "user", map[string]any{"error": "user_cancelled", "sent": int64(24576), "total": int64(65536), "percent": 37.5}); err != nil {
+	if err := application.ReportFileTransferEvent(WithLocalOperator(t.Context()), "SER-1", "transfer-owner", lease.TransferID, session.EventFileTransferFailed, "user", map[string]any{"error": "user_cancelled", "sent": int64(24576), "total": int64(65536), "percent": 37.5}); err != nil {
 		t.Fatal(err)
 	}
 	if err := application.ReleaseLease(WithLocalOperator(t.Context()), "SER-1", "transfer-owner"); err != nil {

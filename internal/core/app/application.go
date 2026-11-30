@@ -286,34 +286,29 @@ func (a *Application) DetachSessionForClient(ctx context.Context, identifier, ac
 	return nil
 }
 
-// ReportFileTransferEvent publishes one validated file-transfer transition on
-// the Session event stream. owner and transferID must match the active
-// file-transfer lease. Metadata is presentation data only and must not include
-// transfer payload bytes or lease owner capabilities.
-func (a *Application) ReportFileTransferEvent(identifier, owner, transferID string, typ session.EventType, actor string, metadata map[string]any) error {
-	return a.ReportFileTransferEventForClient(context.Background(), identifier, owner, transferID, typ, actor, metadata)
+// ReportFileTransferEvent records a transition for the active writer's file
+// transfer. Client provenance comes from the original lease. Reporting a
+// transition never extends the lease or writes to the device.
+func (a *Application) ReportFileTransferEvent(ctx context.Context, identifier, owner, transferID string, typ session.EventType, actor string, metadata map[string]any) error {
+	ctx, terminal, ref, err := a.writeTarget(ctx, identifier)
+	if err != nil {
+		return err
+	}
+	if client := ClientIdentityFromContext(ctx); client.ID != "" {
+		actor = client.Kind
+	}
+	return a.reportTransferEvent(terminal, ref, owner, transferID, typ, actor, metadata, a.leaseMutationCheck(ctx, terminal, ref))
 }
 
-// ReportFileTransferEventForClient records authenticated request provenance alongside the event.
-// Actor arguments cannot override a registered client identity.
-func (a *Application) ReportFileTransferEventForClient(ctx context.Context, identifier, owner, transferID string, typ session.EventType, actor string, metadata map[string]any) error {
+// A managed worker can report its final cleanup outcome after cancellation.
+// It retains the original stream, registration and private lease capability.
+func (a *Application) reportTransferEvent(terminal session.Session, ref, owner, transferID string, typ session.EventType, actor string, metadata map[string]any, check func() error) error {
 	switch typ {
 	case session.EventFileTransferStarted, session.EventFileTransferProgress, session.EventFileTransferCompleted, session.EventFileTransferFailed:
 	default:
 		return fmt.Errorf("unsupported file transfer event type %q", typ)
 	}
-	terminal, err := a.activitySession(ctx, identifier)
-	if err != nil {
-		return err
-	}
 	transferID = strings.TrimSpace(transferID)
-	initiator, err := a.leases.fileTransferReporter(terminal.ID(), owner, transferID)
-	if err != nil {
-		return err
-	}
-	if initiator != (session.ClientIdentity{}) {
-		ctx = WithClientIdentity(ctx, initiator)
-	}
 	eventMetadata := copyFileTransferEventMetadata(metadata)
 	if err := normalizeCheckpointEventMetadata(eventMetadata); err != nil {
 		return err
@@ -324,14 +319,17 @@ func (a *Application) ReportFileTransferEventForClient(ctx context.Context, iden
 			return err
 		}
 	}
-	a.leases.recordFileTransferProgress(terminal.ID(), eventMetadata)
+	initiator, cancelled, err := a.leases.recordFileTransferProgress(terminal.ID(), ref, owner, transferID, eventMetadata, check)
+	if err != nil {
+		return err
+	}
 	// A Host-confirmed cancellation is emitted after lease release below. Do
 	// not expose the transfer process's context cancellation as a duplicate
 	// failure before cleanup has completed.
-	if typ == session.EventFileTransferFailed && a.leases.fileTransferCancelConfirmed(terminal.ID()) {
+	if typ == session.EventFileTransferFailed && cancelled {
 		return nil
 	}
-	terminal.PublishEvent(session.Event{Type: typ, Actor: string(clientActor(ctx, session.Actor(eventActor(actor)))), Client: ClientIdentityFromContext(ctx), Metadata: eventMetadata})
+	terminal.PublishEvent(session.Event{Type: typ, Actor: eventActor(actor), Client: initiator, Metadata: eventMetadata})
 	return nil
 }
 
@@ -559,7 +557,7 @@ func (a *Application) RenewLease(ctx context.Context, identifier, owner string) 
 	return a.renewSessionLease(terminal.ID(), reference, owner, a.leaseMutationCheck(ctx, terminal, reference))
 }
 
-// leaseMutationCheck runs with the write gate and lease lock held. A client
+// leaseMutationCheck runs under the lease lock. A client
 // cannot renew or release another instance's lease by presenting its owner token.
 func (a *Application) leaseMutationCheck(ctx context.Context, terminal session.Session, reference string) func() error {
 	return func() error {

@@ -561,40 +561,28 @@ func (c *leaseCoordinator) fileTransferCheckpoint(ctx context.Context, sessionID
 	}
 }
 
-func (c *leaseCoordinator) recordFileTransferProgress(sessionID string, metadata map[string]any) {
+// Validate ownership and apply progress in one critical section. A reporter
+// queued during release or replacement cannot modify the next transfer.
+func (c *leaseCoordinator) recordFileTransferProgress(sessionID, ref, owner, transferID string, metadata map[string]any, check func() error) (session.ClientIdentity, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if check != nil {
+		if err := check(); err != nil {
+			return session.ClientIdentity{}, false, err
+		}
+	}
+	lease, exists := c.leases[sessionID]
 	control := c.fileTransfers[sessionID]
-	if control == nil {
-		return
+	if !exists || lease.Type != LeaseTypeFileTransfer || lease.sessionReference != ref || lease.Owner != strings.TrimSpace(owner) || !time.Now().Before(lease.ExpiresAt) || control == nil {
+		return session.ClientIdentity{}, false, ErrLeaseNotOwned
+	}
+	if transferID == "" || lease.TransferID != transferID {
+		return session.ClientIdentity{}, false, ErrFileTransferIDMismatch
 	}
 	control.transferred = fileTransferMetadataInt64(metadata, "sent", "received", "transferred")
 	control.total = fileTransferMetadataInt64(metadata, "total")
 	control.percent = fileTransferMetadataFloat64(metadata, "percent")
-}
-
-// fileTransferReporter captures the initiator with capability/transfer validation
-// under the lease lock. Publication remains outside: Session owns the event buffer.
-func (c *leaseCoordinator) fileTransferReporter(sessionID, owner, transferID string) (session.ClientIdentity, error) {
-	owner = strings.TrimSpace(owner)
-	transferID = strings.TrimSpace(transferID)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	lease, exists := c.leases[sessionID]
-	if !exists || lease.Type != LeaseTypeFileTransfer || lease.Owner != owner {
-		return session.ClientIdentity{}, ErrLeaseNotOwned
-	}
-	if transferID == "" || lease.TransferID != transferID {
-		return session.ClientIdentity{}, ErrFileTransferIDMismatch
-	}
-	return lease.Client, nil
-}
-
-func (c *leaseCoordinator) fileTransferCancelConfirmed(sessionID string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	control := c.fileTransfers[sessionID]
-	return control != nil && control.state == "cancelled"
+	return lease.Client, control.state == "cancelled", nil
 }
 
 func fileTransferMetadataInt64(metadata map[string]any, keys ...string) int64 {

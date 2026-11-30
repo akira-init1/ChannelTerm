@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
@@ -64,19 +65,26 @@ func TestTransferReporterKeepsLeaseInitiatorAcrossRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.ReleaseLease(WithLocalOperator(t.Context()), "board", "owner")
+	otherInstance := WithControlProof(controlTestClient(t, a, origin.ID, origin.Kind), lease.Control)
+	for _, rejected := range []context.Context{t.Context(), ctx, otherInstance, WithClientAccess(ctx, ClientAccess{})} {
+		if err := a.ReportFileTransferEvent(rejected, "board", "owner", lease.TransferID, session.EventFileTransferProgress, "user", map[string]any{"sent": int64(999)}); err == nil {
+			t.Fatal("report accepted without the active writer's instance and control")
+		}
+	}
+	active := WithControlProof(ctx, lease.Control)
 	later := origin
-	later.InstanceID = "CI-later"
 	later.OperationID = "CU-later"
-	err = a.ReportFileTransferEventForClient(WithClientIdentity(ctx, later), "board", "owner", lease.TransferID, session.EventFileTransferProgress, "user", map[string]any{"sent": int64(1)})
+	active = WithClientIdentity(active, later)
+	err = a.ReportFileTransferEvent(active, "board", "owner", lease.TransferID, session.EventFileTransferProgress, "system", map[string]any{"sent": int64(1)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	events, err := a.ReadSessionEvents(ctx, "board", nil, 20)
-	if err != nil || events.Events[len(events.Events)-1].Client != origin {
+	if err != nil || events.Events[len(events.Events)-1].Client != origin || events.Events[len(events.Events)-1].Actor != origin.Kind {
 		t.Fatalf("origin replaced: %+v %v", events, err)
 	}
 	metadata := map[string]any{"checkpoint_id": strings.Repeat("a", 24), "checkpoint_origin": map[string]any{"client_id": "CL-earlier", "kind": "user", "secret": "private-secret"}, "resumed": true}
-	if err = a.ReportFileTransferEventForClient(WithClientIdentity(ctx, later), "board", "owner", lease.TransferID, session.EventFileTransferProgress, "user", metadata); err != nil {
+	if err = a.ReportFileTransferEvent(active, "board", "owner", lease.TransferID, session.EventFileTransferProgress, "user", metadata); err != nil {
 		t.Fatal(err)
 	}
 	events, _ = a.ReadSessionEvents(ctx, "board", nil, 20)
@@ -87,6 +95,35 @@ func TestTransferReporterKeepsLeaseInitiatorAcrossRequests(t *testing.T) {
 	encoded, _ := json.Marshal(last)
 	if strings.Contains(string(encoded), "private-secret") || !strings.Contains(string(encoded), "CL-earlier") {
 		t.Fatal("unsafe checkpoint projection")
+	}
+}
+
+func TestTransferReportRejectsStaleRegistrationAndExpiredLease(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	ctx := WithLocalOperator(t.Context())
+	lease, err := a.AcquireLease(ctx, "board", "owner", LeaseTypeFileTransfer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.ReleaseLease(ctx, "board", "owner")
+	terminal, ref, _ := a.manager.GetWithReference("board")
+	metadata := map[string]any{"transferred": int64(5)}
+	if err := a.reportTransferEvent(terminal, ref+"-old", "owner", lease.TransferID, session.EventFileTransferProgress, "system", metadata, nil); !errors.Is(err, ErrLeaseNotOwned) {
+		t.Fatalf("report on old registration: %v", err)
+	}
+	// Delay the timer callback so wall-clock expiry alone must reject the report.
+	a.leases.mu.Lock()
+	a.leases.stopExpiryLocked("board")
+	lease.ExpiresAt = time.Now().Add(-time.Second)
+	a.leases.leases["board"] = lease
+	a.leases.mu.Unlock()
+	if err := a.ReportFileTransferEvent(ctx, "board", "owner", lease.TransferID, session.EventFileTransferProgress, "user", metadata); !errors.Is(err, ErrLeaseNotOwned) {
+		t.Fatalf("report on expired lease: %v", err)
+	}
+	a.leases.mu.Lock()
+	defer a.leases.mu.Unlock()
+	if got := a.leases.fileTransfers["board"].transferred; got != 0 {
+		t.Fatalf("rejected report changed progress to %d", got)
 	}
 }
 

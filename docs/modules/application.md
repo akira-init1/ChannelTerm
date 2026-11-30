@@ -697,8 +697,10 @@ cancels that call. Management access is defined by the
 
 ### Volatile client instances
 
-Transfer reports capture the lease initiator under the same lock as capability/transfer-ID
-validation, keeping the original operation stable across reporting requests. `ListFileTransfers`
+Transfer reports check the current writer, registration, lease expiry, owner capability and
+transfer ID while updating progress under the lease lock. They retain the initiating operation's
+identity across reporting requests. After cancellation a managed worker can still report its
+cleanup result on its captured stream while its original lease is valid. `ListFileTransfers`
 copies bounded public summaries from the existing coordinator, with no filesystem paths, profiles,
 errors, private status access or cancellation authority. It is independent of Session event cursors.
 Resumable checkpoints retain an optional initial public identity; reports normalize that local claim

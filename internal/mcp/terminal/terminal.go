@@ -1056,7 +1056,7 @@ func (t *reportFileTransferTool) Call(ctx context.Context, input json.RawMessage
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	if err := t.application.ReportFileTransferEventForClient(ctx, args.SessionID, args.Owner, args.TransferID, session.EventType(args.Type), args.Actor, args.Metadata); err != nil {
+	if err := t.application.ReportFileTransferEvent(ctx, args.SessionID, args.Owner, args.TransferID, session.EventType(args.Type), args.Actor, args.Metadata); err != nil {
 		return nil, err
 	}
 	return tool.Result{"published": true}, nil

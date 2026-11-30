@@ -688,7 +688,9 @@ close a Session. The bundled CLI calls them while opening and closing an MCP att
 It requires `session_id`, the active lease's opaque `owner`, its `transfer_id`, and `type`
 (`FILE_TRANSFER_STARTED`, `FILE_TRANSFER_PROGRESS`, `FILE_TRANSFER_COMPLETED`, or
 `FILE_TRANSFER_FAILED`); it accepts optional `actor` and JSON-compatible `metadata`. The Host
-rejects a missing lease, non-owner reporter, or mismatched transfer ID. It never writes terminal
+requires the reporting client to hold current writer control on the original registration and
+validates the unexpired lease and transfer ID before updating progress. The recorded initiator
+comes from the lease. An authenticated reporter cannot select another actor label. It never writes terminal
 bytes. Both directions use `source_path` for the origin and `requested_path` for the requested
 destination. Completion is rejected unless non-empty string `source_path`, `requested_path`, and
 `resolved_path` plus boolean `renamed` are present; a regular file also records `sha256`.

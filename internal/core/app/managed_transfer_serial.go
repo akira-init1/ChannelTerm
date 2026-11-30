@@ -97,8 +97,9 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 		return err
 	}
 	r.update(func(s *TransferStatus) { s.SessionTransferID = lease.TransferID })
+	check := a.leaseMutationCheck(ctx, terminal, ref)
 	r.reportProgress = func(s TransferStatus) error {
-		return a.ReportFileTransferEventForClient(ctx, q.SessionID, owner, lease.TransferID, session.EventFileTransferProgress, "system", map[string]any{"managed_transfer_id": s.ID, "current_file": s.CurrentFile, "transferred": s.CurrentBytes, "total": s.CurrentTotal, "files_verified": s.FilesVerified, "files_total": s.FilesTotal})
+		return a.reportTransferEvent(terminal, ref, owner, lease.TransferID, session.EventFileTransferProgress, "system", map[string]any{"managed_transfer_id": s.ID, "current_file": s.CurrentFile, "transferred": s.CurrentBytes, "total": s.CurrentTotal, "files_verified": s.FilesVerified, "files_total": s.FilesTotal}, check)
 	}
 	worker, cancel := context.WithCancel(ctx)
 	defer a.bindControlCancellation(terminal.ID(), owner, func(error) { cancel() })()
@@ -137,12 +138,12 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 			typ = session.EventFileTransferFailed
 			metadata["error"] = err.Error()
 		}
-		reportErr := a.ReportFileTransferEventForClient(ctx, q.SessionID, owner, lease.TransferID, typ, "system", metadata)
+		reportErr := a.reportTransferEvent(terminal, ref, owner, lease.TransferID, typ, "system", metadata, nil)
 		a.controlRecovered(terminal.ID(), owner)
 		releaseErr := a.releaseTaskLease(terminal, ref, owner)
 		err = errors.Join(err, reportErr, releaseErr)
 	}()
-	if err := a.ReportFileTransferEventForClient(ctx, q.SessionID, owner, lease.TransferID, session.EventFileTransferStarted, "system", map[string]any{"managed_transfer_id": r.snapshot().ID, "direction": q.Direction}); err != nil {
+	if err := a.reportTransferEvent(terminal, ref, owner, lease.TransferID, session.EventFileTransferStarted, "system", map[string]any{"managed_transfer_id": r.snapshot().ID, "direction": q.Direction}, check); err != nil {
 		return err
 	}
 	scoped := managedTransferSession{app: a, worker: worker, ref: q.SessionID, owner: owner, terminal: terminal}
