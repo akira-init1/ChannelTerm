@@ -26,7 +26,8 @@ type Manager struct {
 	sessions       map[string]registeredSession
 	nextReferences map[string]uint64
 	openings       map[string]*endpointOpening
-	closed         bool
+	closeDone      chan struct{} // non-nil once shutdown has taken ownership
+	closeErr       error         // published by closing closeDone
 	openingDone    sync.WaitGroup
 }
 
@@ -117,7 +118,7 @@ func (m *Manager) Register(s Session) error {
 // permitted, while duplicate Session IDs return ErrDuplicateSession.
 func (m *Manager) RegisterWithMetadata(s Session, metadata SessionMetadata) error {
 	m.mu.Lock()
-	if m.closed {
+	if m.closeDone != nil {
 		m.mu.Unlock()
 		return ErrManagerClosed
 	}
@@ -157,7 +158,7 @@ func (m *Manager) GetOrCreateByKey(ctx context.Context, metadata SessionMetadata
 	key := sessionEndpointKey(metadata.Transport, reuseKey)
 	for {
 		m.mu.Lock()
-		if m.closed {
+		if m.closeDone != nil {
 			m.mu.Unlock()
 			return SessionInfo{}, false, ErrManagerClosed
 		}
@@ -209,7 +210,7 @@ func (m *Manager) CreateIndependent(ctx context.Context, metadata SessionMetadat
 		return SessionInfo{}, false, errors.New("session create function must not be nil")
 	}
 	m.mu.Lock()
-	if m.closed {
+	if m.closeDone != nil {
 		m.mu.Unlock()
 		return SessionInfo{}, false, ErrManagerClosed
 	}
@@ -230,7 +231,7 @@ func (m *Manager) createReserved(metadata SessionMetadata, reuseKey string, crea
 	var info SessionInfo
 	if err == nil {
 		m.mu.Lock()
-		if m.closed {
+		if m.closeDone != nil {
 			err = ErrManagerClosed
 		} else if _, exists := m.sessions[candidate.ID()]; exists {
 			err = ErrDuplicateSession
@@ -427,10 +428,15 @@ func (m *Manager) RemoveRegistration(id, reference string) (Session, bool) {
 // Close prevents new registrations, waits for in-progress connection attempts,
 // then snapshots the final registrations before cleanup. It does not hold the
 // Manager lock while a Session blocks during resource release. Concurrent and
-// repeated calls are safe; only the first caller can take owned Sessions.
+// repeated calls wait for the same cleanup and return its result.
 func (m *Manager) Close() error {
 	m.mu.Lock()
-	m.closed = true
+	if done := m.closeDone; done != nil {
+		m.mu.Unlock()
+		<-done
+		return m.closeErr
+	}
+	m.closeDone = make(chan struct{})
 	m.mu.Unlock()
 	m.openingDone.Wait()
 	m.mu.Lock()
@@ -444,7 +450,9 @@ func (m *Manager) Close() error {
 			errs = append(errs, err)
 		}
 	}
-	return errors.Join(errs...)
+	m.closeErr = errors.Join(errs...)
+	close(m.closeDone)
+	return m.closeErr
 }
 
 // nextReferenceLocked allocates a readable reference without reusing a value

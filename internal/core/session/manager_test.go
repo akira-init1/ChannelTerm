@@ -6,6 +6,7 @@ import (
 	"io"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -148,6 +149,50 @@ func TestManagerCloseClosesRegisteredSessions(t *testing.T) {
 	if _, ok := manager.Get("board-1"); ok {
 		t.Error("Get() returned a session after manager Close()")
 	}
+}
+
+type heldCloseSession struct {
+	Session
+	started chan struct{}
+	release chan struct{}
+	err     error
+}
+
+func (s *heldCloseSession) Close() error {
+	close(s.started)
+	<-s.release
+	return s.err
+}
+
+func TestManagerCloseSharesCompletionAndError(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		manager := NewManager()
+		base, err := New("board", newFakeTransport())
+		if err != nil {
+			t.Fatal(err)
+		}
+		terminal := &heldCloseSession{
+			Session: base, started: make(chan struct{}), release: make(chan struct{}),
+			err: errors.New("device cleanup failed"),
+		}
+		if err := manager.Register(terminal); err != nil {
+			t.Fatal(err)
+		}
+		first, second := make(chan error, 1), make(chan error, 1)
+		go func() { first <- manager.Close() }()
+		<-terminal.started
+		go func() { second <- manager.Close() }()
+		synctest.Wait()
+		if len(second) != 0 {
+			t.Error("second Close returned before device cleanup finished")
+		}
+		close(terminal.release)
+		for _, err := range []error{<-first, <-second, manager.Close()} {
+			if !errors.Is(err, terminal.err) {
+				t.Errorf("Close() = %v, want device cleanup error", err)
+			}
+		}
+	})
 }
 
 func TestManagerReapsSessionAfterReadFailure(t *testing.T) {

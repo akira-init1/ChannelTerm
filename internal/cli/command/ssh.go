@@ -142,6 +142,8 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}
 	defer listener.Close()
 	manager := session.NewManager()
+	// Earlier teardown hooks may interrupt Session I/O. Collect the shared
+	// shutdown result once, after those hooks have joined their workers.
 	defer func() { err = errors.Join(err, manager.Close()) }()
 	configPath, err := config.DefaultPath()
 	if err != nil {
@@ -231,8 +233,8 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		stopResize()
 		// A request can block in a socket write. Close the owned Channel before
 		// joining the watcher, including on failures before the HTTP Host starts.
-		closeErr := manager.Close()
-		err = errors.Join(err, closeErr, <-resizeDone)
+		_ = manager.Close()
+		err = errors.Join(err, <-resizeDone)
 	}()
 	endpoint := httpEndpoint(listener.Addr().String(), defaultMCPPath)
 	if _, err := fmt.Fprintf(output, "SSH Session %s (%s)\nShared Host: %s (Bearer authentication required)\nAttach: channelterm attach %s --endpoint %s\nCtrl+] q closes this Host and its Sessions.\n", opened.Info.Metadata.Reference, opened.Info.Metadata.Endpoint, endpoint, opened.Info.Metadata.Reference, endpoint); err != nil {
@@ -251,9 +253,9 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		// Release Session readers/writers before closing the Host's remaining
 		// client connections. No shared resource outlives this foreground owner.
 		stopResize()
-		closeErr := manager.Close()
+		_ = manager.Close()
 		stopServer()
-		err = errors.Join(err, closeErr, <-serverDone)
+		err = errors.Join(err, <-serverDone)
 	}()
 	ownerToken, err := store.LoadOrCreateLocalClientToken()
 	if err != nil {
