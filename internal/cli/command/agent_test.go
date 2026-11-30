@@ -150,9 +150,6 @@ func verifyHostCredentialAudiences(t *testing.T, store config.ClientStore, curre
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := board.Connect(t.Context()); err != nil {
-		t.Fatal(err)
-	}
 	if err := manager.Register(board); err != nil {
 		t.Fatal(err)
 	}
@@ -410,9 +407,6 @@ func TestTwoAgentIdentitiesShareHTTPHostAndIsolateRevocation(t *testing.T) {
 	defer host.close()
 	other, err := session.New("second", newAttachTestTransport())
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := other.Connect(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := host.manager.Register(other); err != nil {

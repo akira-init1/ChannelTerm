@@ -52,7 +52,7 @@ func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		core, err := session.NewFromChannel("fixture-session", stream)
+		core, err := session.New("fixture-session", stream)
 		if err != nil {
 			t.Fatal(err)
 		}

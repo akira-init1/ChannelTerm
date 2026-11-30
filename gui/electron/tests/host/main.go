@@ -36,7 +36,7 @@ func echoSession(id string, conn net.Conn, options ...session.Option) (*session.
 	if err != nil {
 		return nil, errors.Join(err, conn.Close())
 	}
-	core, err := session.NewFromChannel(id, stream, options...)
+	core, err := session.New(id, stream, options...)
 	if err != nil {
 		return nil, errors.Join(err, stream.Close())
 	}

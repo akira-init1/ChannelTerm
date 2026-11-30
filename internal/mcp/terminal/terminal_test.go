@@ -812,9 +812,21 @@ func TestTerminalListSessionsReturnsSortedSnapshot(t *testing.T) {
 	if !ok {
 		t.Fatalf("sessions = %#v, want []sessionSummary", result["sessions"])
 	}
+	for _, summary := range sessions {
+		if summary.Control == nil || summary.Control.SessionID != summary.ID || summary.Control.State != "idle" || summary.Control.Version == "" {
+			t.Fatalf("open Session lacks its own idle control generation: %+v", summary)
+		}
+	}
+	if len(sessions) != 2 {
+		t.Fatalf("expected two open Sessions, got %d", len(sessions))
+	}
+	firstControl, secondControl := *sessions[0].Control, *sessions[1].Control
+	if firstControl.Version == secondControl.Version {
+		t.Fatal("independent Sessions share a control generation")
+	}
 	if want := []sessionSummary{
-		{ID: "session-b", Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "new"},
-		{ID: "session-a", Reference: "SER-2", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "new"},
+		{ID: "session-b", Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open", Control: &firstControl},
+		{ID: "session-a", Reference: "SER-2", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "open", Control: &secondControl},
 	}; !reflect.DeepEqual(sessions, want) {
 		t.Errorf("sessions = %#v, want %#v", sessions, want)
 	}
@@ -826,7 +838,7 @@ func TestTerminalListSessionsReturnsSortedSnapshot(t *testing.T) {
 		t.Fatalf("terminal_list_sessions after close error = %v", err)
 	}
 	sessions = result["sessions"].([]sessionSummary)
-	if want := []sessionSummary{{ID: "session-b", Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "new"}}; !reflect.DeepEqual(sessions, want) {
+	if want := []sessionSummary{{ID: "session-b", Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open", Control: &firstControl}}; !reflect.DeepEqual(sessions, want) {
 		t.Errorf("sessions after close = %#v, want %#v", sessions, want)
 	}
 }
@@ -1712,7 +1724,7 @@ type fakeSession struct {
 }
 
 func newFakeSession(id string) *fakeSession {
-	return &fakeSession{id: id, state: session.StateNew}
+	return &fakeSession{id: id, state: session.StateOpen}
 }
 
 func (s *fakeSession) ID() string {

@@ -803,9 +803,6 @@ func newTestRegistry(t *testing.T) (*session.Manager, *tool.Registry, *fakeTrans
 	if err != nil {
 		t.Fatalf("session.New() error = %v", err)
 	}
-	if err := core.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
 	if err := manager.Register(core); err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}

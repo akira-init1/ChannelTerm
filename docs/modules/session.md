@@ -14,19 +14,17 @@ raw bytes and independent cursors; no terminal escape filtering or receive times
 Manager reports registration and the outcome of closing an owned Session through an optional lifecycle observer. A read failure and an explicit release carry distinct reasons. The HTTP Host persists these decisions using the [lifecycle diagnostics format](../reference/configuration.md#host-lifecycle-diagnostics).
 
 ```text
-new --> connecting --> open --> closing --> closed
-          |              |
-          +----error-----+--> failed
+open --> closing --> closed
+  |         ^
+  +--failed-+
 ```
 
-`Connect` may run only from `new`. It checks and passes the context to Transport connection, then
-accepts ownership of the returned Channel. A cancelled or failed connection, or a successful
-Transport result with no Channel, enters `failed` and closes the output, activity, and event buffers.
+The opening service establishes the Channel under a cancellable endpoint reservation. A Session
+starts open once it takes ownership of that Channel. A failed setup publishes no Session.
 
 Only `open` permits read, write, activity read, event read, and resize operations. `Close` wakes
 waiting readers, closes the Channel to unblock active I/O, waits for the reader goroutine, releases
-buffer memory, and enters `closed`. Concurrent and subsequent closes wait for the first close result. The
-caller must not run `Connect` concurrently with `Close`.
+buffer memory, and enters `closed`. Concurrent and subsequent closes wait for the first close result.
 
 Application may deliberately remove and close a Manager-owned Session when an application lease
 expires during an in-flight Channel write, a file-transfer lease expires even without an active
@@ -45,7 +43,7 @@ receive the original reader error recorded before cleanup.
 ## Ownership and concurrency
 
 For both serial and SSH, Application establishes the stream before handing it to
-`session.NewFromChannel`. The opening service closes the stream if construction fails.
+`session.New`. The opening service closes the stream if construction fails.
 After successful handoff the Session owns the established
 Channel until close. One reader goroutine calls `Channel.Read` and appends bytes to the receive buffer.
 Session never delegates Channel reads to consumers.
@@ -145,9 +143,8 @@ attempt, and closes any candidate that finishes after shutdown began. Concurrent
 that arrive after shutdown completes.
 
 `Open` reserves an endpoint while one connection attempt is in progress. Within one Manager,
-it returns the existing active Session for the same exact `transport + endpoint` pair. `new`,
-`connecting`, `open`, and `closing` Sessions still own an endpoint. `failed` and `closed`
-registrations do not prevent a later attempt.
+it returns the existing active Session for the same exact `transport + endpoint` pair. Only
+`open` and `closing` Sessions still own an endpoint. `failed` and `closed` registrations do not prevent a later attempt.
 
 Manager observes terminal lifecycle completion from the default Session Core. When a registered Core
 reaches a terminal state because its Channel reader returns an error or EOF, Manager atomically

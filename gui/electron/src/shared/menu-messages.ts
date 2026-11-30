@@ -833,7 +833,6 @@ export const menuMessages = [
     message: "Keep MCP running in the background after disconnect",
   },
 
-  /* i18n */ { id: "workbench.new", message: "New" },
   /* i18n */ { id: "workbench.closing", message: "Closing" },
   /* i18n */ {
     id: "recovery.connection_failed",

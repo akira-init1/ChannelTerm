@@ -258,7 +258,7 @@ func openSerialSession(ctx context.Context, id string, configuration serialtrans
 	if err != nil {
 		return nil, fmt.Errorf("connect serial port %q: %w", configuration.Port, err)
 	}
-	core, err := session.NewFromChannel(id, stream)
+	core, err := session.New(id, stream)
 	if err != nil {
 		return nil, errors.Join(err, stream.Close())
 	}

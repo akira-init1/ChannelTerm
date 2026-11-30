@@ -16,6 +16,7 @@ func TestManagerRegisterGetRemove(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
+	defer s.Close()
 	if err := manager.Register(s); err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}
@@ -49,9 +50,6 @@ func TestManagerPublishesOnlyAcceptedCandidates(t *testing.T) {
 		t.Fatalf("late candidate: %s, published %+v, %v", late.State(), published, err)
 	}
 	active, _ := New("active", newFakeTransport())
-	if err := active.Connect(t.Context()); err != nil {
-		t.Fatal(err)
-	}
 	for i := range 2 {
 		info, created, err := m.Open(t.Context(), meta, meta.Endpoint, false, func(context.Context) (Session, error) { return active, nil }, publish)
 		if err != nil || created != (i == 0) || len(published) != 1 || published[0] != info {
@@ -66,11 +64,7 @@ func TestManagerConcurrentResourceBindingHasOneWinner(t *testing.T) {
 	results := make(chan error, 2)
 	start := make(chan struct{})
 	for _, id := range []string{"first", "second"} {
-		stream, err := newFakeTransport().Connect(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
-		s, err := NewFromChannel(id, stream)
+		s, err := New(id, newFakeTransport())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,6 +97,7 @@ func TestManagerConcurrentResourceBindingHasOneWinner(t *testing.T) {
 
 func TestManagerListReturnsSessionSnapshot(t *testing.T) {
 	manager := NewManager()
+	defer manager.Close()
 	first, err := New("board-1", newFakeTransport())
 	if err != nil {
 		t.Fatalf("New() first error = %v", err)
@@ -122,7 +117,9 @@ func TestManagerListReturnsSessionSnapshot(t *testing.T) {
 	if len(listed) != 2 {
 		t.Fatalf("List() returned %d sessions, want 2", len(listed))
 	}
-	if _, ok := manager.Remove("board-1"); !ok {
+	if removed, ok := manager.Remove("board-1"); ok {
+		defer removed.Close()
+	} else {
 		t.Fatal("Remove() did not return the registered session")
 	}
 	if len(listed) != 2 {
@@ -132,6 +129,7 @@ func TestManagerListReturnsSessionSnapshot(t *testing.T) {
 
 func TestManagerListInfoReturnsFixedMetadata(t *testing.T) {
 	manager := NewManager()
+	defer manager.Close()
 	terminal, err := New("board-1", newFakeTransport())
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
@@ -146,8 +144,8 @@ func TestManagerListInfoReturnsFixedMetadata(t *testing.T) {
 		t.Fatalf("ListInfo() returned %d entries, want 1", len(infos))
 	}
 	metadata.Reference = "SER-1"
-	if got := infos[0]; got.ID != "board-1" || got.Metadata != metadata || got.State != StateNew {
-		t.Errorf("ListInfo() = %+v, want ID, metadata, and new state", got)
+	if got := infos[0]; got.ID != "board-1" || got.Metadata != metadata || got.State != StateOpen {
+		t.Errorf("ListInfo() = %+v, want ID, metadata, and open state", got)
 	}
 
 	if err := manager.RegisterWithMetadata(terminal, SessionMetadata{Label: "duplicate"}); err != ErrDuplicateSession {
@@ -157,6 +155,7 @@ func TestManagerListInfoReturnsFixedMetadata(t *testing.T) {
 
 func TestManagerReferencesUseTransportPrefixesAndAreNotReused(t *testing.T) {
 	manager := NewManager()
+	defer manager.Close()
 	for _, entry := range []struct {
 		id        string
 		transport string
@@ -180,7 +179,9 @@ func TestManagerReferencesUseTransportPrefixesAndAreNotReused(t *testing.T) {
 			t.Errorf("Get(%q) = %v, %t; want %q, true", entry.wantRef, got, ok, entry.id)
 		}
 	}
-	if _, ok := manager.Remove("SER-1"); !ok {
+	if removed, ok := manager.Remove("SER-1"); ok {
+		defer removed.Close()
+	} else {
 		t.Fatal("Remove(SER-1) did not resolve the short reference")
 	}
 	terminal, err := New("serial-two", newFakeTransport())
@@ -201,9 +202,6 @@ func TestManagerCloseClosesRegisteredSessions(t *testing.T) {
 	s, err := New("board-1", terminal)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
 	}
 	if err := manager.Register(s); err != nil {
 		t.Fatalf("Register() error = %v", err)
@@ -229,7 +227,7 @@ type heldCloseSession struct {
 func (s *heldCloseSession) Close() error {
 	close(s.started)
 	<-s.release
-	return s.err
+	return errors.Join(s.err, s.Session.Close())
 }
 
 func TestManagerCloseSharesCompletionAndError(t *testing.T) {
@@ -278,9 +276,6 @@ func TestManagerReapsSessionAfterReadFailure(t *testing.T) {
 			core, err := New("board-1", terminal, WithReceiveBufferCapacity(64))
 			if err != nil {
 				t.Fatalf("New() error = %v", err)
-			}
-			if err := core.Connect(context.Background()); err != nil {
-				t.Fatalf("Connect() error = %v", err)
 			}
 			if err := manager.Register(core); err != nil {
 				t.Fatalf("Register() error = %v", err)
@@ -337,9 +332,6 @@ func TestManagerIgnoresRemovedSessionLifecycleAfterIDReuse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() first error = %v", err)
 	}
-	if err := first.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() first error = %v", err)
-	}
 	if err := manager.Register(first); err != nil {
 		t.Fatalf("Register() first error = %v", err)
 	}
@@ -374,6 +366,7 @@ func TestManagerIgnoresRemovedSessionLifecycleAfterIDReuse(t *testing.T) {
 
 func TestManagerOpenSharesOneEndpointSession(t *testing.T) {
 	manager := NewManager()
+	defer manager.Close()
 	metadata := SessionMetadata{Transport: "serial", Endpoint: "COM8"}
 	var createdCount int
 	var createdMu sync.Mutex

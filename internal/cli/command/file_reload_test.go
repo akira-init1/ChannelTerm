@@ -29,9 +29,6 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := board.Connect(t.Context()); err != nil {
-			t.Fatal(err)
-		}
 		if err := manager.RegisterWithMetadata(board, session.SessionMetadata{Transport: kind, Endpoint: kind}); err != nil {
 			t.Fatal(err)
 		}

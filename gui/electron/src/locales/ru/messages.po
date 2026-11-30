@@ -5041,11 +5041,6 @@ msgstr "Навигация рабочей области"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "workbench.new"
-msgstr "Новый"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "workbench.noHost"
 msgstr "Нет подключения к Host"
 

@@ -43,9 +43,6 @@ func TestAgentActivityThroughHostAndCLI(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := board.Connect(t.Context()); err != nil {
-			t.Fatal(err)
-		}
 		if err := manager.RegisterWithMetadata(board, session.SessionMetadata{Transport: "serial", Endpoint: id}); err != nil {
 			t.Fatal(err)
 		}

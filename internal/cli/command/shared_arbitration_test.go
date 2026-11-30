@@ -236,9 +236,6 @@ func registerArbitrationSession(t *testing.T, manager *session.Manager, id strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := terminal.Connect(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	if err := manager.Register(terminal); err != nil {
 		_ = terminal.Close()
 		t.Fatal(err)

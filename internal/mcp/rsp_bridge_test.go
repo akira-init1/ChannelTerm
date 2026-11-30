@@ -22,9 +22,6 @@ func TestExternalBridgeMCPLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	if err := m.RegisterWithMetadata(s, session.SessionMetadata{Transport: "serial"}); err != nil {
 		t.Fatal(err)
 	}

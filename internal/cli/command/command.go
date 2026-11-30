@@ -58,18 +58,6 @@ func run(args []string, output io.Writer) error {
 	return runWithIO(context.Background(), args, os.Stdin, output, nil)
 }
 
-// cliSession adds connection establishment to the public Session operations
-// used by the CLI. Core intentionally keeps Connect off the Session interface
-// because a caller needs it only while constructing a new session.
-type cliSession interface {
-	session.Session
-	Connect(context.Context) error
-}
-
-// serialSessionFactory keeps command parsing independent from physical serial
-// opening so CLI behavior can be tested without a device.
-type serialSessionFactory func(serialtransport.Config) (cliSession, error)
-
 var (
 	// version identifies this CLI build in CLI and MCP metadata. Release builds
 	// replace the development value through the Go linker's -X flag.
@@ -93,11 +81,11 @@ const (
 // runWithIO routes CLI commands while accepting I/O and session construction as
 // dependencies. This keeps parsing testable without changing process-wide
 // standard streams or opening a physical serial device.
-func runWithIO(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory) error {
+func runWithIO(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener) error {
 	return runWithIOWithInterrupts(ctx, args, input, output, newSession, nil)
 }
 
-func runWithIOWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory, interrupts <-chan os.Signal) error {
+func runWithIOWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener, interrupts <-chan os.Signal) error {
 	return runWithDependenciesWithInterrupts(ctx, args, input, output, newSession, newMCPAttachSession, interrupts)
 }
 
@@ -105,11 +93,11 @@ func runWithIOWithInterrupts(ctx context.Context, args []string, input io.Reader
 //
 // The separate attach factory keeps tests independent from a running MCP HTTP
 // server while production attach clients still use the shared MCP host.
-func runWithDependencies(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory, newAttach attachSessionFactory) error {
+func runWithDependencies(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener, newAttach attachSessionFactory) error {
 	return runWithDependenciesWithInterrupts(ctx, args, input, output, newSession, newAttach, nil)
 }
 
-func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
+func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
 	instances := &cliInstances{clients: make(map[string]*instanceMCPClient)}
 	ctx = context.WithValue(ctx, cliInstancesKey{}, instances)
 	defer instances.close()
@@ -842,14 +830,14 @@ func newSerialDeviceRegistryWithStore(listPorts func() ([]serialtransport.Port, 
 // runSerial resolves a serial profile, establishes its Session, and bridges
 // terminal input and output. It owns local console setup and cleanup but leaves
 // byte transport and receive buffering to Session and Serial Transport.
-func runSerial(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory) (err error) {
+func runSerial(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener) (err error) {
 	return runSerialWithTarget(ctx, args, input, output, newSession, "")
 }
 
 // runSerialWithTarget performs a direct serial connection and optionally
 // prints the selected target after connecting. connect supplies that target,
 // while the serial command intentionally retains its established output.
-func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory, target string) (err error) {
+func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener, target string) (err error) {
 	flags := flag.NewFlagSet("serial", flag.ContinueOnError)
 	presentationOptions := defineTerminalFlags(flags)
 	flags.SetOutput(output)
@@ -1089,7 +1077,7 @@ func terminalOutputFlusher(renderer *highlight.Renderer) func() error {
 // runConnect resolves a target emitted by list and opens that local endpoint
 // in this CLI process. It does not attach to an MCP Session; attach remains the
 // command for a Session owned by a running MCP host.
-func runConnect(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory, listPorts func() ([]serialtransport.Port, error)) error {
+func runConnect(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener, listPorts func() ([]serialtransport.Port, error)) error {
 	return runConnectWithResolver(ctx, args, input, output, newSession, func(_ context.Context, target string) (string, error) {
 		return resolveSerialTarget(target, listPorts)
 	})
@@ -1097,7 +1085,7 @@ func runConnect(ctx context.Context, args []string, input io.Reader, output io.W
 
 // runApplicationConnect resolves a target through Application before applying
 // CLI-only serial flags and rendering the local interactive session.
-func runApplicationConnect(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory) error {
+func runApplicationConnect(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener) error {
 	return runConnectWithResolver(ctx, args, input, output, newSession, func(ctx context.Context, target string) (string, error) {
 		application, err := app.New(app.Dependencies{Manager: session.NewManager()})
 		if err != nil {
@@ -1109,7 +1097,7 @@ func runApplicationConnect(ctx context.Context, args []string, input io.Reader, 
 
 // runConnectWithResolver keeps target discovery a Core use case while leaving
 // CLI syntax validation and command rendering in the adapter.
-func runConnectWithResolver(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory, resolve func(context.Context, string) (string, error)) error {
+func runConnectWithResolver(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener, resolve func(context.Context, string) (string, error)) error {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
 		writeConnectUsage(output)
 		return nil
@@ -1300,25 +1288,11 @@ func printVersion(output io.Writer) {
 	fmt.Fprintf(output, "platform: %s/%s\n", runtime.GOOS, runtime.GOARCH)
 }
 
-// newCLISerialApplication adapts the CLI's injectable Session factory to the
-// shared serial application use case. Each direct CLI connection has a private
-// Manager, while MCP supplies its long-lived Manager to the same use case.
-func newCLISerialApplication(factory serialSessionFactory) (*app.Application, error) {
-	if factory == nil {
-		return app.New(app.Dependencies{Manager: session.NewManager()})
-	}
+// newCLISerialApplication composes the direct CLI's private Manager and serial opener.
+func newCLISerialApplication(open app.SerialSessionOpener) (*app.Application, error) {
 	return app.New(app.Dependencies{
 		Manager: session.NewManager(),
-		Serial: app.SerialDependencies{OpenSession: func(ctx context.Context, _ string, configuration serialtransport.Config) (session.Session, error) {
-			terminal, err := factory(configuration)
-			if err != nil {
-				return terminal, fmt.Errorf("create serial session: %w", err)
-			}
-			if err := terminal.Connect(ctx); err != nil {
-				return terminal, fmt.Errorf("connect serial port %q: %w", configuration.Port, err)
-			}
-			return terminal, nil
-		}},
+		Serial:  app.SerialDependencies{OpenSession: open},
 	})
 }
 

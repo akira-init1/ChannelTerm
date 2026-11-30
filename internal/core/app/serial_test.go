@@ -323,7 +323,7 @@ type fakeConnectedSession struct {
 }
 
 func newFakeConnectedSession(id string) *fakeConnectedSession {
-	return &fakeConnectedSession{id: id, state: session.StateNew, outputNew: make(chan struct{})}
+	return &fakeConnectedSession{id: id, state: session.StateOpen, outputNew: make(chan struct{})}
 }
 
 func (s *fakeConnectedSession) ID() string { return s.id }

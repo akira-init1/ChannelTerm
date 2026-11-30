@@ -42,14 +42,10 @@ test("all workbench states and errors render in nine languages, without diagnost
       sessionStateMessage("future-state", t),
       t("workbench.unknown"),
     );
-    for (const state of [
-      "new",
-      "connecting",
-      "open",
-      "closing",
-      "closed",
-      "failed",
-    ]) {
+    for (const state of ["new", "connecting"]) {
+      assert.equal(sessionStateMessage(state, t), t("workbench.unknown"));
+    }
+    for (const state of ["open", "closing", "closed", "failed"]) {
       assert.notEqual(sessionStateMessage(state, t), t("workbench.unknown"));
     }
     for (const count of [0, 1, 2, 5, 21]) {

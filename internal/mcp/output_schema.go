@@ -241,7 +241,7 @@ func sessionSummarySchema() jsonSchema {
 		"transport":   stringSchema(),
 		"endpoint":    stringSchema(),
 		"label":       stringSchema(),
-		"state":       stringSchema("new", "connecting", "open", "closing", "closed", "failed"),
+		"state":       stringSchema("open", "closing", "closed", "failed"),
 		"lease":       leaseSummarySchema(),
 		"control":     controlStatusSchema(),
 	}, "session_id", "session_ref", "transport", "endpoint", "label", "state")

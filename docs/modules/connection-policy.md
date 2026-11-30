@@ -23,7 +23,7 @@ Decision actions are `ask`, `connect`, `deny`, and `none`:
 | true | false | `auto` | `connect` |
 | true | false | `deny` | `deny` |
 
-Application considers `new`, `connecting`, `open`, and `closing` Sessions active for the exact
+Application considers `open` and `closing` Sessions active for the exact
 transport and endpoint. `failed` and `closed` are excluded so a later attempt is possible.
 
 Policy applies only to discovery-driven behavior. An explicit user request can still invoke

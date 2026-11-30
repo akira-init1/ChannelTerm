@@ -27,15 +27,12 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
 
-// newSerialSession is retained only as a test dependency for validation paths
-// that intentionally reach concrete serial construction. Production CLI calls
-// construct sessions through core/app.Application.
-func newSerialSession(config serialtransport.Config) (cliSession, error) {
-	transport, err := serialtransport.New(config)
-	if err != nil {
+// validateSerialOnly exercises configuration errors without opening a real device.
+func validateSerialOnly(_ context.Context, _ string, config serialtransport.Config) (session.Session, error) {
+	if _, err := serialtransport.New(config); err != nil {
 		return nil, err
 	}
-	return session.New(config.Port, transport)
+	return nil, errors.New("unexpected request to open a serial port")
 }
 
 // TestEscapeHelpUsesCurrentConsoleSize covers a resized view and redirected output.
@@ -437,9 +434,9 @@ func TestRunSerialForwardsOutputAndClosesOnCancellation(t *testing.T) {
 	defer cancel()
 	terminal := &fakeCLISession{onFirstOutput: cancel}
 	var gotConfig serialtransport.Config
-	newSession := func(config serialtransport.Config) (cliSession, error) {
+	newSession := func(ctx context.Context, id string, config serialtransport.Config) (session.Session, error) {
 		gotConfig = config
-		return terminal, nil
+		return terminal.open(ctx, id, config)
 	}
 	var output bytes.Buffer
 	err := runWithIO(ctx, serialArgsWithConfig(t,
@@ -465,9 +462,7 @@ func TestRunSerialSeparatesDisconnectStatusFromUnterminatedRemoteOutput(t *testi
 	defer cancel()
 	terminal := &fakeCLISession{outputData: []byte("root@board:~# "), onFirstOutput: cancel}
 	var output bytes.Buffer
-	err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8"), strings.NewReader(""), &output, func(serialtransport.Config) (cliSession, error) {
-		return terminal, nil
-	})
+	err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8"), strings.NewReader(""), &output, terminal.open)
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
@@ -483,9 +478,7 @@ func TestRunSerialHighlightsTerminalOutputByDefault(t *testing.T) {
 	defer cancel()
 	terminal := &fakeCLISession{outputData: []byte("driver is not open\n"), onFirstOutput: cancel}
 	var output bytes.Buffer
-	err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8"), strings.NewReader(""), &output, func(serialtransport.Config) (cliSession, error) {
-		return terminal, nil
-	})
+	err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8"), strings.NewReader(""), &output, terminal.open)
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
@@ -504,9 +497,7 @@ func TestRunSerialHighlightFalsePreservesTerminalBytes(t *testing.T) {
 	defer cancel()
 	terminal := &fakeCLISession{outputData: []byte("driver is not open\n"), onFirstOutput: cancel}
 	var output bytes.Buffer
-	err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8", "--highlight=false"), strings.NewReader(""), &output, func(serialtransport.Config) (cliSession, error) {
-		return terminal, nil
-	})
+	err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8", "--highlight=false"), strings.NewReader(""), &output, terminal.open)
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
@@ -518,9 +509,7 @@ func TestRunSerialHighlightFalsePreservesTerminalBytes(t *testing.T) {
 func TestRunSerialReturnsOpenDiagnostic(t *testing.T) {
 	source := errors.New("serial port \"COM8\" may be in use by another program: Access is denied.")
 	terminal := &fakeCLISession{connectErr: source}
-	err := runWithIO(context.Background(), serialArgsWithConfig(t, "serial", "--port", "COM8"), strings.NewReader(""), io.Discard, func(serialtransport.Config) (cliSession, error) {
-		return terminal, nil
-	})
+	err := runWithIO(context.Background(), serialArgsWithConfig(t, "serial", "--port", "COM8"), strings.NewReader(""), io.Discard, terminal.open)
 	if err == nil || !strings.Contains(err.Error(), "connect serial port \"COM8\": serial port \"COM8\" may be in use by another program") {
 		t.Fatalf("runWithIO() error = %v, want Windows port-in-use guidance", err)
 	}
@@ -546,9 +535,7 @@ func TestRunSerialDoesNotWakeRemoteByDefault(t *testing.T) {
 			defer cancel()
 			terminal := &fakeCLISession{outputData: []byte(tt.output), onFirstOutput: cancel}
 			var output bytes.Buffer
-			err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8", "--baud", "115200"), strings.NewReader(""), &output, func(serialtransport.Config) (cliSession, error) {
-				return terminal, nil
-			})
+			err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8", "--baud", "115200"), strings.NewReader(""), &output, terminal.open)
 			if err != nil {
 				t.Fatalf("runWithIO() error = %v", err)
 			}
@@ -567,9 +554,7 @@ func TestRunSerialWakeSendsExactlyOneCarriageReturn(t *testing.T) {
 	defer cancel()
 	terminal := &fakeCLISession{onFirstOutput: cancel}
 	var output bytes.Buffer
-	err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8", "--baud", "115200", "--wake"), strings.NewReader(""), &output, func(serialtransport.Config) (cliSession, error) {
-		return terminal, nil
-	})
+	err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8", "--baud", "115200", "--wake"), strings.NewReader(""), &output, terminal.open)
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
@@ -591,7 +576,7 @@ func TestRunSerialRejectsInvalidArguments(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var output bytes.Buffer
-			err := runWithIO(context.Background(), serialArgsWithConfig(t, tt.args...), strings.NewReader(""), &output, newSerialSession)
+			err := runWithIO(context.Background(), serialArgsWithConfig(t, tt.args...), strings.NewReader(""), &output, validateSerialOnly)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("runWithIO() error = %v, want containing %q", err, tt.want)
 			}
@@ -601,7 +586,7 @@ func TestRunSerialRejectsInvalidArguments(t *testing.T) {
 
 func TestRunSerialHelp(t *testing.T) {
 	var output bytes.Buffer
-	if err := runWithIO(context.Background(), []string{"serial", "--help"}, strings.NewReader(""), &output, newSerialSession); err != nil {
+	if err := runWithIO(context.Background(), []string{"serial", "--help"}, strings.NewReader(""), &output, validateSerialOnly); err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
 	for _, option := range []string{"-port", "-baud", "-data-bits", "-parity", "-stop-bits", "-wake", "-highlight", "-profile", "-config", "-save"} {
@@ -649,9 +634,9 @@ func TestRunSerialResolvesProfilesAndCLIOverrides(t *testing.T) {
 			defer cancel()
 			terminal := &fakeCLISession{onFirstOutput: cancel}
 			var got serialtransport.Config
-			err := runWithIO(ctx, tt.args, strings.NewReader(""), io.Discard, func(value serialtransport.Config) (cliSession, error) {
+			err := runWithIO(ctx, tt.args, strings.NewReader(""), io.Discard, func(ctx context.Context, id string, value serialtransport.Config) (session.Session, error) {
 				got = value
-				return terminal, nil
+				return terminal.open(ctx, id, value)
 			})
 			if err != nil {
 				t.Fatalf("runWithIO() error = %v", err)
@@ -668,9 +653,7 @@ func TestRunSerialSaveWritesNamedProfile(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	terminal := &fakeCLISession{onFirstOutput: cancel}
-	err := runWithIO(ctx, []string{"serial", "--config", path, "--port", "COM9", "--baud", "9600", "--wake", "--save", "lab"}, strings.NewReader(""), io.Discard, func(serialtransport.Config) (cliSession, error) {
-		return terminal, nil
-	})
+	err := runWithIO(ctx, []string{"serial", "--config", path, "--port", "COM9", "--baud", "9600", "--wake", "--save", "lab"}, strings.NewReader(""), io.Discard, terminal.open)
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
@@ -692,9 +675,9 @@ func TestRunSerialSaveWritesNamedProfile(t *testing.T) {
 	defer cancel()
 	terminal = &fakeCLISession{onFirstOutput: cancel}
 	var got serialtransport.Config
-	err = runWithIO(ctx, []string{"serial", "--config", path}, strings.NewReader(""), io.Discard, func(value serialtransport.Config) (cliSession, error) {
+	err = runWithIO(ctx, []string{"serial", "--config", path}, strings.NewReader(""), io.Discard, func(ctx context.Context, id string, value serialtransport.Config) (session.Session, error) {
 		got = value
-		return terminal, nil
+		return terminal.open(ctx, id, value)
 	})
 	if err != nil {
 		t.Fatalf("runWithIO() with saved default error = %v", err)
@@ -713,9 +696,7 @@ func TestRunSerialDoesNotWriteExistingConfigWithoutSave(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	terminal := &fakeCLISession{onFirstOutput: cancel}
-	err := runWithIO(ctx, []string{"serial", "--config", path, "--port", "COM3"}, strings.NewReader(""), io.Discard, func(serialtransport.Config) (cliSession, error) {
-		return terminal, nil
-	})
+	err := runWithIO(ctx, []string{"serial", "--config", path, "--port", "COM3"}, strings.NewReader(""), io.Discard, terminal.open)
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
@@ -733,7 +714,7 @@ func TestRunSerialRejectsUnknownProfile(t *testing.T) {
 	if err := config.Save(path, config.File{}); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
-	err := runWithIO(context.Background(), []string{"serial", "--config", path, "--profile", "missing"}, strings.NewReader(""), io.Discard, newSerialSession)
+	err := runWithIO(context.Background(), []string{"serial", "--config", path, "--profile", "missing"}, strings.NewReader(""), io.Discard, validateSerialOnly)
 	if err == nil || !strings.Contains(err.Error(), "serial profile not found") {
 		t.Fatalf("runWithIO() error = %v, want unknown profile error", err)
 	}
@@ -746,7 +727,7 @@ func serialArgsWithConfig(t *testing.T, args ...string) []string {
 
 func TestRunSerialShortHelp(t *testing.T) {
 	var output bytes.Buffer
-	if err := runWithIO(context.Background(), []string{"serial", "-h"}, strings.NewReader(""), &output, newSerialSession); err != nil {
+	if err := runWithIO(context.Background(), []string{"serial", "-h"}, strings.NewReader(""), &output, validateSerialOnly); err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
 	if !strings.Contains(output.String(), "Usage: channelterm serial") {
@@ -1090,11 +1071,14 @@ func (s *fakeCLISession) ID() string { return "test" }
 
 func (s *fakeCLISession) State() session.SessionState { return session.StateOpen }
 
-func (s *fakeCLISession) Connect(context.Context) error {
+func (s *fakeCLISession) open(_ context.Context, _ string, config serialtransport.Config) (session.Session, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.connects++
-	return s.connectErr
+	if s.connectErr != nil {
+		return s, fmt.Errorf("connect serial port %q: %w", config.Port, s.connectErr)
+	}
+	return s, nil
 }
 
 func (s *fakeCLISession) ReadOutput(ctx context.Context, next session.OutputCursor, maxBytes int) (session.OutputChunk, error) {

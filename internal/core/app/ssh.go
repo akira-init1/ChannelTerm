@@ -39,7 +39,7 @@ func (a *Application) OpenSSH(ctx context.Context, request OpenSSHRequest) (Open
 		if err != nil {
 			return nil, nil, err
 		}
-		core, err := session.NewFromChannel(id, stream)
+		core, err := session.New(id, stream)
 		if err != nil {
 			return nil, nil, errors.Join(err, stream.Close())
 		}

@@ -78,10 +78,6 @@ export function sessionStateMessage(
   t: (id: string) => string,
 ): string {
   switch (state) {
-    case "new":
-      return t("workbench.new");
-    case "connecting":
-      return t("debug.connecting");
     case "open":
       return t("workbench.open");
     case "closing":

@@ -19,12 +19,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type bridgePTYTransport struct{ master *os.File }
-
-func (p bridgePTYTransport) Connect(context.Context) (channel.Channel, error) {
-	return channel.NewStream(p.master)
-}
-
 // TestRSPBridgePTYBinaryAndShellRestoration uses a real Linux PTY with cat as a
 // byte-stream simulator. It exercises neither GDB/RSP semantics nor hardware.
 // The fixture, not ChannelTerm, prepares the target and brings back its shell.
@@ -73,11 +67,12 @@ func TestRSPBridgePTYBinaryAndShellRestoration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { target.Process.Kill(); target.Wait() }()
-	s, err := session.New("bridge-serial", bridgePTYTransport{master})
+	stream, err := channel.NewStream(master)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = s.Connect(context.Background()); err != nil {
+	s, err := session.New("bridge-serial", stream)
+	if err != nil {
 		t.Fatal(err)
 	}
 	m := session.NewManager()

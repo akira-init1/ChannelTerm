@@ -539,7 +539,7 @@ func (m *Manager) sessionIDLocked(identifier string) (string, registeredSession,
 func (m *Manager) activeSessionForEndpointLocked(transport, endpoint string) (SessionInfo, bool) {
 	var selected SessionInfo
 	for id, registered := range m.sessions {
-		if registered.independent || registered.metadata.Transport != transport || registered.reuseKey != endpoint || !managerOwnsEndpoint(registered.session.State()) {
+		if registered.independent || registered.metadata.Transport != transport || registered.reuseKey != endpoint || !registered.session.State().OwnsEndpoint() {
 			continue
 		}
 		if selected.ID == "" || id < selected.ID {
@@ -547,18 +547,6 @@ func (m *Manager) activeSessionForEndpointLocked(transport, endpoint string) (Se
 		}
 	}
 	return selected, selected.ID != ""
-}
-
-// managerOwnsEndpoint identifies lifecycle states whose Transport remains
-// reserved. This duplicates no protocol behavior; it prevents a second opener
-// from racing an already-open, connecting, or closing physical endpoint.
-func managerOwnsEndpoint(state SessionState) bool {
-	switch state {
-	case StateNew, StateConnecting, StateOpen, StateClosing:
-		return true
-	default:
-		return false
-	}
 }
 
 // sessionEndpointKey keeps reservations transport-specific without imposing a

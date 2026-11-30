@@ -33,7 +33,7 @@ ChannelTerm/
 |   |   |-- connectionpolicy/       Discovery-response policy decisions
 |   |   |-- debugger/               GDB/MI, authenticated RSP endpoints/control keepalive, binary relay
 |   |   |-- device/                 Discovery registry, events, identity state
-|   |   |-- session/                Session, Manager, output and activity buffers
+|   |   |-- session/                Established Channel ownership, Session Manager, output and activity buffers
 |   |   |-- tool/                   Protocol-neutral Tool and Registry
 |   |   `-- transport/
 |   |       |-- transport.go        Protocol-specific Channel establishment

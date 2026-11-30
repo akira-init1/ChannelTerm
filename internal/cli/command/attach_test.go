@@ -123,9 +123,6 @@ func TestMCPAttachDelayedRecoveryAbortDoesNotCloseReplacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := replacement.Connect(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	if err := host.manager.Register(replacement); err != nil {
 		t.Fatal(err)
 	}
@@ -924,9 +921,6 @@ func newAttachTestHostWithLifetime(t *testing.T, temporary bool) *attachTestHost
 	terminal, err := session.New("board", device)
 	if err != nil {
 		t.Fatalf("session.New() error = %v", err)
-	}
-	if err := terminal.Connect(context.Background()); err != nil {
-		t.Fatalf("Session.Connect() error = %v", err)
 	}
 	if err := manager.Register(terminal); err != nil {
 		t.Fatalf("Manager.Register() error = %v", err)

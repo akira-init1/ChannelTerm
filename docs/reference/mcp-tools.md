@@ -415,7 +415,7 @@ action.
 {"transport":"serial","endpoint":"COM8","present":true,"connected":false,"policy":"ask","action":"ask"}
 ```
 
-Actions are `none`, `ask`, `connect`, or `deny`. `new`, `connecting`, `open`, and `closing` Sessions
+Actions are `none`, `ask`, `connect`, or `deny`. `open` and `closing` Sessions
 count as connected; `failed` and `closed` Sessions do not.
 
 Important errors: missing/blank fields, cancellation, or unavailable Device Registry. Safety: the

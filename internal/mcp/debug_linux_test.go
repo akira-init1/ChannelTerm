@@ -23,12 +23,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-type debugPTYTransport struct{ master *os.File }
-
-func (p debugPTYTransport) Connect(context.Context) (channel.Channel, error) {
-	return channel.NewStream(p.master)
-}
-
 type debugFixture struct {
 	shell *exec.Cmd
 	mu    sync.Mutex
@@ -146,11 +140,12 @@ int main(int argc, char **argv) {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { shell.Process.Kill(); shell.Wait() })
-	s, e := session.New("debug-pty", debugPTYTransport{master})
+	stream, e := channel.NewStream(master)
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = s.Connect(context.Background()); e != nil {
+	s, e := session.New("debug-pty", stream)
+	if e != nil {
 		t.Fatal(e)
 	}
 	manager := session.NewManager()

@@ -862,7 +862,7 @@ func (a *Application) ConnectionDecision(ctx context.Context, transport, endpoin
 	}
 	var connectedID string
 	for _, info := range a.ListSessions() {
-		if info.Metadata.Transport != transport || info.Metadata.Endpoint != endpoint || !activeSessionState(info.State) {
+		if info.Metadata.Transport != transport || info.Metadata.Endpoint != endpoint || !info.State.OwnsEndpoint() {
 			continue
 		}
 		if connectedID == "" || info.ID < connectedID {
@@ -979,15 +979,4 @@ func (a *Application) session(identifier string) (session.Session, error) {
 		return nil, ErrSessionNotFound
 	}
 	return terminal, nil
-}
-
-// activeSessionState identifies lifecycles that still own an endpoint and
-// therefore suppress a discovery-driven duplicate connection attempt.
-func activeSessionState(state session.SessionState) bool {
-	switch state {
-	case session.StateNew, session.StateConnecting, session.StateOpen, session.StateClosing:
-		return true
-	default:
-		return false
-	}
 }

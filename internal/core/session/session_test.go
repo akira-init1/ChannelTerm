@@ -12,22 +12,32 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
 )
 
-func TestNewFromChannelTransfersOwnershipOnlyOnSuccess(t *testing.T) {
+func TestNewTransfersOwnershipOnlyOnSuccess(t *testing.T) {
 	stream := newFakeTransport()
-	if _, err := NewFromChannel("board", stream, WithReceiveBufferCapacity(0)); !errors.Is(err, ErrInvalidBufferCapacity) || stream.closeCount() != 0 {
+	if _, err := New("board", stream, WithReceiveBufferCapacity(0)); !errors.Is(err, ErrInvalidBufferCapacity) || stream.closeCount() != 0 {
 		t.Fatalf("invalid options: err=%v closes=%d", err, stream.closeCount())
 	}
 	var missing *fakeTransport
-	if _, err := NewFromChannel("board", missing); !errors.Is(err, ErrNilChannel) {
+	if _, err := New("board", missing); !errors.Is(err, ErrNilChannel) {
 		t.Fatalf("typed nil stream: %v", err)
 	}
-	core, err := NewFromChannel("board", stream)
+	closed, err := channel.NewStream(newFakeTransport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := closed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New("board", closed); !errors.Is(err, channel.ErrNotOpen) {
+		t.Fatalf("closed stream: %v", err)
+	}
+	core, err := New("board", stream)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = core.Close() })
-	if core.State() != StateOpen || core.Connect(t.Context()) == nil {
-		t.Fatal("established Session accepted a second connection")
+	if core.State() != StateOpen {
+		t.Fatal("established Session did not start open")
 	}
 	stream.emit([]byte("ready"))
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
@@ -41,14 +51,11 @@ func TestNewFromChannelTransfersOwnershipOnlyOnSuccess(t *testing.T) {
 	}
 }
 
-func TestCoreConnectAndOutput(t *testing.T) {
+func TestCoreReadsAndWritesEstablishedChannel(t *testing.T) {
 	terminal := newFakeTransport()
 	s, err := New("board-1", terminal, WithReceiveBufferCapacity(64))
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
 	}
 
 	terminal.emit([]byte("ready"))
@@ -87,9 +94,6 @@ func TestCoreWriteRejectsInvalidActorWithoutWriting(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
 	defer s.Close()
 
 	if _, err := s.Write(WriteRequest{Actor: "unknown", Data: []byte("status\n")}); !errors.Is(err, ErrInvalidActor) {
@@ -105,9 +109,6 @@ func TestCoreWriteRecordsActivityForEachActorWithoutChangingTerminalOutput(t *te
 	s, err := New("board-1", terminal)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
 	}
 	defer s.Close()
 
@@ -155,9 +156,6 @@ func TestCoreWriteRecordsOnlyPartialTransportPayload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
 	defer s.Close()
 
 	written, writeErr := s.Write(WriteRequest{Actor: ActorAgent, Data: []byte("hello")})
@@ -178,9 +176,6 @@ func TestCoreActivityCursorsAreIndependentAndReportOverflow(t *testing.T) {
 	s, err := New("board-1", terminal, WithActivityBufferCapacity(2))
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
 	}
 	defer s.Close()
 	for _, payload := range []string{"one", "two", "three"} {
@@ -211,9 +206,6 @@ func TestCoreActivityBufferBoundsRetainedPayloadBytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
 	defer s.Close()
 
 	for _, payload := range []string{"one", "two", "three"} {
@@ -237,9 +229,6 @@ func TestCoreActivityBufferDropsSingleOversizedPayload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
 	defer s.Close()
 
 	if _, err := s.Write(WriteRequest{Actor: ActorAgent, Data: []byte("oversized")}); err != nil {
@@ -259,9 +248,6 @@ func TestCoreSlowActivityConsumerDoesNotBlockWriteAndCloseReleasesWaiter(t *test
 	s, err := New("board-1", terminal)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
 	}
 
 	readDone := make(chan error, 1)
@@ -320,9 +306,6 @@ func TestCorePublishesStructuredEventsWithoutTerminalOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	defer s.Close()
 
 	s.PublishEvent(Event{Type: EventSessionAttached, Actor: "user", Metadata: map[string]any{"client": "cli"}})
@@ -348,9 +331,6 @@ func TestCoreEventCursorsAreIndependentForMultipleObservers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	defer s.Close()
 	s.PublishEvent(Event{Type: EventSessionAttached, Actor: "user"})
 	s.PublishEvent(Event{Type: EventLeaseAcquired, Actor: "system"})
@@ -372,9 +352,6 @@ func TestCoreSlowEventObserverDoesNotBlockPublish(t *testing.T) {
 	terminal := newFakeTransport()
 	s, err := New("board-1", terminal, WithEventBufferCapacity(2))
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
@@ -406,9 +383,6 @@ func TestCoreCloseIsIdempotentAndStopsReader(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
 
 	for range 2 {
 		if err := s.Close(); err != nil {
@@ -431,6 +405,9 @@ func TestCoreRejectsIOOutsideOpenState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Write(WriteRequest{Actor: ActorUser, Data: []byte("status")}); !errors.Is(err, ErrNotOpen) {
 		t.Errorf("Write() error = %v, want ErrNotOpen", err)
 	}
@@ -442,49 +419,15 @@ func TestCoreRejectsIOOutsideOpenState(t *testing.T) {
 	}
 }
 
-func TestCoreConnectHonorsCancelledContext(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	s, err := New("board-1", newFakeTransport())
-	if err != nil {
-		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(ctx); !errors.Is(err, context.Canceled) {
-		t.Errorf("Connect() error = %v, want context.Canceled", err)
-	}
-	if got := s.State(); got != StateFailed {
-		t.Errorf("State() = %s, want %s", got, StateFailed)
-	}
-	if err := s.Close(); err != nil {
-		t.Fatalf("Close() error = %v", err)
-	}
-}
-
-func TestCoreConnectRejectsNilChannel(t *testing.T) {
-	s, err := New("board-1", nilChannelTransport{})
-	if err != nil {
-		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); !errors.Is(err, ErrNilChannel) {
-		t.Errorf("Connect() error = %v, want ErrNilChannel", err)
-	}
-	if got := s.State(); got != StateFailed {
-		t.Errorf("State() = %s, want %s", got, StateFailed)
-	}
-}
-
 func TestCoreTreatsResizeAsOptionalChannelCapability(t *testing.T) {
 	underlying := newFakeTransport()
 	stream, err := channel.NewStream(underlying)
 	if err != nil {
 		t.Fatalf("channel.NewStream() error = %v", err)
 	}
-	s, err := New("board-1", fixedChannelTransport{stream: stream})
+	s, err := New("board-1", stream)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
 	}
 	if err := s.Resize(80, 24); !errors.Is(err, channel.ErrResizeUnsupported) {
 		t.Errorf("Resize() error = %v, want channel.ErrResizeUnsupported", err)
@@ -499,9 +442,6 @@ func TestCoreReadOutputHonorsContextCancellation(t *testing.T) {
 	s, err := New("board-1", terminal)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -518,9 +458,6 @@ func TestCoreWriteKeepsShortWritePayloadsAtomic(t *testing.T) {
 	s, err := New("board-1", terminal)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
 	}
 	defer s.Close()
 
@@ -550,9 +487,6 @@ func TestCoreCloseDoesNotDeadlockWithWrite(t *testing.T) {
 	s, err := New("board-1", terminal)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
 	}
 
 	writeDone := make(chan error, 1)
@@ -591,9 +525,6 @@ func TestCoreReadOutputWakesMultipleWaitersAndClose(t *testing.T) {
 	s, err := New("board-1", terminal)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
 	}
 
 	results := make(chan OutputChunk, 2)
@@ -648,9 +579,6 @@ func TestCoreReaderOverwritesOutputForSlowConsumer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
 	defer s.Close()
 
 	terminal.emit([]byte("abcd"))
@@ -683,9 +611,6 @@ func TestCoreCloseStopsZeroProgressReader(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
 	deadline := time.Now().Add(time.Second)
 	for terminal.reads.Load() == 0 {
 		if time.Now().After(deadline) {
@@ -713,9 +638,6 @@ func TestCoreHandlesDeviceReadFailure(t *testing.T) {
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
-	}
 	select {
 	case <-s.readerDone:
 	case <-time.After(time.Second):
@@ -739,9 +661,6 @@ func TestCoreKeepsFixedBufferDuringHighVolumeOutput(t *testing.T) {
 	s, err := New("board-1", terminal)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
-	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatalf("Connect() error = %v", err)
 	}
 	select {
 	case <-s.readerDone:
@@ -770,37 +689,25 @@ func TestCoreKeepsFixedBufferDuringHighVolumeOutput(t *testing.T) {
 
 func TestNewRejectsInvalidArguments(t *testing.T) {
 	tests := []struct {
-		name      string
-		id        string
-		transport *fakeTransport
-		option    Option
-		wantErr   error
+		name    string
+		id      string
+		stream  *fakeTransport
+		option  Option
+		wantErr error
 	}{
-		{name: "empty ID", transport: newFakeTransport(), wantErr: ErrInvalidID},
-		{name: "nil transport", id: "board-1", wantErr: ErrNilTransport},
-		{name: "invalid capacity", id: "board-1", transport: newFakeTransport(), option: WithReceiveBufferCapacity(0), wantErr: ErrInvalidBufferCapacity},
+		{name: "empty ID", stream: newFakeTransport(), wantErr: ErrInvalidID},
+		{name: "nil channel", id: "board-1", wantErr: ErrNilChannel},
+		{name: "invalid capacity", id: "board-1", stream: newFakeTransport(), option: WithReceiveBufferCapacity(0), wantErr: ErrInvalidBufferCapacity},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := New(tt.id, tt.transport, tt.option)
+			_, err := New(tt.id, tt.stream, tt.option)
 			if !errors.Is(err, tt.wantErr) {
 				t.Errorf("New() error = %v, want %v", err, tt.wantErr)
 			}
 		})
 	}
-}
-
-type nilChannelTransport struct{}
-
-func (nilChannelTransport) Connect(context.Context) (channel.Channel, error) { return nil, nil }
-
-type fixedChannelTransport struct {
-	stream channel.Channel
-}
-
-func (t fixedChannelTransport) Connect(context.Context) (channel.Channel, error) {
-	return t.stream, nil
 }
 
 // fakeTransport provides controllable blocking reads and recorded writes so
@@ -862,7 +769,6 @@ func newBlockedWriteTransport() *blockedWriteTransport {
 	return &blockedWriteTransport{writeStarted: make(chan struct{}), closed: make(chan struct{})}
 }
 
-func (t *blockedWriteTransport) Connect(context.Context) (channel.Channel, error) { return t, nil }
 func (t *blockedWriteTransport) Read([]byte) (int, error) {
 	<-t.closed
 	return 0, io.EOF
@@ -890,7 +796,6 @@ type delayedErrorChannel struct {
 	finish  chan struct{}
 }
 
-func (d *delayedErrorChannel) Connect(context.Context) (channel.Channel, error) { return d, nil }
 func (d *delayedErrorChannel) Close() error {
 	close(d.started)
 	<-d.finish
@@ -902,9 +807,6 @@ func TestConcurrentCloseObservesPhysicalCloseResult(t *testing.T) {
 	driver := &delayedErrorChannel{newFakeTransport(), make(chan struct{}), make(chan struct{})}
 	s, err := New("board", driver)
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err = s.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	first, second := make(chan error, 1), make(chan error, 1)
@@ -943,8 +845,6 @@ func newFakeTransport() *fakeTransport {
 		closed: make(chan struct{}),
 	}
 }
-
-func (f *fakeTransport) Connect(context.Context) (channel.Channel, error) { return f, nil }
 
 func (f *fakeTransport) Read(p []byte) (int, error) {
 	select {
@@ -1007,7 +907,6 @@ type zeroProgressTransport struct {
 	reads atomic.Int64
 }
 
-func (t *zeroProgressTransport) Connect(context.Context) (channel.Channel, error) { return t, nil }
 func (t *zeroProgressTransport) Read([]byte) (int, error) {
 	t.reads.Add(1)
 	return 0, nil
@@ -1025,7 +924,6 @@ type failingTransport struct {
 	closes    atomic.Int64
 }
 
-func (t *failingTransport) Connect(context.Context) (channel.Channel, error) { return t, nil }
 func (t *failingTransport) Read([]byte) (int, error) {
 	if t.readReady != nil {
 		<-t.readReady
@@ -1048,7 +946,6 @@ type burstTransport struct {
 	reads     atomic.Int64
 }
 
-func (t *burstTransport) Connect(context.Context) (channel.Channel, error) { return t, nil }
 func (t *burstTransport) Read(p []byte) (int, error) {
 	if t.remaining == 0 {
 		return 0, io.EOF
@@ -1065,14 +962,6 @@ func (t *burstTransport) Write(p []byte) (int, error) { return len(p), nil }
 func (t *burstTransport) Resize(uint16, uint16) error { return nil }
 func (t *burstTransport) Close() error                { return nil }
 func (*burstTransport) State() channel.State          { return channel.StateOpen }
-
-func (t *shortWriteTransport) Connect(context.Context) (channel.Channel, error) {
-	return t, nil
-}
-
-func (t *partialWriteTransport) Connect(context.Context) (channel.Channel, error) {
-	return t, nil
-}
 
 func TestPendingInputSurvivesActivityOverwriteAndIgnoresProtocol(t *testing.T) {
 	// The summary belongs to the serialized write boundary and must survive a

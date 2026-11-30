@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
-	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
 )
 
 func TestPresentationFlushUnknownPromptKeepsEchoStreaming(t *testing.T) {
@@ -188,7 +187,7 @@ func TestPendingOutputFailureReachesCLI(t *testing.T) {
 			var err error
 			if mode == "serial" {
 				terminal := &fakeCLISession{outputData: []byte("Choose action? ")}
-				err = runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8"), input, &output, func(serialtransport.Config) (cliSession, error) { return terminal, nil })
+				err = runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8"), input, &output, terminal.open)
 				if terminal.closeCount() != 1 {
 					t.Fatal("serial owner did not close")
 				}

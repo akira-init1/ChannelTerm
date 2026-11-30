@@ -5041,11 +5041,6 @@ msgstr "작업 공간 탐색"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "workbench.new"
-msgstr "새로 생성됨"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "workbench.noHost"
 msgstr "연결된 Host 없음"
 

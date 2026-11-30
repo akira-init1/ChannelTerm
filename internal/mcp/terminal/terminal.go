@@ -411,45 +411,6 @@ func (t *connectionDecisionTool) Call(ctx context.Context, input json.RawMessage
 	return result, nil
 }
 
-// devicePresent performs an exact runtime identity match. Discovery is process
-// local, so labels and persistent-device heuristics are deliberately excluded.
-func devicePresent(devices []device.Device, transport, endpoint string) bool {
-	for _, discovered := range devices {
-		if discovered.Transport == transport && discovered.Endpoint == endpoint && discovered.State == device.StatePresent {
-			return true
-		}
-	}
-	return false
-}
-
-// activeSessionForEndpoint finds a deterministic active Session for the exact
-// transport and endpoint pair. Metadata labels are presentation-only, and a
-// Failed or Closed Session must not permanently prevent a retry.
-func activeSessionForEndpoint(infos []session.SessionInfo, transport, endpoint string) (string, bool) {
-	var id string
-	for _, info := range infos {
-		if info.Metadata.Transport != transport || info.Metadata.Endpoint != endpoint || !isActiveSessionState(info.State) {
-			continue
-		}
-		if id == "" || info.ID < id {
-			id = info.ID
-		}
-	}
-	return id, id != ""
-}
-
-// isActiveSessionState identifies lifecycle stages that still own or are in the
-// process of releasing an endpoint. Failed and Closed states are excluded so
-// discovery can recommend another connection attempt after those lifecycles end.
-func isActiveSessionState(state session.SessionState) bool {
-	switch state {
-	case session.StateNew, session.StateConnecting, session.StateOpen, session.StateClosing:
-		return true
-	default:
-		return false
-	}
-}
-
 // Name returns the stable terminal_list_serial_ports Tool identifier.
 func (*listSerialPortsTool) Name() string { return "terminal_list_serial_ports" }
 
