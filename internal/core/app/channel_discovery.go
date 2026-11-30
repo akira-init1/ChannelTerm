@@ -27,28 +27,13 @@ type ChannelInfo struct {
 // management credential may inspect all resources. Stdio and delegated
 // operation contexts have no independent catalog visibility.
 func (a *Application) DiscoverChannels(ctx context.Context) ([]ChannelInfo, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	out := []ChannelInfo{}
-	client := ClientIdentityFromContext(ctx)
-	tag := credentialGeneration(ctx)
-	if tag == "" || client.ID == "" || client.ParentInstanceID != "" || a.catalog.Path == "" {
-		return out, nil
-	}
-	if err := CheckClientAccess(ctx, ClientRead); err != nil {
-		return nil, err
-	}
-	manage := client.Kind == "user" && CheckClientAccess(ctx, ClientManage) == nil
-	var saved []config.SavedChannel
-	var err error
-	if manage {
-		saved, err = a.catalog.List()
-	} else {
-		saved, err = a.catalog.VisibleTo(client.ID, tag)
-	}
+	saved, err := a.visibleChannels(ctx)
 	if err != nil {
-		return nil, errors.New("Host Channel catalog unavailable")
+		return nil, err
+	}
+	out := make([]ChannelInfo, 0, len(saved))
+	if len(saved) == 0 {
+		return out, ctx.Err()
 	}
 	bound := a.manager.ActiveResourceBindings()
 	// Reload replaces the entire immutable map. Capture one publication for this
@@ -67,6 +52,33 @@ func (a *Application) DiscoverChannels(ctx context.Context) ([]ChannelInfo, erro
 		out = append(out, a.channelInfo(ctx, c, ref, live[ref], owner))
 	}
 	return out, ctx.Err()
+}
+
+// visibleChannels returns definitions discoverable by this credential issuance.
+func (a *Application) visibleChannels(ctx context.Context) ([]config.SavedChannel, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	client := ClientIdentityFromContext(ctx)
+	tag := credentialGeneration(ctx)
+	if tag == "" || client.ID == "" || client.ParentInstanceID != "" || a.catalog.Path == "" {
+		return nil, nil
+	}
+	if err := CheckClientAccess(ctx, ClientRead); err != nil {
+		return nil, err
+	}
+	manage := client.Kind == "user" && CheckClientAccess(ctx, ClientManage) == nil
+	var saved []config.SavedChannel
+	var err error
+	if manage {
+		saved, err = a.catalog.List()
+	} else {
+		saved, err = a.catalog.VisibleTo(client.ID, tag)
+	}
+	if err != nil {
+		return nil, errors.New("Host Channel catalog unavailable")
+	}
+	return saved, nil
 }
 
 // channelInfo combines backend capability declarations with evidence from this
@@ -153,15 +165,34 @@ func (a *Application) verifyChannelTarget(saved config.SavedChannel, reference s
 	return nil
 }
 
-// BoundChannelReference captures the verified registration for admission and
-// adapter call tracking. It conveys no permission and is never sent to a client.
-func (a *Application) BoundChannelReference(id string) string {
-	ref := a.manager.ResourceReference(id)
-	if ref == "" || a.catalog.Path == "" {
+// BoundChannelReference captures the verified registration for one saved ID or
+// exact visible nickname. Knowing an ID does not require catalog discovery;
+// both selectors still require independent device authority at admission.
+func (a *Application) BoundChannelReference(ctx context.Context, id, nickname string) string {
+	if (id == "") == (nickname == "") || len(nickname) > 128 || ctx.Err() != nil || a.catalog.Path == "" {
 		return ""
 	}
-	saved, err := a.catalog.ByID(id)
-	if err != nil || a.verifyChannelTarget(saved, ref) != nil {
+	var saved config.SavedChannel
+	if nickname != "" {
+		visible, err := a.visibleChannels(ctx)
+		if err != nil {
+			return ""
+		}
+		for _, row := range visible {
+			if row.Name == nickname {
+				saved = row
+				break
+			}
+		}
+	} else {
+		row, err := a.catalog.ByID(id)
+		if err != nil {
+			return ""
+		}
+		saved = row
+	}
+	ref := a.manager.ResourceReference(saved.ID)
+	if ref == "" || a.verifyChannelTarget(saved, ref) != nil {
 		return ""
 	}
 	return ref
@@ -176,21 +207,21 @@ func (a *Application) fileCheckpointTarget(ctx context.Context, id, reference st
 	if channelID == "" || credentialGeneration(ctx) == "" || ClientIdentityFromContext(ctx).ParentInstanceID != "" || checkReleaseAccess(ctx) != nil {
 		return target
 	}
-	if a.BoundChannelReference(channelID) == reference {
+	if a.BoundChannelReference(ctx, channelID, "") == reference {
 		target.ChannelID = channelID
 	}
 	return target
 }
 
 // FileChannelControl reads the control generation needed to start a managed
-// transfer by saved ID. A catalog reader cannot obtain this device information
+// transfer by saved ID or exact visible nickname. A catalog reader cannot obtain this device information
 // without a current file permission. The start checks the exact operation again.
-func (a *Application) FileChannelControl(ctx context.Context, id string) (proof ControlProof, err error) {
+func (a *Application) FileChannelControl(ctx context.Context, id, nickname string) (proof ControlProof, err error) {
 	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
 		return ControlProof{}, err
 	}
 	owner, ok := resultOwnerFromContext(ctx)
-	ref := a.BoundChannelReference(id)
+	ref := a.BoundChannelReference(ctx, id, nickname)
 	if !ok || ref == "" {
 		return ControlProof{}, ErrClientPermissionDenied
 	}

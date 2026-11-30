@@ -24,6 +24,7 @@ func (*controlTool) InputSchema() tool.InputSchema {
 		"wait_seconds": {Type: "integer", Description: "Human takeover wait limit, 1..3600 seconds (default 180)."},
 		"action":       {Type: "string", Enum: []string{"status", "begin", "renew", "end", "takeover", "allow", "result", "wait", "protect", "unprotect", "policies", "protect_saved", "unprotect_saved"}},
 		"session_id":   {Type: "string", Description: "Full opaque Session ID; result lookup also works after closure."},
+		"channel":      {Type: "string", Description: "Status only. Exact visible saved Channel nickname for a file transfer."},
 		"channel_id":   {Type: "string", Description: "Status only. Select the verified saved Channel for an independently authorized live file transfer."},
 		"version":      {Type: "string", Description: "Exact version returned by status; required except for status."},
 		"operation_id": {Type: "string", Description: "Exact operation from status, or omitted when idle/human. Never substitute a successor."},
@@ -34,6 +35,7 @@ func (t *controlTool) Call(ctx context.Context, input json.RawMessage) (tool.Res
 		Action      string `json:"action"`
 		MultiCall   bool   `json:"multi_call"`
 		SessionID   string `json:"session_id"`
+		Channel     string `json:"channel"`
 		ChannelID   string `json:"channel_id"`
 		Locale      string `json:"locale"`
 		WaitSeconds int    `json:"wait_seconds"`
@@ -47,11 +49,11 @@ func (t *controlTool) Call(ctx context.Context, input json.RawMessage) (tool.Res
 	if q.MultiCall && q.Action != "begin" {
 		return nil, errors.New("multi_call requires begin")
 	}
-	if q.ChannelID != "" {
-		if q.Action != "status" || q.SessionID != "" || q.Version != "" || q.OperationID != "" {
-			return nil, errors.New("channel_id requires status with no other target or control proof")
+	if q.ChannelID != "" || q.Channel != "" {
+		if q.ChannelID != "" && q.Channel != "" || q.Action != "status" || q.SessionID != "" || q.Version != "" || q.OperationID != "" {
+			return nil, errors.New("a saved Channel requires status with exactly one selector and no control proof")
 		}
-		proof, err := t.application.FileChannelControl(ctx, q.ChannelID)
+		proof, err := t.application.FileChannelControl(ctx, q.ChannelID, q.Channel)
 		if err != nil {
 			return nil, err
 		}

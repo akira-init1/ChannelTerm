@@ -58,6 +58,74 @@ func TestCheckpointTargetRequiresFreshBindingOnRestart(t *testing.T) {
 	}
 }
 
+func TestReusedChannelNicknameCannotCarryFileControlToAnotherRegistration(t *testing.T) {
+	root := t.TempDir()
+	a := managedTestApplication(t, root, sshtransport.Config{})
+	a.configPath = filepath.Join(t.TempDir(), "config.toml")
+	a.catalog = config.ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
+	operator := transferOperator(t.Context())
+	issuer := config.CredentialGenerationTag("nickname-fixture")
+	ctx := WithCredentialGeneration(WithClientAccess(operator, ClientAccess{Write: true, Manage: true}), issuer)
+	_, instance, err := a.RegisterClientInstance(ctx, InstanceRegistration{Name: "fixture", Entry: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, err = a.BindClientInstance(WithInstanceProof(ctx, instance), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx = ExternalControl(ctx)
+	policies := map[string]config.LiveFilePolicy{}
+	bind := func(name string) config.SavedChannel {
+		t.Helper()
+		terminal := newFakeConnectedSession(name)
+		if err := terminal.Connect(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.manager.RegisterWithMetadata(terminal, session.SessionMetadata{Transport: "serial", Endpoint: name}); err != nil {
+			t.Fatal(err)
+		}
+		saved, err := a.catalog.Create(operator, name, "serial", name, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ref, _ := a.manager.Reference(name)
+		if err := a.BindSavedChannel(operator, saved.ID, name, ref); err != nil {
+			t.Fatal(err)
+		}
+		policies[name] = config.LiveFilePolicy{Reference: ref, Allow: []config.FilePermission{{ClientID: "operator", CredentialGeneration: issuer, Protocol: "serial", Direction: "send"}}}
+		return saved
+	}
+	first, next := bind("bench"), bind("other")
+	if err := config.Save(a.configPath, config.File{FileTransfer: config.FileTransfer{Root: root, LiveSessions: policies}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ReloadFileTransferConfig(operator); err != nil {
+		t.Fatal(err)
+	}
+	proof, err := a.FileChannelControl(ctx, "", first.Name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.catalog.Rename(operator, first.ID, "original", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.catalog.Rename(operator, next.ID, first.Name, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := a.FileChannelControl(ctx, "", first.Name)
+	if err != nil || replacement.Version == proof.Version {
+		t.Fatalf("new owner of nickname has no distinct control generation: %v", err)
+	}
+	q := TransferRequest{Channel: first.Name, RequestID: "old-proof", Direction: "send", Sources: []string{"source"}, Destination: "/out"}
+	if _, err := a.StartFileTransfer(WithControlProof(ctx, proof), q); !errors.Is(err, ErrControlStale) {
+		t.Fatalf("retired nickname proof admitted against replacement: %v", err)
+	}
+	if len(a.transfers.runs) != 0 {
+		t.Fatal("stale proof published a transfer")
+	}
+}
+
 func TestChannelDiscoveryAndControlUsePublishedFilePermissions(t *testing.T) {
 	root := t.TempDir()
 	a := managedTestApplication(t, root, sshtransport.Config{})
@@ -139,7 +207,7 @@ func TestChannelDiscoveryAndControlUsePublishedFilePermissions(t *testing.T) {
 			!slices.Equal(rows[0].Capabilities, []string{"terminal.read", "terminal.write", "file.serial.receive", "file.serial.send"}) {
 			t.Errorf("catalog = %+v, want permissions %v and availability %s", rows[0], permissions, availability)
 		}
-		proof, err := a.FileChannelControl(ctx, saved.ID)
+		proof, err := a.FileChannelControl(ctx, saved.ID, "")
 		if wantErr == nil {
 			if err != nil || proof.Version == "" {
 				t.Errorf("granted control proof: %+v %v", proof, err)

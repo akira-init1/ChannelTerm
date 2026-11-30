@@ -29,6 +29,7 @@ type TransferRequest struct {
 	RequestID      string   `json:"request_id"`
 	Direction      string   `json:"direction"`
 	Transport      string   `json:"transport"`
+	Channel        string   `json:"channel,omitempty"`
 	ChannelID      string   `json:"channel_id,omitempty"`
 	SessionID      string   `json:"session_id,omitempty"`
 	SSHProfile     string   `json:"ssh_profile,omitempty"`
@@ -136,7 +137,7 @@ func (r *transferRun) update(f func(*TransferStatus)) {
 // Retry the same request_id and exact arguments to retrieve the retained task.
 // All external callers need write access; configured root/SSH grants are still
 // required for trusted internal callers. Unregistered stdio is read-only.
-// CloseFileTransfers belongs to composition.
+// Host shutdown joins admitted tasks through worker cleanup.
 func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) (TransferStatus, error) {
 	if err := RequireControlIdentity(ctx); err != nil {
 		return TransferStatus{}, err
@@ -157,10 +158,10 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	defer finish()
 	q.Sources = append([]string(nil), q.Sources...)
 	encoded, _ := json.Marshal(q)
-	if q.ChannelID != "" {
+	if q.ChannelID != "" || q.Channel != "" {
 		// Resolve before locking transfer admission. Preserve the original request
 		// fingerprint so an exact retry can still retrieve its existing result.
-		q.SessionID = a.BoundChannelReference(q.ChannelID)
+		q.SessionID = a.BoundChannelReference(ctx, q.ChannelID, q.Channel)
 	}
 	r, err := a.reserveFileTransfer(ctx, q, string(encoded))
 	if err != nil {
@@ -223,7 +224,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	var key config.ManualConnection
 	var sessionID string
 	var live *sshtransport.Connection
-	if q.ChannelID != "" && q.SessionID == "" {
+	if (q.ChannelID != "" || q.Channel != "") && q.SessionID == "" {
 		return nil, ErrClientPermissionDenied
 	}
 	if q.SessionID != "" {
@@ -647,20 +648,20 @@ func validateTransferRequest(q TransferRequest) error {
 	switch q.Transport {
 	case "serial", "sftp", "scp":
 	case "":
-		if q.ChannelID == "" {
+		if q.ChannelID == "" && q.Channel == "" {
 			return errors.New("transport is required for a Session or SSH profile")
 		}
 	default:
 		return errors.New("transport must be serial, sftp or scp")
 	}
 	targets := 0
-	for _, target := range []string{q.ChannelID, q.SessionID, q.SSHProfile} {
+	for _, target := range []string{q.ChannelID, q.Channel, q.SessionID, q.SSHProfile} {
 		if target != "" {
 			targets++
 		}
 	}
 	if targets != 1 || q.Transport == "serial" && q.SSHProfile != "" {
-		return errors.New("select one bound channel_id, live session_id, or SSH-only ssh_profile")
+		return errors.New("select exactly one target: channel, channel_id, session_id or ssh_profile")
 	}
 	if q.Mode != "" && q.Mode != "auto" && q.Mode != "files" && q.Mode != "tar" && q.Mode != "tar.gz" {
 		return errors.New("mode must be auto, files, tar or tar.gz")

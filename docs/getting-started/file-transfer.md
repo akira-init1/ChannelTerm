@@ -16,6 +16,18 @@ interop, local paths and the HTTP credential belong to the OS running the chosen
 
 ## Managed MCP transfers
 
+To upload a Host file to a saved Channel named `bench`, check `channel_info` for
+the current credential's file permissions. Call `terminal_control` with
+`{"action":"status","channel":"bench"}` and pass the returned proof in the next
+call's `_meta["io.channelterm/control"]`. Start `file_transfer` with:
+
+```json
+{"action":"start","channel":"bench","direction":"send","sources":["firmware.bin"],"destination":"/tmp/firmware.bin","request_id":"upload-01"}
+```
+
+The Host selects an authorized protocol. Poll `status` with the returned transfer ID.
+An exact retry retrieves the retained task even if the Channel is renamed.
+
 To inspect who initiated a Host-managed task without opening private transfer details, call
 `file_transfer_list` with `{}`. Agents see summaries for tasks started with their current
 credential and delegation. A human management client can review progress across clients.

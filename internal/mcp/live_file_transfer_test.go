@@ -130,8 +130,13 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 			t.Fatal(err)
 		}
 	}
-	agent := app.WithClientAccess(app.WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-file-agent", Kind: "agent", Name: "File agent"}), app.ClientAccess{Write: true})
-	tag := config.CredentialGenerationTag("fixture-file-agent-token")
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+	issued, token, err := store.AddAgent("fixture", "File agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := app.WithClientAccess(app.WithClientIdentity(t.Context(), session.ClientIdentity{ID: issued.ID, Kind: "agent", Name: "File agent"}), app.ClientAccess{Write: true})
+	tag := config.CredentialGenerationTag(token)
 	agent = app.WithCredentialGeneration(agent, tag)
 	client, closeClient := connectTestClientAs(t, registry, agent)
 	defer closeClient()
@@ -196,11 +201,11 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	}
 	deny()
 	humanCtx := testControlContext(t.Context())
-	publish(id, "SSH-stale", []config.FilePermission{permit("CL-file-agent", "scp", "send")})
+	publish(id, "SSH-stale", []config.FilePermission{permit(issued.ID, "scp", "send")})
 	if err := a.ReloadFileTransferConfig(humanCtx); err == nil {
 		t.Fatal("granted stale connection reference")
 	}
-	grant(opened.Info.Metadata.Reference, "CL-file-agent")
+	grant(opened.Info.Metadata.Reference, issued.ID)
 	if err := a.ReloadFileTransferConfig(humanCtx); err == nil {
 		t.Fatal("granted a short reference")
 	}
@@ -210,12 +215,12 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	}
 	deny()
 	// An unrelated protocol or direction for this same credential cannot authorize SCP send.
-	publish(id, reference, []config.FilePermission{permit("CL-file-agent", "sftp", "send"), permit("CL-file-agent", "scp", "receive")})
+	publish(id, reference, []config.FilePermission{permit(issued.ID, "sftp", "send"), permit(issued.ID, "scp", "receive")})
 	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 		t.Fatal(err)
 	}
 	deny()
-	grant(id, "CL-file-agent")
+	grant(id, issued.ID)
 	if err := a.ReloadFileTransferConfig(agent); !errors.Is(err, app.ErrClientPermissionDenied) {
 		t.Fatal("agent changed grant", err)
 	}
@@ -291,19 +296,44 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	auto := args("", "saved-auto", "receive", "/target", "auto-out")
 	delete(auto, "transport")
 	delete(auto, "session_id")
+	auto["channel"] = saved.Name
+	namedControl := map[string]any{"action": "status", "channel": saved.Name}
+	if result := callTool(t, client, "terminal_control", namedControl); !result.IsError {
+		t.Fatal("file grant disclosed a hidden catalog nickname")
+	}
+	if result := callTool(t, client, "file_transfer", auto); !result.IsError {
+		t.Fatal("file grant allowed an undiscoverable nickname")
+	}
+	if err := catalog.SetVisibility(t.Context(), store, saved.ID, issued.ID, true); err != nil {
+		t.Fatal(err)
+	}
 	auto["channel_id"] = saved.ID
+	if result := callTool(t, client, "file_transfer", auto); !result.IsError {
+		t.Fatal("accepted both Channel selectors")
+	}
+	delete(auto, "channel_id")
 	first := start(auto)
 	if s := finish(first, "status"); s["state"] != "completed" || s["transport"] != "sftp" {
 		t.Fatalf("automatic SSH transfer with both protocols granted: %v", s)
 	}
-	publish(id, reference, []config.FilePermission{permit("CL-file-agent", "scp", "receive")})
+	publish(id, reference, []config.FilePermission{permit(issued.ID, "scp", "receive")})
 	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 		t.Fatal(err)
 	}
 	if retry := start(auto); retry != first {
 		t.Fatal("grant change reissued an existing transfer")
 	}
+	if err := catalog.Rename(t.Context(), saved.ID, "renamed", ""); err != nil {
+		t.Fatal(err)
+	}
+	if retry := start(auto); retry != first {
+		t.Fatal("renamed Channel lost its original request receipt")
+	}
 	auto["request_id"], auto["destination"] = "saved-auto-scp", "auto-scp-out"
+	if result := callTool(t, client, "file_transfer", auto); !result.IsError {
+		t.Fatal("new request admitted with a retired nickname")
+	}
+	auto["channel"] = "renamed"
 	if s := finish(start(auto), "status"); s["state"] != "completed" || s["transport"] != "scp" {
 		t.Fatalf("automatic SSH transfer with only SCP granted: %v", s)
 	}
@@ -311,7 +341,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	if res := callTool(t, client, "file_transfer", auto); !res.IsError {
 		t.Fatal("automatic protocol selection crossed the direction grant")
 	}
-	grant(id, "CL-file-agent")
+	grant(id, issued.ID)
 	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 		t.Fatal(err)
 	}
@@ -342,7 +372,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		}
 		echo()
 		if action == "revoke" {
-			publish(id, reference, []config.FilePermission{permit("CL-file-agent", "scp", "receive")})
+			publish(id, reference, []config.FilePermission{permit(issued.ID, "scp", "receive")})
 		}
 		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 			t.Fatalf("active grant reload returned %v", err)
@@ -410,7 +440,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		t.Fatal(err)
 	}
 	deny()
-	grant(id, "CL-file-agent")
+	grant(id, issued.ID)
 	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 		t.Fatal(err)
 	}
@@ -487,7 +517,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		if res := callTool(t, client, "file_transfer", fresh); !res.IsError {
 			t.Fatal("new login inherited the previous file grant")
 		}
-		grant(id, "CL-file-agent")
+		grant(id, issued.ID)
 		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 			t.Fatal(err)
 		}

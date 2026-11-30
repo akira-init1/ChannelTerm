@@ -45,6 +45,7 @@ func configureControlTestClient(t *testing.T, c *protocol.Client) func(*protocol
 				data, _ := json.Marshal(q.Arguments)
 				var args struct {
 					SessionID string `json:"session_id"`
+					Channel   string `json:"channel"`
 					ChannelID string `json:"channel_id"`
 					DebugID   string `json:"debug_id"`
 					BridgeID  string `json:"bridge_id"`
@@ -55,9 +56,11 @@ func configureControlTestClient(t *testing.T, c *protocol.Client) func(*protocol
 					args.SessionID = targets[args.DebugID+args.BridgeID]
 					mu.Unlock()
 				}
-				if args.SessionID != "" || args.ChannelID != "" {
+				if args.SessionID != "" || args.ChannelID != "" || args.Channel != "" {
 					target := map[string]any{"action": "status", "session_id": args.SessionID}
-					if args.ChannelID != "" {
+					if args.Channel != "" {
+						target = map[string]any{"action": "status", "channel": args.Channel}
+					} else if args.ChannelID != "" {
 						target = map[string]any{"action": "status", "channel_id": args.ChannelID}
 					}
 					result, err := remote.CallTool(ctx, &protocol.CallToolParams{Name: "terminal_control", Arguments: target})
@@ -69,7 +72,7 @@ func configureControlTestClient(t *testing.T, c *protocol.Client) func(*protocol
 						}
 						_ = json.Unmarshal(data, &status)
 						p := status.Proof
-						if args.ChannelID == "" {
+						if args.ChannelID == "" && args.Channel == "" {
 							p = app.ControlProof{Version: status.Control.Version, OperationID: status.Control.OperationID}
 						}
 						q.Meta["io.channelterm/control"] = p

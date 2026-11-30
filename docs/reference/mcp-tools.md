@@ -234,10 +234,9 @@ It does not upload bytes from another MCP client's computer. Enable the
   direction for the configured account and pinned host key. The Host checks admission
   before accepting a new task or dialing its target.
 - `action=start` requires `request_id`, `direction=send|receive`,
-  `sources` (1..128 literal paths) and `destination`. Select one target. Use `channel_id` from
-  `channel_info` for a saved Channel bound to an open terminal, or `session_id` for a live Session.
+  `sources` (1..128 literal paths) and `destination`. Select one target. Use `channel` for an exact visible nickname, `channel_id` for an immutable saved ID, or `session_id` for a live Session. A saved Channel needs a verified open binding. Resolving a nickname requires catalog visibility for this credential.
   With a saved Channel, omit `transport` to use serial or the first authorized SSH protocol for this direction (SFTP, then SCP). An explicit protocol must be authorized. The task fixes its protocol before device I/O; a service or transfer failure ends that attempt. Live Session and dedicated profile starts require `transport=serial|sftp|scp` as appropriate.
-  For a saved Channel, first call `terminal_control` with `action=status` and the same `channel_id`.
+  For a saved Channel, first call `terminal_control` with `action=status` and the same `channel` or `channel_id`.
   A client with a current file grant on an enabled service receives a `proof` containing the current version and any operation ID. Disabling the service or pausing the Agent withholds the proof. Pass it in the start call's
   `_meta["io.channelterm/control"]`. SSH also accepts `ssh_profile` for a dedicated connection. Both live selectors require current
   Session control, instance metadata and a grant for this credential issuance, protocol and direction.
@@ -1467,7 +1466,7 @@ must be captured for that request, never silently refreshed after rejection. New
 has no existing Session generation; authentication/instance and connection grants still apply.
 
 `terminal_control` returns `action` on success. To prepare a managed file transfer, a client with
-write access and a matching live file grant can query `status` with the saved `channel_id`.
+write access and a matching live file grant can query `status` with the saved `channel_id` or a visible `channel` nickname.
 For the following Session actions use the complete opaque `session_id`.
 
 | Action | Additional input | Successful result |

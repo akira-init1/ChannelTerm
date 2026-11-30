@@ -16,7 +16,7 @@ no GUI-specific lifecycle or authentication policy is added to Core.
 
 The standalone Host supplies its saved resource catalog to Application. Discovery projects the public fields using the resource grants and the credential generation verified at request authentication. A list captures one immutable file-grant publication, then filters by the original verified registration, credential write ceiling and current endpoint restrictions. The caller sees the authorized protocol/direction pairs. Each task still goes through live admission. It does not enumerate hardware, acquire leases or retain Sessions. [Discovery contract](../reference/mcp-tools.md#saved-channel-discovery).
 
-For a managed transfer, a saved Channel ID resolves to its confirmed live registration. Both
+For a managed transfer, an immutable saved ID or an exact nickname visible to the credential resolves to the confirmed live registration. The Host captures that registration for execution. Renaming or reusing the nickname cannot retarget the task. Both
 Channel and Session selectors pass through the same file grant, Session control and worker
 admission checks. Renaming a Channel preserves its ID. A removed or disconnected Channel cannot
 start a new transfer. A saved Channel request can omit its protocol. Application chooses from the verified backend and this credential's grants for the requested direction under the transfer admission lock. SSH prefers SFTP and can select SCP when only SCP is granted. An exact retry returns the original task and protocol to its owner.

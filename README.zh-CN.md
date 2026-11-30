@@ -6,7 +6,7 @@
 
 ChannelTerm 让你和 AI 客户端共享真实的串口或 SSH 终端：读取同一份设备输出、看到 AI 的终端命令，并轮流操作开发板。支持 Windows、Linux 和 macOS，通过 MCP 接入外部 AI 客户端。
 
-可以给串口或 SSH 目标起名并保存，再选择哪些 Agent 凭据可以查询它。[管理已保存的通道](docs/reference/cli.md#saved-channels)。
+可以给串口或 SSH 目标起名并保存，再选择哪些 Agent 凭据可以查询它。Host 核实绑定并授予文件权限后，Agent 即可按昵称传输文件。[管理已保存的通道](docs/reference/cli.md#saved-channels)。
 
 也可以让 AI 使用 GDB 设置断点、单步执行 Linux 程序、检查变量。Windows 连串口、WSL2 跑 GDB；或者保留共享串口控制台，让 GDB 走开发板网口。[选择调试方案](#gdb-debugging)。
 
