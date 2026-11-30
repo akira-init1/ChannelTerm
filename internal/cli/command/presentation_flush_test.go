@@ -193,7 +193,7 @@ func TestPendingOutputFailureReachesCLI(t *testing.T) {
 				}
 			} else {
 				attached := &fakeAttachSession{recentData: []byte("Choose action? ")}
-				err = runAttachSession(ctx, []string{"SER-1"}, input, &output, func(context.Context, string, string) (attachSession, error) { return attached, nil })
+				err = runAttach(ctx, []string{"SER-1"}, input, &output, func(context.Context, string, string) (attachSession, error) { return attached, nil })
 			}
 			if !errors.Is(err, io.ErrClosedPipe) {
 				t.Fatalf("CLI error = %v, want output failure", err)

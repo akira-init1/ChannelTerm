@@ -55,7 +55,7 @@ func TestDebugReportsReachMultipleAttachmentsAndReplayHistory(t *testing.T) {
 		defer input.Close()
 		defer inputWriter.Close()
 		go func() {
-			done <- runAttachSession(ctx, []string{"--endpoint", host.server.URL, "board"}, input, output, newMCPAttachSession)
+			done <- runAttach(ctx, []string{"board", "--endpoint", host.server.URL}, input, output, newMCPAttachSession)
 		}()
 	}
 	waitForText := func(want string) {

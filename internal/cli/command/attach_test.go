@@ -1243,3 +1243,19 @@ func decodeStructured(t *testing.T, value any, destination any) {
 		t.Fatalf("unmarshal structured result: %v", err)
 	}
 }
+
+func TestAttachRequiresTargetBeforeOptions(t *testing.T) {
+	for _, args := range [][]string{
+		{"--endpoint", defaultMCPEndpoint, "SER-1"},
+		{"--private", "COM8"},
+		{"--baud", "9600", "/dev/ttyUSB0"},
+	} {
+		err := runAttach(t.Context(), args, strings.NewReader(""), io.Discard, func(context.Context, string, string) (attachSession, error) {
+			t.Fatal("flag-first invocation opened a Session")
+			return nil, nil
+		})
+		if err == nil || !strings.Contains(err.Error(), "before options") {
+			t.Fatalf("args=%q err=%v", args, err)
+		}
+	}
+}

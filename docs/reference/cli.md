@@ -737,9 +737,10 @@ The normal target-first forms are:
 | `--label` | empty | Display-only label for a newly created shared Session; not an identifier. |
 | `--help`, `-h` | false | Print command help without connecting. |
 
-For compatibility, flags may precede an existing Session reference, but the documented
-human-oriented syntax places the target or Session first. Serial options with a Session reference
-are rejected. `--private` with a Session reference is rejected.
+Place the target or Session before all options. To migrate a flag-first invocation, use
+`channelterm attach SER-1 --endpoint URL` with the existing Session's reference from
+`channelterm list`. A native serial address requests a connection to that port.
+Serial options and `--private` require a native serial target.
 
 When opening a target against the default local endpoint, `attach` may start
 `channelterm mcp --transport http` in the background and wait up to five seconds for readiness. That

@@ -15,7 +15,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -64,7 +63,7 @@ func runSharedSSH(ctx context.Context, endpoint string, c sshtransport.Config, l
 	if _, err := fmt.Fprintf(output, "SSH Session %s\nShared Host: %s\nCtrl+] q detaches. Reattach: channelterm attach %s --endpoint %s\n", id, endpoint, id, endpoint); err != nil {
 		return err
 	}
-	return runAttachSessionWithInterrupts(ctx, []string{"--endpoint", endpoint, "--highlight=" + strconv.FormatBool(highlight), "--status-bar=" + strconv.FormatBool(statusBar), id}, input, output, newMCPAttachSession, interrupts)
+	return runAttachedSession(ctx, endpoint, id, attachmentDisplay{highlight: highlight, statusBar: statusBar}, input, output, newMCPAttachSession, interrupts, nil)
 }
 
 var sharedSSHIdentifier = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)

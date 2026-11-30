@@ -138,79 +138,31 @@ func runAttach(ctx context.Context, args []string, input io.Reader, output io.Wr
 	return runAttachWithInterrupts(ctx, args, input, output, newAttach, nil)
 }
 
-// runAttachWithInterrupts uses optional process-level Console interruptions as
-// another input source for the one attach input dispatcher.
-func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
-	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		return runAttachTargetFirstWithInterrupts(ctx, "COM8", args, input, output, newAttach, interrupts)
-	}
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		return runAttachTargetFirstWithInterrupts(ctx, args[0], args[1:], input, output, newAttach, interrupts)
-	}
-	return runAttachSessionWithInterrupts(ctx, args, input, output, newAttach, interrupts)
+// attachmentDisplay holds validated settings for one view. The zero codec
+// preserves the default UTF-8 byte stream, including for SSH attachments.
+type attachmentDisplay struct {
+	codec                terminalCodec
+	highlight, statusBar bool
+	description          string
 }
 
-// runAttachSession creates a client-specific cursor and bridges local terminal
-// I/O to an already-open Session. Cancellation detaches only this CLI client;
-// it does not call terminal_close or otherwise change the Manager-owned lifecycle.
-func runAttachSession(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory) (err error) {
-	return runAttachSessionWithInterrupts(ctx, args, input, output, newAttach, nil)
-}
-
-func runAttachSessionWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
-	return runAttachSessionWithInputEnd(ctx, args, input, output, newAttach, interrupts, nil)
-}
-
-// runAttachSessionWithInputEnd lets a foreground Host owner close its lifetime
-// when local input ends. Ordinary attachments pass nil and retain their existing
-// behavior. Owner shutdown cancels the remote write worker; input EOF does not
-// drain queued input before the Host and its Sessions are closed.
-func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal, onInputEnd func()) (err error) {
-	flags := flag.NewFlagSet("attach", flag.ContinueOnError)
-	presentationOptions := defineTerminalFlags(flags)
-	flags.SetOutput(output)
-	endpoint := flags.String("endpoint", defaultMCPEndpoint, "MCP Streamable HTTP endpoint")
-	highlightEnabled := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
-	help := flags.Bool("help", false, "show help and exit")
-	shortHelp := flags.Bool("h", false, "show help and exit")
-	flags.Usage = func() {
-		writeAttachTargetUsage(output)
-		fmt.Fprintln(output)
-		fmt.Fprintln(output, "For compatibility, flags may also precede an existing SESSION reference.")
-		flags.PrintDefaults()
-	}
-	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
-		return err
-	}
-	if *help || *shortHelp {
-		flags.Usage()
-		return nil
-	}
-	if flags.NArg() == 0 {
-		return ErrAttachSessionIDRequired
-	}
-	if flags.NArg() > 1 {
-		return fmt.Errorf("unexpected attach argument %q", flags.Arg(1))
-	}
-	codec, err := presentationOptions.codec()
-	if err != nil {
-		return err
-	}
+// runAttachedSession opens a view of the exact Session chosen by its caller.
+// A foreground Host owner may shut down on input EOF; ordinary detach releases
+// only this client and leaves the shared Session running.
+func runAttachedSession(ctx context.Context, endpoint, id string, display attachmentDisplay, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal, onInputEnd func()) (err error) {
+	codec := &display.codec
 	if newAttach == nil {
 		return errors.New("attach session factory must not be nil")
 	}
 
-	attached, err := newAttach(ctx, *endpoint, flags.Arg(0))
+	attached, err := newAttach(ctx, endpoint, id)
 	if err != nil {
 		return err
 	}
 	defer func() {
 		closeErr := attached.Close()
 		if closeErr != nil && err == nil {
-			err = fmt.Errorf("detach session %q: %w", flags.Arg(0), closeErr)
+			err = fmt.Errorf("detach session %q: %w", id, closeErr)
 		}
 		remote, shared := attached.(*mcpAttachSession)
 		console, interactive := output.(*os.File)
@@ -221,7 +173,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	if err := writeTemporaryHostNotice(output, attached); err != nil {
 		return err
 	}
-	bar := newConsoleStatusBar(input, output, presentationOptions.statusBar)
+	bar := newConsoleStatusBar(input, output, display.statusBar)
 	rawInput, stopInputEcho, err := terminalinput.MakeRaw(input)
 	if err != nil {
 		return fmt.Errorf("configure console input: %w", err)
@@ -241,7 +193,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	if bar != nil {
 		output = bar
 	}
-	renderer := resolveHighlightRenderer(*highlightEnabled && !codec.hex, originalOutput, output)
+	renderer := resolveHighlightRenderer(display.highlight && !codec.hex, originalOutput, output)
 	readStatus := func(context.Context) (string, error) { return "Control unknown | Ctrl+] i: take control", nil }
 	if source, ok := attached.(interface {
 		statusBarText(context.Context) (string, error)
@@ -355,8 +307,8 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	if owner, ok := attached.(localFileTransferPresentation); ok {
 		owner.setFileTransferPresentation(presentation)
 	}
-	if presentationOptions.description != "" {
-		if err := writeLocalStatus([]byte("Description: " + presentationOptions.description)); err != nil {
+	if display.description != "" {
+		if err := writeLocalStatus([]byte("Description: " + display.description)); err != nil {
 			return err
 		}
 	}
@@ -464,14 +416,20 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	}
 }
 
-// runAttachTargetFirst supports the normal human-oriented order of target
-// first and options afterwards. It keeps the older flag-first Session form
-// available through runAttachSession for scripts that already use it.
-func runAttachTargetFirst(ctx context.Context, target string, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory) error {
-	return runAttachTargetFirstWithInterrupts(ctx, target, args, input, output, newAttach, nil)
-}
-
-func runAttachTargetFirstWithInterrupts(ctx context.Context, target string, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
+// runAttachWithInterrupts parses a single target-first grammar for serial
+// endpoints and existing Session references before opening either resource.
+func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
+	if len(args) == 0 || args[0] == "" {
+		return ErrAttachSessionIDRequired
+	}
+	target := args[0]
+	if strings.HasPrefix(target, "-") {
+		if len(args) != 1 || (target != "--help" && target != "-h") {
+			return errors.New("attach requires the target or Session before options; see channelterm attach --help")
+		}
+	} else {
+		args = args[1:]
+	}
 	flags := flag.NewFlagSet("attach", flag.ContinueOnError)
 	presentationOptions := defineTerminalFlags(flags)
 	flags.SetOutput(output)
@@ -500,9 +458,11 @@ func runAttachTargetFirstWithInterrupts(ctx context.Context, target string, args
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected attach argument %q", flags.Arg(0))
 	}
-	if _, err := presentationOptions.codec(); err != nil {
+	codec, err := presentationOptions.codec()
+	if err != nil {
 		return err
 	}
+	display := attachmentDisplay{codec: *codec, highlight: *highlightEnabled, statusBar: presentationOptions.statusBar, description: presentationOptions.description}
 	if classifyAttachDestination(target) == attachSerialDestination {
 		serialArgs := stripAttachControlFlags(args)
 		if *private {
@@ -524,7 +484,7 @@ func runAttachTargetFirstWithInterrupts(ctx context.Context, target string, args
 		if _, err := fmt.Fprintf(output, "Shared Session %s: %s (%s)\r\n", state, opened.Reference, opened.ID); err != nil {
 			return err
 		}
-		return runAttachSessionWithInterrupts(ctx, append(append([]string{"--endpoint", *endpoint, fmt.Sprintf("--highlight=%t", *highlightEnabled)}, presentationOptions.args()...), opened.ID), input, output, newAttach, interrupts)
+		return runAttachedSession(ctx, *endpoint, opened.ID, display, input, output, newAttach, interrupts, nil)
 	}
 	if *private {
 		return errors.New("--private requires a serial target such as COM8 or /dev/ttyUSB0")
@@ -532,7 +492,7 @@ func runAttachTargetFirstWithInterrupts(ctx context.Context, target string, args
 	if hasAttachSerialOption(flags) {
 		return errors.New("serial options require a serial target such as COM8 or /dev/ttyUSB0")
 	}
-	return runAttachSessionWithInterrupts(ctx, append(append([]string{"--endpoint", *endpoint, fmt.Sprintf("--highlight=%t", *highlightEnabled)}, presentationOptions.args()...), target), input, output, newAttach, interrupts)
+	return runAttachedSession(ctx, *endpoint, target, display, input, output, newAttach, interrupts, nil)
 }
 
 // writeAutoStartedHostNotice explains the attachment-owned Host lifecycle.

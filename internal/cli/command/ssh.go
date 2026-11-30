@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -257,9 +256,8 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		return err
 	}
 	ownerCtx := context.WithValue(hostCtx, localHTTPTokenKey{}, ownerToken)
-	return runAttachSessionWithInputEnd(ownerCtx, []string{
-		"--endpoint", endpoint, "--highlight=" + strconv.FormatBool(*highlight), "--status-bar=" + strconv.FormatBool(*statusBar), opened.Info.ID,
-	}, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = host.Close() })
+	display := attachmentDisplay{highlight: *highlight, statusBar: *statusBar}
+	return runAttachedSession(ownerCtx, endpoint, opened.Info.ID, display, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = host.Close() })
 }
 
 // sshOwnerAttachment releases the local MCP client after its owning Manager

@@ -148,7 +148,7 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 - `Ctrl+] t` toggles local-only `[HH:MM:SS]` timestamps before recognized shell prompts. It is off
   by default and does not timestamp ordinary output or change Session data.
 - `Ctrl+] f` is available only in a shared `attach`. Private `serial`, `connect`, and
-  `attach --private` connections report that file transfer requires shared attach. See
+  `attach TARGET --private` connections report that file transfer requires shared attach. See
   [file transfer](file-transfer.md) for the shared workflow.
 - `Ctrl+] Esc` cancels local escape mode without sending a byte to the remote terminal, reports
   `[ChannelTerm] Escape cancelled` locally, and returns subsequent input to normal remote

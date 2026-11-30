@@ -113,7 +113,7 @@ func TestTerminalHexIsReadOnlyAndDoesNotExecuteEscapes(t *testing.T) {
 
 func TestTerminalSettingsValidatedBeforeAttach(t *testing.T) {
 	for _, args := range [][]string{{"--encoding", "unknown"}, {"--view", "binary"}, {"--description", "bad\x1b[2J"}, {"--description", strings.Repeat("a", 513)}} {
-		err := runAttachSession(context.Background(), append(args, "SER-1"), strings.NewReader(""), io.Discard, func(context.Context, string, string) (attachSession, error) {
+		err := runAttach(context.Background(), append([]string{"SER-1"}, args...), strings.NewReader(""), io.Discard, func(context.Context, string, string) (attachSession, error) {
 			t.Fatal("attached before validation")
 			return nil, nil
 		})
