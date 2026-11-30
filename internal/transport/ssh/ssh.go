@@ -36,10 +36,13 @@ type Config struct {
 	// paths are tried once. Invalid/missing files fail before network access.
 	PrivateKeyPaths []string
 	KnownHostsPath  string
-	Timeout         time.Duration
-	Term            string
-	Columns         int
-	Rows            int
+	// HostKeyFingerprint optionally restricts the verified server to one
+	// OpenSSH SHA256 public key before any client authentication or trust prompt.
+	HostKeyFingerprint string
+	Timeout            time.Duration
+	Term               string
+	Columns            int
+	Rows               int
 
 	// KeepAliveInterval enables periodic authenticated probes after setup.
 	// Zero disables probes. KeepAliveCountMax defaults to 3 and bounds the
@@ -269,11 +272,15 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 				}
 				return nil
 			}
+			fingerprint := gossh.FingerprintSHA256(key)
+			if pin := t.config.HostKeyFingerprint; pin != "" && pin != fingerprint {
+				return stageError("host-key", errors.New("SSH peer does not match the authorized host key"))
+			}
 			if err := t.checkHostKey(setup, budget, host, remote, key); err != nil {
 				return stageError("host-key", err)
 			}
 			establishedKey = key.Marshal()
-			hostFingerprint = gossh.FingerprintSHA256(key)
+			hostFingerprint = fingerprint
 			return nil
 		},
 	})

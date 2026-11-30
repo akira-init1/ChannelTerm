@@ -199,6 +199,10 @@ normal EOF in the Session read path. No credentials are added to diagnostics.
 
 ### Dedicated file clients
 
+When a dedicated file grant supplies a host-key fingerprint, SSH verifies the presented
+key against the pin before prompting or sending client authentication. The normal
+`known_hosts` trust and revocation checks still apply to a matching key.
+
 `OpenFiles(ctx, "sftp"|"scp")` reuses the same private authenticated setup as `Connect`, then returns
 an owned `Files` client instead of a terminal Channel. SFTP requests the `sftp` subsystem with no PTY.
 SCP opens a non-PTY exec channel for a fixed, quoted `scp -t` or `scp -f` invocation on a POSIX server.

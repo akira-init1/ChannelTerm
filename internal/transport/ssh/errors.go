@@ -55,7 +55,7 @@ func IsSFTPInterruption(err, contextErr error) bool {
 	default:
 		return contextErr != nil && (err == sftp.ErrSSHFxConnectionLost || err == io.EOF ||
 			err == io.ErrClosedPipe || errors.Is(err, net.ErrClosed) ||
-			err == contextErr)
+			errors.Is(err, contextErr))
 	}
 }
 

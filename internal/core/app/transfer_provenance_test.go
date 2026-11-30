@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -20,7 +21,8 @@ func TestTransferSummaryManagementProjectionDoesNotGrantPrivateStatus(t *testing
 	a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
 	creator := WithClientIdentity(context.Background(), session.ClientIdentity{ID: "CL-agent", Name: "Agent", Kind: "agent", InstanceID: "CI-origin", OperationID: "CU-origin", Entry: "mcp", DeclaredEntry: "cli"})
 	creator = WithClientAccess(creator, ClientAccess{Write: true})
-	creator = WithCredentialGeneration(creator, "creator-issuance")
+	creator = WithCredentialGeneration(creator, config.CredentialGenerationTag("creator-issuance"))
+	grantTestProfileUpload(t, a, creator)
 	// Direct composition uses a real registered instance, as adapters do.
 	_, proof := registerInstance(t, a, creator)
 	creator, err := a.BindClientInstance(WithInstanceProof(creator, proof), "mcp")

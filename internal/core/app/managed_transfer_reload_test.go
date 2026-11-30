@@ -111,6 +111,7 @@ func TestRevocationPublishesDuringCleanupAndPreservesOtherProfile(t *testing.T) 
 	register := func(profile string) (*transferRun, context.Context) {
 		ctx, cancel := context.WithCancel(t.Context())
 		run := &transferRun{
+			owner:   transferOwner{local: true},
 			request: TransferRequest{SSHProfile: profile, Transport: "sftp"},
 			status:  TransferStatus{ID: profile, State: "running", Bytes: 4096},
 			cancel:  cancel, done: make(chan struct{}),
@@ -147,6 +148,68 @@ func TestRevocationPublishesDuringCleanupAndPreservesOtherProfile(t *testing.T) 
 	s := removed.snapshot()
 	if s.State != "running" || s.StopReason != "permission_revoked" || s.Bytes != 4096 || kept.snapshot().StopReason != "" {
 		t.Fatalf("unexpected cleanup state: removed=%+v kept=%+v", s, kept.snapshot())
+	}
+}
+
+func TestProfileReloadWithdrawsOneDirectionFromActiveJobs(t *testing.T) {
+	root := t.TempDir()
+	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("fixture"))
+	a := managedTestApplication(t, root, fileServer(t, true))
+	agent := WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-fixture", Kind: "agent"})
+	ctx := WithCredentialGeneration(WithClientAccess(agent, ClientAccess{Write: true}), config.CredentialGenerationTag("fixture-agent"))
+	grantTestProfileUpload(t, a, ctx)
+	file, err := config.Load(a.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := file.FileTransfer.ProfileGrants["board"]
+	download := policy.Allow[0]
+	download.Direction = "receive"
+	policy.Allow = append(policy.Allow, download)
+	publish := func() error {
+		t.Helper()
+		file.FileTransfer.ProfileGrants["board"] = policy
+		if err := config.Save(a.configPath, file); err != nil {
+			t.Fatal(err)
+		}
+		return a.ReloadFileTransferConfig(transferOperator(t.Context()))
+	}
+	if err := publish(); err != nil {
+		t.Fatal(err)
+	}
+	send := TransferRequest{SSHProfile: "board", RequestID: "up", Transport: "sftp", Direction: "send", Sources: []string{"source"}, Destination: "/out"}
+	receive := TransferRequest{SSHProfile: "board", RequestID: "down", Transport: "sftp", Direction: "receive", Sources: []string{"/in"}, Destination: "out"}
+	up, err := a.StartFileTransfer(ctx, send)
+	if err != nil {
+		t.Fatal(err)
+	}
+	down, err := a.StartFileTransfer(ctx, receive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy.Allow = []config.SSHFilePermission{download}
+	policy.User = "wrong-account"
+	if err := publish(); err == nil {
+		t.Fatal("published permissions for a different login")
+	}
+	policy.User = file.FileTransfer.SSH["board"].User
+	if err := publish(); err != nil {
+		t.Fatal(err)
+	}
+	send.RequestID = "new-upload"
+	if _, err := a.StartFileTransfer(ctx, send); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatal("revoked upload admitted", err)
+	}
+	stopped, err := a.FileTransferStatus(ctx, up.ID, false, 5*time.Second)
+	if err != nil || stopped.State != "cancelled" || stopped.StopReason != "permission_revoked" {
+		t.Fatalf("upload after revocation: %+v %v", stopped, err)
+	}
+	running, err := a.FileTransferStatus(ctx, down.ID, false, 0)
+	if err != nil || running.State != "running" || running.StopReason != "" {
+		t.Fatalf("unrelated download: %+v %v", running, err)
+	}
+	if _, err := a.FileTransferStatus(ctx, down.ID, true, 5*time.Second); err != nil {
+		t.Fatal(err)
 	}
 }
 

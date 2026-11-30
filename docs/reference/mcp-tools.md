@@ -226,6 +226,9 @@ One managed entry point transfers files between the **Host computer** and a remo
 It does not upload bytes from another MCP client's computer. Enable the
 [Host transfer grant](configuration.md#managed-file-transfer-grants) first.
 
+- A dedicated SSH profile must authorize the caller's credential generation, protocol and
+  direction for the configured account and pinned host key. The Host checks admission
+  before accepting a new task or dialing its target.
 - `action=start` requires `request_id`, `direction=send|receive`, `transport=serial|sftp|scp`,
   `sources` (1..128 literal paths) and `destination`. Serial requires only `session_id`; SSH
   requires exactly one of `ssh_profile` (dedicated connection) and `session_id` (operator-granted live connection). Starting on a live connection requires an open terminal, current Session control and instance metadata, and a grant for this credential issuance, protocol and direction. An admitted task can finish after the remote shell exits. Explicit disconnect or loss of the physical connection interrupts its file tasks. No credentials, key paths, globs or

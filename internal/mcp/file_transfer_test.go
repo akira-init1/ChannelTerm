@@ -14,7 +14,8 @@ import (
 func TestFileTransferMCPTaskStatusSchemaAndExactRetry(t *testing.T) {
 	manager := session.NewManager()
 	defer manager.Close()
-	a, err := app.New(app.Dependencies{Manager: manager, FileTransfer: config.FileTransfer{Root: t.TempDir(), SSH: map[string]config.FileTransferSSH{"fixture": {}}}})
+	policy := testProtocolFilePolicy("fixture", "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+	a, err := app.New(app.Dependencies{Manager: manager, FileTransfer: config.FileTransfer{Root: t.TempDir(), SSH: map[string]config.FileTransferSSH{"fixture": {User: "fixture"}}, ProfileGrants: map[string]config.ProfileFilePolicy{"fixture": policy}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,4 +67,14 @@ func TestFileTransferMCPTaskStatusSchemaAndExactRetry(t *testing.T) {
 		}
 	}
 
+}
+
+func testProtocolFilePolicy(user, pin string) config.ProfileFilePolicy {
+	policy := config.ProfileFilePolicy{User: user, HostKey: pin}
+	for _, protocol := range []string{"sftp", "scp"} {
+		for _, direction := range []string{"send", "receive"} {
+			policy.Allow = append(policy.Allow, config.SSHFilePermission{ClientID: "CL-protocol-test", CredentialGeneration: config.CredentialGenerationTag("protocol-test-issuance"), Protocol: protocol, Direction: direction})
+		}
+	}
+	return policy
 }

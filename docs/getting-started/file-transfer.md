@@ -61,7 +61,8 @@ Poll using the returned managed task ID:
 The AI chooses literal paths according to the user's intent. `auto` preserves files; ChannelTerm
 reports whether the serial upload used temporary TAR or per-file copies. For retained compressed
 output, use `mode="tar.gz"` and a filename such as `/tmp/release.tar.gz`. For SSH, choose `transport="sftp"` or `transport="scp"`. Use `ssh_profile="board"`
-for a dedicated login. To reuse a password or private-key login, open the Session on the
+for a dedicated login. Give the caller the required profile permission for the verified
+SSH account, host key, protocol and direction. To reuse a password or private-key login, open the Session on the
 standalone Host, authorize the agent for that Session in the
 [Host configuration](../reference/configuration.md#managed-file-transfer-grants), then supply
 its `session_id` and omit `ssh_profile`. The agent can send or receive with the same arguments

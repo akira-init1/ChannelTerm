@@ -48,6 +48,9 @@ type Host struct {
 type FileTransfer struct {
 	Root string                     `toml:"root,omitempty"`
 	SSH  map[string]FileTransferSSH `toml:"ssh,omitempty"`
+	// ProfileGrants defines the account, peer and operations approved for
+	// authenticated clients using a dedicated SSH connection.
+	ProfileGrants map[string]ProfileFilePolicy `toml:"profile_grants,omitempty"`
 	// LiveSessions takes effect only upon explicit management reload.
 	LiveSessions map[string]LiveFilePolicy `toml:"live_sessions,omitempty"`
 }
@@ -57,6 +60,20 @@ type FileTransfer struct {
 type LiveFilePolicy struct {
 	Reference string              `toml:"reference"`
 	Allow     []SSHFilePermission `toml:"allow"`
+}
+
+// ProfileFilePolicy identifies the authorized SSH principal separately from
+// the connection settings. A profile name or network address is insufficient.
+type ProfileFilePolicy struct {
+	User    string              `toml:"user"`
+	HostKey string              `toml:"host_key"`
+	Allow   []SSHFilePermission `toml:"allow"`
+}
+
+// MatchesProfile requires the configured account and a canonical OpenSSH
+// SHA-256 fingerprint. The SSH handshake verifies the fingerprint itself.
+func (p ProfileFilePolicy) MatchesProfile(profile FileTransferSSH) bool {
+	return p.User != "" && p.User == profile.User && validHostFingerprint(p.HostKey)
 }
 
 // SSHFilePermission permits one transfer direction and protocol for one

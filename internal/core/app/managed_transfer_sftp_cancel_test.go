@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,6 +22,10 @@ import (
 func TestManagedSFTPOutcome(t *testing.T) {
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
+	_, dialErr := (&net.Dialer{}).DialContext(cancelled, "tcp", "127.0.0.1:1")
+	if !errors.Is(dialErr, context.Canceled) {
+		t.Fatalf("expected a cancelled dial: %v", dialErr)
+	}
 	expired, stop := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
 	defer stop()
 	lost := errors.Join(sftp.ErrSSHFxConnectionLost, fmt.Errorf("send packet: %w", io.EOF))
@@ -31,6 +36,7 @@ func TestManagedSFTPOutcome(t *testing.T) {
 	}{
 		{"late cancel", "completed", "", cancelled, nil},
 		{"local cancel", "cancelled", "context canceled", cancelled, lost},
+		{"cancel during connect", "cancelled", "context canceled", cancelled, errors.Join(context.Canceled, dialErr)},
 		{"deadline", "failed", "deadline exceeded", expired, lost},
 		{"peer subsystem closed", "failed", "connection lost", t.Context(), lost},
 		{"physical disconnect", "failed", errSSHConnectionClosed.Error(), cancelled, errors.Join(lost, errSSHConnectionClosed)},

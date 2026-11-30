@@ -27,6 +27,16 @@ func TestAnonymousObserverCannotReadLocalOperatorTransfer(t *testing.T) {
 	}
 }
 
+func TestProfileConnectionSettingsDoNotAuthorizeAnExternalTransfer(t *testing.T) {
+	a := managedTestApplication(t, t.TempDir(), fileServer(t, false))
+	ctx := WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-fixture", Kind: "agent"})
+	ctx = WithCredentialGeneration(WithClientAccess(ctx, ClientAccess{Write: true}), config.CredentialGenerationTag("fixture"))
+	q := TransferRequest{RequestID: "ungranted", Direction: "receive", Transport: "sftp", SSHProfile: "board", Sources: []string{"/private"}, Destination: "out"}
+	if _, err := a.StartFileTransfer(ctx, q); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatalf("admission without a profile permission returned %v", err)
+	}
+}
+
 func TestRotatedCredentialCannotReadRetainedTransfer(t *testing.T) {
 	a := managedTestApplication(t, t.TempDir(), managedFileServer(t, 1<<30, false))
 	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
@@ -37,6 +47,7 @@ func TestRotatedCredentialCannotReadRetainedTransfer(t *testing.T) {
 	identity := session.ClientIdentity{ID: agent.ID, Kind: "agent"}
 	client := WithClientAccess(WithClientIdentity(t.Context(), identity), ClientAccess{Write: true})
 	original := WithCredentialGeneration(client, config.CredentialGenerationTag(firstToken))
+	grantTestProfileUpload(t, a, original)
 	// A missing source completes admission and produces a private preflight error.
 	q := TransferRequest{RequestID: "same", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"missing"}, Destination: "/out"}
 	first := managedWait(t, a, original, q)
@@ -54,6 +65,10 @@ func TestRotatedCredentialCannotReadRetainedTransfer(t *testing.T) {
 	if _, err := a.FileTransferStatus(replacement, first.ID, false, 0); err == nil {
 		t.Fatal("replacement credential inherited private status")
 	}
+	if _, err := a.StartFileTransfer(replacement, q); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatalf("replacement credential inherited the profile grant: %v", err)
+	}
+	grantTestProfileUpload(t, a, replacement)
 	second := managedWait(t, a, replacement, q)
 	if first.ID == second.ID {
 		t.Fatal("request ID crossed credential generations")

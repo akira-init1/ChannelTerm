@@ -66,6 +66,32 @@ func managedTestApplication(t *testing.T, root string, ssh sshtransport.Config) 
 	return a
 }
 
+// Publish the fixture's SFTP upload permission through the real reload boundary.
+func grantTestProfileUpload(t *testing.T, a *Application, ctx context.Context) {
+	t.Helper()
+	settings := a.transfers.settings
+	p := settings.SSH["board"]
+	trust, err := os.ReadFile(p.KnownHosts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, key, _, _, err := gossh.ParseKnownHosts(trust)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allow := config.SSHFilePermission{ClientID: ClientIdentityFromContext(ctx).ID, CredentialGeneration: credentialGeneration(ctx), Protocol: "sftp", Direction: "send"}
+	settings.ProfileGrants = map[string]config.ProfileFilePolicy{"board": {User: p.User, HostKey: gossh.FingerprintSHA256(key), Allow: []config.SSHFilePermission{allow}}}
+	if a.configPath == "" {
+		a.configPath = filepath.Join(t.TempDir(), "config.toml")
+	}
+	if err := config.Save(a.configPath, config.File{FileTransfer: settings}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ReloadFileTransferConfig(transferOperator(t.Context())); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func managedWait(t *testing.T, a *Application, ctx context.Context, q TransferRequest) TransferStatus {
 	t.Helper()
 	s, err := a.StartFileTransfer(ctx, q)
@@ -168,7 +194,8 @@ func TestManagedTransferRetainsInstanceAfterCallerEnds(t *testing.T) {
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "one.txt"), []byte("provenance"))
 	a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
 	ctx := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-test", Kind: "agent"}), ClientAccess{Write: true})
-	ctx = WithCredentialGeneration(ctx, "test-issuance")
+	ctx = WithCredentialGeneration(ctx, config.CredentialGenerationTag("test-issuance"))
+	grantTestProfileUpload(t, a, ctx)
 	_, proof := registerInstance(t, a, ctx)
 	bound, err := a.BindClientInstance(WithInstanceProof(ctx, proof), "mcp")
 	if err != nil {
@@ -310,7 +337,8 @@ func TestManagedTransferRetryOwnershipCancellationAndShutdown(t *testing.T) {
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("payload"))
 	a := managedTestApplication(t, root, fileServer(t, true))
 	ctx := WithClientAccess(WithClientIdentity(context.Background(), session.ClientIdentity{ID: "client-a", Kind: "agent"}), ClientAccess{Write: true})
-	ctx = WithCredentialGeneration(ctx, "client-a-issuance")
+	ctx = WithCredentialGeneration(ctx, config.CredentialGenerationTag("client-a-issuance"))
+	grantTestProfileUpload(t, a, ctx)
 	q := TransferRequest{RequestID: "retry", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/target"}
 	var wg sync.WaitGroup
 	ids := make(chan string, 12)

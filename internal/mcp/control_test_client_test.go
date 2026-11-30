@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -14,7 +15,7 @@ import (
 // Test composition supplies an authenticated user; protocol tests migrate using
 // the real public presence/control endpoints, never a production bypass flag.
 func testControlContext(ctx context.Context) context.Context {
-	ctx = app.WithCredentialGeneration(ctx, "protocol-test-issuance")
+	ctx = app.WithCredentialGeneration(ctx, config.CredentialGenerationTag("protocol-test-issuance"))
 	return app.WithClientAccess(app.WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-protocol-test", Kind: "user", Name: "Protocol test"}), app.ClientAccess{Write: true, Manage: true})
 }
 

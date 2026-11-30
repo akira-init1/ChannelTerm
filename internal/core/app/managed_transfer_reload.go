@@ -47,9 +47,13 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 		if strings.TrimSpace(name) == "" {
 			return errors.New("file transfer SSH profile requires a name")
 		}
-		if _, err := managedSSHTransport(profile); err != nil {
+		if _, err := managedSSHTransport(profile, candidate.ProfileGrants[name].HostKey); err != nil {
 			return fmt.Errorf("invalid file transfer SSH profile %q: %w", name, err)
 		}
+	}
+	profiles, err := compileProfileGrants(candidate)
+	if err != nil {
+		return err
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -64,10 +68,13 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 		return err
 	}
 	previous := c.settings
+	candidate.LiveSessions = nil
+	candidate.ProfileGrants = nil
 	c.settings = candidate
 	c.live = live
+	c.profiles = profiles
 	for _, run := range c.runs {
-		if !run.grantRetained(previous, candidate, live) {
+		if !run.grantRetained(previous, c) {
 			run.requestStop("permission_revoked")
 		}
 	}
@@ -76,15 +83,18 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 
 // An admitted worker keeps its original root and endpoint. Revoking either
 // permanently cancels its context, even if a later publication restores access.
-func (r *transferRun) grantRetained(previous, next config.FileTransfer, live map[string]liveSSHGrant) bool {
+func (r *transferRun) grantRetained(previous config.FileTransfer, c *transferCoordinator) bool {
+	next := c.settings
 	if next.Root == "" || filepath.Clean(previous.Root) != filepath.Clean(next.Root) {
 		return false
 	}
 	if name := r.request.SSHProfile; name != "" {
 		profile, ok := next.SSH[name]
-		return ok && effectiveFileProfile(previous.SSH[name]) == effectiveFileProfile(profile)
+		grant := c.profiles[name]
+		return ok && effectiveFileProfile(previous.SSH[name]) == effectiveFileProfile(profile) && r.profileHostKey == grant.hostKey &&
+			(r.owner.local || grant.allowed.allows(r.owner, r.request))
 	}
-	return r.request.Transport == "serial" || live[r.request.SessionID].allows(r.owner, r.request)
+	return r.request.Transport == "serial" || c.live[r.request.SessionID].allows(r.owner, r.request)
 }
 
 func effectiveFileProfile(profile config.FileTransferSSH) config.FileTransferSSH {

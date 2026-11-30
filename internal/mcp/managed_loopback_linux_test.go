@@ -21,6 +21,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
+	gossh "golang.org/x/crypto/ssh"
 )
 
 // TestManagedOpenSSHLoopback exercises the MCP and CLI against an explicitly
@@ -49,7 +50,16 @@ func TestManagedOpenSSHLoopback(t *testing.T) {
 	root, remote := t.TempDir(), t.TempDir()
 	mgr := session.NewManager()
 	defer mgr.Close()
-	a, err := app.New(app.Dependencies{Manager: mgr, FileTransfer: config.FileTransfer{Root: root, SSH: map[string]config.FileTransferSSH{"fixture": {User: cfg.User, Host: cfg.Host, Port: cfg.Port, PrivateKey: cfg.Identity, KnownHosts: cfg.Trust}}}})
+	trust, err := os.ReadFile(cfg.Trust)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, key, _, _, err := gossh.ParseKnownHosts(trust)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := testProtocolFilePolicy(cfg.User, gossh.FingerprintSHA256(key))
+	a, err := app.New(app.Dependencies{Manager: mgr, FileTransfer: config.FileTransfer{Root: root, SSH: map[string]config.FileTransferSSH{"fixture": {User: cfg.User, Host: cfg.Host, Port: cfg.Port, PrivateKey: cfg.Identity, KnownHosts: cfg.Trust}}, ProfileGrants: map[string]config.ProfileFilePolicy{"fixture": policy}}})
 	if err != nil {
 		t.Fatal(err)
 	}

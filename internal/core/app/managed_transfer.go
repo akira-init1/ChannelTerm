@@ -77,25 +77,27 @@ type transferCoordinator struct {
 	reload        sync.Mutex // serializes candidate reads through publication
 	mu            sync.Mutex
 	settings      config.FileTransfer
-	live          map[string]liveSSHGrant
+	live          map[string]sshFileGrant
+	profiles      map[string]profileFileGrant
 	runs          map[string]*transferRun
 	closed        bool
 }
 
 type transferRun struct {
-	admitted     chan struct{}
-	admissionErr error // written once before admitted is closed
-	connection   config.ManualConnection
-	liveSSH      *sshtransport.FileUse
-	mu           sync.Mutex
-	status       TransferStatus
-	request      TransferRequest
-	fingerprint  string
-	owner        transferOwner
-	created      time.Time
-	cancel       context.CancelFunc
-	done         chan struct{}
-	app          *Application
+	profileHostKey string // captured at admission, checked before SSH authentication
+	admitted       chan struct{}
+	admissionErr   error // written once before admitted is closed
+	connection     config.ManualConnection
+	liveSSH        *sshtransport.FileUse
+	mu             sync.Mutex
+	status         TransferStatus
+	request        TransferRequest
+	fingerprint    string
+	owner          transferOwner
+	created        time.Time
+	cancel         context.CancelFunc
+	done           chan struct{}
+	app            *Application
 	// Progress reporting is worker-owned; snapshots alone are read concurrently.
 	reportProgress func(TransferStatus) error
 	lastProgress   time.Time
@@ -265,8 +267,13 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 			return nil, ErrClientPermissionDenied
 		}
 		q.SessionID = ref
-	} else if _, ok := settings.SSH[q.SSHProfile]; !ok {
-		return nil, errors.New("unknown Host file-transfer SSH profile")
+	} else {
+		if !owner.local && !c.profiles[q.SSHProfile].allowed.allows(owner, q) {
+			return nil, ErrClientPermissionDenied
+		}
+		if _, ok := settings.SSH[q.SSHProfile]; !ok {
+			return nil, errors.New("unknown Host file-transfer SSH profile")
+		}
 	}
 	if q.Mode == "" {
 		q.Mode = "auto"
@@ -329,6 +336,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		}
 	}
 	r := &transferRun{liveSSH: use, connection: key, app: a, request: q, fingerprint: fingerprint, owner: owner, created: time.Now(), cancel: cancel, admitted: make(chan struct{}), done: make(chan struct{}), status: TransferStatus{Client: ClientIdentityFromContext(operationContext), ID: id, State: "running", Phase: "admitting", Transport: q.Transport, Mode: q.Mode}}
+	r.profileHostKey = c.profiles[q.SSHProfile].hostKey
 	if c.runs == nil {
 		c.runs = make(map[string]*transferRun)
 	}

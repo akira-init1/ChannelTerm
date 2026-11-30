@@ -30,7 +30,10 @@ configuration grants and cancels/joins tasks before closing the Session Manager.
 lifetime survives its starting request; client identity and exact retry fingerprints bind admission,
 observation and cancellation. Serial captures a never-reused registration reference, renews a private
 lease and restores the child shell before release. Failed recovery closes that Session.
-Profile-backed SFTP/SCP opens a dedicated connection. A live SSH task validates the current
+Profile-backed SFTP/SCP opens a dedicated connection. External callers need a grant
+for their credential generation, direction and protocol on the profile's account and
+pinned SSH peer. Reload checks that same permission before retaining each job.
+A live SSH task validates the current
 Session control proof and its credential issuance's grant for the requested direction and
 protocol, then reserves a file use on the exact
 registered connection. The worker keeps that reference through cleanup, including when the

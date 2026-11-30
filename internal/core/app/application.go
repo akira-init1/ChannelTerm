@@ -147,6 +147,12 @@ func New(dependencies Dependencies) (*Application, error) {
 	application.leases.onExpired = application.publishExpiredLease
 	application.idle.policy = dependencies.Idle
 	application.transfers.settings = dependencies.FileTransfer
+	profiles, err := compileProfileGrants(dependencies.FileTransfer)
+	if err != nil {
+		return nil, err
+	}
+	application.transfers.profiles = profiles
+	application.transfers.settings.ProfileGrants = nil
 	application.transfers.interruptions = dependencies.TransferInterruptions
 	// Live grants require an explicit reload after the target Session exists.
 	application.transfers.settings.LiveSessions = nil

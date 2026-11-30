@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	gossh "golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
@@ -133,12 +134,16 @@ func TestFirstHostTrustAndReconnect(t *testing.T) {
 // TestHostTrustRejectionDoesNotRequestPassword ensures unsafe or failed trust
 // decisions neither modify existing records nor solicit credentials.
 func TestHostTrustRejectionDoesNotRequestPassword(t *testing.T) {
-	for _, mode := range []string{"no", "cancel", "changed", "revoked", "write-failure", "concurrent-change"} {
+	for _, mode := range []string{"no", "cancel", "changed", "revoked", "wrong-pin", "write-failure", "concurrent-change"} {
 		t.Run(mode, func(t *testing.T) {
 			server := startTestServer(t, "password")
 			original, _ := os.ReadFile(server.config.KnownHostsPath)
 			address := net.JoinHostPort(server.config.Host, strconv.Itoa(server.config.Port))
 			var data []byte
+			if mode == "wrong-pin" {
+				data = original
+				server.config.HostKeyFingerprint = gossh.FingerprintSHA256(testSigner(t).PublicKey())
+			}
 			if mode == "changed" {
 				data = []byte(knownhosts.Line([]string{address}, testSigner(t).PublicKey()) + "\n")
 			}
@@ -188,7 +193,7 @@ func TestHostTrustRejectionDoesNotRequestPassword(t *testing.T) {
 			if passwordCalls != 0 {
 				t.Fatal("password requested before trust")
 			}
-			if (mode == "changed" || mode == "revoked") && confirmCalls != 0 {
+			if (mode == "changed" || mode == "revoked" || mode == "wrong-pin") && confirmCalls != 0 {
 				t.Fatal("prompted to replace an existing key")
 			}
 			if mode == "write-failure" {

@@ -17,18 +17,18 @@ import (
 )
 
 // managedSSHTransport validates the Host profile and loads its keys without dialing.
-func managedSSHTransport(p config.FileTransferSSH) (*sshtransport.Transport, error) {
+func managedSSHTransport(p config.FileTransferSSH, hostKey string) (*sshtransport.Transport, error) {
 	if !filepath.IsAbs(p.PrivateKey) || !filepath.IsAbs(p.KnownHosts) {
 		return nil, errors.New("SSH profile private_key and known_hosts must be absolute Host paths")
 	}
-	return sshtransport.New(sshtransport.Config{User: p.User, Host: p.Host, Port: p.Port, PrivateKeyPath: p.PrivateKey, KnownHostsPath: p.KnownHosts, Timeout: 10 * time.Second, KeepAliveInterval: 15 * time.Second})
+	return sshtransport.New(sshtransport.Config{User: p.User, Host: p.Host, Port: p.Port, PrivateKeyPath: p.PrivateKey, KnownHostsPath: p.KnownHosts, HostKeyFingerprint: hostKey, Timeout: 10 * time.Second, KeepAliveInterval: 15 * time.Second})
 }
 
 func (r *transferRun) openManagedSSH(ctx context.Context, settings config.FileTransfer) (*sshtransport.Files, error) {
 	if r.liveSSH != nil {
 		return r.liveSSH.OpenFiles(ctx, r.request.Transport)
 	}
-	t, err := managedSSHTransport(settings.SSH[r.request.SSHProfile])
+	t, err := managedSSHTransport(settings.SSH[r.request.SSHProfile], r.profileHostKey)
 	if err != nil {
 		return nil, err
 	}

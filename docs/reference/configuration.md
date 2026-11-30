@@ -71,6 +71,27 @@ private_key = '/home/operator/.ssh/id_ed25519'
 known_hosts = '/home/operator/.ssh/known_hosts'
 ```
 
+The profile supplies connection settings. Before an authenticated client can start a
+dedicated transfer, the operator must also grant the required operation. Obtain the
+server's OpenSSH SHA256 host-key fingerprint through a trusted channel. On the Host,
+use `channelterm clients grant-ref CLIENT_ID` for the current credential generation.
+For example, to allow this client to upload over SFTP, replace the placeholders below.
+
+```toml
+[file_transfer.profile_grants.board]
+user = 'operator'
+host_key = '<verified OpenSSH SHA256 fingerprint>'
+allow = [
+  { client_id = "CL-example", credential_generation = "<64 lowercase hex digits>", protocol = "sftp", direction = "send" },
+]
+```
+
+The grant names a configured profile and must match its account. The Host checks both
+the pinned key and `known_hosts` before client authentication. Existing profiles remain
+readable. Add explicit permissions and reload to authorize a client after upgrading.
+Removing a permission cancels active jobs that require it. Credential rotation requires
+a new grant for the replacement credential.
+
 To grant an authenticated SSH Session on the same standalone HTTP Host, log in through the
 desktop or `channelterm ssh --shared`. Obtain the open Session's opaque ID and current
 reference. On the Host account, run `channelterm clients grant-ref CLIENT_ID` to obtain
