@@ -127,7 +127,7 @@ func (t *bridgeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resu
 	var err error
 	switch t.name {
 	case "debug_bridge_status":
-		status, err = t.application.RSPBridgeStatus(q.BridgeID, q.Owner)
+		status, err = t.application.RSPBridgeStatus(ctx, q.BridgeID, q.Owner)
 	case "debug_bridge_renew":
 		status, err = t.application.RenewRSPBridge(q.BridgeID, q.Owner)
 	default:

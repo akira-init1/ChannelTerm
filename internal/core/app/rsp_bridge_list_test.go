@@ -9,10 +9,100 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/debugger"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
+
+func TestRetainedBridgeStatusRequiresOriginalCredentialAndEndpoint(t *testing.T) {
+	a, s := bridgeFixture(t)
+	origin := controlTestClient(t, a, "CL-origin", "agent")
+	principal, ok := resultOwnerFromContext(origin)
+	if !ok {
+		t.Fatal("missing fixture principal")
+	}
+	ref, _ := a.manager.Reference(s.ID())
+	key := a.connectionFor(ref)
+	saved := BridgeStatus{BridgeID: "RSP-retained", SessionID: s.ID(), State: "failed", Error: "fixture failure"}
+	a.bridges.runs = map[string]*bridgeRun{saved.BridgeID: {
+		principal: principal, reference: ref, connection: key, terminal: s,
+		request: BridgeStartRequest{Owner: bridgeTestOwner}, status: saved,
+	}}
+	defer func() { a.bridges.runs = nil }() // This retained fixture owns no worker.
+	removed, _ := a.manager.Remove(ref)
+	if err := removed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next := newFakeConnectedSession(s.ID())
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.RegisterWithMetadata(next, session.SessionMetadata{Transport: "serial", Endpoint: "OTHER-FIXTURE"}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithClientAccess(origin, ClientAccess{})
+	check := func(reader context.Context, want error) {
+		t.Helper()
+		got, err := a.RSPBridgeStatus(reader, saved.BridgeID, bridgeTestOwner)
+		if want == nil {
+			if err != nil || got != saved {
+				t.Fatalf("retained status: %+v %v", got, err)
+			}
+		} else if !errors.Is(err, want) || got != (BridgeStatus{}) {
+			t.Fatalf("denied status: %+v %v, want %v", got, err, want)
+		}
+	}
+	check(ctx, nil)
+	check(t.Context(), ErrControlRequired)
+	check(WithStdioObserver(t.Context()), ErrClientPermissionDenied)
+	check(WithCredentialGeneration(ctx, "rotated"), ErrClientPermissionDenied)
+	check(controlTestClient(t, a, "other", "agent"), ErrClientPermissionDenied)
+	check(WithInstanceProof(ctx, InstanceProof{}), ErrClientInstance)
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	check(cancelled, context.Canceled)
+	a.applyConnectionPolicy(key, true)
+	check(ctx, ErrManualOnly)
+	a.applyConnectionPolicy(key, false)
+	check(ctx, nil)
+	// Keep the snapshot busy while the original endpoint is revoked and allowed
+	// again. A read admitted before revocation must discard its buffered status.
+	run := a.bridges.runs[saved.BridgeID]
+	run.mu.Lock()
+	done := make(chan error, 1)
+	go func() {
+		got, err := a.RSPBridgeStatus(ctx, saved.BridgeID, bridgeTestOwner)
+		if got != (BridgeStatus{}) {
+			err = fmt.Errorf("revoked status returned: %+v", got)
+		}
+		done <- err
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		a.access.mu.Lock()
+		registered := len(a.access.calls) > 0
+		a.access.mu.Unlock()
+		if registered {
+			break
+		}
+		if time.Now().After(deadline) {
+			run.mu.Unlock()
+			<-done
+			t.Fatal("status read did not register with original endpoint")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	a.applyConnectionPolicy(key, true)
+	a.applyConnectionPolicy(key, false)
+	run.mu.Unlock()
+	if err := <-done; !errors.Is(err, ErrManualOnly) {
+		t.Fatalf("in-flight status: %v", err)
+	}
+	if len(next.writtenData()) != 0 {
+		t.Fatal("observation wrote to replacement")
+	}
+}
 
 func TestRSPBridgeListFiltersAndSortsSnapshots(t *testing.T) {
 	a, s := bridgeFixture(t)

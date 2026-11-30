@@ -72,6 +72,24 @@ func newExternalBridgeFixture(t *testing.T, timeout time.Duration) *externalBrid
 	return &externalBridgeFixture{debugFixture: f, ctx: ctx, dir: dir, helper: helper, ttyState: ttyState, bridgeID: id, descriptor: descriptor}
 }
 
+// status exercises the same authenticated observation path used by an external client.
+func (x *externalBridgeFixture) status(t *testing.T) app.BridgeStatus {
+	t.Helper()
+	row := x.call(t, "debug_bridge_status", map[string]any{"bridge_id": x.bridgeID, "owner": x.owner})
+	data, err := json.Marshal(row["status"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var status app.BridgeStatus
+	if err := json.Unmarshal(data, &status); err != nil {
+		t.Fatal(err)
+	}
+	if status.BridgeID != x.bridgeID {
+		t.Fatalf("unexpected bridge status: %+v", status)
+	}
+	return status
+}
+
 // TestGDBExternalPTY uses real independently launched GDB/gdbserver and a Linux
 // PTY. It validates neither a Windows Host nor an ARM board.
 func TestGDBExternalPTY(t *testing.T) {
@@ -105,10 +123,7 @@ func TestGDBExternalPTY(t *testing.T) {
 		t.Fatalf("actual GDB observations missing: %s", encodedReports)
 	}
 	for {
-		status, err := f.app.RSPBridgeStatus(id, f.owner)
-		if err != nil {
-			t.Fatal(err)
-		}
+		status := x.status(t)
 		if status.State == "disconnected" {
 			break
 		}

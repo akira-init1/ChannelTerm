@@ -1203,7 +1203,10 @@ as [`gdb-list`](cli.md#gdb-list).
 
 The management, single-status, and reporting calls below require the secret management `owner`
 (32..128 characters on start). Management ownership is distinct from the generated connection
-token and internal debug lease capability.
+token and internal debug lease capability. A detailed status read also requires the original
+credential issuance or scoped delegation and read access under the original endpoint policy.
+The owner can inspect a retained failure after the Session closes. A replacement Session cannot
+change which endpoint is checked.
 
 | Tool | Required arguments besides `owner` | Optional arguments | Result |
 | --- | --- | --- | --- |

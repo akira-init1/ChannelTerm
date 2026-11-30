@@ -615,6 +615,11 @@ or controls GDB, gdbserver, or a target supervisor in this mode. Its coordinator
 managed MI operation. Input-pending checks are shared; both use the existing debug lease gate.
 The Session keeps its sole Channel reader, raw history, cursors, and write serialization.
 
+Detailed bridge status retains the starting credential and original endpoint. Each read checks
+the bridge management capability, credential issuance, any scoped instance, and endpoint policy.
+The original owner can inspect the final state after disconnection. A policy revocation during
+a read discards the result even if access is subsequently restored.
+
 `ListRSPBridges(ctx)` provides a separate non-secret inventory for Host observers. It copies run
 references under the coordinator mutex, reads each status under its status mutex, and joins
 Manager metadata without holding the coordinator lock. It includes unfinished runs, including

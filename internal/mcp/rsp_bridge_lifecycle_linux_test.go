@@ -128,10 +128,7 @@ func waitExternalBridge(t *testing.T, x *externalBridgeFixture, want string) app
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		s, err := x.app.RSPBridgeStatus(x.bridgeID, x.owner)
-		if err != nil {
-			t.Fatal(err)
-		}
+		s := x.status(t)
 		if s.State == want {
 			return s
 		}
@@ -245,7 +242,7 @@ func TestGDBExternalPTYAbnormalExit(t *testing.T) {
 					t.Fatal("unconfirmed shell restored")
 				}
 				time.Sleep(1100 * time.Millisecond) // allow a monitor pass to prove renewal stopped
-				later, _ := x.app.RSPBridgeStatus(x.bridgeID, x.owner)
+				later := x.status(t)
 				if !later.ExpiresAt.Equal(s.ExpiresAt) {
 					t.Fatal("auto renewal survived client death")
 				}

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/debugger"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
@@ -79,6 +80,8 @@ type bridgeStart struct {
 }
 
 type bridgeRun struct {
+	principal      resultOwner
+	connection     config.ManualConnection
 	interruption   taskRecord
 	updated        time.Time
 	clientIdentity session.ClientIdentity
@@ -188,7 +191,7 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 	c.requests[key] = start
 	c.mu.Unlock()
 
-	r, err := a.openBridge(ctx, q, terminal, reference)
+	r, err := a.openBridge(ctx, q, terminal, source)
 	c.mu.Lock()
 	start.run, start.err = r, err
 	if err != nil {
@@ -202,7 +205,8 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 	return r.startResult(), nil
 }
 
-func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, terminal session.Session, reference string) (_ *bridgeRun, err error) {
+func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, terminal session.Session, source operationSource) (_ *bridgeRun, err error) {
+	reference := source.metadata.Reference
 	id, err := newTerminalCommandToken()
 	if err != nil {
 		return nil, err
@@ -253,7 +257,7 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 		return nil, err
 	}
 	workerCtx, cancel := context.WithCancel(context.Background())
-	r := &bridgeRun{updated: time.Now(), clientIdentity: ClientIdentityFromContext(ctx), app: a, terminal: terminal, request: q, interruption: record, id: "RSP-" + id, owner: owner, endpoint: endpoint, cancel: cancel, workerDone: make(chan struct{}), finished: make(chan struct{})}
+	r := &bridgeRun{principal: source.owner, connection: source.connection, updated: time.Now(), clientIdentity: ClientIdentityFromContext(ctx), app: a, terminal: terminal, request: q, interruption: record, id: "RSP-" + id, owner: owner, endpoint: endpoint, cancel: cancel, workerDone: make(chan struct{}), finished: make(chan struct{})}
 	now := time.Now()
 	r.status = BridgeStatus{BridgeID: r.id, SessionID: terminal.ID(), State: "listening", Address: endpoint.Connection().Address, ExpiresAt: now.Add(debugClientTTL), MaxExpiresAt: now.Add(bridgeMaxLifetime), TargetState: "unverified", Warning: bridgeReadinessWarning}
 	r.reference = reference
@@ -473,13 +477,44 @@ func (r *bridgeRun) finish(state string, cause error) {
 	close(r.finished)
 }
 
-// RSPBridgeStatus reads lifecycle state without renewing the management TTL.
-func (a *Application) RSPBridgeStatus(id, owner string) (BridgeStatus, error) {
+// RSPBridgeStatus reads active or retained state for the original credential
+// and delegation. Reading never renews a lease or acts on a successor Session.
+func (a *Application) RSPBridgeStatus(ctx context.Context, id, owner string) (status BridgeStatus, err error) {
+	if err := ctx.Err(); err != nil {
+		return BridgeStatus{}, err
+	}
+	if err := CheckClientAccess(ctx, ClientRead); err != nil {
+		return BridgeStatus{}, err
+	}
 	r, err := a.bridges.get(id, owner)
+	if err != nil {
+		return BridgeStatus{}, ErrClientPermissionDenied
+	}
+	principal, ok := resultOwnerFromContext(ctx)
+	if !ok || r.principal != principal {
+		return BridgeStatus{}, ErrClientPermissionDenied
+	}
+	ctx, finish, err := a.guardConnection(ctx, r.connection)
 	if err != nil {
 		return BridgeStatus{}, err
 	}
-	return r.snapshot(), nil
+	defer func() {
+		if denied := finish(); denied != nil {
+			status, err = BridgeStatus{}, denied
+		}
+	}()
+	status = r.snapshot()
+	if ClientIdentityFromContext(ctx).InstanceID != "" || ctx.Value(instanceProofKey{}) != nil {
+		ref, err := a.instanceTargetReference(ctx)
+		if err != nil || (ref != "" && ref != r.reference) {
+			return BridgeStatus{}, ErrClientInstance
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return BridgeStatus{}, err
+	}
+	a.observeAgentRegistration(ctx, r.terminal.ID(), r.reference)
+	return status, nil
 }
 
 // RenewRSPBridge renews the internal lease before extending the 60-second

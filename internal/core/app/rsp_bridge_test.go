@@ -54,7 +54,7 @@ func waitBridgeState(t *testing.T, a *Application, id, want string) BridgeStatus
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		status, err := a.RSPBridgeStatus(id, bridgeTestOwner)
+		status, err := a.RSPBridgeStatus(WithLocalOperator(t.Context()), id, bridgeTestOwner)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -326,7 +326,7 @@ func TestRSPBridgeAuthorizationRetryAndExpiry(t *testing.T) {
 	if _, err := a.CloseRSPBridge(id, "wrong"); err == nil {
 		t.Fatal("wrong close owner")
 	}
-	if _, err := a.RSPBridgeStatus(id, "wrong"); err == nil {
+	if _, err := a.RSPBridgeStatus(WithLocalOperator(t.Context()), id, "wrong"); err == nil {
 		t.Fatal("wrong read owner")
 	}
 	if _, err := a.RenewRSPBridge(id, "wrong"); err == nil {

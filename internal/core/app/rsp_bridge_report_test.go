@@ -70,7 +70,7 @@ func TestRSPBridgeReportsDoNotControlRelay(t *testing.T) {
 	if _, err := a.ReportRSPBridge(context.Background(), q); err == nil {
 		t.Fatal("old report accepted")
 	}
-	after, _ := a.RSPBridgeStatus(before.BridgeID, bridgeTestOwner)
+	after, _ := a.RSPBridgeStatus(WithLocalOperator(t.Context()), before.BridgeID, bridgeTestOwner)
 	if before != after || len(s.writtenData()) != 0 {
 		t.Fatalf("report changed bridge/TTY: before=%+v after=%+v", before, after)
 	}

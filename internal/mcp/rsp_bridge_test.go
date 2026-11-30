@@ -78,6 +78,12 @@ func TestExternalBridgeMCPLifecycle(t *testing.T) {
 		t.Fatalf("incorrect bridge inventory: %+v", items)
 	}
 	control := map[string]any{"bridge_id": start.Status.BridgeID, "owner": owner}
+	otherIdentity := app.WithCredentialGeneration(testControlContext(t.Context()), "another-issuance")
+	other, closeOther := connectTestClientAs(t, registry, otherIdentity)
+	defer closeOther()
+	if status := callTool(t, other, "debug_bridge_status", control); !status.IsError || strings.Contains(resultText(t, status), start.Status.Address) {
+		t.Fatal("foreign credential received detailed bridge status")
+	}
 	if r := callTool(t, client, "debug_bridge_renew", control); r.IsError {
 		t.Fatal(resultText(t, r))
 	}
