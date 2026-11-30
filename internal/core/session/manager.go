@@ -53,9 +53,11 @@ type SessionMetadata struct {
 // snapshot, so it can change immediately afterwards as the Session lifecycle
 // proceeds.
 type SessionInfo struct {
-	ID       string
-	Metadata SessionMetadata
-	State    SessionState
+	ID string
+	// Generation is the non-secret identity of this registration across Host restarts.
+	Generation string
+	Metadata   SessionMetadata
+	State      SessionState
 }
 
 // registeredSession keeps Manager ownership and fixed display metadata in the
@@ -70,6 +72,10 @@ type registeredSession struct {
 	metadata    SessionMetadata
 }
 
+func (entry registeredSession) info() SessionInfo {
+	return SessionInfo{ID: entry.session.ID(), Generation: entry.generation, Metadata: entry.metadata, State: entry.session.State()}
+}
+
 // ErrResourceBindingConflict reports a stale registration or an attempt to
 // replace an existing binding. A binding ends when its registration is removed.
 var ErrResourceBindingConflict = errors.New("Session resource binding no longer matches")
@@ -77,11 +83,11 @@ var ErrResourceBindingConflict = errors.New("Session resource binding no longer 
 // BindResource associates an opaque persistent resource ID with one exact
 // live registration. Only the Host validates the catalog, target and caller.
 // A second binding cannot silently move either end of this association.
-func (m *Manager) BindResource(id, reference, resourceID string) error {
+func (m *Manager) BindResource(id, generation, resourceID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	entry, ok := m.sessions[id]
-	if !ok || reference == "" || resourceID == "" || entry.metadata.Reference != reference || entry.session.State() != StateOpen || m.closeDone != nil {
+	if !ok || generation == "" || resourceID == "" || entry.generation != generation || entry.session.State() != StateOpen || m.closeDone != nil {
 		return ErrResourceBindingConflict
 	}
 	if entry.resourceID != "" && entry.resourceID != resourceID {
@@ -314,8 +320,9 @@ func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, 
 			err = ctx.Err()
 		} else if err = m.checkSessionIDLocked(candidate.ID()); err == nil {
 			metadata.Reference = m.nextReferenceLocked(metadata.Transport)
-			m.sessions[candidate.ID()] = registeredSession{generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
-			info = SessionInfo{ID: candidate.ID(), Metadata: metadata, State: candidate.State()}
+			entry := registeredSession{generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
+			m.sessions[candidate.ID()] = entry
+			info = entry.info()
 			if publish != nil {
 				publish(info)
 			}
@@ -469,11 +476,7 @@ func (m *Manager) ListInfo() []SessionInfo {
 
 	infos := make([]SessionInfo, 0, len(registered))
 	for _, entry := range registered {
-		infos = append(infos, SessionInfo{
-			ID:       entry.session.ID(),
-			Metadata: entry.metadata,
-			State:    entry.session.State(),
-		})
+		infos = append(infos, entry.info())
 	}
 	return infos
 }
@@ -596,7 +599,7 @@ func (m *Manager) activeSessionForEndpointLocked(transport, endpoint string) (Se
 			continue
 		}
 		if selected.ID == "" || id < selected.ID {
-			selected = SessionInfo{ID: id, Metadata: registered.metadata, State: registered.session.State()}
+			selected = registered.info()
 		}
 	}
 	return selected, selected.ID != ""

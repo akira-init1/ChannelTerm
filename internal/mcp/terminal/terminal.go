@@ -540,12 +540,13 @@ func (t *listSessionsTool) Call(ctx context.Context, _ json.RawMessage) (tool.Re
 			continue
 		}
 		summary := sessionSummary{
-			ID:        info.ID,
-			Reference: info.Metadata.Reference,
-			Transport: info.Metadata.Transport,
-			Endpoint:  info.Metadata.Endpoint,
-			Label:     info.Metadata.Label,
-			State:     info.State.String(),
+			ID:         info.ID,
+			Generation: info.Generation,
+			Reference:  info.Metadata.Reference,
+			Transport:  info.Metadata.Transport,
+			Endpoint:   info.Metadata.Endpoint,
+			Label:      info.Metadata.Label,
+			State:      info.State.String(),
 		}
 		if lease, active, err := t.application.LeaseStatus(info.ID); err == nil && active {
 			summary.Lease = &leaseSummary{Type: string(lease.Type), TransferID: lease.TransferID, CreatedAt: lease.CreatedAt.Format(time.RFC3339Nano), ExpiresAt: lease.ExpiresAt.Format(time.RFC3339Nano), State: lease.State}
@@ -1629,14 +1630,15 @@ type closeInput struct {
 }
 
 type sessionSummary struct {
-	Control   *app.ControlStatus `json:"control,omitempty"`
-	ID        string             `json:"session_id"`
-	Reference string             `json:"session_ref"`
-	Transport string             `json:"transport"`
-	Endpoint  string             `json:"endpoint"`
-	Label     string             `json:"label"`
-	State     string             `json:"state"`
-	Lease     *leaseSummary      `json:"lease,omitempty"`
+	Generation string             `json:"registration_generation"`
+	Control    *app.ControlStatus `json:"control,omitempty"`
+	ID         string             `json:"session_id"`
+	Reference  string             `json:"session_ref"`
+	Transport  string             `json:"transport"`
+	Endpoint   string             `json:"endpoint"`
+	Label      string             `json:"label"`
+	State      string             `json:"state"`
+	Lease      *leaseSummary      `json:"lease,omitempty"`
 }
 
 type leaseSummary struct {

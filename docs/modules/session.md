@@ -4,6 +4,11 @@
 Channel reader, retained output, retained write activity, retained structured events, and Manager
 registration.
 
+The Manager assigns a random generation when it registers a Session. Its listing returns
+the Session ID, short reference and generation from that registration. A caller confirming
+a saved Channel supplies the observed generation. The Manager checks it while publishing
+the binding, so reusing a Session ID or short reference cannot transfer a confirmation.
+
 Application operations can publish the generic `OPERATION_STATE` event with an operation ID,
 kind, status, and output cursor. Session stores it without interpreting bootloader protocols.
 U-Boot matching and diagnostic ZIP retention remain Application responsibilities. Output retains

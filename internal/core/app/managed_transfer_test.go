@@ -562,7 +562,8 @@ func TestManagedFileTransferBySavedChannelUsesExactLiveGrant(t *testing.T) {
 		}
 	}
 	deny(q)
-	if err := a.BindSavedChannel(operator, saved.ID, base.ID(), ref); err != nil {
+	registration, _ := a.manager.RegistrationIdentity(base.ID(), ref)
+	if err := a.BindSavedChannel(operator, saved.ID, base.ID(), registration); err != nil {
 		t.Fatal(err)
 	}
 	deny(q)

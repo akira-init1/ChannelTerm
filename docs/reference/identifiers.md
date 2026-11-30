@@ -66,6 +66,11 @@ process-local counter. Serial Sessions receive `SER-1`, `SER-2`, and so on; SSH 
 reference is fixed at registration, is not reused during that Manager's lifetime, and disappears
 when the Session is removed or the host stops.
 
+`registration_generation` is the non-secret random identifier for one registration.
+It changes even if two Hosts assign the same Session ID and short reference. Verify the
+device before using its Session ID and generation to bind a saved Channel. A generation
+alone grants no access.
+
 Manager reserves the uppercase short-reference format for its own registrations. A supplied
 Session ID cannot shadow an active or retired reference. Transport names that produce the same
 display prefix share one counter.

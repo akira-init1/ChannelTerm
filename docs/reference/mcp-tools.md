@@ -492,7 +492,7 @@ Purpose: list the host Manager's current Session snapshot.
 
 - Required input: none; use `{}`.
 - Optional input: none.
-- Result: `sessions`, sorted by short reference. Each object contains `session_id`, `session_ref`,
+- Result: `sessions`, sorted by short reference. Each object contains `session_id`, `session_ref`, `registration_generation`,
   `transport`, `endpoint`, `label`, and `state`. An actively leased Session also has `lease` with
   `type`, `created_at`, `expires_at`, and `state`; a file-transfer lease adds `transfer_id`. Owner
   capabilities are never returned.

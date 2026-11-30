@@ -87,6 +87,9 @@ export function sessions(
         : { control: parseControl(item.control) }),
       session_id: text(item.session_id),
       session_ref: text(item.session_ref),
+      ...(item.registration_generation === undefined
+        ? {}
+        : { registration_generation: text(item.registration_generation) }),
       transport: text(item.transport),
       endpoint: text(item.endpoint),
       label: text(item.label),

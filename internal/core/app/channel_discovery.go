@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
 // ChannelInfo is the public metadata projection of a saved resource.
@@ -115,7 +116,7 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 // BindSavedChannel records a human-confirmed association with this generation
 // of a live terminal. It verifies the configured endpoint and exact registration.
 // A catalog nickname, endpoint match or discovery grant alone cannot bind it.
-func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID, reference string) error {
+func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID, generation string) error {
 	if err := checkReleaseAccess(ctx); err != nil {
 		return err
 	}
@@ -135,13 +136,18 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 	if err != nil {
 		return errors.New("saved Channel unavailable")
 	}
+	reference, ok := a.manager.Reference(sessionID)
+	current, _ := a.manager.RegistrationIdentity(sessionID, reference)
+	if !ok || current == "" || current != generation {
+		return session.ErrResourceBindingConflict
+	}
 	if err := a.verifyChannelTarget(saved, reference); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return a.manager.BindResource(sessionID, reference, saved.ID)
+	return a.manager.BindResource(sessionID, generation, saved.ID)
 }
 
 // A saved ID selects a runtime binding. Current connection facts still have to

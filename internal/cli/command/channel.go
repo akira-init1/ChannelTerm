@@ -27,13 +27,13 @@ func runChannel(ctx context.Context, args []string, output io.Writer) error {
   show-to CHANNEL_ID AGENT_ID
   hide-from CHANNEL_ID AGENT_ID
   pin-ssh CHANNEL_ID SHA256_FINGERPRINT
-  bind CHANNEL_ID SESSION_ID SESSION_REF [--endpoint MCP_URL]
+  bind CHANNEL_ID SESSION_ID REGISTRATION_GENERATION [--endpoint MCP_URL]
 
 Manage the saved catalog of the local Host account. Create, list and info return JSON.
 Use the ID returned by create for changes. Removing a definition leaves live Sessions alone.
 Retired names remain reserved. Reassignment requires both the new and previous resource IDs.
 Pin an SSH resource to its independently verified host key before binding it.
-Bind confirms the device you verified on the running Host for this connection only.`)
+For bind, take session_id and registration_generation from list --json on the Host where you verified the device.`)
 		return err
 	}
 	if args[0] == "bind" {
@@ -43,7 +43,7 @@ Bind confirms the device you verified on the running Host for this connection on
 		if len(args) == 6 && args[4] == "--endpoint" && args[5] != "" {
 			return bindChannel(ctx, args[5], args[1], args[2], args[3])
 		}
-		return errors.New("channel bind requires CHANNEL_ID SESSION_ID SESSION_REF [--endpoint MCP_URL]")
+		return errors.New("channel bind requires CHANNEL_ID SESSION_ID REGISTRATION_GENERATION [--endpoint MCP_URL]")
 	}
 	catalog, err := config.DefaultChannelCatalog()
 	if err != nil {
@@ -115,12 +115,12 @@ Bind confirms the device you verified on the running Host for this connection on
 	return errors.New("invalid channel arguments; see channel --help")
 }
 
-func bindChannel(ctx context.Context, endpoint, id, sessionID, ref string) error {
+func bindChannel(ctx context.Context, endpoint, id, sessionID, generation string) error {
 	u, token, err := hostManagementTarget(endpoint, guiapi.ChannelBindingPath)
 	if err != nil {
 		return err
 	}
-	body, err := json.Marshal(guiapi.ChannelBindingRequest{ChannelID: id, SessionID: sessionID, Reference: ref})
+	body, err := json.Marshal(guiapi.ChannelBindingRequest{ChannelID: id, SessionID: sessionID, Generation: generation})
 	if err != nil {
 		return err
 	}

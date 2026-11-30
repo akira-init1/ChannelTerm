@@ -14,9 +14,9 @@ const ChannelBindingPath = "/gui/v1/channels/bind"
 
 // ChannelBindingRequest pins both the catalog identity and the specific Host registration.
 type ChannelBindingRequest struct {
-	ChannelID string `json:"channel_id"`
-	SessionID string `json:"session_id"`
-	Reference string `json:"session_ref"`
+	ChannelID  string `json:"channel_id"`
+	SessionID  string `json:"session_id"`
+	Generation string `json:"registration_generation"`
 }
 
 func channelBindingHandler(application *app.Application) http.HandlerFunc {
@@ -35,11 +35,11 @@ func channelBindingHandler(application *app.Application) http.HandlerFunc {
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
 		d.DisallowUnknownFields()
 		if r.URL.RawQuery != "" || d.Decode(&q) != nil || d.Decode(&struct{}{}) != io.EOF ||
-			q.ChannelID == "" || q.SessionID == "" || q.Reference == "" {
+			q.ChannelID == "" || q.SessionID == "" || q.Generation == "" {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		err := application.BindSavedChannel(r.Context(), q.ChannelID, q.SessionID, q.Reference)
+		err := application.BindSavedChannel(r.Context(), q.ChannelID, q.SessionID, q.Generation)
 		switch {
 		case errors.Is(err, app.ErrClientPermissionDenied), errors.Is(err, app.ErrControlRequired), errors.Is(err, app.ErrClientInstance):
 			w.WriteHeader(http.StatusForbidden)

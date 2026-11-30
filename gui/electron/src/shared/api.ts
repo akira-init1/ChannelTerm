@@ -59,6 +59,7 @@ export interface SessionSummary {
   control?: ControlSnapshot;
   session_id: string;
   session_ref: string;
+  registration_generation?: string;
   transport: string;
   endpoint: string;
   label: string;

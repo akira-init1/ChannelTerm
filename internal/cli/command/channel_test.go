@@ -61,7 +61,8 @@ func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
 			t.Fatal(err)
 		}
 		ref, _ := m.Reference(core.ID())
-		return ref
+		generation, _ := m.RegistrationIdentity(core.ID(), ref)
+		return generation
 	}
 	first := open()
 	a, err := app.New(app.Dependencies{Manager: m, Catalog: catalog})
@@ -115,7 +116,7 @@ func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("connected")
-	if _, err := a.CloseSession(app.WithLocalOperator(ctx), first); err != nil {
+	if _, err := a.CloseSession(app.WithLocalOperator(ctx), "fixture-session"); err != nil {
 		t.Fatal(err)
 	}
 	second := open()

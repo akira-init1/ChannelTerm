@@ -61,7 +61,7 @@ func TestBindSavedSSHChannelRequiresMatchingAuthenticatedPeerAndLogin(t *testing
 				t.Fatal(err)
 			}
 		}
-		err = a.BindSavedChannel(human, saved.ID, opened.Info.ID, opened.Info.Metadata.Reference)
+		err = a.BindSavedChannel(human, saved.ID, opened.Info.ID, opened.Info.Generation)
 		if (err == nil) != (tc.name == "verified") {
 			t.Fatalf("bind %s: %v", tc.name, err)
 		}
@@ -80,7 +80,7 @@ func TestBindSavedSSHChannelRequiresMatchingAuthenticatedPeerAndLogin(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.BindSavedChannel(human, original, replacement.Info.ID, replacement.Info.Metadata.Reference); err == nil {
+	if err := a.BindSavedChannel(human, original, replacement.Info.ID, replacement.Info.Generation); err == nil {
 		t.Fatal("replacement with another trusted key inherited the saved identity")
 	}
 	if peer.authenticated.Load() != 2 || peer.channels.Load() != 2 {
@@ -115,7 +115,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	if err := catalog.PinSSHHostKey(t.Context(), saved.ID, peer.hostFingerprint); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.BindSavedChannel(testControlContext(t.Context()), saved.ID, id, opened.Info.Metadata.Reference); err != nil {
+	if err := a.BindSavedChannel(testControlContext(t.Context()), saved.ID, id, opened.Info.Generation); err != nil {
 		t.Fatal(err)
 	}
 	if err = os.WriteFile(filepath.Join(root, "source"), fixtureBody, 0600); err != nil {

@@ -34,7 +34,8 @@ func TestCheckpointTargetRequiresFreshBindingOnRestart(t *testing.T) {
 		return a, ref
 	}
 	first, ref := open()
-	if err := first.BindSavedChannel(operator, saved.ID, "reused-id", ref); err != nil {
+	firstGeneration, _ := first.manager.RegistrationIdentity("reused-id", ref)
+	if err := first.BindSavedChannel(operator, saved.ID, "reused-id", firstGeneration); err != nil {
 		t.Fatal(err)
 	}
 	original := first.fileCheckpointTarget(operator, "reused-id", ref)
@@ -49,7 +50,16 @@ func TestCheckpointTargetRequiresFreshBindingOnRestart(t *testing.T) {
 	if err := original.Check(replacement); !errors.Is(err, ErrCheckpointTarget) || !replacement.valid() {
 		t.Fatalf("unbound replacement: %+v %v", replacement, err)
 	}
-	if err := second.BindSavedChannel(operator, saved.ID, "reused-id", next); err != nil {
+	secondGeneration, _ := second.manager.RegistrationIdentity("reused-id", next)
+	for _, stale := range []string{firstGeneration, ref, ""} {
+		if err := second.BindSavedChannel(operator, saved.ID, "reused-id", stale); !errors.Is(err, session.ErrResourceBindingConflict) {
+			t.Fatalf("stale binding: %v", err)
+		}
+	}
+	if bound := second.manager.ResourceReference(saved.ID); bound != "" {
+		t.Fatalf("stale confirmation bound replacement %q", bound)
+	}
+	if err := second.BindSavedChannel(operator, saved.ID, "reused-id", secondGeneration); err != nil {
 		t.Fatal(err)
 	}
 	rebound := second.fileCheckpointTarget(operator, "reused-id", next)
@@ -90,7 +100,8 @@ func TestReusedChannelNicknameCannotCarryFileControlToAnotherRegistration(t *tes
 			t.Fatal(err)
 		}
 		ref, _ := a.manager.Reference(name)
-		if err := a.BindSavedChannel(operator, saved.ID, name, ref); err != nil {
+		generation, _ := a.manager.RegistrationIdentity(name, ref)
+		if err := a.BindSavedChannel(operator, saved.ID, name, generation); err != nil {
 			t.Fatal(err)
 		}
 		policies[name] = config.LiveFilePolicy{Reference: ref, Allow: []config.FilePermission{{ClientID: "operator", CredentialGeneration: issuer, Protocol: "serial", Direction: "send"}}}
@@ -165,7 +176,8 @@ func TestChannelDiscoveryAndControlUsePublishedFilePermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref, _ := a.manager.Reference(terminal.ID())
-	if err := a.BindSavedChannel(operator, saved.ID, terminal.ID(), ref); err != nil {
+	registration, _ := a.manager.RegistrationIdentity(terminal.ID(), ref)
+	if err := a.BindSavedChannel(operator, saved.ID, terminal.ID(), registration); err != nil {
 		t.Fatal(err)
 	}
 

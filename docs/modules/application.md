@@ -22,7 +22,8 @@ admission checks. Renaming a Channel preserves its ID. A removed or disconnected
 start a new transfer. A saved Channel request can omit its protocol. Application chooses from the verified backend and this credential's grants for the requested direction under the transfer admission lock. SSH prefers SFTP and can select SCP when only SCP is granted. An exact retry returns the original task and protocol to its owner.
 
 Human management can associate an exact saved ID with an open registration for the verified
-endpoint. For SSH, Application compares the saved login, host, port and pinned host key with
+endpoint. The caller supplies the observed Session ID and registration generation. Manager
+rechecks that generation while publishing the binding. For SSH, Application compares the saved login, host, port and pinned host key with
 the Host-owned authenticated connection for that registration. A missing or different pin
 rejects binding even if the new peer is separately trusted for SSH. A binding
 is scoped to one registration and supplies no operation authority.

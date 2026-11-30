@@ -64,7 +64,7 @@ export async function startFixture(options: { idle?: boolean } = {}) {
     process,
     async bindChannel(
       channelID: string,
-      session: { session_id: string; session_ref: string },
+      session: { session_id: string; registration_generation?: string },
     ) {
       const response = await fetch(
         new URL("/gui/v1/channels/bind", ready.endpoint),
@@ -77,7 +77,7 @@ export async function startFixture(options: { idle?: boolean } = {}) {
           body: JSON.stringify({
             channel_id: channelID,
             session_id: session.session_id,
-            session_ref: session.session_ref,
+            registration_generation: session.registration_generation,
           }),
         },
       );

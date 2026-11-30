@@ -67,12 +67,16 @@ channelterm channel pin-ssh CHANNEL_ID SHA256_FINGERPRINT
 
 Supply the complete `SHA256:…` value. Repeating the same pin is safe. A different key requires
 a new Channel ID and new grants. SSH host trust and login checks still apply on every connection.
-Use its opaque Session ID and current short reference from the same Host:
+After verifying the device, take its `session_id` and `registration_generation`
+from the same row of `channelterm list --json` on that Host. For an explicitly selected
+Host, pass the same `--endpoint MCP_URL` to both commands:
 
 ```sh
-channelterm channel bind CHANNEL_ID SESSION_ID SESSION_REF
+channelterm channel bind CHANNEL_ID SESSION_ID REGISTRATION_GENERATION
 ```
 
+Replace the former short-reference argument in scripts. Each registration gets a fresh generation,
+including after a Host restart. A stale confirmation requires inspecting the device again.
 This contacts the running standalone HTTP Host with its human management credential. An explicit
 `--endpoint MCP_URL` uses the selected Host and requires its explicit credential. The configured
 serial endpoint or SSH login, host, port and presented host key must match. The binding ends with the registration.
