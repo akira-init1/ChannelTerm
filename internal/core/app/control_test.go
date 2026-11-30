@@ -568,10 +568,10 @@ func TestControlDelegatedExecutorReturnsHumanOwnershipToParent(t *testing.T) {
 		t.Fatal("child stole parent ownership", final)
 	}
 	other, _ := a.SessionControl(user, "other")
-	if _, err = a.WriteSession(WithControlProof(child, controlProof(other)), "other", session.WriteRequest{Actor: "user", Data: []byte("escape")}); !errors.Is(err, ErrClientInstance) {
+	if _, err = a.WriteSession(WithControlProof(child, controlProof(other)), "other", session.WriteRequest{Actor: "user", Data: []byte("escape")}); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatal("delegate crossed target", err)
 	}
-	if _, err = a.AllowAI(child, "other", controlProof(other)); !errors.Is(err, ErrClientInstance) {
+	if _, err = a.AllowAI(child, "other", controlProof(other)); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatal("delegate resumed another target", err)
 	}
 	if status, err := a.AllowAI(child, "board", controlProof(final)); err != nil || status.AIPaused {

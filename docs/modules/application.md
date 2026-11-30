@@ -737,7 +737,9 @@ Ending or expiring an instance hides its inactive uses but preserves accepted wo
 source. It does not revoke credentials, cancel work, release leases or close Sessions. Existing lease
 expiry/recovery rules still apply independently. Host restart loses all instance proofs; callers must
 register explicitly and must not replay writes. One-use child delegation binds the same credential,
-parent operation and exact Session without granting additional permissions.
+parent operation and its never-reused registration reference. A child can finish reading its
+own retained evidence after disconnection. New device operations require a live matching
+registration, including when the caller presents the parent's explicit operation-use proof.
 
 
 Trusted HTTP adapters bind both an authenticated identity and request grants.

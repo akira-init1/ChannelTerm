@@ -86,11 +86,11 @@ type instanceRecord struct {
 	secret         [32]byte
 	uses           map[string]InstanceUse
 	keys           map[string]string
-	target         string
+	targetRef      string // immutable registration of the delegated parent use
 }
 type instanceDelegation struct {
-	parentID, operationID, target string
-	expires                       time.Time
+	parentID, operationID, targetRef string
+	expires                          time.Time
 }
 type clientInstances struct {
 	mu          sync.Mutex
@@ -166,7 +166,8 @@ func (a *Application) RegisterClientInstance(ctx context.Context, q InstanceRegi
 		if !p.matchesCredential(ctx) || p.view.State == "ended" || !now.Before(p.view.ExpiresAt) {
 			return ClientInstance{}, InstanceProof{}, ErrClientInstance
 		}
-		if _, ok := p.uses[parent.operationID]; !ok {
+		use, ok := p.uses[parent.operationID]
+		if !ok || use.reference != parent.targetRef || !a.liveOperationUse(use) {
 			return ClientInstance{}, InstanceProof{}, ErrClientInstance
 		}
 	}
@@ -201,7 +202,7 @@ func (a *Application) RegisterClientInstance(ctx context.Context, q InstanceRegi
 	if r.entries == nil {
 		r.entries = make(map[string]*instanceRecord)
 	}
-	r.entries[proof.ID] = &instanceRecord{view: view, credential: credentialGeneration(ctx), secret: sha256.Sum256([]byte(proof.Secret)), uses: make(map[string]InstanceUse), keys: make(map[string]string), target: parent.target}
+	r.entries[proof.ID] = &instanceRecord{view: view, credential: credentialGeneration(ctx), secret: sha256.Sum256([]byte(proof.Secret)), uses: make(map[string]InstanceUse), keys: make(map[string]string), targetRef: parent.targetRef}
 	return view, proof, nil
 }
 
@@ -337,7 +338,7 @@ func (a *Application) SetClientUse(ctx context.Context, proof InstanceProof, key
 	if err != nil {
 		return InstanceUse{}, err
 	}
-	if e.target != "" && e.target != terminal.ID() {
+	if e.targetRef != "" && e.targetRef != ref || !a.matchesRequestRegistration(ctx, ref) {
 		return InstanceUse{}, ErrClientInstance
 	}
 	a.touchIdleLocked(terminal.ID())
@@ -395,6 +396,16 @@ func (a *Application) EndClientUse(ctx context.Context, proof InstanceProof, id 
 	return nil
 }
 
+// Only an operation on a presently open registration can delegate device use.
+// A retained record or a Host-wide operation has no device to delegate.
+func (a *Application) liveOperationUse(use InstanceUse) bool {
+	if use.Kind != "operation" || use.reference == "" {
+		return false
+	}
+	t, ref, ok := a.manager.GetWithReference(use.SessionID)
+	return ok && ref == use.reference && t.State() == session.StateOpen
+}
+
 // DelegateClientInstance issues a one-use, 30-second child-registration capability
 // bound to the caller, live parent operation use and exact Session. It grants no writes.
 func (a *Application) DelegateClientInstance(ctx context.Context, proof InstanceProof, useID string) (string, error) {
@@ -408,7 +419,7 @@ func (a *Application) DelegateClientInstance(ctx context.Context, proof Instance
 		return "", err
 	}
 	use, ok := e.uses[useID]
-	if !ok || use.Kind != "operation" {
+	if !ok || !a.liveOperationUse(use) {
 		return "", ErrClientInstanceInput
 	}
 	ObserveAgentSession(ctx, use.SessionID)
@@ -419,7 +430,7 @@ func (a *Application) DelegateClientInstance(ctx context.Context, proof Instance
 	if r.delegations == nil {
 		r.delegations = make(map[[32]byte]instanceDelegation)
 	}
-	r.delegations[sha256.Sum256([]byte(secret))] = instanceDelegation{parentID: e.view.ID, operationID: useID, target: use.SessionID, expires: r.clock().Add(30 * time.Second)}
+	r.delegations[sha256.Sum256([]byte(secret))] = instanceDelegation{parentID: e.view.ID, operationID: useID, targetRef: use.reference, expires: r.clock().Add(30 * time.Second)}
 	return secret, nil
 }
 
@@ -441,12 +452,20 @@ func (a *Application) BindClientInstance(ctx context.Context, entry string) (con
 	client := e.view.Client
 	client.InstanceID, client.ParentInstanceID, client.OperationID = e.view.ID, e.view.ParentInstanceID, e.view.ParentOperationID
 	client.Entry, client.DeclaredEntry = entry, e.view.DeclaredEntry
+	ref := e.targetRef
 	if proof.UseID != "" {
 		use, ok := e.uses[proof.UseID]
 		if !ok || use.Kind != "operation" {
 			return ctx, ErrClientInstance
 		}
 		client.OperationID = use.ID
+		ref = use.reference
+	}
+	if ref != "" {
+		if !a.matchesRequestRegistration(ctx, ref) {
+			return ctx, ErrClientInstance
+		}
+		ctx = context.WithValue(ctx, guardedRegistrationKey{}, guardedRegistration{a.manager, ref})
 	}
 	return WithClientIdentity(ctx, client), nil
 }
@@ -486,13 +505,13 @@ func (a *Application) BeginClientCall(ctx context.Context, target, label string,
 		}
 		resolved, ref = terminal.ID(), reference
 	}
-	if e.target != "" && e.target != resolved {
+	if e.targetRef != "" && e.targetRef != ref || !a.matchesRequestRegistration(ctx, ref) {
 		r.mu.Unlock()
 		return ctx, nil, ErrClientInstance
 	}
 	if proof.UseID != "" {
 		use, exists := e.uses[proof.UseID]
-		if !exists || use.SessionID != resolved {
+		if !exists || use.reference != ref {
 			r.mu.Unlock()
 			return ctx, nil, ErrClientInstance
 		}

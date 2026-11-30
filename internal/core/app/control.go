@@ -263,25 +263,25 @@ func (a *Application) CheckControlGeneration(ctx context.Context, id string) err
 // CheckOperationControl resolves existing opaque debug/task IDs without exposing
 // private status. The original tool must still validate its owner capability.
 func (a *Application) CheckOperationControl(ctx context.Context, id string) error {
-	target := a.OperationSessionID(id)
+	target := a.OperationSessionReference(id)
 	if target != "" {
 		return a.CheckSessionControl(ctx, target)
 	}
 	return nil
 }
 
-// OperationSessionID resolves the Session behind an opaque debug or bridge target
-// for policy checks. Tools remain responsible for their ownership proof.
-func (a *Application) OperationSessionID(id string) string {
+// OperationSessionReference returns the registration captured by a debug or
+// bridge operation. Resolving it cannot select a replacement Session with the same ID.
+func (a *Application) OperationSessionReference(id string) string {
 	var target string
 	a.debug.mu.Lock()
 	if r := a.debug.runs[id]; r != nil {
-		target = r.terminal.ID()
+		target = r.reference
 	}
 	a.debug.mu.Unlock()
 	a.bridges.mu.Lock()
 	if r := a.bridges.runs[id]; r != nil {
-		target = r.terminal.ID()
+		target = r.reference
 	}
 	a.bridges.mu.Unlock()
 	return target
@@ -365,23 +365,43 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 // validateControlIdentity rechecks presence and delegation at effect admission.
 // Callers may hold leases.mu; presence code never takes it while holding instances.mu.
 func (a *Application) validateControlIdentity(ctx context.Context, target string) error {
+	ref, err := a.instanceTargetReference(ctx)
+	if err != nil || ref == "" {
+		return err
+	}
+	if current, ok := a.manager.Reference(target); !ok || current != ref {
+		return ErrClientInstance
+	}
+	return nil
+}
+
+// Retained results can verify the same delegation after disconnection. Device
+// operations additionally resolve the live registration in validateControlIdentity.
+func (a *Application) instanceTargetReference(ctx context.Context) (string, error) {
 	if !controlIdentity(ctx) {
-		return ErrControlRequired
+		return "", ErrControlRequired
 	}
 	proof, ok := ctx.Value(instanceProofKey{}).(InstanceProof)
 	if !ok {
-		return ErrControlRequired
+		return "", ErrControlRequired
 	}
 	a.instances.mu.Lock()
 	defer a.instances.mu.Unlock()
 	e, err := a.instances.authenticate(ctx, proof, false)
 	if err != nil {
-		return err
+		return "", err
 	}
-	if e.view.ID != ClientIdentityFromContext(ctx).InstanceID || e.target != "" && e.target != target {
-		return ErrClientInstance
+	if e.view.ID != ClientIdentityFromContext(ctx).InstanceID {
+		return "", ErrClientInstance
 	}
-	return nil
+	if proof.UseID != "" {
+		use, ok := e.uses[proof.UseID]
+		if !ok || use.Kind != "operation" {
+			return "", ErrClientInstance
+		}
+		return use.reference, nil
+	}
+	return e.targetRef, nil
 }
 
 // BeginControl reserves a multi-call workflow. Reads never acquire this scope.

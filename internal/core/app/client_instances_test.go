@@ -44,6 +44,82 @@ func registerInstance(t *testing.T, a *Application, ctx context.Context) (Client
 	return v, p
 }
 
+func TestDelegatedUseIsConfinedToItsOriginalRegistration(t *testing.T) {
+	a, base, _ := instanceFixture(t)
+	base = WithCredentialGeneration(WithClientAccess(base, ClientAccess{Write: true}), "fixture-issuance")
+	_, parent := registerInstance(t, a, base)
+	parentCtx, err := a.BindClientInstance(WithInstanceProof(base, parent), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	global, finishGlobal, err := a.BeginClientCall(parentCtx, "", "host-maintenance", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finishGlobal()
+	if _, err := a.DelegateClientInstance(base, parent, ClientIdentityFromContext(global).OperationID); !errors.Is(err, ErrClientInstanceInput) {
+		t.Fatal("operation without a device issued a device delegation", err)
+	}
+	use, err := a.SetClientUse(base, parent, "workflow", "board", "operation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket := func() string {
+		t.Helper()
+		value, err := a.DelegateClientInstance(base, parent, use.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	pending := ticket()
+	_, child, err := a.RegisterClientInstance(base, InstanceRegistration{Name: "child", Entry: "cli", Delegation: ticket()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	delegated, err := a.BindClientInstance(WithInstanceProof(base, child), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.ReadSession(delegated, "board", nil, 1); err != nil {
+		t.Fatal(err)
+	}
+	old, ok := a.manager.Remove("board")
+	if !ok || old.Close() != nil {
+		t.Fatal("original registration was not closed")
+	}
+	next := newFakeConnectedSession("board")
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.Register(next); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.DelegateClientInstance(base, parent, use.ID); err == nil {
+		t.Error("old parent use issued a ticket")
+	}
+	if _, _, err := a.RegisterClientInstance(base, InstanceRegistration{Name: "late", Entry: "cli", Delegation: pending}); err == nil {
+		t.Error("old ticket admitted a child after reconnect")
+	}
+	if _, err := a.SetClientUse(base, child, "another-use", "board", "observe"); err == nil {
+		t.Error("delegated use selected successor")
+	}
+	if _, err := a.ReadSession(delegated, "board", nil, 1); err == nil {
+		t.Error("delegated read selected successor")
+	}
+	if err := a.validateControlIdentity(delegated, "board"); err == nil {
+		t.Error("delegated control selected successor")
+	}
+	parent.UseID = use.ID
+	bound, err := a.BindClientInstance(WithInstanceProof(base, parent), "mcp")
+	if err == nil {
+		if _, finish, err := a.BeginClientCall(bound, "board", "workflow", true); err == nil {
+			finish()
+			t.Error("parent operation proof selected successor")
+		}
+	}
+}
+
 func TestCredentialRotationFencesInstanceProofAndPendingDelegation(t *testing.T) {
 	a, credential, _ := instanceFixture(t)
 	original := WithCredentialGeneration(credential, "first-issuance")

@@ -100,7 +100,9 @@ Malformed metadata returns `invalid_input`. Never retry without metadata to bypa
 Reconnect/register explicitly and do not replay uncertain writes.
 
 `delegate` returns a one-use secret valid for 30 seconds, bound to the same authenticated client,
-live parent instance, operation use and exact Session. A child's `register` consumes it; the child
+live parent instance, operation use and exact registration. The registration must still be open
+both when issuing and when redeeming the ticket. A reconnect with the same opaque Session ID
+requires a new parent use and delegation. A child's `register` consumes it; the child
 gets its own proof and renewal lifetime. Child calls retain `parent_instance_id` and the parent
 `operation_id` and cannot use this proof on another Session. The ticket provides attribution,
 not a sandbox for a client already holding the underlying Host credential. Pass that credential

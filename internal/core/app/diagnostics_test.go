@@ -217,10 +217,6 @@ func TestDiagnosticDownloadChecksCredentialDelegationAndOriginalEndpoint(t *test
 	if chunk, err := a.ReadDiagnostic(child, childArchive.ID, 0, 2); err != nil || chunk.Archive != childArchive || string(chunk.Data) != "PK" {
 		t.Fatal("active delegate lost its own archive", chunk, err)
 	}
-	if err := a.EndClientInstance(base, childProof); err != nil {
-		t.Fatal(err)
-	}
-	assertDenied(child, childArchive, ErrDiagnosticNotFound)
 	key := a.connectionFor(s.ID())
 	old, ok := a.manager.Remove(s.ID())
 	if !ok || old.Close() != nil {
@@ -229,6 +225,13 @@ func TestDiagnosticDownloadChecksCredentialDelegationAndOriginalEndpoint(t *test
 	if chunk, err := a.ReadDiagnostic(WithClientAccess(base, ClientAccess{}), parentArchive.ID, 0, 2); err != nil || chunk.Archive != parentArchive {
 		t.Fatal("original credential lost completed evidence after disconnect", chunk, err)
 	}
+	if chunk, err := a.ReadDiagnostic(child, childArchive.ID, 0, 2); err != nil || chunk.Archive != childArchive {
+		t.Fatal("live delegate lost its original evidence after disconnect", chunk, err)
+	}
+	if err := a.EndClientInstance(base, childProof); err != nil {
+		t.Fatal(err)
+	}
+	assertDenied(child, childArchive, ErrDiagnosticNotFound)
 	user := controlTestClient(t, a, "CL-operator", "user")
 	if err := a.SetSavedConnectionPolicy(user, key.Transport, key.Endpoint, true); err != nil {
 		t.Fatal(err)

@@ -50,7 +50,7 @@ type DiagnosticArchive struct {
 
 type diagnosticEntry struct {
 	owner      resultOwner
-	sessionID  string
+	reference  string
 	connection config.ManualConnection
 	info       DiagnosticArchive
 	data       []byte
@@ -187,7 +187,7 @@ func (a *Application) ReadDiagnostic(ctx context.Context, id string, offset, lim
 			continue
 		}
 		if owner.delegation != "" {
-			if err := a.validateControlIdentity(ctx, e.sessionID); err != nil {
+			if ref, err := a.instanceTargetReference(ctx); err != nil || ref != e.reference {
 				return DiagnosticChunk{}, ErrDiagnosticNotFound
 			}
 		}
@@ -339,7 +339,7 @@ func (a *Application) buildDiagnosticLocked(ctx context.Context, t session.Sessi
 		a.diagnostics.entries = append([]diagnosticEntry(nil), a.diagnostics.entries[1:]...)
 	}
 	a.diagnostics.entries = append(a.diagnostics.entries, diagnosticEntry{
-		owner: source.owner, sessionID: t.ID(), connection: source.connection, info: meta, data: archive.Bytes(),
+		owner: source.owner, reference: source.metadata.Reference, connection: source.connection, info: meta, data: archive.Bytes(),
 	})
 	return meta, nil
 }

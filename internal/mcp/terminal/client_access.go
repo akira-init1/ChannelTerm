@@ -39,15 +39,14 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 			// Track the read against the original registration, including for delegated clients.
 			callTarget = t.application.DebugEventSessionReference(target.DebugID)
 		}
-		guardTarget := callTarget
-		if guardTarget == "" && target.DebugID != "" {
-			guardTarget = t.application.OperationSessionID(target.DebugID)
+		if callTarget == "" && target.DebugID != "" {
+			callTarget = t.application.OperationSessionReference(target.DebugID)
 		}
-		if guardTarget == "" && target.BridgeID != "" {
-			guardTarget = t.application.OperationSessionID(target.BridgeID)
+		if callTarget == "" && target.BridgeID != "" {
+			callTarget = t.application.OperationSessionReference(target.BridgeID)
 		}
 		var finish func() error
-		ctx, finish, err = t.application.GuardSessionCall(ctx, guardTarget)
+		ctx, finish, err = t.application.GuardSessionCall(ctx, callTarget)
 		if err != nil {
 			return nil, err
 		}
@@ -57,7 +56,7 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 				result = nil
 				callErr = denied
 			} else if callErr != nil {
-				if notice, ok := t.application.InterruptedNoticeForRequest(guarded, guardTarget); ok && notice.Status != "allowed" {
+				if notice, ok := t.application.InterruptedNoticeForRequest(guarded, callTarget); ok && notice.Status != "allowed" {
 					reply := localizeWait(notice)
 					result = tool.Result{"wait": reply}
 					callErr = &pausedTaskError{reply}
