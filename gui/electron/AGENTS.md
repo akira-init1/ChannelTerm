@@ -40,6 +40,9 @@ Electron-specific review rules. Do not duplicate the source tree or Go/MCP contr
 - Host Client owns this client's connection, cancellation, attachment handles, and output
   cursors. These are client resources, not a second Session Manager or writer-ownership system.
   Every shared write must still pass through Host Application authorization.
+- Read saved Channels and permissions from the authenticated Host. Keep persistent Channel
+  IDs distinct from runtime Session IDs and desktop presets. Discard observations on Host
+  changes and obtain fresh authority for operations on a reconnected resource.
 - Renderer owns view selection, progress, errors, and display snapshots of Host state. A cached
   Lease or disabled input control is a usability guard, never authority to allow a write. Do not
   introduce a client-side arbiter that independently decides shared write permission.

@@ -45,7 +45,7 @@ Place code by responsibility, using these stable boundaries:
 | `internal/core/tool/` | Protocol-neutral tools/registry; no MCP schemas |
 | `internal/core/transport/` | Transport contract; no history or presentation |
 | `internal/core/transport/serial/` | Serial setup/discovery; no Session history or CLI presentation |
-| `internal/transport/ssh/` | SSH authentication, PTY/shell setup, private stream adaptation, dedicated and Session-bound SFTP/SCP clients; no Session history or CLI presentation |
+| `internal/transport/ssh/` | SSH authentication, PTY/shell setup, private stream adaptation, dedicated SFTP/SCP clients and task-scoped file references on an authenticated login; no Session history or CLI presentation |
 | `internal/mcp/`, `internal/mcp/terminal/` | MCP hosting, schemas, translation to application use cases; no competing Core lifecycle/business logic |
 | `scripts/`, `.github/workflows/` | Local automation and hosted CI/tagged releases respectively; no product behavior |
 | `skills/` | AI workflows over public interfaces; no product logic, schemas, or duplicated reference docs |
@@ -58,6 +58,8 @@ Mandatory architecture rules:
 - Dependencies flow from CLI/MCP adapters to `core/app`, then Session/Core services and Transport/Channel. `internal/core/**` must not depend on CLI/MCP, GUI/TUI, LLM SDKs, cloud services, product editions, or presentation frameworks.
 - Adapters reuse application/Core use cases. Protocol setup belongs in its Transport or configuring use case, never generic Channel/Session contracts.
 - A saved Channel is a persistent resource definition in Core config. Its immutable ID is independent of its nickname. Keep credentials, observed state, leases and live Session handles out of the catalog. Discovery grants authorize metadata only.
+- Bind a saved resource to a verified endpoint and the exact live registration. Carry that registration through device work, cancellation and cleanup. A reconnect requires fresh verification.
+- The Host owns authenticated SSH connections. A PTY and an independently authorized file task hold their own references. Close the connection after the final reference and required cleanup, or through explicit disconnect. A client view owns its attachment.
 - A Transport establishes a connection and transfers its live byte stream to a Channel; it owns no history. A Channel owns established bidirectional I/O and stream lifecycle. Optional capabilities such as resizing must remain optional.
 - A Session owns buffering, activity, write serialization, and shared lifecycle above one Channel. Keep output raw; presentation belongs outside Session.
 - Use `Physical endpoint -> Transport -> Channel -> Session -> Client/Attachment`. Multiple Clients can share a Session, with independent output/activity cursors; do not invent another consumer concept.
@@ -222,6 +224,8 @@ Terminal access and write-capable/network interfaces are security-sensitive:
 - Do not weaken localhost/default-safe listeners without explicit maintainer approval, or incidentally broaden remote access, authentication/authorization, or write capability.
 - Document exposure/command/write security effects and test safe defaults. Validate untrusted protocol input at the proper boundary, use protocol-safe errors, and avoid leaking internal state or silently logging sensitive config/terminal contents.
 - Declare local operator and stdio access at their composition boundaries. Bind authenticated HTTP identity and grants before dispatch. Classify every new operation in Application and test missing identity, insufficient grants and the supported success path through its adapter.
+- Bind device grants to their actual subject, credential issuance, target and operation. Publish revocation before admitting further work, request cancellation of affected tasks, and wait for cleanup outside the authorization lock. Report partial effects and unconfirmed outcomes accurately.
+- A restarted Host may read persistent definitions and interruption records. Require fresh runtime authority before new device work. Never automatically replay a previous device operation.
 
 Add a dependency only for a concrete need; prefer the standard library. Check maintenance, all six
 platforms, CGO portability, binary/runtime cost, and Apache-2.0 distribution compatibility; add the
