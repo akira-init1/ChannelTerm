@@ -831,6 +831,11 @@ attach prints one timestamped cancellation result with the last confirmed byte c
 `Reason: cancelled by user`. After `LEASE_RELEASED`, the Host publishes `FILE_TRANSFER_CANCELLED`
 with `reason: user_cancelled`, `lease_released: true`, the transfer ID, and last confirmed progress.
 It suppresses the transfer worker's intermediate failure report for this confirmed cancellation.
+An attachment hides file-transfer and debug protocol bytes through the Host's lease release cursor,
+including bytes read after the transfer reports completion. When the CLI sees a transfer or
+release event whose acquisition is missing, it warns and hides the uncertain interval from the previous confirmed release
+(or the beginning of the Session). This can also hide ordinary text in that interval. The raw
+Session buffer remains available under its normal retention and access rules.
 Residual console input from the confirming Ctrl+C is ignored; normal attachment input resumes
 after the transfer ends. This feedback is not
 Session output. `Ctrl+] q` does not call `terminal_close`; it leaves this attachment. If that

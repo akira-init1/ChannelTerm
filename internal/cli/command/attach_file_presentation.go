@@ -17,11 +17,14 @@ import (
 type fileTransferPresentation struct {
 	mu sync.Mutex
 
-	// legacyActive covers old Hosts that do not include cursor metadata with
-	// their lease events. Current Hosts use precise raw-output ranges instead.
-	legacyActive bool
-	openStart    *session.OutputCursor
-	ranges       []fileTransferOutputRange
+	// The output reader and the live event observer can see the same events
+	// in different batches. Only newer events may move a binary lease boundary.
+	nextRangeEvent  uint64
+	lastRelease     session.OutputCursor
+	openStart       *session.OutputCursor
+	ranges          []fileTransferOutputRange
+	missingBoundary bool
+	warnedBoundary  bool
 
 	// Agent commands use the same cursor-based suppression mechanism for their
 	// echoed bootstrap only. Command output begins at a structured cursor and
@@ -88,32 +91,14 @@ func (p *fileTransferPresentation) handle(event session.Event, local bool, write
 	// an already prepared frame finishes before the prompt, and later frames are
 	// suppressed until the confirmation is resolved.
 	defer p.mu.Unlock()
+	p.updateBinaryLeaseRange(event)
 	switch event.Type {
 	case session.EventDebugClientReport:
 		// Background refreshes pass a nil writer and must not replay reports.
 		if write != nil {
 			text = string(renderDebugClientReport(event, false))
 		}
-	case session.EventLeaseAcquired:
-		if event.Metadata["type"] == "file-transfer" || event.Metadata["type"] == "debug" {
-			if cursor, ok := fileTransferEventCursor(event.Metadata); ok {
-				p.openStart = &cursor
-				p.legacyActive = false
-			} else {
-				p.legacyActive = true
-			}
-		}
 	case session.EventLeaseReleased:
-		if event.Metadata["type"] == "file-transfer" || event.Metadata["type"] == "debug" {
-			if p.openStart != nil {
-				if cursor, ok := fileTransferEventCursor(event.Metadata); ok && cursor >= *p.openStart {
-					outputRange := fileTransferOutputRange{start: *p.openStart, end: cursor}
-					p.addHiddenRange(outputRange)
-				}
-				p.openStart = nil
-			}
-			p.legacyActive = false
-		}
 		if event.Metadata["type"] == "terminal" {
 			p.closeTerminalCommandRange(event.Metadata)
 			p.commandActive = false
@@ -135,9 +120,6 @@ func (p *fileTransferPresentation) handle(event session.Event, local bool, write
 	case session.EventTerminalCommandCompleted, session.EventTerminalCommandFailed:
 		p.addTerminalCommandHiddenRange(event.Metadata)
 	case session.EventFileTransferStarted:
-		if p.openStart == nil {
-			p.legacyActive = true
-		}
 		p.progressRendered = false
 		p.transferred = 0
 		p.total = max(0, fileTransferEventInteger(event.Metadata, "total"))
@@ -150,12 +132,6 @@ func (p *fileTransferPresentation) handle(event session.Event, local bool, write
 			}
 		}
 	case session.EventFileTransferProgress:
-		// A retained observer can begin at a progress event when older events
-		// have expired. Treat it as active rather than risking raw payload
-		// presentation until a terminal transfer event arrives.
-		if p.openStart == nil {
-			p.legacyActive = true
-		}
 		p.transferred = fileTransferEventTransferred(event.Metadata)
 		p.total = max(0, fileTransferEventInteger(event.Metadata, "total"))
 		p.percent = fileTransferEventPercent(event.Metadata, p.transferred, p.total)
@@ -170,9 +146,6 @@ func (p *fileTransferPresentation) handle(event session.Event, local bool, write
 			p.progressRendered = true
 		}
 	case session.EventFileTransferCompleted:
-		if p.openStart == nil {
-			p.legacyActive = false
-		}
 		if !local {
 			transferred := fileTransferEventTransferred(event.Metadata)
 			if transferred == 0 {
@@ -217,9 +190,6 @@ func (p *fileTransferPresentation) handle(event session.Event, local bool, write
 		p.progressRendered = false
 		p.cancelConfirmationPending = false
 	case session.EventFileTransferCancelled, session.EventFileTransferFailed:
-		if p.openStart == nil {
-			p.legacyActive = false
-		}
 		if !local {
 			if p.progressRendered {
 				text = fileTransferProgressStatusBoundary
@@ -254,6 +224,59 @@ func (p *fileTransferPresentation) handle(event session.Event, local bool, write
 		return nil
 	}
 	return write([]byte(text))
+}
+
+// updateBinaryLeaseRange runs under p.mu. A retained progress or completion
+// event can outlive its acquisition. In that case keep the unread interval
+// from the last confirmed release hidden through the next release cursor.
+func (p *fileTransferPresentation) updateBinaryLeaseRange(event session.Event) {
+	if event.SessionID != "" {
+		if event.ID < p.nextRangeEvent {
+			return
+		}
+		p.nextRangeEvent = event.ID + 1
+	}
+	switch event.Type {
+	case session.EventFileTransferStarted, session.EventFileTransferProgress,
+		session.EventFileTransferCompleted, session.EventFileTransferFailed:
+		p.ensureBinaryLeaseStart()
+	case session.EventLeaseAcquired, session.EventLeaseReleased:
+		if event.Metadata["type"] != "file-transfer" && event.Metadata["type"] != "debug" {
+			return
+		}
+		cursor, ok := fileTransferEventCursor(event.Metadata)
+		if !ok {
+			p.ensureBinaryLeaseStart()
+			p.missingBoundary = true
+			return
+		}
+		if event.Type == session.EventLeaseAcquired {
+			if p.openStart != nil && cursor > *p.openStart {
+				// The previous release is absent. Its binary output may still
+				// be waiting in a slower output reader.
+				p.addHiddenRange(fileTransferOutputRange{start: *p.openStart, end: cursor})
+				p.missingBoundary = true
+			}
+			p.openStart = &cursor
+			return
+		}
+		p.ensureBinaryLeaseStart()
+		if cursor < *p.openStart {
+			p.missingBoundary = true
+			return
+		}
+		p.addHiddenRange(fileTransferOutputRange{start: *p.openStart, end: cursor})
+		p.lastRelease = cursor
+		p.openStart = nil
+	}
+}
+
+func (p *fileTransferPresentation) ensureBinaryLeaseStart() {
+	if p.openStart == nil {
+		start := p.lastRelease
+		p.openStart = &start
+		p.missingBoundary = true
+	}
 }
 
 func (p *fileTransferPresentation) addTerminalCommandHiddenRange(metadata map[string]any) {
@@ -445,12 +468,6 @@ func fileTransferVerifyResult(localDigest, remoteDigest string) string {
 	return "MISMATCH"
 }
 
-// writeAttachedTerminalOutput preserves normal raw rendering unless a current
-// file-transfer event has gated this attachment's local presentation.
-func writeAttachedTerminalOutput(presentation *fileTransferPresentation, write func([]byte) error, data []byte) (bool, error) {
-	return writeAttachedTerminalOutputAt(presentation, write, session.OutputCursor(len(data)), data)
-}
-
 // writeAttachedTerminalOutputAt renders only raw bytes outside semantic
 // file-transfer ranges. It never examines terminal content, so marker-shaped
 // user output and arbitrary binary remain intact whenever their cursor range is
@@ -480,9 +497,6 @@ func writeAttachedTerminalOutputAt(presentation *fileTransferPresentation, write
 func (p *fileTransferPresentation) visibleParts(start session.OutputCursor, data []byte) [][]byte {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.legacyActive {
-		return nil
-	}
 	parts := make([][]byte, 0, 1)
 	visibleStart := -1
 	for index := range data {
@@ -552,15 +566,23 @@ func forwardFileTransferEvents(ctx context.Context, events attachEventSession, c
 // Host before the transfer client can submit its first internal write, so this
 // closes the race between the independent event and output cursors without
 // inspecting terminal content.
-func refreshFileTransferPresentation(events attachEventSession, presentation *fileTransferPresentation) {
+func refreshFileTransferPresentation(events attachEventSession, presentation *fileTransferPresentation, writeStatus func([]byte) error) error {
 	if events == nil || presentation == nil {
-		return
+		return nil
 	}
 	chunk, err := events.ReadRecentEvents(session.DefaultEventBufferCapacity)
 	if err != nil {
-		return
+		return fmt.Errorf("read Session events before displaying output: %w", err)
 	}
 	for _, event := range chunk.Events {
 		_ = presentation.handle(event, true, nil)
 	}
+	presentation.mu.Lock()
+	warn := presentation.missingBoundary && !presentation.warnedBoundary
+	presentation.warnedBoundary = presentation.warnedBoundary || warn
+	presentation.mu.Unlock()
+	if warn {
+		return writeStatus([]byte("[ChannelTerm] Incomplete lease history; terminal output with uncertain boundaries is hidden.\r\n"))
+	}
+	return nil
 }

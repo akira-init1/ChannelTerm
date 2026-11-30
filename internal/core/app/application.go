@@ -524,8 +524,13 @@ func (a *Application) AcquireLease(ctx context.Context, identifier, owner string
 }
 
 func (a *Application) acquireSessionLease(ctx context.Context, terminal session.Session, reference, owner string, typ LeaseType) (SessionLease, error) {
+	// Publish the acquisition and its output cursor before a competing writer
+	// or normal release can use this Session gate.
+	gate := a.leases.gate(terminal.ID())
+	gate.Lock()
+	defer gate.Unlock()
 	presentationCursor := sessionOutputCursor(terminal)
-	lease, err := a.leases.acquireChecked(terminal.ID(), owner, typ, reference, ClientIdentityFromContext(ctx), func() error {
+	lease, err := a.leases.acquireUnderGate(terminal.ID(), owner, typ, reference, ClientIdentityFromContext(ctx), func() error {
 		return a.checkControlLocked(ctx, terminal, reference, "")
 	}, func(lease *SessionLease) {
 		if controlExternal(ctx) {
@@ -547,7 +552,7 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 		// user's unfinished command merely to make a transfer possible.
 		pending, inspectErr := terminalHasPendingInteractiveInput(terminal)
 		if inspectErr != nil || pending {
-			_, _, _, releaseErr := a.leases.release(terminal.ID(), reference, lease.Owner, nil)
+			_, _, _, releaseErr := a.leases.releaseUnderGate(terminal.ID(), reference, lease.Owner, nil)
 			if inspectErr == nil {
 				inspectErr = fmt.Errorf("%w; clear the shell line with Ctrl+C before starting file transfer", ErrTerminalCommandInputPending)
 			}
@@ -634,7 +639,12 @@ func (a *Application) releaseTaskLease(terminal session.Session, reference, owne
 }
 
 func (a *Application) releaseLease(terminal session.Session, reference, owner string, check func() error) error {
-	lease, released, cancelled, err := a.leases.release(terminal.ID(), reference, owner, check)
+	// Keep successor output outside this lease's release cursor. Publication
+	// runs without the global lease lock and never waits for an observer.
+	gate := a.leases.gate(terminal.ID())
+	gate.Lock()
+	defer gate.Unlock()
+	lease, released, cancelled, err := a.leases.releaseUnderGate(terminal.ID(), reference, owner, check)
 	if err != nil {
 		return err
 	}

@@ -179,8 +179,9 @@ func newLeaseCoordinatorWithTTL(ttl time.Duration) *leaseCoordinator {
 	}
 }
 
-// acquireChecked runs admission under the same mutex/gate as lease creation.
-func (c *leaseCoordinator) acquireChecked(sessionID, owner string, typ LeaseType, reference string, client session.ClientIdentity, check func() error, created func(*SessionLease)) (SessionLease, error) {
+// acquireUnderGate runs admission and lease creation under the coordinator
+// mutex. Its caller holds the Session gate through publication of acquisition.
+func (c *leaseCoordinator) acquireUnderGate(sessionID, owner string, typ LeaseType, reference string, client session.ClientIdentity, check func() error, created func(*SessionLease)) (SessionLease, error) {
 	owner = strings.TrimSpace(owner)
 	if owner == "" {
 		return SessionLease{}, ErrInvalidLeaseOwner
@@ -188,9 +189,6 @@ func (c *leaseCoordinator) acquireChecked(sessionID, owner string, typ LeaseType
 	if !typ.Valid() {
 		return SessionLease{}, fmt.Errorf("%w: %q", ErrInvalidLeaseType, typ)
 	}
-	gate := c.gate(sessionID)
-	gate.Lock()
-	defer gate.Unlock()
 	c.mu.Lock()
 	if check != nil {
 		if err := check(); err != nil {
@@ -269,10 +267,9 @@ func (c *leaseCoordinator) renew(sessionID, reference, owner string, check func(
 	return lease, nil
 }
 
-func (c *leaseCoordinator) release(sessionID, reference, owner string, check func() error) (SessionLease, bool, *FileTransferCancelResolution, error) {
-	gate := c.gate(sessionID)
-	gate.Lock()
-	defer gate.Unlock()
+// releaseUnderGate removes the exact lease while its caller excludes successor
+// writes through publication of the release or rejection of a failed acquisition.
+func (c *leaseCoordinator) releaseUnderGate(sessionID, reference, owner string, check func() error) (SessionLease, bool, *FileTransferCancelResolution, error) {
 	c.mu.Lock()
 	var expired SessionLease
 	var abortSession bool

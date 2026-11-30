@@ -349,6 +349,11 @@ unsubmitted command or recalled history line returns `ErrTerminalCommandInputPen
 guidance, releases the unpublished lease, and sends no shell bytes. A caller must clear that line
 before retrying; Application never executes or discards the pending command automatically.
 
+Normal acquisition and release capture the output cursor and publish the lease event while
+holding that Session's write gate. A successor writer or lease cannot overtake the boundary.
+Other Sessions can continue operating during publication. The expiry timer can still interrupt
+a blocked device write independently.
+
 Every lease has a 30-second Host-side TTL and an `expires_at` timestamp. `RenewLease` extends that
 deadline only for the matching owner. Expiry wakes pending cancellation waits and rejects stale
 leased writes. File-transfer expiry atomically marks the Session unavailable for writes and new

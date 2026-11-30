@@ -2,6 +2,8 @@ package command
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -16,8 +18,10 @@ func TestFileTransferPresentationSuppressesRawTransferDataAndRestoresOutput(t *t
 		_, err := output.Write(data)
 		return err
 	}
+	var next session.OutputCursor
 	writeRaw := func(data []byte) {
-		rendered, err := writeAttachedTerminalOutput(presentation, write, data)
+		next += session.OutputCursor(len(data))
+		rendered, err := writeAttachedTerminalOutputAt(presentation, write, next, data)
 		if err != nil {
 			t.Fatalf("writeAttachedTerminalOutput() error = %v", err)
 		}
@@ -41,6 +45,7 @@ func TestFileTransferPresentationSuppressesRawTransferDataAndRestoresOutput(t *t
 	if err := presentation.handle(session.Event{Type: session.EventFileTransferCompleted}, false, write); err != nil {
 		t.Fatalf("handle(completed) error = %v", err)
 	}
+	releasePresentationLease(t, presentation, next)
 	writeRaw([]byte("root@board:~# \r\n"))
 
 	got := output.String()
@@ -55,6 +60,15 @@ func TestFileTransferPresentationSuppressesRawTransferDataAndRestoresOutput(t *t
 		if !bytes.Contains(output.Bytes(), []byte(wanted)) {
 			t.Errorf("output = %q, want %q", got, wanted)
 		}
+	}
+}
+
+func releasePresentationLease(t *testing.T, p *fileTransferPresentation, end session.OutputCursor) {
+	t.Helper()
+	if err := p.handle(session.Event{Type: session.EventLeaseReleased, Metadata: map[string]any{
+		"type": "file-transfer", "output_cursor": uint64(end),
+	}}, true, nil); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -292,13 +306,17 @@ func TestFileTransferPresentationFailedTransferRestoresOutputWithoutReplay(t *te
 	if err := presentation.handle(session.Event{Type: session.EventFileTransferStarted}, false, write); err != nil {
 		t.Fatal(err)
 	}
-	if rendered, err := writeAttachedTerminalOutput(presentation, write, []byte("@CTERM:token:DATA\x00\xff")); err != nil || rendered {
+	payload := []byte("@CTERM:token:DATA\x00\xff")
+	end := session.OutputCursor(len(payload))
+	if rendered, err := writeAttachedTerminalOutputAt(presentation, write, end, payload); err != nil || rendered {
 		t.Fatalf("transfer raw = rendered=%t, err=%v; want suppressed", rendered, err)
 	}
 	if err := presentation.handle(session.Event{Type: session.EventFileTransferFailed, Metadata: map[string]any{"error": "context canceled"}}, false, write); err != nil {
 		t.Fatal(err)
 	}
-	if rendered, err := writeAttachedTerminalOutput(presentation, write, []byte("root@board:~# ")); err != nil || !rendered {
+	releasePresentationLease(t, presentation, end)
+	prompt := []byte("root@board:~# ")
+	if rendered, err := writeAttachedTerminalOutputAt(presentation, write, end+session.OutputCursor(len(prompt)), prompt); err != nil || !rendered {
 		t.Fatalf("normal output after failure = rendered=%t, err=%v; want rendered", rendered, err)
 	}
 	if got := output.String(); bytes.Contains(output.Bytes(), []byte("@CTERM")) || !bytes.Contains(output.Bytes(), []byte("File transfer cancelled")) || !bytes.Contains(output.Bytes(), []byte("root@board:~# ")) {
@@ -317,13 +335,17 @@ func TestFileTransferPresentationUsesIndependentGatesForMultipleObservers(t *tes
 		if err := presentation.handle(session.Event{Type: session.EventFileTransferStarted}, false, write); err != nil {
 			t.Fatalf("observer %d handle(started) error = %v", index, err)
 		}
-		if rendered, err := writeAttachedTerminalOutput(presentation, write, []byte("@CTERM:token:ACK\x00")); err != nil || rendered {
+		payload := []byte("@CTERM:token:ACK\x00")
+		end := session.OutputCursor(len(payload))
+		if rendered, err := writeAttachedTerminalOutputAt(presentation, write, end, payload); err != nil || rendered {
 			t.Fatalf("observer %d transfer raw = rendered=%t, err=%v; want suppressed", index, rendered, err)
 		}
 		if err := presentation.handle(session.Event{Type: session.EventFileTransferCompleted}, false, write); err != nil {
 			t.Fatalf("observer %d handle(completed) error = %v", index, err)
 		}
-		if rendered, err := writeAttachedTerminalOutput(presentation, write, []byte("ready\r\n")); err != nil || !rendered {
+		releasePresentationLease(t, presentation, end)
+		prompt := []byte("ready\r\n")
+		if rendered, err := writeAttachedTerminalOutputAt(presentation, write, end+session.OutputCursor(len(prompt)), prompt); err != nil || !rendered {
 			t.Fatalf("observer %d normal raw = rendered=%t, err=%v; want rendered", index, rendered, err)
 		}
 		if got := output.String(); bytes.Contains(output.Bytes(), []byte("@CTERM")) || !bytes.Contains(output.Bytes(), []byte("ready")) {
@@ -575,5 +597,60 @@ func TestDebugLeaseSuppressesRSPUntilRestoration(t *testing.T) {
 	parts = p.visibleParts(3, []byte("$binary\xffshell"))
 	if len(parts) != 1 || string(parts[0]) != "shell" {
 		t.Fatalf("shell restoration range: %q", parts)
+	}
+}
+
+type retainedLeaseEvents struct {
+	chunk session.EventChunk
+	err   error
+}
+
+func (s retainedLeaseEvents) ReadRecentEvents(int) (session.EventChunk, error) { return s.chunk, s.err }
+func (retainedLeaseEvents) ReadEvents(context.Context, session.EventCursor, int) (session.EventChunk, error) {
+	panic("unexpected live read")
+}
+
+func TestDelayedTerminalOutputAfterMissingLeaseAcquisition(t *testing.T) {
+	leaseEvent := func(id uint64, typ session.EventType, cursor uint64) session.Event {
+		return session.Event{ID: id, SessionID: "board", Type: typ, Metadata: map[string]any{"type": "file-transfer", "output_cursor": cursor}}
+	}
+	acquired := leaseEvent(20, session.EventLeaseAcquired, 3)
+	completed := session.Event{ID: 22, SessionID: "board", Type: session.EventFileTransferCompleted}
+	released := leaseEvent(23, session.EventLeaseReleased, 7)
+	for _, sawAcquisition := range []bool{false, true} {
+		p := newFileTransferPresentation()
+		var notices bytes.Buffer
+		writeNotice := func(data []byte) error { _, err := notices.Write(data); return err }
+		if sawAcquisition {
+			p.handle(acquired, true, nil)
+		}
+		retained := retainedLeaseEvents{chunk: session.EventChunk{Events: []session.Event{completed}}}
+		if err := refreshFileTransferPresentation(retained, p, writeNotice); err != nil {
+			t.Fatal(err)
+		}
+		if visible := p.visibleParts(3, []byte("wire")); len(visible) != 0 {
+			t.Fatalf("completion unmasked the active lease: %q", visible)
+		}
+		retained.chunk.Events = append(retained.chunk.Events, released)
+		for i := 0; i < 3; i++ {
+			if err := refreshFileTransferPresentation(retained, p, writeNotice); err != nil {
+				t.Fatal(err)
+			}
+			// The live observer can still be processing an older batch.
+			p.handle(completed, true, nil)
+		}
+		raw := []byte("ok wireprompt")
+		visible := string(bytes.Join(p.visibleParts(0, raw), nil))
+		want, noticeCount := "prompt", 1
+		if sawAcquisition {
+			want, noticeCount = "ok prompt", 0
+		}
+		if visible != want || strings.Count(notices.String(), "Incomplete lease history") != noticeCount || string(raw) != "ok wireprompt" {
+			t.Fatalf("saw acquisition=%t: visible=%q notices=%q raw=%q", sawAcquisition, visible, notices.String(), raw)
+		}
+	}
+	unavailable := errors.New("event stream unavailable")
+	if err := refreshFileTransferPresentation(retainedLeaseEvents{err: unavailable}, newFileTransferPresentation(), nil); !errors.Is(err, unavailable) {
+		t.Fatalf("event snapshot failure: %v", err)
 	}
 }

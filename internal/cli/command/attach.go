@@ -365,7 +365,9 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 	cursor := chunk.Next
 	lastOutputEndedLine := true
 	if len(chunk.Data) > 0 {
-		refreshFileTransferPresentation(events, presentation)
+		if err := refreshFileTransferPresentation(events, presentation, writeLocalStatus); err != nil {
+			return err
+		}
 		rendered, err := writeAttachedTerminalOutputAt(presentation, writeTerminalOutput, chunk.Next, chunk.Data)
 		if err != nil {
 			return fmt.Errorf("write attached session output: %w", err)
@@ -405,7 +407,9 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 		if len(chunk.Data) == 0 {
 			continue
 		}
-		refreshFileTransferPresentation(events, presentation)
+		if err := refreshFileTransferPresentation(events, presentation, writeLocalStatus); err != nil {
+			return err
+		}
 		rendered, err := writeAttachedTerminalOutputAt(presentation, writeTerminalOutput, chunk.Next, chunk.Data)
 		if err != nil {
 			return fmt.Errorf("write attached session output: %w", err)
@@ -1105,11 +1109,7 @@ func (s *mcpAttachSession) ReportFileTransferEvent(ctx context.Context, typ sess
 	if typ == session.EventFileTransferStarted {
 		s.fileTransferPresentationMu.Lock()
 		s.localFileTransferPresentation = true
-		presentation := s.presentation
 		s.fileTransferPresentationMu.Unlock()
-		if presentation != nil {
-			presentation.handle(session.Event{Type: typ}, true, nil)
-		}
 	}
 	err := s.call(ctx, "terminal_report_file_transfer", map[string]any{
 		"session_id":  s.id,

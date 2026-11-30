@@ -13,10 +13,76 @@ import (
 
 // Coordinator unit fixtures have no Manager registration.
 func (c *leaseCoordinator) acquire(id, owner string, typ LeaseType) (SessionLease, error) {
-	return c.acquireChecked(id, owner, typ, "", session.ClientIdentity{}, nil, nil)
+	gate := c.gate(id)
+	gate.Lock()
+	defer gate.Unlock()
+	return c.acquireUnderGate(id, owner, typ, "", session.ClientIdentity{}, nil, nil)
+}
+
+func (c *leaseCoordinator) release(id, ref, owner string, check func() error) (SessionLease, bool, *FileTransferCancelResolution, error) {
+	gate := c.gate(id)
+	gate.Lock()
+	defer gate.Unlock()
+	return c.releaseUnderGate(id, ref, owner, check)
 }
 
 func (c *leaseCoordinator) remove(id string) { c.removeRegistration(id, "") }
+
+type observedLeasePublication struct {
+	*fakeConnectedSession
+	observe func(session.Event)
+}
+
+func (s *observedLeasePublication) PublishEvent(event session.Event) {
+	if s.observe != nil {
+		s.observe(event)
+	}
+	s.fakeConnectedSession.PublishEvent(event)
+}
+
+func TestLeasePublicationExcludesOnlySuccessorWritesOnItsSession(t *testing.T) {
+	manager := session.NewManager()
+	first := &observedLeasePublication{fakeConnectedSession: newFakeConnectedSession("first")}
+	second := newFakeConnectedSession("second")
+	for _, terminal := range []session.Session{first, second} {
+		if err := manager.RegisterWithMetadata(terminal, session.SessionMetadata{Transport: "serial", Endpoint: terminal.ID()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := New(Dependencies{Manager: manager})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithLocalOperator(t.Context())
+	gate := a.leases.gate(first.ID())
+	var published []session.EventType
+	first.observe = func(event session.Event) {
+		if event.Type != session.EventLeaseAcquired && event.Type != session.EventLeaseReleased {
+			return
+		}
+		published = append(published, event.Type)
+		if gate.TryLock() {
+			gate.Unlock()
+			t.Error("a successor write can overtake this lease event")
+		}
+		if !a.leases.mu.TryLock() {
+			t.Fatal("event publication holds the global lease lock")
+		}
+		a.leases.mu.Unlock()
+		if _, err := a.WriteSession(ctx, second.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("x")}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.AcquireLease(ctx, first.ID(), "fixture-owner", LeaseTypeFileTransfer); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ReleaseLease(ctx, first.ID(), "fixture-owner"); err != nil {
+		t.Fatal(err)
+	}
+	if len(published) != 2 || published[0] != session.EventLeaseAcquired || published[1] != session.EventLeaseReleased || string(second.writtenData()) != "xx" {
+		t.Fatalf("published=%v independent output=%q", published, second.writtenData())
+	}
+}
 
 func TestApplicationLeaseBlocksOtherWritersAndPreservesOtherSessions(t *testing.T) {
 	manager := session.NewManager()
