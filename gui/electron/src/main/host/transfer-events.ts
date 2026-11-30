@@ -2,11 +2,31 @@ import type { TransferStatus } from "../../shared/transfers";
 import { integer, object, text, incompatible } from "./validation";
 import { operationSource } from "./provenance";
 
+// A replay or overwrite can omit the start of a frame. Ordinary terminal text
+// disproves a leading fragment as soon as it leaves the hex token/status field.
+// Only the Host event authorizes skipping any of these bytes.
+function couldStartInsideEndFrame(bytes: Uint8Array, prefix: Buffer): boolean {
+  // A known prefix is followed by a decimal exit code (0..255) and two controls.
+  const limit = prefix.length > 2 ? prefix.length + 5 : bytes.length + 1;
+  for (const byte of bytes.subarray(0, limit)) {
+    if (byte === 0x1d) return true;
+    if (byte === 0x1c || byte === 0x3a) continue;
+    if ((byte < 0x30 || byte > 0x39) && (byte < 0x61 || byte > 0x66))
+      return false;
+  }
+  return bytes.length > 0 && bytes.length < limit;
+}
+
 /** Bounded presentation history. Only Host cursor metadata suppresses terminal bytes. */
 export class TransferEvents {
   cursor = 0;
   activeTransferId?: string;
   private start?: number;
+  private command?: {
+    id: string;
+    start: number;
+    output?: { start: number; endPrefix: Buffer };
+  };
   private ranges: { start: number; end: number }[] = [];
   private unknown = false;
   private historyCutoff = 0;
@@ -25,6 +45,7 @@ export class TransferEvents {
     if (response.dropped) {
       this.unknown = true;
       this.start = undefined;
+      this.command = undefined;
       this.ranges = [];
       for (const job of this.jobs.values())
         if (!job.released) job.state = "unknown";
@@ -35,6 +56,58 @@ export class TransferEvents {
       if (text(event.session_id) !== this.sessionId) throw incompatible();
       const type = text(event.type);
       const m = event.metadata === undefined ? {} : object(event.metadata);
+      if (type === "TERMINAL_COMMAND_STARTED") {
+        const start = integer(m.output_cursor);
+        if (this.unknown) this.hide(0, start);
+        this.command = { id: text(m.command_id), start };
+      }
+      if (type === "TERMINAL_COMMAND_OUTPUT_STARTED") {
+        const id = text(m.command_id);
+        const end = integer(m.output_cursor);
+        if (this.command?.id !== id && !this.unknown) throw incompatible();
+        const start = this.command?.start ?? 0;
+        this.hide(start, end);
+        // The current Host uses the command token in its end frame. With an
+        // unfamiliar ID, hold the control pair until the Host gives its range.
+        const token = /^CMD-([0-9a-f]{24})$/.exec(id)?.[1];
+        const endPrefix = Buffer.from(
+          "\x1d\x1c" + (token ? token + ":" : ""),
+          "ascii",
+        );
+        this.command = { id, start, output: { start: end, endPrefix } };
+      }
+      if (
+        type === "TERMINAL_COMMAND_COMPLETED" ||
+        (type === "TERMINAL_COMMAND_FAILED" &&
+          (m.hidden_start !== undefined || m.hidden_end !== undefined))
+      ) {
+        const start = integer(m.hidden_start);
+        const end = integer(m.hidden_end);
+        if (
+          end < start ||
+          start < (this.command?.output?.start ?? this.command?.start ?? 0) ||
+          (this.command && this.command.id !== text(m.command_id))
+        )
+          throw incompatible();
+        // Recovery can finish before the Host ever announced user output.
+        this.hide(
+          this.command && !this.command.output ? this.command.start : start,
+          end,
+        );
+        this.command = undefined;
+      }
+      if (
+        type === "LEASE_RELEASED" &&
+        m.type === "terminal" &&
+        (this.command || this.unknown)
+      ) {
+        // A failed bootstrap can have only a terminal lease release boundary.
+        this.hide(
+          this.command?.output?.start ?? this.command?.start ?? 0,
+          integer(m.output_cursor),
+        );
+        this.command = undefined;
+      }
       if (
         (type === "LEASE_ACQUIRED" || type === "LEASE_RELEASED") &&
         (m.type === "file-transfer" || m.type === "debug")
@@ -45,24 +118,9 @@ export class TransferEvents {
           this.activeTransferId =
             typeof m.transfer_id === "string" ? m.transfer_id : undefined;
         } else {
-          if (this.start !== undefined && cursor < this.start)
-            throw incompatible();
-          this.ranges.push({
-            start: this.unknown ? 0 : (this.start ?? 0),
-            end: cursor,
-          });
-          if (this.unknown) this.historyCutoff = cursor;
-          const overflow = this.ranges.length > 1024;
-          this.ranges = this.ranges.slice(-1024);
-          // Retained terminal history can outlive event history. Never expose an
-          // evicted transfer's protocol bytes when an attachment replays it.
-          if (overflow) {
-            this.historyCutoff = this.ranges[0]!.end;
-            this.ranges[0]!.start = 0;
-          }
+          this.hide(this.start ?? 0, cursor);
           this.start = undefined;
           this.activeTransferId = undefined;
-          this.unknown = false;
           const job = this.jobs.get(String(m.transfer_id));
           if (job) {
             job.released = true;
@@ -151,11 +209,69 @@ export class TransferEvents {
     return response.dropped;
   }
 
-  filter(bytes: Uint8Array, end: number): { data: number[]; dropped: boolean } {
+  private hide(start: number, end: number): void {
+    if (end < start) throw incompatible();
+    if (this.unknown) {
+      start = 0;
+      this.historyCutoff = end;
+      this.unknown = false;
+    }
+    if (start === end) return;
+    this.ranges.push({ start, end });
+    if (this.ranges.length > 1024) {
+      this.ranges.shift();
+      this.historyCutoff = this.ranges[0]!.end;
+      this.ranges[0]!.start = 0;
+    }
+  }
+
+  filter(
+    bytes: Uint8Array,
+    end: number,
+    replay = false,
+  ): { data: number[]; dropped: boolean; retryFrom?: number } {
     if (this.unknown) return { data: [], dropped: true };
     const start = end - bytes.length;
     const data: number[] = [];
-    const limit = Math.min(end, this.start ?? end);
+    let limit = Math.min(end, this.start ?? end);
+    let retryFrom: number | undefined;
+    if (this.command) {
+      if (!this.command.output) {
+        // Output may already follow the bootstrap in this very read.
+        if (end > this.command.start)
+          retryFrom = Math.max(start, this.command.start);
+      } else if (
+        replay &&
+        start > this.command.output.start &&
+        couldStartInsideEndFrame(bytes, this.command.output.endPrefix)
+      ) {
+        // A retained tail can begin inside the end frame. Its first byte has
+        // no preceding context; wait for the authoritative end range.
+        retryFrom = start;
+      } else {
+        // The raw end frame can arrive before its cursor event. Hold a
+        // possible introducer (including a split pair); only Host ranges
+        // decide what to discard. Everything before it streams immediately.
+        const prefix = this.command.output.endPrefix;
+        for (
+          let i = bytes.indexOf(
+            0x1d,
+            Math.max(0, this.command.output.start - start),
+          );
+          i >= 0;
+          i = bytes.indexOf(0x1d, i + 1)
+        ) {
+          const length = Math.min(prefix.length, bytes.length - i);
+          if (
+            prefix.subarray(0, length).equals(bytes.subarray(i, i + length))
+          ) {
+            retryFrom = start + i;
+            break;
+          }
+        }
+      }
+      limit = Math.min(limit, retryFrom ?? end);
+    }
     let cursor = start;
     // Walk intervals once instead of searching all intervals for every byte.
     for (const range of this.ranges) {
@@ -166,7 +282,11 @@ export class TransferEvents {
       cursor = Math.max(cursor, range.end);
     }
     for (; cursor < limit; cursor++) data.push(bytes[cursor - start]!);
-    return { data, dropped: start < this.historyCutoff };
+    return {
+      data,
+      dropped: start < this.historyCutoff,
+      ...(retryFrom === undefined ? {} : { retryFrom }),
+    };
   }
   snapshots(): TransferStatus[] {
     return [...this.jobs.values()].map((job) => ({

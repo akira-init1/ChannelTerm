@@ -1,10 +1,11 @@
 # Runtime Data Flow
 
 Managed transfer follows `MCP file_transfer -> Application task -> existing serial transfer or
-dedicated SSH file connection`. Application owns rooted Host selection, private staging, mode
-selection, verification and cancellation. Serial uses the existing leased Session; SFTP/SCP have
-independent connections without a synthetic Session. Composition cancels and joins tasks before
-closing the Manager. See [Application](../modules/application.md#managed-file-transfer-tasks) and
+authorized SSH file client`. Application owns rooted Host selection, private staging, mode
+selection, verification and cancellation. Serial uses the existing leased Session; SFTP/SCP selects a profile-backed connection or a file client bound to one authenticated SSH Session. Its SCP exec and SFTP subsystem channels are separate from the PTY. The human CLI can ask the standalone HTTP
+Host's management adapter to reload transfer grants. Application validates the Host file and
+replaces the grant under the same lock it uses to admit tasks. Composition cancels and joins
+tasks before closing the Manager. See [Application](../modules/application.md#managed-file-transfer-tasks) and
 [the public contract](../reference/mcp-tools.md#file_transfer).
 
 ## Electron attachment

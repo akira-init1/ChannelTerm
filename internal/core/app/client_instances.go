@@ -80,11 +80,12 @@ type InstanceRegistration struct {
 }
 
 type instanceRecord struct {
-	view   ClientInstance
-	secret [32]byte
-	uses   map[string]InstanceUse
-	keys   map[string]string
-	target string
+	expiryReported bool // diagnostic edge only; presence authority still uses ExpiresAt
+	view           ClientInstance
+	secret         [32]byte
+	uses           map[string]InstanceUse
+	keys           map[string]string
+	target         string
 }
 type instanceDelegation struct {
 	clientID, parentID, operationID, target string
@@ -145,7 +146,7 @@ func (a *Application) RegisterClientInstance(ctx context.Context, q InstanceRegi
 	leases := a.instanceLeaseUses()
 	r := &a.instances
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer a.unlockAndReport(a.expiredInstancesLocked(r.clock()))
 	if a.idle.draining {
 		return ClientInstance{}, InstanceProof{}, ErrHostDraining
 	}
@@ -251,6 +252,8 @@ func (a *Application) EndClientInstance(ctx context.Context, proof InstanceProof
 		r.mu.Unlock()
 		return err
 	}
+	events := a.expiredInstancesLocked(r.clock())
+	wasLive := r.clock().Before(e.view.ExpiresAt)
 	targets := make(map[string]bool)
 	for _, use := range e.uses {
 		a.noteDepartureLocked(ctx, e, use)
@@ -260,7 +263,17 @@ func (a *Application) EndClientInstance(ctx context.Context, proof InstanceProof
 	}
 	e.view.State = "ended"
 	e.view.ExpiresAt = r.clock()
+	if wasLive && a.observe != nil {
+		refs := make(map[string]bool)
+		for _, use := range e.uses {
+			if !use.Active {
+				refs[use.reference] = true
+			}
+		}
+		events = a.lastUsersLocked(events, refs, "instance_ended", r.clock())
+	}
 	r.mu.Unlock()
+	a.reportLifecycle(events)
 	for ref := range targets {
 		err = errors.Join(err, a.reclaimDetached(ctx, ref))
 	}
@@ -275,7 +288,7 @@ func (a *Application) ListClientInstances(ctx context.Context) ([]ClientInstance
 	leases := a.instanceLeaseUses()
 	r := &a.instances
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer a.unlockAndReport(a.expiredInstancesLocked(r.clock()))
 	r.sweep(r.clock(), leases)
 	views := make([]ClientInstance, 0, len(r.entries))
 	for _, e := range r.entries {
@@ -355,12 +368,17 @@ func (a *Application) EndClientUse(ctx context.Context, proof InstanceProof, id 
 		return nil
 	}
 	ObserveAgentSession(ctx, use.SessionID)
+	events := a.expiredInstancesLocked(r.clock())
 	delete(e.keys, use.Label)
 	delete(e.uses, id)
 	a.touchIdleLocked(use.SessionID)
 	a.noteDepartureLocked(ctx, e, use)
 	_, pending := a.idle.detached[use.reference]
+	if a.observe != nil && e.view.State != "ended" && r.clock().Before(e.view.ExpiresAt) {
+		events = a.lastUsersLocked(events, map[string]bool{use.reference: true}, "use_ended", r.clock())
+	}
 	r.mu.Unlock()
+	a.reportLifecycle(events)
 	if pending {
 		return a.reclaimDetached(ctx, use.reference)
 	}
@@ -373,7 +391,7 @@ func (a *Application) DelegateClientInstance(ctx context.Context, proof Instance
 	leases := a.instanceLeaseUses()
 	r := &a.instances
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	defer a.unlockAndReport(a.expiredInstancesLocked(r.clock()))
 	r.sweep(r.clock(), leases)
 	e, err := r.authenticate(ctx, proof, false)
 	if err != nil {

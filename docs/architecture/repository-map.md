@@ -39,7 +39,7 @@ ChannelTerm/
 |   |       |-- transport.go        Protocol-specific Channel establishment
 |   |       `-- serial/             Serial implementation, discovery, metadata
 |   |-- transport/
-|   |   `-- ssh/                    SSH authentication, PTY shell Channels, dedicated SFTP/SCP clients
+|   |   `-- ssh/                    SSH authentication, PTY shell Channels, dedicated and Session-bound SFTP/SCP clients
 |   |-- guiapi/                     Desktop HTTP connection/profile adapter over Application
 |   `-- mcp/
 |       |-- server.go               MCP server and stdio/HTTP adaptation
@@ -57,6 +57,7 @@ ChannelTerm/
 |   |-- cterm-serial-debug/          Shared serial-debugging workflow for AI clients
 |   `-- cterm-ssh-debug/             Shared SSH shell diagnosis workflow for AI clients
 |-- docs/                           Public English technical documentation
+|-- third_party/xcrypto/            Pinned SSH dependency with cancellable file-channel support
 |-- third_party/serial/             Pinned serial dependency with reviewed native flow-control patch
 |-- .gitattributes                  Cross-platform text line-ending policy
 |-- .gitignore                      Local/build/generated-state ignore policy
@@ -76,6 +77,8 @@ outside `internal/`; consumers use the executable's CLI and MCP boundaries.
 Its [provenance and patch instructions](../../third_party/serial/CHANNELTERM.md) identify the
 upstream revision, license and native flow-control changes. Session/Transport ownership remains
 in the existing internal packages.
+
+The private SSH dependency replacement and its [maintenance notes](../../third_party/xcrypto/CHANNELTERM.md) cover channel-level cancellation on shared connections.
 
 The main ownership distinctions are deliberate:
 

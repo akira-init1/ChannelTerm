@@ -874,6 +874,14 @@ change `attach`, `terminal_read`, or another observer's cursor.
 
 ## `file`
 
+`channelterm file reload [--endpoint MCP_URL]` applies profile and live Session grants on the running standalone HTTP Host. See its
+[managed transfer grants](configuration.md#managed-file-transfer-grants). The default target uses
+the existing local management credential unless `CHANNELTERM_HTTP_AUTH_TOKEN` is set.
+An explicit endpoint requires that variable to contain a human management credential and accepts
+HTTPS or a numeric loopback HTTP address. The command takes no configuration path. Success takes
+effect for the next new task. An active managed transfer, invalid configuration, or denied credential
+produces an error and leaves the live grant in place.
+
 Serial `send` and `receive` accept opt-in `--resumable`. This saves a snapshot/checkpoint for files
 and directories; it requires an absolute device path and additional storage. `file jobs [--json]`
 lists up to 128 incomplete jobs; `--session SESSION` filters by the current Host and serial endpoint.

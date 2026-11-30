@@ -262,6 +262,7 @@ Los clientes de IA pueden usar una única herramienta MCP, `file_transfer`, para
 del Host, selecciones múltiples, directorios y archivos TAR/gzip opcionales por puerto serie o SSH.
 Configure primero un directorio de transferencia dedicado en el Host; consulte el
 [flujo de transferencia](docs/getting-started/file-transfer.md#managed-mcp-transfers).
+Con una autorización específica para la Session, el agente puede usar la conexión SSH existente para SCP o SFTP sin recibir credenciales.
 
 <a id="gdb-debugging"></a>
 

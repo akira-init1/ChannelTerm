@@ -13,22 +13,31 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
 
-func (r *transferRun) openManagedSSH(ctx context.Context, settings config.FileTransfer) (*sshtransport.Transport, *sshtransport.Files, error) {
-	p := settings.SSH[r.request.SSHProfile]
+// managedSSHTransport validates the Host profile and loads its keys without dialing.
+func managedSSHTransport(p config.FileTransferSSH) (*sshtransport.Transport, error) {
 	if !filepath.IsAbs(p.PrivateKey) || !filepath.IsAbs(p.KnownHosts) {
-		return nil, nil, errors.New("SSH profile private_key and known_hosts must be absolute Host paths")
+		return nil, errors.New("SSH profile private_key and known_hosts must be absolute Host paths")
 	}
-	t, err := sshtransport.New(sshtransport.Config{User: p.User, Host: p.Host, Port: p.Port, PrivateKeyPath: p.PrivateKey, KnownHostsPath: p.KnownHosts, Timeout: 10 * time.Second, KeepAliveInterval: 15 * time.Second})
+	return sshtransport.New(sshtransport.Config{User: p.User, Host: p.Host, Port: p.Port, PrivateKeyPath: p.PrivateKey, KnownHostsPath: p.KnownHosts, Timeout: 10 * time.Second, KeepAliveInterval: 15 * time.Second})
+}
+
+func (r *transferRun) openManagedSSH(ctx context.Context, settings config.FileTransfer) (*sshtransport.Files, error) {
+	if r.liveSSH != nil {
+		t, _, ok := r.app.manager.GetWithReference(r.request.SessionID)
+		if !ok || t != r.liveSSH || t.State() != session.StateOpen {
+			return nil, ErrSessionNotFound
+		}
+		return r.liveSSH.source.OpenSessionFiles(ctx, r.request.Transport)
+	}
+	t, err := managedSSHTransport(settings.SSH[r.request.SSHProfile])
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	// Metadata, capacity and tree readback always use SFTP, including explicit
-	// SCP payloads. Do not silently fall back to unbounded remote shell commands.
-	c, err := t.OpenFiles(ctx, "sftp")
-	return t, c, err
+	return t.OpenFiles(ctx, r.request.Transport)
 }
 
 func managedSSHSpace(client *sshtransport.Files, destination string, footprint transferFootprint) error {
@@ -55,10 +64,10 @@ func checkManagedSSHStorage(destination string, footprint transferFootprint, v s
 	return checkTransferStorage(destination, footprint, transferStorage{available: int64(v.AvailableBlocks * v.BlockSize), block: int64(v.BlockSize), inodes: inodes})
 }
 
-// managedSSHManifest hashes through the dedicated SFTP connection. The same
+// managedSSHManifest hashes through the task's dedicated connection. The same
 // bounded, portable tree contract is used on all six Host platforms; symlinks,
 // devices and ambiguous duplicate names cannot enter the local snapshot.
-func managedSSHManifest(ctx context.Context, client *sshtransport.Files, remote string) (directoryManifest, bool, error) {
+func (r *transferRun) managedSSHManifest(ctx context.Context, client *sshtransport.Files, remote string) (directoryManifest, bool, error) {
 	info, err := client.Stat(remote)
 	if err != nil {
 		return nil, false, err
@@ -94,7 +103,13 @@ func managedSSHManifest(ctx context.Context, client *sshtransport.Files, remote 
 		if !info.Mode.IsRegular() {
 			return ErrUnsupportedDirectoryEntry
 		}
-		digest, err := hashSSHFile(ctx, info.Size, func() (io.ReadCloser, error) { return client.Open(remote) })
+		var digest string
+		var err error
+		if r.request.Transport == "scp" {
+			digest, err = client.SHA256(remote)
+		} else {
+			digest, err = hashSSHFile(ctx, info.Size, func() (io.ReadCloser, error) { return client.Open(remote) })
+		}
 		if err != nil {
 			return err
 		}
@@ -114,7 +129,7 @@ func managedSSHManifest(ctx context.Context, client *sshtransport.Files, remote 
 	return m, single, nil
 }
 
-func (r *transferRun) runManagedSSH(ctx context.Context, transport *sshtransport.Transport, metadata *sshtransport.Files, q SSHFilesRequest) (SSHFilesResult, error) {
+func (r *transferRun) runManagedSSH(ctx context.Context, client *sshtransport.Files, q SSHFilesRequest) (SSHFilesResult, error) {
 	q.Protocol, q.Verify = r.request.Transport, "sha256"
 	q.Progress = func(name string, n, total int64) error { return r.progress(name)(n, total) }
 	q.Verification = func(v SSHFileVerification) error {
@@ -123,19 +138,11 @@ func (r *transferRun) runManagedSSH(ctx context.Context, transport *sshtransport
 		}
 		return ctx.Err()
 	}
-	if q.Protocol == "sftp" {
-		return runSSHFiles(ctx, metadata, q)
-	}
-	client, err := transport.OpenFiles(ctx, "scp")
-	if err != nil {
-		return SSHFilesResult{}, err
-	}
-	result, err := runSSHFiles(ctx, client, q)
-	return result, errors.Join(err, client.Close())
+	return runSSHFiles(ctx, client, q)
 }
 
 func (r *transferRun) sendSSH(ctx context.Context, payload string, single bool, settings config.FileTransfer) (err error) {
-	t, client, err := r.openManagedSSH(ctx, settings)
+	client, err := r.openManagedSSH(ctx, settings)
 	if err != nil {
 		return err
 	}
@@ -167,11 +174,11 @@ func (r *transferRun) sendSSH(ctx context.Context, payload string, single bool, 
 		s.WireMode, s.ResolvedPath = r.request.Transport, destination
 		s.FilesTotal = expected.result("").Files
 	})
-	result, err := r.runManagedSSH(ctx, t, client, SSHFilesRequest{Operation: "put", Local: payload, Remote: destination, Recursive: !single})
+	result, err := r.runManagedSSH(ctx, client, SSHFilesRequest{Operation: "put", Local: payload, Remote: destination, Recursive: !single})
 	if err != nil {
 		return err
 	}
-	actual, _, err := managedSSHManifest(ctx, client, destination)
+	actual, _, err := r.managedSSHManifest(ctx, client, destination)
 	if err != nil {
 		return err
 	}
@@ -193,7 +200,7 @@ func (r *transferRun) sendSSH(ctx context.Context, payload string, single bool, 
 }
 
 func (r *transferRun) receiveSSH(ctx context.Context, tree string, settings config.FileTransfer) (single bool, err error) {
-	t, client, err := r.openManagedSSH(ctx, settings)
+	client, err := r.openManagedSSH(ctx, settings)
 	if err != nil {
 		return false, err
 	}
@@ -206,7 +213,7 @@ func (r *transferRun) receiveSSH(ctx context.Context, tree string, settings conf
 	var sources []source
 	f := transferFootprint{entries: 1}
 	for _, remote := range r.request.Sources {
-		m, isFile, err := managedSSHManifest(ctx, client, remote)
+		m, isFile, err := r.managedSSHManifest(ctx, client, remote)
 		if err != nil {
 			return false, err
 		}
@@ -230,7 +237,7 @@ func (r *transferRun) receiveSSH(ctx context.Context, tree string, settings conf
 	single = len(sources) == 1 && sources[0].single
 	for _, src := range sources {
 		local := filepath.Join(tree, path.Base(src.remote))
-		_, err := r.runManagedSSH(ctx, t, client, SSHFilesRequest{Operation: "get", Local: local, Remote: src.remote, Recursive: !src.single})
+		_, err := r.runManagedSSH(ctx, client, SSHFilesRequest{Operation: "get", Local: local, Remote: src.remote, Recursive: !src.single})
 		if err != nil {
 			return false, err
 		}
@@ -250,7 +257,7 @@ func (r *transferRun) receiveSSH(ctx context.Context, tree string, settings conf
 		if err := compareDirectoryManifests(src.manifest, got); err != nil {
 			return false, err
 		}
-		current, _, err := managedSSHManifest(ctx, client, src.remote)
+		current, _, err := r.managedSSHManifest(ctx, client, src.remote)
 		if err != nil {
 			return false, err
 		}

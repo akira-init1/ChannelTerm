@@ -251,6 +251,7 @@ GUI と CLI のファイル転送は標準で Base64 を使用し、デバイス
 AI クライアントは単一の MCP ツール `file_transfer` で、Host 上のファイル、複数の選択項目、
 ディレクトリ、任意の TAR/gzip アーカイブをシリアルまたは SSH 経由で転送できます。先に専用の
 Host 転送ディレクトリを設定してください。[転送手順](docs/getting-started/file-transfer.md#managed-mcp-transfers)を参照してください。
+対象の Session に権限を付与すると、エージェントは認証情報を受け取らずに既存の SSH 接続で SCP または SFTP を利用できます。
 
 <a id="gdb-debugging"></a>
 

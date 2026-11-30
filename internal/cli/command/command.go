@@ -120,14 +120,22 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runDeferredUninstallCleanup(args[1:])
 	}
 	if interrupts != nil && (len(args) == 0 || (args[0] != "attach" && args[0] != "ssh")) {
-		var stop context.CancelFunc
-		ctx, stop = context.WithCancel(ctx)
-		defer stop()
+		var stop context.CancelCauseFunc
+		ctx, stop = context.WithCancelCause(ctx)
+		defer stop(nil)
 		go func() {
 			select {
 			case <-ctx.Done():
-			case <-interrupts:
-				stop()
+			case sig := <-interrupts:
+				if len(args) == 0 || args[0] != "mcp" {
+					stop(nil)
+					return
+				}
+				name := "termination"
+				if sig == os.Interrupt {
+					name = "interrupt"
+				}
+				stop(hostSignal{name})
 			}
 		}()
 	}
@@ -485,6 +493,15 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	if selectedTransport != "stdio" && selectedTransport != "http" {
 		return fmt.Errorf("unsupported MCP transport %q; use stdio or http", *transport)
 	}
+	var lifecycle *hostLifecycle
+	parent := ctx
+	stage := "startup"
+	if selectedTransport == "http" {
+		lifecycle = newHostLifecycle(os.Stderr)
+		ctx = context.WithValue(ctx, hostLifecycleKey{}, lifecycle)
+		lifecycle.record(lifecycleRecord{Event: "host_starting"})
+		defer lifecycle.finish(parent, &ctx, &stage, &err)()
+	}
 	connectionPolicySet := false
 	flags.Visit(func(flag *flag.Flag) {
 		if flag.Name == "connection-policy" {
@@ -517,10 +534,28 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		return err
 	}
 
-	manager := session.NewManager()
+	var observe func(app.LifecycleEvent)
+	var observeSession func(string, string, string)
+	if lifecycle != nil {
+		observe = lifecycle.observe
+		observeSession = func(event, ref, reason string) {
+			observe(app.LifecycleEvent{Type: event, Reference: ref, Reason: reason})
+		}
+		origin := idlePolicy.Origin
+		if os.Getenv(internalTemporaryHostEnvVar) == "1" {
+			origin = "attachment"
+		}
+		sessionMS, exitMS := idlePolicy.SessionTimeout.Milliseconds(), idlePolicy.ExitTimeout.Milliseconds()
+		lifecycle.record(lifecycleRecord{Event: "host_policy", Origin: origin, SessionMS: &sessionMS, ExitMS: &exitMS, ReleaseOnDetach: &idlePolicy.ReleaseOnDetach})
+	}
+	manager := session.NewObservedManager(observeSession)
 	defer func() {
-		if closeErr := manager.Close(); closeErr != nil && err == nil {
-			err = fmt.Errorf("close MCP terminal sessions: %w", closeErr)
+		if closeErr := manager.Close(); closeErr != nil {
+			lifecycle.record(lifecycleRecord{Event: "host_cleanup_error", Reason: "sessions"})
+			if err == nil {
+				err = fmt.Errorf("close MCP terminal sessions: %w", closeErr)
+				stage = "cleanup"
+			}
 		}
 	}()
 	statePath, err := config.DefaultStatePath()
@@ -539,7 +574,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	if err := devices.Start(ctx); err != nil {
 		return fmt.Errorf("initialize device registry: %w", err)
 	}
-	application, err := app.New(app.Dependencies{Manager: manager, Devices: devices, Policy: resolvedPolicy, ConfigPath: configPath, ManualOnly: file.ManualOnly, FileTransfer: file.FileTransfer, Idle: idlePolicy, Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime}})
+	application, err := app.New(app.Dependencies{Manager: manager, Devices: devices, Policy: resolvedPolicy, ConfigPath: configPath, ManualOnly: file.ManualOnly, FileTransfer: file.FileTransfer, Idle: idlePolicy, Lifecycle: observe, Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime}})
 	if err != nil {
 		return fmt.Errorf("create Host application: %w", err)
 	}
@@ -548,7 +583,13 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	defer func() {
 		shutdown, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		err = errors.Join(err, application.CloseFileTransfers(shutdown))
+		if closeErr := application.CloseFileTransfers(shutdown); closeErr != nil {
+			lifecycle.record(lifecycleRecord{Event: "host_cleanup_error", Reason: "transfers"})
+			if err == nil {
+				stage = "cleanup"
+			}
+			err = errors.Join(err, closeErr)
+		}
 	}()
 	registry, err := newMCPRegistryForApplication(application)
 	if err != nil {
@@ -562,6 +603,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		return err
 	}
 	temporaryHost := os.Getenv(internalTemporaryHostEnvVar) == "1"
+	stage = "http_service"
 	return runMCPHTTP(ctx, registry, *listen, endpointPath, clientStore, temporaryHost, os.Stderr, guiapi.NewHandler(application), application)
 }
 
@@ -587,6 +629,8 @@ func runMCPHTTP(ctx context.Context, registry *tool.Registry, listen, path strin
 	}
 	listener, err := net.Listen("tcp", listen)
 	if err != nil {
+		log, _ := ctx.Value(hostLifecycleKey{}).(*hostLifecycle)
+		log.record(lifecycleRecord{Event: "host_service_error", Reason: "listen_failed"})
 		return fmt.Errorf("listen for MCP Streamable HTTP on %q: %w", listen, err)
 	}
 	return serveMCPHTTP(ctx, registry, listener, path, store, temporaryHost, stderr, false, gui, application)
@@ -632,7 +676,7 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 	// Preserve every existing custom MCP path, including a collision with this
 	// optional management endpoint. Each Host supplies its supported routes.
 	if gui != nil {
-		for _, route := range []string{guiapi.SSHPath, guiapi.SSHConfirmPath, guiapi.SerialProfilesPath, guiapi.ResizePath, guiapi.BackgroundPath, guiapi.ReleasePath} {
+		for _, route := range []string{guiapi.SSHPath, guiapi.SSHConfirmPath, guiapi.SerialProfilesPath, guiapi.ResizePath, guiapi.BackgroundPath, guiapi.ReleasePath, guiapi.FileTransferReloadPath} {
 			if path != route {
 				mux.Handle(route, authenticate(requireDesktopManagement(gui)))
 			}
@@ -645,6 +689,8 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 		fmt.Fprintln(stderr, "Remote clients may control terminal sessions.")
 		fmt.Fprintln(stderr, "Use only on a trusted network.")
 	}
+	log, _ := ctx.Value(hostLifecycleKey{}).(*hostLifecycle)
+	log.record(lifecycleRecord{Event: "host_started", Reason: "listening"})
 	fmt.Fprintf(stderr, "MCP Streamable HTTP listening on %s\n", endpoint)
 	fmt.Fprintln(stderr, "Agent MCP requires an Agent Bearer credential. CLI and desktop operator access use a separate authenticated route.")
 
@@ -672,11 +718,13 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 	close(stopShutdown)
 	shutdownErr := <-shutdownDone
 	if shutdownErr != nil {
+		log.record(lifecycleRecord{Event: "host_cleanup_error", Reason: "http_shutdown"})
 		return fmt.Errorf("shutdown MCP Streamable HTTP: %w", shutdownErr)
 	}
 	if errors.Is(err, http.ErrServerClosed) || errors.Is(err, net.ErrClosed) || errors.Is(ctx.Err(), context.Canceled) {
 		return nil
 	}
+	log.record(lifecycleRecord{Event: "host_service_error", Reason: "serve_failed"})
 	return fmt.Errorf("serve MCP Streamable HTTP: %w", err)
 }
 

@@ -866,12 +866,17 @@ func (s *mutableDeviceScanner) set(endpoints []device.Endpoint) {
 
 func connectTestClient(t *testing.T, registry *tool.Registry) (*protocol.ClientSession, func()) {
 	t.Helper()
+	return connectTestClientAs(t, registry, testControlContext(context.Background()))
+}
+
+func connectTestClientAs(t *testing.T, registry *tool.Registry, identity context.Context) (*protocol.ClientSession, func()) {
+	t.Helper()
 	server, err := NewServer(registry, "test")
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
 	serverTransport, clientTransport := protocol.NewInMemoryTransports()
-	serverSession, err := server.Connect(testControlContext(context.Background()), serverTransport, nil)
+	serverSession, err := server.Connect(identity, serverTransport, nil)
 	if err != nil {
 		t.Fatalf("server Connect() error = %v", err)
 	}

@@ -11,6 +11,8 @@ raw bytes and independent cursors; no terminal escape filtering or receive times
 
 ## Lifecycle
 
+Manager reports registration and the outcome of closing an owned Session through an optional lifecycle observer. A read failure and an explicit release carry distinct reasons. The HTTP Host persists these decisions using the [lifecycle diagnostics format](../reference/configuration.md#host-lifecycle-diagnostics).
+
 ```text
 new --> connecting --> open --> closing --> closed
           |              |

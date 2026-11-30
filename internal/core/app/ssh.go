@@ -34,7 +34,12 @@ type OpenSSHResult struct {
 // handling. No SSH configuration file or discovery state is created.
 func (a *Application) OpenSSH(ctx context.Context, request OpenSSHRequest) (OpenSSHResult, error) {
 	return a.openSSH(ctx, request, func(id string, transport *sshtransport.Transport) (ConnectedSession, error) {
-		return session.New(id, transport)
+		source := &sshtransport.ShellTransport{Transport: transport}
+		core, err := session.New(id, source)
+		if err != nil {
+			return nil, err
+		}
+		return &fileCapableSSHSession{Core: core, source: source}, nil
 	})
 }
 

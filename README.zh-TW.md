@@ -240,6 +240,7 @@ GUI 與 CLI 檔案傳輸預設使用 Base64，裝置需提供 `base64` 和 `tr`�
 AI 用戶端可透過統一的 `file_transfer` MCP 工具，經由序列埠或 SSH 傳輸 Host 本機的單一檔案、
 多選檔案、目錄及可選的 TAR/gzip 封存檔。使用前需設定專用的 Host 傳輸目錄，參見
 [託管傳輸流程](docs/getting-started/file-transfer.md#managed-mcp-transfers)。
+授權指定 Session 後，Agent 可重用現有 SSH 登入進行 SCP 或 SFTP 傳輸，無需取得認證憑證。
 
 <a id="gdb-debugging"></a>
 

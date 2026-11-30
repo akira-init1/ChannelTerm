@@ -1,9 +1,9 @@
 # Channel and Transport Modules
 
-Dedicated SSH `Files.Storage` adapts SFTP `statvfs` into allocation/inode availability without
-creating a remote path. Unsupported queries remain errors; Application decides the required
-footprint and headroom. Managed MCP transfers reuse these dedicated file connections without a
-Channel or Session. See [the transfer contract](../reference/mcp-tools.md#file_transfer).
+SSH `Files.Storage` obtains allocation and inode counters using SFTP `statvfs` or
+the legacy SCP peer's filesystem `stat` on the existing parent. Neither query creates a path.
+Unsupported queries return errors. Application decides the required
+footprint and headroom. For a live SSH grant, the PTY owns the authenticated socket. Each file task owns a logical SSH client on that socket. Closing it wakes its channel opens, requests, payload reads and writes independently. The physical multiplexor owns and joins one file writer. It retains at most 16 active or unresolved file channel IDs until peer rejection, both close halves, or disconnect. Exhausted capacity fails new file opens. A per-client input queue capped at 128 packets and one 2 MiB receive window isolates stalled file consumers. Physical connection loss ends all its channels. See [the transfer contract](../reference/mcp-tools.md#file_transfer).
 
 ## Channel contract
 

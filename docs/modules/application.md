@@ -21,13 +21,20 @@ serial and SSH copy use cases. MCP only translates arguments/results. Compositio
 configuration grants and cancels/joins tasks before closing the Session Manager. Accepted task
 lifetime survives its starting request; client identity and exact retry fingerprints bind admission,
 observation and cancellation. Serial captures a never-reused registration reference, renews a private
-lease and restores the child shell before release. Failed recovery closes that Session. SFTP/SCP
-retain dedicated connections without a Session/lease.
+lease and restores the child shell before release. Failed recovery closes that Session. Profile-backed SFTP/SCP opens a dedicated connection. A live SSH task validates the current Session control proof and the credential-specific file grant. It opens file channels through the registered terminal transport without acquiring a PTY write lease. Takeover cancels matching agent jobs.
+
+`ReloadFileTransferConfig` reads only managed transfer grants from the startup configuration
+path for an authenticated human manager. Candidate reads and validation are serialized with
+other reloads. Admission stays available during local validation. Publication and admission
+share the coordinator lock, and publication requires every retained worker to have finished
+cleanup. A worker captures one immutable settings generation at admission. Retained retries
+still refer to the original job after a grant changes.
 
 Rooted Host selections enter private snapshots before remote mutation. Downloads are verified there,
 then copied exclusively into the configured root; publication errors may leave a partial new path.
 Auto serial TAR uploads compare extracted manifests before exclusive publication. SSH reuses the
-existing copy engine plus SFTP metadata/capacity/readback and configured key/trust paths. Bounds,
+existing copy engine and the selected live connection or configured profile. Each task uses its selected protocol's
+metadata and readback operations on the same SSH connection as its payload. Bounds,
 mode semantics, progress and retry retention belong to the
 [public contract](../reference/mcp-tools.md#file_transfer).
 
@@ -753,6 +760,8 @@ process termination. Existing owner-only status/cancel grants remain unchanged.
 Human management can confirm an open registration independently of attachment ownership or current leases. Application matches the opaque ID and non-reused Manager reference under admission locking. It removes the registration, cancels its bound control worker, closes the stream to wake blocked I/O, and clears lease state. A pending cleanup holds the Host alive. A concurrent removal can report that the original registration ended; only successful physical close confirms release. Batch membership is fixed by the caller's preview. See the [release contract](../reference/gui-host-api.md#connection-release).
 
 ## Host idle reclamation
+
+Application reports explicit user departure, observed presence expiry, reclamation and draining after releasing admission locks. The CLI owns [persistent lifecycle diagnostics](../reference/configuration.md#host-lifecycle-diagnostics) and writes the final exit outcome after shutdown.
 
 `IdlePolicy` supplies launch defaults. The authenticated human desktop management route can
 override idle exit for the current companion under the instance lock. A zero timeout preserves existing ownership. The

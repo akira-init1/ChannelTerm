@@ -1,0 +1,268 @@
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/akira-init1/ChannelTerm/internal/core/session"
+	"github.com/akira-init1/ChannelTerm/internal/core/tool"
+	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
+	gossh "golang.org/x/crypto/ssh"
+)
+
+func TestMCPAuthenticatedSSHFileTransfer(t *testing.T) {
+	for _, auth := range []string{"password", "publickey"} {
+		t.Run(auth, checkLiveFileTransfer)
+	}
+}
+func checkLiveFileTransfer(t *testing.T) {
+	cfg, peer := liveFilePeer(t, filepath.Base(t.Name()))
+	root := t.TempDir()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	manager := session.NewManager()
+	defer manager.Close()
+	a, err := app.New(app.Dependencies{Manager: manager, ConfigPath: path, FileTransfer: config.FileTransfer{Root: root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.CloseFileTransfers(context.Background())
+	opened, err := a.OpenSSH(t.Context(), app.OpenSSHRequest{Config: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := opened.Info.ID
+	if err = os.WriteFile(filepath.Join(root, "source"), fixtureBody, 0600); err != nil {
+		t.Fatal(err)
+	}
+	all, err := terminal.NewTools(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := tool.NewRegistry()
+	for _, item := range all {
+		if err := registry.Register(item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	agent := app.WithClientAccess(app.WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-file-agent", Kind: "agent", Name: "File agent"}), app.ClientAccess{Write: true})
+	client, closeClient := connectTestClientAs(t, registry, agent)
+	defer closeClient()
+	human, closeHuman := connectTestClient(t, registry)
+	defer closeHuman()
+	var next session.OutputCursor
+	echo := func() {
+		t.Helper()
+		result := callTool(t, human, "terminal_write", map[string]any{"session_id": id, "data": "q", "actor": "user"})
+		if result.IsError {
+			t.Fatal(resultText(t, result))
+		}
+		terminal, ok := manager.Get(id)
+		if !ok {
+			t.Fatal("PTY disappeared")
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		got, err := terminal.ReadOutput(ctx, next, 1)
+		if err != nil || string(got.Data) != "q" {
+			t.Fatalf("PTY echo %q: %v", got.Data, err)
+		}
+		next = got.Next
+	}
+	echo()
+	grant := func(target, client string) {
+		t.Helper()
+		doc := fmt.Sprintf("[file_transfer]\nroot=%q\n[file_transfer.live_sessions]\n%q=[%q]\n", root, target, client)
+		if err := os.WriteFile(path, []byte(doc), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	args := func(protocol, request, direction, src, dst string) map[string]any {
+		return map[string]any{"action": "start", "request_id": request, "transport": protocol, "direction": direction, "session_id": id, "sources": []string{src}, "destination": dst}
+	}
+	send := args("scp", "upload", "send", "source", "/target")
+	deny := func() {
+		t.Helper()
+		if res := callTool(t, client, "file_transfer", send); !res.IsError {
+			t.Fatal("ungranted task admitted")
+		}
+	}
+	deny()
+	humanCtx := testControlContext(t.Context())
+	grant(opened.Info.Metadata.Reference, "CL-file-agent")
+	if err := a.ReloadFileTransferConfig(humanCtx); err == nil {
+		t.Fatal("granted a short reference")
+	}
+	grant(id, "CL-other")
+	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+		t.Fatal(err)
+	}
+	deny()
+	grant(id, "CL-file-agent")
+	if err := a.ReloadFileTransferConfig(agent); !errors.Is(err, app.ErrClientPermissionDenied) {
+		t.Fatal("agent changed grant", err)
+	}
+	deny()
+	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+		t.Fatal(err)
+	}
+	reader, closeReader := connectTestClientAs(t, registry, app.WithClientAccess(agent, app.ClientAccess{}))
+	if result := callTool(t, reader, "file_transfer", send); !result.IsError {
+		t.Fatal("read-only credential started a transfer after receiving a live file grant")
+	}
+	closeReader()
+	start := func(q map[string]any) string {
+		t.Helper()
+		res := callTool(t, client, "file_transfer", q)
+		if res.IsError {
+			t.Fatal(resultText(t, res))
+		}
+		return res.StructuredContent.(map[string]any)["status"].(map[string]any)["transfer_id"].(string)
+	}
+	finish := func(task, action string) map[string]any {
+		t.Helper()
+		res := callTool(t, client, "file_transfer", map[string]any{"action": action, "transfer_id": task, "wait_ms": 5000})
+		if res.IsError {
+			t.Fatal(resultText(t, res))
+		}
+		return res.StructuredContent.(map[string]any)["status"].(map[string]any)
+	}
+	for _, protocol := range []string{"scp", "sftp"} {
+		var uploaded string
+		for _, q := range []map[string]any{args(protocol, protocol+"-up", "send", "source", "/target"), args(protocol, protocol+"-down", "receive", "/target", protocol+"-out")} {
+			s := finish(start(q), "status")
+			digest, ok := s["sha256"].(string)
+			raw, digestErr := hex.DecodeString(digest)
+			if !ok || digestErr != nil || len(raw) != sha256.Size || s["state"] != "completed" || fmt.Sprint(s["files_verified"]) != "1" {
+				t.Fatal(s)
+			}
+			if q["direction"] == "send" {
+				uploaded = digest
+			} else if digest != uploaded {
+				t.Fatalf("upload and download manifest SHA-256 differ: %s vs %s", uploaded, digest)
+			}
+
+		}
+		got, err := os.ReadFile(filepath.Join(root, protocol+"-out"))
+		if err != nil || !bytes.Equal(got, fixtureBody) {
+			t.Fatal("downloaded bytes differ", err)
+		}
+		echo()
+	}
+	peer.reject.Store(true)
+	s := finish(start(args("scp", "limit", "receive", "/target", "limit")), "status")
+	if s["state"] != "failed" || !strings.Contains(fmt.Sprint(s["error"]), "capacity exhausted") {
+		t.Fatal(s)
+	}
+	peer.reject.Store(false)
+	echo()
+	for _, action := range []string{"cancel", "status", "takeover"} {
+		peer.hold.Store(true)
+		q := args("sftp", "blocked-"+action, "receive", "/target", "blocked-"+action)
+		if action == "status" {
+			q["timeout_seconds"] = 1
+		}
+		task := start(q)
+		var pending gossh.NewChannel
+		select {
+		case pending = <-peer.pending:
+		case <-time.After(3 * time.Second):
+			t.Fatal("missing blocked channel")
+		}
+		echo()
+		if err := a.ReloadFileTransferConfig(humanCtx); !errors.Is(err, app.ErrFileTransfersActive) {
+			t.Fatalf("active grant reload returned %v", err)
+		}
+		observation := action
+		if action == "takeover" {
+			readControl := func() map[string]any {
+				t.Helper()
+				result := callTool(t, human, "terminal_control", map[string]any{"action": "status", "session_id": id})
+				if result.IsError {
+					t.Fatal(resultText(t, result))
+				}
+				return result.StructuredContent.(map[string]any)["control"].(map[string]any)
+			}
+			changeControl := func(action string, state map[string]any) {
+				t.Helper()
+				q := map[string]any{"action": action, "session_id": id, "version": state["version"]}
+				if op, ok := state["operation_id"].(string); ok && op != "" {
+					q["operation_id"] = op
+				}
+				result := callTool(t, human, "terminal_control", q)
+				if result.IsError {
+					t.Fatal(resultText(t, result))
+				}
+			}
+			changeControl("takeover", readControl())
+			deadline := time.Now().Add(3 * time.Second)
+			state := readControl()
+			for state["state"] == "stopping" && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+				state = readControl()
+			}
+			if state["state"] != "human" {
+				t.Fatal(state)
+			}
+			deny()
+			changeControl("allow", state)
+			observation = "status"
+		}
+		s := finish(task, observation)
+		peer.hold.Store(false)
+		if err := pending.Reject(gossh.ResourceShortage, "late reply"); err != nil {
+			t.Fatal(err)
+		}
+		if (action == "cancel" || action == "takeover") && s["state"] != "cancelled" || action == "status" && (s["state"] != "failed" || !strings.Contains(fmt.Sprint(s["error"]), "deadline")) {
+			t.Fatal(s)
+		}
+		echo()
+	}
+	if filepath.Base(t.Name()) == "publickey" && peer.keyExchanges.Load() < 2 {
+		t.Fatal("fixture did not complete SSH rekey")
+	}
+	if peer.authenticated.Load() != 1 {
+		t.Fatalf("authenticated connections %d", peer.authenticated.Load())
+	}
+	grant(id, "CL-other")
+	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+		t.Fatal(err)
+	}
+	deny()
+	grant(id, "CL-file-agent")
+	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+		t.Fatal(err)
+	}
+	peer.hold.Store(true)
+	task := start(args("sftp", "owner-closed", "receive", "/target", "owner-closed"))
+	select {
+	case <-peer.pending:
+	case <-time.After(3 * time.Second):
+		t.Fatal("missing final channel open")
+	}
+	if filepath.Base(t.Name()) == "publickey" {
+		if err := peer.socket.Load().Close(); err != nil {
+			t.Fatal(err)
+		}
+	} else if _, err := a.CloseSession(id); err != nil {
+		t.Fatal(err)
+	}
+	state := finish(task, "status")
+	if state["state"] != "failed" || !strings.Contains(fmt.Sprint(state["error"]), "Session connection closed") {
+		t.Fatal(state)
+	}
+	if err := a.ReloadFileTransferConfig(humanCtx); err == nil {
+		t.Fatal("closed Session grant accepted")
+	}
+
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -75,6 +76,32 @@ func Load(path string) (File, error) {
 		return File{}, err
 	}
 	return file, nil
+}
+
+// LoadFileTransfer reads a fresh grant from an existing Host configuration.
+// Other sections may evolve independently. Unknown fields within the grant
+// are errors so a misspelled setting cannot silently replace a live policy.
+func LoadFileTransfer(path string) (FileTransfer, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return FileTransfer{}, err
+	}
+	defer f.Close()
+	var candidate struct {
+		Grant FileTransfer `toml:"file_transfer"`
+	}
+	err = toml.NewDecoder(f).DisallowUnknownFields().Decode(&candidate)
+	var unknown *toml.StrictMissingError
+	if errors.As(err, &unknown) {
+		for _, field := range unknown.Errors {
+			if key := field.Key(); len(key) > 0 && strings.EqualFold(key[0], "file_transfer") {
+				return FileTransfer{}, errors.New("unknown file_transfer configuration field")
+			}
+		}
+	} else if err != nil {
+		return FileTransfer{}, err
+	}
+	return candidate.Grant, nil
 }
 
 // LoadOrCreate loads a TOML configuration file, creating the minimal template

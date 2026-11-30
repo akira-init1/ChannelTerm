@@ -36,3 +36,29 @@ func TestFileTransferConfigurationRoundTripAndDefaultDisabled(t *testing.T) {
 		t.Fatalf("%+v %v", got.FileTransfer, err)
 	}
 }
+
+func TestLoadFileTransferIsScopedAndStrict(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if _, err := LoadFileTransfer(path); !os.IsNotExist(err) {
+		t.Fatalf("missing config: %v", err)
+	}
+	for _, tc := range []struct {
+		data, root string
+		valid      bool
+	}{
+		{"[connection]\ndefault_policy='future'\n[file_transfer]\nroot='example'", "example", true},
+		{"[preferences.file_transfer]\ndirectory_mode='files'", "", true},
+		{"[file_transfer]\nrott='example'", "", false},
+		{"[file_transfer.ssh.board]\nprivate_keys='unknown'", "", false},
+		{"[file_transfer]\nroot=123", "", false},
+		{"[broken", "", false},
+	} {
+		if err := os.WriteFile(path, []byte(tc.data), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := LoadFileTransfer(path)
+		if (err == nil) != tc.valid || got.Root != tc.root {
+			t.Errorf("load %q: root %q, error %v", tc.data, got.Root, err)
+		}
+	}
+}

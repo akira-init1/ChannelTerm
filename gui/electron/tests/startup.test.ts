@@ -1,10 +1,14 @@
 import test from "node:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import {
   LocalHostStartup,
   companionPath,
   defaultHostEndpoint,
   launchCompanion,
+  recordCompanionExit,
 } from "../src/main/host/startup";
 import { HostError } from "../src/main/host/errors";
 
@@ -161,5 +165,23 @@ test("cancellation during probing or readiness waiting never launches another Ho
       startup.ensure(defaultHostEndpoint, controller.signal),
     );
     assert.equal(launches, duringProbe ? 0 : 1);
+  }
+});
+
+test("companion exit observations stay bounded and preserve unknown exit codes", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "cterm-exit-"));
+  try {
+    await recordCompanionExit(directory, 10, 0, null);
+    await recordCompanionExit(directory, 11, null, "SIGKILL");
+    const data = await readFile(join(directory, "companion-exit.json"));
+    assert.equal(data.length, 256);
+    const event = JSON.parse(data.toString());
+    assert.equal(event.pid, 11);
+    assert.equal(event.code, null);
+    assert.equal(event.signal, "SIGKILL");
+    assert.equal(event.event, "child_exit_observed");
+    assert.equal(event.reason, undefined);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
   }
 });

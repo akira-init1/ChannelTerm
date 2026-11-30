@@ -2,8 +2,14 @@ module github.com/akira-init1/ChannelTerm
 
 go 1.26.0
 
+// Local build and diagnostic artifacts can contain standalone Go source fragments.
+ignore ./bin
+
 // Pinned upstream with the reviewed native flow-control patch; see its provenance.
 replace go.bug.st/serial => ./third_party/serial
+
+// Pinned SSH channel lifetime extension. See third_party/xcrypto/CHANNELTERM.md.
+replace golang.org/x/crypto => ./third_party/xcrypto
 
 require (
 	github.com/gofrs/flock v0.13.0

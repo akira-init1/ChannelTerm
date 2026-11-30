@@ -23,7 +23,10 @@ configuration fields or automatic raw-terminal logging settings.
 ## Managed file-transfer grants
 
 Managed MCP transfers are disabled until the Host's `config.toml` contains an absolute existing
-`file_transfer.root`. Restart the standalone `channelterm mcp` Host after changing these grants.
+`file_transfer.root`. On a running standalone HTTP Host, save the file and run
+`channelterm file reload` with human management credentials. The Host reads its own startup
+configuration path and applies only `[file_transfer]`. Removing the section or clearing the
+root disables new managed transfers.
 Tool paths are relative to this directory, on the Host rather than the MCP client's machine.
 This is a read/write grant to authorized clients, not a per-request consent prompt: use a dedicated
 directory and control who can modify its contents.
@@ -40,11 +43,35 @@ private_key = '/home/operator/.ssh/id_ed25519'
 known_hosts = '/home/operator/.ssh/known_hosts'
 ```
 
+To grant an authenticated SSH Session on the same standalone HTTP Host, log in through the
+desktop or `channelterm ssh --shared`. Identify the open Session's full opaque ID and the
+authorized client's registered credential ID. Add the following table and run
+`channelterm file reload` as a human manager. Replace both example IDs with actual values.
+
+```toml
+[file_transfer.live_sessions]
+"0123456789abcdef0123456789abcdef" = ["CL-example"]
+```
+
+The Host binds the grant to this live registration. An SSH short reference, wildcard or
+empty client list is rejected. A later login, even at the same address, needs its own grant.
+Live grants take effect only on human reload. Remove stale entries before granting new
+Sessions. To revoke, finish or interrupt active tasks, remove the entry and reload. The
+agent still needs device write permission, a registered instance and current Session control
+metadata. File operations share the logged-in account's remote filesystem privileges.
+
 On Windows, use absolute paths such as `root = 'D:\Transfer'` and absolute Windows key/trust paths.
 SSH names select fixed destinations; omitted/zero port means 22. Authentication is noninteractive
 key authentication with strict existing `known_hosts` verification. This tool has no password,
 key-passphrase or unknown-host acceptance callback. Configure trust and credentials locally first;
 never put key contents in TOML or pass credentials to an AI.
+
+Reload requires a valid TOML document. The Host checks the root directory, rejects unknown
+transfer fields, and validates every named SSH profile, including its local key and trust files,
+without connecting to the destination. A failed check preserves the entire previous grant.
+Each newly admitted job uses the published root and profile settings together. If any managed
+job is running or cleaning up, reload returns a conflict. Wait for completion and retry.
+Stdio Hosts read grants at startup.
 
 An omitted section stays omitted when saving configuration. Foreground `channelterm ssh` sharing
 Hosts do not enable these grants; use a standalone MCP Host. HTTP write grants are additionally
@@ -465,6 +492,42 @@ polling do not reset the timer. [Application ownership](../modules/application.m
 explains the complete retention and race rules. An idle exit stops the listener: HTTP cannot wake
 that process, and another client must explicitly start a Host before reconnecting.
 
+
+### Host lifecycle diagnostics
+
+An HTTP MCP Host writes UTC JSON lines under `diagnostics/` beside its HTTP identity
+manifest. The default Windows directory is `%APPDATA%\channelterm\diagnostics`.
+On Linux it is `$XDG_CONFIG_HOME/channelterm/diagnostics` or
+`~/.config/channelterm/diagnostics`. An explicit `CHANNELTERM_HOST_CONFIG_DIR` places
+the directory at `<CHANNELTERM_HOST_CONFIG_DIR>/diagnostics`.
+
+Read `host-lifecycle.jsonl.1` (older) followed by `host-lifecycle.jsonl` (current).
+Each segment is limited to 256 KiB. Concurrent Hosts serialize rotation and include
+their PID in every record. Directory or lock failures send the sanitized event to
+stderr on a best-effort basis. Only the process that owns the Host writes these
+records, so closing its desktop launcher leaves logging available.
+
+* `host_policy` gives the launch origin, effective timeout values in milliseconds and
+  final-monitor detach behavior. `host_policy_changed` records the desktop background
+  switch and its effective exit timeout.
+* `host_idle` marks an observed idle transition. `host_draining` marks the decision to
+  refuse new work. A `host_exit` with reason `idle_timeout` confirms that HTTP service
+  and shutdown cleanup returned successfully following that decision. A handled signal
+  produces `host_signal`; service and cleanup failures produce error events.
+* Follow the short Session reference within one PID. `session_created`,
+  `last_user_left` and `instance_expired` distinguish registration, explicit user
+  departure and TTL expiry. Accepted work can outlive its registered user.
+  `session_reclaimed` identifies `human_detach` or `idle_timeout`. `session_closed`
+  records the initiating reason after successful close; `session_close_error` marks
+  cleanup failure. A failed Channel reader is recorded as `channel_read_failed`.
+* When Electron observes its own companion exit, `companion-exit.json` retains the
+  latest PID, OS exit code and signal in a single 256-byte record. Correlate by PID
+  and time. A missing final Host event leaves its outcome unknown, including after
+  forced termination, a crash or loss of retained records.
+
+The journal contains generated references, public instance IDs, fixed reasons and
+policy values. Session output, transfer data, endpoint labels, credentials and raw
+error messages are excluded.
 
 ## Desktop debug snippets
 

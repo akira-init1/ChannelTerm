@@ -159,7 +159,8 @@ func TestManagerReapsSessionAfterReadFailure(t *testing.T) {
 		{name: "end of stream", readErr: io.EOF},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			manager := NewManager()
+			notifications := make(chan [3]string, 2)
+			manager := NewObservedManager(func(event, ref, reason string) { notifications <- [3]string{event, ref, reason} })
 			terminal := &failingTransport{readErr: test.readErr}
 			core, err := New("board-1", terminal, WithReceiveBufferCapacity(64))
 			if err != nil {
@@ -172,6 +173,16 @@ func TestManagerReapsSessionAfterReadFailure(t *testing.T) {
 				t.Fatalf("Register() error = %v", err)
 			}
 
+			for _, expected := range [][3]string{{"session_created", "SESSION-1", ""}, {"session_closed", "SESSION-1", "channel_read_failed"}} {
+				select {
+				case got := <-notifications:
+					if got != expected {
+						t.Fatalf("got %+v want %+v", got, expected)
+					}
+				case <-time.After(time.Second):
+					t.Fatal("missing lifecycle event")
+				}
+			}
 			deadline := time.Now().Add(time.Second)
 			for {
 				_, registered := manager.Get(core.ID())

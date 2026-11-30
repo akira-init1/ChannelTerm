@@ -262,6 +262,7 @@ KI-Clients können mit dem einzelnen MCP-Tool `file_transfer` lokale Host-Dateie
 Verzeichnisse und optionale TAR/gzip-Archive über die serielle Verbindung oder SSH übertragen.
 Zuerst ein eigenes Host-Transferverzeichnis konfigurieren; siehe den
 [Transferablauf](docs/getting-started/file-transfer.md#managed-mcp-transfers).
+Mit einer Freigabe für die jeweilige Session kann ein Agent die bestehende SSH-Verbindung für SCP oder SFTP nutzen, ohne Zugangsdaten zu erhalten.
 
 <a id="gdb-debugging"></a>
 

@@ -386,7 +386,7 @@ func (r *bridgeRun) end(state string, cause error) {
 		return
 	}
 	r.cancel()
-	if _, err := r.app.removeAndCloseSession(r.terminal.ID()); err != nil {
+	if _, err := r.app.removeAndCloseSession(r.terminal.ID(), "bridge_shutdown"); err != nil {
 		state = "failed"
 		cause = errors.Join(cause, fmt.Errorf("close serial Session: %w", err))
 	}

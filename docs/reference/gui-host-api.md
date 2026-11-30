@@ -29,6 +29,14 @@ If an explicitly configured MCP path equals a desktop route, that path keeps its
 meaning and that desktop route is not mounted. The GUI probes availability and disables
 SSH creation when unavailable; existing shared SSH Sessions can still be attached.
 
+## Managed transfer configuration
+
+`POST /gui/v1/file-transfer/reload` accepts an empty request with a human management
+credential on the standalone HTTP Host. The Host rejects a body or query string (400)
+and browser origins (403). Success returns 204. An active managed job returns 409,
+including during cleanup. A configuration read or validation failure returns 422.
+See the [managed transfer grants](configuration.md#managed-file-transfer-grants).
+
 ## Agent identities
 
 `POST /gui/v1/agents` requires human management authentication even for enumeration.

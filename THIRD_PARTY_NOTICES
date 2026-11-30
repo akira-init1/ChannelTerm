@@ -1,4 +1,4 @@
-golang.org/x/crypto (SSH implementation)
+golang.org/x/crypto (SSH implementation, with local file-channel lifetime changes)
 golang.org/x/text (client terminal character encoding)
 https://go.googlesource.com/crypto
 https://go.googlesource.com/text

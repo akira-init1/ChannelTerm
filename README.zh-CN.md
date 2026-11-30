@@ -240,6 +240,7 @@ GUI 和 CLI 文件传输默认使用 Base64，设备需提供 `base64` 和 `tr`�
 AI 客户端可通过统一的 `file_transfer` MCP 工具，经串口或 SSH 传输 Host 本机的单文件、多选文件、
 目录及可选的 TAR/gzip 归档。使用前需配置专用的 Host 传输目录，参见
 [托管传输流程](docs/getting-started/file-transfer.md#managed-mcp-transfers)。
+为指定 Session 授权后，Agent 可复用现有 SSH 登录进行 SCP 或 SFTP 传输，无需接触认证凭据。
 
 <a id="gdb-debugging"></a>
 

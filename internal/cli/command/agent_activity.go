@@ -16,7 +16,6 @@ import (
 	"unicode"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
-	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
 
@@ -43,24 +42,10 @@ func runAgentActivity(ctx context.Context, args []string, output io.Writer) erro
 		return errors.New("invalid activity filters; see agent activity --help")
 	}
 
-	address := *endpoint
-	if address == "" {
-		address = defaultMCPEndpoint
-	}
-	u, err := agentManagementEndpoint(address)
+	u, token, err := hostManagementTarget(*endpoint, guiapi.AgentActivityPath)
 	if err != nil {
 		return err
 	}
-	var token string
-	if *endpoint == "" && os.Getenv(httpAuthTokenEnvVar) == "" {
-		token, err = config.ReadLocalManagementToken()
-	} else {
-		token, err = explicitHTTPClientToken()
-	}
-	if err != nil {
-		return err
-	}
-	u.Path, u.RawPath = guiapi.AgentActivityPath, ""
 	q := url.Values{"limit": {strconv.Itoa(*limit)}}
 	for key, value := range map[string]string{"agent_id": *agent, "channel_id": *channel, "session_id": *session, "status": *status} {
 		if value != "" {

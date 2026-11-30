@@ -102,7 +102,7 @@ func (a *Application) ReleaseRegistration(ctx context.Context, id, reference str
 		}
 	}
 	a.transfers.mu.Unlock()
-	err = t.Close()
+	err = a.manager.CloseRemoved(t, reference, "operator_release")
 	a.leases.removeRegistration(id, reference)
 	return err
 }

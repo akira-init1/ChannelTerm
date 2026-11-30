@@ -59,9 +59,10 @@ func resolveHostIdlePolicy(flags *flag.FlagSet, file config.Host, sessionTimeout
 // runHostIdlePolicy owns scheduling and process-lifetime cancellation. Application
 // owns all idle decisions and fences admission before asking this layer to stop.
 func runHostIdlePolicy(parent context.Context, application *app.Application, policy app.IdlePolicy, diagnostics io.Writer) (context.Context, func()) {
-	ctx, cancel := context.WithCancel(parent)
-	if policy.SessionTimeout == 0 {
-		return ctx, cancel
+	ctx, cancel := context.WithCancelCause(parent)
+	log, _ := ctx.Value(hostLifecycleKey{}).(*hostLifecycle)
+	if policy.SessionTimeout == 0 && log == nil {
+		return ctx, func() { cancel(nil) }
 	}
 	done := make(chan struct{})
 	go func() {
@@ -75,14 +76,15 @@ func runHostIdlePolicy(parent context.Context, application *app.Application, pol
 			case <-ticker.C:
 				exit, err := application.SweepIdle(ctx)
 				if err != nil && ctx.Err() == nil {
+					log.record(lifecycleRecord{Event: "host_cleanup_error", Reason: "idle_sweep"})
 					fmt.Fprintln(diagnostics, "Host idle release reported a close error; verify device release before reopening.")
 				}
 				if exit {
-					cancel()
+					cancel(errIdleExit)
 					return
 				}
 			}
 		}
 	}()
-	return ctx, func() { cancel(); <-done }
+	return ctx, func() { cancel(nil); <-done }
 }

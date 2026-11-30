@@ -263,6 +263,7 @@ Les clients IA peuvent utiliser l'outil MCP unique `file_transfer` pour transfé
 Host, plusieurs sélections, des répertoires et des archives TAR/gzip facultatives par liaison série
 ou SSH. Configurez d'abord un répertoire de transfert dédié sur le Host ; consultez le
 [guide de transfert](docs/getting-started/file-transfer.md#managed-mcp-transfers).
+Une autorisation propre à la Session permet à un agent de réutiliser la connexion SSH pour SCP ou SFTP sans recevoir les identifiants.
 
 <a id="gdb-debugging"></a>
 

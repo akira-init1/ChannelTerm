@@ -210,7 +210,7 @@ It does not upload bytes from another MCP client's computer. Enable the
 
 - `action=start` requires `request_id`, `direction=send|receive`, `transport=serial|sftp|scp`,
   `sources` (1..128 literal paths) and `destination`. Serial requires only `session_id`; SSH
-  requires only `ssh_profile`, a locally configured name. No credentials, key paths, globs or
+  requires exactly one of `ssh_profile` (dedicated connection) and `session_id` (operator-granted live connection). The latter requires current Session control and instance metadata on start. No credentials, key paths, globs or
   shell expressions are accepted. Host paths are relative children of the configured root;
   remote paths are absolute, normalized POSIX paths. Source basenames must be distinct,
   including case-insensitive comparison.
@@ -259,9 +259,15 @@ the oldest completed record. Exact `request_id` retries are deduplicated only wh
 this Host process; conflicting reuse fails. No persistent resume/replay survives Host restart.
 
 Space checks fail closed when capacity is unavailable. They include headroom but cannot reserve
-space against other writers. SFTP uploads require `statvfs`. Explicit SCP also requires SFTP for
-metadata/capacity/tree readback, plus remote `sha256sum` for SCP verification. SSH uses dedicated
-connections, never a synthetic Session. Existing SSH CLI behavior is unchanged.
+space against other writers. SFTP uploads require `statvfs`. Managed SCP uses the selected SSH connection for all channels in a task. The peer must support legacy `scp -t/-f --` (also `-r` for directories),
+a POSIX shell, `stat -c '%f %s'` for entry type and size, and `sha256sum` reading stdin. Uploads
+also need filesystem counters from `stat -f -c '%a %S %d %c'`. Check these options on embedded
+builds, where individual BusyBox features may be omitted. Use an existing searchable parent
+with no symlink components for managed SCP paths. The SCP worker opens exec channels for
+these fixed operations. The peer must allow overlapping SSH session channels for the SCP stream
+and per-file checksum commands. A live PTY occupies one additional channel throughout the transfer. Refusal fails the task and preserves the PTY. A single-channel limit such as OpenSSH `MaxSessions 1` is insufficient.
+Both metadata and payload work on servers with SFTP disabled. The worker
+compares the published upload manifest or rechecks the download source before Host publication.
 
 Host/SSH destination parents must exist. Host and SSH collisions fail; serial retains collision-name
 selection. No mode requests overwrite; SCP's existing-path guard is not an atomic reservation

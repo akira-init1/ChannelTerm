@@ -6,6 +6,7 @@ package ssh
 
 import (
 	"encoding/binary"
+	"errors" // ChannelTerm: report peer channel ID collisions.
 	"fmt"
 	"io"
 	"log"
@@ -89,6 +90,8 @@ func (c *chanList) dropAll() []*channel {
 // mux represents the state for the SSH connection protocol, which
 // multiplexes many channels onto a single packet transport.
 type mux struct {
+	// ChannelTerm: track file views and their wire IDs on this connection.
+	files    fileHub
 	conn     packetConn
 	chanList chanList
 
@@ -215,6 +218,12 @@ func (m *mux) loop() {
 		err = m.onePacket()
 	}
 
+	// ChannelTerm: wake file clients before closing channels and joining their writers.
+	m.files.shutdown()
+	if v, ok := m.conn.(*fileView); ok {
+		// Wake a blocked logical writer before channel.close joins its mutex.
+		v.Close()
+	}
 	for _, ch := range m.chanList.dropAll() {
 		ch.close()
 	}
@@ -224,6 +233,8 @@ func (m *mux) loop() {
 	close(m.globalResponses)
 
 	m.conn.Close()
+	// ChannelTerm: closing the transport releases a pending file write before this wait.
+	m.files.join()
 
 	m.errCond.L.Lock()
 	m.err = err
@@ -274,6 +285,10 @@ func (m *mux) onePacket() error {
 		return m.handleUnknownChannelPacket(id, packet)
 	}
 
+	// ChannelTerm: deliver file packets only to the view bound to this wire ID.
+	if b := ch.file.Load(); b != nil {
+		return b.receive(packet)
+	}
 	return ch.handlePacket(packet)
 }
 
@@ -316,6 +331,10 @@ func (m *mux) handleChannelOpen(packet []byte) error {
 		return err
 	}
 
+	// ChannelTerm: a peer opening a channel must not reuse an active file channel's ID.
+	if m.files.filePeerInUse(msg.PeersID) {
+		return errors.New("ssh: incoming channel collides with an established file channel")
+	}
 	if msg.MaxPacketSize < minPacketLength || msg.MaxPacketSize > 1<<31 {
 		failMsg := channelOpenFailureMsg{
 			PeersID:  msg.PeersID,
@@ -354,6 +373,12 @@ func (m *mux) openChannel(chanType string, extra []byte) (*channel, error) {
 		PeersID:          ch.localId,
 	}
 	if err := m.sendMessage(open); err != nil {
+		// ChannelTerm: release the logical ID when a file view fails to open its channel.
+		if _, file := m.conn.(*fileView); file {
+			// Local admission can reject an open before any packet is sent.
+			// Ambiguous wire errors close the whole logical view.
+			m.chanList.remove(ch.localId)
+		}
 		return nil, err
 	}
 

@@ -33,6 +33,12 @@ then start `channelterm mcp` with its usual stdio or authenticated HTTP transpor
 silent on stdout until protocol traffic; HTTP prints its listening endpoint to stderr. Connect the
 MCP client and use `file_transfer` for all actions. Existing CLI transfers still work.
 
+To add a board or change the root while a standalone HTTP Host is running, edit the Host's
+`config.toml`, save it, and run `channelterm file reload` from the Host account. Keep the current
+MCP connection and terminal Sessions open. After a successful reload, start a new request with
+the updated profile or a path relative to the updated root. If a managed transfer is active, let
+it finish and run the command again. See the [CLI reference](../reference/cli.md#file) for remote Hosts.
+
 With `firmware.bin` and `configs/` under the configured Host root:
 
 ```json
@@ -47,8 +53,14 @@ Poll using the returned managed task ID:
 
 The AI chooses literal paths according to the user's intent. `auto` preserves files; ChannelTerm
 reports whether the serial upload used temporary TAR or per-file copies. For retained compressed
-output, use `mode="tar.gz"` and a filename such as `/tmp/release.tar.gz`. For SSH, use
-`transport="sftp"` and `ssh_profile="board"` instead of `session_id`. One directory's contents become
+output, use `mode="tar.gz"` and a filename such as `/tmp/release.tar.gz`. For SSH, choose `transport="sftp"` or `transport="scp"`. Use `ssh_profile="board"`
+for a dedicated login. To reuse a password or private-key login, open the Session on the
+standalone Host, authorize the agent for that Session in the
+[Host configuration](../reference/configuration.md#managed-file-transfer-grants), then supply
+its `session_id` and omit `ssh_profile`. The agent can send or receive with the same arguments
+as serial, using its current Session control metadata. File channels share the authenticated
+connection while the PTY remains interactive. Verify the board's shell, `stat`
+and `sha256sum` capabilities using the requirements linked below. One directory's contents become
 the destination directory; multiple selections retain their basenames. Receive reverses the sides.
 See the [complete contract](../reference/mcp-tools.md#file_transfer) for bounds and protocol requirements.
 

@@ -155,6 +155,8 @@ const (
 // channel is an implementation of the Channel interface that works
 // with the mux class.
 type channel struct {
+	// ChannelTerm: route this wire channel to the file view that owns it.
+	file atomic.Pointer[fileBinding]
 	// R/O after creation
 	chanType          string
 	extraData         []byte
@@ -489,6 +491,10 @@ func (ch *channel) handlePacket(packet []byte) error {
 		if msg.MaxPacketSize < minPacketLength || msg.MaxPacketSize > 1<<31 {
 			return fmt.Errorf("ssh: invalid MaxPacketSize %d from peer", msg.MaxPacketSize)
 		}
+		// ChannelTerm: an ordinary channel must not claim an active file channel's peer ID.
+		if ch.mux.files.filePeerInUse(msg.MyID) {
+			return errors.New("ssh: channel confirmation collides with an established file channel")
+		}
 		ch.remoteId = msg.MyID
 		ch.maxRemotePayload = msg.MaxPacketSize
 		ch.remoteWin.add(msg.MyWindow)
@@ -505,7 +511,17 @@ func (ch *channel) handlePacket(packet []byte) error {
 			ch:        ch,
 		}
 
-		ch.incomingRequests <- &req
+		// ChannelTerm: a file client can be closed while the application is no longer
+		// consuming channel requests. Its mux must still reach shutdown.
+		if view, ok := ch.mux.conn.(*fileView); ok {
+			select {
+			case ch.incomingRequests <- &req:
+			case <-view.done:
+				return view.cause()
+			}
+		} else {
+			ch.incomingRequests <- &req
+		}
 	case *channelRequestSuccessMsg, *channelRequestFailureMsg:
 		// Drop responses that arrive when no SendRequest is waiting, to
 		// prevent a malicious peer from filling ch.msg and stalling the

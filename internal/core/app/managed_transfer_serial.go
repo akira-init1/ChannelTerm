@@ -144,8 +144,19 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 }
 
 func (r *transferRun) progress(name string) FileTransferProgress {
+	return r.fileProgress(name, false)
+}
+
+// When a file is the entire payload, its confirmed blocks are also the job's
+// progress. Publish both counters together for concurrent activity observers.
+func (r *transferRun) fileProgress(name string, wholePayload bool) FileTransferProgress {
 	return func(n, total int64) error {
-		r.update(func(s *TransferStatus) { s.CurrentFile, s.CurrentBytes, s.CurrentTotal = name, n, total })
+		r.update(func(s *TransferStatus) {
+			s.CurrentFile, s.CurrentBytes, s.CurrentTotal = name, n, total
+			if wholePayload {
+				s.Bytes, s.TotalBytes = n, total
+			}
+		})
 		return r.emitProgress()
 	}
 }
@@ -171,7 +182,7 @@ func (r *transferRun) sendSerial(ctx context.Context, terminal FileTransferSessi
 			_ = f.Close()
 			return err
 		}
-		result, copyErr := SendFile(ctx, terminal, f, info.Size(), q.Destination, r.progress(filepath.Base(payload)))
+		result, copyErr := SendFile(ctx, terminal, f, info.Size(), q.Destination, r.fileProgress(filepath.Base(payload), true))
 		if err := errors.Join(copyErr, f.Close()); err != nil {
 			return err
 		}
@@ -381,7 +392,9 @@ func (r *transferRun) receiveSerial(ctx context.Context, terminal FileTransferSe
 			if err != nil {
 				return false, err
 			}
-			result, copyErr := ReceiveFile(ctx, terminal, f, s.remote, r.progress(path.Base(s.remote)))
+			// Archive downloads publish a newly built archive with its own byte total.
+			wholePayload := single && r.request.Mode != "tar" && r.request.Mode != "tar.gz"
+			result, copyErr := ReceiveFile(ctx, terminal, f, s.remote, r.fileProgress(path.Base(s.remote), wholePayload))
 			if err := errors.Join(copyErr, f.Sync(), f.Close()); err != nil {
 				return false, err
 			}

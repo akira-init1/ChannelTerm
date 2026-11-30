@@ -259,6 +259,7 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 нескольких выбранных объектов, каталогов и необязательных архивов TAR/gzip через последовательный
 порт или SSH. Сначала настройте отдельный каталог передачи на Host; см.
 [порядок передачи](docs/getting-started/file-transfer.md#managed-mcp-transfers).
+С разрешением для конкретной Session агент может использовать существующее SSH-соединение для SCP или SFTP без передачи ему учётных данных.
 
 <a id="gdb-debugging"></a>
 

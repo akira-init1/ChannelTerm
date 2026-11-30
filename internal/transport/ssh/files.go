@@ -23,8 +23,8 @@ type FileInfo struct {
 	Modified time.Time   `json:"modified"`
 }
 
-// FileStorage reports available allocation units and inodes from the SFTP
-// statvfs extension. It is a snapshot, not a reservation. Zero TotalFiles means
+// FileStorage reports available allocation units and inodes from the peer.
+// It is a snapshot, not a reservation. Zero TotalFiles means
 // the server does not advertise an inode limit.
 type FileStorage struct {
 	AvailableBlocks uint64
@@ -33,9 +33,13 @@ type FileStorage struct {
 	TotalFiles      uint64
 }
 
-// Storage queries the nearest existing ancestor without creating anything.
-// Unsupported statvfs is an error; callers must not treat unknown space as free.
+// Storage queries the destination filesystem without creating anything. SFTP
+// uses statvfs on the nearest existing ancestor. Managed SCP checks the existing
+// parent with stat -f. Missing capacity information is an error.
 func (f *Files) Storage(remote string) (FileStorage, error) {
+	if f.sftp == nil {
+		return f.scpStorage(remote)
+	}
 	if err := f.requireSFTP(); err != nil {
 		return FileStorage{}, err
 	}
@@ -118,7 +122,8 @@ func (t *Transport) OpenFiles(ctx context.Context, protocol string) (*Files, err
 	return f, nil
 }
 
-// Close interrupts active file operations and releases the dedicated connection.
+// Close interrupts active file operations and releases their SSH client. A Session-bound
+// client closes only its logical file channels.
 // It is idempotent and safe to call concurrently with cancellation or I/O.
 func (f *Files) Close() error {
 	f.once.Do(func() {
@@ -149,6 +154,9 @@ func (f *Files) requireSFTP() error {
 
 // List returns the immediate children of a remote directory, including symlinks.
 func (f *Files) List(path string) ([]FileInfo, error) {
+	if f.sftp == nil {
+		return f.scpList(path)
+	}
 	if err := f.requireSFTP(); err != nil {
 		return nil, err
 	}
@@ -169,6 +177,9 @@ func (f *Files) List(path string) ([]FileInfo, error) {
 
 // Stat reports an entry itself, without following its final symlink.
 func (f *Files) Stat(path string) (FileInfo, error) {
+	if f.sftp == nil {
+		return f.scpStat(path)
+	}
 	if err := f.requireSFTP(); err != nil {
 		return FileInfo{}, err
 	}

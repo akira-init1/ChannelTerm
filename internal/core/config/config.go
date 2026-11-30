@@ -48,6 +48,9 @@ type Host struct {
 type FileTransfer struct {
 	Root string                     `toml:"root,omitempty"`
 	SSH  map[string]FileTransferSSH `toml:"ssh,omitempty"`
+	// LiveSessions binds opaque SSH Session IDs to authorized client IDs only
+	// on explicit human reload. A restarted Host must receive a new live grant.
+	LiveSessions map[string][]string `toml:"live_sessions,omitempty"`
 }
 
 // FileTransferSSH describes a noninteractive, strictly host-key-checked SSH

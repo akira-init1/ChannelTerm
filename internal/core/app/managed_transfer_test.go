@@ -350,6 +350,59 @@ func TestManagedTransferSerialAutoBundleAndPerFileVerification(t *testing.T) {
 	}
 }
 
+// progressTestPeer samples the activity view between real protocol blocks,
+// without depending on a wall-clock polling interval.
+type progressTestPeer struct {
+	*fileTransferTestSession
+	observe func()
+}
+
+// Write observes the preceding block's acknowledgement before forwarding input.
+func (p progressTestPeer) Write(q session.WriteRequest) (int, error) {
+	p.observe()
+	return p.fileTransferTestSession.Write(q)
+}
+
+// TestManagedSerialSingleFileActivityAdvancesDuringTransfer checks the sidebar's
+// snapshot after start returns and before the worker finishes.
+func TestManagedSerialSingleFileActivityAdvancesDuringTransfer(t *testing.T) {
+	const size = 2 * FileTransferChunkSize
+	for _, direction := range []string{"send", "receive"} {
+		t.Run(direction, func(t *testing.T) {
+			root, tree := t.TempDir(), t.TempDir()
+			payload := make([]byte, size)
+			source := filepath.Join(root, "payload")
+			mustWriteDirectoryTestFile(t, source, payload)
+			r := &transferRun{
+				request: TransferRequest{Direction: direction, Sources: []string{"/board/file"}, Destination: "dest"},
+				status:  TransferStatus{ID: "FT-test", State: "running", Transport: "serial", Client: session.ClientIdentity{ID: "agent"}},
+			}
+			view := AgentActivitySnapshot{Recent: []AgentCallActivity{{AgentID: "agent", TransferID: "FT-test", Status: AgentCallCompleted}}}
+			var sawHalf bool
+			peer := progressTestPeer{newFileTransferTestSession(payload), func() {
+				view.AddTransferProgress([]TransferSummary{r.summary()})
+				progress := view.Recent[0].Progress
+				if progress.JobState == "running" && progress.Bytes == size/2 && progress.Total == size {
+					sawHalf = true
+				}
+			}}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			if direction == "send" {
+				r.request.Destination = "/board/out"
+				if err := r.sendSerial(ctx, peer, source, true); err != nil {
+					t.Fatal(err)
+				}
+			} else if _, err := r.receiveSerial(ctx, peer, tree, root); err != nil {
+				t.Fatal(err)
+			}
+			if !sawHalf {
+				t.Fatal("activity never showed the first confirmed block of the running job")
+			}
+		})
+	}
+}
+
 // managedSerialFixture keeps the real application lease/event lifecycle while
 // replacing only the POSIX peer. It never opens a physical serial endpoint.
 type managedSerialFixture struct {
@@ -415,23 +468,19 @@ func TestManagedTransferSerialCompletionReleasesLeaseAndRestoresShell(t *testing
 	}
 }
 
-func TestManagedTransferSCPUsesDedicatedPayloadAndSFTPReadback(t *testing.T) {
+func TestManagedTransferSCPOnlyRoundTripAndSourceChange(t *testing.T) {
 	root := t.TempDir()
 	payload := []byte("fixture payload")
 	local := filepath.Join(root, "source")
 	mustWriteDirectoryTestFile(t, local, payload)
-	h := sftp.InMemHandler()
-	h.FileCmd = managedStorageLister{FileCmder: h.FileCmd, blocks: 1 << 30}
-	var cfg sshtransport.Config
-	ready := make(chan struct{})
-	cfg = fileServerWithRequests(t, false, func(ch gossh.Channel, request *gossh.Request) {
+	var mu sync.Mutex
+	var stored []byte
+	var untilChange int
+	cfg := fileServerWithRequests(t, false, func(ch gossh.Channel, request *gossh.Request) {
 		if request.Type == "subsystem" {
-			server := sftp.NewRequestServer(ch, h)
-			_ = server.Serve()
-			_ = server.Close()
+			t.Error("managed SCP requested a subsystem")
 			return
 		}
-		<-ready
 		var command struct{ Command string }
 		if err := gossh.Unmarshal(request.Payload, &command); err != nil {
 			t.Error(err)
@@ -439,12 +488,30 @@ func TestManagedTransferSCPUsesDedicatedPayloadAndSFTPReadback(t *testing.T) {
 		}
 		defer func() { _, _ = ch.SendRequest("exit-status", false, gossh.Marshal(struct{ Status uint32 }{0})) }()
 		switch {
+		case strings.Contains(command.Command, "stat -f -c"):
+			_, _ = io.WriteString(ch, "100000 4096 99999 100000\n")
+		case strings.Contains(command.Command, "stat -c"):
+			mu.Lock()
+			defer mu.Unlock()
+			if stored == nil {
+				_, _ = io.WriteString(ch, "missing")
+			} else {
+				_, _ = fmt.Fprintf(ch, "8180 %d\n", len(stored))
+			}
 		case command.Command == "command -v sha256sum >/dev/null":
 			return
 		case strings.HasPrefix(command.Command, "if test -d "):
 			_, _ = io.WriteString(ch, "f")
 		case strings.HasPrefix(command.Command, "sha256sum < "):
-			_, _ = fmt.Fprintf(ch, "%x  -\n", sha256.Sum256(payload))
+			mu.Lock()
+			defer mu.Unlock()
+			if untilChange > 0 {
+				untilChange--
+				if untilChange == 0 {
+					stored[0] ^= 1
+				}
+			}
+			_, _ = fmt.Fprintf(ch, "%x  -\n", sha256.Sum256(stored))
 		case strings.Contains(command.Command, "scp -t "):
 			reader := bufio.NewReader(ch)
 			_, _ = ch.Write([]byte{0})
@@ -458,12 +525,9 @@ func TestManagedTransferSCPUsesDedicatedPayloadAndSFTPReadback(t *testing.T) {
 				t.Errorf("SCP payload: %q %v", data, err)
 				return
 			}
-			// The fixture sink stores bytes in the same SFTP filesystem, allowing
-			// the managed coordinator's final readback to verify the actual copy.
-			if _, err := RunSSHFiles(context.Background(), SSHFilesRequest{Config: cfg, Protocol: "sftp", Operation: "put", Local: local, Remote: "/target"}); err != nil {
-				t.Error(err)
-				return
-			}
+			mu.Lock()
+			stored = append([]byte(nil), data[:len(payload)]...)
+			mu.Unlock()
 			_, _ = ch.Write([]byte{0})
 			_, _ = io.Copy(io.Discard, reader)
 		case strings.Contains(command.Command, "scp -f "):
@@ -475,14 +539,15 @@ func TestManagedTransferSCPUsesDedicatedPayloadAndSFTPReadback(t *testing.T) {
 			if _, err := reader.ReadByte(); err != nil {
 				return
 			}
-			_, _ = ch.Write(payload)
+			mu.Lock()
+			_, _ = ch.Write(stored)
+			mu.Unlock()
 			_, _ = ch.Write([]byte{0})
 			_, _ = reader.ReadByte()
 		default:
 			t.Errorf("unexpected SCP command: %s", command.Command)
 		}
 	})
-	close(ready)
 	a := managedTestApplication(t, root, cfg)
 	sent := managedWait(t, a, context.Background(), TransferRequest{RequestID: "scp-send", Direction: "send", Transport: "scp", SSHProfile: "board", Sources: []string{"source"}, Destination: "/target"})
 	if sent.State != "completed" || sent.FilesVerified != 1 {
@@ -491,6 +556,18 @@ func TestManagedTransferSCPUsesDedicatedPayloadAndSFTPReadback(t *testing.T) {
 	got := managedWait(t, a, context.Background(), TransferRequest{RequestID: "scp-receive", Direction: "receive", Transport: "scp", SSHProfile: "board", Sources: []string{"/target"}, Destination: "received"})
 	if got.State != "completed" || got.SHA256 != sent.SHA256 {
 		t.Fatal(got)
+	}
+	// Change the source only at the final remote manifest. The copied file
+	// has passed its individual verification and must still not be published.
+	mu.Lock()
+	untilChange = 3
+	mu.Unlock()
+	changed := managedWait(t, a, context.Background(), TransferRequest{RequestID: "changed", Direction: "receive", Transport: "scp", SSHProfile: "board", Sources: []string{"/target"}, Destination: "unstable"})
+	if changed.State != "failed" {
+		t.Fatal(changed)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "unstable")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("published unstable source: %v", err)
 	}
 }
 

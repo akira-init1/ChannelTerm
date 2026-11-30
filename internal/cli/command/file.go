@@ -190,6 +190,9 @@ func runFileWithDependencies(ctx context.Context, args []string, output io.Write
 	if args[0] == "preferences" {
 		return runFilePreferences(ctx, args[1:], output)
 	}
+	if args[0] == "reload" {
+		return runFileReload(ctx, args[1:], output)
+	}
 	if dependencies.newAttach == nil || dependencies.listSessions == nil {
 		return errors.New("file command dependencies must not be nil")
 	}
@@ -1244,6 +1247,7 @@ func splitLocalFilenameExtension(filename string) (string, string) {
 func writeFileUsage(output io.Writer) {
 	fmt.Fprintln(output, "Usage: channelterm file send LOCAL_PATH [REMOTE_PATH] [options]")
 	fmt.Fprintln(output, "       channelterm file preferences [--directory-mode ask|tar|files] [--config PATH] [--json]")
+	fmt.Fprintln(output, "       channelterm file reload [--endpoint MCP_URL] (apply Host file transfer grants)")
 	fmt.Fprintln(output, "       channelterm file receive REMOTE_PATH LOCAL_PATH [options]")
 	fmt.Fprintln(output, "       channelterm file browse [REMOTE_DIRECTORY] [options] (JSON directory snapshot)")
 	fmt.Fprintln(output, "       channelterm file jobs [--json] [--session SESSION] [--endpoint URL]")

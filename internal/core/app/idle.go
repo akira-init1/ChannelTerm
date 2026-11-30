@@ -58,6 +58,7 @@ type idleState struct {
 	exitSince          time.Time
 	work               int
 	epoch              uint64
+	fullyIdle          bool // last observed Host state for transition-only diagnostics
 	draining           bool
 }
 
@@ -85,6 +86,7 @@ type HostIdleStatus struct {
 // and ends entirely between sweeps. Callers hold instances.mu, never doing I/O.
 func (a *Application) touchIdleLocked(id string) {
 	a.idle.epoch++
+	a.idle.fullyIdle = false
 	a.idle.exitSince = time.Time{}
 	if id == "" {
 		a.idle.since = nil
@@ -177,15 +179,25 @@ func (a *Application) SetDesktopBackground(ctx context.Context, enabled bool) er
 		return ErrClientPermissionDenied
 	}
 	a.instances.mu.Lock()
-	defer a.instances.mu.Unlock()
 	if a.idle.draining {
+		a.instances.mu.Unlock()
 		return ErrHostDraining
 	}
 	if a.idle.policy.Origin != "desktop" || a.idle.policy.SessionTimeout == 0 {
+		a.instances.mu.Unlock()
 		return errors.New("background switch requires a reclaiming desktop Host")
 	}
 	a.idle.backgroundOverride = &enabled
 	a.idle.exitSince = time.Time{}
+	exitMS := a.idle.exitTimeoutLocked().Milliseconds()
+	a.instances.mu.Unlock()
+	reason := "background_disabled"
+	if enabled {
+		reason = "background_enabled"
+	}
+	if a.observe != nil {
+		a.observe(LifecycleEvent{Type: "host_policy_changed", Reason: reason, ExitTimeoutMS: &exitMS})
+	}
 	return nil
 }
 
@@ -280,7 +292,7 @@ func (a *Application) reclaimDetached(ctx context.Context, ref string) error {
 		a.instances.mu.Unlock()
 		a.leases.mu.Unlock()
 		if terminal != nil {
-			return a.closeIdle(terminal, ref)
+			return a.closeIdle(terminal, ref, "human_detach")
 		}
 		if !retry {
 			return nil
@@ -290,9 +302,12 @@ func (a *Application) reclaimDetached(ctx context.Context, ref string) error {
 }
 
 // closeIdle owns a removed registration. Never hold admission locks over device I/O.
-func (a *Application) closeIdle(terminal session.Session, ref string) error {
+func (a *Application) closeIdle(terminal session.Session, ref, reason string) error {
 	terminal.PublishEvent(session.Event{Type: session.EventOperationState, Actor: "system", Metadata: map[string]any{"operation": "idle_release", "state": "closing", "reason": "no_registered_use"}})
-	err := terminal.Close()
+	if a.observe != nil {
+		a.observe(LifecycleEvent{Type: "session_reclaimed", Reference: ref, Reason: reason})
+	}
+	err := a.manager.CloseRemoved(terminal, ref, reason)
 	a.leases.removeRegistration(terminal.ID(), ref)
 	a.instances.mu.Lock()
 	a.idle.closing--
@@ -306,7 +321,7 @@ func (a *Application) closeIdle(terminal session.Session, ref string) error {
 // outside locks. The returned exit decision is irreversible admission fencing;
 // the composition root must stop accepting requests and gracefully stop its Host.
 func (a *Application) SweepIdle(ctx context.Context) (exit bool, err error) {
-	if a.idle.policy.SessionTimeout == 0 {
+	if a.idle.policy.SessionTimeout == 0 && a.observe == nil {
 		return false, nil
 	}
 	epoch, debug, err := a.idleObservation(ctx)
@@ -321,6 +336,7 @@ func (a *Application) SweepIdle(ctx context.Context) (exit bool, err error) {
 		return false, ctx.Err()
 	}
 	now := a.instances.clock()
+	events := a.expiredInstancesLocked(now)
 	if a.idle.since == nil {
 		a.idle.since = make(map[string]time.Time)
 	}
@@ -328,17 +344,23 @@ func (a *Application) SweepIdle(ctx context.Context) (exit bool, err error) {
 	type removedSession struct {
 		terminal  session.Session
 		reference string
+		reason    string
 	}
 	var removed []removedSession
 	for _, info := range a.manager.ListInfo() {
 		ref := info.Metadata.Reference
 		live[ref] = true
+		if a.idle.policy.SessionTimeout == 0 {
+			continue
+		}
 		if a.idleReasonLocked(info.ID, ref, debug, now) != "idle" {
 			delete(a.idle.since, ref)
 			continue
 		}
 		since, ok := a.idle.since[ref]
+		reason := "human_detach"
 		if _, departed := a.idle.detached[ref]; !departed {
+			reason = "idle_timeout"
 			if !ok {
 				a.idle.since[ref] = now
 				continue
@@ -349,7 +371,7 @@ func (a *Application) SweepIdle(ctx context.Context) (exit bool, err error) {
 		}
 		delete(a.idle.detached, ref)
 		if terminal, ok := a.manager.Remove(ref); ok {
-			removed = append(removed, removedSession{terminal, ref})
+			removed = append(removed, removedSession{terminal, ref, reason})
 		}
 		delete(a.idle.since, ref)
 	}
@@ -378,12 +400,19 @@ func (a *Application) SweepIdle(ctx context.Context) (exit bool, err error) {
 			}
 		}
 	}
+	if !busy && !a.idle.fullyIdle {
+		events = append(events, LifecycleEvent{Type: "host_idle", Reason: "no_retained_work"})
+	}
+	a.idle.fullyIdle = !busy
 	exitTimeout := a.idle.exitTimeoutLocked()
 	if busy || exitTimeout == 0 {
 		a.idle.exitSince = time.Time{}
 	} else if a.idle.exitSince.IsZero() {
 		a.idle.exitSince = now
 	} else if now.Sub(a.idle.exitSince) >= exitTimeout {
+		if !a.idle.draining {
+			events = append(events, LifecycleEvent{Type: "host_draining", Reason: "idle_timeout"})
+		}
 		a.idle.draining = true
 		exit = true
 	}
@@ -392,8 +421,9 @@ func (a *Application) SweepIdle(ctx context.Context) (exit bool, err error) {
 	a.idle.closing += len(removed)
 	a.instances.mu.Unlock()
 	a.leases.mu.Unlock()
+	a.reportLifecycle(events)
 	for _, item := range removed {
-		err = errors.Join(err, a.closeIdle(item.terminal, item.reference))
+		err = errors.Join(err, a.closeIdle(item.terminal, item.reference, item.reason))
 	}
 	return exit, err
 }

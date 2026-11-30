@@ -11,6 +11,14 @@ go vet ./...
 go test -race ./...
 ```
 
+The root module excludes `./bin` from wildcard package discovery. This
+Git-ignored artifact directory can contain standalone diagnostics and generated
+Go fragments. Keep product packages and their tests in the repository source tree.
+
+Tagged release builds use the current stable Go patch release. The `go`
+directive in `go.mod` specifies language and module compatibility. Check the
+toolchain version against Go security advisories before distributing local builds.
+
 On macOS, the resumable transfer tests use a local shell to simulate the target board. Install
 Homebrew `coreutils` and put its unprefixed commands on the test process's path.
 
@@ -26,6 +34,11 @@ The pinned serial dependency has a local flow-control patch in a nested module. 
 `go test go.bug.st/serial -run TestFlowControl -count=1` (with `-race` on Linux).
 These tests use flag structures and disposable Linux PTYs, not physical ports. See the
 [patch maintenance instructions](../../third_party/serial/CHANNELTERM.md).
+
+The local SSH dependency is a nested module. Run `go test golang.org/x/crypto/ssh`
+and `go test -race golang.org/x/crypto/ssh` alongside the repository suite to exercise
+file channel cancellation, bounded cleanup and concurrent traffic. See the
+[dependency maintenance notes](../../third_party/xcrypto/CHANNELTERM.md).
 
 Documentation-only changes do not require formatting unchanged Go files but still require repository
 tests and vet before completion.
@@ -203,6 +216,17 @@ The opt-in real OpenSSH suite below remains key-authenticated; password-only rem
 and native macOS console interaction still need their own deployment validation.
 
 On Linux/WSL2, `bash scripts/test-ssh-local.sh` runs the real OpenSSH suite with race detection.
+For managed file transfer, `TestManagedOpenSSHLoopback` in `internal/mcp` accepts a separate
+disposable loopback OpenSSH server running under the test user on the same filesystem. Point
+`CHANNELTERM_TEST_MANAGED_LOOPBACK` at a temporary JSON file with `User`, loopback IP `Host`,
+numeric `Port`, fixture private key path `Identity`, pinned known-hosts path `Trust`, compiled
+ChannelTerm executable `CLI`, and private OpenSSH DEBUG1 log path `Log`. The server must permit
+legacy SCP exec. Enable the SFTP subsystem for both protocols, or disable it and set `SCPOnly`
+to true. The test counts authentication and subsystem requests and checks both copies on disk.
+Set `CHANNELTERM_TEST_TRANSFER_BENCH=1` for three rounds of 16 KiB, 1 MiB, 16 MiB and a tree
+of small files. Run `go test ./internal/mcp -run '^TestManagedOpenSSHLoopback$' -count=1 -v`.
+
+The PTY suite uses its own fixture.
 It requires a non-root user, OpenSSH server (`sshd`) and `ssh-keygen`, Python 3, Vim, htop, and Go.
 Use `CHANNELTERM_TEST_SSHD=/absolute/path/to/sshd` and
 `CHANNELTERM_TEST_HTOP=/absolute/path/to/htop` when those binaries are not on PATH. Extracted

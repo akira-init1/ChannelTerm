@@ -70,14 +70,17 @@ type TransferStatus struct {
 // Completed records are evicted oldest first only when admitting new requests.
 // No worker holds this mutex during filesystem, network or terminal operations.
 type transferCoordinator struct {
+	reload   sync.Mutex // serializes candidate reads through publication
 	mu       sync.Mutex
 	settings config.FileTransfer
+	live     map[string]liveSSHGrant
 	runs     map[string]*transferRun
 	closed   bool
 }
 
 type transferRun struct {
 	connection  config.ManualConnection
+	liveSSH     *fileCapableSSHSession
 	mu          sync.Mutex
 	status      TransferStatus
 	request     TransferRequest
@@ -92,8 +95,8 @@ type transferRun struct {
 	lastProgress   time.Time
 }
 
-// Separate SSH file channels have no Session proof. Fence matching agent
-// workers after pausing the shell, using the same mutex as new admissions.
+// Fence matching file workers on dedicated and shared SSH connections
+// after pausing the shell, using the same mutex as new admissions.
 func (a *Application) cancelSSHTransfers(key config.ManualConnection) {
 	if key.Transport != "ssh" {
 		return
@@ -146,12 +149,6 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	if c.closed {
 		return TransferStatus{}, errors.New("file transfer service is closed")
 	}
-	if c.settings.Root == "" {
-		return TransferStatus{}, errors.New("managed file transfer is disabled; configure file_transfer.root on the Host")
-	}
-	if !filepath.IsAbs(c.settings.Root) {
-		return TransferStatus{}, errors.New("file_transfer.root must be an absolute Host directory")
-	}
 	client := ClientIdentityFromContext(ctx).ID
 	active := 0
 	var oldest *transferRun
@@ -171,7 +168,16 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 			active++
 		}
 	}
-	if q.Transport == "serial" {
+	// Published settings and their SSH map are immutable. Use this generation
+	// for admission, connection authorization and all asynchronous I/O.
+	settings := c.settings
+	if settings.Root == "" {
+		return TransferStatus{}, errors.New("managed file transfer is disabled; configure file_transfer.root on the Host")
+	}
+	if !filepath.IsAbs(settings.Root) {
+		return TransferStatus{}, errors.New("file_transfer.root must be an absolute Host directory")
+	}
+	if q.SessionID != "" {
 		if err := a.CheckSessionControl(ctx, q.SessionID); err != nil {
 			return TransferStatus{}, err
 		}
@@ -179,6 +185,7 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	if active >= 4 {
 		return TransferStatus{}, errors.New("four file transfers are already active; wait or cancel one")
 	}
+	var live *fileCapableSSHSession
 	if q.Transport == "serial" {
 		serial := false
 		for _, info := range a.ListSessions() {
@@ -194,7 +201,15 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 			return TransferStatus{}, ErrSessionNotFound
 		}
 		q.SessionID = ref // A reference is never reused, even if an opaque ID is.
-	} else if _, ok := c.settings.SSH[q.SSHProfile]; !ok {
+	} else if q.SessionID != "" {
+		target, ref, ok := a.manager.GetWithReference(q.SessionID)
+		source, capable := target.(*fileCapableSSHSession)
+		if !ok || !capable || target.State() != session.StateOpen || !c.live[ref][client] {
+			return TransferStatus{}, ErrClientPermissionDenied
+		}
+		live = source
+		q.SessionID = ref
+	} else if _, ok := settings.SSH[q.SSHProfile]; !ok {
 		return TransferStatus{}, errors.New("unknown Host file-transfer SSH profile")
 	}
 	if q.Mode == "" {
@@ -220,8 +235,8 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	}
 	worker, cancel := context.WithTimeout(context.WithoutCancel(operationContext), time.Duration(q.TimeoutSeconds)*time.Second)
 	key := a.connectionFor(q.SessionID)
-	if q.Transport != "serial" {
-		profile := c.settings.SSH[q.SSHProfile]
+	if q.SessionID == "" {
+		profile := settings.SSH[q.SSHProfile]
 		port := profile.Port
 		if port == 0 {
 			port = 22
@@ -246,7 +261,7 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 			sessionID = terminal.ID()
 		}
 	}
-	r := &transferRun{connection: key, app: a, request: q, fingerprint: string(encoded), client: client, created: time.Now(), cancel: cancel, done: make(chan struct{}), status: TransferStatus{Client: ClientIdentityFromContext(operationContext), ID: id, State: "running", Phase: "preflight", Transport: q.Transport, Mode: q.Mode}}
+	r := &transferRun{liveSSH: live, connection: key, app: a, request: q, fingerprint: string(encoded), client: client, created: time.Now(), cancel: cancel, done: make(chan struct{}), status: TransferStatus{Client: ClientIdentityFromContext(operationContext), ID: id, State: "running", Phase: "preflight", Transport: q.Transport, Mode: q.Mode}}
 	if c.runs == nil {
 		c.runs = make(map[string]*transferRun)
 	}
@@ -262,7 +277,18 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	// Host-owned preparation renews its own captured scope. Presence expiration
 	// does not cancel accepted work, while takeover still fences every admission.
 	controlDone := make(chan struct{})
-	if preparation.Version != "" {
+	var terminalDone <-chan struct{}
+	if live != nil {
+		terminalDone = live.source.ConnectionDone()
+		go func() {
+			defer close(controlDone)
+			select {
+			case <-terminalDone:
+				cancel()
+			case <-worker.Done():
+			}
+		}()
+	} else if preparation.Version != "" {
 		go func() {
 			defer close(controlDone)
 			ticker := time.NewTicker(10 * time.Second)
@@ -290,19 +316,27 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 		close(controlDone)
 	}
 	go func() {
+		defer close(r.done)
 		defer func() { cancel(); <-controlDone }()
 		defer finishAccess()
 		defer finishPreparation()
 		defer finishUse()
-		defer close(r.done)
 		defer cancel()
-		err := r.execute(worker, c.settings)
+		err := r.execute(worker, settings)
+		if live != nil && err != nil {
+			select {
+			case <-terminalDone:
+				err = errors.Join(errSSHConnectionClosed, err)
+			default:
+			}
+		}
+		r.liveSSH = nil // Completed task history must not retain the Session or its configuration.
 		r.update(func(s *TransferStatus) {
 			s.Phase = "finished"
 			s.State = "completed"
 			if err != nil {
 				s.State, s.Error = "failed", err.Error()
-				if errors.Is(err, context.Canceled) {
+				if errors.Is(err, context.Canceled) && !errors.Is(err, errSSHConnectionClosed) {
 					s.State = "cancelled"
 				}
 			}
@@ -465,8 +499,8 @@ func validateTransferRequest(q TransferRequest) error {
 	if q.Transport != "serial" && q.Transport != "sftp" && q.Transport != "scp" {
 		return errors.New("transport must be serial, sftp or scp")
 	}
-	if q.Transport == "serial" && (q.SessionID == "" || q.SSHProfile != "") || q.Transport != "serial" && (q.SSHProfile == "" || q.SessionID != "") {
-		return errors.New("serial requires only session_id; SSH requires only ssh_profile")
+	if q.Transport == "serial" && (q.SessionID == "" || q.SSHProfile != "") || q.Transport != "serial" && (q.SSHProfile == "") == (q.SessionID == "") {
+		return errors.New("serial requires only session_id; SSH requires exactly one of ssh_profile or session_id")
 	}
 	if q.Mode != "" && q.Mode != "auto" && q.Mode != "files" && q.Mode != "tar" && q.Mode != "tar.gz" {
 		return errors.New("mode must be auto, files, tar or tar.gz")

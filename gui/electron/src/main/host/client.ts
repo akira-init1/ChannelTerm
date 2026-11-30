@@ -58,6 +58,7 @@ import {
   type TerminalSettings,
 } from "../../shared/terminal-settings";
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { displayVersion } from "./information";
 import { capturedOutput, type OutputCapture } from "./capture";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -90,6 +91,7 @@ type ActiveAttachment = Attachment & {
   settings: TerminalSettings;
   codec: TerminalCodec;
   cursor?: number;
+  replayUntil?: number;
   controller: AbortController;
   reading: boolean;
   queuedBytes: number;
@@ -1723,33 +1725,32 @@ export class HostClient {
         active.controller.signal,
       );
       this.attachment(id);
-      const next = integer(result.next);
-      const count = integer(result.bytes_read);
-      const encoded = text(result.data);
-      if (
-        result.encoding !== "base64" ||
-        typeof result.dropped !== "boolean" ||
-        count > 65536 ||
-        encoded.length > 87384
-      )
-        throw incompatible();
-      const bytes = Buffer.from(encoded, "base64");
-      if (
-        bytes.length !== count ||
-        bytes.toString("base64") !== encoded ||
-        next < count ||
-        (active.cursor !== undefined && next < active.cursor)
-      )
-        throw incompatible();
+      const chunk = capturedOutput(result, active.cursor);
+      const initialRead = active.cursor === undefined;
       const filtered = (await this.events(active.sessionId, true)).filter(
-        bytes,
-        next,
+        chunk.data,
+        chunk.next,
+        initialRead || chunk.dropped || active.replayUntil !== undefined,
       );
       this.attachment(id);
       const replay =
-        active.cursor === undefined || result.dropped || filtered.dropped;
-      active.cursor = next;
-      const dropped = result.dropped || filtered.dropped;
+        initialRead ||
+        active.replayUntil !== undefined ||
+        chunk.dropped ||
+        filtered.dropped;
+      if (initialRead || chunk.dropped) active.replayUntil = chunk.next;
+      active.cursor = filtered.retryFrom ?? chunk.next;
+      if (
+        active.replayUntil !== undefined &&
+        active.cursor >= active.replayUntil
+      )
+        active.replayUntil = undefined;
+      if (filtered.retryFrom === chunk.start && chunk.data.length > 0) {
+        // The retained Session buffer owns these bytes. Pace cursor rereads
+        // while waiting for the matching event without queuing data in Main.
+        await delay(50, undefined, { signal: active.controller.signal });
+      }
+      const dropped = chunk.dropped || filtered.dropped;
       if (dropped) active.codec.reset();
       return {
         data: filtered.data,

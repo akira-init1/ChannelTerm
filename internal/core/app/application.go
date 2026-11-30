@@ -52,6 +52,8 @@ type Dependencies struct {
 	ManualOnly []config.ManualConnection
 	// Idle is immutable Host policy; zero durations retain existing lifetimes.
 	Idle IdlePolicy
+	// Lifecycle receives sanitized Host decisions outside admission locks. It must support concurrent calls.
+	Lifecycle func(LifecycleEvent)
 	// Build identifies the running executable in diagnostic manifests. Unknown
 	// fields remain explicit when a caller does not supply release provenance.
 	Build           BuildProvenance
@@ -72,6 +74,8 @@ type Dependencies struct {
 // host stdin/stdout, or Host process lifetime. The Composition Root owns the
 // supplied Manager and Registry.
 type Application struct {
+	observe         func(LifecycleEvent)
+	configPath      string
 	access          connectionAccess
 	manager         *session.Manager
 	serial          *SerialService
@@ -118,7 +122,9 @@ func New(dependencies Dependencies) (*Application, error) {
 		listPorts = serialtransport.ListPorts
 	}
 	application := &Application{
+		configPath:      dependencies.ConfigPath,
 		build:           dependencies.Build,
+		observe:         dependencies.Lifecycle,
 		manager:         dependencies.Manager,
 		serial:          serial,
 		leases:          newLeaseCoordinator(),
@@ -126,7 +132,6 @@ func New(dependencies Dependencies) (*Application, error) {
 		policy:          policy,
 		listSerialPorts: listPorts,
 	}
-	application.access.path = dependencies.ConfigPath
 	application.access.blocked = make(map[config.ManualConnection]bool)
 	for _, key := range dependencies.ManualOnly {
 		application.access.blocked[connectionKey(key.Transport, key.Endpoint)] = true
@@ -135,6 +140,8 @@ func New(dependencies Dependencies) (*Application, error) {
 	application.leases.onExpired = application.publishExpiredLease
 	application.idle.policy = dependencies.Idle
 	application.transfers.settings = dependencies.FileTransfer
+	// Live grants require an explicit reload after the target Session exists.
+	application.transfers.settings.LiveSessions = nil
 	application.transfers.settings.SSH = make(map[string]config.FileTransferSSH, len(dependencies.FileTransfer.SSH))
 	for name, profile := range dependencies.FileTransfer.SSH {
 		application.transfers.settings.SSH[name] = profile
@@ -612,7 +619,7 @@ func (a *Application) publishExpiredLease(lease SessionLease, abortSession bool)
 		defer func() {
 			go func() {
 				if lease.Type == LeaseTypeFileTransfer {
-					if removed, _ := a.removeAndCloseSession(identifier); removed {
+					if removed, _ := a.removeAndCloseSession(identifier, "lease_expired"); removed {
 						a.leases.finishFileTransferExpiry(lease)
 					}
 					// Another closer may have removed the registration but not
@@ -659,7 +666,7 @@ func (a *Application) publishExpiredLease(lease SessionLease, abortSession bool)
 // clearing its recovering lease state. Session.Close interrupts the write that
 // still holds the lease gate, after which remove can acquire that gate safely.
 func (a *Application) closeSessionAfterExpiredWrite(sessionID string) {
-	_, _ = a.removeAndCloseSession(sessionID)
+	_, _ = a.removeAndCloseSession(sessionID, "lease_expired")
 	a.leases.remove(sessionID)
 }
 
@@ -754,7 +761,7 @@ func (a *Application) CloseSession(identifier string) (session.SessionInfo, erro
 		if info.ID != identifier && info.Metadata.Reference != identifier {
 			continue
 		}
-		closed, closeErr := a.removeAndCloseSession(info.Metadata.Reference)
+		closed, closeErr := a.removeAndCloseSession(info.Metadata.Reference, "close_requested")
 		if !closed {
 			return session.SessionInfo{}, ErrSessionNotFound
 		}
@@ -971,15 +978,15 @@ func (a *Application) session(identifier string) (session.Session, error) {
 // removeAndCloseSession transfers one Session out of Manager ownership before
 // closing its Channel. Transport-specific services open Sessions but do not
 // own transport-neutral lookup or cleanup after registration.
-func (a *Application) removeAndCloseSession(identifier string) (bool, error) {
+func (a *Application) removeAndCloseSession(identifier, reason string) (bool, error) {
 	if a == nil || a.manager == nil {
 		return false, ErrNilApplicationManager
 	}
-	terminal, ok := a.manager.Remove(strings.TrimSpace(identifier))
+	terminal, ref, ok := a.manager.RemoveWithReference(strings.TrimSpace(identifier))
 	if !ok {
 		return false, nil
 	}
-	return true, terminal.Close()
+	return true, a.manager.CloseRemoved(terminal, ref, reason)
 }
 
 // activeSessionState identifies lifecycles that still own an endpoint and

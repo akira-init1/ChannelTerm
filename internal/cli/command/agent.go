@@ -189,3 +189,24 @@ func agentManagementEndpoint(endpoint string) (*url.URL, error) {
 	}
 	return u, nil
 }
+
+// hostManagementTarget uses the existing local operator credential only for
+// the implicit default Host. Explicit targets require an explicit credential.
+func hostManagementTarget(endpoint, path string) (*url.URL, string, error) {
+	address := endpoint
+	if address == "" {
+		address = defaultMCPEndpoint
+	}
+	u, err := agentManagementEndpoint(address)
+	if err != nil {
+		return nil, "", err
+	}
+	u.Path, u.RawPath = path, ""
+	var token string
+	if endpoint == "" && os.Getenv(httpAuthTokenEnvVar) == "" {
+		token, err = config.ReadLocalManagementToken()
+	} else {
+		token, err = explicitHTTPClientToken()
+	}
+	return u, token, err
+}

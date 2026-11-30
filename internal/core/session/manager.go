@@ -21,6 +21,7 @@ var ErrManagerClosed = errors.New("session manager is closed")
 // hold that lock while closing sessions, because Close can block on Transport
 // resource cleanup.
 type Manager struct {
+	observe        func(event, reference, reason string)
 	mu             sync.RWMutex
 	sessions       map[string]registeredSession
 	nextReferences map[string]uint64
@@ -82,7 +83,14 @@ type endpointOpening struct {
 
 // NewManager creates an empty Manager ready to register Sessions.
 func NewManager() *Manager {
+	return NewObservedManager(nil)
+}
+
+// NewObservedManager reports Session registration and closure outside Manager locks.
+// The optional observer must be safe for concurrent calls.
+func NewObservedManager(observe func(event, reference, reason string)) *Manager {
 	manager := &Manager{
+		observe:        observe,
 		sessions:       make(map[string]registeredSession),
 		nextReferences: make(map[string]uint64),
 		openings:       make(map[string]*endpointOpening),
@@ -120,8 +128,8 @@ func (m *Manager) RegisterWithMetadata(s Session, metadata SessionMetadata) erro
 	metadata.Reference = m.nextReferenceLocked(metadata.Transport)
 	m.sessions[s.ID()] = registeredSession{session: s, metadata: metadata, reuseKey: metadata.Endpoint}
 	m.mu.Unlock()
-	publishSessionCreated(s, metadata)
-	m.watchLifecycle(s)
+	m.publishSessionCreated(s, metadata)
+	m.watchLifecycle(s, metadata.Reference)
 	return nil
 }
 
@@ -233,8 +241,8 @@ func (m *Manager) createReserved(metadata SessionMetadata, reuseKey string, crea
 		}
 		m.mu.Unlock()
 		if err == nil {
-			publishSessionCreated(candidate, metadata)
-			m.watchLifecycle(candidate)
+			m.publishSessionCreated(candidate, metadata)
+			m.watchLifecycle(candidate, metadata.Reference)
 		}
 	}
 	if err != nil && candidate != nil {
@@ -247,9 +255,10 @@ func (m *Manager) createReserved(metadata SessionMetadata, reuseKey string, crea
 }
 
 // publishSessionCreated records Manager registration after the Session becomes
-// visible to lookups. Event publication is independent from registration and
-// cannot block Manager callers or Session I/O.
-func publishSessionCreated(terminal Session, metadata SessionMetadata) {
+// visible to lookups. The lifecycle observer runs outside the Manager lock
+// and never receives the Session's endpoint or display label.
+func (m *Manager) publishSessionCreated(terminal Session, metadata SessionMetadata) {
+	m.notifyLifecycle("session_created", metadata.Reference, "")
 	terminal.PublishEvent(Event{
 		Type:  EventSessionCreated,
 		Actor: string(ActorSystem),
@@ -265,7 +274,7 @@ func publishSessionCreated(terminal Session, metadata SessionMetadata) {
 // watchLifecycle removes and closes a registered Core after an asynchronous
 // terminal transition. The instance check prevents a delayed notification from
 // removing a newer Session that happens to reuse the same caller-provided ID.
-func (m *Manager) watchLifecycle(terminal Session) {
+func (m *Manager) watchLifecycle(terminal Session, ref string) {
 	observed, ok := terminal.(managedLifecycleSession)
 	if !ok {
 		return
@@ -273,7 +282,7 @@ func (m *Manager) watchLifecycle(terminal Session) {
 	go func() {
 		<-observed.managerLifecycleDone()
 		if observed.managerShouldReap() && m.removeExact(terminal) {
-			_ = terminal.Close()
+			_ = m.CloseRemoved(terminal, ref, "channel_read_failed")
 		}
 	}()
 }
@@ -385,13 +394,19 @@ func (m *Manager) ListInfo() []SessionInfo {
 // identifier can be either the opaque Session ID or its short Reference. The
 // caller becomes responsible for closing a successfully removed Session.
 func (m *Manager) Remove(identifier string) (Session, bool) {
+	s, _, ok := m.RemoveWithReference(identifier)
+	return s, ok
+}
+
+// RemoveWithReference transfers the Session and its immutable registration reference together.
+func (m *Manager) RemoveWithReference(identifier string) (Session, string, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	id, registered, ok := m.sessionIDLocked(identifier)
 	if ok {
 		delete(m.sessions, id)
 	}
-	return registered.session, ok
+	return registered.session, registered.metadata.Reference, ok
 }
 
 // RemoveRegistration transfers ownership only if both immutable identifiers match.
@@ -425,7 +440,7 @@ func (m *Manager) Close() error {
 
 	var errs []error
 	for _, registered := range sessions {
-		if err := registered.session.Close(); err != nil {
+		if err := m.CloseRemoved(registered.session, registered.metadata.Reference, "host_shutdown"); err != nil {
 			errs = append(errs, err)
 		}
 	}

@@ -81,6 +81,7 @@ jobs:
           echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
       - run: go test ./...
       - run: go test go.bug.st/serial -run TestFlowControl -count=1
+      - run: go test golang.org/x/crypto/ssh
       - name: Validate PowerShell release build
         if: runner.os == 'Windows'
         shell: pwsh
@@ -154,5 +155,16 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go test -race go.bug.st/serial -run TestFlowControl -count=1
+      - run: go test -race golang.org/x/crypto/ssh
       - run: ./scripts/build.sh
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+      - name: Check advisories for the pinned upstream SSH package
+        shell: bash
+        run: |
+          version=$(go list -m -f '{{.Version}}' golang.org/x/crypto)
+          audit=$(mktemp -d "$RUNNER_TEMP/channelterm-upstream.XXXXXXXX")
+          cp go.sum "$audit/"
+          cd "$audit"
+          go mod init channelterm.invalid/upstream-audit
+          go get "golang.org/x/crypto/ssh@$version"
+          go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 -scan=package golang.org/x/crypto/ssh

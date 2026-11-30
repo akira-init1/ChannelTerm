@@ -1,7 +1,11 @@
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { homedir } from "node:os";
+import { constants } from "node:fs";
+import { mkdir, open } from "node:fs/promises";
+import { hostIdentityPath } from "./config";
 import { HostError } from "./errors";
 
 export const defaultHostEndpoint = "http://127.0.0.1:37099/mcp";
@@ -49,6 +53,36 @@ export function localListener(signal: AbortSignal): Promise<boolean> {
   });
 }
 
+/** Save the latest observed child status without inferring a Host shutdown reason.
+ * The Host independently owns its rotating lifecycle journal after Main exits.
+ */
+export async function recordCompanionExit(
+  directory: string,
+  pid: number,
+  code: number | null,
+  signal: NodeJS.Signals | null,
+): Promise<void> {
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  const file = await open(
+    join(directory, "companion-exit.json"),
+    constants.O_CREAT | constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0),
+    0o600,
+  );
+  try {
+    const json = JSON.stringify({
+      time: new Date().toISOString(),
+      pid,
+      event: "child_exit_observed",
+      code,
+      signal,
+    });
+    // One fixed-size positional write keeps concurrent observers within the same bound.
+    await file.write(Buffer.from(json.padEnd(255, " ") + "\n"), 0, 256, 0);
+  } finally {
+    await file.close();
+  }
+}
+
 /** Start only the app-owned executable with fixed arguments and no shell/stdio. */
 export function launchCompanion(
   executable: string,
@@ -87,7 +121,24 @@ export function launchCompanion(
         env,
       },
     );
-    child.once("exit", onExit);
+    child.once("exit", (code, signal) => {
+      onExit();
+      const pid = child.pid;
+      if (pid !== undefined) {
+        // No pipes or IPC lifeline. Losing the observer cannot affect the child.
+        void (async () => {
+          const identity = hostIdentityPath(process.platform, env, homedir());
+          await recordCompanionExit(
+            join(dirname(identity), "diagnostics"),
+            pid,
+            code,
+            signal,
+          );
+        })().catch(() =>
+          console.error("Could not save companion exit diagnostics."),
+        );
+      }
+    });
     child.once("error", () =>
       reject(
         new HostError(

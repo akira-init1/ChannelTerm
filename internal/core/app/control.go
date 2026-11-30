@@ -894,7 +894,7 @@ func (a *Application) CloseSessionForClient(ctx context.Context, id string) (ses
 	if !exists {
 		return session.SessionInfo{}, ErrSessionNotFound
 	}
-	err = removed.Close()
+	err = a.manager.CloseRemoved(removed, ref, "client_close")
 	a.leases.removeRegistration(t.ID(), ref)
 	return info, err
 }

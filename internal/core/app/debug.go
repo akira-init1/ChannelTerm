@@ -575,7 +575,7 @@ func (r *debugRun) fail(cause error) {
 	r.transition("failed", cause)
 	if r.touched {
 		if terminal, ok := r.app.manager.RemoveRegistration(r.terminal.ID(), r.reference); ok {
-			_ = terminal.Close()
+			_ = r.app.manager.CloseRemoved(terminal, r.reference, "debug_failure")
 			r.app.leases.removeRegistration(terminal.ID(), r.reference)
 		}
 	} else {

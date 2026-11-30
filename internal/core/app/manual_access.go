@@ -18,7 +18,6 @@ var ErrManualOnly = errors.New("this connection is restricted to manual use")
 type connectionAccess struct {
 	mu      sync.Mutex
 	update  sync.Mutex
-	path    string
 	blocked map[config.ManualConnection]bool
 	calls   map[*protectedCall]config.ManualConnection
 }
@@ -215,8 +214,8 @@ func (a *Application) setConnectionPolicy(ctx context.Context, key config.Manual
 	if enabled {
 		a.applyConnectionPolicy(key, true)
 	}
-	if a.access.path != "" {
-		err := config.UpdateContext(ctx, a.access.path, func(file *config.File) error {
+	if a.configPath != "" {
+		err := config.UpdateContext(ctx, a.configPath, func(file *config.File) error {
 			file.ManualOnly = slices.DeleteFunc(file.ManualOnly, func(entry config.ManualConnection) bool { return connectionKey(entry.Transport, entry.Endpoint) == key })
 			if enabled {
 				if len(file.ManualOnly) >= 256 {

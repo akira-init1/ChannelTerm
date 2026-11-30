@@ -23,6 +23,8 @@ revoking the identity in the desktop app, or five minutes of elapsed time invali
 
 ## Runtime presence
 
+The detached companion owns its bounded lifecycle journal. Main records the latest observed child PID, exit code and signal independently, without a pipe or IPC dependency. See [Host lifecycle diagnostics](../reference/configuration.md#host-lifecycle-diagnostics).
+
 Each connected window's Main-owned Host Client registers its own volatile instance on capable
 Hosts. Attachments declare distinct monitor uses under that instance. Main owns renewal and
 best-effort end; proof secrets never cross IPC or enter saved preferences. A failed renewal blocks
@@ -143,7 +145,14 @@ Up to 64 Session preferences are cached per window until Host disconnection. Ope
 saved profiles or shared metadata. Descriptions allow one line of at most 512 UTF-8 bytes without
 control characters. No SSH setup, electrical serial settings, or MCP schemas change.
 
-Main's attachment-local codec decodes legacy bytes after transfer-byte suppression and adds
+The terminal view uses Host command events to hide the echoed `terminal_exec` bootstrap and
+completion marker. Command output, line endings and subsequent prompt bytes pass through
+unchanged, including during retained-output replay. If bytes arrive before their boundary event,
+Main holds the attachment cursor and rereads from the bounded Session buffer. This also covers
+a replay beginning inside an active command's marker. Buffer overwrite follows the usual display
+loss handling. Raw recording has its own cursor and includes the protocol bytes.
+
+Main's attachment-local codec decodes legacy bytes after protocol-byte suppression and adds
 optional text to the bounded output response; the original bytes remain available for inspection.
 It uses native streaming CJK decoders, complete-pair Big5/HKSCS decoding, and iconv-lite single-byte
 codepages to preserve split supplementary characters and avoid browser ISO/DOS alias limitations.

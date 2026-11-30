@@ -45,7 +45,7 @@ Place code by responsibility, using these stable boundaries:
 | `internal/core/tool/` | Protocol-neutral tools/registry; no MCP schemas |
 | `internal/core/transport/` | Transport contract; no history or presentation |
 | `internal/core/transport/serial/` | Serial setup/discovery; no Session history or CLI presentation |
-| `internal/transport/ssh/` | SSH authentication, PTY/shell setup, private stream adaptation, dedicated SFTP/SCP clients; no Session history or CLI presentation |
+| `internal/transport/ssh/` | SSH authentication, PTY/shell setup, private stream adaptation, dedicated and Session-bound SFTP/SCP clients; no Session history or CLI presentation |
 | `internal/mcp/`, `internal/mcp/terminal/` | MCP hosting, schemas, translation to application use cases; no competing Core lifecycle/business logic |
 | `scripts/`, `.github/workflows/` | Local automation and hosted CI/tagged releases respectively; no product behavior |
 | `skills/` | AI workflows over public interfaces; no product logic, schemas, or duplicated reference docs |
