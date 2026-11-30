@@ -40,7 +40,7 @@ registered connection. The worker keeps that reference through cleanup, includin
 remote shell exits during preflight. New starts require an open terminal. Takeover cancels
 matching agent jobs.
 
-The standalone Host records terminal commands, U-Boot operations and managed transfers before
+The standalone Host records terminal commands, U-Boot operations, managed transfers and debugging tasks before
 device I/O. Managed-transfer retries wait for the same admission result. Record I/O runs outside
 the grant lock. A process exit can leave an interrupted task whose device outcome is unknown. The next
 Host starts with fresh runtime state. Inspecting or acknowledging a record performs no replay

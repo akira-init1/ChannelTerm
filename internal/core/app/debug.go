@@ -40,12 +40,13 @@ type DebugStartRequest struct {
 // Closed means the shell probe succeeded and its lease was released; failed
 // means the Session was closed and must be reopened explicitly.
 type DebugStatus struct {
-	DebugID   string    `json:"debug_id"`
-	SessionID string    `json:"session_id"`
-	State     string    `json:"state"`
-	Next      uint64    `json:"next"`
-	ExpiresAt time.Time `json:"expires_at"`
-	Error     string    `json:"error,omitempty"`
+	RecordWarning string    `json:"record_warning,omitempty"`
+	DebugID       string    `json:"debug_id"`
+	SessionID     string    `json:"session_id"`
+	State         string    `json:"state"`
+	Next          uint64    `json:"next"`
+	ExpiresAt     time.Time `json:"expires_at"`
+	Error         string    `json:"error,omitempty"`
 }
 
 // DebugCommandRequest selects one supported MI action. RequestID makes retrying
@@ -90,6 +91,8 @@ type debugCommandResult struct {
 	err     error
 }
 type debugRun struct {
+	interruption  taskRecord
+	recordWarning string // guarded by mu
 	// controlRecovery permits only this run's relay while stop holds op.
 	controlRecovery       bool
 	updated               time.Time
@@ -226,6 +229,9 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 	}
 	e = checkDebugPendingInput(terminal)
 	if e == nil {
+		r.interruption, e = beginTaskRecord(ctx, a.interruptions, r.id)
+	}
+	if e == nil {
 		e = r.start(ctx)
 	}
 	if e != nil {
@@ -238,7 +244,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 }
 func (r *debugRun) status() DebugStatus { r.mu.Lock(); defer r.mu.Unlock(); return r.statusLocked() }
 func (r *debugRun) statusLocked() DebugStatus {
-	s := DebugStatus{DebugID: r.id, SessionID: r.terminal.ID(), State: r.state, Next: r.next, ExpiresAt: r.expires}
+	s := DebugStatus{RecordWarning: r.recordWarning, DebugID: r.id, SessionID: r.terminal.ID(), State: r.state, Next: r.next, ExpiresAt: r.expires}
 	if r.err != nil {
 		s.Error = r.err.Error()
 	}
@@ -614,5 +620,10 @@ func (r *debugRun) cleanup() {
 	}
 	if r.dir != "" {
 		_ = os.RemoveAll(r.dir)
+	}
+	if err := r.interruption.finish(); err != nil {
+		r.mu.Lock()
+		r.recordWarning = err.Error()
+		r.mu.Unlock()
 	}
 }

@@ -869,7 +869,8 @@ second Agent activity block.
 For managed commands and U-Boot operations, the standalone Host records the task ID before
 device I/O. A successful device result can carry an optional `record_warning` if cleanup
 could not clear the local interruption record. Inspect the original result before starting
-any new work. [Interruption records](configuration.md#device-task-interruption-records).
+any new work. GDB and RSP status can report the same warning independently of debugger
+cleanup or confirmed shell restoration. [Interruption records](configuration.md#device-task-interruption-records).
 
 The parent prompt must be interactive Bash so it can delete the current bootstrap history entry. The
 child cannot persist `cd`, `export`, aliases, shell functions, or other state into the human shell

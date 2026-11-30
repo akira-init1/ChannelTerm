@@ -26,7 +26,7 @@ type InterruptedTask struct {
 
 const maxPendingTasks = 512
 
-var taskMarkerID = regexp.MustCompile(`^(FT-[A-Z2-7]{16,64}|(CMD|BOOT)-[a-f0-9]{24})$`)
+var taskMarkerID = regexp.MustCompile(`^(FT-[A-Z2-7]{16,64}|(CMD|BOOT|DBG|RSP)-[a-f0-9]{24})$`)
 
 // DefaultTaskInterruptions returns the record directory for the local Host
 // account. Resolving it performs no I/O and creates no credentials.

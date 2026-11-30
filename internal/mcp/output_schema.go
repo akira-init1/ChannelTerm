@@ -57,7 +57,7 @@ func terminalOutputSchema(name string) (jsonSchema, bool) {
 			"wire_mode": stringSchema(), "selection_reason": stringSchema(), "resolved_path": stringSchema(), "session_transfer_id": stringSchema(), "current_file": stringSchema(),
 			"bytes": integerSchema(), "total_bytes": integerSchema(), "files_verified": integerSchema(), "files_total": integerSchema(),
 			"current_bytes": integerSchema(), "current_total": integerSchema(),
-			"sha256": stringSchema(), "checksum_scope": stringSchema(), "error": stringSchema(),
+			"sha256": stringSchema(), "checksum_scope": stringSchema(), "error": stringSchema(), "record_warning": stringSchema(),
 		}, "transfer_id", "state", "phase", "transport", "mode", "bytes", "total_bytes", "files_verified", "files_total")})
 		schema.Properties["transfer"] = objectSchema(map[string]jsonSchema{
 			"stop_reason": stringSchema(), "transfer_id": stringSchema(), "transport": stringSchema(), "direction": stringSchema(), "state": stringSchema(), "phase": stringSchema(), "client": clientIdentitySchema(), "bytes": integerSchema(), "total_bytes": integerSchema(),
@@ -72,7 +72,7 @@ func terminalOutputSchema(name string) (jsonSchema, bool) {
 			"operation_id": stringSchema(), "session_id": stringSchema(), "status": stringSchema(),
 			"output_start": integerSchema(), "output_end": integerSchema(), "countdown_cursor": integerSchema(), "prompt_cursor": integerSchema(),
 			"bytes_written": integerSchema(), "elapsed_ms": integerSchema(), "dropped": booleanSchema(), "diagnostic_id": stringSchema(), "diagnostic_error": stringSchema(),
-			"countdown_matched": booleanSchema(), "prompt_matched": booleanSchema(),
+			"countdown_matched": booleanSchema(), "prompt_matched": booleanSchema(), "record_warning": stringSchema(),
 		}, "operation_id", "session_id", "status", "output_start", "output_end", "countdown_cursor", "prompt_cursor", "countdown_matched", "prompt_matched", "bytes_written", "elapsed_ms", "dropped")
 	case "terminal_export_diagnostics":
 		schema = objectSchema(map[string]jsonSchema{"diagnostic_id": stringSchema(), "size": integerSchema(), "sha256": stringSchema(), "expires_at": dateTimeSchema()}, "diagnostic_id", "size", "sha256", "expires_at")
@@ -139,11 +139,12 @@ func terminalOutputSchema(name string) (jsonSchema, bool) {
 		schema = objectSchema(map[string]jsonSchema{"published": booleanSchema()}, "published")
 	case "terminal_exec":
 		schema = objectSchema(map[string]jsonSchema{
-			"session_id":   stringSchema(),
-			"command_id":   stringSchema(),
-			"exit_code":    integerSchema(),
-			"output_start": integerSchema(),
-			"output_end":   integerSchema(),
+			"session_id":     stringSchema(),
+			"command_id":     stringSchema(),
+			"record_warning": stringSchema(),
+			"exit_code":      integerSchema(),
+			"output_start":   integerSchema(),
+			"output_end":     integerSchema(),
 		}, "session_id", "command_id", "exit_code", "output_start", "output_end")
 	case "terminal_write", "terminal_write_leased":
 		schema = objectSchema(map[string]jsonSchema{"bytes_written": integerSchema()}, "bytes_written")
@@ -364,7 +365,7 @@ func debugStatusSchema() jsonSchema {
 	return objectSchema(map[string]jsonSchema{
 		"debug_id": stringSchema(), "session_id": stringSchema(),
 		"state": stringSchema("starting", "stopped", "running", "exited", "recovering", "closed", "failed"),
-		"next":  integerSchema(), "expires_at": stringSchema(), "error": stringSchema(),
+		"next":  integerSchema(), "expires_at": stringSchema(), "error": stringSchema(), "record_warning": stringSchema(),
 	}, "debug_id", "session_id", "state", "next", "expires_at")
 }
 
@@ -373,7 +374,7 @@ func bridgeStatusSchema() jsonSchema {
 		"bridge_id": stringSchema(), "session_id": stringSchema(), "address": stringSchema(),
 		"state":      stringSchema("listening", "connected", "disconnected", "recovering", "restored", "closed", "failed"),
 		"expires_at": stringSchema(), "target_state": stringSchema("unverified", "shell_verified"),
-		"warning": stringSchema(), "error": stringSchema(),
+		"warning": stringSchema(), "error": stringSchema(), "record_warning": stringSchema(),
 	}, "bridge_id", "session_id", "state", "address", "expires_at", "target_state")
 }
 

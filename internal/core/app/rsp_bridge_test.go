@@ -18,6 +18,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/core/debugger"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
+	"github.com/gofrs/flock"
 )
 
 const bridgeTestOwner = "EXAMPLE-BRIDGE-MANAGEMENT-CAPABILITY-ONLY"
@@ -196,6 +197,60 @@ func TestManagedOperationsRequireExplicitPrincipal(t *testing.T) {
 	}
 	if len(a.debug.runs) != 0 || len(a.bridges.runs) != 0 || len(target.writtenData()) != 0 {
 		t.Fatal("denied operation created work or wrote terminal bytes")
+	}
+}
+
+func TestRSPBridgeRetriesCanLeaveWhileAdmissionWaitsForStorage(t *testing.T) {
+	a, _ := bridgeFixture(t)
+	a.interruptions.Directory = t.TempDir()
+	lock := flock.New(filepath.Join(a.interruptions.Directory, "records.lock"))
+	defer lock.Close()
+	if err := lock.Lock(); err != nil {
+		t.Fatal(err)
+	}
+	type answer struct {
+		result BridgeStartResult
+		err    error
+	}
+	q := bridgeRequest()
+	ctx, cancel := context.WithTimeout(WithLocalOperator(t.Context()), 4*time.Second)
+	defer cancel()
+	done := make(chan answer, 1)
+	go func() {
+		result, err := a.StartRSPBridge(ctx, q)
+		done <- answer{result, err}
+	}()
+	for {
+		if _, active, _ := a.LeaseStatus(q.SessionID); active {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("first caller did not reserve the Session")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	waiter, stop := context.WithTimeout(ctx, 40*time.Millisecond)
+	defer stop()
+	if result, err := a.StartRSPBridge(waiter, q); !errors.Is(err, context.DeadlineExceeded) || result.Connection != nil {
+		t.Fatal("pending retry ignored its own deadline", err)
+	}
+	if err := lock.Unlock(); err != nil {
+		t.Fatal(err)
+	}
+	first := <-done
+	if first.err != nil || first.result.Connection == nil {
+		t.Fatal("cancelled retry affected the first caller", first.err)
+	}
+	id := first.result.Status.BridgeID
+	if err := a.interruptions.Acknowledge(ctx, id); err == nil {
+		t.Fatal("active bridge record could be acknowledged")
+	}
+	if _, err := a.CloseRSPBridge(id, q.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(a.interruptions.Directory, id+".pending")); !os.IsNotExist(err) {
+		t.Fatal("closed bridge retained its marker", err)
 	}
 }
 

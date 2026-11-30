@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -42,6 +41,7 @@ type BridgeStartRequest struct {
 // AutoKeepalive reflects recent control evidence. MaxExpiresAt is the absolute
 // lifetime bound, independent of manual or automatic management renewal.
 type BridgeStatus struct {
+	RecordWarning string    `json:"record_warning,omitempty"`
 	BridgeID      string    `json:"bridge_id"`
 	SessionID     string    `json:"session_id"`
 	State         string    `json:"state"`
@@ -65,17 +65,27 @@ type bridgeCoordinator struct {
 	endpoints debugger.EndpointAllocator
 	mu        sync.Mutex
 	runs      map[string]*bridgeRun
-	requests  map[debugStartKey]*bridgeRun
+	requests  map[debugStartKey]*bridgeStart
+}
+
+// One admission per principal and request ID. Closing ready publishes run
+// or err after setup. The coordinator mutex is never held for journal I/O.
+type bridgeStart struct {
+	request   BridgeStartRequest
+	reference string
+	ready     chan struct{}
+	run       *bridgeRun
+	err       error
 }
 
 type bridgeRun struct {
+	interruption   taskRecord
 	updated        time.Time
 	clientIdentity session.ClientIdentity
 	app            *Application
 	terminal       session.Session
 	reference      string
 	request        BridgeStartRequest
-	fingerprint    string
 	id, owner      string
 	op             sync.Mutex // Management mutations; never held by the relay worker.
 	mu             sync.Mutex // Status only; no blocking I/O while held.
@@ -137,17 +147,29 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 	defer finish()
 	reference := source.metadata.Reference
 	q.SessionID = terminal.ID()
-	encoded, _ := json.Marshal(q)
+	if !q.AcknowledgeUnverifiedTarget {
+		return BridgeStartResult{}, errors.New(bridgeReadinessWarning)
+	}
 	key := debugStartKey{source.owner, q.RequestID}
-	a.bridges.mu.Lock()
-	if r := a.bridges.requests[key]; r != nil {
-		a.bridges.mu.Unlock()
-		if r.reference != reference {
+	c := &a.bridges
+	c.mu.Lock()
+	if previous := c.requests[key]; previous != nil {
+		c.mu.Unlock()
+		if previous.reference != reference {
 			return BridgeStartResult{}, ErrControlStale
 		}
-		if r.fingerprint != string(encoded) {
+		if previous.request != q {
 			return BridgeStartResult{}, errors.New("bridge request_id reused with different parameters")
 		}
+		select {
+		case <-ctx.Done():
+			return BridgeStartResult{}, ctx.Err()
+		case <-previous.ready:
+		}
+		if previous.err != nil {
+			return BridgeStartResult{}, previous.err
+		}
+		r := previous.run
 		r.op.Lock()
 		defer r.op.Unlock()
 		if _, _, _, err := a.operationTarget(ctx, reference); err != nil {
@@ -155,59 +177,100 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 		}
 		return r.startResult(), nil
 	}
-	defer a.bridges.mu.Unlock()
-	if !q.AcknowledgeUnverifiedTarget {
-		return BridgeStartResult{}, errors.New(bridgeReadinessWarning)
-	}
-	if len(a.bridges.runs) >= 128 {
+	if len(c.requests) >= 128 {
+		c.mu.Unlock()
 		return BridgeStartResult{}, errors.New("bridge retention limit reached; restart Host after closing Sessions")
 	}
-	id, err := newTerminalCommandToken()
+	start := &bridgeStart{request: q, reference: reference, ready: make(chan struct{})}
+	if c.requests == nil {
+		c.requests = make(map[debugStartKey]*bridgeStart)
+	}
+	c.requests[key] = start
+	c.mu.Unlock()
+
+	r, err := a.openBridge(ctx, q, terminal, reference)
+	c.mu.Lock()
+	start.run, start.err = r, err
+	if err != nil {
+		delete(c.requests, key)
+	}
+	close(start.ready)
+	c.mu.Unlock()
 	if err != nil {
 		return BridgeStartResult{}, err
+	}
+	return r.startResult(), nil
+}
+
+func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, terminal session.Session, reference string) (_ *bridgeRun, err error) {
+	id, err := newTerminalCommandToken()
+	if err != nil {
+		return nil, err
 	}
 	secret, err := newTerminalCommandToken()
 	if err != nil {
-		return BridgeStartResult{}, err
+		return nil, err
 	}
 	owner := "rsp-bridge-" + secret
-	if _, err = a.acquireSessionLease(ctx, terminal, reference, owner, LeaseTypeDebug); err != nil {
-		return BridgeStartResult{}, err
+	lease, err := a.acquireSessionLease(ctx, terminal, reference, owner, LeaseTypeDebug)
+	if err != nil {
+		return nil, err
 	}
+	var record taskRecord
 	release := true
 	defer func() {
 		if release {
 			_ = a.releaseTaskLease(terminal, reference, owner)
+			if recordErr := record.finish(); recordErr != nil {
+				err = errors.Join(err, recordErr)
+			}
 		}
 	}()
 	if err = checkDebugPendingInput(terminal); err != nil {
-		return BridgeStartResult{}, err
+		return nil, err
+	}
+	ctx, cancelSetup := context.WithCancelCause(ctx)
+	defer cancelSetup(nil)
+	defer a.bindControlCancellation(terminal.ID(), owner, cancelSetup)()
+	record, err = beginTaskRecord(ctx, a.interruptions, "RSP-"+id)
+	if err != nil {
+		return nil, err
+	}
+	// The filesystem wait may outlive the registration, lease or control.
+	// Recheck the exact worker before publishing a listener or a descriptor.
+	a.leases.mu.Lock()
+	err = a.checkControlLocked(WithControlProof(ctx, lease.Control), terminal, reference, owner)
+	a.leases.mu.Unlock()
+	if err != nil {
+		return nil, err
 	}
 	endpoint, err := a.bridges.endpoints.Listen(q.ListenAddress, q.AllowedPeer, q.StrictPortPool)
 	if err != nil {
-		return BridgeStartResult{}, err
+		return nil, err
 	}
 	if err = ctx.Err(); err != nil {
 		endpoint.Close()
-		return BridgeStartResult{}, err
+		return nil, err
 	}
 	workerCtx, cancel := context.WithCancel(context.Background())
-	r := &bridgeRun{updated: time.Now(), clientIdentity: ClientIdentityFromContext(ctx), app: a, terminal: terminal, request: q, fingerprint: string(encoded), id: "RSP-" + id, owner: owner, endpoint: endpoint, cancel: cancel, workerDone: make(chan struct{}), finished: make(chan struct{})}
+	r := &bridgeRun{updated: time.Now(), clientIdentity: ClientIdentityFromContext(ctx), app: a, terminal: terminal, request: q, interruption: record, id: "RSP-" + id, owner: owner, endpoint: endpoint, cancel: cancel, workerDone: make(chan struct{}), finished: make(chan struct{})}
 	now := time.Now()
 	r.status = BridgeStatus{BridgeID: r.id, SessionID: terminal.ID(), State: "listening", Address: endpoint.Connection().Address, ExpiresAt: now.Add(debugClientTTL), MaxExpiresAt: now.Add(bridgeMaxLifetime), TargetState: "unverified", Warning: bridgeReadinessWarning}
 	r.reference = reference
+	cursor := sessionOutputCursor(terminal)
+	r.op.Lock()
+	defer r.op.Unlock()
+	a.bridges.mu.Lock()
 	if a.bridges.runs == nil {
 		a.bridges.runs = make(map[string]*bridgeRun)
-		a.bridges.requests = make(map[debugStartKey]*bridgeRun)
 	}
 	a.bridges.runs[r.id] = r
-	a.bridges.requests[key] = r
-	cursor := sessionOutputCursor(terminal)
+	a.bridges.mu.Unlock()
 	release = false
 	r.publish("listening")
 	go r.relay(workerCtx, cursor)
 	go r.monitor()
-	return r.startResult(), nil
+	return r, nil
 }
 
 // checkDebugPendingInput shares takeover checks with the managed MI backend.
@@ -397,6 +460,15 @@ func (r *bridgeRun) end(state string, cause error) {
 	}
 	<-r.workerDone
 	r.endpoint.Close()
+	r.finish(state, cause)
+}
+
+func (r *bridgeRun) finish(state string, cause error) {
+	if err := r.interruption.finish(); err != nil {
+		r.mu.Lock()
+		r.status.RecordWarning = err.Error()
+		r.mu.Unlock()
+	}
 	r.setState(state, cause)
 	close(r.finished)
 }
@@ -538,8 +610,7 @@ func (a *Application) RestoreRSPBridgeForClient(observation context.Context, id,
 	}
 	r.cancel()
 	r.endpoint.Close()
-	r.setState("restored", nil)
-	close(r.finished)
+	r.finish("restored", nil)
 	return r.snapshot(), nil
 }
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
@@ -35,6 +36,7 @@ type debugFixture struct {
 	slave    *os.File
 	original *unix.Termios
 	elf      string
+	records  config.TaskInterruptions
 	owner    string
 	id       string
 	cursor   uint64
@@ -154,7 +156,8 @@ int main(int argc, char **argv) {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { manager.Close() })
-	a, e := app.New(app.Dependencies{Manager: manager})
+	records := config.TaskInterruptions{Directory: filepath.Join(dir, "interruptions")}
+	a, e := app.New(app.Dependencies{Manager: manager, TaskInterruptions: records})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -186,7 +189,7 @@ int main(int argc, char **argv) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	fixture := &debugFixture{shell: shell, terminal: s, app: a, client: client, proof: proof, slave: slave, original: original, elf: elf, owner: strings.Repeat("test-owner-", 4)}
+	fixture := &debugFixture{shell: shell, terminal: s, app: a, client: client, proof: proof, slave: slave, original: original, elf: elf, records: records, owner: strings.Repeat("test-owner-", 4)}
 	watch, stopWatch := context.WithCancel(context.Background())
 	t.Cleanup(stopWatch)
 	go func() {
@@ -236,6 +239,9 @@ func (f *debugFixture) start(t *testing.T, pid int) {
 	q := map[string]any{"session_id": "debug-pty", "owner": f.owner, "request_id": "start-addition", "elf": f.elf, "pid": pid}
 	out := f.call(t, "debug_start", q)
 	f.id = out["status"].(map[string]any)["debug_id"].(string)
+	if marker, err := os.Stat(filepath.Join(f.records.Directory, f.id+".pending")); err != nil || !marker.Mode().IsRegular() || marker.Size() != 0 {
+		t.Fatal("running GDB session has no durable interruption record", err)
+	}
 	again := f.call(t, "debug_start", q)
 	if out["status"].(map[string]any)["debug_id"] != again["status"].(map[string]any)["debug_id"] {
 		t.Fatalf("start retry changed result: %v / %v", out, again)
@@ -288,6 +294,11 @@ func (f *debugFixture) assertShell(t *testing.T) {
 	}
 	if _, active, e := f.app.LeaseStatus("debug-pty"); e != nil || active {
 		t.Fatalf("lease still active=%t err=%v", active, e)
+	}
+	if f.id != "" {
+		if _, err := os.Stat(filepath.Join(f.records.Directory, f.id+".pending")); !os.IsNotExist(err) {
+			t.Fatal("restored GDB task retained an interruption record", err)
+		}
 	}
 	result, e := f.app.ExecuteTerminalCommand(app.WithLocalOperator(t.Context()), "debug-pty", "printf 'AFTER_DEBUG_UNIQUE_241809'")
 	if e != nil || result.ExitCode != 0 {

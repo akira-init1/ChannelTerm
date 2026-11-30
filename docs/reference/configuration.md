@@ -40,10 +40,10 @@ held in memory and expires with the registration. See [binding a saved Channel](
 
 ## Device task interruption records
 
-A standalone Host records each managed transfer, terminal command and U-Boot operation before
+A standalone Host records managed transfers, terminal commands, U-Boot operations and GDB or RSP tasks before
 device work in its Host configuration directory. The existing `transfer-interruptions-v1/`
-directory holds an empty `TASK_ID.pending` file per task. IDs begin with `FT-`, `CMD-` or
-`BOOT-`. The owner holds an OS file lock through cleanup. Ordinary completion removes the
+directory holds an empty `TASK_ID.pending` file per task. IDs begin with `FT-`, `CMD-`,
+`BOOT-`, `DBG-` or `RSP-`. The owner holds an OS file lock through cleanup. Ordinary completion removes the
 marker. After a process exits, an operator can inspect any surviving marker and acknowledge
 it locally. Storage must support OS locks. A full (512 pending records) or unwritable directory
 rejects new tasks before device I/O. The markers contain no payloads, command text, device
