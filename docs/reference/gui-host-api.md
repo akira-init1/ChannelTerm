@@ -80,6 +80,10 @@ separate from call status. Each use has `agent_id`, `channel_id`, `session_id`, 
 
 ## Connection release
 
+The release preview includes an SSH connection retained by active file work after its terminal
+exits. Its original ID and reference select that connection. Explicit release closes the
+connection and waits for its managed file workers to finish cleanup.
+
 The persistent HTTP Host and foreground SSH HTTP Host also mount `/gui/v1/release` unless the MCP path occupies it. Every method requires an authenticated human management credential. `HEAD` returns 204 when available. `GET` previews all open registrations; `?target=COM8` filters on the Host by serial endpoint, reference or opaque ID. The JSON object contains a Host-instance token and `targets` with `id`, `reference`, `endpoint`, `transport` and an observed `reason`. An empty reason means unavailable.
 
 `POST` accepts one JSON object with `host`, `id` and `reference`. The Host verifies this instance and removes only the matching registration, closes its stream and clears its lease. A 204 confirms cleanup. A 410 means the registration was already removed; a 409 means the Host instance changed. A 429 rejects a request when four cleanup slots are occupied. Cleanup errors and timeouts (500/504) require checking state. Client timeouts are uncertain and must not trigger replay. Batch clients submit only their confirmed snapshot. The route adds no MCP tool.

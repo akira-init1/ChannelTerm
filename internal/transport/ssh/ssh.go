@@ -170,15 +170,7 @@ func (t *Transport) Endpoint() string {
 // After success, ctx no longer controls the Channel: only Channel.Close owns
 // its lifetime. Concurrent Connect calls require concurrency-safe callbacks.
 func (t *Transport) Connect(ctx context.Context) (_ channel.Channel, err error) {
-	var stream channel.Channel
-	_, err = t.open(ctx, func(client *liveClient) error {
-		stream, err = openShell(client, t.config)
-		return err
-	})
-	if err != nil && stream != nil {
-		_ = stream.Close()
-		stream = nil
-	}
+	_, stream, err := t.OpenShellConnection(ctx)
 	return stream, err
 }
 
@@ -312,8 +304,18 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 	return client, nil
 }
 
-func openShell(client *liveClient, config Config) (_ channel.Channel, err error) {
-	shell, err := client.NewSession()
+func openShell(owner *Connection, config Config) (_ channel.Channel, err error) {
+	client := owner.client
+	view, err := client.TerminalClient(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = view.Close()
+		}
+	}()
+	shell, err := view.NewSession()
 	if err != nil {
 		return nil, fmt.Errorf("open SSH shell channel: %w", err)
 	}
@@ -337,7 +339,7 @@ func openShell(client *liveClient, config Config) (_ channel.Channel, err error)
 	if err := shell.Shell(); err != nil {
 		return nil, fmt.Errorf("start SSH shell: %w", err)
 	}
-	stream := &shellStream{reader: reader, writer: writer, stdin: stdin, client: client, done: make(chan struct{}), writeTimeout: config.WriteTimeout}
+	stream := &shellStream{reader: reader, writer: writer, stdin: stdin, client: client, owner: owner, view: view, done: make(chan struct{}), writeTimeout: config.WriteTimeout}
 	go func() {
 		defer close(stream.done)
 		_ = writer.CloseWithError(shell.Wait())
@@ -350,7 +352,7 @@ func openShell(client *liveClient, config Config) (_ channel.Channel, err error)
 	return &shellChannel{Stream: base, shell: shell, client: client, writeTimeout: config.WriteTimeout}, nil
 }
 
-// shellStream owns the SSH client and the two output-copy workers managed by
+// shellStream owns the PTY view and the two output-copy workers managed by
 // ssh.Session. The pipe merges stdout/stderr without retaining terminal history.
 // channel.Stream supplies lifecycle state and exactly-once Close around it.
 type shellStream struct {
@@ -358,6 +360,8 @@ type shellStream struct {
 	writer       *io.PipeWriter
 	stdin        io.WriteCloser
 	client       *liveClient
+	owner        *Connection
+	view         *gossh.Client
 	writeTimeout time.Duration
 	done         chan struct{}
 }
@@ -386,14 +390,12 @@ func (s *shellStream) Write(p []byte) (n int, err error) {
 // Close breaks both local pipe backpressure and remote SSH flow control before
 // joining the copy workers. It cannot wait for a cooperative remote shell.
 func (s *shellStream) Close() error {
+	s.owner.stopAdmissions()
 	_ = s.reader.Close()
 	_ = s.writer.Close()
-	err := s.client.Close()
+	err := s.view.Close()
 	<-s.done
-	if errors.Is(err, net.ErrClosed) || errors.Is(err, io.EOF) {
-		return nil
-	}
-	return err
+	return errors.Join(err, s.owner.release())
 }
 
 // shellChannel adds the optional terminal capability to the generic lifecycle

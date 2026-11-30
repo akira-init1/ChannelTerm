@@ -93,6 +93,7 @@ type Application struct {
 	resize          resizeControls
 	observations    debugObservations
 	transfers       transferCoordinator
+	sshConnections  sshConnections
 	instances       clientInstances
 	idle            idleState // protected by instances.mu; admission shares this lock
 }
@@ -1012,7 +1013,7 @@ func (a *Application) removeAndCloseSession(identifier, reason string) (bool, er
 	if !ok {
 		return false, nil
 	}
-	return true, a.manager.CloseRemoved(terminal, ref, reason)
+	return true, a.closeDisconnectedRegistration(terminal, ref, reason)
 }
 
 // activeSessionState identifies lifecycles that still own an endpoint and

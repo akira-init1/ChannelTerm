@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
-	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
 
@@ -27,11 +26,7 @@ func managedSSHTransport(p config.FileTransferSSH) (*sshtransport.Transport, err
 
 func (r *transferRun) openManagedSSH(ctx context.Context, settings config.FileTransfer) (*sshtransport.Files, error) {
 	if r.liveSSH != nil {
-		t, _, ok := r.app.manager.GetWithReference(r.request.SessionID)
-		if !ok || t != r.liveSSH || t.State() != session.StateOpen {
-			return nil, ErrSessionNotFound
-		}
-		return r.liveSSH.source.OpenSessionFiles(ctx, r.request.Transport)
+		return r.liveSSH.OpenFiles(ctx, r.request.Transport)
 	}
 	t, err := managedSSHTransport(settings.SSH[r.request.SSHProfile])
 	if err != nil {

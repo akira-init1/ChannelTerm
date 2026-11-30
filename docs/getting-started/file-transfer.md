@@ -60,7 +60,9 @@ standalone Host, authorize the agent for that Session in the
 [Host configuration](../reference/configuration.md#managed-file-transfer-grants), then supply
 its `session_id` and omit `ssh_profile`. The agent can send or receive with the same arguments
 as serial, using its current Session control metadata. File channels share the authenticated
-connection while the PTY remains interactive. Verify the board's shell, `stat`
+connection while the PTY remains interactive. If the remote shell exits, poll the existing task
+ID for its result. Explicitly disconnecting that login also stops its active file tasks.
+Verify the board's shell, `stat`
 and `sha256sum` capabilities using the requirements linked below. One directory's contents become
 the destination directory; multiple selections retain their basenames. Receive reverses the sides.
 See the [complete contract](../reference/mcp-tools.md#file_transfer) for bounds and protocol requirements.

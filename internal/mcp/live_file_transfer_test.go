@@ -23,11 +23,16 @@ import (
 
 func TestMCPAuthenticatedSSHFileTransfer(t *testing.T) {
 	for _, auth := range []string{"password", "publickey"} {
-		t.Run(auth, checkLiveFileTransfer)
+		t.Run(auth, func(t *testing.T) { checkLiveFileTransfer(t, false) })
 	}
+	t.Run("terminal-exit/password", func(t *testing.T) { checkLiveFileTransfer(t, true) })
 }
-func checkLiveFileTransfer(t *testing.T) {
-	cfg, peer := liveFilePeer(t, filepath.Base(t.Name()))
+func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
+	logins := 1
+	if terminalExit {
+		logins++
+	}
+	cfg, peer := liveFilePeer(t, filepath.Base(t.Name()), logins)
 	root := t.TempDir()
 	path := filepath.Join(t.TempDir(), "config.toml")
 	manager := session.NewManager()
@@ -260,7 +265,39 @@ func checkLiveFileTransfer(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("missing final channel open")
 	}
-	if filepath.Base(t.Name()) == "publickey" {
+	if terminalExit {
+		if err := (<-peer.pty).Close(); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			if _, ok := manager.Get(id); !ok {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("ended PTY remained registered")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+			t.Fatal(err)
+		}
+		deny()
+		status := callTool(t, client, "file_transfer", map[string]any{"action": "status", "transfer_id": task})
+		if status.IsError || status.StructuredContent.(map[string]any)["status"].(map[string]any)["state"] != "running" {
+			t.Fatalf("PTY exit cancelled authorized file use: %v", status)
+		}
+		targets, err := a.ReleaseTargets(humanCtx, id)
+		if err != nil || len(targets) != 1 || targets[0].Reference != opened.Info.Metadata.Reference {
+			t.Fatalf("physical disconnect target: %+v %v", targets, err)
+		}
+		if err := a.ReleaseRegistration(humanCtx, id, "SSH-stale"); !errors.Is(err, app.ErrSessionNotFound) {
+			t.Fatalf("stale disconnect: %v", err)
+		}
+		if err := a.ReleaseRegistration(humanCtx, id, targets[0].Reference); err != nil {
+			t.Fatal(err)
+		}
+	} else if filepath.Base(t.Name()) == "publickey" {
 		if err := peer.socket.Load().Close(); err != nil {
 			t.Fatal(err)
 		}
@@ -274,5 +311,31 @@ func checkLiveFileTransfer(t *testing.T) {
 	if err := a.ReloadFileTransferConfig(humanCtx); err == nil {
 		t.Fatal("closed Session grant accepted")
 	}
-
+	if terminalExit {
+		peer.hold.Store(false)
+		nextLogin, err := a.OpenSSH(app.WithLocalOperator(t.Context()), app.OpenSSHRequest{Config: cfg})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if nextLogin.Reused || nextLogin.Info.ID == id || nextLogin.Info.Metadata.Reference == opened.Info.Metadata.Reference || peer.authenticated.Load() != 2 {
+			t.Fatalf("reconnect reused original registration: %+v", nextLogin)
+		}
+		if err := a.ReleaseRegistration(humanCtx, id, opened.Info.Metadata.Reference); !errors.Is(err, app.ErrSessionNotFound) {
+			t.Fatalf("old confirmation matched new login: %v", err)
+		}
+		id = nextLogin.Info.ID
+		next = 0
+		echo()
+		fresh := args("sftp", "after-reconnect", "receive", "/target", "reconnected")
+		if res := callTool(t, client, "file_transfer", fresh); !res.IsError {
+			t.Fatal("new login inherited the previous file grant")
+		}
+		grant(id, "CL-file-agent")
+		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+			t.Fatal(err)
+		}
+		if s := finish(start(fresh), "status"); s["state"] != "completed" {
+			t.Fatalf("explicit fresh grant failed: %v", s)
+		}
+	}
 }

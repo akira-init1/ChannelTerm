@@ -23,7 +23,12 @@ serial and SSH copy use cases. MCP only translates arguments/results. Compositio
 configuration grants and cancels/joins tasks before closing the Session Manager. Accepted task
 lifetime survives its starting request; client identity and exact retry fingerprints bind admission,
 observation and cancellation. Serial captures a never-reused registration reference, renews a private
-lease and restores the child shell before release. Failed recovery closes that Session. Profile-backed SFTP/SCP opens a dedicated connection. A live SSH task validates the current Session control proof and the credential-specific file grant. It opens file channels through the registered terminal transport without acquiring a PTY write lease. Takeover cancels matching agent jobs.
+lease and restores the child shell before release. Failed recovery closes that Session.
+Profile-backed SFTP/SCP opens a dedicated connection. A live SSH task validates the current
+Session control proof and credential-specific file grant, then reserves a file use on the exact
+registered connection. The worker keeps that reference through cleanup, including when the
+remote shell exits during preflight. New starts require an open terminal. Takeover cancels
+matching agent jobs.
 
 `ReloadFileTransferConfig` reads only managed transfer grants from the startup configuration
 path for an authenticated human manager. Candidate reads and validation are serialized with
@@ -774,6 +779,10 @@ process termination. Existing owner-only status/cancel grants remain unchanged.
 ## Explicit connection release
 
 Human management can confirm an open registration independently of attachment ownership or current leases. Application matches the opaque ID and non-reused Manager reference under admission locking. It removes the registration, cancels its bound control worker, closes the stream to wake blocked I/O, and clears lease state. A pending cleanup holds the Host alive. A concurrent removal can report that the original registration ended; only successful physical close confirms release. Batch membership is fixed by the caller's preview. See the [release contract](../reference/gui-host-api.md#connection-release).
+
+An SSH login retained by an authorized file task remains visible in the release preview after
+PTY exit. Explicit release disconnects that exact login and joins its file tasks. A later login
+at the same address has a separate registration.
 
 ## Host idle reclamation
 

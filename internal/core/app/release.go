@@ -40,6 +40,7 @@ func (a *Application) ReleaseTargets(ctx context.Context, selector string) ([]Re
 	defer a.instances.mu.Unlock()
 	now := a.instances.clock()
 	targets := []ReleaseTarget{}
+	listed := make(map[string]bool)
 	for _, item := range a.ListSessions() {
 		m := item.Metadata
 		if item.State != session.StateOpen {
@@ -58,6 +59,12 @@ func (a *Application) ReleaseTargets(ctx context.Context, selector string) ([]Re
 			reason = "keep"
 		}
 		targets = append(targets, ReleaseTarget{ID: item.ID, Reference: m.Reference, Endpoint: m.Endpoint, Transport: m.Transport, Reason: reason})
+		listed[m.Reference] = true
+	}
+	for _, owner := range a.sshConnections.snapshot() {
+		if !listed[owner.reference] && (selector == "" || selector == owner.id || selector == owner.reference) {
+			targets = append(targets, ReleaseTarget{ID: owner.id, Reference: owner.reference, Endpoint: owner.endpoint, Transport: "ssh", Reason: "operation"})
+		}
 	}
 	return targets, nil
 }
@@ -91,6 +98,11 @@ func (a *Application) ReleaseRegistration(ctx context.Context, id, reference str
 		cancel(ErrControlInterrupted)
 	}
 	if !ok {
+		for _, owner := range a.sshConnections.snapshot() {
+			if owner.id == id && owner.reference == reference {
+				return a.disconnectSSH(owner.connection, reference)
+			}
+		}
 		return ErrSessionNotFound
 	}
 	// Serial jobs retain the non-reused reference. Independent SSH jobs may
@@ -102,7 +114,7 @@ func (a *Application) ReleaseRegistration(ctx context.Context, id, reference str
 		}
 	}
 	a.transfers.mu.Unlock()
-	err = a.manager.CloseRemoved(t, reference, "operator_release")
+	err = a.closeDisconnectedRegistration(t, reference, "operator_release")
 	a.leases.removeRegistration(id, reference)
 	return err
 }

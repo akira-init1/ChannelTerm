@@ -81,7 +81,7 @@ type transferCoordinator struct {
 
 type transferRun struct {
 	connection  config.ManualConnection
-	liveSSH     *fileCapableSSHSession
+	liveSSH     *sshtransport.FileUse
 	mu          sync.Mutex
 	status      TransferStatus
 	request     TransferRequest
@@ -186,7 +186,7 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	if active >= 4 {
 		return TransferStatus{}, errors.New("four file transfers are already active; wait or cancel one")
 	}
-	var live *fileCapableSSHSession
+	var live *sshtransport.Connection
 	if q.Transport == "serial" {
 		serial := false
 		for _, info := range a.ListSessions() {
@@ -204,11 +204,10 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 		q.SessionID = ref // A reference is never reused, even if an opaque ID is.
 	} else if q.SessionID != "" {
 		target, ref, ok := a.manager.GetWithReference(q.SessionID)
-		source, capable := target.(*fileCapableSSHSession)
-		if !ok || !capable || target.State() != session.StateOpen || !c.live[ref][client] {
+		live = a.sshConnections.connection(ref)
+		if !ok || live == nil || target.State() != session.StateOpen || !c.live[ref][client] {
 			return TransferStatus{}, ErrClientPermissionDenied
 		}
-		live = source
 		q.SessionID = ref
 	} else if _, ok := settings.SSH[q.SSHProfile]; !ok {
 		return TransferStatus{}, errors.New("unknown Host file-transfer SSH profile")
@@ -262,7 +261,18 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 			sessionID = terminal.ID()
 		}
 	}
-	r := &transferRun{liveSSH: live, connection: key, app: a, request: q, fingerprint: string(encoded), client: client, created: time.Now(), cancel: cancel, done: make(chan struct{}), status: TransferStatus{Client: ClientIdentityFromContext(operationContext), ID: id, State: "running", Phase: "preflight", Transport: q.Transport, Mode: q.Mode}}
+	var use *sshtransport.FileUse
+	if live != nil {
+		var err error
+		use, err = live.AcquireFileUse(worker)
+		if err != nil {
+			cancel()
+			finishAccess()
+			finishUse()
+			return TransferStatus{}, err
+		}
+	}
+	r := &transferRun{liveSSH: use, connection: key, app: a, request: q, fingerprint: string(encoded), client: client, created: time.Now(), cancel: cancel, done: make(chan struct{}), status: TransferStatus{Client: ClientIdentityFromContext(operationContext), ID: id, State: "running", Phase: "preflight", Transport: q.Transport, Mode: q.Mode}}
 	if c.runs == nil {
 		c.runs = make(map[string]*transferRun)
 	}
@@ -280,7 +290,7 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	controlDone := make(chan struct{})
 	var terminalDone <-chan struct{}
 	if live != nil {
-		terminalDone = live.source.ConnectionDone()
+		terminalDone = live.Done()
 		go func() {
 			defer close(controlDone)
 			select {
@@ -325,13 +335,18 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 			default:
 			}
 		}
-		r.liveSSH = nil // Completed task history must not retain the Session or its configuration.
 		state, detail := managedTransferOutcome(worker, r.request.Transport, err)
 		cancel()
 		finishUse()
 		finishPreparation()
 		finishAccess()
 		<-controlDone
+		if use != nil {
+			if closeErr := use.Close(); closeErr != nil {
+				state, detail = "failed", errors.Join(err, closeErr).Error()
+			}
+			r.liveSSH = nil
+		}
 		r.update(func(s *TransferStatus) {
 			s.Phase = "finished"
 			s.State, s.Error = state, detail

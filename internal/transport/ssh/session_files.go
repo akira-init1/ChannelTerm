@@ -4,60 +4,137 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync/atomic"
+	"io"
+	"net"
+	"sync"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
 	"github.com/pkg/sftp"
 	gossh "golang.org/x/crypto/ssh"
 )
 
-// ShellTransport binds the file capability to one connected terminal. The
-// Session's Connect is one-shot. A second Connect cannot replace the grant's
-// connection. The PTY Channel retains ownership of the underlying socket.
-type ShellTransport struct {
-	*Transport
-	owner atomic.Pointer[liveClient]
+// Connection owns one authenticated SSH socket and its liveness worker.
+// The Host admits file uses while the terminal is available. Closing the PTY
+// and closing each independently authorized use release distinct references.
+type Connection struct {
+	client    *liveClient
+	mu        sync.Mutex
+	refs      int
+	admitting bool
 }
 
-// Connect establishes the PTY and records its authenticated client only after
-// shell setup succeeds. The caller owns the returned Channel.
-func (s *ShellTransport) Connect(ctx context.Context) (channel.Channel, error) {
-	ch, err := s.Transport.Connect(ctx)
+// OpenShellConnection authenticates once and returns the physical owner and
+// the independently closable terminal. The terminal holds the first reference.
+func (t *Transport) OpenShellConnection(ctx context.Context) (*Connection, channel.Channel, error) {
+	var c *Connection
+	var pty channel.Channel
+	_, err := t.open(ctx, func(client *liveClient) (err error) {
+		c = &Connection{client: client, refs: 1, admitting: true}
+		pty, err = openShell(c, t.config)
+		return err
+	})
 	if err != nil {
-		return nil, err
+		if pty != nil {
+			err = errors.Join(err, pty.Close())
+		}
+		return nil, nil, err
 	}
-	if !s.owner.CompareAndSwap(nil, ch.(*shellChannel).client) {
-		_ = ch.Close()
-		return nil, errors.New("SSH Session transport already has a connection")
-	}
-	return ch, nil
+	return c, pty, nil
 }
 
-// ConnectionDone closes when the authenticated socket disconnects locally or remotely.
-// A Session publishes this capability only after Connect has succeeded.
-func (s *ShellTransport) ConnectionDone() <-chan struct{} { return s.owner.Load().FileConnectionDone() }
+// Done signals physical disconnect, independently of PTY closure.
+func (c *Connection) Done() <-chan struct{} { return c.client.FileConnectionDone() }
 
-// OpenSessionFiles opens file channels on this PTY's exact connection. The
-// context and Files.Close control only this file operation. No credentials
-// are requested and no reconnection is attempted.
-func (s *ShellTransport) OpenSessionFiles(ctx context.Context, protocol string) (*Files, error) {
-	if protocol != "scp" && protocol != "sftp" {
-		return nil, errors.New("file protocol must be sftp or scp")
+// Disconnect fences future acquisitions and interrupts all of this socket's channels.
+// The Host joins admitted tasks separately after requesting cancellation.
+func (c *Connection) Disconnect() error {
+	c.stopAdmissions()
+	err := c.client.Close()
+	_ = c.client.Wait()
+	if errors.Is(err, net.ErrClosed) || errors.Is(err, io.EOF) {
+		return nil
 	}
-	owner := s.owner.Load()
-	if owner == nil {
-		return nil, errors.New("SSH Session has no authenticated connection")
+	return err
+}
+
+func (c *Connection) stopAdmissions() {
+	c.mu.Lock()
+	c.admitting = false
+	c.mu.Unlock()
+}
+
+func (c *Connection) release() error {
+	c.mu.Lock()
+	c.refs--
+	last := c.refs == 0
+	c.mu.Unlock()
+	if last {
+		return c.Disconnect()
 	}
-	v, err := owner.FileClient(ctx)
+	return nil
+}
+
+// FileUse holds a single task's reference from admission through cleanup.
+// Its private client cannot authenticate or close the parent connection.
+type FileUse struct {
+	connection     *Connection
+	view           *gossh.Client
+	mu             sync.Mutex
+	opened, closed bool
+	once           sync.Once
+	closeErr       error
+}
+
+// AcquireFileUse reserves local capacity on this exact connection. It performs
+// no remote I/O. The caller must Close the use even if preflight fails.
+func (c *Connection) AcquireFileUse(ctx context.Context) (*FileUse, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.admitting {
+		return nil, errors.New("SSH connection is closing")
+	}
+	v, err := c.client.FileClient(ctx)
 	if err != nil {
 		return nil, fileChannelError(err)
 	}
-	client := newLiveClient(v, Config{})
+	c.refs++
+	return &FileUse{connection: c, view: v}, nil
+}
+
+// Close joins the task's logical client and releases its physical reference once.
+func (u *FileUse) Close() error {
+	u.once.Do(func() {
+		u.mu.Lock()
+		u.closed = true
+		u.mu.Unlock()
+		u.closeErr = errors.Join(u.view.Close(), u.connection.release())
+	})
+	return u.closeErr
+}
+
+// OpenFiles starts the task's file protocol after preflight. The task owns
+// this view exclusively and closes Files before releasing its FileUse.
+func (u *FileUse) OpenFiles(ctx context.Context, protocol string) (*Files, error) {
+	if protocol != "scp" && protocol != "sftp" {
+		return nil, errors.New("file protocol must be sftp or scp")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	u.mu.Lock()
+	if u.closed || u.opened {
+		u.mu.Unlock()
+		return nil, errors.New("SSH file use is closed or already opened")
+	}
+	u.opened = true
+	u.mu.Unlock()
+	var err error
+	client := newLiveClient(u.view, Config{})
 	close(client.ready)
 	f := &Files{client: client, ctx: ctx, done: make(chan struct{})}
 	f.stop = context.AfterFunc(ctx, func() { _ = client.Close(); close(f.done) })
 	if protocol == "sftp" {
-		f.sftp, err = sftp.NewClient(v)
+		f.sftp, err = sftp.NewClient(u.view)
 		if err != nil {
 			return nil, errors.Join(stageError("subsystem", fileChannelError(err)), f.Close(), ctx.Err())
 		}

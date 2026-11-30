@@ -149,8 +149,7 @@ func checkSessionFileChannels(t *testing.T, auth string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shell := &ShellTransport{Transport: tr}
-	pty, err := shell.Connect(t.Context())
+	connection, pty, err := tr.OpenShellConnection(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +171,12 @@ func checkSessionFileChannels(t *testing.T, auth string) {
 	echo()
 	body := []byte{'A', 0, 'B'}
 	digest := sha256.Sum256(body)
-	sub, err := shell.OpenSessionFiles(t.Context(), "sftp")
+	subUse, err := connection.AcquireFileUse(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer subUse.Close()
+	sub, err := subUse.OpenFiles(t.Context(), "sftp")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,8 +205,14 @@ func checkSessionFileChannels(t *testing.T, auth string) {
 		t.Fatal("SFTP body mismatch")
 	}
 	sub.Close()
+	subUse.Close()
 	echo()
-	files, err := shell.OpenSessionFiles(t.Context(), "scp")
+	fileUse, err := connection.AcquireFileUse(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fileUse.Close()
+	files, err := fileUse.OpenFiles(t.Context(), "scp")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,6 +237,49 @@ func checkSessionFileChannels(t *testing.T, auth string) {
 	echo()
 	if logins.Load() != 1 || channels.Load() != 5 {
 		t.Fatal("unexpected authentication or channel count")
+	}
+	// SCP closes its own view on a failed local sink. Admit a separate
+	// healthy file task before closing the PTY, as the Host does at preflight.
+	if err := files.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := fileUse.Close(); err != nil {
+		t.Fatal(err)
+	}
+	survivor, err := connection.AcquireFileUse(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer survivor.Close()
+	if err := pty.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if use, err := connection.AcquireFileUse(t.Context()); err == nil {
+		use.Close()
+		t.Fatal("closed PTY admitted another task")
+	}
+	survivingFiles, err := survivor.OpenFiles(t.Context(), "scp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer survivingFiles.Close()
+	received.Reset()
+	if _, err := survivingFiles.DownloadSCP("/fixture.bin", false, func(_ SCPEntry, r io.Reader) error {
+		_, err := io.Copy(&received, r)
+		return err
+	}, nil); err != nil || sha256.Sum256(received.Bytes()) != digest {
+		t.Fatalf("existing task after closing the PTY: %v", err)
+	}
+	if err := survivingFiles.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := survivor.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-connection.Done():
+	case <-time.After(time.Second):
+		t.Fatal("last use left SSH socket open")
 	}
 	t.Log("local SCP destination error returned; original PTY echo passed and no second authentication was possible")
 }

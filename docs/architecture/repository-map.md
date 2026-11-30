@@ -128,7 +128,8 @@ The main ownership distinctions are deliberate:
   `internal/core/transport/serial` owns serial connection setup and discovery; its opened port is
   transferred to a Channel. `internal/transport/ssh` owns credential-file parsing, host-key
   verification/persistence, authentication, and PTY/shell setup, then transfers the stream to a Channel with
-  optional resizing on the same shell. Dedicated file clients use the same authenticated setup but
+  optional resizing on the same shell. The Host registers the authenticated connection and the
+  driver counts its terminal and admitted file uses through cleanup. Dedicated file clients use the same authenticated setup but
   own independent SSH connections and SFTP subsystem/SCP exec channels. They do not become terminal
   Channels or Sessions. Application owns local file selection, copying, and destination containment.
   Its configuration exposes ordinary settings, paths, and context-aware adapter interaction callbacks;

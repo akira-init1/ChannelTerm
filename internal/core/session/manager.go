@@ -149,11 +149,32 @@ func (m *Manager) GetOrCreate(ctx context.Context, metadata SessionMetadata, cre
 // GetOrCreateByKey compares a Transport-provided endpoint key while preserving
 // the actual endpoint in public metadata. Concurrent equivalent opens share one result.
 func (m *Manager) GetOrCreateByKey(ctx context.Context, metadata SessionMetadata, reuseKey string, create func() (Session, error)) (SessionInfo, bool, error) {
+	return m.Open(ctx, metadata, reuseKey, false, create, nil)
+}
+
+// Open reserves an endpoint, creates a candidate outside the lock, and publishes
+// its registration. independent bypasses reuse. On success publish, if provided,
+// binds the Host's companion resources to the allocated reference before readers
+// or concurrent openers can observe it. This callback must perform only local
+// bookkeeping and must never call Manager methods, wait for I/O, or close resources.
+func (m *Manager) Open(ctx context.Context, metadata SessionMetadata, reuseKey string, independent bool, create func() (Session, error), publish func(SessionInfo)) (SessionInfo, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return SessionInfo{}, false, err
 	}
 	if create == nil {
 		return SessionInfo{}, false, errors.New("session create function must not be nil")
+	}
+	if independent {
+		m.mu.Lock()
+		if m.closeDone != nil {
+			m.mu.Unlock()
+			return SessionInfo{}, false, ErrManagerClosed
+		}
+		m.openingDone.Add(1)
+		m.mu.Unlock()
+		defer m.openingDone.Done()
+		info, err := m.createReserved(ctx, metadata, reuseKey, create, true, publish)
+		return info, err == nil, err
 	}
 	key := sessionEndpointKey(metadata.Transport, reuseKey)
 	for {
@@ -183,7 +204,7 @@ func (m *Manager) GetOrCreateByKey(ctx context.Context, metadata SessionMetadata
 		m.openingDone.Add(1)
 		m.mu.Unlock()
 
-		info, err := m.createReserved(metadata, reuseKey, create, false)
+		info, err := m.createReserved(ctx, metadata, reuseKey, create, false, publish)
 
 		m.mu.Lock()
 		opening.info = info
@@ -203,27 +224,12 @@ func (m *Manager) GetOrCreateByKey(ctx context.Context, metadata SessionMetadata
 // already has a live Session. Close waits for candidate cleanup. These Sessions
 // are selected by ID or reference and do not replace the default reusable shell.
 func (m *Manager) CreateIndependent(ctx context.Context, metadata SessionMetadata, create func() (Session, error)) (SessionInfo, bool, error) {
-	if err := ctx.Err(); err != nil {
-		return SessionInfo{}, false, err
-	}
-	if create == nil {
-		return SessionInfo{}, false, errors.New("session create function must not be nil")
-	}
-	m.mu.Lock()
-	if m.closeDone != nil {
-		m.mu.Unlock()
-		return SessionInfo{}, false, ErrManagerClosed
-	}
-	m.openingDone.Add(1)
-	m.mu.Unlock()
-	defer m.openingDone.Done()
-	info, err := m.createReserved(metadata, metadata.Endpoint, create, true)
-	return info, err == nil, err
+	return m.Open(ctx, metadata, metadata.Endpoint, true, create, nil)
 }
 
 // createReserved transfers ownership only after registration. The caller has
 // reserved an opening, so shutdown waits until any rejected candidate is closed.
-func (m *Manager) createReserved(metadata SessionMetadata, reuseKey string, create func() (Session, error), independent bool) (SessionInfo, error) {
+func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, reuseKey string, create func() (Session, error), independent bool, publish func(SessionInfo)) (SessionInfo, error) {
 	candidate, err := create()
 	if err == nil && candidate == nil {
 		err = errors.New("session create function returned nil session")
@@ -233,12 +239,17 @@ func (m *Manager) createReserved(metadata SessionMetadata, reuseKey string, crea
 		m.mu.Lock()
 		if m.closeDone != nil {
 			err = ErrManagerClosed
+		} else if ctx.Err() != nil {
+			err = ctx.Err()
 		} else if _, exists := m.sessions[candidate.ID()]; exists {
 			err = ErrDuplicateSession
 		} else {
 			metadata.Reference = m.nextReferenceLocked(metadata.Transport)
 			m.sessions[candidate.ID()] = registeredSession{session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
 			info = SessionInfo{ID: candidate.ID(), Metadata: metadata, State: candidate.State()}
+			if publish != nil {
+				publish(info)
+			}
 		}
 		m.mu.Unlock()
 		if err == nil {

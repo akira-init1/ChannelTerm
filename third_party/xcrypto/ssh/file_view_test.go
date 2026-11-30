@@ -3,11 +3,93 @@
 package ssh
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"testing"
 	"time"
 )
+
+func TestTerminalViewHasSeparateCapacity(t *testing.T) {
+	parent, peer := muxPair()
+	defer func() { parent.Close(); parent.Wait(); peer.Wait() }()
+	h := &parent.files
+	open := func(v *fileView, id uint32) error {
+		packet := Marshal(channelOpenMsg{ChanType: "session", PeersID: id})
+		_, _, err := h.prepare(fileWrite{v: v, p: packet})
+		return err
+	}
+	for range fileChannelLimit {
+		v, err := parent.newSessionView(false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := open(v, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	terminal, err := parent.newSessionView(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := open(terminal, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := open(terminal, 1); err == nil {
+		t.Fatal("primary terminal opened a second wire channel")
+	}
+	if _, err := parent.newSessionView(false); err == nil {
+		t.Fatal("extra file view admitted")
+	}
+	if _, err := parent.newSessionView(true); err == nil {
+		t.Fatal("extra primary terminal admitted")
+	}
+}
+
+func TestTerminalViewQueuesFragmentedOutputInOrder(t *testing.T) {
+	parent, peer := muxPair()
+	defer func() { parent.Close(); parent.Wait(); peer.Wait() }()
+	v, err := parent.newSessionView(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &fileBinding{view: v, confirmed: true}
+	v.hub.mu.Lock()
+	v.hub.bindings[b] = true
+	v.hub.mu.Unlock()
+	packet := func(i int) []byte {
+		if i%2 == 0 {
+			return []byte{msgChannelData, 0, 0, 0, 0, 0, 0, 0, 1, byte(i)}
+		}
+		return []byte{msgChannelExtendedData, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, byte(i)}
+	}
+	for i := range 1024 {
+		if err := b.receive(packet(i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 1024 {
+		got, err := v.readPacket()
+		if err != nil || !bytes.Equal(got, packet(i)) {
+			t.Fatalf("fragment %d: %x, %v", i, got, err)
+		}
+	}
+	frame := make([]byte, channelMaxPacket+9)
+	frame[0] = msgChannelData
+	binary.BigEndian.PutUint32(frame[5:], channelMaxPacket)
+	for range channelWindowSize / channelMaxPacket {
+		if err := b.receive(frame); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := v.cause(); err != nil {
+		t.Fatal("full receive window rejected", err)
+	}
+	if err := b.receive(packet(0)); err != nil || v.cause() == nil {
+		t.Fatal("receive window not bounded", err)
+	}
+}
 
 func fvWait[T any](t *testing.T, c <-chan T) T {
 	t.Helper()
@@ -22,7 +104,7 @@ func fvWait[T any](t *testing.T, c <-chan T) T {
 }
 func fvMux(t *testing.T, parent *mux) (*mux, *fileView) {
 	t.Helper()
-	v, err := parent.newFileView()
+	v, err := parent.newSessionView(false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +136,7 @@ func TestFileViewPending(t *testing.T) {
 			t.Fatal("closed view unexpectedly opened channel")
 		}
 	}
-	if _, err := main.newFileView(); err == nil {
+	if _, err := main.newSessionView(false); err == nil {
 		t.Fatal("unbounded pending wire IDs")
 	}
 	fvEcho(t, pty, peer)
@@ -222,7 +304,7 @@ func TestFileViewQueueBudget(t *testing.T) {
 	left, right := memPipe()
 	main, server := newMux(left), newMux(right)
 	defer func() { main.Close(); main.Wait(); server.Wait() }()
-	v, err := main.newFileView()
+	v, err := main.newSessionView(false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +338,7 @@ func TestFileViewQueueBudget(t *testing.T) {
 func TestFileViewPeerIDOwnership(t *testing.T) {
 	peer, pty, parent := channelPair(t)
 	defer func() { parent.Close(); parent.Wait(); peer.mux.Wait() }()
-	v, err := parent.newFileView()
+	v, err := parent.newSessionView(false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -61,6 +61,8 @@ authorized client's registered credential ID. Add the following table and run
 
 The Host binds the grant to this live registration. An SSH short reference, wildcard or
 empty client list is rejected. A later login, even at the same address, needs its own grant.
+An admitted file task can outlive the remote shell. Its original grant can be retained or
+revoked on reload while that connection still exists. New starts require an open Session.
 Live grants take effect only on human reload. Remove stale entries before granting new
 Sessions. To revoke a grant, remove its entry and reload. The
 agent still needs device write permission, a registered instance and current Session control

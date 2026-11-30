@@ -8,6 +8,12 @@ On update, verify the replacement against the new upstream checksum, refresh the
 
 ## Security maintenance
 
+The primary terminal also uses a private channel namespace, with one reserved wire ID outside
+the file quota. Its input queue preserves packet order across stdout, stderr and control.
+Terminal payload is charged against the advertised receive window. Control messages have
+independent byte and packet ceilings. Queue space is allocated on demand. Include fragmented
+terminal output and simultaneous terminal/file quota tests when reviewing this patch.
+
 In the SSH sources, `// ChannelTerm:` marks each local change in the upstream
 `channel.go` and `mux.go`. A file-level marker identifies each local
 `file_view*.go` file. The fixture header names the upstream test file from

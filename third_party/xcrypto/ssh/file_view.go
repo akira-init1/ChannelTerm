@@ -4,6 +4,7 @@
 package ssh
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -13,12 +14,13 @@ import (
 
 const fileChannelLimit = 16
 
-// fileHub joins its one writer when the physical mux terminates. The primary
-// PTY uses the ordinary mux. File callers never wait on a socket write after
-// their view has closed. Up to fileChannelLimit wire IDs can await peer cleanup.
+// fileHub joins its one writer when the physical mux terminates. A primary
+// terminal may reserve one separate view and wire ID. File callers retain
+// their own quota, including wire IDs that still await peer cleanup.
 type fileHub struct {
 	mu                 sync.Mutex
 	owner              *mux
+	terminal           *fileView
 	views              map[*fileView]bool
 	bindings           map[*fileBinding]bool
 	jobs               chan fileWrite
@@ -32,7 +34,71 @@ type fileView struct {
 	err         error // guarded by hub.mu
 	queuedBytes int   // guarded by hub.mu, includes packets awaiting delivery
 	slots       map[uint32]*fileBinding
+	terminal    *terminalPackets // only for the primary PTY, guarded by hub.mu
 }
+
+// A PTY peer can split a single receive window across many one-byte packets.
+// Pack their boundaries into one FIFO so a burst consumes neither one Go
+// allocation per queued item nor a file view's 128-slot control budget.
+type terminalPackets struct {
+	buf           bytes.Buffer
+	ready         chan struct{}
+	data, control int
+	controlCount  int
+}
+
+// Account ordinary and extended data by payload. A header-only packet costs
+// one byte, so even the maximum framing overhead is bounded by the window.
+func terminalPacketCost(p []byte) (int, bool) {
+	switch p[0] {
+	case msgChannelData:
+		return max(1, len(p)-9), true
+	case msgChannelExtendedData:
+		return max(1, len(p)-13), true
+	}
+	return len(p), false
+}
+
+func (q *terminalPackets) fits(p []byte) bool {
+	n, data := terminalPacketCost(p)
+	if data {
+		return n <= channelWindowSize-q.data
+	}
+	return q.controlCount < 128 && n <= channelWindowSize-q.control
+}
+
+func (q *terminalPackets) account(p []byte, sign int) {
+	n, data := terminalPacketCost(p)
+	if data {
+		q.data += sign * n
+	} else {
+		q.control += sign * n
+		q.controlCount += sign
+	}
+}
+
+func (q *terminalPackets) push(p []byte) {
+	var size [4]byte
+	binary.BigEndian.PutUint32(size[:], uint32(len(p)))
+	q.buf.Write(size[:])
+	q.buf.Write(p)
+	q.account(p, 1)
+	select {
+	case q.ready <- struct{}{}:
+	default:
+	}
+}
+
+func (q *terminalPackets) pop() []byte {
+	n := binary.BigEndian.Uint32(q.buf.Next(4))
+	p := bytes.Clone(q.buf.Next(int(n)))
+	q.account(p, -1)
+	if q.buf.Len() == 0 && q.buf.Cap() > 2*channelMaxPacket {
+		q.buf = bytes.Buffer{}
+	}
+	return p
+}
+
 type fileBinding struct {
 	view                                           *fileView
 	logical, wire, peer                            uint32
@@ -45,7 +111,7 @@ type fileWrite struct {
 	reply chan error
 }
 
-func (m *mux) newFileView() (*fileView, error) {
+func (m *mux) newSessionView(primary bool) (*fileView, error) {
 	h := &m.files
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -62,12 +128,34 @@ func (m *mux) newFileView() (*fileView, error) {
 		h.joined = make(chan struct{})
 		go h.writeLoop()
 	}
-	if len(h.views) >= fileChannelLimit || len(h.bindings) >= fileChannelLimit {
-		return nil, fileLimitError()
+	if primary {
+		if h.terminal != nil {
+			return nil, errors.New("primary SSH terminal view already allocated")
+		}
+	} else {
+		files := len(h.views)
+		if h.views[h.terminal] {
+			files--
+		}
+		if files >= fileChannelLimit || h.fileBindingsLocked() >= fileChannelLimit {
+			return nil, fileLimitError()
+		}
 	}
 	v := &fileView{hub: h, done: make(chan struct{}), packets: make(chan []byte, 128), slots: make(map[uint32]*fileBinding)}
 	h.views[v] = true
+	if primary {
+		h.terminal = v
+		v.terminal = &terminalPackets{ready: make(chan struct{}, 1)}
+	}
 	return v, nil
+}
+
+func (h *fileHub) fileBindingsLocked() int {
+	n := len(h.bindings)
+	if h.terminal != nil {
+		n -= len(h.terminal.slots)
+	}
+	return n
 }
 
 // connectionDoneLocked can be observed before the first file channel is opened.
@@ -113,6 +201,9 @@ func (v *fileView) failLocked(err error) {
 	v.err = err
 	close(v.done)
 	delete(v.hub.views, v)
+	if v.terminal != nil {
+		v.terminal.buf = bytes.Buffer{}
+	}
 	// A peer can leave a wire ID pending indefinitely. Drop buffered payloads
 	// while retaining only the small binding needed to reply to a late close.
 	for len(v.packets) != 0 {
@@ -136,6 +227,26 @@ func (v *fileView) cause() error {
 	return v.err
 }
 func (v *fileView) readPacket() ([]byte, error) {
+	if q := v.terminal; q != nil {
+		for {
+			v.hub.mu.Lock()
+			if v.err != nil {
+				err := v.err
+				v.hub.mu.Unlock()
+				return nil, err
+			}
+			if q.buf.Len() > 0 {
+				p := q.pop()
+				v.hub.mu.Unlock()
+				return p, nil
+			}
+			v.hub.mu.Unlock()
+			select {
+			case <-v.done:
+			case <-q.ready:
+			}
+		}
+	}
 	select {
 	case <-v.done:
 		return nil, v.cause()
@@ -257,7 +368,7 @@ func (h *fileHub) prepare(j fileWrite) ([]byte, *fileBinding, error) {
 		if msg.ChanType != "session" {
 			return nil, nil, errors.New("file views only open SSH session channels")
 		}
-		if len(h.bindings) >= fileChannelLimit || v.slots[msg.PeersID] != nil {
+		if v.slots[msg.PeersID] != nil || (v == h.terminal && len(v.slots) != 0) || (v != h.terminal && h.fileBindingsLocked() >= fileChannelLimit) {
 			return nil, nil, fileLimitError()
 		}
 		physical := h.owner.newChannel("session", channelOutbound, nil)
@@ -345,8 +456,14 @@ func (b *fileBinding) receive(packet []byte) error {
 	if b.peerClosed {
 		return nil
 	}
-	if v.err == nil && (len(packet) > channelWindowSize-v.queuedBytes || len(v.packets) == cap(v.packets)) {
-		v.failLocked(errors.New("SSH file channel input exceeded its bounded queue"))
+	if v.err == nil {
+		if v.terminal != nil {
+			if !v.terminal.fits(packet) {
+				v.failLocked(errors.New("SSH terminal channel input exceeded its receive budget"))
+			}
+		} else if len(packet) > channelWindowSize-v.queuedBytes || len(v.packets) == cap(v.packets) {
+			v.failLocked(errors.New("SSH file channel input exceeded its bounded queue"))
+		}
 	}
 	if v.err != nil {
 		switch packet[0] {
@@ -407,8 +524,12 @@ func (b *fileBinding) receive(packet []byte) error {
 		}
 	}
 	if v.err == nil {
-		v.queuedBytes += len(p)
-		v.packets <- p // the single physical reader checked capacity under hub.mu
+		if v.terminal != nil {
+			v.terminal.push(p)
+		} else {
+			v.queuedBytes += len(p)
+			v.packets <- p // the single physical reader checked capacity under hub.mu
+		}
 	}
 	return nil
 }
@@ -455,6 +576,17 @@ func (c *fileConn) Close() error {
 // FileClient derives a cancellable client for session channels on this
 // authenticated connection. Closing it interrupts its own blocked file I/O.
 func (c *Client) FileClient(ctx context.Context) (*Client, error) {
+	return c.sessionViewClient(ctx, false)
+}
+
+// TerminalClient reserves an independently closable view for one primary
+// terminal on this authenticated connection. Its channel has its own capacity
+// while files are active or waiting for peer cleanup. The caller owns Close.
+func (c *Client) TerminalClient(ctx context.Context) (*Client, error) {
+	return c.sessionViewClient(ctx, true)
+}
+
+func (c *Client) sessionViewClient(ctx context.Context, primary bool) (*Client, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -462,7 +594,7 @@ func (c *Client) FileClient(ctx context.Context) (*Client, error) {
 	if !ok {
 		return nil, errors.New("SSH client does not own an authenticated connection")
 	}
-	v, err := connection.mux.newFileView()
+	v, err := connection.mux.newSessionView(primary)
 	if err != nil {
 		return nil, err
 	}

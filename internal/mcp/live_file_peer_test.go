@@ -34,12 +34,13 @@ func (fixtureSpace) StatVFS(*sftp.Request) (*sftp.StatVFS, error) {
 	return &sftp.StatVFS{Bavail: 100000, Frsize: 4096, Files: 100000, Favail: 99999}, nil
 }
 
-// The peer accepts exactly one TCP connection. Its SCP command dispatcher
+// The peer serves a bounded number of sequential logins. Its SCP command dispatcher
 // recognizes the fixture operations on one memory file and never starts a shell.
 type filePeer struct {
 	socket                                atomic.Pointer[net.TCPConn]
 	hold, reject                          atomic.Bool
 	pending                               chan gossh.NewChannel
+	pty                                   chan gossh.Channel
 	authenticated, channels, keyExchanges atomic.Int32
 	mu                                    sync.Mutex
 	stored                                []byte
@@ -57,7 +58,7 @@ func (s fixtureHostSigner) Sign(r io.Reader, data []byte) (*gossh.Signature, err
 
 var fixtureBody = bytes.Repeat([]byte("ChannelTerm\x00transfer\n"), 1024)
 
-func liveFilePeer(t *testing.T, auth string) (sshtransport.Config, *filePeer) {
+func liveFilePeer(t *testing.T, auth string, logins int) (sshtransport.Config, *filePeer) {
 	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -72,7 +73,7 @@ func liveFilePeer(t *testing.T, auth string) (sshtransport.Config, *filePeer) {
 	password := rand.Text()
 	h := sftp.InMemHandler()
 	h.FileCmd = fixtureSpace{h.FileCmd}
-	peerState := &filePeer{pending: make(chan gossh.NewChannel, 1)}
+	peerState := &filePeer{pending: make(chan gossh.NewChannel, 1), pty: make(chan gossh.Channel, 1)}
 	config := &gossh.ServerConfig{PasswordCallback: func(m gossh.ConnMetadata, p []byte) (*gossh.Permissions, error) {
 		if m.User() != "fixture" || string(p) != password {
 			return nil, errors.New("fixture credential mismatch")
@@ -95,13 +96,7 @@ func liveFilePeer(t *testing.T, auth string) (sshtransport.Config, *filePeer) {
 		}
 	}
 	serverDone := make(chan struct{})
-	go func() {
-		defer close(serverDone)
-		socket, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		listener.Close()
+	serve := func(socket net.Conn) {
 		defer socket.Close()
 		peerState.socket.Store(socket.(*net.TCPConn))
 		// The outer test deadline guards this fixture; individual tasks set no socket deadline.
@@ -142,6 +137,7 @@ func liveFilePeer(t *testing.T, auth string) (sshtransport.Config, *filePeer) {
 					case "pty-req":
 						req.Reply(true, nil)
 					case "shell":
+						peerState.pty <- ch
 						req.Reply(true, nil)
 						io.Copy(ch, ch)
 						return
@@ -168,6 +164,17 @@ func liveFilePeer(t *testing.T, auth string) (sshtransport.Config, *filePeer) {
 					}
 				}
 			}()
+		}
+	}
+	go func() {
+		defer close(serverDone)
+		defer listener.Close()
+		for range logins {
+			socket, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			serve(socket)
 		}
 	}()
 	host, portText, _ := net.SplitHostPort(listener.Addr().String())

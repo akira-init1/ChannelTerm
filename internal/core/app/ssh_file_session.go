@@ -12,31 +12,55 @@ import (
 
 var errSSHConnectionClosed = errors.New("authenticated SSH Session connection closed")
 
-// fileCapableSSHSession retains the connection-specific file opener belonging
-// to this registration. The Core remains the sole owner of the terminal.
-type fileCapableSSHSession struct {
-	*session.Core
-	source *sshtransport.ShellTransport
-}
-
 // liveSSHGrant contains credential IDs, never SSH credentials or a reference
 // that would retain the terminal after it closes.
 type liveSSHGrant map[string]bool
+
+// closeDisconnectedRegistration preserves explicit disconnect semantics. The
+// physical owner fences admissions and wakes every use of this registration.
+// A terminal that exits normally releases just its PTY through Core.Close.
+func (a *Application) closeDisconnectedRegistration(t session.Session, ref, reason string) error {
+	var err error
+	if connection := a.sshConnections.connection(ref); connection != nil {
+		err = a.disconnectSSH(connection, ref)
+	}
+	return errors.Join(err, a.manager.CloseRemoved(t, ref, reason))
+}
+
+func (a *Application) disconnectSSH(c *sshtransport.Connection, ref string) error {
+	err := c.Disconnect()
+	a.transfers.mu.Lock()
+	var workers []*transferRun
+	for _, run := range a.transfers.runs {
+		if run.request.SessionID == ref {
+			run.cancel()
+			workers = append(workers, run)
+		}
+	}
+	a.transfers.mu.Unlock()
+	for _, run := range workers {
+		<-run.done
+	}
+	return err
+}
 
 // resolveLiveSSHGrants binds explicit human grants to never-reused Manager
 // references. A subsequent Session at the same endpoint needs a fresh grant.
 func (a *Application) resolveLiveSSHGrants(cfg config.FileTransfer) (map[string]liveSSHGrant, error) {
 	grants := make(map[string]liveSSHGrant, len(cfg.LiveSessions))
+	owners := a.sshConnections.snapshot()
 	for id, clients := range cfg.LiveSessions {
-		t, ref, ok := a.manager.GetWithReference(id)
-		live, capable := t.(*fileCapableSSHSession)
-		if !ok || !capable || id != t.ID() || t.State() != session.StateOpen {
-			return nil, fmt.Errorf("live file grant requires an open Host-owned SSH Session with exact opaque ID %q", id)
+		var ref string
+		for _, owner := range owners {
+			if owner.id == id {
+				if ref != "" {
+					return nil, errors.New("ambiguous SSH connection identity")
+				}
+				ref = owner.reference
+			}
 		}
-		select {
-		case <-live.source.ConnectionDone():
-			return nil, errSSHConnectionClosed
-		default:
+		if ref == "" {
+			return nil, fmt.Errorf("live file grant requires a Host-owned SSH connection with exact opaque Session ID %q", id)
 		}
 		allowed := make(map[string]bool, len(clients))
 		for _, client := range clients {

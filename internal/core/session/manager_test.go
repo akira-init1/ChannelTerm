@@ -33,6 +33,33 @@ func TestManagerRegisterGetRemove(t *testing.T) {
 	}
 }
 
+func TestManagerPublishesOnlyAcceptedCandidates(t *testing.T) {
+	m := NewManager()
+	defer m.Close()
+	meta := SessionMetadata{Transport: "ssh", Endpoint: "fixture"}
+	var published []SessionInfo
+	publish := func(info SessionInfo) { published = append(published, info) }
+	ctx, cancel := context.WithCancel(t.Context())
+	late, _ := New("late", newFakeTransport())
+	_, _, err := m.Open(ctx, meta, meta.Endpoint, false, func() (Session, error) {
+		cancel()
+		return late, nil
+	}, publish)
+	if !errors.Is(err, context.Canceled) || late.State() != StateClosed || len(published) != 0 {
+		t.Fatalf("late candidate: %s, published %+v, %v", late.State(), published, err)
+	}
+	active, _ := New("active", newFakeTransport())
+	if err := active.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		info, created, err := m.Open(t.Context(), meta, meta.Endpoint, false, func() (Session, error) { return active, nil }, publish)
+		if err != nil || created != (i == 0) || len(published) != 1 || published[0] != info {
+			t.Fatalf("open %d: %+v, created %v, published %+v, %v", i, info, created, published, err)
+		}
+	}
+}
+
 func TestManagerListReturnsSessionSnapshot(t *testing.T) {
 	manager := NewManager()
 	first, err := New("board-1", newFakeTransport())

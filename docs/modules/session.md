@@ -50,6 +50,11 @@ uses `Core.Connect` to open its Channel. In both paths the Session owns the esta
 Channel until close. One reader goroutine calls `Channel.Read` and appends bytes to the receive buffer.
 Session never delegates Channel reads to consumers.
 
+When the Host opens an SSH Session, Manager publishes the companion connection registration
+under its registration lock before returning the Session to readers or concurrent openers.
+It checks cancellation again before publication and closes a rejected candidate outside the lock.
+The Session owns only its terminal channel and the associated use of the SSH connection.
+
 Writes use a separate mutex across the complete short-write retry loop. Concurrent callers therefore
 cannot interleave their payload bytes. `Close` does not wait for that write mutex; closing the
 Channel is responsible for releasing an in-progress blocking write and avoids a lock cycle.

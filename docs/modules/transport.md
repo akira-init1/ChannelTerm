@@ -3,7 +3,15 @@
 SSH `Files.Storage` obtains allocation and inode counters using SFTP `statvfs` or
 the legacy SCP peer's filesystem `stat` on the existing parent. Neither query creates a path.
 Unsupported queries return errors. Application decides the required
-footprint and headroom. For a live SSH grant, the PTY owns the authenticated socket. Each file task owns a logical SSH client on that socket. Closing it wakes its channel opens, requests, payload reads and writes independently. The physical multiplexor owns and joins one file writer. It retains at most 16 active or unresolved file channel IDs until peer rejection, both close halves, or disconnect. Exhausted capacity fails new file opens. A per-client input queue capped at 128 packets and one 2 MiB receive window isolates stalled file consumers. Physical connection loss ends all its channels. See [the transfer contract](../reference/mcp-tools.md#file_transfer).
+footprint and headroom. The Host owns each authenticated SSH connection. The terminal and each
+authorized live file task hold separate references. Closing a logical client wakes its own
+channel opens, requests and payload I/O. The physical multiplexor joins its writer on disconnect.
+It reserves one primary terminal channel and permits up to 16 active or unresolved file channel
+IDs until peer rejection, both close halves, or disconnect. Exhausted capacity fails new file
+opens. Each file client's input queue holds at most 128 packets and one 2 MiB receive window.
+The primary terminal accepts a full receive window of fragmented output, with a separate
+bounded queue budget for control messages. Physical connection loss ends all its channels.
+See [the transfer contract](../reference/mcp-tools.md#file_transfer).
 
 ## Channel contract
 
@@ -151,8 +159,10 @@ The returned private SSH Channel embeds `channel.Stream`, which delegates `Read`
 Reads merge stdout and stderr through an unbuffered pipe; there is no cross-stream ordering
 promise, though ordinary PTY output uses stdout. Writes go to SSH stdin. Session still owns the
 only continuous Channel reader and retained terminal history. Concurrent readers use Session
-cursors, not SSH readers. Close releases the socket and pipes before joining output workers, so
-remote flow control cannot prevent shutdown. The existing Channel wrapper makes Close repeatable.
+cursors. Closing the PTY interrupts its logical client, closes its pipes, joins its output
+workers and releases the terminal reference. A previously admitted file task retains its own
+reference through cleanup. Releasing the final reference closes the socket and joins its workers.
+The existing Channel wrapper makes Close repeatable.
 Remote shell EOF or a connection failure reaches the existing Session lifecycle/reaping path.
 FIN/EOF and TCP-reset tests verify that blocked readers end and Manager closes/unregisters the
 Session. Reconnection creates a fresh Channel; the Transport neither reconnects automatically

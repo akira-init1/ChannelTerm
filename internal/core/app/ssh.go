@@ -34,23 +34,22 @@ type OpenSSHResult struct {
 // Manager owns successful Sessions, and closes them through existing lifecycle
 // handling. No SSH configuration file or discovery state is created.
 func (a *Application) OpenSSH(ctx context.Context, request OpenSSHRequest) (OpenSSHResult, error) {
-	return a.openSSH(ctx, request, func(ctx context.Context, id string, transport *sshtransport.Transport) (session.Session, error) {
-		source := &sshtransport.ShellTransport{Transport: transport}
-		stream, err := source.Connect(ctx)
+	return a.openSSH(ctx, request, func(ctx context.Context, id string, transport *sshtransport.Transport) (session.Session, *sshtransport.Connection, error) {
+		connection, stream, err := transport.OpenShellConnection(ctx)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		core, err := session.NewFromChannel(id, stream)
 		if err != nil {
-			return nil, errors.Join(err, stream.Close())
+			return nil, nil, errors.Join(err, stream.Close())
 		}
-		return &fileCapableSSHSession{Core: core, source: source}, nil
+		return core, connection, nil
 	})
 }
 
 // openSSH keeps the construction seam private while using the same candidate
 // ownership and Manager coordination as serial opens.
-func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, connect func(context.Context, string, *sshtransport.Transport) (session.Session, error)) (OpenSSHResult, error) {
+func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, connect func(context.Context, string, *sshtransport.Transport) (session.Session, *sshtransport.Connection, error)) (OpenSSHResult, error) {
 	if a == nil || a.manager == nil {
 		return OpenSSHResult{}, ErrNilApplicationManager
 	}
@@ -66,18 +65,15 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, conne
 	if err != nil {
 		return OpenSSHResult{}, err
 	}
-	open := a.manager.GetOrCreate
-	if request.Independent {
-		open = a.manager.CreateIndependent
-	}
-	info, created, err := open(ctx, session.SessionMetadata{
+	var connection *sshtransport.Connection
+	info, created, err := a.manager.Open(ctx, session.SessionMetadata{
 		Transport: "ssh", Endpoint: transport.Endpoint(), Label: request.Label,
-	}, func() (session.Session, error) {
+	}, transport.Endpoint(), request.Independent, func() (session.Session, error) {
 		id, err := allocateSessionID(ctx, a.manager, newSessionID)
 		if err != nil {
 			return nil, err
 		}
-		candidate, err := connect(ctx, id, transport)
+		candidate, owner, err := connect(ctx, id, transport)
 		if err != nil {
 			err = fmt.Errorf("connect SSH %s: %w", transport.Endpoint(), err)
 			if candidate != nil {
@@ -85,10 +81,12 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, conne
 			}
 			return nil, err
 		}
-		if err := ctx.Err(); err != nil {
-			return nil, closeSessionCandidate(err, candidate, "SSH session")
-		}
+		connection = owner
 		return candidate, nil
+	}, func(info session.SessionInfo) {
+		if connection != nil {
+			a.sshConnections.register(info, connection)
+		}
 	})
 	if err != nil {
 		return OpenSSHResult{}, err

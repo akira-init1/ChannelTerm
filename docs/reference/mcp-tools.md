@@ -220,7 +220,7 @@ It does not upload bytes from another MCP client's computer. Enable the
 
 - `action=start` requires `request_id`, `direction=send|receive`, `transport=serial|sftp|scp`,
   `sources` (1..128 literal paths) and `destination`. Serial requires only `session_id`; SSH
-  requires exactly one of `ssh_profile` (dedicated connection) and `session_id` (operator-granted live connection). The latter requires current Session control and instance metadata on start. No credentials, key paths, globs or
+  requires exactly one of `ssh_profile` (dedicated connection) and `session_id` (operator-granted live connection). The latter requires an open terminal, current Session control and instance metadata on start. An admitted task can finish after the remote shell exits. Explicit disconnect or loss of the physical connection interrupts its file tasks. No credentials, key paths, globs or
   shell expressions are accepted. Host paths are relative children of the configured root;
   remote paths are absolute, normalized POSIX paths. Source basenames must be distinct,
   including case-insensitive comparison.

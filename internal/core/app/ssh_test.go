@@ -47,10 +47,10 @@ func TestOpenSSHRegistersReusesAndSeparatesUsersAndPorts(t *testing.T) {
 	application, _ := New(Dependencies{Manager: manager})
 	request := OpenSSHRequest{Config: sshTestConfig(t), Label: "test shell"}
 	var created []*fakeConnectedSession
-	factory := func(ctx context.Context, id string, _ *sshtransport.Transport) (session.Session, error) {
+	factory := func(ctx context.Context, id string, _ *sshtransport.Transport) (session.Session, *sshtransport.Connection, error) {
 		terminal := newFakeConnectedSession(id)
 		created = append(created, terminal)
-		return terminal, terminal.Connect(ctx)
+		return terminal, nil, terminal.Connect(ctx)
 	}
 	first, err := application.openSSH(WithLocalOperator(t.Context()), request, factory)
 	if err != nil {
@@ -98,14 +98,14 @@ func TestOpenSSHFailureAndCancellationReleaseCandidate(t *testing.T) {
 			defer cancel()
 			failure := errors.New("test connection failure")
 			var candidate *fakeConnectedSession
-			_, err := application.openSSH(WithLocalOperator(ctx), OpenSSHRequest{Config: sshTestConfig(t)}, func(ctx context.Context, id string, _ *sshtransport.Transport) (session.Session, error) {
+			_, err := application.openSSH(WithLocalOperator(ctx), OpenSSHRequest{Config: sshTestConfig(t)}, func(ctx context.Context, id string, _ *sshtransport.Transport) (session.Session, *sshtransport.Connection, error) {
 				candidate = newFakeConnectedSession(id)
 				if cancelAfterConnect {
 					err := candidate.Connect(ctx)
 					cancel()
-					return candidate, err
+					return candidate, nil, err
 				}
-				return candidate, failure
+				return candidate, nil, failure
 			})
 			want := failure
 			if cancelAfterConnect {
@@ -126,12 +126,12 @@ func TestOpenSSHConcurrentReuse(t *testing.T) {
 	request := OpenSSHRequest{Config: sshTestConfig(t)}
 	var mu sync.Mutex
 	creates := 0
-	factory := func(ctx context.Context, id string, _ *sshtransport.Transport) (session.Session, error) {
+	factory := func(ctx context.Context, id string, _ *sshtransport.Transport) (session.Session, *sshtransport.Connection, error) {
 		mu.Lock()
 		creates++
 		mu.Unlock()
 		terminal := newFakeConnectedSession(id)
-		return terminal, terminal.Connect(ctx)
+		return terminal, nil, terminal.Connect(ctx)
 	}
 	var workers sync.WaitGroup
 	for range 8 {
