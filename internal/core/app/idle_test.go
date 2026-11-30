@@ -448,6 +448,7 @@ func TestIdleCloseRunsOutsideAdmissionAndPreventsConcurrentExit(t *testing.T) {
 
 func TestIdleExternalDebugRegistrationRetainsSessionOnlyWhileFresh(t *testing.T) {
 	a, ctx, now := idleFixture(t)
+	ctx = WithCredentialGeneration(ctx, "fixture-observer-issuance")
 	observation, err := a.RegisterDebugObservation(ctx, DebugRegistration{Owner: "01234567890123456789012345678901", RequestID: "idle-debug", Name: "External debugger", Mode: "tcp", Executor: "manual", SessionID: "board", Ports: []DebugPort{{Role: "target", Configured: "127.0.0.1:2345"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -469,6 +470,7 @@ func TestIdleExternalDebugRegistrationRetainsSessionOnlyWhileFresh(t *testing.T)
 
 func TestIdleFreshDebugObservationCannotRetainReplacementRegistration(t *testing.T) {
 	a, ctx, now := idleFixture(t)
+	ctx = WithCredentialGeneration(ctx, "fixture-observer-issuance")
 	_, err := a.RegisterDebugObservation(ctx, DebugRegistration{
 		Owner: "01234567890123456789012345678901", RequestID: "original", Name: "Debugger",
 		Mode: "tcp", Executor: "manual", SessionID: "board",

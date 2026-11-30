@@ -17,6 +17,7 @@ func TestDebugObservationPortsIdentityFreshnessAndMI(t *testing.T) {
 	defer m.Close()
 	a, _ := New(Dependencies{Manager: m})
 	ctx := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-test", Name: "Test executor", Kind: "agent"}), ClientAccess{Write: true})
+	ctx = WithCredentialGeneration(ctx, "fixture-observer-issuance")
 	q := DebugRegistration{Owner: strings.Repeat("fake-owner", 4), RequestID: "one", Name: "TCP target", Mode: "tcp", Executor: "mi", Ports: []DebugPort{{Role: "target", Configured: "[::1]:0"}}}
 	r, err := a.RegisterDebugObservation(ctx, q)
 	if err != nil {
@@ -80,6 +81,71 @@ func TestDebugObservationPortsIdentityFreshnessAndMI(t *testing.T) {
 	cancel()
 	if _, err := a.DebugOverview(cancelled); err == nil {
 		t.Fatal("cancel ignored")
+	}
+}
+
+func TestDebugObservationRetriesAndReportsBelongToCredentialAndDelegation(t *testing.T) {
+	a, base, _ := instanceFixture(t)
+	base = WithClientAccess(base, ClientAccess{Write: true})
+	first := WithCredentialGeneration(base, "first-fixture-issuance")
+	reissued := WithCredentialGeneration(base, "second-fixture-issuance")
+	q := DebugRegistration{Owner: strings.Repeat("fixture-owner", 3), RequestID: "same", Name: "External", Mode: "tcp", Executor: "mi", SessionID: "board"}
+	original, err := a.RegisterDebugObservation(first, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := DebugObservationReport{ID: original.ID, Owner: q.Owner, Sequence: 1, Connection: "connected"}
+	if _, err := a.ReportDebugObservation(reissued, report); err == nil {
+		t.Error("replacement credential reported to original observation")
+	}
+	replacement, err := a.RegisterDebugObservation(reissued, q)
+	if err != nil || replacement.ID == original.ID {
+		t.Fatalf("replacement retry = %v, %v", replacement, err)
+	}
+	if _, err := a.RegisterDebugObservation(base, q); err == nil {
+		t.Fatal("accepted a credential without issuance")
+	}
+	_, parent := registerInstance(t, a, first)
+	use, err := a.SetClientUse(first, parent, "debug", "board", "operation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, err := a.DelegateClientInstance(first, parent, use.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, proof, err := a.RegisterClientInstance(first, InstanceRegistration{Name: "fixture child", Entry: "cli", Delegation: ticket})
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := a.BindClientInstance(WithInstanceProof(first, proof), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scoped, err := a.RegisterDebugObservation(child, q)
+	if err != nil || scoped.ID == original.ID {
+		t.Fatalf("child observation = %v, %v", scoped, err)
+	}
+	if _, err := a.ReportDebugObservation(child, report); err == nil {
+		t.Fatal("child reported as parent")
+	}
+	report.ID = scoped.ID
+	if _, err := a.ReportDebugObservation(first, report); err == nil {
+		t.Fatal("parent reported as child")
+	}
+	if _, err := a.ReportDebugObservation(child, report); err != nil {
+		t.Fatal(err)
+	}
+	q.RequestID, q.SessionID = "other target", "other"
+	if _, err := a.RegisterDebugObservation(child, q); err == nil {
+		t.Fatal("child registered another target")
+	}
+	if err := a.EndClientInstance(first, proof); err != nil {
+		t.Fatal(err)
+	}
+	report.Sequence++
+	if _, err := a.ReportDebugObservation(child, report); err == nil {
+		t.Fatal("ended child continued reporting")
 	}
 }
 

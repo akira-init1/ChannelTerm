@@ -1384,7 +1384,7 @@ have a non-applicable target TCP port. SSH-terminal TCP debugging retains a sepa
 `debug_observation_register` requires write authorization and accepts:
 
 - `owner`: private 32..128-character capability; never publish it in metadata.
-- `request_id`: 1..128 characters, deduplicated under the authenticated client. Exact retries
+- `request_id`: 1..128 characters, deduplicated within the credential issuance and delegation. Exact retries
   return the original operation; conflicting reuse fails.
 - `name`: nonempty printable UTF-8 display name, at most 128 bytes.
 - `mode`: `tcp`, `ssh_tunnel`, `ssh_stdio`, `ssh_terminal`, or `ssh_terminal_tcp`.
@@ -1403,8 +1403,10 @@ registration rather than growing without limit. There is no speculative process 
 GDB/MI record, at most 8192 bytes), and `ports` containing the current endpoint evidence.
 `ssh_tunnel` also requires independent `tunnel_state` using the same connection states; other
 modes omit it or use `not_applicable`. Configured endpoints cannot change. Omitted observed
-endpoints become unknown. The registering authenticated client and owner must both match;
-credentials cannot report as another client. It returns `{operation}`. Manual registrations
+endpoints become unknown. Reports require the original credential issuance, the same delegation
+when one was used, and the private owner capability. After credential rotation, register a new
+observation. A delegated reporter can associate only its original Session registration and must
+have a live instance to report. The response is `{operation}`. Manual registrations
 cannot report an observed state. A new MI registration is needed to install a structured observer.
 
 Reports are always labelled `source=client_report`, even when MI parses successfully. The adapter

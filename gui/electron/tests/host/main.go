@@ -272,6 +272,7 @@ func run() error {
 		case "debug-overview":
 			// Explicit fixture registration exercises the real Application snapshot.
 			ctx := app.WithClientIdentity(context.Background(), session.ClientIdentity{ID: "CL-fixture", Name: "Fixture executor", Kind: "user"})
+			ctx = app.WithCredentialGeneration(ctx, config.CredentialGenerationTag("fixture-debug-reporter"))
 			ctx = app.WithClientAccess(ctx, app.ClientAccess{Write: true})
 			registered, err := application.RegisterDebugObservation(ctx, app.DebugRegistration{Owner: strings.Repeat("fixture-owner", 3), RequestID: "overview", Name: "Network fixture", Mode: "ssh_tunnel", Executor: "mi", SessionID: core.ID(), Ports: []app.DebugPort{{Role: "ssh", Configured: "host.example:2222"}, {Role: "target", Configured: "127.0.0.1:2345"}, {Role: "local_forward", Configured: "127.0.0.1:0"}}})
 			actionErr = err

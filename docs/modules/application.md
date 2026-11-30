@@ -777,8 +777,9 @@ identity and last state-update time. Existing bridge/managed public response con
 unchanged. Managed execution remains subject to its existing environment and recovery rules.
 
 `RegisterDebugObservation` and `ReportDebugObservation` own in-memory external observation
-records (128 per Host lifetime). Registration is idempotent per authenticated client/request ID;
-reports require the same client and private owner digest, with monotonically increasing sequence
+records (128 per Host lifetime). Registration is idempotent within the same credential issuance
+and delegation for a given request ID. Reports require the original reporter and private owner
+capability, with monotonically increasing sequence
 and exact latest-retry deduplication. A full optional Session ID associates context without
 acquiring that terminal's lease. Manual registrations stay unknown; structured MI reports are
 labelled client assertions, never promoted to Host verification. Thirty-second report expiry

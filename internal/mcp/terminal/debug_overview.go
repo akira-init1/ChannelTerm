@@ -22,9 +22,9 @@ func (t *debugObservationTool) Description() string {
 	case "debug_overview":
 		return "Read one bounded, capability-free Host snapshot of registered serial bridges, managed GDB and TCP/SSH debug observations. No target I/O, process/port scanning, lease renewal or debugger control. Client reports are labelled and stale after 30 seconds; missing evidence is unknown."
 	case "debug_observation_register":
-		return "Register external TCP, SSH tunnel, SSH stdio or SSH-terminal GDB metadata without starting or controlling anything. Bind reports to this authenticated client and a private owner. manual registrations remain unknown; mi executors can report their owned structured MI stream. Full optional Session ID associates context only, without an input lease. Maximum 128 retained registrations; reuse request_id and all parameters exactly."
+		return "Register external TCP, SSH tunnel, SSH stdio or SSH-terminal GDB metadata without starting or controlling anything. Bind reports to this credential issuance, delegation and private owner. Manual registrations remain unknown. MI executors can report their own structured MI stream. A full optional Session ID associates context without an input lease. Maximum 128 retained registrations. Reuse request_id and all parameters exactly."
 	default:
-		return "Report one registered executor's connection snapshot and optional GDB/MI record. Requires the registering credential and owner. Monotonic sequence; latest exact retry is idempotent without refreshing freshness. Does not store raw MI text, execute commands, verify client claims or renew a lease. Include current observed endpoints; omitted evidence becomes unknown."
+		return "Report one registered executor's connection snapshot and optional GDB/MI record. Requires the original credential issuance, delegation and private owner. Register again after credential rotation. Sequence increases. The latest exact retry preserves freshness. Does not store raw MI text, execute commands, verify client claims or renew a lease. Include current observed endpoints. Omitted evidence becomes unknown."
 	}
 }
 func (t *debugObservationTool) InputSchema() tool.InputSchema {

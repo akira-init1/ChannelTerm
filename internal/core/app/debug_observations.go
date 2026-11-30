@@ -47,13 +47,39 @@ type DebugObservationReport struct {
 type debugObservations struct {
 	mu       sync.Mutex
 	runs     map[string]*debugObservationRun
-	requests map[string]string
+	requests map[debugStartKey]string
 }
 type debugObservationRun struct {
 	item                        DebugObservation
+	reporter                    resultOwner
 	owner, registration, report [32]byte
 	sequence                    uint64
 	executor                    string
+}
+
+// Reports can outlive a device connection, but remain bound to the original
+// credential issuance and any live delegation to that registration.
+func (a *Application) debugReporter(ctx context.Context) (resultOwner, string, error) {
+	if err := ctx.Err(); err != nil {
+		return resultOwner{}, "", err
+	}
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return resultOwner{}, "", err
+	}
+	owner, ok := resultOwnerFromContext(ctx)
+	if !ok {
+		return resultOwner{}, "", ErrClientPermissionDenied
+	}
+	if ClientIdentityFromContext(ctx).InstanceID != "" || ctx.Value(instanceProofKey{}) != nil {
+		ref, err := a.instanceTargetReference(ctx)
+		return owner, ref, err
+	}
+	return owner, "", nil
+}
+
+// The instance proof and an enclosing device request may each narrow the target.
+func (a *Application) matchesReportRegistration(ctx context.Context, scope, original string) bool {
+	return (scope == "" || scope == original) && a.matchesRequestRegistration(ctx, original)
 }
 
 func debugText(s string, maximum int) bool {
@@ -153,17 +179,15 @@ func normalizeDebugPorts(mode string, ports []DebugPort, report bool) ([]DebugPo
 // At most 128 registrations are retained per Host lifetime, including completed
 // operations. Reports require both this capability and the registering client.
 func (a *Application) RegisterDebugObservation(ctx context.Context, q DebugRegistration) (DebugObservation, error) {
+	reporter, scope, err := a.debugReporter(ctx)
+	if err != nil {
+		return DebugObservation{}, err
+	}
 	finish, idleErr := a.beginIdleWork()
 	if idleErr != nil {
 		return DebugObservation{}, idleErr
 	}
 	defer finish()
-	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
-		return DebugObservation{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		return DebugObservation{}, err
-	}
 	if len(q.Owner) < 32 || len(q.Owner) > 128 || q.RequestID == "" || !debugText(q.RequestID, 128) || q.Name == "" || !debugText(q.Name, 128) || !debugText(q.SessionID, 512) || (q.Executor != "manual" && q.Executor != "mi") {
 		return DebugObservation{}, errors.New("invalid debug registration")
 	}
@@ -180,11 +204,14 @@ func (a *Application) RegisterDebugObservation(ctx context.Context, q DebugRegis
 	client := ClientIdentityFromContext(ctx)
 	encoded, _ := json.Marshal(q)
 	digest := sha256.Sum256(encoded)
-	key := client.ID + "\x00" + q.RequestID
+	key := debugStartKey{reporter, q.RequestID}
 	a.observations.mu.Lock()
 	defer a.observations.mu.Unlock()
 	if id := a.observations.requests[key]; id != "" {
 		r := a.observations.runs[id]
+		if !a.matchesReportRegistration(ctx, scope, r.item.reference) {
+			return DebugObservation{}, ErrClientPermissionDenied
+		}
 		if r.registration != digest {
 			return DebugObservation{}, errors.New("conflicting debug registration retry")
 		}
@@ -203,6 +230,9 @@ func (a *Application) RegisterDebugObservation(ctx context.Context, q DebugRegis
 	} else if strings.HasPrefix(q.Mode, "ssh_terminal") {
 		return DebugObservation{}, errors.New("terminal debugger requires full SSH Session ID")
 	}
+	if !a.matchesReportRegistration(ctx, scope, reference) {
+		return DebugObservation{}, ErrClientPermissionDenied
+	}
 	if len(a.observations.runs) >= 128 {
 		return DebugObservation{}, errors.New("debug observation retention limit reached")
 	}
@@ -216,9 +246,9 @@ func (a *Application) RegisterDebugObservation(ctx context.Context, q DebugRegis
 	}
 	if a.observations.runs == nil {
 		a.observations.runs = map[string]*debugObservationRun{}
-		a.observations.requests = map[string]string{}
+		a.observations.requests = map[debugStartKey]string{}
 	}
-	a.observations.runs[item.ID] = &debugObservationRun{item: item, owner: sha256.Sum256([]byte(q.Owner)), registration: digest, executor: q.Executor}
+	a.observations.runs[item.ID] = &debugObservationRun{item: item, reporter: reporter, owner: sha256.Sum256([]byte(q.Owner)), registration: digest, executor: q.Executor}
 	a.observations.requests[key] = item.ID
 	return cloneDebugObservation(item), nil
 }
@@ -243,17 +273,15 @@ func debugConnection(s string) bool {
 // MI text or inspecting terminal output. Disconnect/staleness invalidates current
 // state; reports neither renew a debug lease nor control the debugger/target.
 func (a *Application) ReportDebugObservation(ctx context.Context, q DebugObservationReport) (DebugObservation, error) {
+	reporter, scope, err := a.debugReporter(ctx)
+	if err != nil {
+		return DebugObservation{}, err
+	}
 	finish, idleErr := a.beginIdleWork()
 	if idleErr != nil {
 		return DebugObservation{}, idleErr
 	}
 	defer finish()
-	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
-		return DebugObservation{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		return DebugObservation{}, err
-	}
 	if q.Sequence == 0 || q.Sequence > 1<<53-1 || !debugConnection(q.Connection) || len(q.MI) > 8192 || len(q.Owner) < 32 || len(q.Owner) > 128 || !debugText(q.ID, 128) || len(q.Ports) > 3 {
 		return DebugObservation{}, errors.New("invalid debug report")
 	}
@@ -271,7 +299,8 @@ func (a *Application) ReportDebugObservation(ctx context.Context, q DebugObserva
 	a.observations.mu.Lock()
 	defer a.observations.mu.Unlock()
 	r := a.observations.runs[q.ID]
-	if r == nil || subtle.ConstantTimeCompare(owner[:], r.owner[:]) != 1 || r.item.Client.ID != ClientIdentityFromContext(ctx).ID {
+	if r == nil || r.reporter != reporter || subtle.ConstantTimeCompare(owner[:], r.owner[:]) != 1 ||
+		!a.matchesReportRegistration(ctx, scope, r.item.reference) {
 		return DebugObservation{}, errors.New("unknown debug observation or invalid reporter")
 	}
 	if r.executor != "mi" {
