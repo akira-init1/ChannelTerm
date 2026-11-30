@@ -44,6 +44,47 @@ func registerInstance(t *testing.T, a *Application, ctx context.Context) (Client
 	return v, p
 }
 
+func TestCredentialRotationFencesInstanceProofAndPendingDelegation(t *testing.T) {
+	a, credential, _ := instanceFixture(t)
+	original := WithCredentialGeneration(credential, "first-issuance")
+	rotated := WithCredentialGeneration(credential, "new-issuance")
+	_, proof := registerInstance(t, a, original)
+	use, err := a.SetClientUse(original, proof, "active", "board", "operation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, err := a.DelegateClientInstance(original, proof, use.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err := a.BindClientInstance(WithInstanceProof(original, proof), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.BeginClientCall(WithCredentialGeneration(bound, "new-issuance"), "board", "terminal_write", true); !errors.Is(err, ErrClientInstance) {
+		t.Fatalf("operation used a registration from a different issuance: %v", err)
+	}
+	before := a.idle.epoch
+	for _, other := range []context.Context{rotated, credential} {
+		if _, err := a.BindClientInstance(WithInstanceProof(other, proof), "mcp"); !errors.Is(err, ErrClientInstance) {
+			t.Errorf("previous proof bound after credential change: %v", err)
+		}
+		if _, _, err := a.RegisterClientInstance(other, InstanceRegistration{Name: "child", Entry: "cli", Delegation: ticket}); !errors.Is(err, ErrClientInstance) {
+			t.Errorf("previous delegation consumed after credential change: %v", err)
+		}
+	}
+	if a.idle.epoch != before {
+		t.Fatal("failed delegation advanced the Host idle epoch")
+	}
+	if _, _, err := a.RegisterClientInstance(original, InstanceRegistration{Name: "valid child", Entry: "cli", Delegation: ticket}); err != nil {
+		t.Fatal("denied redemption consumed the valid ticket", err)
+	}
+	_, fresh := registerInstance(t, a, rotated)
+	if _, err := a.BindClientInstance(WithInstanceProof(rotated, fresh), "mcp"); err != nil {
+		t.Fatalf("fresh registration rejected: %v", err)
+	}
+}
+
 func TestClientInstancePresenceAndExpiryDoNotOwnSessions(t *testing.T) {
 	a, ctx, now := instanceFixture(t)
 	first, p := registerInstance(t, a, ctx)

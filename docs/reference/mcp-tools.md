@@ -59,7 +59,9 @@ per-request credential/grant checks continue to apply. All successful results in
 Names/keys are nonempty trimmed UTF-8 up to 128 bytes; `entry` is up to 32 bytes. Control characters
 are rejected. The action payload is limited to 4096 bytes. `entry` is an unverified display claim
 (for example `cli`, `electron` or `agent`), not the authenticated `kind`. Host binds the registration
-to the request credential; stdio/local registration has `kind: unknown` and no registered client ID.
+to the request credential issuance. A rotated token needs a new registration and fresh child
+delegations even if its public client ID is unchanged. Stdio/local registration has
+`kind: unknown` and no registered client ID.
 
 Instances expire after 60 seconds; renew every 20 seconds. End is idempotent while its record is
 retained, but expired/ended instances cannot be renewed or used for new calls. There are at most

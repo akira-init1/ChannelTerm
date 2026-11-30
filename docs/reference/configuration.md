@@ -173,6 +173,8 @@ Hosts using the same directory share one authentication domain; separate directo
 `http-host.json` contains version 1 and a random public `host_id` (`H-` plus 32 lowercase hex digits).
 The ID selects `http-clients-<host_id>.json` and its adjacent `.local-token`; it is not a secret.
 Do not edit or delete the identity manifest to rotate a client credential.
+After rotating an Agent credential, reconnect with the new token and register a fresh client
+instance. Discard previously issued instance proofs and pending child delegations.
 
 The client override `CHANNELTERM_HTTP_AUTH_TOKEN` can authenticate an explicit target Host.
 The Host never reads it as a shared access secret. Agent credentials use 32 random bytes;

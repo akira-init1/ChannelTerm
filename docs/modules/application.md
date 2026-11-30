@@ -709,7 +709,8 @@ Resumable checkpoints retain an optional initial public identity; reports normal
 separately from authenticated current provenance. Neither observation path changes lease lifetime.
 
 Application owns bounded instance registration, renewal, end, public snapshots and explicit
-Session uses. Registration binds the authenticated client, while names and declared executable
+Session uses. Registration binds the authenticated client and its credential issuance. Rotation
+requires fresh registration before a new call can use instance control or delegation. Names and declared executable
 labels remain unverified claims. Private capability digests stay in Application memory; public
 instance/use IDs are not authorization. Local/stdio registration has unknown identity rather than
 an invented human identity. The [MCP instance contract](../reference/mcp-tools.md#client-instance-presence)

@@ -80,7 +80,8 @@ type InstanceRegistration struct {
 }
 
 type instanceRecord struct {
-	expiryReported bool // diagnostic edge only; presence authority still uses ExpiresAt
+	expiryReported bool   // diagnostic edge only; presence authority still uses ExpiresAt
+	credential     string // issuance verified when this instance registered
 	view           ClientInstance
 	secret         [32]byte
 	uses           map[string]InstanceUse
@@ -88,8 +89,8 @@ type instanceRecord struct {
 	target         string
 }
 type instanceDelegation struct {
-	clientID, parentID, operationID, target string
-	expires                                 time.Time
+	parentID, operationID, target string
+	expires                       time.Time
 }
 type clientInstances struct {
 	mu          sync.Mutex
@@ -150,10 +151,25 @@ func (a *Application) RegisterClientInstance(ctx context.Context, q InstanceRegi
 	if a.idle.draining {
 		return ClientInstance{}, InstanceProof{}, ErrHostDraining
 	}
-	a.idle.epoch++
-	a.idle.exitSince = time.Time{}
 	now := r.clock()
 	r.sweep(now, leases)
+	var ticket [sha256.Size]byte
+	var parent instanceDelegation
+	if q.Delegation != "" {
+		ticket = sha256.Sum256([]byte(q.Delegation))
+		var ok bool
+		parent, ok = r.delegations[ticket]
+		if !ok || !now.Before(parent.expires) {
+			return ClientInstance{}, InstanceProof{}, ErrClientInstance
+		}
+		p := r.entries[parent.parentID]
+		if !p.matchesCredential(ctx) || p.view.State == "ended" || !now.Before(p.view.ExpiresAt) {
+			return ClientInstance{}, InstanceProof{}, ErrClientInstance
+		}
+		if _, ok := p.uses[parent.operationID]; !ok {
+			return ClientInstance{}, InstanceProof{}, ErrClientInstance
+		}
+	}
 	if len(r.entries) >= maxClientInstances {
 		// Short CLI invocations must not exhaust admission merely by leaving
 		// retained history. Evict only the oldest offline record with no work.
@@ -175,36 +191,30 @@ func (a *Application) RegisterClientInstance(ctx context.Context, q InstanceRegi
 		}
 		delete(r.entries, oldest.view.ID)
 	}
-	var parent instanceDelegation
 	if q.Delegation != "" {
-		key := sha256.Sum256([]byte(q.Delegation))
-		var ok bool
-		parent, ok = r.delegations[key]
-		if !ok || parent.clientID != client.ID || !now.Before(parent.expires) {
-			return ClientInstance{}, InstanceProof{}, ErrClientInstance
-		}
-		p := r.entries[parent.parentID]
-		if p == nil || p.view.State == "ended" || !now.Before(p.view.ExpiresAt) {
-			return ClientInstance{}, InstanceProof{}, ErrClientInstance
-		}
-		if _, ok := p.uses[parent.operationID]; !ok {
-			return ClientInstance{}, InstanceProof{}, ErrClientInstance
-		}
-		delete(r.delegations, key)
+		delete(r.delegations, ticket)
 	}
+	a.idle.epoch++
+	a.idle.exitSince = time.Time{}
 	proof := InstanceProof{ID: "CI-" + rand.Text(), Secret: rand.Text()}
 	view := ClientInstance{ID: proof.ID, Client: client, Name: q.Name, DeclaredEntry: q.Entry, ParentInstanceID: parent.parentID, ParentOperationID: parent.operationID, State: "online", ExpiresAt: now.Add(ClientInstanceTTL), Uses: []InstanceUse{}}
 	if r.entries == nil {
 		r.entries = make(map[string]*instanceRecord)
 	}
-	r.entries[proof.ID] = &instanceRecord{view: view, secret: sha256.Sum256([]byte(proof.Secret)), uses: make(map[string]InstanceUse), keys: make(map[string]string), target: parent.target}
+	r.entries[proof.ID] = &instanceRecord{view: view, credential: credentialGeneration(ctx), secret: sha256.Sum256([]byte(proof.Secret)), uses: make(map[string]InstanceUse), keys: make(map[string]string), target: parent.target}
 	return view, proof, nil
+}
+
+// A stable client ID survives rotation. Reusing it cannot revive the old
+// presence proof, its live control or an unconsumed delegation.
+func (e *instanceRecord) matchesCredential(ctx context.Context) bool {
+	return e != nil && e.view.Client.ID == ClientIdentityFromContext(ctx).ID && e.credential == credentialGeneration(ctx)
 }
 
 func (r *clientInstances) authenticate(ctx context.Context, proof InstanceProof, allowEnded bool) (*instanceRecord, error) {
 	e := r.entries[proof.ID]
 	digest := sha256.Sum256([]byte(proof.Secret))
-	if e == nil || len(proof.Secret) > 128 || subtle.ConstantTimeCompare(digest[:], e.secret[:]) != 1 || e.view.Client.ID != ClientIdentityFromContext(ctx).ID {
+	if !e.matchesCredential(ctx) || len(proof.Secret) > 128 || subtle.ConstantTimeCompare(digest[:], e.secret[:]) != 1 {
 		return nil, ErrClientInstance
 	}
 	if !allowEnded && (e.view.State == "ended" || !r.clock().Before(e.view.ExpiresAt)) {
@@ -409,7 +419,7 @@ func (a *Application) DelegateClientInstance(ctx context.Context, proof Instance
 	if r.delegations == nil {
 		r.delegations = make(map[[32]byte]instanceDelegation)
 	}
-	r.delegations[sha256.Sum256([]byte(secret))] = instanceDelegation{clientID: e.view.Client.ID, parentID: e.view.ID, operationID: useID, target: use.SessionID, expires: r.clock().Add(30 * time.Second)}
+	r.delegations[sha256.Sum256([]byte(secret))] = instanceDelegation{parentID: e.view.ID, operationID: useID, target: use.SessionID, expires: r.clock().Add(30 * time.Second)}
 	return secret, nil
 }
 
@@ -461,6 +471,12 @@ func (a *Application) BeginClientCall(ctx context.Context, target, label string,
 		r.mu.Unlock()
 		return ctx, nil, ErrHostDraining
 	}
+	proof, _ := ctx.Value(instanceProofKey{}).(InstanceProof)
+	e, err := r.authenticate(ctx, proof, false)
+	if err != nil || e.view.ID != client.InstanceID {
+		r.mu.Unlock()
+		return ctx, nil, ErrClientInstance
+	}
 	resolved, ref := "", ""
 	if target != "" {
 		terminal, reference, ok := a.manager.GetWithReference(strings.TrimSpace(target))
@@ -470,12 +486,11 @@ func (a *Application) BeginClientCall(ctx context.Context, target, label string,
 		}
 		resolved, ref = terminal.ID(), reference
 	}
-	e := r.entries[client.InstanceID]
-	if e == nil || e.target != "" && e.target != resolved {
+	if e.target != "" && e.target != resolved {
 		r.mu.Unlock()
 		return ctx, nil, ErrClientInstance
 	}
-	if proof, ok := ctx.Value(instanceProofKey{}).(InstanceProof); ok && proof.UseID != "" {
+	if proof.UseID != "" {
 		use, exists := e.uses[proof.UseID]
 		if !exists || use.SessionID != resolved {
 			r.mu.Unlock()
