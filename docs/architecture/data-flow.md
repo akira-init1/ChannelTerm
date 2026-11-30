@@ -421,8 +421,10 @@ CLI composition authenticates HTTP requests only against a
 bounded independent-client registration store owned by Core config. A public, persistent Host
 identity selects that store independently of credentials; Core config publishes the identity after initializing its store. Independent
 credentials attach public provenance and current request grants to the context before MCP/desktop
-adaptation. Application defines read/write/management access checks; adapters classify tool or
-route effects before invoking a use case. The Agent MCP and human operator routes check different credential audiences before entering the same protocol adapter. Retired shared and human management credentials are rejected before dispatch.
+adaptation. Adapters classify tool and route effects. Application checks authority at the use case,
+including account-wide grants for registration management, file policy reload and desktop listener
+settings. The Agent MCP and human operator routes check different credential audiences before
+entering the same protocol adapter. Retired shared and human management credentials are rejected before dispatch.
 Application records that source through writes, leases and operation
 events; Session retains it without interpreting credentials. Transports still
 receive raw bytes only. The CLI and Electron submit identity operations to the same Application use case. The management-only Agent route shares the existing listener; official Agent CLIs run on the operator’s machine. See

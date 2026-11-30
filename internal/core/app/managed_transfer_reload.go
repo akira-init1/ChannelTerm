@@ -16,10 +16,8 @@ import (
 // Publication fences new admissions and requests cancellation of affected workers.
 // Their status remains observable while cleanup proceeds independently.
 func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
-	user := ClientIdentityFromContext(ctx)
-	access, ok := ctx.Value(clientAccessKey{}).(ClientAccess)
-	if !ok || !access.Manage || user.ID == "" || user.Kind != "user" || user.ParentInstanceID != "" {
-		return ErrClientPermissionDenied
+	if err := CheckHostManagement(ctx); err != nil {
+		return err
 	}
 	c := &a.transfers
 	c.reload.Lock()

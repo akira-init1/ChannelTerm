@@ -22,7 +22,8 @@ func AgentHandler(store config.ClientStore) http.Handler {
 			http.Error(w, "browser origin rejected", http.StatusForbidden)
 			return
 		}
-		if app.ClientIdentityFromContext(r.Context()).Kind != "user" || app.CheckClientAccess(r.Context(), app.ClientManage) != nil {
+		ctx := r.Context()
+		if app.CheckHostManagement(ctx) != nil {
 			http.Error(w, "management credential required", http.StatusForbidden)
 			return
 		}
@@ -38,7 +39,7 @@ func AgentHandler(store config.ClientStore) http.Handler {
 			http.Error(w, "invalid agent request", http.StatusBadRequest)
 			return
 		}
-		result, err := app.ManageAgent(store, q)
+		result, err := app.ManageAgent(ctx, store, q)
 		if err != nil {
 			if errors.Is(err, config.ErrAgentNotFound) {
 				http.Error(w, "agent identity not found", http.StatusNotFound)

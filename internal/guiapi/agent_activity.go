@@ -28,7 +28,8 @@ type AgentActivityReply struct {
 func AgentActivityHandler(store config.ClientStore, tracker *app.AgentActivityTracker, listTransfers func(context.Context) ([]app.TransferSummary, error)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if len(r.Header.Values("Origin")) != 0 || app.ClientIdentityFromContext(r.Context()).Kind != "user" || app.CheckClientAccess(r.Context(), app.ClientManage) != nil {
+		ctx := r.Context()
+		if len(r.Header.Values("Origin")) != 0 || app.CheckHostManagement(ctx) != nil {
 			reply(w, http.StatusForbidden, map[string]string{"error": "management_required"})
 			return
 		}
@@ -49,7 +50,7 @@ func AgentActivityHandler(store config.ClientStore, tracker *app.AgentActivityTr
 		}
 		snapshot := tracker.Snapshot(q)
 		if listTransfers != nil {
-			if transfers, err := listTransfers(r.Context()); err == nil {
+			if transfers, err := listTransfers(ctx); err == nil {
 				snapshot.AddTransferProgress(transfers)
 			}
 		}

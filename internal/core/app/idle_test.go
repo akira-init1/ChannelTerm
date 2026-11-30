@@ -224,10 +224,14 @@ func TestDesktopBackgroundRetainsOnlyListenerAndIdleAgentCannotPinIt(t *testing.
 	a.idle.policy.ExitTimeout = time.Second
 	agent := controlTestClient(t, a, "CL-agent", "agent")
 	human := controlTestClient(t, a, "CL-human", "user")
+	admin := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-human", Kind: "user"}), ClientAccess{Manage: true})
 	if err := a.SetDesktopBackground(agent, true); !errors.Is(err, ErrClientPermissionDenied) {
 		t.Fatal(err)
 	}
-	if err := a.SetDesktopBackground(human, true); err != nil {
+	if err := a.SetDesktopBackground(human, true); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatalf("terminal instance changed the listener policy: %v", err)
+	}
+	if err := a.SetDesktopBackground(admin, true); err != nil {
 		t.Fatal(err)
 	}
 	proof := human.Value(instanceProofKey{}).(InstanceProof)
@@ -245,7 +249,10 @@ func TestDesktopBackgroundRetainsOnlyListenerAndIdleAgentCannotPinIt(t *testing.
 	if sweepIdle(t, a) {
 		t.Fatal("background listener exited")
 	}
-	if err := a.SetDesktopBackground(human, false); err != nil {
+	if err := a.SetDesktopBackground(human, false); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatalf("ended instance changed the listener policy: %v", err)
+	}
+	if err := a.SetDesktopBackground(admin, false); err != nil {
 		t.Fatal(err)
 	}
 	sweepIdle(t, a)
@@ -253,7 +260,7 @@ func TestDesktopBackgroundRetainsOnlyListenerAndIdleAgentCannotPinIt(t *testing.
 	if !sweepIdle(t, a) {
 		t.Fatal("idle agent kept listener running")
 	}
-	if err := a.SetDesktopBackground(human, true); !errors.Is(err, ErrHostDraining) {
+	if err := a.SetDesktopBackground(admin, true); !errors.Is(err, ErrHostDraining) {
 		t.Fatal(err)
 	}
 }

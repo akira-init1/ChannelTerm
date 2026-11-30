@@ -321,6 +321,7 @@ read/cleanup operations and do not grant stream-write authority. See [Session co
 The authenticated local desktop management route `/gui/v1/background-mcp` accepts an empty
 `PUT` to keep the current companion listening and an empty `DELETE` to restore idle exit.
 Success returns 204. The route rejects browser origins and requires a user credential with
-management access. A manual Host, draining Host or companion with Session reclamation disabled
+account-wide management access. Terminal instance and operation authority do not authorize
+listener policy changes. A manual Host, draining Host or companion with Session reclamation disabled
 returns 409. Discover support and read the effective grace periods through `host_idle_status`.
 Session use, operation ownership and device release continue independently.

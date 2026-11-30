@@ -203,8 +203,8 @@ func (a *Application) idleReasonLocked(id, ref string, debug map[string]bool, no
 // SetDesktopBackground changes only this desktop listener's idle exit behavior.
 // Device reclamation, active work and the admission fence remain authoritative.
 func (a *Application) SetDesktopBackground(ctx context.Context, enabled bool) error {
-	if err := CheckClientAccess(ctx, ClientManage); err != nil || ClientIdentityFromContext(ctx).Kind != "user" {
-		return ErrClientPermissionDenied
+	if err := CheckHostManagement(ctx); err != nil {
+		return err
 	}
 	a.instances.mu.Lock()
 	if a.idle.draining {

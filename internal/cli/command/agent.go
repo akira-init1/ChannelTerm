@@ -118,7 +118,7 @@ func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.
 		if err != nil {
 			return app.AgentResult{}, err
 		}
-		return app.ManageAgent(store, q)
+		return app.ManageAgent(app.WithLocalOperator(ctx), store, q)
 	}
 	u, err := agentManagementEndpoint(endpoint)
 	if err != nil {

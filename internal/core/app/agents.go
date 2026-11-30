@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -21,11 +22,19 @@ type AgentResult struct {
 	Token    string                   `json:"credential,omitempty"`
 }
 
-// ManageAgent dispatches trusted local or authenticated HTTP requests to the
-// Host's registration store. It never selects a local third-party executable.
-func ManageAgent(store config.ClientStore, q AgentRequest) (AgentResult, error) {
+// ManageAgent checks the caller before reading or changing the Host registration
+// store. Only successful issuance returns a one-time credential.
+func ManageAgent(ctx context.Context, store config.ClientStore, q AgentRequest) (AgentResult, error) {
+	// Direct CLI registration management also accepts the local account's
+	// filesystem authority, independently of any running Host.
+	err := ctx.Err()
+	if !localOperator(ctx) {
+		err = CheckHostManagement(ctx)
+	}
+	if err != nil {
+		return AgentResult{}, err
+	}
 	var result AgentResult
-	var err error
 	switch q.Action {
 	case "list":
 		if q.ID != "" || q.Product != "" || q.Name != "" {

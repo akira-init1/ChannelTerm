@@ -158,6 +158,23 @@ func CheckClientAccess(ctx context.Context, effect ClientEffect) error {
 	return ErrClientPermissionDenied
 }
 
+// CheckHostManagement requires an authenticated human with account-wide
+// management authority. A terminal instance, delegation or
+// operation cannot supply the authority for Host-wide administrative requests.
+func CheckHostManagement(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	client := ClientIdentityFromContext(ctx)
+	if client.Kind != "user" || CheckClientAccess(ctx, ClientManage) != nil {
+		return ErrClientPermissionDenied
+	}
+	if client.InstanceID != "" || client.ParentInstanceID != "" || client.OperationID != "" || ctx.Value(instanceProofKey{}) != nil {
+		return ErrClientPermissionDenied
+	}
+	return nil
+}
+
 // A retained result belongs to one credential issuance or to the local operator.
 // A delegated instance is confined to its own results even when it authenticates
 // with its parent's credential. The zero value never authorizes access.
