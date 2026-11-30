@@ -263,9 +263,10 @@ func run() error {
 			switch command.Data {
 			case "send":
 				ref, _ := manager.Reference(core.ID())
+				generation, _ := manager.RegistrationIdentity(core.ID(), ref)
 				settings.LiveSessions = map[string]config.LiveFilePolicy{core.ID(): {
-					Reference: ref,
-					Allow:     []config.FilePermission{{ClientID: "CL-fixture", CredentialGeneration: config.CredentialGenerationTag(token), Protocol: "serial", Direction: "send"}},
+					RegistrationGeneration: generation,
+					Allow:                  []config.FilePermission{{ClientID: "CL-fixture", CredentialGeneration: config.CredentialGenerationTag(token), Protocol: "serial", Direction: "send"}},
 				}}
 			case "revoke":
 			default:

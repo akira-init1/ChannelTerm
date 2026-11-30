@@ -62,30 +62,35 @@ func (g fileGrant) selectProtocol(owner resultOwner, backend string, request Tra
 	return "", false
 }
 
-// resolveLiveFileGrants binds explicit human grants to never-reused Manager
-// references. A subsequent Session at the same endpoint needs a fresh grant.
+// resolveLiveFileGrants translates the registration observed by the operator
+// into the runtime reference used by the transfer coordinator.
 func (a *Application) resolveLiveFileGrants(cfg config.FileTransfer) (map[string]fileGrant, error) {
 	grants := make(map[string]fileGrant, len(cfg.LiveSessions))
-	// An SSH task can survive PTY closure. Its physical owner still identifies
-	// the login that a reload can retain or revoke.
-	current := make(map[string]string)
+	if len(cfg.LiveSessions) == 0 {
+		return grants, nil
+	}
+	type registration struct{ id, reference, backend string }
+	current := make(map[string]registration)
+	for _, info := range a.manager.ListInfo() {
+		if info.State == session.StateOpen && info.Metadata.Transport == "serial" {
+			current[info.Generation] = registration{info.ID, info.Metadata.Reference, "serial"}
+		}
+	}
+	// A file task can survive PTY closure. The physical SSH owner retains the
+	// original registration until all independently admitted uses have ended.
 	for _, owner := range a.sshConnections.snapshot() {
-		current[owner.reference] = owner.id
+		current[owner.generation] = registration{owner.id, owner.reference, "ssh"}
 	}
 	for id, policy := range cfg.LiveSessions {
-		backend := "ssh"
-		if id == "" || current[policy.Reference] != id {
-			t, metadata, _ := a.manager.LookupRegistration(policy.Reference)
-			if t == nil || t.ID() != id || metadata.Reference != policy.Reference || metadata.Transport != "serial" || t.State() != session.StateOpen {
-				return nil, errors.New("live file grant requires the current Session ID and registration reference")
-			}
-			backend = "serial"
+		target, ok := current[policy.RegistrationGeneration]
+		if !ok || id == "" || target.id != id || policy.RegistrationGeneration == "" {
+			return nil, errors.New("live file grant requires the Session ID and registration_generation from the same Host session list entry")
 		}
-		allowed, err := compileFileGrant(backend, policy.Allow)
+		allowed, err := compileFileGrant(target.backend, policy.Allow)
 		if err != nil {
 			return nil, fmt.Errorf("Session %q: %w", id, err)
 		}
-		grants[policy.Reference] = allowed
+		grants[target.reference] = allowed
 	}
 	return grants, nil
 }

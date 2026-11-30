@@ -163,10 +163,10 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		next = got.Next
 	}
 	echo()
-	reference := opened.Info.Metadata.Reference
-	publish := func(target, ref string, allow []config.FilePermission) {
+	generation := opened.Info.Generation
+	publish := func(target, observed string, allow []config.FilePermission) {
 		t.Helper()
-		policy := config.LiveFilePolicy{Reference: ref, Allow: allow}
+		policy := config.LiveFilePolicy{RegistrationGeneration: observed, Allow: allow}
 		if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: root, LiveSessions: map[string]config.LiveFilePolicy{target: policy}}}); err != nil {
 			t.Fatal(err)
 		}
@@ -182,7 +182,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 				allow = append(allow, permit(clientID, protocol, direction))
 			}
 		}
-		publish(target, reference, allow)
+		publish(target, generation, allow)
 	}
 	args := func(protocol, request, direction, src, dst string) map[string]any {
 		return map[string]any{"action": "start", "request_id": request, "transport": protocol, "direction": direction, "session_id": id, "sources": []string{src}, "destination": dst}
@@ -216,7 +216,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	}
 	deny()
 	// An unrelated protocol or direction for this same credential cannot authorize SCP send.
-	publish(id, reference, []config.FilePermission{permit(issued.ID, "sftp", "send"), permit(issued.ID, "scp", "receive")})
+	publish(id, generation, []config.FilePermission{permit(issued.ID, "sftp", "send"), permit(issued.ID, "scp", "receive")})
 	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	if s := finish(first, "status"); s["state"] != "completed" || s["transport"] != "sftp" {
 		t.Fatalf("automatic SSH transfer with both protocols granted: %v", s)
 	}
-	publish(id, reference, []config.FilePermission{permit(issued.ID, "scp", "receive")})
+	publish(id, generation, []config.FilePermission{permit(issued.ID, "scp", "receive")})
 	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +399,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		}
 		echo()
 		if action == "revoke" {
-			publish(id, reference, []config.FilePermission{permit(issued.ID, "scp", "receive")})
+			publish(id, generation, []config.FilePermission{permit(issued.ID, "scp", "receive")})
 		}
 		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 			t.Fatalf("active grant reload returned %v", err)
@@ -537,7 +537,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 			t.Fatalf("old confirmation matched new login: %v", err)
 		}
 		id = nextLogin.Info.ID
-		reference = nextLogin.Info.Metadata.Reference
+		generation = nextLogin.Info.Generation
 		next = 0
 		echo()
 		fresh := args("sftp", "after-reconnect", "receive", "/target", "reconnected")

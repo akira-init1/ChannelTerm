@@ -17,8 +17,8 @@ type sshConnections struct {
 }
 
 type registeredSSHConnection struct {
-	id, reference, endpoint string
-	connection              *sshtransport.Connection
+	id, reference, endpoint, generation string
+	connection                          *sshtransport.Connection
 }
 
 func (s *sshConnections) register(info session.SessionInfo, c *sshtransport.Connection) {
@@ -31,7 +31,10 @@ func (s *sshConnections) register(info session.SessionInfo, c *sshtransport.Conn
 	if s.byReference == nil {
 		s.byReference = make(map[string]registeredSSHConnection)
 	}
-	s.byReference[ref] = registeredSSHConnection{info.ID, ref, info.Metadata.Endpoint, c}
+	s.byReference[ref] = registeredSSHConnection{
+		id: info.ID, reference: ref, endpoint: info.Metadata.Endpoint,
+		generation: info.Generation, connection: c,
+	}
 	go func() {
 		<-c.Done()
 		s.mu.Lock()

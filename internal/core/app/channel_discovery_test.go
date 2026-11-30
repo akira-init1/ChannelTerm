@@ -1,8 +1,10 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -11,6 +13,65 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
+
+func TestReloadLiveFileGrantRequiresObservedRegistrationAfterRestart(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "config.toml")
+	operator := transferOperator(t.Context())
+	open := func() (*Application, session.SessionInfo) {
+		t.Helper()
+		a := managedTestApplication(t, root, sshtransport.Config{})
+		a.configPath = path
+		device := newFakeConnectedSession("reused-id")
+		if err := device.Connect(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.manager.RegisterWithMetadata(device, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+			t.Fatal(err)
+		}
+		return a, a.manager.ListInfo()[0]
+	}
+	save := func(observed string) {
+		t.Helper()
+		permission := config.FilePermission{ClientID: "CL-fixture", CredentialGeneration: config.CredentialGenerationTag("test-grant"), Protocol: "serial", Direction: "send"}
+		settings := config.FileTransfer{Root: root, LiveSessions: map[string]config.LiveFilePolicy{
+			"reused-id": {RegistrationGeneration: observed, Allow: []config.FilePermission{permission}},
+		}}
+		if err := config.Save(path, config.File{FileTransfer: settings}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, prior := open()
+	save(prior.Generation)
+	if err := first.ReloadFileTransferConfig(operator); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.manager.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second, next := open()
+	if next.Metadata.Reference != prior.Metadata.Reference || next.ID != prior.ID || next.Generation == prior.Generation {
+		t.Fatal("expected the same ID and alias in a fresh Host")
+	}
+	for _, stale := range []string{prior.Generation, prior.Metadata.Reference} {
+		save(stale)
+		original, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := second.ReloadFileTransferConfig(operator); err == nil {
+			t.Fatal("published a stale grant")
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(original, after) {
+			t.Fatal("reload changed the original configuration", err)
+		}
+	}
+	save(next.Generation)
+	if err := second.ReloadFileTransferConfig(operator); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestCheckpointTargetRequiresFreshBindingOnRestart(t *testing.T) {
 	dir := t.TempDir()
@@ -104,7 +165,7 @@ func TestReusedChannelNicknameCannotCarryFileControlToAnotherRegistration(t *tes
 		if err := a.BindSavedChannel(operator, saved.ID, name, generation); err != nil {
 			t.Fatal(err)
 		}
-		policies[name] = config.LiveFilePolicy{Reference: ref, Allow: []config.FilePermission{{ClientID: "operator", CredentialGeneration: issuer, Protocol: "serial", Direction: "send"}}}
+		policies[name] = config.LiveFilePolicy{RegistrationGeneration: generation, Allow: []config.FilePermission{{ClientID: "operator", CredentialGeneration: issuer, Protocol: "serial", Direction: "send"}}}
 		return saved
 	}
 	first, next := bind("bench"), bind("other")
@@ -193,7 +254,7 @@ func TestChannelDiscoveryAndControlUsePublishedFilePermissions(t *testing.T) {
 	}
 
 	grant := config.FilePermission{ClientID: agent.ID, CredentialGeneration: generation, Protocol: "serial", Direction: "send"}
-	settings := config.FileTransfer{Root: root, LiveSessions: map[string]config.LiveFilePolicy{terminal.ID(): {Reference: ref, Allow: []config.FilePermission{grant}}}}
+	settings := config.FileTransfer{Root: root, LiveSessions: map[string]config.LiveFilePolicy{terminal.ID(): {RegistrationGeneration: registration, Allow: []config.FilePermission{grant}}}}
 	publish := func() {
 		t.Helper()
 		if err := config.Save(a.configPath, config.File{FileTransfer: settings}); err != nil {
@@ -238,10 +299,10 @@ func TestChannelDiscoveryAndControlUsePublishedFilePermissions(t *testing.T) {
 	a.applyConnectionPolicy(key, false)
 	otherIssuance := grant
 	otherIssuance.CredentialGeneration = config.CredentialGenerationTag("fixture-rotation")
-	settings.LiveSessions[terminal.ID()] = config.LiveFilePolicy{Reference: ref, Allow: []config.FilePermission{otherIssuance}}
+	settings.LiveSessions[terminal.ID()] = config.LiveFilePolicy{RegistrationGeneration: registration, Allow: []config.FilePermission{otherIssuance}}
 	publish()
 	check(ctx, ErrClientPermissionDenied)
-	settings.LiveSessions[terminal.ID()] = config.LiveFilePolicy{Reference: ref, Allow: []config.FilePermission{grant}}
+	settings.LiveSessions[terminal.ID()] = config.LiveFilePolicy{RegistrationGeneration: registration, Allow: []config.FilePermission{grant}}
 	// Retaining the configured rule while disabling its root cannot leave a live proof.
 	settings.Root = ""
 	publish()

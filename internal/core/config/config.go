@@ -56,10 +56,11 @@ type FileTransfer struct {
 }
 
 // LiveFilePolicy pairs the opaque Session ID used as its table key with the
-// operator-confirmed registration. Reconnecting requires a new grant.
+// operator-confirmed registration generation. The TOML reference is retained
+// verbatim on configuration edits. Reconnecting requires a new grant.
 type LiveFilePolicy struct {
-	Reference string           `toml:"reference"`
-	Allow     []FilePermission `toml:"allow"`
+	RegistrationGeneration string           `toml:"reference"`
+	Allow                  []FilePermission `toml:"allow"`
 }
 
 // ProfileFilePolicy identifies the authorized SSH principal separately from

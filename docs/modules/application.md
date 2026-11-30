@@ -42,6 +42,9 @@ lease and restores the child shell before release. Failed recovery closes that S
 Profile-backed SFTP/SCP opens a dedicated connection. External callers need a grant
 for their credential generation, direction and protocol on the profile's account and
 pinned SSH peer. Reload checks that same permission before retaining each job.
+For a live grant, reload resolves the operator's observed registration generation and full
+Session ID to an open serial Session or a retained SSH Connection. A later Host cannot
+publish a grant for a replacement that reused the earlier ID and short reference.
 A live SSH task validates the current
 Session control proof and its credential issuance's grant for the requested direction and
 protocol, then reserves a file use on the exact

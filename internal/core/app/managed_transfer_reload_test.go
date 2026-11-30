@@ -234,7 +234,8 @@ func TestReloadCancelsOnlySerialJobsLosingTheirDirection(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, ref, _ := a.manager.GetWithReference(id)
-		policy := config.LiveFilePolicy{Reference: ref}
+		generation, _ := a.manager.RegistrationIdentity(id, ref)
+		policy := config.LiveFilePolicy{RegistrationGeneration: generation}
 		for _, direction := range []string{"send", "receive"} {
 			policy.Allow = append(policy.Allow, config.FilePermission{ClientID: "CL-test", CredentialGeneration: tag, Protocol: "serial", Direction: direction})
 			_, stop := context.WithCancel(t.Context())

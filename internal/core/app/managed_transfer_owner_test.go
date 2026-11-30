@@ -54,6 +54,7 @@ func TestSerialFilesRequireTheCurrentRegistrationAndDirection(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, ref, _ := a.manager.GetWithReference("board")
+	registration, _ := a.manager.RegistrationIdentity("board", ref)
 	tag := config.CredentialGenerationTag("test-issuance")
 	ctx := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-test", Kind: "agent"}), ClientAccess{Write: true})
 	ctx = WithCredentialGeneration(ctx, tag)
@@ -77,22 +78,22 @@ func TestSerialFilesRequireTheCurrentRegistrationAndDirection(t *testing.T) {
 		}
 	}
 	grant := config.FilePermission{ClientID: "CL-test", CredentialGeneration: tag, Protocol: "serial", Direction: "send"}
-	publish := func(reference string, permission config.FilePermission) error {
+	publish := func(generation string, permission config.FilePermission) error {
 		t.Helper()
 		cfg := config.File{FileTransfer: config.FileTransfer{Root: root, LiveSessions: map[string]config.LiveFilePolicy{
-			"board": {Reference: reference, Allow: []config.FilePermission{permission}},
+			"board": {RegistrationGeneration: generation, Allow: []config.FilePermission{permission}},
 		}}}
 		if err := config.Save(a.configPath, cfg); err != nil {
 			t.Fatal(err)
 		}
 		return a.ReloadFileTransferConfig(transferOperator(t.Context()))
 	}
-	if err := publish(ref, grant); err != nil {
+	if err := publish(registration, grant); err != nil {
 		t.Fatal(err)
 	}
 	wrong := grant
 	wrong.Protocol = "sftp"
-	if err := publish(ref, wrong); err == nil {
+	if err := publish(registration, wrong); err == nil {
 		t.Fatal("accepted an SSH protocol for a serial resource")
 	}
 	if err := publish("SER-stale", grant); err == nil {

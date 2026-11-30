@@ -99,19 +99,20 @@ Removing a permission cancels active jobs that require it. Credential rotation r
 a new grant for the replacement credential.
 
 To grant an authenticated SSH Session on the same standalone HTTP Host, log in through the
-desktop or `channelterm ssh --shared`. Obtain the open Session's opaque ID and current
-reference. On the Host account, run `channelterm clients grant-ref CLIENT_ID` to obtain
+desktop or `channelterm ssh --shared`. Verify the device, then copy `session_id` and
+`registration_generation` from the same row of `channelterm list --json` on that Host.
+On the Host account, run `channelterm clients grant-ref CLIENT_ID` to obtain
 the current credential generation. The command prints a non-secret reference. Keep the
 bearer token in its private credential file.
 
 This example permits an SFTP download from the board into the Host root. Replace the
-Session ID, reference, client ID and generation with the actual values. Add one
+Session ID, registration generation, client ID and credential generation with the actual values. Add one
 `allow` entry for each intended protocol (`scp` or `sftp`) and direction (`send` or
 `receive`). Publish the saved configuration with `channelterm file reload`.
 
 ```toml
 [file_transfer.live_sessions."0123456789abcdef0123456789abcdef"]
-reference = "SSH-1"
+reference = "<registration_generation from the verified Session>"
 allow = [
   { client_id = "CL-example", credential_generation = "<64 lowercase hex digits>", protocol = "sftp", direction = "receive" },
 ]
@@ -119,11 +120,13 @@ allow = [
 
 The Host checks both registration identifiers and the authenticated credential issuance.
 Managed serial transfers use the same table. Select the board's current opaque Session ID
-and `SER-<n>` reference, and set `protocol = "serial"` with `direction = "send"` or
+and registration generation, and set `protocol = "serial"` with `direction = "send"` or
 `"receive"`. After upgrading, explicitly grant each intended direction and reload
 before starting an external serial file task. A known port or a Host write grant
 alone cannot authorize the transfer. Reconfirm the board after reconnecting.
-Credential rotation and a later SSH login each require explicit new authorization.
+Replace any old `SER-1` or `SSH-1` value in `reference` after verifying the live registration.
+Reload rejects short references and stale generations, including after a Host restart. It leaves
+the original TOML untouched. Credential rotation and a later SSH login each require explicit new authorization.
 The previous client-ID list format is rejected. Keep a copy of the original TOML,
 replace each old list with the intended permissions, then reload. An invalid candidate
 leaves the running policy in force. To withdraw all live grants, remove the live tables and reload.

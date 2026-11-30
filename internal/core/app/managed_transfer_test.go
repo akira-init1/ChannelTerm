@@ -567,7 +567,7 @@ func TestManagedFileTransferBySavedChannelUsesExactLiveGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	deny(q)
-	policy := config.LiveFilePolicy{Reference: ref, Allow: []config.FilePermission{{ClientID: client.ID, CredentialGeneration: generation, Protocol: "serial", Direction: "send"}}}
+	policy := config.LiveFilePolicy{RegistrationGeneration: registration, Allow: []config.FilePermission{{ClientID: client.ID, CredentialGeneration: generation, Protocol: "serial", Direction: "send"}}}
 	if err := config.Save(a.configPath, config.File{FileTransfer: config.FileTransfer{Root: root, LiveSessions: map[string]config.LiveFilePolicy{base.ID(): policy}}}); err != nil {
 		t.Fatal(err)
 	}
