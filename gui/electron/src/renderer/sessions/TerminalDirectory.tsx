@@ -52,6 +52,7 @@ export function TerminalDirectory({
   t,
   visible,
   catalogHost,
+  canBindChannel,
   orderScope,
   folderScope,
   rows,
@@ -71,6 +72,7 @@ export function TerminalDirectory({
   t: (id: string) => string;
   visible: boolean;
   catalogHost?: string;
+  canBindChannel: boolean;
   orderScope: string;
   folderScope?: string;
   rows: OpenTabRow[];
@@ -571,7 +573,15 @@ export function TerminalDirectory({
       }}
     >
       <h2>{t("workbench.sessions")}</h2>
-      {visible && catalogHost && <SavedChannels key={catalogHost} t={t} />}
+      {visible && catalogHost && (
+        <SavedChannels
+          key={catalogHost}
+          t={t}
+          endpoint={catalogHost}
+          canBind={canBindChannel}
+          sessions={sessions}
+        />
+      )}
       <DirectoryFilter t={t} filter={filter} />
       <ProtocolFilter
         t={t}

@@ -1346,6 +1346,21 @@ msgstr "Выйти из GUI"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "catalog.bind"
+msgstr "Привязать к сеансу"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "Проверьте подключённое устройство перед привязкой канала."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.choose"
+msgstr "Выберите проверенный сеанс"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "catalog.discoveryOnly"
 msgstr "Только обнаружение"
 

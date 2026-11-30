@@ -1346,6 +1346,21 @@ msgstr "Quitter la GUI"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "catalog.bind"
+msgstr "Associer à une session"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "Vérifiez le périphérique connecté avant d’associer ce canal."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.choose"
+msgstr "Sélectionner la session vérifiée"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "catalog.discoveryOnly"
 msgstr "Découverte uniquement"
 

@@ -1346,6 +1346,21 @@ msgstr "退出 GUI"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "catalog.bind"
+msgstr "绑定到会话"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "请先核对已连接的设备，再绑定此通道。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.choose"
+msgstr "选择已核对的会话"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "catalog.discoveryOnly"
 msgstr "仅可发现"
 

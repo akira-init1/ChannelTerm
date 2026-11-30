@@ -1346,6 +1346,21 @@ msgstr "GUI 종료"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "catalog.bind"
+msgstr "세션에 연결"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "이 채널을 연결하기 전에 연결된 장치를 확인하세요."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.choose"
+msgstr "확인한 세션 선택"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "catalog.discoveryOnly"
 msgstr "검색만 가능"
 

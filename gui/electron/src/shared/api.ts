@@ -6,7 +6,10 @@ import type {
   AgentPermission,
 } from "./agents";
 import type { AgentHandoffReply, AgentHandoffRequest } from "./agent-handoff";
-import type { SavedChannelSummary } from "./saved-channels";
+import type {
+  SavedChannelBinding,
+  SavedChannelSummary,
+} from "./saved-channels";
 import type { DebugPayload, CommandSnippet, SnippetChange } from "./debug-send";
 import type { UBootRequest, UBootJob } from "./uboot";
 import type {
@@ -257,6 +260,7 @@ export interface DesktopAPI {
   ): Promise<Result<void>>;
   debugOverview(): Promise<Result<DebugOverview>>;
   savedChannels(): Promise<Result<SavedChannelSummary[]>>;
+  bindSavedChannel(request: SavedChannelBinding): Promise<Result<void>>;
   windowInfo(): Promise<Result<WindowInfo>>;
   openProjectHomepage(): Promise<Result<void>>;
   openProjectDocumentation(): Promise<Result<void>>;
@@ -413,6 +417,7 @@ export const channels = {
   list: "host:list",
   debugOverview: "host:debug-overview",
   savedChannels: "host:saved-channels",
+  bindSavedChannel: "host:bind-saved-channel",
   serialProfiles: "host:serial-profiles",
   changeSerialProfile: "host:change-serial-profile",
   serialPorts: "host:serial-ports",

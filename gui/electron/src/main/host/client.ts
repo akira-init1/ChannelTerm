@@ -36,7 +36,10 @@ import { controlSnapshot, controlRequest, controlOutcome } from "./control";
 import { managedTransferSummaries } from "./provenance";
 import type { TransferStatus } from "../../shared/transfers";
 import { debugOverview } from "./debug";
-import type { SavedChannelSummary } from "../../shared/saved-channels";
+import {
+  isSavedChannelBinding,
+  type SavedChannelSummary,
+} from "../../shared/saved-channels";
 import { RemoteSize } from "./resize";
 import { ActivityFeed } from "./activity";
 import { diagnosticMetadata, downloadDiagnostic } from "./diagnostics";
@@ -797,6 +800,66 @@ export class HostClient {
     connection: AbortController;
     result: Promise<SavedChannelSummary[]>;
   };
+
+  async bindSavedChannel(request: unknown): Promise<void> {
+    const signal = this.connection.signal;
+    if (!this.client || signal.aborted)
+      throw new HostError("disconnected", "Connect to a Host first.");
+    if (!isManagementToken(this.token))
+      throw new HostError(
+        "unauthorized",
+        "Channel binding requires a management credential.",
+      );
+    if (
+      !isSavedChannelBinding(request) ||
+      request.endpoint !== this.endpoint.href
+    )
+      throw new HostError(
+        "invalid_input",
+        "Select a registration on the connected Host.",
+      );
+    try {
+      const response = await fetch(
+        new URL("/gui/v1/channels/bind", this.endpoint),
+        {
+          method: "POST",
+          redirect: "error",
+          headers: {
+            Authorization: `Bearer ${this.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            channel_id: request.channelID,
+            session_id: request.sessionID,
+            registration_generation: request.generation,
+          }),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+        },
+      );
+      if (response.status === 204) return;
+      await response.body?.cancel();
+      if (response.status === 401 || response.status === 403)
+        throw new HostError("unauthorized", "Host rejected Channel binding.");
+      if (response.status === 409)
+        throw new HostError(
+          "invalid_input",
+          "Verify the Channel and current device again.",
+          "device_changed",
+        );
+      if (response.status === 404)
+        throw new HostError(
+          "incompatible",
+          "Host does not support Channel binding.",
+        );
+      throw new HostError("tool_error", "Host could not confirm the binding.");
+    } catch (error) {
+      if (error instanceof HostError) throw error;
+      throw new HostError(
+        signal.aborted ? "cancelled" : "tool_error",
+        "Refresh the directory to check the binding.",
+      );
+    }
+  }
 
   async savedChannels(): Promise<SavedChannelSummary[]> {
     const connection = this.connection;

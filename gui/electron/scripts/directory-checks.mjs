@@ -99,12 +99,18 @@ export async function checkDirectory(environment) {
     await expect(catalog.locator("li")).toContainText("Bench catalog");
     await expect(catalog.locator("li")).toContainText("No bound Session");
     await expect(catalog.locator("code")).toHaveText(saved.data);
-    const live = await page.evaluate(() => window.channelterm.list());
-    assert.ok(live.ok);
-    await local.bindChannel(
-      saved.data,
-      live.value.find((row) => row.session_id === "electron-fixture"),
-    );
+    const bind = catalog.getByRole("button", { name: "Bind to Session" });
+    await bind.click();
+    await expect(bind).toBeDisabled();
+    await catalog.getByRole("button", { name: "Cancel" }).click();
+    await expect(catalog).toContainText("No bound Session");
+    await bind.click();
+    const options = catalog.getByRole("combobox");
+    const device = options.getByRole("option", {
+      name: / · electron-fixture$/,
+    });
+    await options.selectOption({ label: await device.innerText() });
+    await bind.click();
     await expect(catalog.locator("li")).toContainText("Connected", {
       timeout: 12000,
     });

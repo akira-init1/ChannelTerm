@@ -124,6 +124,10 @@ The Sessions sidebar also projects the connected Host's saved Channel catalog th
 `savedChannels` IPC method and authenticated `channel_list` tool. Main validates and returns
 the ID, nickname, transport, binding state and current file permissions projected by the Host. The window drops the snapshot when the panel
 closes or the Host changes. Discovery creates no attachments or device permissions.
+An operator can bind an unbound row to a manually selected registration. The fixed
+`bindSavedChannel` IPC pins the window's current Host endpoint and the observed generation.
+Main sends that confirmation to the authenticated Host binding route. Application owns
+the target and authorization checks. The window refreshes the catalog after confirmation.
 The secondary sidebar starts hidden, displays current Session
 metadata, and has the same width controls on its left edge. This is window-local view state;
 hiding either sidebar preserves its preferred width. Language, layout and terminal defaults survive GUI restart; see [workspace persistence](#preferences-and-workspace-recovery).

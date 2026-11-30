@@ -1,6 +1,7 @@
 import type { SessionSummary } from "../../shared/api";
 import { HostError } from "./errors";
 import {
+  isRegistrationGeneration,
   isSavedChannelID,
   type SavedChannelSummary,
 } from "../../shared/saved-channels";
@@ -81,15 +82,18 @@ export function sessions(
   return entries.map((entry) => {
     const item = object(entry);
     const lease = item.lease === undefined ? undefined : object(item.lease);
+    const generation = item.registration_generation;
+    if (generation !== undefined && !isRegistrationGeneration(generation))
+      throw incompatible();
     return {
       ...(item.control === undefined || !parseControl
         ? {}
         : { control: parseControl(item.control) }),
       session_id: text(item.session_id),
       session_ref: text(item.session_ref),
-      ...(item.registration_generation === undefined
+      ...(generation === undefined
         ? {}
-        : { registration_generation: text(item.registration_generation) }),
+        : { registration_generation: generation }),
       transport: text(item.transport),
       endpoint: text(item.endpoint),
       label: text(item.label),

@@ -384,6 +384,12 @@ export const menuMessages = [
   /* i18n */ { id: "directory.all", message: "All" },
   /* i18n */ { id: "directory.online", message: "Connected" },
   /* i18n */ { id: "catalog.title", message: "Saved Channels" },
+  /* i18n */ { id: "catalog.bind", message: "Bind to Session" },
+  /* i18n */ {
+    id: "catalog.verify",
+    message: "Verify the connected device before binding this Channel.",
+  },
+  /* i18n */ { id: "catalog.choose", message: "Select the verified Session" },
   /* i18n */ { id: "catalog.empty", message: "No saved Channels are visible." },
   /* i18n */ { id: "catalog.discoveryOnly", message: "Discovery only" },
   /* i18n */ { id: "catalog.unbound", message: "No bound Session" },

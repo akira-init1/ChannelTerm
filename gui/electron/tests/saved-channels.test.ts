@@ -25,8 +25,30 @@ test("saved Channel discovery projects only metadata visible to the current cred
     const registration = (await user.list()).find(
       (row) => row.session_id === "electron-fixture",
     );
-    assert.ok(registration && id);
-    await fixture.bindChannel(id, registration);
+    assert.ok(registration?.registration_generation && id);
+    const binding = {
+      endpoint: info.endpoint,
+      channelID: id,
+      sessionID: registration.session_id,
+      generation: registration.registration_generation,
+    };
+    for (const invalid of [
+      { ...binding, endpoint: "https://example.invalid/" },
+      { ...binding, generation: registration.session_ref },
+      { ...binding, extra: true },
+    ])
+      await assert.rejects(user.bindSavedChannel(invalid), {
+        code: "invalid_input",
+      });
+    await assert.rejects(agent.bindSavedChannel(binding), {
+      code: "unauthorized",
+    });
+    await assert.rejects(
+      user.bindSavedChannel({ ...binding, generation: "A".repeat(26) }),
+      { code: "invalid_input", reason: "device_changed" },
+    );
+    assert.deepEqual(await user.savedChannels(), [row]);
+    await user.bindSavedChannel(binding);
     assert.deepEqual(await user.savedChannels(), [
       { ...row, state: "connected" },
     ]);

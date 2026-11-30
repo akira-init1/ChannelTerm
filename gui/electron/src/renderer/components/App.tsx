@@ -2713,6 +2713,7 @@ export function App() {
               catalogHost={
                 connected && info?.savedChannels ? info.endpoint : undefined
               }
+              canBindChannel={info?.management === true}
               orderScope={JSON.stringify([peerWindow, info?.endpoint ?? ""])}
               folderScope={
                 info && (peerWindow ? "peer:" + info.endpoint : "local")

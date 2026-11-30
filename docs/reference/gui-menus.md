@@ -785,7 +785,11 @@ Expand **Saved Channels** to read the current Host catalog with this window's cr
 Each visible row shows the saved nickname, transport, persistent ID and the verified
 binding state. **Discovery only** means this credential has no current file permission on that Channel. When permitted, the row lists each granted protocol and direction. Updates to the displayed permissions arrive on the next refresh. **No bound Session** means the Host has no verified active registration for
 that Channel. The open panel refreshes five seconds after each read completes. The
-catalog is read-only and separate from the desktop connection history and its filters.
+catalog is separate from the desktop connection history and its filters. With a management
+credential, select **Bind to Session** on an unbound Channel. Verify the device, choose its
+live Session by endpoint, reference and full ID, then confirm. The Host checks the observed
+registration, configured endpoint and any required SSH host key. Reconnecting requires a
+fresh selection. Binding grants no file or terminal permissions.
 
 In **Sessions**, hover over **Protocol** to see the names and endpoints of stored connections
 grouped by protocol. Click a protocol to combine it with the current search and connection

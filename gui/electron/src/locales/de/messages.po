@@ -1346,6 +1346,21 @@ msgstr "GUI beenden"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "catalog.bind"
+msgstr "Mit Sitzung verknüpfen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "Prüfen Sie das verbundene Gerät, bevor Sie diesen Kanal verknüpfen."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.choose"
+msgstr "Geprüfte Sitzung auswählen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "catalog.discoveryOnly"
 msgstr "Nur Erkennung"
 

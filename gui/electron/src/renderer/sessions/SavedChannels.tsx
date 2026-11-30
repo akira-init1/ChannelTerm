@@ -1,13 +1,25 @@
 import { useEffect, useState } from "react";
+import type { SessionSummary } from "../../shared/api";
 import { clientErrorMessageId } from "../../shared/host-recovery";
 import type { SavedChannelSummary } from "../../shared/saved-channels";
 import { host, unwrap } from "../host";
 
 /** Opening the directory reads a fresh snapshot from the current Host. */
-export function SavedChannels({ t }: { t: (id: string) => string }) {
+export function SavedChannels({
+  t,
+  endpoint,
+  canBind,
+  sessions,
+}: {
+  t: (id: string) => string;
+  endpoint: string;
+  canBind: boolean;
+  sessions: SessionSummary[];
+}) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<SavedChannelSummary[]>();
   const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     if (!open) return;
     let active = true;
@@ -33,7 +45,7 @@ export function SavedChannels({ t }: { t: (id: string) => string }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [open]);
+  }, [open, revision]);
   return (
     <details
       className="saved-channels"
@@ -78,10 +90,130 @@ export function SavedChannels({ t }: { t: (id: string) => string }) {
                   <small>{t("catalog.discoveryOnly")}</small>
                 )}
                 <code>{row.id}</code>
+                {canBind && row.state === "unbound" && (
+                  <ChannelBinding
+                    t={t}
+                    channel={row}
+                    endpoint={endpoint}
+                    sessions={sessions}
+                    onBound={() => {
+                      setRows(undefined);
+                      setRevision((n) => n + 1);
+                    }}
+                  />
+                )}
               </li>
             ))}
           </ul>
         ))}
     </details>
+  );
+}
+
+function ChannelBinding({
+  t,
+  channel,
+  endpoint,
+  sessions,
+  onBound,
+}: {
+  t: (id: string) => string;
+  channel: SavedChannelSummary;
+  endpoint: string;
+  sessions: SessionSummary[];
+  onBound: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  // The selection pins the observed registration even when polling replaces a Session ID.
+  const [observed, select] = useState<SessionSummary>();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const available = sessions.filter(
+    (s) =>
+      s.state === "open" &&
+      s.transport === channel.backend &&
+      s.registration_generation,
+  );
+  const selected = available.find(
+    (s) =>
+      s.session_id === observed?.session_id &&
+      s.registration_generation === observed?.registration_generation,
+  );
+  if (!editing)
+    return (
+      <button
+        type="button"
+        disabled={!available.length}
+        onClick={() => setEditing(true)}
+      >
+        {t("catalog.bind")}
+      </button>
+    );
+  return (
+    <form
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!selected?.registration_generation || pending) return;
+        setPending(true);
+        setError("");
+        try {
+          await unwrap(
+            host.bindSavedChannel({
+              endpoint,
+              channelID: channel.id,
+              sessionID: selected.session_id,
+              generation: selected.registration_generation,
+            }),
+          );
+          onBound();
+        } catch (cause) {
+          setError(clientErrorMessageId(cause));
+          select(undefined);
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      <label>
+        {t("catalog.verify")}
+        <select
+          value={selected?.registration_generation ?? ""}
+          disabled={pending}
+          onChange={(event) => {
+            select(
+              available.find(
+                (s) => s.registration_generation === event.target.value,
+              ),
+            );
+            setError("");
+          }}
+        >
+          <option value="">{t("catalog.choose")}</option>
+          {available.map((s) => (
+            <option
+              key={s.registration_generation}
+              value={s.registration_generation}
+            >
+              {s.session_ref} · {s.endpoint} · {s.session_id}
+            </option>
+          ))}
+        </select>
+      </label>
+      {error && <p role="alert">{t(error)}</p>}
+      <button type="submit" disabled={!selected || pending}>
+        {t("catalog.bind")}
+      </button>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          select(undefined);
+          setError("");
+          setEditing(false);
+        }}
+      >
+        {t("connection.cancel")}
+      </button>
+    </form>
   );
 }
