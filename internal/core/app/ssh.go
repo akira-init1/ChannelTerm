@@ -93,7 +93,7 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, conne
 	}
 	result := OpenSSHResult{Info: info, Reused: !created}
 	if created {
-		result.ResizeOwner, err = a.takeResizeControl(ctx, info.ID, true)
+		result.ResizeOwner, err = a.takeResizeControl(ctx, info.Metadata.Reference, true)
 		if err != nil {
 			return result, fmt.Errorf("initialize SSH size control: %w", err)
 		}

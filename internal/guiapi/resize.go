@@ -105,7 +105,7 @@ func NewResizeHandler(application *app.Application) http.Handler {
 				fail(400, "invalid_input")
 				return
 			}
-			err = application.ResizeSessionOwned(ctx, input.SessionID, input.Owner, input.Columns, input.Rows)
+			err = application.ResizeSession(ctx, input.SessionID, input.Owner, input.Columns, input.Rows)
 			result["owned"] = err == nil
 		default:
 			fail(400, "invalid_input")

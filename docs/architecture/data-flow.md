@@ -222,7 +222,7 @@ The size-control path is separate from shared terminal bytes:
 ```text
 owner's local terminal (Linux/macOS SIGWINCH; Windows 250 ms size polling)
     -> CLI terminalinput watcher (latest valid changed dimensions)
-    -> Application.ResizeSessionOwned(context, id, private owner, cols, rows)
+    -> Application.ResizeSession(context, id, private owner, cols, rows)
     -> Session.Resize(cols, rows)
     -> optional channel.Resizer on the private SSH Channel
     -> existing backend shell.WindowChange(rows, cols)

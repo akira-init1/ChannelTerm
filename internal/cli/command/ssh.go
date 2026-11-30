@@ -205,7 +205,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	} else {
 		go func() {
 			resizeErr := terminalinput.WatchSize(resizeCtx, terminal, initialSize, func(cols, rows uint16) error {
-				err := application.ResizeSessionOwned(resizeCtx, opened.Info.ID, opened.ResizeOwner, cols, rows)
+				err := application.ResizeSession(resizeCtx, opened.Info.ID, opened.ResizeOwner, cols, rows)
 				if errors.Is(err, app.ErrResizeNotOwned) {
 					stopResize() // Explicit GUI takeover ends only this watcher, not the Host.
 					return nil

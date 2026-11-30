@@ -96,15 +96,15 @@ owns storage and precedence semantics.
 
 ## Terminal resizing
 
-`ResizeSession(identifier, cols, rows)` resolves a managed Session and delegates to its existing
-optional Channel capability. Lookup, lifecycle, unsupported-capability, and Transport errors
-remain visible to the caller. It does not change Session lifecycle or write-lease semantics.
-Application owns SSH size authority through `TakeResizeControl`, `ResizeSessionOwned`,
-`OwnsResizeControl` and `ReleaseResizeControl`. New SSH creation returns a private capability;
-reuse returns none. Explicit management takeover replaces it; stale resizes fail and stale releases
-cannot revoke a successor. Control is separate from client identity and writer leases. Releasing
-or losing a view never automatically promotes another observer. The trusted local `ResizeSession`
-primitive remains available internally; HTTP and CLI watchers use the owned path.
+`ResizeSession(ctx, identifier, owner, cols, rows)` requires write access and the current SSH
+size capability. Credentialed callers also present a live client instance and current Session
+control proof. The CLI watcher and desktop route use this same entry. Lookup, lifecycle,
+unsupported-capability and Transport errors remain visible to the caller.
+
+A newly created SSH terminal grants its first view a private size capability. Reuse grants none.
+`TakeResizeControl` replaces the capability on explicit management takeover.
+`OwnsResizeControl` checks possession and `ReleaseResizeControl` releases the matching owner.
+A stale release cannot revoke a successor. Releasing or losing a view never promotes an observer.
 
 Records are keyed by non-reused Manager references, pruned against live SSH registrations, and
 locked per Session across validation/submission. Competing requests return busy without queuing;

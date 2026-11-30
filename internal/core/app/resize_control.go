@@ -26,6 +26,7 @@ type resizeControls struct {
 
 type resizeControl struct {
 	mu          sync.Mutex
+	reference   string
 	owner       string
 	initialized bool
 }
@@ -69,7 +70,7 @@ func (a *Application) resizeControl(identifier string) (session.Session, *resize
 	}
 	control := a.resize.entries[selected.Metadata.Reference]
 	if control == nil {
-		control = &resizeControl{}
+		control = &resizeControl{reference: selected.Metadata.Reference}
 		a.resize.entries[selected.Metadata.Reference] = control
 	}
 	return terminal, control, nil
@@ -95,7 +96,7 @@ func (a *Application) takeResizeControl(ctx context.Context, identifier string, 
 	if _, err := rand.Read(secret[:]); err != nil {
 		return "", err
 	}
-	_, control, err := a.resizeControl(identifier)
+	terminal, control, err := a.resizeControl(identifier)
 	if err != nil {
 		return "", err
 	}
@@ -103,6 +104,11 @@ func (a *Application) takeResizeControl(ctx context.Context, identifier string, 
 		return "", ErrSessionBusy
 	}
 	defer control.mu.Unlock()
+	if !initial && !localOperator(ctx) {
+		if err := a.checkSessionControl(ExternalControl(ctx), terminal.ID(), control.reference); err != nil {
+			return "", err
+		}
+	}
 	if initial && control.initialized {
 		return "", nil
 	}
@@ -143,10 +149,10 @@ func (a *Application) ReleaseResizeControl(identifier, owner string) error {
 	return nil
 }
 
-// ResizeSessionOwned serializes capability validation and transport submission
+// ResizeSession serializes capability validation and transport submission
 // against explicit takeover/release. A busy controller is rejected, not queued;
 // already submitted bytes cannot be recalled. Session Close can unblock I/O.
-func (a *Application) ResizeSessionOwned(ctx context.Context, identifier, owner string, cols, rows uint16) error {
+func (a *Application) ResizeSession(ctx context.Context, identifier, owner string, cols, rows uint16) error {
 	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
 		return err
 	}
@@ -174,7 +180,13 @@ func (a *Application) ResizeSessionOwned(ctx context.Context, identifier, owner 
 		return ErrControlBusy
 	}
 	defer gate.Unlock()
-	if err := a.CheckSessionControl(ctx, terminal.ID()); err != nil {
+	if !localOperator(ctx) {
+		ctx = ExternalControl(ctx)
+	}
+	a.leases.mu.Lock()
+	err = a.checkControlLocked(ctx, terminal, control.reference, "")
+	a.leases.mu.Unlock()
+	if err != nil {
 		return err
 	}
 	return terminal.Resize(cols, rows)
