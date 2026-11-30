@@ -445,6 +445,16 @@ msgstr "取得連線決策"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_info"
+msgstr "查看已儲存的通道"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_list"
+msgstr "列出已儲存的通道"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.terminal_list_devices"
 msgstr "列出已偵測到的裝置"
 

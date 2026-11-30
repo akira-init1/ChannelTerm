@@ -445,6 +445,16 @@ msgstr "Получить решение о подключении"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_info"
+msgstr "Просмотреть сохранённый канал"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_list"
+msgstr "Показать сохранённые каналы"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.terminal_list_devices"
 msgstr "Вывести список обнаруженных устройств"
 

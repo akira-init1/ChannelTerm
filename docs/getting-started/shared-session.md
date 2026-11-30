@@ -9,6 +9,8 @@ process exits.
 Endpoint -> Serial or SSH Transport -> Channel -> Session -> Client / Attachment
 ```
 
+To keep a nickname for a serial port or SSH login across restarts, create a saved Channel and give the intended Agent discovery access. Use the existing Session commands when opening or sharing the terminal. [Save and inspect a Channel](../reference/cli.md#saved-channels).
+
 ## Choose what stays open after you leave
 
 Start one of these commands in a separate terminal **before** opening the connection. Keep that

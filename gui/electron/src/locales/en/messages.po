@@ -445,6 +445,16 @@ msgstr "Get Connection Decision"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_info"
+msgstr "Inspect Saved Channel"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_list"
+msgstr "List Saved Channels"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.terminal_list_devices"
 msgstr "List Discovered Devices"
 

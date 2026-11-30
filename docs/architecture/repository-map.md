@@ -116,6 +116,7 @@ The main ownership distinctions are deliberate:
 - **Core services:** `internal/core/channel`, `session`, `config`, `connectionpolicy`, `device`, and
   `tool` own their protocol-neutral responsibilities. Channel owns established stream I/O and
   lifecycle; Session owns sharing, retained bytes, activity, and write serialization above it.
+  `config` owns the persistent terminal resource catalog and credential-bound discovery grants. Application returns caller-visible metadata. The established stream interface remains in `core/channel`.
   `config` also owns stable public HTTP Host identities, Agent identity and credential lifecycle, and
   bounded, digest-only independent HTTP client registrations. Application
   propagates authenticated public provenance through leases and operation events without adding

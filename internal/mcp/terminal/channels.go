@@ -1,0 +1,63 @@
+package terminal
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/tool"
+)
+
+type channelDiscoveryTool struct {
+	name        string
+	application *app.Application
+}
+
+// Name returns the public MCP identifier.
+func (t channelDiscoveryTool) Name() string { return t.name }
+
+// Description explains the credential and resource scope of the lookup.
+func (t channelDiscoveryTool) Description() string {
+	if t.name == "channel_info" {
+		return "Read authorized saved terminal resource metadata by exact nickname."
+	}
+	return "List saved terminal resources visible to this credential. Discovery does not connect or grant terminal access."
+}
+
+// InputSchema requires an exact nickname only for the single-resource lookup.
+func (t channelDiscoveryTool) InputSchema() tool.InputSchema {
+	if t.name == "channel_info" {
+		return tool.InputSchema{Type: "object", Properties: map[string]tool.InputProperty{"channel": {Type: "string", Description: "Exact saved nickname."}}, Required: []string{"channel"}}
+	}
+	return tool.InputSchema{Type: "object", Properties: map[string]tool.InputProperty{}}
+}
+
+// Call projects the Application result without accepting credentials or endpoints.
+func (t channelDiscoveryTool) Call(ctx context.Context, input json.RawMessage) (tool.Result, error) {
+	var name string
+	if t.name == "channel_info" {
+		var q struct {
+			Channel string `json:"channel"`
+		}
+		if err := decodeDebug(input, &q); err != nil || q.Channel == "" {
+			return nil, errors.New("expected a Channel nickname")
+		}
+		name = q.Channel
+	} else if err := decodeDebug(input, &struct{}{}); err != nil {
+		return nil, errors.New("channel_list accepts an empty object")
+	}
+	channels, err := t.application.DiscoverChannels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if name == "" {
+		return tool.Result{"channels": channels}, nil
+	}
+	for _, c := range channels {
+		if c.Name == name {
+			return tool.Result{"channel": c}, nil
+		}
+	}
+	return nil, errors.New("Channel not found or unavailable to this credential")
+}

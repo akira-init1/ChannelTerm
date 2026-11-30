@@ -19,7 +19,7 @@ test("every public tool has a localized description and unknown tools keep their
     source.matchAll(/case "([^"]+)":/g),
     ([, name]) => name!,
   );
-  assert.equal(names.length, 48);
+  assert.equal(names.length, 50);
   for (const locale of locales) {
     const i18n = setupI18n({ locale, messages: menuCatalogs });
     for (const name of names) {

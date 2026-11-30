@@ -57,6 +57,7 @@ Mandatory architecture rules:
 
 - Dependencies flow from CLI/MCP adapters to `core/app`, then Session/Core services and Transport/Channel. `internal/core/**` must not depend on CLI/MCP, GUI/TUI, LLM SDKs, cloud services, product editions, or presentation frameworks.
 - Adapters reuse application/Core use cases. Protocol setup belongs in its Transport or configuring use case, never generic Channel/Session contracts.
+- A saved Channel is a persistent resource definition in Core config. Its immutable ID is independent of its nickname. Keep credentials, observed state, leases and live Session handles out of the catalog. Discovery grants authorize metadata only.
 - A Transport establishes a connection and transfers its live byte stream to a Channel; it owns no history. A Channel owns established bidirectional I/O and stream lifecycle. Optional capabilities such as resizing must remain optional.
 - A Session owns buffering, activity, write serialization, and shared lifecycle above one Channel. Keep output raw; presentation belongs outside Session.
 - Use `Physical endpoint -> Transport -> Channel -> Session -> Client/Attachment`. Multiple Clients can share a Session, with independent output/activity cursors; do not invent another consumer concept.

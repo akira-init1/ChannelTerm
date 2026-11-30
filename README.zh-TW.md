@@ -6,6 +6,8 @@
 
 ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：讀取相同的裝置輸出、查看 AI 的終端機命令，並輪流操作開發板。支援 Windows、Linux 與 macOS，透過 MCP 接入外部 AI 用戶端。
 
+可以為序列埠或 SSH 目標命名並儲存，再指定哪些 Agent 憑證可以查詢它。[管理已儲存的通道](docs/reference/cli.md#saved-channels)。
+
 也可以讓 AI 使用 GDB 設定中斷點、逐步執行 Linux 程式、檢查變數。Windows 連序列埠、WSL2 跑 GDB；或保留共享序列埠主控台，讓 GDB 走開發板網路。[選擇除錯方案](#gdb-debugging)。
 
 > 本文是繁體中文入口。行為、參數與相容性以英文 [README](README.md)、目前原始碼及

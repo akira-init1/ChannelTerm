@@ -6,6 +6,8 @@
 
 ChannelTerm permite compartir un terminal serie o SSH real con su cliente de IA. Lea la misma salida del dispositivo, siga los comandos de terminal de la IA y túrnese para operar la placa. Funciona en Windows, Linux y macOS y conecta clientes de IA externos mediante MCP.
 
+Guarda un puerto serie o un destino SSH con un alias y elige qué credenciales de agente pueden verlo. [Gestionar canales guardados](docs/reference/cli.md#saved-channels).
+
 Con GDB, la IA puede establecer puntos de interrupción, recorrer programas Linux y consultar variables. Conecte el puerto serie en Windows y ejecute GDB en WSL2, o mantenga la consola compartida mientras GDB usa Ethernet. [Elija una configuración](#gdb-debugging).
 
 > Este documento es el punto de entrada en español. El [README en inglés](README.md), el código

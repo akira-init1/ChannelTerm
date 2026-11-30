@@ -96,6 +96,8 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 // clientEffect admits only tools whose minimum access has been reviewed.
 func clientEffect(name string) app.ClientEffect {
 	switch name {
+	case "channel_info", "channel_list":
+		return app.ClientRead
 	case "client_instance", "terminal_control", "file_transfer", "file_transfer_list", "host_idle_status":
 		// Application checks start/cancel write grants and task ownership;
 		// status remains available after a client's write grant is revoked.

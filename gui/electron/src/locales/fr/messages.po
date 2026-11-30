@@ -445,6 +445,16 @@ msgstr "Consulter la décision de connexion"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_info"
+msgstr "Consulter le canal enregistré"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_list"
+msgstr "Lister les canaux enregistrés"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.terminal_list_devices"
 msgstr "Lister les appareils détectés"
 

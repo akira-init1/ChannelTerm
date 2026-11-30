@@ -9,6 +9,8 @@ flowchart TB
     cli["CLI Adapter"] --> application["internal/core/app.Application"]
     mcp["MCP Adapter"] --> tools["Tool Registry"] --> application
     guiapi["Authenticated desktop HTTP adapter"] --> application
+    cli -->|Local catalog management| catalog["Saved Channel definitions"]
+    application -->|Credential-filtered discovery| catalog
     application --> sessions["Session / Manager"]
     application --> devices["Device Registry"]
     application --> policy["Connection Policy"]
@@ -16,6 +18,8 @@ flowchart TB
     transport -->|"Establishes and transfers the stream"| channel["Channel"]
     sessions <-->|"Established I/O"| channel
 ```
+
+Saved Channels are durable resource definitions managed by the local account. The Application projects metadata for authorized callers. Runtime byte streams and Sessions retain their existing ownership. [Catalog persistence](../reference/configuration.md#saved-channel-catalog).
 
 The Transport-to-Channel arrows show connection establishment and ownership transfer. Once open,
 Session reads and writes the Channel directly; Transport is not an extra runtime I/O hop.

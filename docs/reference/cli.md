@@ -37,6 +37,20 @@ A human management credential on the selected local HTTP Host can release an ope
 
 Confirmation captures the Host instance and exact registrations. A newly opened port or additional Session is outside that confirmation. Each original registration gets a result; partial failure or uncertain delivery gives a nonzero exit. Refresh before deciding whether to retry. An empty batch succeeds. A missing single target means only that this Host has no matching open connection. The command does not open a port to check it, launch a Host or stop another process. Independent SSH file connections and detached remote processes have separate lifetimes.
 
+## Saved Channels
+
+On the Host account, save a terminal endpoint and inspect it offline:
+
+```sh
+channelterm channel create board-console serial COM8
+channelterm channel create board-shell ssh operator@192.0.2.10 2222
+channelterm channel list
+channelterm channel info board-shell
+```
+
+Use the ID printed by `create` for `rename`, `remove`, `show-to` and `hide-from`.
+For example, `channelterm channel show-to CHANNEL_ID AGENT_ID` grants that Agent's current credential discovery of one resource. Substitute both actual IDs. Reverse it with `hide-from`. A renamed resource keeps its ID. Recreating a removed resource gives it a new ID and requires a new grant. CLI catalog management relies on local filesystem access and works with the Host stopped. Run `channelterm channel --help` for the command grammar.
+
 ## Runtime presence
 
 Host-backed CLI commands discover `client_instance` and register one runtime instance per invocation

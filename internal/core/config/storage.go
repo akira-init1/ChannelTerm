@@ -176,7 +176,28 @@ func UpdateContext(ctx context.Context, path string, update func(*File) error) e
 	if update == nil {
 		return errors.New("configuration update function must not be nil")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	return withConfigLock(ctx, path, 0o755, func() error {
+		file, err := LoadOrCreate(path)
+		if err != nil {
+			return err
+		}
+		if err := update(&file); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return Save(path, file)
+	})
+}
+
+// withConfigLock serializes local writers sharing a configuration path.
+// The transaction checks cancellation before publishing its final value.
+func withConfigLock(ctx context.Context, path string, directoryMode os.FileMode, transaction func() error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), directoryMode); err != nil {
 		return fmt.Errorf("create configuration directory for %q: %w", path, err)
 	}
 	lock := flock.New(path + ".lock")
@@ -189,17 +210,7 @@ func UpdateContext(ctx context.Context, path string, update func(*File) error) e
 		return errors.New("configuration lock was not acquired")
 	}
 	defer func() { _ = lock.Unlock() }()
-	file, err := LoadOrCreate(path)
-	if err != nil {
-		return err
-	}
-	if err := update(&file); err != nil {
-		return err
-	}
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	return Save(path, file)
+	return transaction()
 }
 
 // writeFileAtomically replaces path only after a complete same-directory

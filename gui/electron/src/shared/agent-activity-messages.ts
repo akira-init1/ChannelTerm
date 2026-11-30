@@ -1,5 +1,13 @@
 // These descriptors are extracted into the existing Lingui PO catalogs.
 export const activityMessages = [
+  /* i18n */ {
+    id: "activityMonitor.tool.channel_info",
+    message: "Inspect Saved Channel",
+  },
+  /* i18n */ {
+    id: "activityMonitor.tool.channel_list",
+    message: "List Saved Channels",
+  },
   /* i18n */ { id: "activityMonitor.action", message: "Action" },
   /* i18n */ { id: "activityMonitor.agent", message: "Agent" },
   /* i18n */ { id: "activityMonitor.all", message: "All" },

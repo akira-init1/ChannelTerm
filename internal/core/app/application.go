@@ -47,6 +47,8 @@ var (
 // Serial and ListSerialPorts are test seams; nil values select production
 // configuration, Serial Transport construction, and port enumeration.
 type Dependencies struct {
+	// Catalog selects the local Host's persistent terminal resource definitions.
+	Catalog config.ChannelCatalog
 	// ConfigPath and ManualOnly supply the durable operator policy loaded before serving requests.
 	ConfigPath string
 	ManualOnly []config.ManualConnection
@@ -74,6 +76,7 @@ type Dependencies struct {
 // host stdin/stdout, or Host process lifetime. The Composition Root owns the
 // supplied Manager and Registry.
 type Application struct {
+	catalog         config.ChannelCatalog
 	observe         func(LifecycleEvent)
 	configPath      string
 	access          connectionAccess
@@ -122,6 +125,7 @@ func New(dependencies Dependencies) (*Application, error) {
 		listPorts = serialtransport.ListPorts
 	}
 	application := &Application{
+		catalog:         dependencies.Catalog,
 		configPath:      dependencies.ConfigPath,
 		build:           dependencies.Build,
 		observe:         dependencies.Lifecycle,

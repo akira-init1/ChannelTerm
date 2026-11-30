@@ -4,6 +4,10 @@ package mcp
 // MCP tool. Machine-readable terminal_* names remain the compatibility key.
 func terminalToolTitle(name string) (string, bool) {
 	switch name {
+	case "channel_info":
+		return "Inspect Saved Channel", true
+	case "channel_list":
+		return "List Saved Channels", true
 	case "host_idle_status":
 		return "Read Host Idle Policy", true
 	case "terminal_control":

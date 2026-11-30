@@ -24,6 +24,16 @@ type jsonSchema struct {
 func terminalOutputSchema(name string) (jsonSchema, bool) {
 	var schema jsonSchema
 	switch name {
+	case "channel_list", "channel_info":
+		record := objectSchema(map[string]jsonSchema{
+			"id": stringSchema(), "name": stringSchema(), "type": stringSchema("terminal"), "backend": stringSchema("serial", "ssh"),
+			"capabilities": arraySchema(stringSchema()), "permissions": arraySchema(stringSchema()), "state": stringSchema(), "availability": stringSchema(),
+		}, "id", "name", "type", "backend", "capabilities", "permissions", "state", "availability")
+		if name == "channel_list" {
+			schema = objectSchema(map[string]jsonSchema{"channels": arraySchema(record)}, "channels")
+		} else {
+			schema = objectSchema(map[string]jsonSchema{"channel": record}, "channel")
+		}
 	case "host_idle_status":
 		schema = objectSchema(map[string]jsonSchema{"policy": objectSchema(map[string]jsonSchema{
 			"mode": stringSchema(), "origin": stringSchema(), "session_timeout_ms": integerSchema(), "exit_timeout_ms": integerSchema(), "background_switch": booleanSchema(), "draining": booleanSchema(), "truncated": booleanSchema(),

@@ -11,6 +11,8 @@ event cursors. See [diagnostic tools](mcp-tools.md#terminal_export_diagnostics).
 
 | Value | Identifies | Example |
 | --- | --- | --- |
+| Saved Channel ID | A durable resource across restarts and renames | `CH-0123456789abcdef0123456789abcdef` |
+| Channel nickname | Case-sensitive lookup within one Host catalog | `board-console` |
 | Native serial target | A currently discoverable local endpoint | `COM8`, `/dev/ttyUSB0` |
 | SSH destination | An explicit SSH login endpoint | `user@host.example` |
 | Shared Session reference | A Manager-owned live Session | `SER-1`, `SSH-1` |

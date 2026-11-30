@@ -181,6 +181,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "clients" {
 		return runClients(args[1:], output)
 	}
+	if len(args) > 0 && args[0] == "channel" {
+		return runChannel(ctx, args[1:], output)
+	}
 	if len(args) > 0 && args[0] == "agent" {
 		return runAgent(ctx, args[1:], input, output)
 	}
@@ -205,6 +208,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "A shared terminal-session core for human and AI access.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Commands:")
+		fmt.Fprintln(output, "  channel Manage saved Serial and SSH terminal resources")
 		fmt.Fprintln(output, "  clients Manage independent local Host client credentials")
 		fmt.Fprintln(output, "  agent   Manage Agent identities and access, and monitor MCP tool calls")
 		fmt.Fprintln(output, "  diagnostics Export a Session diagnostic ZIP to this machine")
@@ -554,7 +558,12 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
+	catalog, err := config.DefaultChannelCatalog()
+	if err != nil {
+		return err
+	}
 	host, err := startTerminalHost(ctx, app.Dependencies{
+		Catalog: catalog,
 		Devices: devices, Policy: resolvedPolicy, ConfigPath: configPath, ManualOnly: file.ManualOnly,
 		FileTransfer: file.FileTransfer, Idle: idlePolicy,
 		Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime},
