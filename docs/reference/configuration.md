@@ -146,7 +146,8 @@ without connecting to the destination. A failed check preserves the entire previ
 Each newly admitted job uses the published root and endpoint grants together. Changing or
 disabling the root cancels existing jobs. Changing or removing a named SSH profile cancels
 its jobs. Removing a live permission cancels jobs that need that registration, credential
-generation, direction and protocol.
+generation, direction and protocol. Choosing a protocol automatically for a saved Channel uses
+these same grants. A reload never moves an existing task to another protocol.
 Other jobs continue. Cleanup proceeds asynchronously and partial files can remain.
 Stdio Hosts read grants at startup.
 

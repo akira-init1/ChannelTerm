@@ -40,6 +40,7 @@ type filePeer struct {
 	hostFingerprint                       string
 	socket                                atomic.Pointer[net.TCPConn]
 	hold, reject                          atomic.Bool
+	refused                               atomic.Int32
 	pending                               chan gossh.NewChannel
 	pty                                   chan gossh.Channel
 	authenticated, channels, keyExchanges atomic.Int32
@@ -132,6 +133,7 @@ func liveFilePeerWithNextKey(t *testing.T, auth string, logins int, next gossh.S
 				continue
 			}
 			if peerState.reject.Load() {
+				peerState.refused.Add(1)
 				_ = open.Reject(gossh.ResourceShortage, "fixture channel limit")
 				continue
 			}

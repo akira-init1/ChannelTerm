@@ -46,7 +46,7 @@ func (t *fileTransferTool) InputSchema() tool.InputSchema {
 		"transfer_id":     {Type: "string", Description: "Required for status/cancel/interrupt; immutable task ID. status/cancel stay bound to the authenticated client; interrupt is human management only."},
 		"wait_ms":         {Type: "integer", Description: "status/cancel only: 0..30000 ms; timeout returns a snapshot without cancelling work."},
 		"direction":       {Type: "string", Enum: []string{"send", "receive"}, Description: "Required for start. Host to remote, or remote to Host."},
-		"transport":       {Type: "string", Enum: []string{"serial", "sftp", "scp"}, Description: "Required for start. Managed SCP uses legacy scp, POSIX shell, stat and sha256sum on the SSH target."},
+		"transport":       {Type: "string", Enum: []string{"serial", "sftp", "scp"}, Description: "Optional for a saved channel_id. The Host selects an authorized protocol for the requested direction, preferring SFTP on SSH. Required for session_id or ssh_profile. Managed SCP uses legacy scp, POSIX shell, stat and sha256sum."},
 		"channel_id":      {Type: "string", Description: "Immutable saved Channel ID from channel_info or channel_list. Requires a verified open binding and a grant for this credential, protocol and direction. Select exactly one target."},
 		"session_id":      {Type: "string", Description: "Live serial or SSH Session with a Host grant for this credential, protocol and direction. Omit when using channel_id or ssh_profile."},
 		"ssh_profile":     {Type: "string", Description: "sftp/scp only: name under Host file_transfer.ssh for a dedicated authenticated connection. Omit when using an authorized session_id."},

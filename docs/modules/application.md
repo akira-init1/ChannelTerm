@@ -19,7 +19,7 @@ The standalone Host supplies its saved resource catalog to Application. Discover
 For a managed transfer, a saved Channel ID resolves to its confirmed live registration. Both
 Channel and Session selectors pass through the same file grant, Session control and worker
 admission checks. Renaming a Channel preserves its ID. A removed or disconnected Channel cannot
-start a new transfer. An exact retry returns the original task to its owner.
+start a new transfer. A saved Channel request can omit its protocol. Application chooses from the verified backend and this credential's grants for the requested direction under the transfer admission lock. SSH prefers SFTP and can select SCP when only SCP is granted. An exact retry returns the original task and protocol to its owner.
 
 Human management can associate an exact saved ID with an open registration for the verified
 endpoint. For SSH, Application compares the saved login, host, port and pinned host key with

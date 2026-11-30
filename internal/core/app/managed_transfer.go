@@ -238,10 +238,11 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		if !a.matchesRequestRegistration(ctx, ref) {
 			return nil, ErrSessionNotFound
 		}
-		localSerial := owner.local && q.Transport == "serial" && metadata.Transport == "serial"
-		if !localSerial && !c.live[ref].allows(owner, q) {
+		protocol, allowed := c.live[ref].selectProtocol(owner, metadata.Transport, q)
+		if !allowed {
 			return nil, ErrClientPermissionDenied
 		}
+		q.Transport = protocol
 		if q.Transport != "serial" {
 			live = a.sshConnections.connection(ref)
 			if live == nil {
@@ -255,7 +256,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		sessionID = target.ID()
 		key = registeredConnectionKey(metadata.Transport, endpoint)
 	} else {
-		if !owner.local && !c.profiles[q.SSHProfile].allowed.allows(owner, q) {
+		if !owner.local && !c.profiles[q.SSHProfile].allowed.allows(owner, q.Transport, q.Direction) {
 			return nil, ErrClientPermissionDenied
 		}
 		if _, ok := settings.SSH[q.SSHProfile]; !ok {
@@ -643,7 +644,13 @@ func validateTransferRequest(q TransferRequest) error {
 	if q.Direction != "send" && q.Direction != "receive" {
 		return errors.New("direction must be send or receive")
 	}
-	if q.Transport != "serial" && q.Transport != "sftp" && q.Transport != "scp" {
+	switch q.Transport {
+	case "serial", "sftp", "scp":
+	case "":
+		if q.ChannelID == "" {
+			return errors.New("transport is required for a Session or SSH profile")
+		}
+	default:
 		return errors.New("transport must be serial, sftp or scp")
 	}
 	targets := 0

@@ -92,9 +92,9 @@ func (r *transferRun) grantRetained(previous config.FileTransfer, c *transferCoo
 		profile, ok := next.SSH[name]
 		grant := c.profiles[name]
 		return ok && effectiveFileProfile(previous.SSH[name]) == effectiveFileProfile(profile) && r.profileHostKey == grant.hostKey &&
-			(r.owner.local || grant.allowed.allows(r.owner, r.request))
+			(r.owner.local || grant.allowed.allows(r.owner, r.request.Transport, r.request.Direction))
 	}
-	return r.owner.local && r.request.Transport == "serial" || c.live[r.request.SessionID].allows(r.owner, r.request)
+	return r.owner.local && r.request.Transport == "serial" || c.live[r.request.SessionID].allows(r.owner, r.request.Transport, r.request.Direction)
 }
 
 func effectiveFileProfile(profile config.FileTransferSSH) config.FileTransferSSH {

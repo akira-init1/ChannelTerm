@@ -288,7 +288,39 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		}
 		echo()
 	}
+	auto := args("", "saved-auto", "receive", "/target", "auto-out")
+	delete(auto, "transport")
+	delete(auto, "session_id")
+	auto["channel_id"] = saved.ID
+	first := start(auto)
+	if s := finish(first, "status"); s["state"] != "completed" || s["transport"] != "sftp" {
+		t.Fatalf("automatic SSH transfer with both protocols granted: %v", s)
+	}
+	publish(id, reference, []config.FilePermission{permit("CL-file-agent", "scp", "receive")})
+	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+		t.Fatal(err)
+	}
+	if retry := start(auto); retry != first {
+		t.Fatal("grant change reissued an existing transfer")
+	}
+	auto["request_id"], auto["destination"] = "saved-auto-scp", "auto-scp-out"
+	if s := finish(start(auto), "status"); s["state"] != "completed" || s["transport"] != "scp" {
+		t.Fatalf("automatic SSH transfer with only SCP granted: %v", s)
+	}
+	auto["request_id"], auto["direction"], auto["sources"], auto["destination"] = "saved-auto-denied", "send", []string{"source"}, "/target"
+	if res := callTool(t, client, "file_transfer", auto); !res.IsError {
+		t.Fatal("automatic protocol selection crossed the direction grant")
+	}
+	grant(id, "CL-file-agent")
+	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+		t.Fatal(err)
+	}
 	peer.reject.Store(true)
+	auto["request_id"], auto["direction"], auto["sources"], auto["destination"] = "saved-refused", "receive", []string{"/target"}, "auto-refused"
+	before := peer.refused.Load()
+	if s := finish(start(auto), "status"); s["state"] != "failed" || s["transport"] != "sftp" || peer.refused.Load() != before+1 {
+		t.Fatalf("SSH refusal must end this task after one attempt: %v, refusals %d", s, peer.refused.Load()-before)
+	}
 	s := finish(start(args("scp", "limit", "receive", "/target", "limit")), "status")
 	if s["state"] != "failed" || !strings.Contains(fmt.Sprint(s["error"]), "capacity exhausted") {
 		t.Fatal(s)

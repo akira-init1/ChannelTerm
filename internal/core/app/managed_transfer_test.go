@@ -580,8 +580,9 @@ func TestManagedFileTransferBySavedChannelUsesExactLiveGrant(t *testing.T) {
 	if err := a.catalog.Rename(operator, saved.ID, "renamed", ""); err != nil {
 		t.Fatal(err)
 	}
+	q.Transport = ""
 	status := managedWait(t, a, ctx, q)
-	if status.State != "completed" || status.SessionID != base.ID() {
+	if status.State != "completed" || status.SessionID != base.ID() || status.Transport != "serial" {
 		t.Fatalf("transfer through verified binding: %+v", status)
 	}
 	if err := a.catalog.Remove(operator, saved.ID); err != nil {

@@ -35,8 +35,31 @@ func (g fileGrant) permissionsFor(owner resultOwner) []string {
 	return permissions
 }
 
-func (g fileGrant) allows(owner resultOwner, request TransferRequest) bool {
-	return g[config.FilePermission{ClientID: owner.clientID, CredentialGeneration: owner.credential, Protocol: request.Transport, Direction: request.Direction}]
+func (g fileGrant) allows(owner resultOwner, protocol, direction string) bool {
+	return g[config.FilePermission{ClientID: owner.clientID, CredentialGeneration: owner.credential, Protocol: protocol, Direction: direction}]
+}
+
+// selectProtocol runs against the immutable grant used for task admission.
+// Fix the authorized protocol before touching the device, including for retries.
+func (g fileGrant) selectProtocol(owner resultOwner, backend string, request TransferRequest) (string, bool) {
+	var candidates []string
+	switch backend {
+	case "serial":
+		candidates = []string{"serial"}
+	case "ssh":
+		candidates = []string{"sftp", "scp"}
+	default:
+		return "", false
+	}
+	for _, protocol := range candidates {
+		if request.Transport != "" && request.Transport != protocol {
+			continue
+		}
+		if owner.local && protocol == "serial" || g.allows(owner, protocol, request.Direction) {
+			return protocol, true
+		}
+	}
+	return "", false
 }
 
 // resolveLiveFileGrants binds explicit human grants to never-reused Manager
