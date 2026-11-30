@@ -32,7 +32,7 @@ func TestRSPBridgeReportsDoNotControlRelay(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := a.ReportRSPBridge(context.Background(), q); err != nil {
+			if _, err := a.ReportRSPBridge(WithLocalOperator(t.Context()), q); err != nil {
 				t.Error(err)
 			}
 		}()
@@ -53,7 +53,7 @@ func TestRSPBridgeReportsDoNotControlRelay(t *testing.T) {
 	} {
 		bad := q
 		change(&bad)
-		if _, err := a.ReportRSPBridge(context.Background(), bad); err == nil {
+		if _, err := a.ReportRSPBridge(WithLocalOperator(t.Context()), bad); err == nil {
 			t.Fatal("invalid report accepted")
 		}
 	}
@@ -63,11 +63,11 @@ func TestRSPBridgeReportsDoNotControlRelay(t *testing.T) {
 		t.Fatalf("cancelled report: %v", err)
 	}
 	q.Sequence, q.Kind, q.Text = 3, "state", "shell_verified (caller claim only)"
-	if _, err := a.ReportRSPBridge(context.Background(), q); err != nil {
+	if _, err := a.ReportRSPBridge(WithLocalOperator(t.Context()), q); err != nil {
 		t.Fatal(err)
 	}
 	q.Sequence = 1
-	if _, err := a.ReportRSPBridge(context.Background(), q); err == nil {
+	if _, err := a.ReportRSPBridge(WithLocalOperator(t.Context()), q); err == nil {
 		t.Fatal("old report accepted")
 	}
 	after, _ := a.RSPBridgeStatus(WithLocalOperator(t.Context()), before.BridgeID, bridgeTestOwner)
@@ -112,8 +112,78 @@ func TestRSPBridgeReportsDoNotControlRelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	q.Sequence = 4
-	if _, err := a.ReportRSPBridge(context.Background(), q); err == nil {
+	if _, err := a.ReportRSPBridge(WithLocalOperator(t.Context()), q); err == nil {
 		t.Fatal("new report on a closed bridge accepted")
+	}
+}
+
+func TestBridgeReportRequiresCurrentWriterAfterWaiting(t *testing.T) {
+	a, target := bridgeFixture(t)
+	agent := controlTestClient(t, a, "fixture-reporter", "agent")
+	idle, err := a.SessionControl(agent, target.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := a.BeginControl(agent, target.ID(), controlProof(idle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := WithControlProof(agent, controlProof(active))
+	start, err := a.StartRSPBridge(writer, bridgeRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := BridgeReportRequest{BridgeID: start.Status.BridgeID, Owner: bridgeTestOwner, Sequence: 1, Kind: "state", Text: "fixture stopped"}
+	check := func(ctx context.Context, want error) {
+		t.Helper()
+		result, err := a.ReportRSPBridge(ctx, report)
+		if !errors.Is(err, want) || result != (BridgeReportResult{}) {
+			t.Fatalf("denied report: %+v, %v; want %v", result, err, want)
+		}
+	}
+	check(t.Context(), ErrControlRequired)
+	check(WithClientAccess(writer, ClientAccess{}), ErrDevicePermissionDenied)
+	check(WithCredentialGeneration(writer, "new-issuance"), ErrClientPermissionDenied)
+	check(WithControlProof(agent, controlProof(idle)), ErrControlStale)
+	check(WithControlProof(agent, ControlProof{Version: active.Version, OperationID: "other-operation"}), ErrControlStale)
+	run := a.bridges.runs[report.BridgeID]
+	run.op.Lock()
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.ReportRSPBridge(writer, report)
+		done <- err
+	}()
+	// Wait until the report is covered by the endpoint policy before revoking
+	// and re-enabling access. The queued call still belongs to the old grant.
+	for deadline := time.Now().Add(2 * time.Second); ; {
+		a.access.mu.Lock()
+		waiting := len(a.access.calls) > 0
+		a.access.mu.Unlock()
+		if waiting {
+			break
+		}
+		if time.Now().After(deadline) {
+			run.op.Unlock()
+			<-done
+			t.Fatal("report did not reach the endpoint guard")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	a.applyConnectionPolicy(run.connection, true)
+	a.applyConnectionPolicy(run.connection, false)
+	run.op.Unlock()
+	if err := <-done; !errors.Is(err, ErrManualOnly) || run.reportSequence != 0 {
+		t.Fatalf("revoked report changed sequence: %d, %v", run.reportSequence, err)
+	}
+	if _, err := a.ReportRSPBridge(writer, report); err != nil {
+		t.Fatal(err)
+	}
+	check(WithControlProof(agent, controlProof(idle)), ErrControlStale)
+	if _, err := a.CloseRSPBridge(run.id, bridgeTestOwner); err != nil {
+		t.Fatal(err)
+	}
+	if receipt, err := a.ReportRSPBridge(writer, report); err == nil || receipt != (BridgeReportResult{}) {
+		t.Fatalf("ended bridge returned a receipt: %+v, %v", receipt, err)
 	}
 }
 
@@ -127,7 +197,7 @@ func TestRSPBridgeReportDoesNotRenewExpiredHeartbeat(t *testing.T) {
 	r.mu.Lock()
 	r.status.ExpiresAt = time.Now().Add(-time.Second)
 	r.mu.Unlock()
-	if _, err := a.ReportRSPBridge(context.Background(), BridgeReportRequest{BridgeID: r.id, Owner: bridgeTestOwner, Sequence: 1, Kind: "result", Text: "sum = 7"}); err == nil {
+	if _, err := a.ReportRSPBridge(WithLocalOperator(t.Context()), BridgeReportRequest{BridgeID: r.id, Owner: bridgeTestOwner, Sequence: 1, Kind: "result", Text: "sum = 7"}); err == nil {
 		t.Fatal("expired heartbeat accepted a new report")
 	}
 	if time.Now().Before(r.snapshot().ExpiresAt) {

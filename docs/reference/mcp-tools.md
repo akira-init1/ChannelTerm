@@ -1197,8 +1197,7 @@ It does not scan OS ports or include managed MI operations, other Hosts, or stan
 The list is read-only: it sends no target bytes and renews no heartbeat or lease. Cancellation
 affects only the query. Clients with Host-wide read access can observe bridge
 IDs, addresses, and the listed Session metadata without individual bridge owners. The result omits
-all capabilities, connection descriptors, fingerprints, error messages, and terminal/debugger output. Existing HTTP
-authentication and bridge mutation authorization remain unchanged. The CLI exposes this observation
+all capabilities, connection descriptors, fingerprints, error messages, and terminal/debugger output. The CLI exposes this observation
 as [`gdb-list`](cli.md#gdb-list).
 
 The management, single-status, and reporting calls below require the secret management `owner`
@@ -1319,9 +1318,10 @@ RSP. Report after executing/observing the action externally. A `state` report ca
 Host's bridge/target state or prove recovery. No GDB log file is watched.
 
 `sequence` is an increasing integer from 1 through 9007199254740991, scoped to one bridge.
-Gaps are allowed. An exact retry of the latest accepted sequence returns the same receipt without
-another event, including after the bridge ends. Older sequences and conflicting retries fail.
-New reports require a nonexpired bridge in an open Session, before recovery/termination. Reporting
+Gaps are allowed. While the bridge and its lease are live, an exact retry of the latest accepted
+sequence returns the same receipt without another event. Publication and retries require the
+original credential and delegation, the management capability and current writer control on the
+original Session registration. A closed bridge, an older sequence or a conflicting retry fails. Reporting
 does not renew the heartbeat. Invalid input, wrong owner, cancellation, and reporting failures never
 close the bridge or Session. External drivers must continue GDB independently; keepalive and any needed manual renewal remain separate;
 do not gate debugging on delivery or re-execute a GDB command to retry its report.

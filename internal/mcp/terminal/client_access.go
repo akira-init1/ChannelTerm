@@ -79,7 +79,8 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 				}
 			} else if target.DebugID != "" && t.Name() != "debug_events" {
 				err = t.application.CheckOperationControl(ctx, target.DebugID)
-			} else if target.BridgeID != "" {
+			} else if target.BridgeID != "" && t.Name() != "debug_bridge_report" {
+				// Reports check writer control and the lease together at publication.
 				err = t.application.CheckOperationControl(ctx, target.BridgeID)
 			}
 			if err != nil {

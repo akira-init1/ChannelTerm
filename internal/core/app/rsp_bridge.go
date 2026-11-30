@@ -477,22 +477,29 @@ func (r *bridgeRun) finish(state string, cause error) {
 	close(r.finished)
 }
 
+// ownedBridge requires both the management capability and the principal admitted
+// at creation, even when the caller has an otherwise valid Host credential.
+func (a *Application) ownedBridge(ctx context.Context, id, owner string, effect ClientEffect) (*bridgeRun, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := CheckClientAccess(ctx, effect); err != nil {
+		return nil, err
+	}
+	r, err := a.bridges.get(id, owner)
+	principal, ok := resultOwnerFromContext(ctx)
+	if err != nil || !ok || r.principal != principal {
+		return nil, ErrClientPermissionDenied
+	}
+	return r, nil
+}
+
 // RSPBridgeStatus reads active or retained state for the original credential
 // and delegation. Reading never renews a lease or acts on a successor Session.
 func (a *Application) RSPBridgeStatus(ctx context.Context, id, owner string) (status BridgeStatus, err error) {
-	if err := ctx.Err(); err != nil {
-		return BridgeStatus{}, err
-	}
-	if err := CheckClientAccess(ctx, ClientRead); err != nil {
-		return BridgeStatus{}, err
-	}
-	r, err := a.bridges.get(id, owner)
+	r, err := a.ownedBridge(ctx, id, owner, ClientRead)
 	if err != nil {
-		return BridgeStatus{}, ErrClientPermissionDenied
-	}
-	principal, ok := resultOwnerFromContext(ctx)
-	if !ok || r.principal != principal {
-		return BridgeStatus{}, ErrClientPermissionDenied
+		return BridgeStatus{}, err
 	}
 	ctx, finish, err := a.guardConnection(ctx, r.connection)
 	if err != nil {

@@ -685,8 +685,10 @@ claiming target cleanup. There are no ACK-mode assumptions, injected detach comm
 signals in this lifecycle. See the [MCP contracts](../reference/mcp-tools.md#external-rsp-bridge-tools)
 and [external workflow](../getting-started/gdb-debugging.md#external-gdb-over-a-prepared-serial-session).
 
-`ReportRSPBridge` is an independent observation path. It authenticates the same management owner,
-validates kind/UTF-8/size and rejects known bridge capabilities in the text, then publishes
+`ReportRSPBridge` is an independent observation path. Publication and identical retries require the initiating
+credential and delegation, the management capability, and current write control on the original
+registration and lease. After waiting for a concurrent report or shutdown, Application checks
+the writer and lease again. It validates kind/UTF-8/size and rejects known bridge capabilities in the text, then publishes
 `DEBUG_CLIENT_REPORT` through Session. The operation mutex serializes publication and the latest
 sequence/digest retry cache with shutdown. Increasing sequences may skip values; exact latest
 retries are deduplicated, older/conflicting reports fail. Only a live, nonexpired bridge accepts

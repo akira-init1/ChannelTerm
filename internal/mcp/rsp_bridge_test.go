@@ -97,6 +97,9 @@ func TestExternalBridgeMCPLifecycle(t *testing.T) {
 	// Reports use MCP events only; errors must leave the authenticated connection
 	// available to the external GDB client.
 	report := map[string]any{"bridge_id": start.Status.BridgeID, "owner": owner, "sequence": 1, "kind": "command", "text": "break main"}
+	if r := callTool(t, other, "debug_bridge_report", report); !r.IsError {
+		t.Fatal("foreign credential published a report")
+	}
 	for range 2 {
 		if r := callTool(t, client, "debug_bridge_report", report); r.IsError || !strings.Contains(resultText(t, r), `"sequence":1`) {
 			t.Fatal(resultText(t, r))
