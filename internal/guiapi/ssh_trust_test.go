@@ -111,7 +111,7 @@ func TestSSHTrustBindsConfirmationToLiveHandshake(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			server := httptest.NewServer(NewHandler(application))
+			server := httptest.NewServer(desktopOperator(NewHandler(application)))
 			defer server.Close()
 			client := &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{}}
 			defer client.CloseIdleConnections()

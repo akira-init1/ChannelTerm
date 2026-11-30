@@ -103,7 +103,11 @@ already submitted window change. No OS descriptors or SSH-library types cross th
 
 ## Serial open invariants
 
-`SerialService` uses the Manager's `GetOrCreate` operation to share one active Session per exact
+`OpenSerial` checks authority before profile resolution, saving settings or reserving an endpoint.
+Direct CLI composition declares the local operator. Remote serial opens require a registered
+credential with write access and a live instance authorized to open new targets.
+
+`serialService` uses the Manager's `GetOrCreate` operation to share one active Session per exact
 `transport + endpoint` within that Manager. A Transport connection opens and transfers one Channel
 to Session. Opening can block, so Manager coordination occurs without holding its registration lock.
 Concurrent callers receive the first successful Session or the same opening error.
@@ -116,6 +120,10 @@ Generated Session IDs use 16 random bytes encoded as hex. ID generation is retri
 of times if it collides with an existing registration.
 
 ## SSH open invariants
+
+The foreground CLI declares the local operator. Desktop SSH setup requires an authenticated human
+management credential before Transport setup or endpoint reuse. The connection dialog can run
+before a terminal instance exists.
 
 `OpenSSH` reuses the same Manager and candidate-cleanup helpers as serial opens. Its endpoint key
 is the exact `user@host:port` (IPv6 is bracketed), paired with transport `ssh`. Different users or

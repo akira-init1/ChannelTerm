@@ -95,7 +95,7 @@ func TestOpenSerialCreatesRegisteredSessionAndReturnsID(t *testing.T) {
 		return created, nil
 	})
 
-	result, err := callTool(tools, "terminal_open_serial", context.Background(), `{"profile":"board","label":"imx6ull-left"}`)
+	result, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"profile":"board","label":"imx6ull-left"}`)
 	if err != nil {
 		t.Fatalf("terminal_open_serial error = %v", err)
 	}
@@ -133,11 +133,11 @@ func TestOpenSerialReusesActiveSessionForSameEndpoint(t *testing.T) {
 		created++
 		return newFakeSession(id), nil
 	})
-	first, err := callTool(tools, "terminal_open_serial", context.Background(), `{"port":"COM8","label":"first"}`)
+	first, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM8","label":"first"}`)
 	if err != nil {
 		t.Fatalf("first terminal_open_serial error = %v", err)
 	}
-	second, err := callTool(tools, "terminal_open_serial", context.Background(), `{"port":"COM8","label":"second"}`)
+	second, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM8","label":"second"}`)
 	if err != nil {
 		t.Fatalf("second terminal_open_serial error = %v", err)
 	}
@@ -172,7 +172,7 @@ func TestOpenSerialSavesResolvedProfileBeforeOpening(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newSerialTools() error = %v", err)
 	}
-	if _, err := callTool(tools, "terminal_open_serial", context.Background(), `{"port":"COM8","baud":921600,"save":"board"}`); err != nil {
+	if _, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM8","baud":921600,"save":"board"}`); err != nil {
 		t.Fatalf("terminal_open_serial error = %v", err)
 	}
 	file, err := config.Load(path)
@@ -199,7 +199,7 @@ func TestOpenSerialAppliesExplicitProfileOverrides(t *testing.T) {
 		return created, nil
 	})
 
-	_, err := callTool(tools, "terminal_open_serial", context.Background(), `{"profile":"board","port":"COM9","baud":115200,"data_bits":8,"parity":"none","stop_bits":"1","flow_control":"hardware","wake":false}`)
+	_, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"profile":"board","port":"COM9","baud":115200,"data_bits":8,"parity":"none","stop_bits":"1","flow_control":"hardware","wake":false}`)
 	if err != nil {
 		t.Fatalf("terminal_open_serial error = %v", err)
 	}
@@ -239,7 +239,7 @@ func TestOpenSerialBindsMetadataToEachSession(t *testing.T) {
 		`{"port":"COM8","label":"imx6ull-left"}`,
 		`{"port":"COM6","label":"zynq-debug"}`,
 	} {
-		if _, err := callTool(tools, "terminal_open_serial", context.Background(), input); err != nil {
+		if _, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), input); err != nil {
 			t.Fatalf("terminal_open_serial(%s) error = %v", input, err)
 		}
 	}
@@ -359,7 +359,7 @@ func TestConnectionDecisionReturnsNoneForMissingDeviceAndDenyDoesNotBlockManualO
 		t.Errorf("missing-device decision = %#v, want not present and none", missing)
 	}
 	serialTools := newTestTools(t, manager, config.File{}, nil)
-	if _, err := callTool(serialTools, "terminal_open_serial", context.Background(), `{"port":"COM6"}`); err != nil {
+	if _, err := callTool(serialTools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM6"}`); err != nil {
 		t.Errorf("terminal_open_serial under deny policy error = %v, want explicit manual open to remain allowed", err)
 	}
 }
@@ -1490,7 +1490,7 @@ func TestTerminalToolsAcceptShortSessionReference(t *testing.T) {
 func TestOpenSerialRejectsControlCharacterLabel(t *testing.T) {
 	manager := session.NewManager()
 	tools := newTestTools(t, manager, config.File{}, nil)
-	if _, err := callTool(tools, "terminal_open_serial", context.Background(), `{"port":"COM8","label":"board\nleft"}`); !errors.Is(err, ErrInvalidSessionLabel) {
+	if _, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM8","label":"board\nleft"}`); !errors.Is(err, ErrInvalidSessionLabel) {
 		t.Errorf("terminal_open_serial control label error = %v, want ErrInvalidSessionLabel", err)
 	}
 	if got := manager.ListInfo(); len(got) != 0 {

@@ -52,7 +52,7 @@ func TestOpenSSHRegistersReusesAndSeparatesUsersAndPorts(t *testing.T) {
 		created = append(created, terminal)
 		return terminal, nil
 	}
-	first, err := application.openSSH(context.Background(), request, factory)
+	first, err := application.openSSH(WithLocalOperator(t.Context()), request, factory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,17 +60,17 @@ func TestOpenSSHRegistersReusesAndSeparatesUsersAndPorts(t *testing.T) {
 		t.Fatalf("unexpected first Session: %+v", first)
 	}
 	request.Label = "ignored on reuse"
-	second, err := application.openSSH(context.Background(), request, factory)
+	second, err := application.openSSH(WithLocalOperator(t.Context()), request, factory)
 	if err != nil || !second.Reused || second.Info.ID != first.Info.ID || second.Info.Metadata.Label != "test shell" || len(created) != 1 {
 		t.Fatalf("reuse=%+v, %v, creates=%d", second, err, len(created))
 	}
 	request.Config.User = "other-user"
-	third, err := application.openSSH(context.Background(), request, factory)
+	third, err := application.openSSH(WithLocalOperator(t.Context()), request, factory)
 	if err != nil || third.Reused || third.Info.Metadata.Reference != "SSH-2" {
 		t.Fatalf("user=%+v, %v", third, err)
 	}
 	request.Config.Port = 2222
-	fourth, err := application.openSSH(context.Background(), request, factory)
+	fourth, err := application.openSSH(WithLocalOperator(t.Context()), request, factory)
 	if err != nil || fourth.Reused || fourth.Info.Metadata.Reference != "SSH-3" {
 		t.Fatalf("port=%+v, %v", fourth, err)
 	}
@@ -106,7 +106,7 @@ func TestOpenSSHFailureAndCancellationReleaseCandidate(t *testing.T) {
 			defer cancel()
 			failure := errors.New("test connection failure")
 			var candidate *fakeConnectedSession
-			_, err := application.openSSH(ctx, OpenSSHRequest{Config: sshTestConfig(t)}, func(id string, _ *sshtransport.Transport) (ConnectedSession, error) {
+			_, err := application.openSSH(WithLocalOperator(ctx), OpenSSHRequest{Config: sshTestConfig(t)}, func(id string, _ *sshtransport.Transport) (ConnectedSession, error) {
 				candidate = newFakeConnectedSession(id)
 				return &failingSSHSession{candidate, func(context.Context) error {
 					if cancelAfterConnect {
@@ -146,7 +146,7 @@ func TestOpenSSHConcurrentReuse(t *testing.T) {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			opened, err := application.openSSH(context.Background(), request, factory)
+			opened, err := application.openSSH(WithLocalOperator(t.Context()), request, factory)
 			if err != nil || opened.Info.Metadata.Reference != "SSH-1" {
 				t.Errorf("open=%+v %v", opened, err)
 			}
@@ -167,7 +167,7 @@ func TestOpenSSHRejectsInvalidConfigurationAndPrecancel(t *testing.T) {
 	manager := session.NewManager()
 	defer manager.Close()
 	application, _ := New(Dependencies{Manager: manager})
-	if _, err := application.OpenSSH(context.Background(), OpenSSHRequest{}); err == nil {
+	if _, err := application.OpenSSH(WithLocalOperator(t.Context()), OpenSSHRequest{}); err == nil {
 		t.Fatal("invalid SSH config accepted")
 	}
 	ctx, cancel := context.WithCancel(context.Background())

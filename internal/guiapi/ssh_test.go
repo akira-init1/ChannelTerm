@@ -208,6 +208,15 @@ func TestSSHSetupCancellationAndConcurrency(t *testing.T) {
 	}
 }
 
+// desktopOperator supplies the identity and grants normally bound by the Host
+// before the SSH handler is invoked.
+func desktopOperator(handler http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := app.WithClientIdentity(r.Context(), session.ClientIdentity{ID: "fixture-operator", Kind: "user"})
+		handler.ServeHTTP(w, r.WithContext(app.WithClientAccess(ctx, app.ClientAccess{Manage: true, Write: true})))
+	})
+}
+
 // TestSSHRealAuthenticationTrustAndSharedLifecycle uses actual SSH on loopback
 // with temporary keys; it never connects to hardware or uses personal trust.
 func TestSSHRealAuthenticationTrustAndSharedLifecycle(t *testing.T) {
@@ -251,7 +260,7 @@ func TestSSHRealAuthenticationTrustAndSharedLifecycle(t *testing.T) {
 				input["password"] = "wrong-secret"
 			}
 			body, _ := json.Marshal(input)
-			h := NewSSHHandler(application)
+			h := desktopOperator(NewSSHHandler(application))
 			w := request(h, http.MethodPost, string(body))
 			if mode == "wrong-password" || strings.HasSuffix(mode, "-key") && mode != "encrypted-key" {
 				if w.Code != 422 || len(manager.List()) != 0 {

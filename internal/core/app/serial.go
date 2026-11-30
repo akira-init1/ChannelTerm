@@ -22,14 +22,14 @@ const (
 )
 
 var (
-	// ErrNilSessionManager is returned when a SerialService has no Session owner.
+	// ErrNilSessionManager is returned when a serialService has no Session owner.
 	ErrNilSessionManager = errors.New("session manager must not be nil")
 )
 
 // SerialSessionFactory creates one unconnected serial Session for an ID.
 type SerialSessionFactory func(string, serialtransport.Config) (ConnectedSession, error)
 
-// SerialDependencies supplies replaceable boundaries for SerialService tests
+// SerialDependencies supplies replaceable boundaries for serialService tests
 // and for presentation adapters that need an in-memory terminal implementation.
 // Nil values use the normal production implementation.
 type SerialDependencies struct {
@@ -46,13 +46,13 @@ type configLoader func(string) (config.File, error)
 type configSaver func(string, config.File) error
 type configUpdater func(string, func(*config.File) error) error
 
-// SerialService owns serial connection use cases over one shared Session Manager.
+// serialService owns serial connection use cases over one shared Session Manager.
 //
 // The service resolves a profile, creates the Serial Transport and Session,
 // connects it, and registers fixed Session metadata as one operation. It does
 // not own the Manager itself; the embedding application closes that owner at
 // process shutdown.
-type SerialService struct {
+type serialService struct {
 	guardAccess  func(context.Context, config.ManualConnection) (context.Context, func() error, error)
 	manager      *session.Manager
 	configPath   configPathResolver
@@ -82,21 +82,11 @@ type OpenSerialResult struct {
 	Reused  bool
 }
 
-// NewSerialService creates the normal production serial application service.
-func NewSerialService(manager *session.Manager) (*SerialService, error) {
-	return NewSerialServiceWithDependencies(manager, SerialDependencies{})
-}
-
-// NewSerialServiceWithDependencies creates a serial application service with
-// explicitly replaceable construction dependencies.
-//
-// It is intended for adapters and unit tests that must avoid opening physical
-// serial hardware. Production callers should use NewSerialService.
-func NewSerialServiceWithDependencies(manager *session.Manager, dependencies SerialDependencies) (*SerialService, error) {
+func newSerialService(manager *session.Manager, dependencies SerialDependencies) (*serialService, error) {
 	if manager == nil {
 		return nil, ErrNilSessionManager
 	}
-	service := &SerialService{
+	service := &serialService{
 		manager:      manager,
 		configPath:   config.DefaultPath,
 		loadConfig:   config.LoadOrCreate,
@@ -136,14 +126,14 @@ func NewSerialServiceWithDependencies(manager *session.Manager, dependencies Ser
 	return service, nil
 }
 
-// OpenSerial resolves configuration and opens or reuses one Manager-owned
+// open resolves configuration and opens or reuses one Manager-owned
 // serial Session.
 //
 // ctx cancels profile opening, connection, and duplicate-open waiting. A wake
 // carriage return is sent only when the final resolved profile explicitly
 // enables it. A reused Session keeps the metadata and connection settings from
 // its original open operation.
-func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialRequest) (opened OpenSerialResult, openErr error) {
+func (s *serialService) open(ctx context.Context, request OpenSerialRequest) (opened OpenSerialResult, openErr error) {
 	if err := ctx.Err(); err != nil {
 		return OpenSerialResult{}, err
 	}
@@ -208,7 +198,7 @@ func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialReques
 }
 
 // createConnectedSerialSession keeps failed candidates outside Manager ownership.
-func (s *SerialService) createConnectedSerialSession(ctx context.Context, profile config.SerialProfile, serialConfig serialtransport.Config) (session.Session, error) {
+func (s *serialService) createConnectedSerialSession(ctx context.Context, profile config.SerialProfile, serialConfig serialtransport.Config) (session.Session, error) {
 	id, err := allocateSessionID(ctx, s.manager, s.newSessionID)
 	if err != nil {
 		return nil, err

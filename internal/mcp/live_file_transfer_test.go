@@ -37,7 +37,7 @@ func checkLiveFileTransfer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.CloseFileTransfers(context.Background())
-	opened, err := a.OpenSSH(t.Context(), app.OpenSSHRequest{Config: cfg})
+	opened, err := a.OpenSSH(app.WithLocalOperator(t.Context()), app.OpenSSHRequest{Config: cfg})
 	if err != nil {
 		t.Fatal(err)
 	}

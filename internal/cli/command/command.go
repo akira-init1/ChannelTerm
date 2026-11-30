@@ -946,7 +946,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	if err != nil {
 		return err
 	}
-	opened, err := application.OpenSerial(sessionCtx, app.OpenSerialRequest{
+	opened, err := application.OpenSerial(app.WithLocalOperator(sessionCtx), app.OpenSerialRequest{
 		Profile:    *profileName,
 		ConfigPath: *configPath,
 		Overrides:  serialOverrides(flags, port, baudRate, dataBits, parity, stopBits, flowControl, wake),

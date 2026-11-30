@@ -68,7 +68,7 @@ type Dependencies struct {
 
 // Application is the UI-independent entry point for ChannelTerm use cases.
 //
-// It delegates each concern to the existing SerialService, Session Manager,
+// It delegates each concern to the internal serial service, Session Manager,
 // Device Registry, and Connection Policy packages. Application intentionally
 // owns managed debug operations but no terminal presentation, protocol schema,
 // host stdin/stdout, or Host process lifetime. The Composition Root owns the
@@ -78,7 +78,7 @@ type Application struct {
 	configPath      string
 	access          connectionAccess
 	manager         *session.Manager
-	serial          *SerialService
+	serial          *serialService
 	leases          *leaseCoordinator
 	devices         *device.Registry
 	policy          connectionpolicy.Policy
@@ -106,7 +106,7 @@ func New(dependencies Dependencies) (*Application, error) {
 	if dependencies.Manager == nil {
 		return nil, ErrNilApplicationManager
 	}
-	serial, err := NewSerialServiceWithDependencies(dependencies.Manager, dependencies.Serial)
+	serial, err := newSerialService(dependencies.Manager, dependencies.Serial)
 	if err != nil {
 		return nil, err
 	}
@@ -159,12 +159,15 @@ func (a *Application) OpenSerial(ctx context.Context, request OpenSerialRequest)
 	if a == nil || a.serial == nil {
 		return OpenSerialResult{}, ErrNilApplicationManager
 	}
+	if err := a.checkOpenAccess(ctx, ClientWrite); err != nil {
+		return OpenSerialResult{}, err
+	}
 	finish, err := a.beginIdleWork()
 	if err != nil {
 		return OpenSerialResult{}, err
 	}
 	defer finish()
-	return a.serial.OpenSerial(ctx, request)
+	return a.serial.open(ctx, request)
 }
 
 // ListSessions returns a point-in-time snapshot of Application-managed

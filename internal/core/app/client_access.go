@@ -35,6 +35,49 @@ const (
 )
 
 type clientAccessKey struct{}
+type localOperatorKey struct{}
+
+// WithLocalOperator identifies a direct action initiated by local CLI composition.
+// Externally dispatched requests and authenticated clients retain their own
+// identity and grants when this marker is present.
+func WithLocalOperator(ctx context.Context) context.Context {
+	return context.WithValue(ctx, localOperatorKey{}, true)
+}
+
+// checkOpenAccess runs before reading profiles, reserving endpoints or authenticating
+// to a device. SSH setup needs the human management grant used by desktop setup.
+// Serial automation additionally needs a live instance which can open new targets.
+func (a *Application) checkOpenAccess(ctx context.Context, effect ClientEffect) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if effect != ClientWrite && effect != ClientManage {
+		return ErrClientPermissionDenied
+	}
+	client := ClientIdentityFromContext(ctx)
+	_, bound := ctx.Value(clientAccessKey{}).(ClientAccess)
+	local, _ := ctx.Value(localOperatorKey{}).(bool)
+	if local && !bound && !controlExternal(ctx) && client.ID == "" && client.Kind == "" {
+		return nil
+	}
+	if !bound || client.ID == "" || (client.Kind != "user" && client.Kind != "agent") {
+		return ErrControlRequired
+	}
+	if err := CheckClientAccess(ctx, effect); err != nil {
+		return err
+	}
+	if effect == ClientManage {
+		if client.Kind != "user" || client.ParentInstanceID != "" {
+			return ErrClientPermissionDenied
+		}
+		// The human desktop connection dialog authenticates without a terminal
+		// instance. An instance supplied by another entry must still be live.
+		if client.InstanceID == "" {
+			return nil
+		}
+	}
+	return a.validateControlIdentity(ctx, "")
+}
 
 // WithClientAccess binds an authenticated request's grants. External arguments
 // must never be used to construct these grants.

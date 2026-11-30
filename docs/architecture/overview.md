@@ -51,7 +51,7 @@ implemented use cases.
 resolution, serial and SSH Session open/reuse, Session reads/writes/close, serial and profile discovery,
 Device Registry reads, and connection decisions. It returns structured Core values and never formats
 CLI or MCP output. Application retains the shared Session Manager directly for transport-neutral
-Session operations; `SerialService` is limited to serial configuration and open/reuse orchestration.
+Session operations; `serialService` is limited to serial configuration and open/reuse orchestration.
 
 The core service boundary contains:
 

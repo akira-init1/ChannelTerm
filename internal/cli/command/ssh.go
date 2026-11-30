@@ -191,7 +191,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		}
 	}()
 	defer func() { stopHost(); <-signalDone }()
-	opened, err := application.OpenSSH(hostCtx, app.OpenSSHRequest{Config: configuration, Label: *label})
+	opened, err := application.OpenSSH(app.WithLocalOperator(hostCtx), app.OpenSSHRequest{Config: configuration, Label: *label})
 	close(setupDone)
 	if err != nil {
 		return err

@@ -21,7 +21,7 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 	manager := session.NewManager()
 	var created int
 	var terminal *fakeConnectedSession
-	service, err := NewSerialServiceWithDependencies(manager, SerialDependencies{
+	service, err := newSerialService(manager, SerialDependencies{
 		ConfigPath: func() (string, error) { return "test.toml", nil },
 		LoadConfig: func(string) (config.File, error) {
 			return config.File{Serial: config.Serial{Profiles: map[string]config.SerialProfile{
@@ -39,14 +39,14 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("NewSerialServiceWithDependencies() error = %v", err)
+		t.Fatalf("newSerialService() error = %v", err)
 	}
 
-	first, err := service.OpenSerial(context.Background(), OpenSerialRequest{Profile: "board", Label: "left"})
+	first, err := service.open(context.Background(), OpenSerialRequest{Profile: "board", Label: "left"})
 	if err != nil {
 		t.Fatalf("OpenSerial() error = %v", err)
 	}
-	second, err := service.OpenSerial(context.Background(), OpenSerialRequest{Profile: "board", Label: "ignored-on-reuse"})
+	second, err := service.open(context.Background(), OpenSerialRequest{Profile: "board", Label: "ignored-on-reuse"})
 	if err != nil {
 		t.Fatalf("second OpenSerial() error = %v", err)
 	}
@@ -73,7 +73,7 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 func TestOpenSerialIgnoresPreferences(t *testing.T) {
 	manager := session.NewManager()
 	var got serialtransport.Config
-	service, err := NewSerialServiceWithDependencies(manager, SerialDependencies{
+	service, err := newSerialService(manager, SerialDependencies{
 		ConfigPath: func() (string, error) { return "test.toml", nil },
 		LoadConfig: func(string) (config.File, error) {
 			return config.File{
@@ -90,9 +90,9 @@ func TestOpenSerialIgnoresPreferences(t *testing.T) {
 		},
 	})
 	if err != nil {
-		t.Fatalf("NewSerialServiceWithDependencies() error = %v", err)
+		t.Fatalf("newSerialService() error = %v", err)
 	}
-	result, err := service.OpenSerial(context.Background(), OpenSerialRequest{Profile: "board"})
+	result, err := service.open(context.Background(), OpenSerialRequest{Profile: "board"})
 	if err != nil {
 		t.Fatalf("OpenSerial() error = %v", err)
 	}
@@ -112,7 +112,7 @@ func TestOpenSerialIgnoresPreferences(t *testing.T) {
 }
 
 // TestApplicationOwnsTransportNeutralSessionLifecycle verifies that generic
-// Session operations do not depend on the SerialService that opened serial
+// Session operations do not depend on the serialService that opened serial
 // endpoints. Future Transport services can register with the same Manager and
 // receive the existing Application lifecycle behavior.
 func TestApplicationOwnsTransportNeutralSessionLifecycle(t *testing.T) {

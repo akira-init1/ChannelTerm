@@ -49,14 +49,14 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, creat
 	if a == nil || a.manager == nil {
 		return OpenSSHResult{}, ErrNilApplicationManager
 	}
+	if err := a.checkOpenAccess(ctx, ClientManage); err != nil {
+		return OpenSSHResult{}, err
+	}
 	finish, err := a.beginIdleWork()
 	if err != nil {
 		return OpenSSHResult{}, err
 	}
 	defer finish()
-	if err := ctx.Err(); err != nil {
-		return OpenSSHResult{}, err
-	}
 	transport, err := sshtransport.New(request.Config)
 	if err != nil {
 		return OpenSSHResult{}, err
