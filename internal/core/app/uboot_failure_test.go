@@ -44,7 +44,7 @@ func TestEnterUBootDroppedOutputAndPartialWrite(t *testing.T) {
 		r.Interrupt = []byte("ab")
 		r.Capture = true
 		done := make(chan UBootResult, 1)
-		go func() { result, _ := a.EnterUBoot(context.Background(), s.ID(), r); done <- result }()
+		go func() { result, _ := a.EnterUBoot(WithLocalOperator(t.Context()), s.ID(), r); done <- result }()
 		waitBootReady(t, s)
 		s.emitOutput([]byte("Hit any key"))
 		result := <-done
@@ -69,7 +69,7 @@ func TestEnterUBootRebootRejectsPendingAndUnsupportedShell(t *testing.T) {
 	r := bootTestRequest()
 	r.Mode = "reboot"
 	r.RebootCommand = "reboot"
-	result, err := a.EnterUBoot(context.Background(), s.ID(), r)
+	result, err := a.EnterUBoot(WithLocalOperator(t.Context()), s.ID(), r)
 	if !errors.Is(err, ErrTerminalCommandInputPending) || result.Status != "input_pending" || string(s.writtenData()) != "unfinished" {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
@@ -79,7 +79,7 @@ func TestEnterUBootRebootRejectsPendingAndUnsupportedShell(t *testing.T) {
 		token := strings.TrimPrefix(events.Events[0].Metadata["operation_id"].(string), "BOOT-")
 		s.emitOutput([]byte("\x1e" + token + ":unsupported\x1f"))
 	}
-	result, err = a.EnterUBoot(context.Background(), s.ID(), r)
+	result, err = a.EnterUBoot(WithLocalOperator(t.Context()), s.ID(), r)
 	if !errors.Is(err, ErrTerminalCommandRequiresBash) || result.Status != "unsupported_shell" || s.State() != session.StateOpen {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
@@ -90,7 +90,7 @@ func TestEnterUBootLeaseLossStopsWithoutRecoveryWrites(t *testing.T) {
 	a.leases.ttl = 20 * time.Millisecond
 	r := bootTestRequest()
 	done := make(chan UBootResult, 1)
-	go func() { result, _ := a.EnterUBoot(context.Background(), s.ID(), r); done <- result }()
+	go func() { result, _ := a.EnterUBoot(WithLocalOperator(t.Context()), s.ID(), r); done <- result }()
 	waitBootReady(t, s)
 	// Wait for observable expiry instead of sleeping across the timing boundary.
 	deadline := time.After(time.Second)

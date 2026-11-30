@@ -101,14 +101,15 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	if err = ctx.Err(); err != nil {
 		return result, err
 	}
-	t, reference, err := a.clientRegistration(ctx, identifier)
+	ctx, terminal, source, err := a.operationTarget(ctx, identifier)
 	if err != nil {
 		return result, err
 	}
-	info := a.diagnosticSessionInfo(t.ID())
-	if info.Metadata.Reference != reference || info.Metadata.Transport != "serial" {
+	if source.metadata.Transport != "serial" {
 		return result, fmt.Errorf("%w: requires an open serial Session", ErrInvalidUBootRequest)
 	}
+	t := sessionForClient(terminal, ClientIdentityFromContext(ctx))
+	reference := source.metadata.Reference
 	if t.State() != session.StateOpen {
 		return result, session.ErrNotOpen
 	}
@@ -149,15 +150,15 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 		}
 		result.ElapsedMS = time.Since(started).Milliseconds()
 		if capture != nil {
-			archive, captureErr := a.exportBootDiagnostics(t, info, capture, result)
+			archive, captureErr := a.exportBootDiagnostics(t, source, capture, result)
 			if captureErr != nil {
 				result.DiagnosticError = "diagnostic archive unavailable"
 			} else {
 				result.DiagnosticID = archive.ID
 			}
 		}
-		// Publish the archive ID after construction so another observer can
-		// retrieve evidence even if a cancelled MCP request has no response.
+		// The originating principal can recover the archive ID from events
+		// even if a cancelled MCP request has no response.
 		metadata := map[string]any{"operation_id": result.OperationID, "operation": "uboot", "status": result.Status, "output_cursor": result.OutputEnd}
 		if result.DiagnosticID != "" {
 			metadata["diagnostic_id"] = result.DiagnosticID
@@ -328,12 +329,12 @@ func (m *bootMatcher) feed(data []byte, start uint64) {
 	}
 }
 
-func (a *Application) exportBootDiagnostics(t session.Session, info session.SessionInfo, c *diagnosticCapture, result UBootResult) (DiagnosticArchive, error) {
+func (a *Application) exportBootDiagnostics(t session.Session, source operationSource, c *diagnosticCapture, result UBootResult) (DiagnosticArchive, error) {
 	a.diagnostics.mu.Lock()
 	defer a.diagnostics.mu.Unlock()
 	var failures []map[string]any
 	if result.Status != "entered" {
 		failures = []map[string]any{{"operation_id": result.OperationID, "tool": "terminal_enter_uboot", "code": result.Status, "output_cursor": result.OutputEnd}}
 	}
-	return a.buildDiagnosticLocked(context.Background(), t, info, c, true, "operation", &result, failures)
+	return a.buildDiagnosticLocked(context.Background(), t, source, c, true, "operation", &result, failures)
 }

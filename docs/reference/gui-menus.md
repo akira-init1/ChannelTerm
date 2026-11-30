@@ -506,7 +506,8 @@ show a selection hint. Read errors remain visible and polling resumes without re
 ## Diagnostic ZIP export
 
 **Help > Diagnostic ZIP...** offers a snapshot of the attachment captured when the dialog opens,
-or an existing `DIAG-` identifier from the connected Host. Snapshot defaults are metadata-only;
+or an existing `DIAG-` identifier created under the desktop client's credential on the connected
+Host. Snapshot defaults are metadata-only;
 **Include raw terminal output and write contents** explicitly opts into sensitive retained bytes.
 Existing archives are downloaded as created and may already include raw data. They are not
 redacted again by the GUI. The [Host contract](mcp-tools.md#terminal_export_diagnostics) owns ZIP

@@ -93,7 +93,7 @@ type transferRun struct {
 	status         TransferStatus
 	request        TransferRequest
 	fingerprint    string
-	owner          transferOwner
+	owner          resultOwner
 	created        time.Time
 	cancel         context.CancelFunc
 	done           chan struct{}
@@ -101,33 +101,6 @@ type transferRun struct {
 	// Progress reporting is worker-owned; snapshots alone are read concurrently.
 	reportProgress func(TransferStatus) error
 	lastProgress   time.Time
-}
-
-// A retained task belongs to one credential issuance or to the local operator.
-// A delegated instance is confined to its own tasks even when it authenticates
-// with its parent's credential. The zero value never authorizes access.
-type transferOwner struct {
-	clientID, credential, delegation string
-	local                            bool
-}
-
-func transferOwnerFromContext(ctx context.Context) (transferOwner, bool) {
-	if localOperator(ctx) {
-		return transferOwner{local: true}, true
-	}
-	client := ClientIdentityFromContext(ctx)
-	tag := credentialGeneration(ctx)
-	if client.ID == "" || tag == "" {
-		return transferOwner{}, false
-	}
-	owner := transferOwner{clientID: client.ID, credential: tag}
-	if client.ParentInstanceID != "" {
-		if client.InstanceID == "" {
-			return transferOwner{}, false
-		}
-		owner.delegation = client.InstanceID
-	}
-	return owner, true
 }
 
 // Fence matching file workers on dedicated and shared SSH connections
@@ -205,7 +178,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	if c.closed {
 		return nil, errors.New("file transfer service is closed")
 	}
-	owner, ok := transferOwnerFromContext(ctx)
+	owner, ok := resultOwnerFromContext(ctx)
 	if !ok {
 		return nil, ErrClientPermissionDenied
 	}
@@ -514,7 +487,7 @@ func (a *Application) FileTransferStatus(ctx context.Context, id string, cancel 
 	a.transfers.mu.Lock()
 	r := a.transfers.runs[id]
 	a.transfers.mu.Unlock()
-	owner, ok := transferOwnerFromContext(ctx)
+	owner, ok := resultOwnerFromContext(ctx)
 	if !ok || r == nil || r.owner != owner {
 		return TransferStatus{}, errors.New("unknown file transfer for this client")
 	}
@@ -572,7 +545,7 @@ func (a *Application) ListFileTransfers(ctx context.Context) ([]TransferSummary,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	owner, hasOwner := transferOwnerFromContext(ctx)
+	owner, hasOwner := resultOwnerFromContext(ctx)
 	manage := CheckClientAccess(ctx, ClientManage) == nil && ClientIdentityFromContext(ctx).ParentInstanceID == ""
 	a.transfers.mu.Lock()
 	defer a.transfers.mu.Unlock()

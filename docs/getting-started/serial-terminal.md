@@ -49,9 +49,9 @@ Cancellation stops this operation without closing the shared Session; an already
 still proceed. Normal U-Boot commands use raw terminal writes, not Bash-only `terminal_exec`.
 
 Set `diagnostics: "capture"` only when retaining raw terminal contents is intended. Completion
-events also contain the diagnostic ID, so another observer can recover it after a cancelled MCP
-request whose response is no longer delivered. A returned
-diagnostic ID can be downloaded on the caller's machine, including WSL:
+events carry the diagnostic ID if a cancelled MCP request loses its response. Download with the
+original credential, or from the original delegated instance for a delegated operation.
+For example, a caller using the same credential in WSL can save its archive with:
 
 ```powershell
 channelterm diagnostics --diagnostic-id DIAG-EXAMPLE --output boot-evidence.zip --endpoint http://127.0.0.1:37099/mcp

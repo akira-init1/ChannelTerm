@@ -40,15 +40,18 @@ func (a *Application) clientRegistration(ctx context.Context, identifier string)
 	if err != nil {
 		return nil, "", err
 	}
-	client := ClientIdentityFromContext(ctx)
+	return sessionForClient(terminal, ClientIdentityFromContext(ctx)), ref, nil
+}
+
+func sessionForClient(terminal session.Session, client session.ClientIdentity) session.Session {
 	if client.ID == "" && client.InstanceID == "" {
-		return terminal, ref, nil
+		return terminal
 	}
 	decorated := &clientSession{Session: terminal, client: client}
 	if tracker, ok := terminal.(interface{ HasPendingInput() bool }); ok {
-		return &trackedClientSession{clientSession: decorated, tracker: tracker}, ref, nil
+		return &trackedClientSession{clientSession: decorated, tracker: tracker}
 	}
-	return decorated, ref, nil
+	return decorated
 }
 
 type clientSession struct {

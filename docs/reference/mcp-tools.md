@@ -800,7 +800,10 @@ contain sensitive data; true explicitly opts into retaining them. Event metadata
 and excludes command text, arbitrary errors, credentials and lease owner capabilities.
 
 Returns `diagnostic_id`, ZIP `size`, lowercase `sha256`, and UTC `expires_at`. Archives are held in
-the owning Application's memory, shared under the existing Host authorization. There are no new
+the owning Application's memory. Download requires the credential issuance that created the
+archive. A delegated instance can read its own archive while its delegation remains valid.
+The Host rechecks the original endpoint's manual-only policy for each chunk, including after
+disconnect. A diagnostic ID in an event grants no download permission. There are no new
 listeners, arbitrary Host path arguments, or automatic uploads. At most four archives, each at most
 16 MiB, are retained for 15 minutes with oldest eviction. Expired data is reclaimed on store access;
 expired IDs cannot be read. Host exit loses all archives. Download promptly to persist evidence.
@@ -834,7 +837,7 @@ Required: `diagnostic_id`, `offset` (nonnegative ZIP byte offset). Optional `max
 equal to archive size returns an empty EOF chunk. These offsets are not Session cursors.
 
 Use `next` until EOF, then verify total size and SHA-256. A CLI on another machine can save the
-same archive with `channelterm diagnostics --diagnostic-id ID --output capture.zip --endpoint URL`.
+same archive under the originating credential with `channelterm diagnostics --diagnostic-id ID --output capture.zip --endpoint URL`.
 
 ## `terminal_exec`
 

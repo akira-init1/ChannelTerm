@@ -2,7 +2,10 @@ package mcp
 
 import (
 	"encoding/base64"
+	"strings"
 	"testing"
+
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
 )
 
 func TestDiagnosticToolsRoundTrip(t *testing.T) {
@@ -24,5 +27,11 @@ func TestDiagnosticToolsRoundTrip(t *testing.T) {
 	data, err := base64.StdEncoding.DecodeString(resultString(t, chunk, "data"))
 	if err != nil || len(data) < 4 || string(data[:2]) != "PK" {
 		t.Fatalf("not a ZIP: %v", err)
+	}
+	rotated, closeRotated := connectTestClientAs(t, registry, app.WithCredentialGeneration(testControlContext(t.Context()), "replacement-test-issuance"))
+	defer closeRotated()
+	rejected := callTool(t, rotated, "terminal_read_diagnostic", map[string]any{"diagnostic_id": id, "offset": 0})
+	if !rejected.IsError || !strings.Contains(resultText(t, rejected), app.ErrDiagnosticNotFound.Error()) {
+		t.Fatalf("rotated credential received diagnostic content: %+v", rejected)
 	}
 }

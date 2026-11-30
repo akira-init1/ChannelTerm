@@ -109,7 +109,8 @@ resume has no persistent checkpoint origin, so it cannot establish the original 
 never opens a serial connection. Select a Session for a new snapshot or an existing diagnostic ID
 for download; see `channelterm diagnostics --help` for syntax. Raw content requires explicit
 `--include-raw` on snapshot creation. Existing operation archives retain the capture policy chosen
-when the operation ran. Flags precede positional arguments; this command has no positional inputs.
+when the operation ran. Download with the same credential issuance. An archive captured by a
+delegated instance is confined to that instance. Flags precede positional arguments; this command has no positional inputs.
 
 The output file is created exclusively and never overwritten. Partial files created by a failed
 download are removed. Total size, chunk progression, and SHA-256 are verified before success is

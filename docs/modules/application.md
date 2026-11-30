@@ -312,10 +312,13 @@ timeout stop further writes and release only this operation's lease, without rec
 closing a healthy shared Session. Already submitted device writes cannot be undone. These are
 Host observations, not guarantees about hardware scheduling or remote execution.
 
-`ExportDiagnostics`, `DiagnosticInfo`, and `ReadDiagnostic` own immutable ZIP evidence in bounded
-Application memory. No filesystem or additional network listener is introduced. Construction is
-serialized; at most four archives of at most 16 MiB each are retained for 15 minutes, with oldest
-eviction and expired-memory reclamation on store access. Host exit discards archives. Raw evidence
+`ExportDiagnostics` and `ReadDiagnostic` own immutable ZIP evidence in bounded Application memory.
+Snapshots and U-Boot capture record the registered endpoint and initiating principal before sampling.
+Each download returns bytes and metadata from one lookup scoped to that principal and the original
+endpoint policy. A cancelled boot operation can finish publishing already captured evidence.
+Application serializes construction and retains up to four archives of at most 16 MiB each for
+15 minutes. A new archive evicts the oldest when full. Store access reclaims expired memory.
+Host exit discards archives. Raw evidence
 requires explicit opt-in; operation capture retains at most 2 MiB and 4096 observation segments.
 Snapshot export reads at most 2 MiB of recent output. Each archive includes at most 256 recent
 activity/events, with at most 256 KiB of write payload. Gaps, truncation, unavailable buffers and

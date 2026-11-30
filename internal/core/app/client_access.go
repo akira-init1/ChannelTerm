@@ -138,3 +138,30 @@ func CheckClientAccess(ctx context.Context, effect ClientEffect) error {
 	}
 	return ErrClientPermissionDenied
 }
+
+// A retained result belongs to one credential issuance or to the local operator.
+// A delegated instance is confined to its own results even when it authenticates
+// with its parent's credential. The zero value never authorizes access.
+type resultOwner struct {
+	clientID, credential, delegation string
+	local                            bool
+}
+
+func resultOwnerFromContext(ctx context.Context) (resultOwner, bool) {
+	if localOperator(ctx) {
+		return resultOwner{local: true}, true
+	}
+	client := ClientIdentityFromContext(ctx)
+	tag := credentialGeneration(ctx)
+	if client.ID == "" || tag == "" {
+		return resultOwner{}, false
+	}
+	owner := resultOwner{clientID: client.ID, credential: tag}
+	if client.ParentInstanceID != "" {
+		if client.InstanceID == "" {
+			return resultOwner{}, false
+		}
+		owner.delegation = client.InstanceID
+	}
+	return owner, true
+}

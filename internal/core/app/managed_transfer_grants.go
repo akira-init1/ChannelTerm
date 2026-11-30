@@ -14,7 +14,7 @@ import (
 // fileGrant is immutable after publication. An unused permission holds no I/O resources.
 type fileGrant map[config.FilePermission]bool
 
-func (g fileGrant) allows(owner transferOwner, request TransferRequest) bool {
+func (g fileGrant) allows(owner resultOwner, request TransferRequest) bool {
 	return g[config.FilePermission{ClientID: owner.clientID, CredentialGeneration: owner.credential, Protocol: request.Transport, Direction: request.Direction}]
 }
 

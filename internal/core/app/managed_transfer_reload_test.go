@@ -111,7 +111,7 @@ func TestRevocationPublishesDuringCleanupAndPreservesOtherProfile(t *testing.T) 
 	register := func(profile string) (*transferRun, context.Context) {
 		ctx, cancel := context.WithCancel(t.Context())
 		run := &transferRun{
-			owner:   transferOwner{local: true},
+			owner:   resultOwner{local: true},
 			request: TransferRequest{SSHProfile: profile, Transport: "sftp"},
 			status:  TransferStatus{ID: profile, State: "running", Bytes: 4096},
 			cancel:  cancel, done: make(chan struct{}),
@@ -234,7 +234,7 @@ func TestReloadCancelsOnlySerialJobsLosingTheirDirection(t *testing.T) {
 		for _, direction := range []string{"send", "receive"} {
 			policy.Allow = append(policy.Allow, config.FilePermission{ClientID: "CL-test", CredentialGeneration: tag, Protocol: "serial", Direction: direction})
 			_, stop := context.WithCancel(t.Context())
-			r := &transferRun{owner: transferOwner{clientID: "CL-test", credential: tag},
+			r := &transferRun{owner: resultOwner{clientID: "CL-test", credential: tag},
 				request: TransferRequest{SessionID: ref, Transport: "serial", Direction: direction},
 				status:  TransferStatus{ID: id + direction, State: "running", Bytes: 1024}, cancel: stop, done: make(chan struct{})}
 			a.transfers.runs[r.status.ID] = r

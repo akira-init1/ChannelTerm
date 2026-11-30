@@ -51,7 +51,7 @@ func TestEnterUBootNoiseSplitCountdownAndFreshPrompt(t *testing.T) {
 		err error
 	}
 	done := make(chan outcome, 1)
-	go func() { r, e := a.EnterUBoot(context.Background(), "SER-1", request); done <- outcome{r, e} }()
+	go func() { r, e := a.EnterUBoot(WithLocalOperator(t.Context()), "SER-1", request); done <- outcome{r, e} }()
 	waitBootReady(t, s)
 	lease, active, err := a.LeaseStatus("SER-1")
 	if err != nil || !active {
@@ -65,9 +65,12 @@ func TestEnterUBootNoiseSplitCountdownAndFreshPrompt(t *testing.T) {
 	if len(s.writtenData()) != 0 {
 		t.Fatal("old countdown caused a write")
 	}
-	for _, b := range []byte("\xff\xd3\r\nHit any key to stop autoboot: 2") {
+	for _, b := range []byte("\xff\xd3\r\nHit any ke") {
 		s.emitOutput([]byte{b})
 	}
+	// Completing the marker can immediately trigger the fake board's prompt.
+	// Publish the rest of the countdown first, as one ordered device stream.
+	s.emitOutput([]byte("y to stop autoboot: 2"))
 	out := <-done
 	if out.err != nil || out.r.Status != "entered" || out.r.BytesWritten != 1 || out.r.DiagnosticID == "" || out.r.PromptCursor <= out.r.OutputStart {
 		t.Fatalf("result=%+v err=%v", out.r, out.err)
@@ -110,7 +113,7 @@ func TestEnterUBootConfiguredMarkersAndInterruptSequences(t *testing.T) {
 			}
 			done := make(chan outcome, 1)
 			go func() {
-				r, err := a.EnterUBoot(context.Background(), "SER-1", request)
+				r, err := a.EnterUBoot(WithLocalOperator(t.Context()), "SER-1", request)
 				done <- outcome{r, err}
 			}()
 			waitBootReady(t, s)
@@ -140,7 +143,7 @@ func TestEnterUBootRejectsBacklogAndFalsePrompt(t *testing.T) {
 			request := bootTestRequest()
 			request.Timeout = 150 * time.Millisecond
 			done := make(chan UBootResult, 1)
-			go func() { r, _ := a.EnterUBoot(context.Background(), "SER-1", request); done <- r }()
+			go func() { r, _ := a.EnterUBoot(WithLocalOperator(t.Context()), "SER-1", request); done <- r }()
 			waitBootReady(t, s)
 			s.emitOutput([]byte(tc.output))
 			r := <-done
@@ -158,7 +161,7 @@ func TestEnterUBootCancellationCloseAndBusy(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan UBootResult, 1)
-			go func() { r, _ := a.EnterUBoot(ctx, "SER-1", bootTestRequest()); done <- r }()
+			go func() { r, _ := a.EnterUBoot(WithLocalOperator(ctx), "SER-1", bootTestRequest()); done <- r }()
 			waitBootReady(t, s)
 			if _, e := a.WriteSession(WithLocalOperator(context.Background()), "SER-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("x")}); !errors.Is(e, ErrSessionBusy) {
 				t.Fatalf("concurrent write: %v", e)
@@ -185,7 +188,7 @@ func TestEnterUBootCancellationCloseAndBusy(t *testing.T) {
 	if _, err := a.AcquireLease(WithLocalOperator(t.Context()), "SER-1", "other", LeaseTypeFileTransfer); err != nil {
 		t.Fatal(err)
 	}
-	_, err := a.EnterUBoot(context.Background(), "SER-1", bootTestRequest())
+	_, err := a.EnterUBoot(WithLocalOperator(t.Context()), "SER-1", bootTestRequest())
 	if !errors.Is(err, ErrSessionBusy) || len(s.writtenData()) != 0 {
 		t.Fatalf("busy result: %v", err)
 	}
@@ -209,7 +212,7 @@ func TestEnterUBootRebootDoesNotWaitForShellEndMarker(t *testing.T) {
 	request := bootTestRequest()
 	request.Mode = "reboot"
 	request.RebootCommand = "sync && reboot"
-	r, err := a.EnterUBoot(context.Background(), "SER-1", request)
+	r, err := a.EnterUBoot(WithLocalOperator(t.Context()), "SER-1", request)
 	if err != nil || r.Status != "entered" || s.State() != session.StateOpen {
 		t.Fatalf("result=%+v err=%v", r, err)
 	}
@@ -224,7 +227,7 @@ func TestEnterUBootValidatesBeforeWriting(t *testing.T) {
 		a, s := newSerialTestApplication(t)
 		r := bootTestRequest()
 		mutate(&r)
-		if _, err := a.EnterUBoot(context.Background(), "SER-1", r); !errors.Is(err, ErrInvalidUBootRequest) {
+		if _, err := a.EnterUBoot(WithLocalOperator(t.Context()), "SER-1", r); !errors.Is(err, ErrInvalidUBootRequest) {
 			t.Fatalf("error=%v", err)
 		}
 		if len(s.writtenData()) != 0 {

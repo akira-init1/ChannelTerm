@@ -188,7 +188,7 @@ func TestHumanInterruptSSHTransferIsExactAndPublic(t *testing.T) {
 	agent := controlTestClient(t, a, "CL-agent", "agent")
 	id := "FT-abcdefghijklmnopqrst"
 	var cancelled atomic.Int32
-	a.transfers.runs = map[string]*transferRun{id: {status: TransferStatus{ID: id, State: "running", Transport: "sftp", ResolvedPath: "/private/path"}, request: TransferRequest{Transport: "sftp", Direction: "send"}, owner: transferOwner{clientID: "CL-agent", credential: "agent-issuance"}, cancel: func() { cancelled.Add(1) }}}
+	a.transfers.runs = map[string]*transferRun{id: {status: TransferStatus{ID: id, State: "running", Transport: "sftp", ResolvedPath: "/private/path"}, request: TransferRequest{Transport: "sftp", Direction: "send"}, owner: resultOwner{clientID: "CL-agent", credential: "agent-issuance"}, cancel: func() { cancelled.Add(1) }}}
 	for _, ctx := range []context.Context{agent, WithClientAccess(user, ClientAccess{Write: true}), context.Background()} {
 		if _, err := a.InterruptSSHFileTransfer(ctx, id); !errors.Is(err, ErrClientPermissionDenied) {
 			t.Fatalf("permission: %v", err)

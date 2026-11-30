@@ -13,7 +13,7 @@ import (
 func TestAnonymousObserverCannotReadLocalOperatorTransfer(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	const id = "FT-private-test"
-	a.transfers.runs = map[string]*transferRun{id: {owner: transferOwner{local: true}, status: TransferStatus{ID: id, ResolvedPath: "/private/fixture"}}}
+	a.transfers.runs = map[string]*transferRun{id: {owner: resultOwner{local: true}, status: TransferStatus{ID: id, ResolvedPath: "/private/fixture"}}}
 	observer := WithStdioObserver(t.Context())
 	summaries, err := a.ListFileTransfers(observer)
 	if err != nil || len(summaries) != 0 {
@@ -201,7 +201,7 @@ func TestDelegatedTaskInventoryCannotSeeParentTasks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parentOwner, ok := transferOwnerFromContext(ctx)
+	parentOwner, ok := resultOwnerFromContext(ctx)
 	if !ok {
 		t.Fatal("parent has no owner identity")
 	}
