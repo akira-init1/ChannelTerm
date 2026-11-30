@@ -166,7 +166,7 @@ func checkLiveFileTransfer(t *testing.T) {
 	}
 	peer.reject.Store(false)
 	echo()
-	for _, action := range []string{"cancel", "status", "takeover"} {
+	for _, action := range []string{"cancel", "status", "takeover", "revoke"} {
 		peer.hold.Store(true)
 		q := args("sftp", "blocked-"+action, "receive", "/target", "blocked-"+action)
 		if action == "status" {
@@ -180,10 +180,17 @@ func checkLiveFileTransfer(t *testing.T) {
 			t.Fatal("missing blocked channel")
 		}
 		echo()
-		if err := a.ReloadFileTransferConfig(humanCtx); !errors.Is(err, app.ErrFileTransfersActive) {
+		if action == "revoke" {
+			grant(id, "CL-other")
+		}
+		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 			t.Fatalf("active grant reload returned %v", err)
 		}
 		observation := action
+		if action == "revoke" {
+			deny()
+			observation = "status"
+		}
 		if action == "takeover" {
 			readControl := func() map[string]any {
 				t.Helper()
@@ -219,6 +226,9 @@ func checkLiveFileTransfer(t *testing.T) {
 			observation = "status"
 		}
 		s := finish(task, observation)
+		if action == "revoke" && (s["state"] != "cancelled" || s["stop_reason"] != "permission_revoked") {
+			t.Fatal(s)
+		}
 		peer.hold.Store(false)
 		if err := pending.Reject(gossh.ResourceShortage, "late reply"); err != nil {
 			t.Fatal(err)

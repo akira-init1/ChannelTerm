@@ -33,8 +33,8 @@ SSH creation when unavailable; existing shared SSH Sessions can still be attache
 
 `POST /gui/v1/file-transfer/reload` accepts an empty request with a human management
 credential on the standalone HTTP Host. The Host rejects a body or query string (400)
-and browser origins (403). Success returns 204. An active managed job returns 409,
-including during cleanup. A configuration read or validation failure returns 422.
+and browser origins (403). A 204 response confirms publication and cancellation requests
+for affected jobs. Read each job's status to confirm cleanup. Invalid configurations return 422.
 See the [managed transfer grants](configuration.md#managed-file-transfer-grants).
 
 ## Agent identities

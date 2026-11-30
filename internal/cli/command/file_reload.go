@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
 
@@ -19,7 +18,7 @@ func runFileReload(ctx context.Context, args []string, output io.Writer) error {
 	endpoint := flags.String("endpoint", "", "target Host MCP URL (HTTPS or loopback HTTP); requires an explicit management credential")
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm file reload [--endpoint MCP_URL]")
-		fmt.Fprintln(output, "Apply [file_transfer] from the running HTTP Host's config.toml. Active managed transfers must finish first.")
+		fmt.Fprintln(output, "Apply [file_transfer] from the running HTTP Host's config.toml and cancel transfers whose grants were revoked.")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -51,7 +50,7 @@ func runFileReload(ctx context.Context, args []string, output io.Writer) error {
 		_, err := fmt.Fprintln(output, "Host file transfer configuration reloaded.")
 		return err
 	case http.StatusConflict:
-		return app.ErrFileTransfersActive
+		return errors.New("this Host requires active managed file transfers to finish before reload")
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return fmt.Errorf("file reload requires a human management credential (HTTP %d)", resp.StatusCode)
 	case http.StatusUnprocessableEntity:

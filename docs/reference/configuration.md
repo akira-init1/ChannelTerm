@@ -56,7 +56,7 @@ authorized client's registered credential ID. Add the following table and run
 The Host binds the grant to this live registration. An SSH short reference, wildcard or
 empty client list is rejected. A later login, even at the same address, needs its own grant.
 Live grants take effect only on human reload. Remove stale entries before granting new
-Sessions. To revoke, finish or interrupt active tasks, remove the entry and reload. The
+Sessions. To revoke a grant, remove its entry and reload. The
 agent still needs device write permission, a registered instance and current Session control
 metadata. File operations share the logged-in account's remote filesystem privileges.
 
@@ -69,8 +69,10 @@ never put key contents in TOML or pass credentials to an AI.
 Reload requires a valid TOML document. The Host checks the root directory, rejects unknown
 transfer fields, and validates every named SSH profile, including its local key and trust files,
 without connecting to the destination. A failed check preserves the entire previous grant.
-Each newly admitted job uses the published root and profile settings together. If any managed
-job is running or cleaning up, reload returns a conflict. Wait for completion and retry.
+Each newly admitted job uses the published root and endpoint grants together. Changing or
+disabling the root cancels existing jobs. Changing or removing a named SSH profile cancels
+its jobs. Removing a live grant cancels the jobs for that Session registration and credential.
+Other jobs continue. Cleanup proceeds asynchronously and partial files can remain.
 Stdio Hosts read grants at startup.
 
 An omitted section stays omitted when saving configuration. Foreground `channelterm ssh` sharing

@@ -194,6 +194,10 @@ no artificial Session ID is created. The list omits paths, SSH profiles, errors,
 capabilities. It is a read-only observation, available to authenticated readers, with no heartbeat,
 device I/O or cancellation side effect. Retention follows the existing managed-task coordinator.
 
+A managed transfer that loses its file grant during reload records `stop_reason=permission_revoked`
+unless an earlier interruption already requested cancellation. A running result means cleanup
+is still pending. A final result retains the observed progress and any reported partial effects.
+
 This projection does not authorize private `file_transfer status` or `cancel`: those remain bound
 to the initiating registered client and existing grants. Independent CLI/desktop SSH copies do not
 appear here. Serial managed tasks also emit Session events with `managed_transfer_id`, correlating

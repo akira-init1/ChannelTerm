@@ -30,8 +30,6 @@ func fileTransferReloadHandler(application *app.Application) http.HandlerFunc {
 		switch {
 		case errors.Is(err, app.ErrClientPermissionDenied):
 			w.WriteHeader(http.StatusForbidden)
-		case errors.Is(err, app.ErrFileTransfersActive):
-			http.Error(w, app.ErrFileTransfersActive.Error(), http.StatusConflict)
 		case err != nil:
 			http.Error(w, "could not load or validate Host file transfer configuration", http.StatusUnprocessableEntity)
 		default:

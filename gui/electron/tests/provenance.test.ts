@@ -139,6 +139,16 @@ test("managed summaries omit private fields, bound records and preserve independ
   assert.equal(job.sessionId, "");
   assert.equal(job.initiator!.kind, "agent");
   assert.equal(job.released, false);
+  const revoked = { ...raw, stop_reason: "permission_revoked" };
+  assert.equal(managedTransferSummaries([revoked])[0]!.state, "cleaning");
+  assert.equal(managedTransferSummaries([revoked])[0]!.released, false);
+  assert.equal(
+    managedTransferSummaries([{ ...revoked, state: "cancelled" }])[0]!.released,
+    true,
+  );
+  assert.throws(() =>
+    managedTransferSummaries([{ ...raw, stop_reason: "unexpected" }]),
+  );
   job.initiator!.presence = "online";
   const retained = retainedTransfer(job);
   assert.equal(retained.state, "unknown");

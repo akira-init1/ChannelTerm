@@ -11,14 +11,10 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
-// ErrFileTransfersActive means reload would change grants while an admitted
-// task is still running or cleaning up.
-var ErrFileTransfersActive = errors.New("managed file transfers are active; wait for them to finish before reloading")
-
 // ReloadFileTransferConfig replaces only the managed transfer grant from the
 // Host's startup path. Only authenticated human management requests qualify.
-// Validation performs local I/O outside the admission lock. A second idle check
-// under that lock fences tasks admitted during validation and Host shutdown.
+// Publication fences new admissions and requests cancellation of affected workers.
+// Their status remains observable while cleanup proceeds independently.
 func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	user := ClientIdentityFromContext(ctx)
 	access, ok := ctx.Value(clientAccessKey{}).(ClientAccess)
@@ -28,10 +24,7 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	c := &a.transfers
 	c.reload.Lock()
 	defer c.reload.Unlock()
-	c.mu.Lock()
-	err := c.canReloadLocked(ctx)
-	c.mu.Unlock()
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	candidate, err := config.LoadFileTransfer(a.configPath)
@@ -60,28 +53,43 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if err := c.canReloadLocked(ctx); err != nil {
+	if c.closed {
+		return errors.New("file transfer service is closed")
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	live, err := a.resolveLiveSSHGrants(candidate)
 	if err != nil {
 		return err
 	}
-	c.live = live
+	previous := c.settings
 	c.settings = candidate
+	c.live = live
+	for _, run := range c.runs {
+		if !run.grantRetained(previous, candidate, live) {
+			run.requestStop("permission_revoked")
+		}
+	}
 	return nil
 }
 
-func (c *transferCoordinator) canReloadLocked(ctx context.Context) error {
-	if c.closed {
-		return errors.New("file transfer service is closed")
+// An admitted worker keeps its original root and endpoint. Revoking either
+// permanently cancels its context, even if a later publication restores access.
+func (r *transferRun) grantRetained(previous, next config.FileTransfer, live map[string]liveSSHGrant) bool {
+	if next.Root == "" || filepath.Clean(previous.Root) != filepath.Clean(next.Root) {
+		return false
 	}
-	for _, run := range c.runs {
-		select {
-		case <-run.done:
-		default:
-			return ErrFileTransfersActive
-		}
+	if name := r.request.SSHProfile; name != "" {
+		profile, ok := next.SSH[name]
+		return ok && effectiveFileProfile(previous.SSH[name]) == effectiveFileProfile(profile)
 	}
-	return ctx.Err()
+	return r.request.Transport == "serial" || live[r.request.SessionID][r.client]
+}
+
+func effectiveFileProfile(profile config.FileTransferSSH) config.FileTransferSSH {
+	if profile.Port == 0 {
+		profile.Port = 22
+	}
+	return profile
 }

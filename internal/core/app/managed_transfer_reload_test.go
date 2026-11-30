@@ -19,7 +19,7 @@ func transferOperator(ctx context.Context) context.Context {
 	return WithClientAccess(WithClientIdentity(ctx, session.ClientIdentity{ID: "operator", Kind: "user"}), ClientAccess{Manage: true})
 }
 
-func TestReloadFileTransferRejectsActiveAndPublishesWholeGrant(t *testing.T) {
+func TestReloadFileTransferRevokesActiveAndPublishesWholeGrant(t *testing.T) {
 	oldRoot, newRoot := t.TempDir(), t.TempDir()
 	mustWriteDirectoryTestFile(t, filepath.Join(oldRoot, "old.txt"), []byte("old"))
 	mustWriteDirectoryTestFile(t, filepath.Join(newRoot, "new.txt"), []byte("new"))
@@ -41,16 +41,16 @@ func TestReloadFileTransferRejectsActiveAndPublishesWholeGrant(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Go(func() {
-			if err := a.ReloadFileTransferConfig(operator); !errors.Is(err, ErrFileTransfersActive) {
+			if err := a.ReloadFileTransferConfig(operator); err != nil {
 				t.Errorf("reload with active transfer: %v", err)
 			}
-			if retry, err := a.StartFileTransfer(ctx, q); err != nil || retry.ID != started.ID || retry.State != "running" {
-				t.Errorf("active transfer changed: %+v, %v", retry, err)
+			if retry, err := a.StartFileTransfer(ctx, q); err != nil || retry.ID != started.ID || retry.StopReason != "permission_revoked" {
+				t.Errorf("retry lost revoked transfer: %+v, %v", retry, err)
 			}
 		})
 	}
 	wg.Wait()
-	if stopped, err := a.FileTransferStatus(ctx, started.ID, true, 10*time.Second); err != nil || stopped.State != "cancelled" {
+	if stopped, err := a.FileTransferStatus(ctx, started.ID, false, 10*time.Second); err != nil || stopped.State != "cancelled" {
 		t.Fatalf("cancel: %+v, %v", stopped, err)
 	}
 	if err := a.ReloadFileTransferConfig(operator); err != nil {
@@ -101,6 +101,54 @@ func TestFileTransferReloadRequiresAuthenticatedHumanManagement(t *testing.T) {
 	}
 }
 
+func TestRevocationPublishesDuringCleanupAndPreservesOtherProfile(t *testing.T) {
+	a := managedTestApplication(t, t.TempDir(), fileServer(t, true))
+	a.configPath = filepath.Join(t.TempDir(), "config.toml")
+	settings := a.transfers.settings
+	settings.SSH["removed"] = settings.SSH["board"]
+	settings.SSH["kept"] = settings.SSH["board"]
+	register := func(profile string) (*transferRun, context.Context) {
+		ctx, cancel := context.WithCancel(t.Context())
+		run := &transferRun{
+			request: TransferRequest{SSHProfile: profile, Transport: "sftp"},
+			status:  TransferStatus{ID: profile, State: "running", Bytes: 4096},
+			cancel:  cancel, done: make(chan struct{}),
+		}
+		return run, ctx
+	}
+	removed, removedCtx := register("removed")
+	kept, keptCtx := register("kept")
+	a.transfers.runs = map[string]*transferRun{"removed": removed, "kept": kept}
+	defer close(removed.done)
+	defer close(kept.done)
+	next := config.FileTransfer{Root: settings.Root, SSH: map[string]config.FileTransferSSH{"kept": settings.SSH["kept"]}}
+	publish := func(grants config.FileTransfer) {
+		t.Helper()
+		if err := config.Save(a.configPath, config.File{FileTransfer: grants}); err != nil {
+			t.Fatal(err)
+		}
+		result := make(chan error, 1)
+		go func() { result <- a.ReloadFileTransferConfig(transferOperator(t.Context())) }()
+		select {
+		case err := <-result:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("publication waited for an unfinished worker")
+		}
+	}
+	publish(next)
+	publish(settings)
+	if removedCtx.Err() != context.Canceled || keptCtx.Err() != nil {
+		t.Fatalf("removed=%v kept=%v", removedCtx.Err(), keptCtx.Err())
+	}
+	s := removed.snapshot()
+	if s.State != "running" || s.StopReason != "permission_revoked" || s.Bytes != 4096 || kept.snapshot().StopReason != "" {
+		t.Fatalf("unexpected cleanup state: removed=%+v kept=%+v", s, kept.snapshot())
+	}
+}
+
 func TestFileTransferAdmissionRacingReload(t *testing.T) {
 	root := t.TempDir()
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "payload"), []byte("fixture"))
@@ -129,13 +177,13 @@ func TestFileTransferAdmissionRacingReload(t *testing.T) {
 		status, startErr := a.StartFileTransfer(ctx, TransferRequest{RequestID: fmt.Sprint(i), Direction: "send", Transport: "sftp",
 			SSHProfile: "board", Sources: []string{"payload"}, Destination: "/payload"})
 		reloadErr := <-reload
-		// The old profile stalls until cancellation. Exactly one of admission
-		// and disabling the grant may succeed, regardless of scheduling.
+		// Admission either loses the race or returns the exact worker that
+		// publication fenced. Disabling the grant always succeeds.
 		if startErr == nil {
-			if !errors.Is(reloadErr, ErrFileTransfersActive) {
+			if reloadErr != nil {
 				t.Fatalf("admitted job but reload returned %v", reloadErr)
 			}
-			if stopped, err := a.FileTransferStatus(ctx, status.ID, true, 10*time.Second); err != nil || stopped.State != "cancelled" {
+			if stopped, err := a.FileTransferStatus(ctx, status.ID, false, 10*time.Second); err != nil || stopped.State != "cancelled" || stopped.StopReason != "permission_revoked" {
 				t.Fatalf("cancel: %+v %v", stopped, err)
 			}
 		} else if reloadErr != nil || !strings.Contains(startErr.Error(), "disabled") {

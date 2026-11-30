@@ -42,7 +42,7 @@ type TransferRequest struct {
 // restoration and lease release. A failed/cancelled upload can leave remote
 // partial data; ResolvedPath identifies the attempted destination when known.
 type TransferStatus struct {
-	// StopReason identifies an explicit human interruption without claiming cleanup has completed.
+	// StopReason records the first human interruption or permission revocation.
 	StopReason        string                 `json:"stop_reason,omitempty"`
 	SessionID         string                 `json:"session_id,omitempty"`
 	Client            session.ClientIdentity `json:"client,omitzero"`
@@ -317,12 +317,6 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 		close(controlDone)
 	}
 	go func() {
-		defer close(r.done)
-		defer func() { cancel(); <-controlDone }()
-		defer finishAccess()
-		defer finishPreparation()
-		defer finishUse()
-		defer cancel()
 		err := r.execute(worker, settings)
 		if live != nil && err != nil {
 			select {
@@ -333,10 +327,16 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 		}
 		r.liveSSH = nil // Completed task history must not retain the Session or its configuration.
 		state, detail := managedTransferOutcome(worker, r.request.Transport, err)
+		cancel()
+		finishUse()
+		finishPreparation()
+		finishAccess()
+		<-controlDone
 		r.update(func(s *TransferStatus) {
 			s.Phase = "finished"
 			s.State, s.Error = state, detail
 		})
+		close(r.done)
 	}()
 	return r.snapshot(), nil
 }
@@ -479,13 +479,17 @@ func (a *Application) InterruptSSHFileTransfer(ctx context.Context, id string) (
 	}
 	// Keep the captured worker pointer even if retention changes concurrently.
 	// cancel is idempotent and does not claim that remote background work stopped.
-	r.update(func(s *TransferStatus) {
-		if s.State == "running" {
-			s.StopReason = "user_interrupted"
-		}
-	})
-	r.cancel()
+	r.requestStop("user_interrupted")
 	return r.summary(), nil
+}
+
+func (r *transferRun) requestStop(reason string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.status.State == "running" && r.status.StopReason == "" {
+		r.status.StopReason = reason
+		r.cancel()
+	}
 }
 func (r *transferRun) summary() TransferSummary {
 	s := r.snapshot()

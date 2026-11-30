@@ -36,8 +36,9 @@ MCP client and use `file_transfer` for all actions. Existing CLI transfers still
 To add a board or change the root while a standalone HTTP Host is running, edit the Host's
 `config.toml`, save it, and run `channelterm file reload` from the Host account. Keep the current
 MCP connection and terminal Sessions open. After a successful reload, start a new request with
-the updated profile or a path relative to the updated root. If a managed transfer is active, let
-it finish and run the command again. See the [CLI reference](../reference/cli.md#file) for remote Hosts.
+the updated profile or a path relative to the updated root. Check affected jobs with
+`file_transfer status` to see when cleanup finishes and inspect any partial results.
+See the [CLI reference](../reference/cli.md#file) for remote Hosts.
 
 With `firmware.bin` and `configs/` under the configured Host root:
 

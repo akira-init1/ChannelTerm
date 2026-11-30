@@ -26,9 +26,9 @@ lease and restores the child shell before release. Failed recovery closes that S
 `ReloadFileTransferConfig` reads only managed transfer grants from the startup configuration
 path for an authenticated human manager. Candidate reads and validation are serialized with
 other reloads. Admission stays available during local validation. Publication and admission
-share the coordinator lock, and publication requires every retained worker to have finished
-cleanup. A worker captures one immutable settings generation at admission. Retained retries
-still refer to the original job after a grant changes.
+share the coordinator lock. A worker captures its root and endpoint at admission. Publication
+cancels workers that lost either grant. Each worker releases its operation and connection
+resources before reporting its final status. Retained retries refer to the original job.
 
 Rooted Host selections enter private snapshots before remote mutation. Downloads are verified there,
 then copied exclusively into the configured root; publication errors may leave a partial new path.

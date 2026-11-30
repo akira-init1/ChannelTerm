@@ -46,7 +46,8 @@ export function managedTransferSummaries(value: unknown): TransferStatus[] {
         : text(item.session_transfer_id);
     if (
       (item.stop_reason !== undefined &&
-        item.stop_reason !== "user_interrupted") ||
+        item.stop_reason !== "user_interrupted" &&
+        item.stop_reason !== "permission_revoked") ||
       !/^FT-[A-Za-z0-9]{16,64}$/.test(id) ||
       sessionId.length > 512 ||
       sessionTransferId.length > 512 ||
@@ -71,7 +72,7 @@ export function managedTransferSummaries(value: unknown): TransferStatus[] {
       destination: "",
       state:
         state === "running"
-          ? item.stop_reason === "user_interrupted"
+          ? item.stop_reason !== undefined
             ? "cleaning"
             : "transferring"
           : (state as "completed" | "cancelled" | "failed"),

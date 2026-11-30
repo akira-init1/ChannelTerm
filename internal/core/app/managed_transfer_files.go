@@ -28,6 +28,9 @@ func scanManagedSources(ctx context.Context, root *os.Root, sources []string) ([
 	var entries []managedEntry
 	singleFile := false
 	for _, source := range sources {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
 		source = filepath.ToSlash(filepath.Clean(source))
 		info, err := root.Lstat(filepath.FromSlash(source))
 		if err != nil {
@@ -163,6 +166,9 @@ func createManagedArchive(ctx context.Context, source, target, mode string) erro
 }
 
 func (r *transferRun) execute(ctx context.Context, settings config.FileTransfer) (err error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	root, err := os.OpenRoot(settings.Root)
 	if err != nil {
 		return fmt.Errorf("open configured Host transfer root: %w", err)
@@ -327,6 +333,9 @@ func (r *transferRun) publishLocal(ctx context.Context, root *os.Root, rootPath,
 		return err
 	}
 	dest := r.request.Destination
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if single {
 		// A file has one root-relative destination rather than a directory prefix.
 		entries[0].name = filepath.ToSlash(dest)
