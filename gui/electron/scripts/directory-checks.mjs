@@ -90,6 +90,25 @@ export async function checkDirectory(environment) {
     await page.getByRole("button", { name: /Connect to Host/ }).click();
     await chooseSession(page, undefined, "electron-fixture");
     await expect(page.locator(".xterm-screen")).toBeVisible();
+    const catalog = page.locator(".saved-channels");
+    await catalog.locator("summary").click();
+    await expect(catalog).toContainText("No saved Channels are visible.");
+    await catalog.locator("summary").click();
+    const saved = await local.command("save-channel", "Bench catalog");
+    await catalog.locator("summary").click();
+    await expect(catalog.locator("li")).toContainText("Bench catalog");
+    await expect(catalog.locator("li")).toContainText("No bound Session");
+    await expect(catalog.locator("code")).toHaveText(saved.data);
+    const live = await page.evaluate(() => window.channelterm.list());
+    assert.ok(live.ok);
+    await local.bindChannel(
+      saved.data,
+      live.value.find((row) => row.session_id === "electron-fixture"),
+    );
+    await expect(catalog.locator("li")).toContainText("Connected", {
+      timeout: 12000,
+    });
+    await catalog.locator("summary").click();
     const native = async (id) => {
       await page.bringToFront();
       await desktop.evaluate(

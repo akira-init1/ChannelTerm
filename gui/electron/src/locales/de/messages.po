@@ -310,6 +310,16 @@ msgstr "MCP-Werkzeug"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_info"
+msgstr "Gespeicherten Kanal anzeigen"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_list"
+msgstr "Gespeicherte Kanäle auflisten"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.client_instance"
 msgstr "Client-Instanzpräsenz verwalten"
 
@@ -442,16 +452,6 @@ msgstr "Übertragungssteuerung am Prüfpunkt abfragen"
 #: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.terminal_get_connection_decision"
 msgstr "Verbindungsentscheidung abrufen"
-
-#. js-lingui-explicit-id
-#: src/shared/agent-activity-messages.ts
-msgid "activityMonitor.tool.channel_info"
-msgstr "Gespeicherten Kanal anzeigen"
-
-#. js-lingui-explicit-id
-#: src/shared/agent-activity-messages.ts
-msgid "activityMonitor.tool.channel_list"
-msgstr "Gespeicherte Kanäle auflisten"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
@@ -1343,6 +1343,21 @@ msgstr "Prüfung läuft…"
 #: src/shared/menu-messages.ts
 msgid "app.quit"
 msgstr "GUI beenden"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.empty"
+msgstr "Keine gespeicherten Kanäle sichtbar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.title"
+msgstr "Gespeicherte Kanäle"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.unbound"
+msgstr "Keine gebundene Sitzung"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

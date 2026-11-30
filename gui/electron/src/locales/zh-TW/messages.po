@@ -310,6 +310,16 @@ msgstr "MCP 工具"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_info"
+msgstr "查看已儲存的通道"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_list"
+msgstr "列出已儲存的通道"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.client_instance"
 msgstr "管理用戶端執行個體的連線狀態"
 
@@ -442,16 +452,6 @@ msgstr "檢查檔案傳輸控制"
 #: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.terminal_get_connection_decision"
 msgstr "取得連線決策"
-
-#. js-lingui-explicit-id
-#: src/shared/agent-activity-messages.ts
-msgid "activityMonitor.tool.channel_info"
-msgstr "查看已儲存的通道"
-
-#. js-lingui-explicit-id
-#: src/shared/agent-activity-messages.ts
-msgid "activityMonitor.tool.channel_list"
-msgstr "列出已儲存的通道"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
@@ -1343,6 +1343,21 @@ msgstr "正在檢查…"
 #: src/shared/menu-messages.ts
 msgid "app.quit"
 msgstr "結束 GUI"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.empty"
+msgstr "沒有可見的已儲存通道。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.title"
+msgstr "已儲存的通道"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.unbound"
+msgstr "未綁定工作階段"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

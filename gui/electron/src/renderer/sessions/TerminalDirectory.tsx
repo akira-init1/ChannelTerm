@@ -37,6 +37,7 @@ import {
   type DirectoryEditor,
 } from "./DirectoryEditDialog";
 import { ProtocolFilter } from "./ProtocolFilter";
+import { SavedChannels } from "./SavedChannels";
 import type { ConnectionRequest } from "../../shared/connections";
 
 type Group = {
@@ -50,6 +51,7 @@ type Group = {
 export function TerminalDirectory({
   t,
   visible,
+  catalogHost,
   orderScope,
   folderScope,
   rows,
@@ -68,6 +70,7 @@ export function TerminalDirectory({
 }: {
   t: (id: string) => string;
   visible: boolean;
+  catalogHost?: string;
   orderScope: string;
   folderScope?: string;
   rows: OpenTabRow[];
@@ -568,6 +571,7 @@ export function TerminalDirectory({
       }}
     >
       <h2>{t("workbench.sessions")}</h2>
+      {visible && catalogHost && <SavedChannels key={catalogHost} t={t} />}
       <DirectoryFilter t={t} filter={filter} />
       <ProtocolFilter
         t={t}

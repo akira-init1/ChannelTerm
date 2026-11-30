@@ -780,6 +780,12 @@ there is no confirmed open connection. In LAN, the dot beside the Host name repo
 latest authenticated refresh succeeded. Search LAN by Host name, Session label, endpoint or short reference.
 Closed Sessions still listed by a remote Host cannot be attached.
 
+Expand **Saved Channels** to read the current Host catalog with this window's credential.
+Each visible row shows the saved nickname, transport, persistent ID and the verified
+binding state. **No bound Session** means the Host has no verified active registration for
+that Channel. The open panel refreshes five seconds after each read completes. The
+catalog is read-only and separate from the desktop connection history and its filters.
+
 In **Sessions**, hover over **Protocol** to see the names and endpoints of stored connections
 grouped by protocol. Click a protocol to combine it with the current search and connection
 status. Keyboard users can open the control with Enter, Tab to a protocol and press Enter to

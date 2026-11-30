@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { HostClient } from "../src/main/host/client";
+import { savedChannelSummaries } from "../src/main/host/validation";
+import { startFixture } from "./fixture";
+
+test("saved Channel discovery projects only metadata visible to the current credential", async () => {
+  const fixture = await startFixture();
+  const user = new HostClient(fixture.endpoint, fixture.token);
+  const agent = new HostClient(fixture.endpoint, fixture.agentToken);
+  try {
+    const [info] = await Promise.all([user.connect(), agent.connect()]);
+    assert.equal(info.savedChannels, true);
+    assert.deepEqual(await user.savedChannels(), []);
+    const { data: id } = await fixture.command("save-channel", "Bench");
+    const row = { id, name: "Bench", backend: "serial", state: "unbound" };
+    assert.deepEqual(await user.savedChannels(), [row]);
+    assert.deepEqual(await agent.savedChannels(), []);
+    const registration = (await user.list()).find(
+      (row) => row.session_id === "electron-fixture",
+    );
+    assert.ok(registration && id);
+    await fixture.bindChannel(id, registration);
+    assert.deepEqual(await user.savedChannels(), [
+      { ...row, state: "connected" },
+    ]);
+    assert.deepEqual(await agent.savedChannels(), []);
+    await user.disconnect();
+    await assert.rejects(user.savedChannels(), { code: "disconnected" });
+  } finally {
+    await Promise.all([user.disconnect(), agent.disconnect()]);
+    await fixture.stop();
+  }
+});
+
+test("saved Channel IPC limits response fields and rejects malformed identities, states and names", () => {
+  const row = {
+    id: "CH-" + "a".repeat(32),
+    type: "terminal",
+    backend: "ssh",
+    name: "SSH lab",
+    state: "unbound",
+  };
+  assert.deepEqual(
+    savedChannelSummaries({ channels: [{ ...row, endpoint: "hidden" }] }),
+    [{ id: row.id, backend: "ssh", name: row.name, state: "unbound" }],
+  );
+  for (const channels of [
+    null,
+    [row, row],
+    [{ ...row, id: "SER-1" }],
+    [{ ...row, state: "running" }],
+    [{ ...row, backend: "telnet" }],
+    [{ ...row, name: "界".repeat(43) }],
+    [{ ...row, name: "lab\nroom" }],
+  ]) {
+    assert.throws(() => savedChannelSummaries({ channels }), {
+      code: "incompatible",
+    });
+  }
+  const channels = Array.from({ length: 513 }, (_, i) => ({
+    ...row,
+    id: "CH-" + i.toString(16).padStart(32, "0"),
+    name: String(i),
+  }));
+  assert.equal(
+    savedChannelSummaries({ channels: channels.slice(1) }).length,
+    512,
+  );
+  assert.throws(() => savedChannelSummaries({ channels }), {
+    code: "incompatible",
+  });
+});

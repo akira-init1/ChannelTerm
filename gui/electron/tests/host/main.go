@@ -71,7 +71,8 @@ func run() error {
 	if os.Getenv("CHANNELTERM_FIXTURE_IDLE_TEST") == "1" {
 		idle = app.IdlePolicy{ReleaseOnDetach: true, SessionTimeout: time.Second, ExitTimeout: app.DesktopIdleExitTimeout, Origin: "desktop"}
 	}
-	application, err := app.New(app.Dependencies{Manager: manager, ConfigPath: filepath.Join(configDirectory, "config.toml"),
+	catalog := config.ChannelCatalog{Path: filepath.Join(configDirectory, "channels.json")}
+	application, err := app.New(app.Dependencies{Manager: manager, Catalog: catalog, ConfigPath: filepath.Join(configDirectory, "config.toml"),
 		Devices: discovery.registry,
 		Idle:    idle,
 		ListSerialPorts: func() ([]serialtransport.Port, error) {
@@ -203,7 +204,7 @@ func run() error {
 			agentActivity.ServeHTTP(w, r)
 			return
 		}
-		if r.URL.Path == guiapi.ReleasePath || r.URL.Path == guiapi.SSHPath || r.URL.Path == guiapi.SSHConfirmPath || r.URL.Path == guiapi.SerialProfilesPath || r.URL.Path == guiapi.ResizePath || r.URL.Path == guiapi.BackgroundPath {
+		if r.URL.Path == guiapi.ChannelBindingPath || r.URL.Path == guiapi.ReleasePath || r.URL.Path == guiapi.SSHPath || r.URL.Path == guiapi.SSHConfirmPath || r.URL.Path == guiapi.SerialProfilesPath || r.URL.Path == guiapi.ResizePath || r.URL.Path == guiapi.BackgroundPath {
 			sshHandler.ServeHTTP(w, r)
 			return
 		}
@@ -253,6 +254,10 @@ func run() error {
 		var actionErr error
 		data := ""
 		switch command.Action {
+		case "save-channel":
+			var saved config.SavedChannel
+			saved, actionErr = catalog.Create(operator, command.Data, "serial", "in-memory", 0)
+			data = saved.ID
 		case "devices":
 			actionErr = discovery.configure(command.Data)
 		case "device-open-reason":

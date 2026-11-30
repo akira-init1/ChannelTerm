@@ -113,6 +113,7 @@ const api: DesktopAPI = {
   connect: () => ipcRenderer.invoke(channels.connect),
   disconnect: () => ipcRenderer.invoke(channels.disconnect),
   list: () => ipcRenderer.invoke(channels.list),
+  savedChannels: () => ipcRenderer.invoke(channels.savedChannels),
   debugOverview: () => ipcRenderer.invoke(channels.debugOverview),
   serialProfiles: () => ipcRenderer.invoke(channels.serialProfiles),
   changeSerialProfile: (request) =>

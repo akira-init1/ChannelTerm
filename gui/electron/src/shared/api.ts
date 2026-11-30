@@ -6,6 +6,7 @@ import type {
   AgentPermission,
 } from "./agents";
 import type { AgentHandoffReply, AgentHandoffRequest } from "./agent-handoff";
+import type { SavedChannelSummary } from "./saved-channels";
 import type { DebugPayload, CommandSnippet, SnippetChange } from "./debug-send";
 import type { UBootRequest, UBootJob } from "./uboot";
 import type {
@@ -125,6 +126,7 @@ export interface HostInfo {
   hostVersion?: string;
   remoteSize?: boolean;
   managedTransfers?: boolean;
+  savedChannels?: boolean;
   ubootAvailable?: boolean;
   lifetime: "persistent" | "attachment" | "unknown";
   sshAvailable?: boolean;
@@ -253,6 +255,7 @@ export interface DesktopAPI {
     mode: import("./transfers").DirectoryPreference,
   ): Promise<Result<void>>;
   debugOverview(): Promise<Result<DebugOverview>>;
+  savedChannels(): Promise<Result<SavedChannelSummary[]>>;
   windowInfo(): Promise<Result<WindowInfo>>;
   openProjectHomepage(): Promise<Result<void>>;
   openProjectDocumentation(): Promise<Result<void>>;
@@ -408,6 +411,7 @@ export const channels = {
   disconnect: "host:disconnect",
   list: "host:list",
   debugOverview: "host:debug-overview",
+  savedChannels: "host:saved-channels",
   serialProfiles: "host:serial-profiles",
   changeSerialProfile: "host:change-serial-profile",
   serialPorts: "host:serial-ports",

@@ -36,6 +36,7 @@ import { controlSnapshot, controlRequest, controlOutcome } from "./control";
 import { managedTransferSummaries } from "./provenance";
 import type { TransferStatus } from "../../shared/transfers";
 import { debugOverview } from "./debug";
+import type { SavedChannelSummary } from "../../shared/saved-channels";
 import { RemoteSize } from "./resize";
 import { ActivityFeed } from "./activity";
 import { diagnosticMetadata, downloadDiagnostic } from "./diagnostics";
@@ -81,6 +82,7 @@ import {
   input,
   integer,
   object,
+  savedChannelSummaries,
   sessions,
   text,
 } from "./validation";
@@ -483,6 +485,7 @@ export class HostClient {
       hostVersion: this.hostVersion,
       remoteSize: this.resizeAvailable,
       managedTransfers: this.presence?.managedTransfersAvailable,
+      savedChannels: this.presence?.savedChannelsAvailable,
       ubootAvailable: this.presence?.ubootAvailable,
       lifetime: this.lifetime,
       sshAvailable: this.sshAvailable,
@@ -797,6 +800,33 @@ export class HostClient {
       throw error;
     } finally {
       this.controlPending = false;
+    }
+  }
+
+  private catalogRead?: {
+    connection: AbortController;
+    result: Promise<SavedChannelSummary[]>;
+  };
+
+  async savedChannels(): Promise<SavedChannelSummary[]> {
+    const connection = this.connection;
+    if (this.catalogRead?.connection === connection)
+      return this.catalogRead.result;
+    const result = this.call("channel_list", {}, connection.signal).then(
+      (value) => {
+        if (connection.signal.aborted || connection !== this.connection)
+          throw new HostError(
+            "cancelled",
+            "Channel directory observation ended.",
+          );
+        return savedChannelSummaries(value);
+      },
+    );
+    this.catalogRead = { connection, result };
+    try {
+      return await result;
+    } finally {
+      if (this.catalogRead?.result === result) this.catalogRead = undefined;
     }
   }
 

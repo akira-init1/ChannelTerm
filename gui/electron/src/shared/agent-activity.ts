@@ -1,4 +1,5 @@
 import { isAgentIdentity, type AgentIdentity } from "./agents";
+import { isSavedChannelID } from "./saved-channels";
 
 export const agentCallStatuses = [
   "running",
@@ -225,10 +226,6 @@ function isCall(value: unknown): value is AgentCall {
         (value.progress.job_state === undefined ||
           isStatus(value.progress.job_state))))
   );
-}
-
-function isSavedChannelID(value: unknown): boolean {
-  return typeof value === "string" && /^CH-[0-9a-f]{32}$/.test(value);
 }
 
 function isChannelUse(value: unknown): value is AgentChannelUse {

@@ -310,6 +310,16 @@ msgstr "Outil MCP"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_info"
+msgstr "Consulter le canal enregistré"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_list"
+msgstr "Lister les canaux enregistrés"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.client_instance"
 msgstr "Gérer la présence des instances clientes"
 
@@ -442,16 +452,6 @@ msgstr "Vérifier le contrôle du transfert"
 #: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.terminal_get_connection_decision"
 msgstr "Consulter la décision de connexion"
-
-#. js-lingui-explicit-id
-#: src/shared/agent-activity-messages.ts
-msgid "activityMonitor.tool.channel_info"
-msgstr "Consulter le canal enregistré"
-
-#. js-lingui-explicit-id
-#: src/shared/agent-activity-messages.ts
-msgid "activityMonitor.tool.channel_list"
-msgstr "Lister les canaux enregistrés"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
@@ -1343,6 +1343,21 @@ msgstr "Vérification…"
 #: src/shared/menu-messages.ts
 msgid "app.quit"
 msgstr "Quitter la GUI"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.empty"
+msgstr "Aucun canal enregistré visible."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.title"
+msgstr "Canaux enregistrés"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.unbound"
+msgstr "Aucune session associée"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

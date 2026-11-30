@@ -62,6 +62,28 @@ export async function startFixture(options: { idle?: boolean } = {}) {
     sshPort: Number(ready.ssh_port),
     knownHosts: ready.known_hosts!,
     process,
+    async bindChannel(
+      channelID: string,
+      session: { session_id: string; session_ref: string },
+    ) {
+      const response = await fetch(
+        new URL("/gui/v1/channels/bind", ready.endpoint),
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + token,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            channel_id: channelID,
+            session_id: session.session_id,
+            session_ref: session.session_ref,
+          }),
+        },
+      );
+      if (response.status !== 204)
+        throw new Error("Fixture binding failed: " + response.status);
+    },
     async command(action: string, data?: string) {
       process.stdin.write(JSON.stringify({ action, data }) + "\n");
       const reply = await next();

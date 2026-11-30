@@ -1,5 +1,9 @@
 import type { SessionSummary } from "../../shared/api";
 import { HostError } from "./errors";
+import {
+  isSavedChannelID,
+  type SavedChannelSummary,
+} from "../../shared/saved-channels";
 import type { ControlSnapshot } from "../../shared/control";
 
 export function object(value: unknown): Record<string, unknown> {
@@ -22,6 +26,30 @@ export function integer(value: unknown): number {
     throw incompatible();
   return value;
 }
+// Match the Host catalog's maximum number of definitions before mapping the response.
+export function savedChannelSummaries(value: unknown): SavedChannelSummary[] {
+  const rows = object(value).channels;
+  if (!Array.isArray(rows) || rows.length > 512) throw incompatible();
+  const seen = new Set<string>();
+  return rows.map((row) => {
+    const { id, name, type, backend, state } = object(row);
+    if (
+      !isSavedChannelID(id) ||
+      seen.has(id) ||
+      type !== "terminal" ||
+      typeof name !== "string" ||
+      !name ||
+      Buffer.byteLength(name, "utf8") > 128 ||
+      /\p{Cc}/u.test(name) ||
+      (backend !== "ssh" && backend !== "serial") ||
+      (state !== "connected" && state !== "unbound")
+    )
+      throw incompatible();
+    seen.add(id);
+    return { id, name, backend, state };
+  });
+}
+
 export function sessions(
   value: unknown,
   parseControl?: (value: unknown) => ControlSnapshot,

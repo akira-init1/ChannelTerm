@@ -310,6 +310,16 @@ msgstr "MCP 도구"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_info"
+msgstr "저장된 채널 정보 보기"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_list"
+msgstr "저장된 채널 목록 보기"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.client_instance"
 msgstr "클라이언트 인스턴스 접속 상태 관리"
 
@@ -442,16 +452,6 @@ msgstr "파일 전송 제어 확인"
 #: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.terminal_get_connection_decision"
 msgstr "연결 허용 여부 조회"
-
-#. js-lingui-explicit-id
-#: src/shared/agent-activity-messages.ts
-msgid "activityMonitor.tool.channel_info"
-msgstr "저장된 채널 정보 보기"
-
-#. js-lingui-explicit-id
-#: src/shared/agent-activity-messages.ts
-msgid "activityMonitor.tool.channel_list"
-msgstr "저장된 채널 목록 보기"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
@@ -1343,6 +1343,21 @@ msgstr "확인 중…"
 #: src/shared/menu-messages.ts
 msgid "app.quit"
 msgstr "GUI 종료"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.empty"
+msgstr "표시할 수 있는 저장된 채널이 없습니다."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.title"
+msgstr "저장된 채널"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.unbound"
+msgstr "연결된 세션 없음"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

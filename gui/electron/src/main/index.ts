@@ -1181,6 +1181,7 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
     [channels.resolveTransferCancel]: (id, confirm) =>
       context.transferConfirmation.resolve(id, confirm),
     [channels.list]: () => currentHost(context).list(),
+    [channels.savedChannels]: () => currentHost(context).savedChannels(),
     [channels.control]: (request) => currentHost(context).control(request),
     [channels.debugOverview]: () => currentHost(context).debugOverview(),
     [channels.serialProfiles]: () => currentHost(context).serialProfiles(),

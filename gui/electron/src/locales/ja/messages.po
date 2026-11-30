@@ -310,6 +310,16 @@ msgstr "MCP ツール"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_info"
+msgstr "保存済みチャネルの詳細を表示"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_list"
+msgstr "保存済みチャネルを一覧表示"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.client_instance"
 msgstr "クライアントインスタンスの稼働情報を管理"
 
@@ -442,16 +452,6 @@ msgstr "ファイル転送の制御状態を確認"
 #: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.terminal_get_connection_decision"
 msgstr "接続の可否を確認"
-
-#. js-lingui-explicit-id
-#: src/shared/agent-activity-messages.ts
-msgid "activityMonitor.tool.channel_info"
-msgstr "保存済みチャネルの詳細を表示"
-
-#. js-lingui-explicit-id
-#: src/shared/agent-activity-messages.ts
-msgid "activityMonitor.tool.channel_list"
-msgstr "保存済みチャネルを一覧表示"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
@@ -1343,6 +1343,21 @@ msgstr "確認中…"
 #: src/shared/menu-messages.ts
 msgid "app.quit"
 msgstr "GUI を終了"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.empty"
+msgstr "表示できる保存済みチャネルはありません。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.title"
+msgstr "保存済みチャネル"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.unbound"
+msgstr "関連付けられたセッションなし"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

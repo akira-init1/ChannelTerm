@@ -2710,6 +2710,9 @@ export function App() {
             className="session-sidebar-content"
           >
             <TerminalDirectory
+              catalogHost={
+                connected && info?.savedChannels ? info.endpoint : undefined
+              }
               orderScope={JSON.stringify([peerWindow, info?.endpoint ?? ""])}
               folderScope={
                 info && (peerWindow ? "peer:" + info.endpoint : "local")

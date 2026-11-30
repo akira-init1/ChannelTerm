@@ -23,6 +23,7 @@ export class ClientPresence {
   private checkedAt = 0;
   private checking?: Promise<void>;
   managedTransfersAvailable = false;
+  savedChannelsAvailable = false;
   idlePolicyAvailable = false;
   ubootAvailable = false;
 
@@ -61,6 +62,9 @@ export class ClientPresence {
     );
     this.managedTransfersAvailable = listed.tools.some(
       (tool) => tool.name === "file_transfer_list",
+    );
+    this.savedChannelsAvailable = listed.tools.some(
+      (tool) => tool.name === "channel_list",
     );
     this.idlePolicyAvailable = listed.tools.some(
       (tool) => tool.name === "host_idle_status",
