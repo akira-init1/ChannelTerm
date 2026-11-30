@@ -33,20 +33,22 @@ func clientActor(ctx context.Context, actor session.Actor) session.Actor {
 	return actor
 }
 
-// sessionForClient decorates an existing Session reference with operation
-// provenance. It owns no stream, buffer, lifecycle or authorization state. The
-// operation retains this reference through asynchronous events and recovery.
-func (a *Application) sessionForClient(ctx context.Context, identifier string) (session.Session, error) {
-	terminal, err := a.activitySession(ctx, identifier)
+// clientRegistration captures the initiating client, stream and registration
+// together for a managed operation's events, writes and recovery.
+func (a *Application) clientRegistration(ctx context.Context, identifier string) (session.Session, string, error) {
+	terminal, ref, err := a.activityRegistration(ctx, identifier)
+	if err != nil {
+		return nil, "", err
+	}
 	client := ClientIdentityFromContext(ctx)
-	if err != nil || client.ID == "" && client.InstanceID == "" {
-		return terminal, err
+	if client.ID == "" && client.InstanceID == "" {
+		return terminal, ref, nil
 	}
 	decorated := &clientSession{Session: terminal, client: client}
 	if tracker, ok := terminal.(interface{ HasPendingInput() bool }); ok {
-		return &trackedClientSession{clientSession: decorated, tracker: tracker}, nil
+		return &trackedClientSession{clientSession: decorated, tracker: tracker}, ref, nil
 	}
-	return decorated, nil
+	return decorated, ref, nil
 }
 
 type clientSession struct {

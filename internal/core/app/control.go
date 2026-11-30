@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -140,7 +141,7 @@ func sameController(a, b session.ClientIdentity) bool {
 func (a *Application) controlLocked(t session.Session, reference string) (*sessionControl, error) {
 	// Idle and explicit removal fence callers that resolved the old registration
 	// before obtaining admission. Never attach authority to a successor ID.
-	if current, ok := a.manager.Get(reference); !ok || current != t {
+	if current, ref, ok := a.manager.GetWithReference(t.ID()); !ok || ref != reference || current.ID() != t.ID() {
 		return nil, ErrSessionNotFound
 	}
 	c := &a.leases.controls
@@ -169,11 +170,10 @@ func (a *Application) controlLocked(t session.Session, reference string) (*sessi
 }
 
 func (a *Application) controlTarget(id string) (session.Session, string, error) {
-	t, err := a.session(id)
-	if err != nil {
-		return nil, "", err
+	if a == nil || a.manager == nil {
+		return nil, "", ErrNilApplicationManager
 	}
-	ref, ok := a.manager.Reference(t.ID())
+	t, ref, ok := a.manager.GetWithReference(strings.TrimSpace(id))
 	if !ok || t.State() != session.StateOpen {
 		return nil, "", ErrSessionNotFound
 	}
@@ -295,7 +295,10 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 		return err
 	}
 	lease, leased := a.leases.leases[t.ID()]
-	if recovery, _ := ctx.Value(controlRecoveryKey{}).(bool); recovery && leased && owner != "" && lease.Owner == owner {
+	if owner != "" && (!leased || lease.Owner != owner || lease.sessionReference != ref) {
+		return ErrLeaseNotOwned
+	}
+	if recovery, _ := ctx.Value(controlRecoveryKey{}).(bool); recovery && owner != "" {
 		return nil
 	}
 	if err := a.checkConnectionAccess(ctx, a.connectionFor(t.ID())); err != nil {
@@ -304,7 +307,7 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	if !controlExternal(ctx) {
 		// Composition/test callers remain trusted, but a managed worker's captured
 		// lease is still fenced after takeover. Recovery requires the private marker.
-		if leased && owner != "" && lease.Owner == owner && lease.controlVersion != "" {
+		if owner != "" && lease.controlVersion != "" {
 			if lease.controlVersion != r.view.Version || r.view.State != "active" || !time.Now().Before(r.view.ExpiresAt) {
 				return ErrControlStale
 			}
@@ -340,7 +343,7 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 		if !time.Now().Before(r.view.ExpiresAt) {
 			return ErrControlStale
 		}
-		if p.OperationID != r.view.OperationID && !(leased && owner != "" && lease.Owner == owner && r.lifetime == managedScope) {
+		if p.OperationID != r.view.OperationID && !(owner != "" && r.lifetime == managedScope) {
 			return ErrControlStale
 		}
 	} else if r.view.State == "human" {
@@ -721,15 +724,15 @@ func (a *Application) recoverControl(r *sessionControl, lease SessionLease, resu
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
-	t, err := a.session(r.reference)
-	if err != nil || t.State() != session.StateOpen {
+	t, ref, ok := a.manager.GetWithReference(result.SessionID)
+	if !ok || ref != r.reference || t.State() != session.StateOpen {
 		restored = false
 	}
 	if result.RequestedBy.ID == "" {
 		restored = false
 	}
 	if !restored {
-		_, _ = a.closeSession(r.reference)
+		_ = a.closeTaskRegistration(result.SessionID, r.reference, "control_recovery")
 	}
 	a.leases.mu.Lock()
 	if restored && result.RequestedBy.ID != "" {
@@ -893,7 +896,7 @@ func (a *Application) CloseSession(ctx context.Context, id string) (session.Sess
 		a.leases.mu.Unlock()
 		return session.SessionInfo{}, ErrControlStale
 	}
-	removed, exists := a.manager.Remove(ref)
+	removed, exists := a.manager.RemoveRegistration(t.ID(), ref)
 	a.leases.mu.Unlock()
 	if !exists {
 		return session.SessionInfo{}, ErrSessionNotFound

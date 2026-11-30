@@ -188,18 +188,18 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	}
 	var live *sshtransport.Connection
 	if q.Transport == "serial" {
+		target, ref, ok := a.manager.GetWithReference(q.SessionID)
+		if !ok {
+			return TransferStatus{}, ErrSessionNotFound
+		}
 		serial := false
 		for _, info := range a.ListSessions() {
-			if (info.ID == q.SessionID || info.Metadata.Reference == q.SessionID) && info.Metadata.Transport == "serial" {
+			if info.ID == target.ID() && info.Metadata.Reference == ref && info.Metadata.Transport == "serial" {
 				serial = true
 			}
 		}
 		if !serial {
 			return TransferStatus{}, errors.New("serial transfer requires an active serial Session; use an SSH profile for SFTP/SCP")
-		}
-		ref, ok := a.manager.Reference(q.SessionID)
-		if !ok {
-			return TransferStatus{}, ErrSessionNotFound
 		}
 		q.SessionID = ref // A reference is never reused, even if an opaque ID is.
 	} else if q.SessionID != "" {

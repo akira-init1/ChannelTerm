@@ -327,8 +327,9 @@ deadline only for the matching owner. Expiry wakes pending cancellation waits an
 leased writes. File-transfer expiry atomically marks the Session unavailable for writes and new
 leases before asynchronously closing and removing its original registration. This applies even
 while waiting for READY, ACK, or receive data with no write in flight. A release arriving after the
-deadline follows expiry, not normal unlock. Delayed file-transfer closure uses the original
-Manager reference, and exclusion cleanup matches its transfer ID rather than a replacement lease.
+deadline enforces expiry. Lease expiry events, command recovery and debug cleanup use the
+original Session ID and Manager registration reference. A replacement with the same opaque
+ID keeps its own lease and receives no recovery bytes or expiry events from the previous task.
 Debug expiry also closes the Session; terminal expiry retains its existing policy of closing only
 when a leased write is still in flight. Channel has no generic write cancellation, so Close releases
 blocked I/O. Already delivered bytes cannot be rolled back. Local closure does not prove that a

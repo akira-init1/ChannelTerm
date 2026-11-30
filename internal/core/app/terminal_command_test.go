@@ -189,6 +189,59 @@ func TestExecuteTerminalCommandCancellationRestoresProtocolAndReleasesLease(t *t
 	}
 }
 
+func TestTerminalCommandCancellationAfterReconnectPreservesReplacement(t *testing.T) {
+	a, original := newSerialTestApplication(t)
+	defer a.manager.Close()
+	started := make(chan struct{}, 1)
+	original.onWrite = func(session.WriteRequest) { started <- struct{}{} }
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.ExecuteTerminalCommand(ctx, original.ID(), "pwd")
+		done <- err
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatalf("command never reached the original stream: %v", err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("command did not start")
+	}
+	// Hold the removed stream open until after cancellation so the old worker
+	// observes the new registration during its failed recovery.
+	taken, ref, ok := a.manager.RemoveWithReference(original.ID())
+	if !ok {
+		t.Fatal("original registration missing")
+	}
+	defer taken.Close()
+	next := newFakeConnectedSession(original.ID())
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.Register(next); err != nil {
+		t.Fatal(err)
+	}
+	oldLease, _ := a.leases.status(original.ID())
+	request := session.WriteRequest{Actor: session.ActorUser, Data: []byte("stale")}
+	if _, err := a.WriteSessionWithLease(WithLocalOperator(t.Context()), next.ID(), oldLease.Owner, request); !errors.Is(err, ErrLeaseNotOwned) {
+		t.Fatalf("replacement accepted original lease: %v", err)
+	}
+	a.leases.removeRegistration(original.ID(), ref)
+	lease, err := a.AcquireLease(next.ID(), "next-owner", LeaseTypeTerminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.ReleaseLease(next.ID(), lease.Owner)
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled command returned %v", err)
+	}
+	if _, err := a.RenewLease(next.ID(), lease.Owner); err != nil || next.State() != session.StateOpen || len(next.writtenData()) != 0 {
+		t.Fatalf("replacement state=%v data=%q renew=%v", next.State(), next.writtenData(), err)
+	}
+}
+
 func TestTerminalCommandBootstrapDeletesItsBashHistoryEntry(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Bash history check is unavailable on Windows")

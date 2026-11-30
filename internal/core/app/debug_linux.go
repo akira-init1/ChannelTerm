@@ -444,7 +444,7 @@ func (r *debugRun) stop(terminate bool) error {
 		r.fail(fmt.Errorf("debug recovery failed; Session closed: %w", e))
 		return r.err
 	}
-	if e = r.app.releaseLease(r.terminal, r.owner); e != nil {
+	if e = r.app.releaseLease(r.terminal, r.reference, r.owner); e != nil {
 		r.fail(e)
 		return e
 	}

@@ -101,12 +101,12 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	if err = ctx.Err(); err != nil {
 		return result, err
 	}
-	t, err := a.sessionForClient(ctx, identifier)
+	t, reference, err := a.clientRegistration(ctx, identifier)
 	if err != nil {
 		return result, err
 	}
 	info := a.diagnosticSessionInfo(t.ID())
-	if info.Metadata.Transport != "serial" {
+	if info.Metadata.Reference != reference || info.Metadata.Transport != "serial" {
 		return result, fmt.Errorf("%w: requires an open serial Session", ErrInvalidUBootRequest)
 	}
 	if t.State() != session.StateOpen {
@@ -123,7 +123,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	}
 	owner := "uboot-" + ownerToken
 	ctx = context.WithValue(ctx, controlKindKey{}, "uboot")
-	if _, err = a.AcquireLeaseForClient(ctx, t.ID(), owner, LeaseTypeTerminal); err != nil {
+	if _, err = a.acquireSessionLease(ctx, t, reference, owner, LeaseTypeTerminal); err != nil {
 		return result, err
 	}
 	started := time.Now()
@@ -133,7 +133,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	runCtx, cancel := context.WithCancelCause(ctx)
 	defer a.bindControlCancellation(t.ID(), owner, cancel)()
 	done := make(chan struct{})
-	go a.renewTerminalCommandLease(runCtx, cancel, t.ID(), owner, done)
+	go a.renewTerminalCommandLease(runCtx, cancel, t.ID(), reference, owner, done)
 	var capture *diagnosticCapture
 	if r.Capture {
 		capture = &diagnosticCapture{}
@@ -141,7 +141,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	defer func() {
 		cancel(nil)
 		<-done
-		if releaseErr := a.ReleaseLease(t.ID(), owner); releaseErr != nil && !errors.Is(releaseErr, ErrSessionNotFound) {
+		if releaseErr := a.releaseLease(t, reference, owner); releaseErr != nil && !errors.Is(releaseErr, ErrSessionNotFound) {
 			err = errors.Join(err, releaseErr)
 			if result.Status == "entered" {
 				result.Status = "cleanup_failed"
@@ -191,7 +191,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	armed := r.Mode == "wait_reset"
 	if !armed {
 		bootstrap := "if [ -n \"$BASH_VERSION\" ];then " + bashDeleteCurrentHistoryEntry + ";printf '\\036%s\\037' " + quoteSplitTerminalCommandToken(token) + ";\"$BASH\" --noprofile --norc -c " + quoteTerminalCommand(r.RebootCommand) + ";else printf '\\036%s:unsupported\\037' " + quoteSplitTerminalCommandToken(token) + ";fi\n"
-		n, writeErr := a.writeSession(runCtx, t.ID(), owner, session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap)})
+		n, writeErr := a.writeToRegistration(runCtx, t, reference, identifier, owner, session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap)})
 		result.BytesWritten += n
 		if writeErr != nil {
 			result.Status = "write_failed"
@@ -261,7 +261,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 			return result, nil
 		}
 		if matcher.countdown && !sent {
-			n, writeErr := a.writeSession(runCtx, t.ID(), owner, session.WriteRequest{Actor: session.ActorAgent, Data: r.Interrupt})
+			n, writeErr := a.writeToRegistration(runCtx, t, reference, identifier, owner, session.WriteRequest{Actor: session.ActorAgent, Data: r.Interrupt})
 			result.BytesWritten += n
 			if writeErr != nil {
 				result.Status = "write_failed"

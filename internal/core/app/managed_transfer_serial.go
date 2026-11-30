@@ -26,12 +26,15 @@ type managedTransferSession struct {
 
 // ReadRecent reads only the captured registration's output.
 func (s managedTransferSession) ReadRecent(ctx context.Context, limit int) (session.OutputChunk, error) {
-	return s.app.ReadSession(ctx, s.ref, nil, limit)
+	if err := ctx.Err(); err != nil {
+		return session.OutputChunk{}, err
+	}
+	return s.terminal.ReadRecent(limit)
 }
 
 // ReadOutput retains independent transfer cursors and cancellation.
 func (s managedTransferSession) ReadOutput(ctx context.Context, cursor session.OutputCursor, limit int) (session.OutputChunk, error) {
-	return s.app.ReadSession(ctx, s.ref, &cursor, limit)
+	return s.terminal.ReadOutput(ctx, cursor, limit)
 }
 
 // Write satisfies the protocol's synchronous leased-write capability.
@@ -48,7 +51,7 @@ func (s managedTransferSession) WriteContext(ctx context.Context, q session.Writ
 	done := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() { _ = s.terminal.Close(); close(done) })
 	q.Actor = session.ActorSystem
-	n, err := s.app.writeSession(ctx, s.ref, s.owner, q)
+	n, err := s.app.writeToRegistration(ctx, s.terminal, s.ref, s.ref, s.owner, q)
 	if !stop() {
 		<-done
 		err = errors.Join(err, ctx.Err(), ErrFileTransferRecoveryUnconfirmed)
@@ -75,19 +78,21 @@ func (s managedTransferSession) FileTransferCancellationCheckpoint(ctx context.C
 
 // AbortFileTransferRecovery removes only the originally captured registration.
 func (s managedTransferSession) AbortFileTransferRecovery(context.Context) error {
-	_, err := s.app.closeSession(s.ref)
-	return err
+	return s.app.closeTaskRegistration(s.terminal.ID(), s.ref, "transfer_recovery")
 }
 
 func (r *transferRun) withSerial(ctx context.Context, work func(context.Context, FileTransferSession) error) (err error) {
 	ctx = context.WithValue(ctx, controlKindKey{}, "transfer")
 	q, a := r.request, r.app
-	terminal, err := a.session(q.SessionID)
+	terminal, ref, err := a.activityRegistration(ctx, q.SessionID)
 	if err != nil {
 		return err
 	}
+	if ref != q.SessionID {
+		return ErrSessionNotFound
+	}
 	owner := "transfer-" + rand.Text()
-	lease, err := a.AcquireLeaseForClient(ctx, q.SessionID, owner, LeaseTypeFileTransfer)
+	lease, err := a.acquireSessionLease(ctx, terminal, ref, owner, LeaseTypeFileTransfer)
 	if err != nil {
 		return err
 	}
@@ -108,7 +113,7 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 			case <-stop:
 				return
 			case <-ticker.C:
-				if _, err := a.RenewLease(q.SessionID, owner); err != nil {
+				if _, err := a.renewSessionLease(terminal.ID(), ref, owner); err != nil {
 					cancel()
 					return
 				}
@@ -121,7 +126,7 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 		<-done
 		cancel()
 		if errors.Is(err, ErrFileTransferRecoveryUnconfirmed) {
-			_, closeErr := a.closeSession(q.SessionID)
+			closeErr := a.closeTaskRegistration(terminal.ID(), ref, "transfer_recovery")
 			err = errors.Join(err, closeErr)
 			return
 		}
@@ -134,7 +139,7 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 		}
 		reportErr := a.ReportFileTransferEventForClient(ctx, q.SessionID, owner, lease.TransferID, typ, "system", metadata)
 		a.controlRecovered(terminal.ID(), owner)
-		releaseErr := a.ReleaseLease(q.SessionID, owner)
+		releaseErr := a.releaseLease(terminal, ref, owner)
 		err = errors.Join(err, reportErr, releaseErr)
 	}()
 	if err := a.ReportFileTransferEventForClient(ctx, q.SessionID, owner, lease.TransferID, session.EventFileTransferStarted, "system", map[string]any{"managed_transfer_id": r.snapshot().ID, "direction": q.Direction}); err != nil {

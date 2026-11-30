@@ -487,7 +487,7 @@ func TestControlPrivateDebugRecoveryCannotWriteThroughReplacementLease(t *testin
 		t.Fatal(err)
 	}
 	terminal, _ := a.session("board")
-	run := &debugRun{app: a, terminal: terminal, owner: lease.Owner}
+	run := &debugRun{app: a, terminal: terminal, reference: lease.sessionReference, owner: lease.Owner}
 	a.leases.mu.Lock()
 	r := a.leases.controls.entries["board"]
 	a.stopControlLocked(r, session.ClientIdentity{}, "control_expired")

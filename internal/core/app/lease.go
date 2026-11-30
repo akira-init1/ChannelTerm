@@ -81,7 +81,7 @@ type SessionLease struct {
 	// ExpiresAt is the deadline by which the owner must renew the lease.
 	ExpiresAt time.Time
 	State     string
-	// sessionReference binds delayed file-transfer expiry to one Manager
+	// sessionReference binds delayed expiry and recovery to one Manager
 	// registration. References are never reused, unlike caller-supplied IDs.
 	sessionReference string
 }
@@ -115,6 +115,7 @@ const (
 )
 
 type fileTransferControl struct {
+	reference string
 	requestID string
 	// confirmationTimer and confirmationDeadline belong only to requestID.
 	// All transitions and timer cleanup are serialized by leaseCoordinator.mu.
@@ -178,14 +179,6 @@ func newLeaseCoordinatorWithTTL(ttl time.Duration) *leaseCoordinator {
 	}
 }
 
-func (c *leaseCoordinator) acquire(sessionID, owner string, typ LeaseType) (SessionLease, error) {
-	return c.acquireReferenced(sessionID, owner, typ, "", session.ClientIdentity{})
-}
-
-func (c *leaseCoordinator) acquireReferenced(sessionID, owner string, typ LeaseType, reference string, client session.ClientIdentity) (SessionLease, error) {
-	return c.acquireChecked(sessionID, owner, typ, reference, client, nil, nil)
-}
-
 // acquireChecked runs admission under the same mutex/gate as lease creation.
 func (c *leaseCoordinator) acquireChecked(sessionID, owner string, typ LeaseType, reference string, client session.ClientIdentity, check func() error, created func(*SessionLease)) (SessionLease, error) {
 	owner = strings.TrimSpace(owner)
@@ -240,20 +233,20 @@ func (c *leaseCoordinator) acquireChecked(sessionID, owner string, typ LeaseType
 	c.leases[sessionID] = lease
 	c.scheduleExpiryLocked(lease)
 	if typ == LeaseTypeFileTransfer {
-		c.fileTransfers[sessionID] = &fileTransferControl{state: "running", changed: make(chan struct{}), released: make(chan struct{})}
+		c.fileTransfers[sessionID] = &fileTransferControl{reference: reference, state: "running", changed: make(chan struct{}), released: make(chan struct{})}
 	}
 	c.mu.Unlock()
 	return lease, nil
 }
 
-func (c *leaseCoordinator) renew(sessionID, owner string) (SessionLease, error) {
+func (c *leaseCoordinator) renew(sessionID, reference, owner string) (SessionLease, error) {
 	owner = strings.TrimSpace(owner)
 	gate := c.gate(sessionID)
 	gate.Lock()
 	defer gate.Unlock()
 	c.mu.Lock()
 	lease, exists := c.leases[sessionID]
-	if !exists || lease.Owner != owner {
+	if !exists || lease.sessionReference != reference || lease.Owner != owner {
 		c.mu.Unlock()
 		return SessionLease{}, ErrLeaseNotOwned
 	}
@@ -270,7 +263,7 @@ func (c *leaseCoordinator) renew(sessionID, owner string) (SessionLease, error) 
 	return lease, nil
 }
 
-func (c *leaseCoordinator) release(sessionID, owner string) (SessionLease, bool, *FileTransferCancelResolution, error) {
+func (c *leaseCoordinator) release(sessionID, reference, owner string) (SessionLease, bool, *FileTransferCancelResolution, error) {
 	gate := c.gate(sessionID)
 	gate.Lock()
 	defer gate.Unlock()
@@ -287,7 +280,7 @@ func (c *leaseCoordinator) release(sessionID, owner string) (SessionLease, bool,
 	if !exists {
 		return SessionLease{}, false, nil, nil
 	}
-	if active.Owner != owner {
+	if active.sessionReference != reference || active.Owner != owner {
 		return SessionLease{}, false, nil, ErrLeaseNotOwned
 	}
 	// A delayed timer must not let deferred cleanup turn an expired transfer
@@ -340,18 +333,18 @@ func (c *leaseCoordinator) scheduleExpiryLocked(lease SessionLease) {
 		delay = 0
 	}
 	c.timers[lease.SessionID] = time.AfterFunc(delay, func() {
-		c.expire(lease.SessionID, lease.Owner, lease.ExpiresAt)
+		c.expire(lease)
 	})
 }
 
-func (c *leaseCoordinator) expire(sessionID, owner string, expiresAt time.Time) {
+func (c *leaseCoordinator) expire(scheduled SessionLease) {
 	c.mu.Lock()
-	lease, exists := c.leases[sessionID]
-	if !exists || lease.Owner != owner || !lease.ExpiresAt.Equal(expiresAt) || time.Now().UTC().Before(lease.ExpiresAt) {
+	lease, exists := c.leases[scheduled.SessionID]
+	if !exists || lease.sessionReference != scheduled.sessionReference || lease.Owner != scheduled.Owner || !lease.ExpiresAt.Equal(scheduled.ExpiresAt) || time.Now().UTC().Before(lease.ExpiresAt) {
 		c.mu.Unlock()
 		return
 	}
-	expired, abortSession := c.expireLocked(sessionID)
+	expired, abortSession := c.expireLocked(scheduled.SessionID)
 	c.mu.Unlock()
 	c.notifyExpired(expired, abortSession)
 }
@@ -685,31 +678,25 @@ func (c *leaseCoordinator) write(sessionID, owner, displayID string, operation f
 	return 0, &SessionBusyError{SessionID: displayID, Lease: lease}
 }
 
-func (c *leaseCoordinator) remove(sessionID string) {
-	c.removeRegistration(sessionID, "")
-}
-
-// removeRegistration fences delayed explicit closure against a replacement
-// Manager registration. Empty reference retains internal coordinator cleanup.
+// removeRegistration releases only the original registration's exclusion.
+// A completed confirmation can outlive its lease while an attachment reads it.
 func (c *leaseCoordinator) removeRegistration(sessionID, reference string) {
 	gate := c.gate(sessionID)
 	gate.Lock()
 	defer gate.Unlock()
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if reference != "" {
-		if lease, ok := c.leases[sessionID]; ok && lease.sessionReference != reference {
-			return
-		}
-		if lease, ok := c.recovering[sessionID]; ok && lease.sessionReference != reference {
-			return
-		}
+	if lease, ok := c.leases[sessionID]; ok && lease.sessionReference != reference {
+		return
+	}
+	if lease, ok := c.recovering[sessionID]; ok && lease.sessionReference != reference {
+		return
 	}
 	c.stopExpiryLocked(sessionID)
 	delete(c.leases, sessionID)
 	delete(c.activeWrites, sessionID)
 	delete(c.recovering, sessionID)
-	if control := c.fileTransfers[sessionID]; control != nil {
+	if control := c.fileTransfers[sessionID]; control != nil && control.reference == reference {
 		control.stopConfirmationTimer()
 		// Completed confirmations retain their result for the old prompt, but
 		// release has already closed their wait channels.
@@ -718,20 +705,6 @@ func (c *leaseCoordinator) removeRegistration(sessionID, reference string) {
 			close(control.changed)
 		}
 		delete(c.fileTransfers, sessionID)
-	}
-}
-
-// finishFileTransferExpiry clears only the expired operation's exclusion after
-// its original registration has been closed. A delayed closer must not remove
-// a later lease or its timer, even if a Session ID was registered again.
-func (c *leaseCoordinator) finishFileTransferExpiry(lease SessionLease) {
-	gate := c.gate(lease.SessionID)
-	gate.Lock()
-	defer gate.Unlock()
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if current, ok := c.recovering[lease.SessionID]; ok && current.TransferID == lease.TransferID {
-		delete(c.recovering, lease.SessionID)
 	}
 }
 

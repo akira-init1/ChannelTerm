@@ -76,7 +76,7 @@ func TestClientOperationReferencePreservesEventsAndInputTracker(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := session.ClientIdentity{ID: "CL-example", Name: "AI", Kind: "agent"}
-	ref, err := application.sessionForClient(WithClientIdentity(context.Background(), client), "board")
+	ref, _, err := application.clientRegistration(WithClientIdentity(context.Background(), client), "board")
 	if err != nil {
 		t.Fatal(err)
 	}

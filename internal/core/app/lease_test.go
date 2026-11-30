@@ -11,6 +11,13 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
+// Coordinator unit fixtures have no Manager registration.
+func (c *leaseCoordinator) acquire(id, owner string, typ LeaseType) (SessionLease, error) {
+	return c.acquireChecked(id, owner, typ, "", session.ClientIdentity{}, nil, nil)
+}
+
+func (c *leaseCoordinator) remove(id string) { c.removeRegistration(id, "") }
+
 func TestApplicationLeaseBlocksOtherWritersAndPreservesOtherSessions(t *testing.T) {
 	manager := session.NewManager()
 	first := newFakeConnectedSession("first")
@@ -115,7 +122,7 @@ func TestLeaseCoordinatorExpiresAbandonedLeaseAndProtectsReplacement(t *testing.
 	if replacement.Owner != "replacement-owner" || replacement.TransferID == first.TransferID {
 		t.Fatalf("replacement lease = %#v, first = %#v", replacement, first)
 	}
-	if _, _, _, err := coordinator.release("session-1", "abandoned-owner"); !errors.Is(err, ErrLeaseNotOwned) {
+	if _, _, _, err := coordinator.release("session-1", "", "abandoned-owner"); !errors.Is(err, ErrLeaseNotOwned) {
 		t.Fatalf("release replacement with abandoned owner error = %v, want ErrLeaseNotOwned", err)
 	}
 }

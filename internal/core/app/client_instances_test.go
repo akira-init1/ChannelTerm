@@ -166,7 +166,7 @@ func TestClientInstanceOperationProvenanceSurvivesEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref, err := a.sessionForClient(bound, "board")
+	ref, _, err := a.clientRegistration(bound, "board")
 	if err != nil {
 		t.Fatal(err)
 	}

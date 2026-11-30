@@ -398,30 +398,28 @@ func (a *Application) writeForClient(ctx context.Context, id, owner string, requ
 			return 0, err
 		}
 	}
-	return a.writeSession(ctx, id, owner, request)
+	terminal, ref, err := a.activityRegistration(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	return a.writeToRegistration(ctx, terminal, ref, strings.TrimSpace(id), owner, request)
 }
 
-func (a *Application) writeSession(ctx context.Context, identifier, owner string, request session.WriteRequest) (int, error) {
+// writeToRegistration uses the captured stream through every short write.
+// checkControlLocked rechecks its registration after acquiring the write gate.
+func (a *Application) writeToRegistration(ctx context.Context, terminal session.Session, ref, display, owner string, request session.WriteRequest) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
 	if len(request.Data) > MaxSessionWriteBytes {
 		return 0, fmt.Errorf("%w: got %d bytes, maximum %d", ErrWritePayloadTooLarge, len(request.Data), MaxSessionWriteBytes)
 	}
-	terminal, err := a.activitySession(ctx, identifier)
-	if err != nil {
-		return 0, err
-	}
 	if !request.Actor.Valid() {
 		return 0, session.ErrInvalidActor
 	}
 	request.Client = ClientIdentityFromContext(ctx)
 	request.Actor = clientActor(ctx, request.Actor)
-	return a.leases.write(terminal.ID(), owner, strings.TrimSpace(identifier), func() (int, error) {
-		ref, ok := a.manager.Reference(terminal.ID())
-		if !ok {
-			return 0, ErrSessionNotFound
-		}
+	return a.leases.write(terminal.ID(), owner, display, func() (int, error) {
 		a.leases.mu.Lock()
 		controlErr := a.checkControlLocked(ctx, terminal, ref, owner)
 		if controlErr == nil && controlExternal(ctx) && owner == "" {
@@ -491,15 +489,15 @@ func (a *Application) AcquireLease(identifier, owner string, typ LeaseType) (Ses
 // AcquireLeaseForClient binds an authenticated initiator to the complete lease
 // lifetime, including asynchronous system writes and bounded recovery.
 func (a *Application) AcquireLeaseForClient(ctx context.Context, identifier, owner string, typ LeaseType) (SessionLease, error) {
-	terminal, err := a.activitySession(ctx, identifier)
+	terminal, reference, err := a.activityRegistration(ctx, identifier)
 	if err != nil {
 		return SessionLease{}, err
 	}
+	return a.acquireSessionLease(ctx, terminal, reference, owner, typ)
+}
+
+func (a *Application) acquireSessionLease(ctx context.Context, terminal session.Session, reference, owner string, typ LeaseType) (SessionLease, error) {
 	presentationCursor := sessionOutputCursor(terminal)
-	reference, ok := a.manager.Reference(terminal.ID())
-	if !ok {
-		return SessionLease{}, ErrSessionNotFound
-	}
 	lease, err := a.leases.acquireChecked(terminal.ID(), owner, typ, reference, ClientIdentityFromContext(ctx), func() error {
 		return a.checkControlLocked(ctx, terminal, reference, "")
 	}, func(lease *SessionLease) {
@@ -522,7 +520,7 @@ func (a *Application) AcquireLeaseForClient(ctx context.Context, identifier, own
 		// user's unfinished command merely to make a transfer possible.
 		pending, inspectErr := terminalHasPendingInteractiveInput(terminal)
 		if inspectErr != nil || pending {
-			_, _, _, releaseErr := a.leases.release(terminal.ID(), lease.Owner)
+			_, _, _, releaseErr := a.leases.release(terminal.ID(), reference, lease.Owner)
 			if inspectErr == nil {
 				inspectErr = fmt.Errorf("%w; clear the shell line with Ctrl+C before starting file transfer", ErrTerminalCommandInputPending)
 			}
@@ -552,14 +550,18 @@ func (a *Application) RenewLease(identifier, owner string) (SessionLease, error)
 
 // RenewLeaseForClient observes the resolved target of a client renewal request.
 func (a *Application) RenewLeaseForClient(ctx context.Context, identifier, owner string) (SessionLease, error) {
-	terminal, err := a.activitySession(ctx, identifier)
+	terminal, reference, err := a.activityRegistration(ctx, identifier)
 	if err != nil {
 		return SessionLease{}, err
 	}
-	lease, err := a.leases.renew(terminal.ID(), owner)
+	return a.renewSessionLease(terminal.ID(), reference, owner)
+}
+
+func (a *Application) renewSessionLease(id, reference, owner string) (SessionLease, error) {
+	lease, err := a.leases.renew(id, reference, owner)
 	if err == nil {
 		a.leases.mu.Lock()
-		if r := a.leases.controls.entries[terminal.ID()]; r != nil && r.lifetime != explicitScope && r.view.State == "active" && r.view.Version == lease.controlVersion {
+		if r := a.leases.controls.entries[id]; r != nil && r.reference == reference && r.lifetime != explicitScope && r.view.State == "active" && r.view.Version == lease.controlVersion {
 			a.renewControlLocked(r)
 		}
 		a.leases.mu.Unlock()
@@ -577,7 +579,7 @@ func (a *Application) ReleaseLease(identifier, owner string) error {
 
 // ReleaseLeaseForClient observes the resolved target of a client release request.
 func (a *Application) ReleaseLeaseForClient(ctx context.Context, identifier, owner string) error {
-	terminal, err := a.activitySession(ctx, identifier)
+	terminal, reference, err := a.activityRegistration(ctx, identifier)
 	if err != nil {
 		return err
 	}
@@ -587,11 +589,11 @@ func (a *Application) ReleaseLeaseForClient(ctx context.Context, identifier, own
 	if a.debug.owns(terminal.ID(), owner) {
 		return errors.New("managed debug lease must end through StopDebug")
 	}
-	return a.releaseLease(terminal, owner)
+	return a.releaseLease(terminal, reference, owner)
 }
 
-func (a *Application) releaseLease(terminal session.Session, owner string) error {
-	lease, released, cancelled, err := a.leases.release(terminal.ID(), owner)
+func (a *Application) releaseLease(terminal session.Session, reference, owner string) error {
+	lease, released, cancelled, err := a.leases.release(terminal.ID(), reference, owner)
 	if err != nil {
 		return err
 	}
@@ -634,31 +636,15 @@ func fileTransferLeaseEventMetadata(lease SessionLease, metadata map[string]any)
 }
 
 func (a *Application) publishExpiredLease(lease SessionLease, abortSession bool) {
-	identifier := lease.SessionID
-	if lease.Type == LeaseTypeFileTransfer {
-		identifier = lease.sessionReference
-	}
 	if abortSession {
-		// Expiry must not wait for the per-Session lease gate: the active write
-		// holds it until Channel.Write returns. Close runs asynchronously so the
-		// Channel is released first, which unblocks the write and lets lease-state
-		// cleanup acquire the gate afterward.
+		// Publish the events before closing. The timer cannot wait for the
+		// write gate, because closing the stream may be what releases it.
 		defer func() {
-			go func() {
-				if lease.Type == LeaseTypeFileTransfer {
-					if removed, _ := a.removeAndCloseSession(identifier, "lease_expired"); removed {
-						a.leases.finishFileTransferExpiry(lease)
-					}
-					// Another closer may have removed the registration but not
-					// closed its Channel yet. It owns exclusion cleanup too.
-					return
-				}
-				a.closeSessionAfterExpiredWrite(lease.SessionID)
-			}()
+			go a.closeTaskRegistration(lease.SessionID, lease.sessionReference, "lease_expired")
 		}()
 	}
-	terminal, err := a.session(identifier)
-	if err != nil {
+	terminal, ref, ok := a.manager.GetWithReference(lease.SessionID)
+	if !ok || ref != lease.sessionReference || terminal.ID() != lease.SessionID {
 		return
 	}
 	presentationCursor := sessionOutputCursor(terminal)
@@ -689,12 +675,18 @@ func (a *Application) publishExpiredLease(lease SessionLease, abortSession bool)
 	})
 }
 
-// closeSessionAfterExpiredWrite removes the Manager-owned Session before
-// clearing its recovering lease state. Session.Close interrupts the write that
-// still holds the lease gate, after which remove can acquire that gate safely.
-func (a *Application) closeSessionAfterExpiredWrite(sessionID string) {
-	_, _ = a.removeAndCloseSession(sessionID, "lease_expired")
-	a.leases.remove(sessionID)
+// closeTaskRegistration quarantines a task's terminal when recovery is
+// uncertain. The closer that removes this exact registration also releases
+// its lease exclusion after Close has interrupted any blocked stream write.
+// Independent SSH file tasks retain their own references to the connection.
+func (a *Application) closeTaskRegistration(id, ref, reason string) error {
+	terminal, ok := a.manager.RemoveRegistration(id, ref)
+	if !ok {
+		return nil
+	}
+	err := a.manager.CloseRemoved(terminal, ref, reason)
+	a.leases.removeRegistration(id, ref)
+	return err
 }
 
 // BeginFileTransferCancel atomically opens a confirmation request only when
@@ -776,23 +768,23 @@ func (a *Application) LeaseStatus(identifier string) (SessionLease, bool, error)
 	return lease, ok, nil
 }
 
-// closeSession releases a registration for a local operator or Host recovery.
-// Recovery must pass its captured registration reference. The pre-close
-// metadata can be reported without retaining the Session object.
+// closeSession releases the local operator's selected registration. Task
+// recovery uses its captured ID and reference directly.
 func (a *Application) closeSession(identifier string) (session.SessionInfo, error) {
-	identifier = strings.TrimSpace(identifier)
-	if identifier == "" {
+	t, ref, ok := a.manager.GetWithReference(strings.TrimSpace(identifier))
+	if !ok {
 		return session.SessionInfo{}, ErrSessionNotFound
 	}
 	for _, info := range a.ListSessions() {
-		if info.ID != identifier && info.Metadata.Reference != identifier {
+		if info.ID != t.ID() || info.Metadata.Reference != ref {
 			continue
 		}
-		closed, closeErr := a.removeAndCloseSession(info.Metadata.Reference, "close_requested")
+		terminal, closed := a.manager.RemoveRegistration(info.ID, ref)
 		if !closed {
 			return session.SessionInfo{}, ErrSessionNotFound
 		}
-		a.leases.removeRegistration(info.ID, info.Metadata.Reference)
+		closeErr := a.closeDisconnectedRegistration(terminal, ref, "close_requested")
+		a.leases.removeRegistration(info.ID, ref)
 		if closeErr != nil {
 			return session.SessionInfo{}, closeErr
 		}
@@ -1000,20 +992,6 @@ func (a *Application) session(identifier string) (session.Session, error) {
 		return nil, ErrSessionNotFound
 	}
 	return terminal, nil
-}
-
-// removeAndCloseSession transfers one Session out of Manager ownership before
-// closing its Channel. Transport-specific services open Sessions but do not
-// own transport-neutral lookup or cleanup after registration.
-func (a *Application) removeAndCloseSession(identifier, reason string) (bool, error) {
-	if a == nil || a.manager == nil {
-		return false, ErrNilApplicationManager
-	}
-	terminal, ref, ok := a.manager.RemoveWithReference(strings.TrimSpace(identifier))
-	if !ok {
-		return false, nil
-	}
-	return true, a.closeDisconnectedRegistration(terminal, ref, reason)
 }
 
 // activeSessionState identifies lifecycles that still own an endpoint and

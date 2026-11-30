@@ -134,16 +134,16 @@ func TestFileTransferExpiryIsEnforcedBeforeDelayedTimer(t *testing.T) {
 			case "acquire":
 				_, err = c.acquire("s", "next", LeaseTypeTerminal)
 			case "renew":
-				_, err = c.renew("s", "owner")
+				_, err = c.renew("s", "", "owner")
 			case "release":
-				_, _, _, err = c.release("s", "owner")
+				_, _, _, err = c.release("s", "", "owner")
 			case "status":
 				_, active := c.status("s")
 				if active {
 					t.Fatal("expired status still active")
 				}
 			case "timer":
-				c.expire("s", lease.Owner, lease.ExpiresAt)
+				c.expire(lease)
 			}
 			if entry != "status" && entry != "timer" && err == nil {
 				t.Fatal("expired request succeeded")
@@ -151,7 +151,7 @@ func TestFileTransferExpiryIsEnforcedBeforeDelayedTimer(t *testing.T) {
 			if _, err := c.write("s", "", "s", write); !errors.Is(err, ErrSessionBusy) {
 				t.Fatalf("expiry lost exclusion: %v", err)
 			}
-			c.expire("s", lease.Owner, lease.ExpiresAt)
+			c.expire(lease)
 			if calls != 1 {
 				t.Fatalf("expiry callbacks = %d", calls)
 			}
@@ -159,13 +159,20 @@ func TestFileTransferExpiryIsEnforcedBeforeDelayedTimer(t *testing.T) {
 	}
 }
 
-func TestDelayedFileTransferExpiryDoesNotCloseReplacementRegistration(t *testing.T) {
+func TestDelayedLeaseExpiryDoesNotCloseReplacementRegistration(t *testing.T) {
+	for _, typ := range []LeaseType{LeaseTypeFileTransfer, LeaseTypeDebug, LeaseTypeTerminal} {
+		t.Run(string(typ), func(t *testing.T) { checkDelayedLeaseExpiry(t, typ) })
+	}
+}
+
+func checkDelayedLeaseExpiry(t *testing.T, typ LeaseType) {
+	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		a, original := newSerialTestApplication(t)
 		a.leases.ttl = time.Second
 		expired := make(chan SessionLease, 1)
 		a.leases.onExpired = func(lease SessionLease, _ bool) { expired <- lease }
-		if _, err := a.AcquireLease(original.ID(), "old", LeaseTypeFileTransfer); err != nil {
+		if _, err := a.AcquireLease(original.ID(), "old", typ); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Second)
@@ -179,15 +186,28 @@ func TestDelayedFileTransferExpiryDoesNotCloseReplacementRegistration(t *testing
 			t.Fatal(err)
 		}
 		a.leases.ttl = time.Hour
-		current, err := a.AcquireLease(replacement.ID(), "new", LeaseTypeFileTransfer)
+		current, err := a.AcquireLease(replacement.ID(), "new", typ)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for range 2 {
-			a.publishExpiredLease(old, true)
+		before, err := replacement.ReadRecentEvents(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, abort := range []bool{false, true} {
+			a.publishExpiredLease(old, abort)
 			a.leases.removeRegistration(old.SessionID, old.sessionReference)
 		}
 		synctest.Wait()
+		if events, err := replacement.ReadEvents(t.Context(), before.Next, 16); err != nil || len(events.Events) != 0 {
+			t.Fatalf("old expiry published events to replacement: %+v, %v", events, err)
+		}
+		if _, err := a.renewSessionLease(old.SessionID, old.sessionReference, current.Owner); !errors.Is(err, ErrLeaseNotOwned) {
+			t.Fatalf("old registration renewed replacement lease: %v", err)
+		}
+		if err := a.releaseLease(original, old.sessionReference, current.Owner); !errors.Is(err, ErrLeaseNotOwned) {
+			t.Fatalf("old registration released replacement lease: %v", err)
+		}
 		if replacement.State() != session.StateOpen {
 			t.Fatal("delayed expiry closed replacement")
 		}

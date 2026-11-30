@@ -67,6 +67,35 @@ func waitBridgeState(t *testing.T, a *Application, id, want string) BridgeStatus
 	}
 }
 
+func TestRSPBridgeCloseAfterReconnectKeepsNewSessionAndLease(t *testing.T) {
+	a, first := bridgeFixture(t)
+	started, err := a.StartRSPBridge(t.Context(), bridgeRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.CloseSession(WithLocalOperator(t.Context()), first.ID()); err != nil {
+		t.Fatal(err)
+	}
+	next := newFakeConnectedSession(first.ID())
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.RegisterWithMetadata(next, session.SessionMetadata{Transport: "serial"}); err != nil {
+		t.Fatal(err)
+	}
+	lease, err := a.AcquireLease(next.ID(), "next-owner", LeaseTypeTerminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.ReleaseLease(next.ID(), lease.Owner)
+	if _, err := a.CloseRSPBridge(started.Status.BridgeID, bridgeTestOwner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.RenewLease(next.ID(), lease.Owner); err != nil || next.State() != session.StateOpen {
+		t.Fatalf("old bridge affected replacement: state=%v renew=%v", next.State(), err)
+	}
+}
+
 func TestRSPBridgeReadinessLeaseAndBinaryRelay(t *testing.T) {
 	a, s := bridgeFixture(t)
 	q := bridgeRequest()

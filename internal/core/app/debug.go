@@ -155,11 +155,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 	if len(request.Owner) < 32 || len(request.Owner) > 128 || len(request.RequestID) < 1 || len(request.RequestID) > 128 {
 		return DebugStatus{}, errors.New("owner must have 32..128 characters and request_id 1..128")
 	}
-	reference, ok := a.manager.Reference(strings.TrimSpace(request.SessionID))
-	if !ok {
-		return DebugStatus{}, ErrSessionNotFound
-	}
-	terminal, e := a.sessionForClient(ctx, reference)
+	terminal, reference, e := a.clientRegistration(ctx, request.SessionID)
 	if e != nil {
 		return DebugStatus{}, e
 	}
@@ -209,7 +205,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 		close(r.finished)
 		return r.status(), e
 	}
-	_, e = a.AcquireLeaseForClient(ctx, reference, r.owner, LeaseTypeDebug)
+	_, e = a.acquireSessionLease(ctx, terminal, reference, r.owner, LeaseTypeDebug)
 	if e != nil {
 		r.transition("failed", e)
 		close(r.finished)
@@ -281,7 +277,7 @@ func (r *debugRun) write(ctx context.Context, b []byte) error {
 	if recovering {
 		ctx = context.WithValue(ctx, controlRecoveryKey{}, true)
 	}
-	_, e := r.app.writeSession(ctx, r.terminal.ID(), r.owner, session.WriteRequest{Actor: session.ActorSystem, Data: b})
+	_, e := r.app.writeToRegistration(ctx, r.terminal, r.reference, r.reference, r.owner, session.WriteRequest{Actor: session.ActorSystem, Data: b})
 	return e
 }
 
@@ -316,7 +312,7 @@ func (r *debugRun) monitor() {
 				return
 			}
 			if time.Since(lastRenew) >= 10*time.Second {
-				if _, e := r.app.RenewLease(r.terminal.ID(), r.owner); e != nil {
+				if _, e := r.app.renewSessionLease(r.terminal.ID(), r.reference, r.owner); e != nil {
 					r.op.Lock()
 					r.fail(e)
 					r.op.Unlock()
@@ -574,12 +570,9 @@ func (r *debugRun) fail(cause error) {
 	}
 	r.transition("failed", cause)
 	if r.touched {
-		if terminal, ok := r.app.manager.RemoveRegistration(r.terminal.ID(), r.reference); ok {
-			_ = r.app.manager.CloseRemoved(terminal, r.reference, "debug_failure")
-			r.app.leases.removeRegistration(terminal.ID(), r.reference)
-		}
+		_ = r.app.closeTaskRegistration(r.terminal.ID(), r.reference, "debug_failure")
 	} else {
-		_ = r.app.releaseLease(r.terminal, r.owner)
+		_ = r.app.releaseLease(r.terminal, r.reference, r.owner)
 	}
 	r.cleanup()
 	close(r.finished)

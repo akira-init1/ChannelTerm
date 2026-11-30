@@ -73,6 +73,7 @@ type bridgeRun struct {
 	clientIdentity session.ClientIdentity
 	app            *Application
 	terminal       session.Session
+	reference      string
 	request        BridgeStartRequest
 	fingerprint    string
 	id, owner      string
@@ -146,13 +147,13 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 	if len(a.bridges.runs) >= 128 {
 		return BridgeStartResult{}, errors.New("bridge retention limit reached; restart Host after closing Sessions")
 	}
-	terminal, err := a.sessionForClient(ctx, q.SessionID)
+	terminal, reference, err := a.clientRegistration(ctx, q.SessionID)
 	if err != nil {
 		return BridgeStartResult{}, err
 	}
 	serial := false
 	for _, info := range a.manager.ListInfo() {
-		if info.ID == terminal.ID() && info.Metadata.Transport == serialTransportName {
+		if info.ID == terminal.ID() && info.Metadata.Reference == reference && info.Metadata.Transport == serialTransportName {
 			serial = true
 		}
 	}
@@ -168,13 +169,13 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 		return BridgeStartResult{}, err
 	}
 	owner := "rsp-bridge-" + secret
-	if _, err = a.AcquireLeaseForClient(ctx, terminal.ID(), owner, LeaseTypeDebug); err != nil {
+	if _, err = a.acquireSessionLease(ctx, terminal, reference, owner, LeaseTypeDebug); err != nil {
 		return BridgeStartResult{}, err
 	}
 	release := true
 	defer func() {
 		if release {
-			_ = a.releaseLease(terminal, owner)
+			_ = a.releaseLease(terminal, reference, owner)
 		}
 	}()
 	if err = checkDebugPendingInput(terminal); err != nil {
@@ -192,6 +193,7 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 	r := &bridgeRun{updated: time.Now(), clientIdentity: ClientIdentityFromContext(ctx), app: a, terminal: terminal, request: q, fingerprint: string(encoded), id: "RSP-" + id, owner: owner, endpoint: endpoint, cancel: cancel, workerDone: make(chan struct{}), finished: make(chan struct{})}
 	now := time.Now()
 	r.status = BridgeStatus{BridgeID: r.id, SessionID: terminal.ID(), State: "listening", Address: endpoint.Connection().Address, ExpiresAt: now.Add(debugClientTTL), MaxExpiresAt: now.Add(bridgeMaxLifetime), TargetState: "unverified", Warning: bridgeReadinessWarning}
+	r.reference = reference
 	if a.bridges.runs == nil {
 		a.bridges.runs = make(map[string]*bridgeRun)
 		a.bridges.requests = make(map[string]*bridgeRun)
@@ -295,7 +297,8 @@ func (s *bridgeSessionStream) Read(ctx context.Context) ([]byte, bool, error) {
 }
 
 func (s *bridgeSessionStream) Write(ctx context.Context, data []byte) error {
-	_, err := s.run.app.writeSession(ctx, s.run.terminal.ID(), s.run.owner, session.WriteRequest{Actor: session.ActorSystem, Data: data})
+	r := s.run
+	_, err := r.app.writeToRegistration(ctx, r.terminal, r.reference, r.reference, r.owner, session.WriteRequest{Actor: session.ActorSystem, Data: data})
 	if err != nil && !errors.Is(err, context.Canceled) {
 		err = fmt.Errorf("%w: %w", errBridgeSessionIO, err)
 	}
@@ -342,13 +345,13 @@ func (r *bridgeRun) maintain() {
 		// LeaseStatus itself expires stale leases fail-closed. Renew before the
 		// remaining time drops below twenty seconds, rather than trusting a
 		// monitor-local timer that could outlive the underlying lease.
-		lease, active, err := r.app.LeaseStatus(r.terminal.ID())
+		lease, active, err := r.app.LeaseStatus(r.reference)
 		cause = err
-		if cause == nil && (!active || lease.Owner != r.owner) {
+		if cause == nil && (!active || lease.Owner != r.owner || lease.sessionReference != r.reference) {
 			cause = ErrLeaseNotOwned
 		}
 		if cause == nil && time.Until(lease.ExpiresAt) <= 20*time.Second {
-			_, cause = r.app.RenewLease(r.terminal.ID(), r.owner)
+			_, cause = r.app.renewSessionLease(r.terminal.ID(), r.reference, r.owner)
 		}
 		now = time.Now()
 		if cause == nil && (!now.Before(s.ExpiresAt) || !now.Before(s.MaxExpiresAt)) {
@@ -386,11 +389,10 @@ func (r *bridgeRun) end(state string, cause error) {
 		return
 	}
 	r.cancel()
-	if _, err := r.app.removeAndCloseSession(r.terminal.ID(), "bridge_shutdown"); err != nil {
+	if err := r.app.closeTaskRegistration(r.terminal.ID(), r.reference, "bridge_shutdown"); err != nil {
 		state = "failed"
 		cause = errors.Join(cause, fmt.Errorf("close serial Session: %w", err))
 	}
-	r.app.leases.remove(r.terminal.ID())
 	<-r.workerDone
 	r.endpoint.Close()
 	r.setState(state, cause)
@@ -420,7 +422,7 @@ func (a *Application) RenewRSPBridge(id, owner string) (BridgeStatus, error) {
 	if bridgeEnded(s.State) || !time.Now().Before(s.ExpiresAt) || !time.Now().Before(s.MaxExpiresAt) {
 		return s, errors.New("bridge is ended or heartbeat expired")
 	}
-	if _, err := a.RenewLease(r.terminal.ID(), r.owner); err != nil {
+	if _, err := a.renewSessionLease(r.terminal.ID(), r.reference, r.owner); err != nil {
 		r.end("failed", err)
 		return r.snapshot(), err
 	}
@@ -512,7 +514,7 @@ func (a *Application) RestoreRSPBridgeForClient(observation context.Context, id,
 	if err == nil {
 		p := &terminalCommandProtocol{terminal: r.terminal, cursor: sessionOutputCursor(r.terminal), token: token}
 		command := rspBridgeRestoreCommand(ttyState, token)
-		_, err = a.writeSession(ctx, r.terminal.ID(), r.owner, session.WriteRequest{Actor: session.ActorSystem, Data: []byte(command)})
+		_, err = a.writeToRegistration(ctx, r.terminal, r.reference, r.reference, r.owner, session.WriteRequest{Actor: session.ActorSystem, Data: []byte(command)})
 		if err == nil {
 			_, err = p.waitStart(ctx)
 		}
@@ -525,7 +527,7 @@ func (a *Application) RestoreRSPBridgeForClient(observation context.Context, id,
 		err = errors.New("serial Session closed during recovery")
 	}
 	if err == nil {
-		err = a.releaseLease(r.terminal, r.owner)
+		err = a.releaseLease(r.terminal, r.reference, r.owner)
 	}
 	if err != nil {
 		err = fmt.Errorf("shell/TTY restoration could not be verified; Session closed: %w", err)

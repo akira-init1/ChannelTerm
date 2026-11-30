@@ -271,11 +271,22 @@ func ObserveAgentSession(ctx context.Context, id string) {
 // activitySession observes the very lookup that supplies the use case with
 // its Session. An earlier probe could refer to a different registration.
 func (a *Application) activitySession(ctx context.Context, identifier string) (session.Session, error) {
-	terminal, err := a.session(identifier)
-	if err == nil {
-		ObserveAgentSession(ctx, terminal.ID())
-	}
+	terminal, _, err := a.activityRegistration(ctx, identifier)
 	return terminal, err
+}
+
+// Resolve the stream and its immutable registration together before queuing
+// work. A second lookup by opaque ID could select a reconnected device.
+func (a *Application) activityRegistration(ctx context.Context, identifier string) (session.Session, string, error) {
+	if a == nil || a.manager == nil {
+		return nil, "", ErrNilApplicationManager
+	}
+	t, ref, ok := a.manager.GetWithReference(strings.TrimSpace(identifier))
+	if !ok {
+		return nil, "", ErrSessionNotFound
+	}
+	ObserveAgentSession(ctx, t.ID())
+	return t, ref, nil
 }
 
 func (t *AgentActivityTracker) touch(record AgentCallActivity, now time.Time) {
