@@ -39,6 +39,25 @@ type localOperatorKey struct{}
 type stdioObserverKey struct{}
 type credentialGenerationKey struct{}
 
+// A Host inventory crosses target boundaries. A supplied instance must still
+// be live and authorized to make calls without a target or an operation.
+func (a *Application) checkHostInventoryRead(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := CheckClientAccess(ctx, ClientRead); err != nil {
+		return err
+	}
+	client := ClientIdentityFromContext(ctx)
+	if client.ParentInstanceID != "" || client.OperationID != "" {
+		return ErrClientPermissionDenied
+	}
+	if client.InstanceID != "" || ctx.Value(instanceProofKey{}) != nil {
+		return a.validateControlIdentity(ctx, "")
+	}
+	return nil
+}
+
 // WithCredentialGeneration binds a verified credential issuance to a request.
 // Only a trusted authenticator can supply the tag. It conveys no permission.
 func WithCredentialGeneration(ctx context.Context, tag string) context.Context {

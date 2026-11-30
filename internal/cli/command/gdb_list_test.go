@@ -158,6 +158,14 @@ func TestGDBListQueriesAuthenticatedHost(t *testing.T) {
 			}
 		}
 	}
+	overview, err := listMCPDebugOverview(ctx, server.URL)
+	if err != nil || len(overview.Operations) != 1 {
+		t.Fatalf("authenticated overview: %+v, %v", overview, err)
+	}
+	row := overview.Operations[0]
+	if row.ID != start.Status.BridgeID || row.Source != "host" || len(row.Ports) != 1 || row.Ports[0].Address != start.Status.Address {
+		t.Fatalf("unexpected Host observation: %+v", row)
+	}
 	t.Setenv(httpAuthTokenEnvVar, "EXAMPLE-WRONG-TOKEN")
 	var output bytes.Buffer
 	if err := Run(ctx, []string{"gdb-list", "--endpoint", server.URL, "--json"}, strings.NewReader(""), &output, io.Discard); err == nil || output.Len() != 0 {

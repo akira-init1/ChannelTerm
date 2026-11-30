@@ -120,7 +120,7 @@ func (a *Application) idleObservation(ctx context.Context) (uint64, map[string]b
 	a.instances.mu.Lock()
 	epoch := a.idle.epoch
 	a.instances.mu.Unlock()
-	debug, err := a.DebugOverview(ctx)
+	debug, err := a.debugOverviewSnapshot(ctx)
 	busy := make(map[string]bool)
 	for _, operation := range debug.Operations {
 		// External observations have no Host-owned worker. A vanished reporter
@@ -129,7 +129,7 @@ func (a *Application) idleObservation(ctx context.Context) (uint64, map[string]b
 			continue
 		}
 		if operation.Connection != "disconnected" && operation.Connection != "closed" && operation.Connection != "failed" {
-			busy[operation.SessionID] = true
+			busy[operation.reference] = true
 		}
 	}
 	return epoch, busy, err
@@ -141,7 +141,7 @@ func (a *Application) idleReasonLocked(id, ref string, debug map[string]bool, no
 	if a.idle.work != 0 {
 		return "setup"
 	}
-	if debug[id] {
+	if debug[ref] {
 		return "debug"
 	}
 	if a.leases.activeWrites[id] != 0 {
@@ -217,6 +217,9 @@ func (s *idleState) exitTimeoutLocked() time.Duration {
 // HostIdlePolicy observes effective policy and retention reasons; it grants no
 // management authority and does not start countdowns merely by being read.
 func (a *Application) HostIdlePolicy(ctx context.Context) (HostIdleStatus, error) {
+	if err := a.checkHostInventoryRead(ctx); err != nil {
+		return HostIdleStatus{}, err
+	}
 	_, debug, err := a.idleObservation(ctx)
 	if err != nil {
 		return HostIdleStatus{}, err

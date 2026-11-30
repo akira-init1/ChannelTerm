@@ -210,7 +210,7 @@ func TestIdleRetainsAuthorityRecoveryAndHumanPause(t *testing.T) {
 			if _, ok := a.manager.Get("board"); !ok {
 				t.Fatal("active authority reclaimed")
 			}
-			status, _ := a.HostIdlePolicy(context.Background())
+			status, _ := a.HostIdlePolicy(WithLocalOperator(t.Context()))
 			if len(status.Sessions) != 1 || status.Sessions[0].Reason != reason {
 				t.Fatalf("wrong reason: %+v", status)
 			}
@@ -467,10 +467,40 @@ func TestIdleExternalDebugRegistrationRetainsSessionOnlyWhileFresh(t *testing.T)
 	}
 }
 
+func TestIdleFreshDebugObservationCannotRetainReplacementRegistration(t *testing.T) {
+	a, ctx, now := idleFixture(t)
+	_, err := a.RegisterDebugObservation(ctx, DebugRegistration{
+		Owner: "01234567890123456789012345678901", RequestID: "original", Name: "Debugger",
+		Mode: "tcp", Executor: "manual", SessionID: "board",
+		Ports: []DebugPort{{Role: "target", Configured: "127.0.0.1:2345"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, ok := a.manager.Remove("board")
+	if !ok {
+		t.Fatal("missing original registration")
+	}
+	defer original.Close()
+	next := newFakeConnectedSession("board")
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.Register(next); err != nil {
+		t.Fatal(err)
+	}
+	sweepIdle(t, a)
+	*now = now.Add(time.Minute)
+	sweepIdle(t, a)
+	if _, ok := a.manager.Get(next.ID()); ok {
+		t.Fatal("a fresh observation of the removed registration retained its replacement")
+	}
+}
+
 func TestIdleDisconnectedDebugReportRemainsCompletedAfterDisplayExpires(t *testing.T) {
 	a, _, now := idleFixture(t)
 	a.observations.runs = map[string]*debugObservationRun{"completed": {item: DebugObservation{ID: "completed", SessionID: "board", Source: "client_report", Connection: "disconnected", UpdatedAt: time.Now().Add(-time.Hour)}}}
-	snapshot, err := a.DebugOverview(context.Background())
+	snapshot, err := a.DebugOverview(WithLocalOperator(t.Context()))
 	if err != nil || !snapshot.Operations[0].Stale || snapshot.Operations[0].Connection != "unknown" {
 		t.Fatalf("expected stale display: %+v %v", snapshot, err)
 	}

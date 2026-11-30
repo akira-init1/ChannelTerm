@@ -1210,7 +1210,8 @@ is replayed by cleanup, reconnection or a later launch.
 
 `channelterm gdb-list` queries all unfinished external GDB/RSP bridges in one existing MCP HTTP
 Host. It defaults to the usual local Host endpoint; `--endpoint URL` selects another Host using
-the existing HTTP Bearer authentication. It does not start a Host, scan OS ports, query other
+the configured Host credential. Both inventory modes require Host-wide read access. A delegated
+instance scoped to a target or operation cannot enumerate the Host. The command does not start a Host, scan OS ports, query other
 processes or stdio-only Hosts, or enumerate managed GDB/MI operations and independent gdbservers.
 
 The default table shows `PORT`, `ADDRESS`, `SESSION`, `TARGET`, `STATE`, and the full `BRIDGE` ID.
@@ -1222,7 +1223,8 @@ port, then address and bridge ID. Table metadata escapes control characters; JSO
 opaque `session_id`, short `session_ref`, serial `target`, `address`, numeric `port`, `state`,
 `expires_at`, and `auto_keepalive`. The latter two describe the management heartbeat and recent
 helper liveness, not proof of target readiness. Session metadata can be empty during concurrent
-removal (shown as `-` in the table). No owner, connection token, fingerprint, or descriptor is returned.
+removal (shown as `-` in the table). A Session subsequently registered with the same ID supplies
+no metadata for the old bridge. No owner, connection token, fingerprint, or descriptor is returned.
 
 `listening`, `connected`, `disconnected`, and `recovering` bridges remain listed until finalization.
 `closed`, `failed`, and `restored` records are excluded: their addresses are historical. This is a
@@ -1289,7 +1291,7 @@ cannot be used as a credential. See [credential storage and boundaries](configur
 ### Unified GDB overview (`gdb-list --all`)
 
 `gdb-list --all [--endpoint URL] [--json]` queries `debug_overview` with the same ten-second
-observation deadline and authentication as the legacy bridge query. The table includes operation
+observation deadline and authentication as the bridge port query. The table includes operation
 ID/name, mode, full optional Session ID, independent connection/target/tunnel state, evidence
 source, registered client ID, update time, staleness and role-labelled endpoints. Unknown and
 non-applicable ports remain explicit. JSON returns `{endpoint, observed_at, operations}` with

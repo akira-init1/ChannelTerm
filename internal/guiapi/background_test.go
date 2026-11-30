@@ -42,7 +42,7 @@ func TestBackgroundMCPRequiresHumanManagementAndEmptyIntent(t *testing.T) {
 			t.Errorf("%+v: HTTP %d", tc, w.Code)
 		}
 		if w.Code == http.StatusNoContent {
-			status, err := a.HostIdlePolicy(ctx)
+			status, err := a.HostIdlePolicy(req.Context())
 			if err != nil || (status.ExitTimeoutMS == 0) != (tc.method == http.MethodPut) {
 				t.Fatalf("effective policy: %+v %v", status, err)
 			}

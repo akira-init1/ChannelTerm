@@ -190,19 +190,16 @@ func (a *Application) RegisterDebugObservation(ctx context.Context, q DebugRegis
 		}
 		return cloneDebugObservation(r.item), nil
 	}
+	var reference string
 	if q.SessionID != "" {
-		found := false
-		for _, info := range a.manager.ListInfo() {
-			if info.ID == q.SessionID {
-				found = true
-				if strings.HasPrefix(q.Mode, "ssh_terminal") && info.Metadata.Transport != "ssh" {
-					return DebugObservation{}, errors.New("terminal debugger requires SSH Session")
-				}
-			}
-		}
-		if !found {
+		terminal, metadata, _ := a.manager.LookupRegistration(q.SessionID)
+		if terminal == nil || terminal.ID() != q.SessionID {
 			return DebugObservation{}, ErrSessionNotFound
 		}
+		if strings.HasPrefix(q.Mode, "ssh_terminal") && metadata.Transport != "ssh" {
+			return DebugObservation{}, errors.New("terminal debugger requires SSH Session")
+		}
+		reference = metadata.Reference
 	} else if strings.HasPrefix(q.Mode, "ssh_terminal") {
 		return DebugObservation{}, errors.New("terminal debugger requires full SSH Session ID")
 	}
@@ -213,7 +210,7 @@ func (a *Application) RegisterDebugObservation(ctx context.Context, q DebugRegis
 	if err != nil {
 		return DebugObservation{}, err
 	}
-	item := DebugObservation{ID: "OBS-" + id, Name: q.Name, Mode: q.Mode, SessionID: q.SessionID, Connection: "unknown", TargetState: "unknown", LastTargetState: "unknown", TunnelState: "unknown", Source: "manual", Client: client, UpdatedAt: time.Now().UTC(), Ports: ports}
+	item := DebugObservation{ID: "OBS-" + id, Name: q.Name, Mode: q.Mode, SessionID: q.SessionID, reference: reference, Connection: "unknown", TargetState: "unknown", LastTargetState: "unknown", TunnelState: "unknown", Source: "manual", Client: client, UpdatedAt: time.Now().UTC(), Ports: ports}
 	if q.Mode != "ssh_tunnel" {
 		item.TunnelState = "not_applicable"
 	}

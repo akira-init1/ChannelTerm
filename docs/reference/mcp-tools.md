@@ -1172,13 +1172,14 @@ restriction. Bare-metal debugging is outside scope.
 unfinished external bridges in this Host, ordered by numeric port, address, then bridge ID.
 Each entry contains `bridge_id`, canonical `session_id`, `session_ref`, serial `target`, actual
 bound `address`, integer `port`, `state`, `expires_at`, and `auto_keepalive`. Session metadata can
-be empty during concurrent removal. Empty inventory is `[]`, never `null`. Listed states are
+be empty after removal of the original registration, even when a new Session uses the same ID.
+Empty inventory is `[]`, never `null`. Listed states are
 `listening`, `connected`, `disconnected`, and `recovering`; terminal `closed`, `failed`, and
 `restored` records are excluded. A concurrent transition can immediately supersede the snapshot.
 It does not scan OS ports or include managed MI operations, other Hosts, or standalone gdbservers.
 
 The list is read-only: it sends no target bytes and renews no heartbeat or lease. Cancellation
-affects only the query. Security impact: clients authorized to access the Host can observe bridge
+affects only the query. Clients with Host-wide read access can observe bridge
 IDs, addresses, and the listed Session metadata without individual bridge owners. The result omits
 all capabilities, connection descriptors, fingerprints, error messages, and terminal/debugger output. Existing HTTP
 authentication and bridge mutation authorization remain unchanged. The CLI exposes this observation
@@ -1347,7 +1348,8 @@ used by `channelterm gdb-list --all`. It is read-only, needs no per-operation ca
 never renews a heartbeat/lease, opens a target, scans ports/processes or reads terminal text.
 The bounded inventory includes unfinished external serial bridges, retained managed runs and
 explicit external registrations (at most 128 of each). Collection copies each owner's state;
-it is not an atomic transaction across running targets. Legacy `debug_bridge_list` is unchanged.
+concurrent transitions can supersede a row. Both debugger inventories require Host-wide read
+access and reject delegated instances. They share one source for Host-observed bridge endpoints.
 
 Each operation contains `id`, `name`, `mode`, optional-in-meaning `session_id` (empty when absent),
 `connection`, `target_state`, `last_target_state`, `tunnel_state`, `source`, `client`, `updated_at`,
@@ -1494,7 +1496,7 @@ Reasons are `keep`, `idle`, `setup`, `debug`, `operation`, `lease`, `recovery`, 
 `control`, `observe`, or `monitor`. At most 256 entries are shown; truncation never affects the
 underlying complete decision. A source label describes composition, not authenticated client identity.
 
-The tool is read-only and does not renew instances, acquire control, alter policy or open devices.
+The tool requires Host-wide read access. It does not renew instances, acquire control, alter policy or open devices.
 See [configuration](configuration.md#host-idle-policy) and
 [reclamation semantics](../modules/application.md#host-idle-reclamation). On reclaiming Hosts,
 old Session readers receive `instance_required` and must register/use/renew explicitly. Once an

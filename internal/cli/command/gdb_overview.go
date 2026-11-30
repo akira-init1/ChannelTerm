@@ -5,37 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
-	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func listMCPDebugOverview(ctx context.Context, endpoint string) (app.DebugOverview, error) {
 	var result app.DebugOverview
-	token, err := loadHTTPClientToken()
-	if err != nil {
-		return result, err
-	}
-	transport, err := newTerminalHTTPTransport(endpoint, token)
-	if err != nil {
-		return result, err
-	}
-	c := protocol.NewClient(&protocol.Implementation{Name: "channelterm-cli", Version: version}, nil)
-	client, err := c.Connect(ctx, &protocol.StreamableClientTransport{Endpoint: transport.origin.String(), DisableStandaloneSSE: true, HTTPClient: &http.Client{Transport: &queryHTTPTransport{ctx: ctx, base: transport}}}, nil)
-	if err != nil {
-		return result, err
-	}
-	wrapped, presenceErr := newInstanceMCPClient(ctx, client, endpoint)
-	if presenceErr != nil {
-		_ = client.Close()
-		return result, presenceErr
-	}
-	defer wrapped.Close()
-	err = callMCPTool(ctx, wrapped, "debug_overview", map[string]any{}, &result)
+	err := queryDebugInventory(ctx, endpoint, "debug_overview", &result)
 	return result, err
 }
 

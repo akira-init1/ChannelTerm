@@ -770,7 +770,9 @@ cancellation tokens; revocation affects subsequent requests and does not stop ac
 ## Unified debug observations
 
 `DebugOverview` copies bounded bridge/managed/explicit external operation state without taking
-I/O locks or renewing leases/heartbeats. Bridge and managed coordinators retain public creator
+I/O locks or renewing leases/heartbeats. Both public debugger inventories require Host-wide read
+access and share the bridge snapshot. Only the original Session registration supplies bridge
+metadata. Bridge and managed coordinators retain public creator
 identity and last state-update time. Existing bridge/managed public response contracts remain
 unchanged. Managed execution remains subject to its existing environment and recovery rules.
 
@@ -850,7 +852,9 @@ Application reports explicit user departure, observed presence expiry, reclamati
 override idle exit for the current companion under the instance lock. A zero timeout preserves existing ownership. The
 composition root selects configured defaults and calls `SweepIdle`; Core never exits a process.
 `HostIdlePolicy` returns effective policy and at most 256 public retention decisions, with an
-explicit truncation flag. Reading that snapshot neither renews usage nor starts a countdown.
+explicit truncation flag. The caller needs Host-wide read access. The internal idle sweep reads
+the same debug state directly. A fresh observation retains only its original Session registration,
+even when a successor uses the same ID. Reading the policy neither renews usage nor starts a countdown.
 
 The default persistent HTTP policy checks the original registration immediately when a live human
 management client's monitor ends, including normal instance shutdown. Other uses and protected

@@ -2,9 +2,7 @@ package app
 
 import (
 	"context"
-	"net"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
@@ -27,6 +25,7 @@ type DebugPort struct {
 // Host verification. SessionID is optional and never a short reference. Stale or
 // disconnected reports expose unknown target state, retaining the last observation.
 type DebugObservation struct {
+	reference       string                 // Original registration for Host idle accounting, never published.
 	ID              string                 `json:"id"`
 	Name            string                 `json:"name"`
 	Mode            string                 `json:"mode"`
@@ -53,33 +52,27 @@ type DebugOverview struct {
 // observations. Each owner is copied under its state lock, never its I/O lock.
 // Unregistered shell commands/processes/ports are deliberately not discovered.
 func (a *Application) DebugOverview(ctx context.Context) (DebugOverview, error) {
+	if err := a.checkHostInventoryRead(ctx); err != nil {
+		return DebugOverview{}, err
+	}
+	return a.debugOverviewSnapshot(ctx)
+}
+
+// Host maintenance also reads this snapshot while sweeping idle registrations.
+func (a *Application) debugOverviewSnapshot(ctx context.Context) (DebugOverview, error) {
 	out := DebugOverview{ObservedAt: time.Now().UTC(), Operations: []DebugObservation{}}
-	if err := ctx.Err(); err != nil {
+	bridges, err := a.debugBridgeInventory(ctx)
+	if err != nil {
 		return out, err
 	}
-	a.bridges.mu.Lock()
-	bridges := make([]*bridgeRun, 0, len(a.bridges.runs))
-	for _, r := range a.bridges.runs {
-		bridges = append(bridges, r)
-	}
-	a.bridges.mu.Unlock()
-	for _, r := range bridges {
-		r.mu.Lock()
-		s, updated, client := r.status, r.updated, r.clientIdentity
-		r.mu.Unlock()
-		if bridgeEnded(s.State) {
-			continue
-		}
-		p := DebugPort{Role: "authenticated_bridge", Perspective: "host", Address: s.Address, State: "observed"}
-		_, port, err := net.SplitHostPort(s.Address)
-		if err == nil {
-			n, _ := strconv.ParseUint(port, 10, 16)
-			p.Port = uint16(n)
-		}
-		if p.Port == 0 {
-			p.State, p.Address = "unknown", ""
-		}
-		out.Operations = append(out.Operations, DebugObservation{ID: s.BridgeID, Name: s.BridgeID, Mode: "serial_bridge", SessionID: s.SessionID, Connection: s.State, TargetState: "unknown", LastTargetState: "unknown", TunnelState: "not_applicable", Source: "host", Client: client, UpdatedAt: updated, Ports: []DebugPort{p}})
+	for _, bridge := range bridges {
+		s := bridge.summary
+		port := DebugPort{Role: "authenticated_bridge", Perspective: "host", Address: s.Address, Port: s.Port, State: "observed"}
+		out.Operations = append(out.Operations, DebugObservation{
+			ID: s.BridgeID, Name: s.BridgeID, Mode: "serial_bridge", SessionID: s.SessionID, Connection: s.State,
+			TargetState: "unknown", LastTargetState: "unknown", TunnelState: "not_applicable",
+			Source: "host", Client: bridge.client, UpdatedAt: bridge.updated, Ports: []DebugPort{port}, reference: s.SessionRef,
+		})
 	}
 	a.debug.mu.Lock()
 	runs := make([]*debugRun, 0, len(a.debug.runs))
@@ -100,7 +93,7 @@ func (a *Application) DebugOverview(ctx context.Context) (DebugOverview, error) 
 		case "closed", "failed":
 			connection = "disconnected"
 		}
-		out.Operations = append(out.Operations, DebugObservation{ID: r.id, Name: r.id, Mode: "managed", SessionID: r.terminal.ID(), Connection: connection, TargetState: target, LastTargetState: target, TunnelState: "not_applicable", Source: "host", Client: client, UpdatedAt: updated, Ports: []DebugPort{{Role: "target", Perspective: "host", State: "not_applicable"}}})
+		out.Operations = append(out.Operations, DebugObservation{ID: r.id, Name: r.id, Mode: "managed", SessionID: r.terminal.ID(), reference: r.reference, Connection: connection, TargetState: target, LastTargetState: target, TunnelState: "not_applicable", Source: "host", Client: client, UpdatedAt: updated, Ports: []DebugPort{{Role: "target", Perspective: "host", State: "not_applicable"}}})
 	}
 	a.observations.mu.Lock()
 	for _, r := range a.observations.runs {
