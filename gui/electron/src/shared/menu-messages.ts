@@ -385,6 +385,7 @@ export const menuMessages = [
   /* i18n */ { id: "directory.online", message: "Connected" },
   /* i18n */ { id: "catalog.title", message: "Saved Channels" },
   /* i18n */ { id: "catalog.empty", message: "No saved Channels are visible." },
+  /* i18n */ { id: "catalog.discoveryOnly", message: "Discovery only" },
   /* i18n */ { id: "catalog.unbound", message: "No bound Session" },
   /* i18n */ { id: "directory.offline", message: "Disconnected" },
   /* i18n */ {

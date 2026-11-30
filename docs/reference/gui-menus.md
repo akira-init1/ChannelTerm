@@ -783,7 +783,7 @@ Closed Sessions still listed by a remote Host cannot be attached.
 
 Expand **Saved Channels** to read the current Host catalog with this window's credential.
 Each visible row shows the saved nickname, transport, persistent ID and the verified
-binding state. **No bound Session** means the Host has no verified active registration for
+binding state. **Discovery only** means this credential has no current file permission on that Channel. When permitted, the row lists each granted protocol and direction. Updates to the displayed permissions arrive on the next refresh. **No bound Session** means the Host has no verified active registration for
 that Channel. The open panel refreshes five seconds after each read completes. The
 catalog is read-only and separate from the desktop connection history and its filters.
 

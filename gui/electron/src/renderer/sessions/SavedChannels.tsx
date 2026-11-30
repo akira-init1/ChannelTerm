@@ -67,6 +67,16 @@ export function SavedChannels({ t }: { t: (id: string) => string }) {
                       : "catalog.unbound",
                   )}
                 </small>
+                {row.filePermissions.length ? (
+                  row.filePermissions.map(({ protocol, direction }) => (
+                    <small key={protocol + direction}>
+                      {protocol.toUpperCase()} ·{" "}
+                      {t(direction === "send" ? "file.send" : "file.receive")}
+                    </small>
+                  ))
+                ) : (
+                  <small>{t("catalog.discoveryOnly")}</small>
+                )}
                 <code>{row.id}</code>
               </li>
             ))}

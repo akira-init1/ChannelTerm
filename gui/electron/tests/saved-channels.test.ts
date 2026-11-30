@@ -13,7 +13,13 @@ test("saved Channel discovery projects only metadata visible to the current cred
     assert.equal(info.savedChannels, true);
     assert.deepEqual(await user.savedChannels(), []);
     const { data: id } = await fixture.command("save-channel", "Bench");
-    const row = { id, name: "Bench", backend: "serial", state: "unbound" };
+    const row = {
+      id,
+      name: "Bench",
+      backend: "serial",
+      state: "unbound",
+      filePermissions: [],
+    };
     assert.deepEqual(await user.savedChannels(), [row]);
     assert.deepEqual(await agent.savedChannels(), []);
     const registration = (await user.list()).find(
@@ -25,6 +31,18 @@ test("saved Channel discovery projects only metadata visible to the current cred
       { ...row, state: "connected" },
     ]);
     assert.deepEqual(await agent.savedChannels(), []);
+    await fixture.command("catalog-file-access", "send");
+    assert.deepEqual(await user.savedChannels(), [
+      {
+        ...row,
+        state: "connected",
+        filePermissions: [{ protocol: "serial", direction: "send" }],
+      },
+    ]);
+    await fixture.command("catalog-file-access", "revoke");
+    assert.deepEqual(await user.savedChannels(), [
+      { ...row, state: "connected" },
+    ]);
     await user.disconnect();
     await assert.rejects(user.savedChannels(), { code: "disconnected" });
   } finally {
@@ -40,14 +58,66 @@ test("saved Channel IPC limits response fields and rejects malformed identities,
     backend: "ssh",
     name: "SSH lab",
     state: "unbound",
+    permissions: ["channel.discover"],
   };
+  const [connected] = savedChannelSummaries({
+    channels: [
+      {
+        ...row,
+        state: "connected",
+        capabilities: [
+          "file.sftp.send",
+          "file.sftp.receive",
+          "file.scp.send",
+          "file.scp.receive",
+        ],
+        permissions: ["channel.discover", "file.sftp.send", "file.scp.receive"],
+      },
+    ],
+  });
+  assert.ok(connected);
+  assert.deepEqual(connected.filePermissions, [
+    { protocol: "sftp", direction: "send" },
+    { protocol: "scp", direction: "receive" },
+  ]);
   assert.deepEqual(
     savedChannelSummaries({ channels: [{ ...row, endpoint: "hidden" }] }),
-    [{ id: row.id, backend: "ssh", name: row.name, state: "unbound" }],
+    [
+      {
+        id: row.id,
+        backend: "ssh",
+        name: row.name,
+        state: "unbound",
+        filePermissions: [],
+      },
+    ],
   );
   for (const channels of [
     null,
     [row, row],
+    [{ ...row, permissions: [] }],
+    [{ ...row, permissions: ["channel.discover", "file.sftp.send"] }],
+    [
+      {
+        ...row,
+        state: "connected",
+        permissions: ["channel.discover", "file.serial.send"],
+      },
+    ],
+    [
+      {
+        ...row,
+        state: "connected",
+        permissions: ["channel.discover", "file.sftp.exec"],
+      },
+    ],
+    [
+      {
+        ...row,
+        state: "connected",
+        permissions: ["channel.discover", "file.scp.send", "file.scp.send"],
+      },
+    ],
     [{ ...row, id: "SER-1" }],
     [{ ...row, state: "running" }],
     [{ ...row, backend: "telnet" }],

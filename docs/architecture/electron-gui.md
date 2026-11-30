@@ -122,7 +122,7 @@ sidebars are visible, each is capped at half the width remaining after reserving
 rail, 320 px for the terminal and 16 px for its fold margin.
 The Sessions sidebar also projects the connected Host's saved Channel catalog through the fixed
 `savedChannels` IPC method and authenticated `channel_list` tool. Main validates and returns
-only ID, nickname, transport and binding state. The window drops the snapshot when the panel
+the ID, nickname, transport, binding state and current file permissions projected by the Host. The window drops the snapshot when the panel
 closes or the Host changes. Discovery creates no attachments or device permissions.
 The secondary sidebar starts hidden, displays current Session
 metadata, and has the same width controls on its left edge. This is window-local view state;

@@ -4,6 +4,10 @@ export interface SavedChannelSummary {
   name: string;
   backend: "serial" | "ssh";
   state: "unbound" | "connected";
+  filePermissions: {
+    protocol: "serial" | "sftp" | "scp";
+    direction: "send" | "receive";
+  }[];
 }
 
 export function isSavedChannelID(value: unknown): value is string {

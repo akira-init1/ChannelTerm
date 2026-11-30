@@ -32,7 +32,7 @@ export function savedChannelSummaries(value: unknown): SavedChannelSummary[] {
   if (!Array.isArray(rows) || rows.length > 512) throw incompatible();
   const seen = new Set<string>();
   return rows.map((row) => {
-    const { id, name, type, backend, state } = object(row);
+    const { id, name, type, backend, state, permissions } = object(row);
     if (
       !isSavedChannelID(id) ||
       seen.has(id) ||
@@ -42,11 +42,33 @@ export function savedChannelSummaries(value: unknown): SavedChannelSummary[] {
       Buffer.byteLength(name, "utf8") > 128 ||
       /\p{Cc}/u.test(name) ||
       (backend !== "ssh" && backend !== "serial") ||
-      (state !== "connected" && state !== "unbound")
+      (state !== "connected" && state !== "unbound") ||
+      !Array.isArray(permissions) ||
+      permissions.length > 5 ||
+      !permissions.includes("channel.discover") ||
+      new Set(permissions).size !== permissions.length
     )
       throw incompatible();
     seen.add(id);
-    return { id, name, backend, state };
+    const filePermissions: SavedChannelSummary["filePermissions"] = [];
+    for (const permission of permissions) {
+      if (permission === "channel.discover") continue;
+      if (typeof permission !== "string" || permission.length > 19)
+        throw incompatible();
+      const parts = permission.split(".");
+      const [kind, protocol, direction] = parts;
+      if (
+        state !== "connected" ||
+        parts.length !== 3 ||
+        kind !== "file" ||
+        (protocol !== "serial" && protocol !== "sftp" && protocol !== "scp") ||
+        (backend === "serial") !== (protocol === "serial") ||
+        (direction !== "send" && direction !== "receive")
+      )
+        throw incompatible();
+      filePermissions.push({ protocol, direction });
+    }
+    return { id, name, backend, state, filePermissions };
   });
 }
 

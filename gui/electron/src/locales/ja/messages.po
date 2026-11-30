@@ -1346,6 +1346,11 @@ msgstr "GUI を終了"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "catalog.discoveryOnly"
+msgstr "検出のみ"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "catalog.empty"
 msgstr "表示できる保存済みチャネルはありません。"
 

@@ -1346,6 +1346,11 @@ msgstr "Выйти из GUI"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "catalog.discoveryOnly"
+msgstr "Только обнаружение"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "catalog.empty"
 msgstr "Нет доступных для просмотра сохранённых каналов."
 

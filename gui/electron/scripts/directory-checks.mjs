@@ -108,6 +108,21 @@ export async function checkDirectory(environment) {
     await expect(catalog.locator("li")).toContainText("Connected", {
       timeout: 12000,
     });
+    await expect(catalog.locator("li")).toContainText("Discovery only");
+    await local.command("catalog-file-access", "send");
+    await expect(catalog.locator("li")).toContainText(
+      "SERIAL · Send to device",
+      {
+        timeout: 12000,
+      },
+    );
+    await expect(catalog.locator("li")).not.toContainText(
+      "Receive from device",
+    );
+    await local.command("catalog-file-access", "revoke");
+    await expect(catalog.locator("li")).toContainText("Discovery only", {
+      timeout: 12000,
+    });
     await catalog.locator("summary").click();
     const native = async (id) => {
       await page.bringToFront();

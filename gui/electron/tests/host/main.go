@@ -258,6 +258,26 @@ func run() error {
 			var saved config.SavedChannel
 			saved, actionErr = catalog.Create(operator, command.Data, "serial", "in-memory", 0)
 			data = saved.ID
+		case "catalog-file-access":
+			settings := config.FileTransfer{Root: configDirectory}
+			switch command.Data {
+			case "send":
+				ref, _ := manager.Reference(core.ID())
+				settings.LiveSessions = map[string]config.LiveFilePolicy{core.ID(): {
+					Reference: ref,
+					Allow:     []config.FilePermission{{ClientID: "CL-fixture", CredentialGeneration: config.CredentialGenerationTag(token), Protocol: "serial", Direction: "send"}},
+				}}
+			case "revoke":
+			default:
+				actionErr = fmt.Errorf("unknown fixture permission")
+			}
+			if actionErr == nil {
+				actionErr = config.Save(filepath.Join(configDirectory, "config.toml"), config.File{FileTransfer: settings})
+			}
+			if actionErr == nil {
+				admin := app.WithClientIdentity(operator, session.ClientIdentity{ID: "CL-fixture", Kind: "user"})
+				actionErr = application.ReloadFileTransferConfig(app.WithClientAccess(admin, app.ClientAccess{Manage: true}))
+			}
 		case "devices":
 			actionErr = discovery.configure(command.Data)
 		case "device-open-reason":
