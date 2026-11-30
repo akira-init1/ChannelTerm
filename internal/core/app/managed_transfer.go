@@ -17,6 +17,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
+	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
 
 // TransferRequest starts a Host-local transfer. Sources and Destination are
@@ -331,18 +332,43 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 			}
 		}
 		r.liveSSH = nil // Completed task history must not retain the Session or its configuration.
+		state, detail := managedTransferOutcome(worker, r.request.Transport, err)
 		r.update(func(s *TransferStatus) {
 			s.Phase = "finished"
-			s.State = "completed"
-			if err != nil {
-				s.State, s.Error = "failed", err.Error()
-				if errors.Is(err, context.Canceled) && !errors.Is(err, errSSHConnectionClosed) {
-					s.State = "cancelled"
-				}
-			}
+			s.State, s.Error = state, detail
 		})
 	}()
 	return r.snapshot(), nil
+}
+
+// A completed operation wins a late cancel. pkg/sftp can wake blocked I/O
+// with connection-lost or wrapped EOF instead of the file context's cause.
+// Preserve independent failures, including a physical disconnect joined above.
+func managedTransferOutcome(ctx context.Context, protocol string, err error) (string, string) {
+	if err == nil {
+		return "completed", ""
+	}
+	if errors.Is(err, errSSHConnectionClosed) {
+		return "failed", err.Error()
+	}
+	if protocol == "sftp" {
+		if cause := ctx.Err(); cause != nil && sshtransport.IsSFTPInterruption(err, cause) {
+			if cause == context.Canceled {
+				return "cancelled", cause.Error()
+			}
+			return "failed", cause.Error()
+		}
+		// OpenSessionFiles explicitly attributes cancellation during subsystem
+		// setup. No file handle or body exists at that point.
+		var stage *sshtransport.StageError
+		if !errors.As(err, &stage) || stage.Stage != "subsystem" {
+			return "failed", err.Error()
+		}
+	}
+	if errors.Is(err, context.Canceled) {
+		return "cancelled", err.Error()
+	}
+	return "failed", err.Error()
 }
 
 // FileTransferStatus observes or cancels only the authenticated caller's task.
