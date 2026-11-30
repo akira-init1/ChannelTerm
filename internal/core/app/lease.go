@@ -239,12 +239,18 @@ func (c *leaseCoordinator) acquireChecked(sessionID, owner string, typ LeaseType
 	return lease, nil
 }
 
-func (c *leaseCoordinator) renew(sessionID, reference, owner string) (SessionLease, error) {
+func (c *leaseCoordinator) renew(sessionID, reference, owner string, check func() error) (SessionLease, error) {
 	owner = strings.TrimSpace(owner)
 	gate := c.gate(sessionID)
 	gate.Lock()
 	defer gate.Unlock()
 	c.mu.Lock()
+	if check != nil {
+		if err := check(); err != nil {
+			c.mu.Unlock()
+			return SessionLease{}, err
+		}
+	}
 	lease, exists := c.leases[sessionID]
 	if !exists || lease.sessionReference != reference || lease.Owner != owner {
 		c.mu.Unlock()
@@ -263,7 +269,7 @@ func (c *leaseCoordinator) renew(sessionID, reference, owner string) (SessionLea
 	return lease, nil
 }
 
-func (c *leaseCoordinator) release(sessionID, reference, owner string) (SessionLease, bool, *FileTransferCancelResolution, error) {
+func (c *leaseCoordinator) release(sessionID, reference, owner string, check func() error) (SessionLease, bool, *FileTransferCancelResolution, error) {
 	gate := c.gate(sessionID)
 	gate.Lock()
 	defer gate.Unlock()
@@ -276,6 +282,11 @@ func (c *leaseCoordinator) release(sessionID, reference, owner string) (SessionL
 			c.notifyExpired(expired, abortSession)
 		}
 	}()
+	if check != nil {
+		if err := check(); err != nil {
+			return SessionLease{}, false, nil, err
+		}
+	}
 	active, exists := c.leases[sessionID]
 	if !exists {
 		return SessionLease{}, false, nil, nil

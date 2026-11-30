@@ -533,7 +533,7 @@ func TestTerminalWriteToolsRejectOversizedDecodedPayload(t *testing.T) {
 		t.Fatalf("terminal_write wrote %d bytes, want 0", got)
 	}
 
-	if _, err := application.AcquireLease("session-1", "owner", app.LeaseTypeTerminal); err != nil {
+	if _, err := application.AcquireLease(app.WithLocalOperator(t.Context()), "session-1", "owner", app.LeaseTypeTerminal); err != nil {
 		t.Fatalf("AcquireLease() error = %v", err)
 	}
 	leasedInput := fmt.Sprintf(`{"session_id":"session-1","owner":"owner","encoding":"base64","data":%q}`, payload)

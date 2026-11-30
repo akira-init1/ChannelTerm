@@ -39,7 +39,7 @@ func TestApplicationLeaseBlocksOtherWritersAndPreservesOtherSessions(t *testing.
 		t.Fatal(err)
 	}
 
-	lease, err := application.AcquireLease("SER-1", "file-transfer-owner", LeaseTypeFileTransfer)
+	lease, err := application.AcquireLease(WithLocalOperator(t.Context()), "SER-1", "file-transfer-owner", LeaseTypeFileTransfer)
 	if err != nil {
 		t.Fatalf("AcquireLease() error = %v", err)
 	}
@@ -61,10 +61,10 @@ func TestApplicationLeaseBlocksOtherWritersAndPreservesOtherSessions(t *testing.
 	if got := string(second.writtenData()); got != "other" {
 		t.Errorf("other Session bytes = %q, want other", got)
 	}
-	if err := application.ReleaseLease("SER-1", "wrong-owner"); !errors.Is(err, ErrLeaseNotOwned) {
+	if err := application.ReleaseLease(WithLocalOperator(t.Context()), "SER-1", "wrong-owner"); !errors.Is(err, ErrLeaseNotOwned) {
 		t.Errorf("ReleaseLease(wrong owner) error = %v, want ErrLeaseNotOwned", err)
 	}
-	if err := application.ReleaseLease("SER-1", "file-transfer-owner"); err != nil {
+	if err := application.ReleaseLease(WithLocalOperator(t.Context()), "SER-1", "file-transfer-owner"); err != nil {
 		t.Fatalf("ReleaseLease() error = %v", err)
 	}
 	events, err := application.ReadSessionEvents(context.Background(), "SER-1", nil, 8)
@@ -122,7 +122,7 @@ func TestLeaseCoordinatorExpiresAbandonedLeaseAndProtectsReplacement(t *testing.
 	if replacement.Owner != "replacement-owner" || replacement.TransferID == first.TransferID {
 		t.Fatalf("replacement lease = %#v, first = %#v", replacement, first)
 	}
-	if _, _, _, err := coordinator.release("session-1", "", "abandoned-owner"); !errors.Is(err, ErrLeaseNotOwned) {
+	if _, _, _, err := coordinator.release("session-1", "", "abandoned-owner", nil); !errors.Is(err, ErrLeaseNotOwned) {
 		t.Fatalf("release replacement with abandoned owner error = %v, want ErrLeaseNotOwned", err)
 	}
 }
@@ -167,13 +167,13 @@ func TestApplicationLeasedWriteRequiresCurrentOwner(t *testing.T) {
 	if _, err := application.WriteSessionWithLease(WithLocalOperator(context.Background()), "SER-1", "stale-owner", request); !errors.Is(err, ErrLeaseNotOwned) {
 		t.Fatalf("unleased write error = %v, want ErrLeaseNotOwned", err)
 	}
-	if _, err := application.AcquireLease("SER-1", "current-owner", LeaseTypeFileTransfer); err != nil {
+	if _, err := application.AcquireLease(WithLocalOperator(t.Context()), "SER-1", "current-owner", LeaseTypeFileTransfer); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := application.WriteSessionWithLease(WithLocalOperator(context.Background()), "SER-1", "stale-owner", request); !errors.Is(err, ErrLeaseNotOwned) {
 		t.Fatalf("wrong-owner write error = %v, want ErrLeaseNotOwned", err)
 	}
-	if err := application.ReleaseLease("SER-1", "current-owner"); err != nil {
+	if err := application.ReleaseLease(WithLocalOperator(t.Context()), "SER-1", "current-owner"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := application.WriteSessionWithLease(WithLocalOperator(context.Background()), "SER-1", "current-owner", request); !errors.Is(err, ErrLeaseNotOwned) {
@@ -198,7 +198,7 @@ func TestExpiredLeaseClosesSessionWithInFlightWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	application.leases.ttl = 20 * time.Millisecond
-	if _, err := application.AcquireLease("SER-1", "blocked-owner", LeaseTypeFileTransfer); err != nil {
+	if _, err := application.AcquireLease(WithLocalOperator(t.Context()), "SER-1", "blocked-owner", LeaseTypeFileTransfer); err != nil {
 		t.Fatal(err)
 	}
 
@@ -292,13 +292,13 @@ func TestApplicationPublishesFileTransferExpiryBeforeLeaseRelease(t *testing.T) 
 		t.Fatal(err)
 	}
 	application.leases.ttl = 20 * time.Millisecond
-	lease, err := application.AcquireLease("SER-1", "abandoned-owner", LeaseTypeFileTransfer)
+	lease, err := application.AcquireLease(WithLocalOperator(t.Context()), "SER-1", "abandoned-owner", LeaseTypeFileTransfer)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	time.Sleep(40 * time.Millisecond)
-	if _, err := application.AcquireLease("SER-1", "replacement-owner", LeaseTypeFileTransfer); err == nil {
+	if _, err := application.AcquireLease(WithLocalOperator(t.Context()), "SER-1", "replacement-owner", LeaseTypeFileTransfer); err == nil {
 		t.Fatal("AcquireLease() reopened expired transfer Session")
 	}
 	// The fake retains events after Close so publication order can be checked
@@ -341,7 +341,7 @@ func TestFileTransferCancellationConfirmationPausesResumesAndCancels(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease, err := application.AcquireLease("SER-1", "transfer-owner", LeaseTypeFileTransfer)
+	lease, err := application.AcquireLease(WithLocalOperator(t.Context()), "SER-1", "transfer-owner", LeaseTypeFileTransfer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -398,7 +398,7 @@ func TestFileTransferCancellationConfirmationPausesResumesAndCancels(t *testing.
 	if err := application.ReportFileTransferEvent("SER-1", "transfer-owner", lease.TransferID, session.EventFileTransferFailed, "user", map[string]any{"error": "user_cancelled", "sent": int64(24576), "total": int64(65536), "percent": 37.5}); err != nil {
 		t.Fatal(err)
 	}
-	if err := application.ReleaseLease("SER-1", "transfer-owner"); err != nil {
+	if err := application.ReleaseLease(WithLocalOperator(t.Context()), "SER-1", "transfer-owner"); err != nil {
 		t.Fatal(err)
 	}
 	result := <-resolved

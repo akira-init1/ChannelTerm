@@ -280,7 +280,7 @@ func run() error {
 			core.PublishEvent(session.Event{Type: session.EventType("DEBUG_CLIENT_REPORT"), Actor: string(session.ActorAgent), Metadata: map[string]any{"text": command.Data, "complete_audit": false}})
 		case "transfer-start":
 			var lease app.SessionLease
-			lease, actionErr = application.AcquireLease(core.ID(), "fixture-file-owner", app.LeaseTypeFileTransfer)
+			lease, actionErr = application.AcquireLease(app.WithLocalOperator(context.Background()), core.ID(), "fixture-file-owner", app.LeaseTypeFileTransfer)
 			if actionErr == nil {
 				transferID = lease.TransferID
 				metadata := map[string]any{"direction": "send", "source_path": "fixture.bin", "requested_path": "/tmp/fixture.bin", "total": 1024, "sent": 512, "percent": 50, "speed": 256}
@@ -293,7 +293,7 @@ func run() error {
 		case "transfer-finish":
 			actionErr = application.ReportFileTransferEvent(core.ID(), "fixture-file-owner", transferID, session.EventFileTransferCompleted, "user", map[string]any{"direction": "send", "source_path": "fixture.bin", "requested_path": "/tmp/fixture.bin", "resolved_path": "/tmp/fixture.bin", "renamed": false, "total": 1024, "sent": 1024, "percent": 100, "sha256": strings.Repeat("a", 64)})
 			if actionErr == nil {
-				actionErr = application.ReleaseLease(core.ID(), "fixture-file-owner")
+				actionErr = application.ReleaseLease(app.WithLocalOperator(context.Background()), core.ID(), "fixture-file-owner")
 			}
 			writeOutput([]byte("transfer-finished\r\n"))
 		case "transfer-cancel":
@@ -305,12 +305,12 @@ func run() error {
 				actionErr = fmt.Errorf("expected confirmed cancellation, got %q", action)
 			}
 			if actionErr == nil {
-				actionErr = application.ReleaseLease(core.ID(), "fixture-file-owner")
+				actionErr = application.ReleaseLease(app.WithLocalOperator(context.Background()), core.ID(), "fixture-file-owner")
 			}
 		case "lease":
-			_, actionErr = application.AcquireLease(core.ID(), "fixture-owner", app.LeaseTypeTerminal)
+			_, actionErr = application.AcquireLease(app.WithLocalOperator(context.Background()), core.ID(), "fixture-owner", app.LeaseTypeTerminal)
 		case "release":
-			actionErr = application.ReleaseLease(core.ID(), "fixture-owner")
+			actionErr = application.ReleaseLease(app.WithLocalOperator(context.Background()), core.ID(), "fixture-owner")
 		case "flood":
 			writeOutput([]byte(strings.Repeat("x", 4096) + "\r\nretained-after-overwrite\r\n"))
 		case "output":

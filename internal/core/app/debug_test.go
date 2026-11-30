@@ -42,11 +42,11 @@ func TestDebugLeaseRenewAndConflict(t *testing.T) {
 	c.leases["s"] = l
 	c.scheduleExpiryLocked(l)
 	c.mu.Unlock()
-	n, e := c.renew("s", "", "owner")
+	n, e := c.renew("s", "", "owner", nil)
 	if e != nil || !n.ExpiresAt.After(l.ExpiresAt) {
 		t.Fatalf("renew: %v %v", n, e)
 	}
-	if _, e = c.renew("s", "", "other"); !errors.Is(e, ErrLeaseNotOwned) {
+	if _, e = c.renew("s", "", "other", nil); !errors.Is(e, ErrLeaseNotOwned) {
 		t.Fatal(e)
 	}
 	c.remove("s")

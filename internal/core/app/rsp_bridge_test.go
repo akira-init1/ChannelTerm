@@ -83,15 +83,15 @@ func TestRSPBridgeCloseAfterReconnectKeepsNewSessionAndLease(t *testing.T) {
 	if err := a.manager.RegisterWithMetadata(next, session.SessionMetadata{Transport: "serial"}); err != nil {
 		t.Fatal(err)
 	}
-	lease, err := a.AcquireLease(next.ID(), "next-owner", LeaseTypeTerminal)
+	lease, err := a.AcquireLease(WithLocalOperator(t.Context()), next.ID(), "next-owner", LeaseTypeTerminal)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.ReleaseLease(next.ID(), lease.Owner)
+	defer a.ReleaseLease(WithLocalOperator(t.Context()), next.ID(), lease.Owner)
 	if _, err := a.CloseRSPBridge(started.Status.BridgeID, bridgeTestOwner); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.RenewLease(next.ID(), lease.Owner); err != nil || next.State() != session.StateOpen {
+	if _, err := a.RenewLease(WithLocalOperator(t.Context()), next.ID(), lease.Owner); err != nil || next.State() != session.StateOpen {
 		t.Fatalf("old bridge affected replacement: state=%v renew=%v", next.State(), err)
 	}
 }
@@ -121,7 +121,7 @@ func TestRSPBridgeReadinessLeaseAndBinaryRelay(t *testing.T) {
 	if _, err = a.WriteSession(WithLocalOperator(context.Background()), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("bad")}); !errors.Is(err, ErrSessionBusy) {
 		t.Fatalf("lease bypass: %v", err)
 	}
-	if err := a.ReleaseLease(s.ID(), a.bridges.runs[result.Status.BridgeID].owner); err == nil {
+	if err := a.ReleaseLease(WithLocalOperator(t.Context()), s.ID(), a.bridges.runs[result.Status.BridgeID].owner); err == nil {
 		t.Fatal("managed lease released")
 	}
 	client, err := debugger.DialBridge(context.Background(), *result.Connection)

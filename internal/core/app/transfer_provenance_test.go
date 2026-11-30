@@ -51,16 +51,19 @@ func TestTransferSummaryPublicProjectionDoesNotGrantPrivateStatus(t *testing.T) 
 }
 
 func TestTransferReporterKeepsLeaseInitiatorAcrossRequests(t *testing.T) {
-	a, ctx, _ := instanceFixture(t)
+	a, _, _ := instanceFixture(t)
+	ctx := controlTestClient(t, a, "CL-original", "agent")
 	origin := ClientIdentityFromContext(ctx)
-	origin.InstanceID = "CI-original"
-	origin.OperationID = "CU-original"
-	ctx = WithClientIdentity(ctx, origin)
-	lease, err := a.AcquireLeaseForClient(ctx, "board", "owner", LeaseTypeFileTransfer)
+	idle, err := a.SessionControl(ctx, "board")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.ReleaseLease("board", "owner")
+	ctx = WithControlProof(ctx, controlProof(idle))
+	lease, err := a.AcquireLease(ctx, "board", "owner", LeaseTypeFileTransfer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.ReleaseLease(WithLocalOperator(t.Context()), "board", "owner")
 	later := origin
 	later.InstanceID = "CI-later"
 	later.OperationID = "CU-later"

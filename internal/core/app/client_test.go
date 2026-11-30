@@ -21,9 +21,14 @@ func TestClientProvenanceRetainedDuringDetachedLeaseCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := session.ClientIdentity{ID: "CL-example", Name: "AI", Kind: "agent"}
-	ctx := WithClientIdentity(context.Background(), client)
-	lease, err := application.AcquireLeaseForClient(ctx, "board", "example-owner", LeaseTypeTerminal)
+	ctx := controlTestClient(t, application, "CL-example", "agent")
+	client := ClientIdentityFromContext(ctx)
+	idle, err := application.SessionControl(ctx, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx = WithControlProof(ctx, controlProof(idle))
+	lease, err := application.AcquireLease(ctx, "board", "example-owner", LeaseTypeTerminal)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +43,7 @@ func TestClientProvenanceRetainedDuringDetachedLeaseCleanup(t *testing.T) {
 	if observed.Client != client || observed.Actor != session.ActorSystem {
 		t.Fatal("cleanup lost initiating client or system execution label")
 	}
-	if err := application.ReleaseLease("board", "example-owner"); err != nil {
+	if err := application.ReleaseLease(WithLocalOperator(t.Context()), "board", "example-owner"); err != nil {
 		t.Fatal(err)
 	}
 	// A later unregistered request cannot inject a client identity in the payload.

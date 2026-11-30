@@ -922,6 +922,10 @@ Only one lease may be active for a Session. Readers and their cursors continue n
 ordinary writers fail immediately; a separate Session is unaffected. A lease expires 30 seconds
 after acquire or its latest successful renewal.
 
+Authenticated calls to acquire, renew or release a lease need write access, a live client
+instance and the current Session control proof. Renewal and release require the initiating
+instance or its authorized delegate as well as the owner capability.
+
 A `file-transfer` acquisition rejects unsubmitted interactive input, including a recalled shell
 history line. The error instructs the user to clear the line with `Ctrl+C` at the normal prompt
 before retrying. Rejection writes no terminal bytes and leaves no active lease.

@@ -146,7 +146,7 @@ func simulatedDebugRun(t *testing.T) *debugRun {
 	r := &debugRun{app: a, terminal: terminal, owner: "internal-owner", id: "debug-simulated", token: "fixture", state: "stopped", client: client, changed: make(chan struct{}), finished: make(chan struct{}), expires: time.Now().Add(time.Minute), touched: true}
 	r.protocol = &terminalCommandProtocol{terminal: terminal, token: r.token}
 	a.debug.runs = map[string]*debugRun{r.id: r}
-	lease, e := a.AcquireLease(terminal.ID(), r.owner, LeaseTypeDebug)
+	lease, e := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), r.owner, LeaseTypeDebug)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -165,7 +165,7 @@ func TestDebugClientHeartbeatExpiryDetachesAndProbes(t *testing.T) {
 			terminal.emitOutput([]byte("\x1e\x1f" + string(m[1]) + string(m[2]) + "\x1f\x1e"))
 		}
 	}
-	if e := r.app.ReleaseLease(terminal.ID(), r.owner); e == nil {
+	if e := r.app.ReleaseLease(WithLocalOperator(t.Context()), terminal.ID(), r.owner); e == nil {
 		t.Fatal("managed lease released outside stop")
 	}
 	r.expires = time.Now().Add(-time.Second)

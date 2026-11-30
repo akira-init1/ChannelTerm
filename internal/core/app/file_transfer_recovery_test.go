@@ -20,7 +20,7 @@ func TestFileTransferRecoveryDeterminesConnectionReuse(t *testing.T) {
 			a, terminal := newSerialTestApplication(t)
 			peer := newFileTransferTestSession(nil)
 			adapter := &leasedRecoverySession{app: a, terminal: terminal, peer: peer, scenario: scenario}
-			if _, err := a.AcquireLease(terminal.ID(), "transfer", LeaseTypeFileTransfer); err != nil {
+			if _, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "transfer", LeaseTypeFileTransfer); err != nil {
 				t.Fatal(err)
 			}
 			// Record each admitted write through Application and run the peer
@@ -65,12 +65,12 @@ func TestFileTransferRecoveryDeterminesConnectionReuse(t *testing.T) {
 					if _, writeErr := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(writeErr, ErrSessionBusy) {
 						t.Fatalf("failed close lost exclusion: %v", writeErr)
 					}
-					_ = a.ReleaseLease(terminal.ID(), "transfer") // test cleanup only
+					_ = a.ReleaseLease(WithLocalOperator(t.Context()), terminal.ID(), "transfer") // test cleanup only
 					return
 				}
 				// Even an unconditional legacy defer cannot reopen the removed
 				// registration after the recovery abort has completed.
-				_ = a.ReleaseLease(terminal.ID(), "transfer")
+				_ = a.ReleaseLease(WithLocalOperator(t.Context()), terminal.ID(), "transfer")
 				if terminal.State() != session.StateClosed {
 					t.Fatal("unconfirmed recovery retained Session")
 				}
@@ -81,7 +81,7 @@ func TestFileTransferRecoveryDeterminesConnectionReuse(t *testing.T) {
 				if adapter.aborts != 0 || terminal.State() != session.StateOpen || peer.shellActive {
 					t.Fatal("confirmed recovery did not preserve usable local connection")
 				}
-				if err := a.ReleaseLease(terminal.ID(), "transfer"); err != nil {
+				if err := a.ReleaseLease(WithLocalOperator(t.Context()), terminal.ID(), "transfer"); err != nil {
 					t.Fatal(err)
 				}
 				terminal.onWrite = nil

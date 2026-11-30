@@ -175,7 +175,7 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 	release := true
 	defer func() {
 		if release {
-			_ = a.releaseLease(terminal, reference, owner)
+			_ = a.releaseTaskLease(terminal, reference, owner)
 		}
 	}()
 	if err = checkDebugPendingInput(terminal); err != nil {
@@ -351,7 +351,7 @@ func (r *bridgeRun) maintain() {
 			cause = ErrLeaseNotOwned
 		}
 		if cause == nil && time.Until(lease.ExpiresAt) <= 20*time.Second {
-			_, cause = r.app.renewSessionLease(r.terminal.ID(), r.reference, r.owner)
+			_, cause = r.app.renewTaskLease(r.terminal.ID(), r.reference, r.owner)
 		}
 		now = time.Now()
 		if cause == nil && (!now.Before(s.ExpiresAt) || !now.Before(s.MaxExpiresAt)) {
@@ -422,7 +422,7 @@ func (a *Application) RenewRSPBridge(id, owner string) (BridgeStatus, error) {
 	if bridgeEnded(s.State) || !time.Now().Before(s.ExpiresAt) || !time.Now().Before(s.MaxExpiresAt) {
 		return s, errors.New("bridge is ended or heartbeat expired")
 	}
-	if _, err := a.renewSessionLease(r.terminal.ID(), r.reference, r.owner); err != nil {
+	if _, err := a.renewTaskLease(r.terminal.ID(), r.reference, r.owner); err != nil {
 		r.end("failed", err)
 		return r.snapshot(), err
 	}
@@ -527,7 +527,7 @@ func (a *Application) RestoreRSPBridgeForClient(observation context.Context, id,
 		err = errors.New("serial Session closed during recovery")
 	}
 	if err == nil {
-		err = a.releaseLease(r.terminal, r.reference, r.owner)
+		err = a.releaseTaskLease(r.terminal, r.reference, r.owner)
 	}
 	if err != nil {
 		err = fmt.Errorf("shell/TTY restoration could not be verified; Session closed: %w", err)

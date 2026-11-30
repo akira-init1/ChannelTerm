@@ -1254,7 +1254,7 @@ func (t *acquireLeaseTool) Call(ctx context.Context, input json.RawMessage) (too
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	lease, err := t.application.AcquireLeaseForClient(ctx, args.SessionID, args.Owner, app.LeaseType(args.Type))
+	lease, err := t.application.AcquireLease(ctx, args.SessionID, args.Owner, app.LeaseType(args.Type))
 	if err != nil {
 		return nil, err
 	}
@@ -1289,7 +1289,7 @@ func (t *renewLeaseTool) Call(ctx context.Context, input json.RawMessage) (tool.
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	lease, err := t.application.RenewLeaseForClient(ctx, args.SessionID, args.Owner)
+	lease, err := t.application.RenewLease(ctx, args.SessionID, args.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -1426,7 +1426,7 @@ func (t *releaseLeaseTool) Call(ctx context.Context, input json.RawMessage) (too
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	if err := t.application.ReleaseLeaseForClient(ctx, args.SessionID, args.Owner); err != nil {
+	if err := t.application.ReleaseLease(ctx, args.SessionID, args.Owner); err != nil {
 		return nil, err
 	}
 	return tool.Result{"released": true}, nil

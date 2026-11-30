@@ -290,6 +290,9 @@ func (a *Application) OperationSessionID(id string) string {
 // checkControlLocked validates a normal write/lease admission while leases.mu is held.
 // Internal recovery is allowed only for the captured lease, never a replacement.
 func (a *Application) checkControlLocked(ctx context.Context, t session.Session, ref, owner string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	r, err := a.controlLocked(t, ref)
 	if err != nil {
 		return err

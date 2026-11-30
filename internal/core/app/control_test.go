@@ -29,6 +29,107 @@ func controlProof(v ControlStatus) ControlProof {
 	return ControlProof{Version: v.Version, OperationID: v.OperationID}
 }
 
+func TestLeaseMutationsRequireLiveAuthorizedController(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	writer := controlTestClient(t, a, "CL-writer", "user")
+	idle, err := a.SessionControl(writer, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := "private-owner"
+	credential := WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-read", Kind: "agent"})
+	readOnly := WithClientAccess(credential, ClientAccess{})
+	unbound := WithClientAccess(credential, ClientAccess{Write: true})
+	for _, tc := range []struct {
+		ctx  context.Context
+		want error
+	}{{t.Context(), ErrControlRequired}, {readOnly, ErrDevicePermissionDenied}, {unbound, ErrControlRequired}} {
+		if _, err := a.AcquireLease(tc.ctx, "board", owner, LeaseTypeTerminal); !errors.Is(err, tc.want) {
+			t.Fatalf("unauthorized acquire: got %v, want %v", err, tc.want)
+		}
+	}
+	lease, err := a.AcquireLease(WithControlProof(writer, controlProof(idle)), "board", owner, LeaseTypeTerminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := WithControlProof(controlTestClient(t, a, "CL-writer", "user"), lease.Control)
+	active := WithControlProof(writer, lease.Control)
+	for _, ctx := range []context.Context{t.Context(), readOnly, unbound, other, writer} {
+		if _, err := a.RenewLease(ctx, "board", owner); err == nil {
+			t.Fatal("unauthorized renewal accepted")
+		}
+		if err := a.ReleaseLease(ctx, "board", owner); err == nil {
+			t.Fatal("unauthorized release accepted")
+		}
+	}
+	current, err := a.RenewLease(active, "board", owner)
+	if err != nil || current.ExpiresAt.Before(lease.ExpiresAt) || current.Client != lease.Client {
+		t.Fatalf("owner could not renew its lease: %v", err)
+	}
+	if err := a.ReleaseLease(active, "board", owner); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Signal after the caller's initial cancellation check has captured its result.
+type checkedLeaseContext struct {
+	context.Context
+	once    sync.Once
+	checked chan struct{}
+}
+
+func (c *checkedLeaseContext) Err() error {
+	err := c.Context.Err()
+	c.once.Do(func() { close(c.checked) })
+	return err
+}
+
+func TestCancelledLeaseMutationCannotPassWriteGate(t *testing.T) {
+	for _, action := range []string{"acquire", "renew", "release"} {
+		t.Run(action, func(t *testing.T) {
+			a, _, _ := instanceFixture(t)
+			operator := WithLocalOperator(t.Context())
+			var before SessionLease
+			if action != "acquire" {
+				var err error
+				before, err = a.AcquireLease(operator, "board", "owner", LeaseTypeTerminal)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer a.ReleaseLease(operator, "board", "owner")
+			}
+			ctx, cancel := context.WithCancel(operator)
+			defer cancel()
+			checked := &checkedLeaseContext{Context: ctx, checked: make(chan struct{})}
+			gate := a.leases.gate("board")
+			gate.Lock()
+			done := make(chan error, 1)
+			go func() {
+				var err error
+				switch action {
+				case "acquire":
+					_, err = a.AcquireLease(checked, "board", "owner", LeaseTypeTerminal)
+				case "renew":
+					_, err = a.RenewLease(checked, "board", "owner")
+				case "release":
+					err = a.ReleaseLease(checked, "board", "owner")
+				}
+				done <- err
+			}()
+			<-checked.checked
+			cancel()
+			gate.Unlock()
+			if err := <-done; !errors.Is(err, context.Canceled) {
+				t.Fatalf("queued %s returned %v", action, err)
+			}
+			after, exists, err := a.LeaseStatus("board")
+			if err != nil || exists != (action != "acquire") || after != before {
+				t.Fatalf("cancelled %s changed the lease (exists=%v, err=%v)", action, exists, err)
+			}
+		})
+	}
+}
+
 func TestSessionWriteRequiresPrincipalEvenWithLease(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	request := session.WriteRequest{Actor: session.ActorUser, Data: []byte("test")}
@@ -36,7 +137,7 @@ func TestSessionWriteRequiresPrincipalEvenWithLease(t *testing.T) {
 	identity := WithClientIdentity(ctx, session.ClientIdentity{ID: "reader", Kind: "user"})
 	for _, leased := range []bool{false, true} {
 		if leased {
-			if _, err := a.AcquireLease("board", "owned", LeaseTypeTerminal); err != nil {
+			if _, err := a.AcquireLease(WithLocalOperator(t.Context()), "board", "owned", LeaseTypeTerminal); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -113,14 +214,14 @@ func TestAgentOperationHandsControlBackBeforeNextWrite(t *testing.T) {
 		writer := WithControlProof(agent, controlProof(active))
 		payload := session.WriteRequest{Actor: "agent", Data: []byte("x")}
 		if leased {
-			lease, err := a.AcquireLeaseForClient(writer, "board", "test-agent", LeaseTypeTerminal)
+			lease, err := a.AcquireLease(writer, "board", "test-agent", LeaseTypeTerminal)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if _, err := a.WriteSessionWithLease(writer, "board", lease.Owner, payload); err != nil {
 				t.Fatal(err)
 			}
-			if err := a.ReleaseLease("board", lease.Owner); err != nil {
+			if err := a.ReleaseLease(writer, "board", lease.Owner); err != nil {
 				t.Fatal(err)
 			}
 		} else if _, err := a.WriteSession(writer, "board", payload); err != nil {
@@ -380,7 +481,7 @@ func TestControlReleaseFailureDoesNotLeaveAutomaticScope(t *testing.T) {
 	if _, err := a.WriteSession(WithControlProof(user, controlProof(v)), "board", session.WriteRequest{Actor: "user", Data: []byte("unfinished")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.AcquireLeaseForClient(WithControlProof(user, controlProof(v)), "board", "test-owner", LeaseTypeFileTransfer); !errors.Is(err, ErrTerminalCommandInputPending) {
+	if _, err := a.AcquireLease(WithControlProof(user, controlProof(v)), "board", "test-owner", LeaseTypeFileTransfer); !errors.Is(err, ErrTerminalCommandInputPending) {
 		t.Fatal(err)
 	}
 	next, _ := a.SessionControl(user, "board")
@@ -452,14 +553,14 @@ func TestControlDelegatedExecutorReturnsHumanOwnershipToParent(t *testing.T) {
 	if !current.Writable {
 		t.Fatal("validated child cannot execute parent intent")
 	}
-	lease, err := a.AcquireLeaseForClient(WithControlProof(child, controlProof(current)), "board", "child-owner", LeaseTypeTerminal)
+	lease, err := a.AcquireLease(WithControlProof(child, controlProof(current)), "board", "child-owner", LeaseTypeTerminal)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err = a.WriteSessionWithLease(WithControlProof(child, lease.Control), "board", lease.Owner, session.WriteRequest{Actor: "user", Data: []byte("child\n")}); err != nil {
 		t.Fatal(err)
 	}
-	if err = a.ReleaseLease("board", lease.Owner); err != nil {
+	if err = a.ReleaseLease(WithControlProof(child, lease.Control), "board", lease.Owner); err != nil {
 		t.Fatal(err)
 	}
 	final, _ := a.SessionControl(user, "board")
@@ -482,7 +583,7 @@ func TestControlPrivateDebugRecoveryCannotWriteThroughReplacementLease(t *testin
 	a, _, _ := instanceFixture(t)
 	agent := controlTestClient(t, a, "CL-agent", "agent")
 	v, _ := a.SessionControl(agent, "board")
-	lease, err := a.AcquireLeaseForClient(WithControlProof(agent, controlProof(v)), "board", "debug-owner", LeaseTypeDebug)
+	lease, err := a.AcquireLease(WithControlProof(agent, controlProof(v)), "board", "debug-owner", LeaseTypeDebug)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -499,7 +600,7 @@ func TestControlPrivateDebugRecoveryCannotWriteThroughReplacementLease(t *testin
 	if err = run.write(context.Background(), []byte("recovery")); err != nil {
 		t.Fatal(err)
 	}
-	if err = a.ReleaseLease("board", lease.Owner); err != nil {
+	if err = a.ReleaseLease(WithLocalOperator(t.Context()), "board", lease.Owner); err != nil {
 		t.Fatal(err)
 	}
 	if err = run.write(context.Background(), []byte("late")); !errors.Is(err, ErrLeaseNotOwned) {

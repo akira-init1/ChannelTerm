@@ -312,7 +312,7 @@ func (r *debugRun) monitor() {
 				return
 			}
 			if time.Since(lastRenew) >= 10*time.Second {
-				if _, e := r.app.renewSessionLease(r.terminal.ID(), r.reference, r.owner); e != nil {
+				if _, e := r.app.renewTaskLease(r.terminal.ID(), r.reference, r.owner); e != nil {
 					r.op.Lock()
 					r.fail(e)
 					r.op.Unlock()
@@ -572,7 +572,7 @@ func (r *debugRun) fail(cause error) {
 	if r.touched {
 		_ = r.app.closeTaskRegistration(r.terminal.ID(), r.reference, "debug_failure")
 	} else {
-		_ = r.app.releaseLease(r.terminal, r.reference, r.owner)
+		_ = r.app.releaseTaskLease(r.terminal, r.reference, r.owner)
 	}
 	r.cleanup()
 	close(r.finished)

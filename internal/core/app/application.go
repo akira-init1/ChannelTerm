@@ -373,23 +373,30 @@ func (a *Application) WriteSessionWithLease(ctx context.Context, identifier, own
 // a lease. Credentialed callers must pass the instance and generation fence
 // at the write gate regardless of which adapter admitted the request.
 func (a *Application) writeForClient(ctx context.Context, id, owner string, request session.WriteRequest) (int, error) {
-	if err := ctx.Err(); err != nil {
-		return 0, err
-	}
-	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
-		return 0, err
-	}
-	if !localOperator(ctx) {
-		ctx = ExternalControl(ctx)
-		if err := RequireControlIdentity(ctx); err != nil {
-			return 0, err
-		}
-	}
-	terminal, ref, err := a.activityRegistration(ctx, id)
+	ctx, terminal, ref, err := a.writeTarget(ctx, id)
 	if err != nil {
 		return 0, err
 	}
 	return a.writeToRegistration(ctx, terminal, ref, strings.TrimSpace(id), owner, request)
+}
+
+// writeTarget establishes caller identity before resolving a terminal for a device
+// effect. The caller must recheck the captured registration after taking its gate.
+func (a *Application) writeTarget(ctx context.Context, id string) (context.Context, session.Session, string, error) {
+	if err := ctx.Err(); err != nil {
+		return ctx, nil, "", err
+	}
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return ctx, nil, "", err
+	}
+	if !localOperator(ctx) {
+		ctx = ExternalControl(ctx)
+		if err := RequireControlIdentity(ctx); err != nil {
+			return ctx, nil, "", err
+		}
+	}
+	terminal, ref, err := a.activityRegistration(ctx, id)
+	return ctx, terminal, ref, err
 }
 
 // writeToRegistration uses the captured stream through every short write.
@@ -469,14 +476,8 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 // Session. Readers and raw output are unaffected. Expired file-transfer and
 // debug leases close the Session because terminal restoration is unconfirmed.
 // File transfers reject pending interactive input before publishing acquisition.
-func (a *Application) AcquireLease(identifier, owner string, typ LeaseType) (SessionLease, error) {
-	return a.AcquireLeaseForClient(context.Background(), identifier, owner, typ)
-}
-
-// AcquireLeaseForClient binds an authenticated initiator to the complete lease
-// lifetime, including asynchronous system writes and bounded recovery.
-func (a *Application) AcquireLeaseForClient(ctx context.Context, identifier, owner string, typ LeaseType) (SessionLease, error) {
-	terminal, reference, err := a.activityRegistration(ctx, identifier)
+func (a *Application) AcquireLease(ctx context.Context, identifier, owner string, typ LeaseType) (SessionLease, error) {
+	ctx, terminal, reference, err := a.writeTarget(ctx, identifier)
 	if err != nil {
 		return SessionLease{}, err
 	}
@@ -507,7 +508,7 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 		// user's unfinished command merely to make a transfer possible.
 		pending, inspectErr := terminalHasPendingInteractiveInput(terminal)
 		if inspectErr != nil || pending {
-			_, _, _, releaseErr := a.leases.release(terminal.ID(), reference, lease.Owner)
+			_, _, _, releaseErr := a.leases.release(terminal.ID(), reference, lease.Owner, nil)
 			if inspectErr == nil {
 				inspectErr = fmt.Errorf("%w; clear the shell line with Ctrl+C before starting file transfer", ErrTerminalCommandInputPending)
 			}
@@ -531,21 +532,35 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 
 // RenewLease extends an active lease only when owner matches its opaque
 // capability. Callers must renew before ExpiresAt to retain writer ownership.
-func (a *Application) RenewLease(identifier, owner string) (SessionLease, error) {
-	return a.RenewLeaseForClient(context.Background(), identifier, owner)
-}
-
-// RenewLeaseForClient observes the resolved target of a client renewal request.
-func (a *Application) RenewLeaseForClient(ctx context.Context, identifier, owner string) (SessionLease, error) {
-	terminal, reference, err := a.activityRegistration(ctx, identifier)
+func (a *Application) RenewLease(ctx context.Context, identifier, owner string) (SessionLease, error) {
+	ctx, terminal, reference, err := a.writeTarget(ctx, identifier)
 	if err != nil {
 		return SessionLease{}, err
 	}
-	return a.renewSessionLease(terminal.ID(), reference, owner)
+	return a.renewSessionLease(terminal.ID(), reference, owner, a.leaseMutationCheck(ctx, terminal, reference))
 }
 
-func (a *Application) renewSessionLease(id, reference, owner string) (SessionLease, error) {
-	lease, err := a.leases.renew(id, reference, owner)
+// leaseMutationCheck runs with the write gate and lease lock held. A client
+// cannot renew or release another instance's lease by presenting its owner token.
+func (a *Application) leaseMutationCheck(ctx context.Context, terminal session.Session, reference string) func() error {
+	return func() error {
+		if err := a.checkControlLocked(ctx, terminal, reference, ""); err != nil {
+			return err
+		}
+		if lease, ok := a.leases.leases[terminal.ID()]; ok && controlExternal(ctx) && !sameController(ClientIdentityFromContext(ctx), lease.Client) {
+			return ErrLeaseNotOwned
+		}
+		return nil
+	}
+}
+
+// renewTaskLease extends an admitted worker's lease on its captured registration.
+func (a *Application) renewTaskLease(id, reference, owner string) (SessionLease, error) {
+	return a.renewSessionLease(id, reference, owner, nil)
+}
+
+func (a *Application) renewSessionLease(id, reference, owner string, check func() error) (SessionLease, error) {
+	lease, err := a.leases.renew(id, reference, owner, check)
 	if err == nil {
 		a.leases.mu.Lock()
 		if r := a.leases.controls.entries[id]; r != nil && r.reference == reference && r.lifetime != explicitScope && r.view.State == "active" && r.view.Version == lease.controlVersion {
@@ -560,13 +575,8 @@ func (a *Application) renewSessionLease(id, reference, owner string) (SessionLea
 // capability. Releasing an already absent lease is successful and idempotent.
 // Managed debug leases must end through their MI or RSP bridge lifecycle to
 // verify terminal restoration or close the Session.
-func (a *Application) ReleaseLease(identifier, owner string) error {
-	return a.ReleaseLeaseForClient(context.Background(), identifier, owner)
-}
-
-// ReleaseLeaseForClient observes the resolved target of a client release request.
-func (a *Application) ReleaseLeaseForClient(ctx context.Context, identifier, owner string) error {
-	terminal, reference, err := a.activityRegistration(ctx, identifier)
+func (a *Application) ReleaseLease(ctx context.Context, identifier, owner string) error {
+	ctx, terminal, reference, err := a.writeTarget(ctx, identifier)
 	if err != nil {
 		return err
 	}
@@ -576,11 +586,16 @@ func (a *Application) ReleaseLeaseForClient(ctx context.Context, identifier, own
 	if a.debug.owns(terminal.ID(), owner) {
 		return errors.New("managed debug lease must end through StopDebug")
 	}
-	return a.releaseLease(terminal, reference, owner)
+	return a.releaseLease(terminal, reference, owner, a.leaseMutationCheck(ctx, terminal, reference))
 }
 
-func (a *Application) releaseLease(terminal session.Session, reference, owner string) error {
-	lease, released, cancelled, err := a.leases.release(terminal.ID(), reference, owner)
+// releaseTaskLease lets a worker finish cleanup after its initiating request has ended.
+func (a *Application) releaseTaskLease(terminal session.Session, reference, owner string) error {
+	return a.releaseLease(terminal, reference, owner, nil)
+}
+
+func (a *Application) releaseLease(terminal session.Session, reference, owner string, check func() error) error {
+	lease, released, cancelled, err := a.leases.release(terminal.ID(), reference, owner, check)
 	if err != nil {
 		return err
 	}

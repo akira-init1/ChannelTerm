@@ -182,14 +182,14 @@ func TestEnterUBootCancellationCloseAndBusy(t *testing.T) {
 		})
 	}
 	a, s := newSerialTestApplication(t)
-	if _, err := a.AcquireLease("SER-1", "other", LeaseTypeFileTransfer); err != nil {
+	if _, err := a.AcquireLease(WithLocalOperator(t.Context()), "SER-1", "other", LeaseTypeFileTransfer); err != nil {
 		t.Fatal(err)
 	}
 	_, err := a.EnterUBoot(context.Background(), "SER-1", bootTestRequest())
 	if !errors.Is(err, ErrSessionBusy) || len(s.writtenData()) != 0 {
 		t.Fatalf("busy result: %v", err)
 	}
-	_ = a.ReleaseLease("SER-1", "other")
+	_ = a.ReleaseLease(WithLocalOperator(t.Context()), "SER-1", "other")
 }
 
 func TestEnterUBootRebootDoesNotWaitForShellEndMarker(t *testing.T) {

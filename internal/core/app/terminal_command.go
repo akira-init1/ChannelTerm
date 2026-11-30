@@ -98,7 +98,7 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		if released {
 			return
 		}
-		if releaseErr := a.releaseLease(terminal, reference, owner); releaseErr != nil && !errors.Is(releaseErr, ErrSessionNotFound) {
+		if releaseErr := a.releaseTaskLease(terminal, reference, owner); releaseErr != nil && !errors.Is(releaseErr, ErrSessionNotFound) {
 			err = errors.Join(err, fmt.Errorf("release terminal command lease: %w", releaseErr))
 		}
 	}()
@@ -178,7 +178,7 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		},
 	})
 	cancelExecution(nil)
-	if releaseErr := a.releaseLease(terminal, reference, owner); releaseErr != nil {
+	if releaseErr := a.releaseTaskLease(terminal, reference, owner); releaseErr != nil {
 		return result, fmt.Errorf("release terminal command lease: %w", releaseErr)
 	}
 	released = true
@@ -285,7 +285,7 @@ func (a *Application) renewTerminalCommandLease(ctx context.Context, cancel cont
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if _, err := a.renewSessionLease(sessionID, reference, owner); err != nil {
+			if _, err := a.renewTaskLease(sessionID, reference, owner); err != nil {
 				cancel(fmt.Errorf("renew terminal command lease: %w", err))
 				return
 			}

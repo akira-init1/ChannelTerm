@@ -141,7 +141,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	defer func() {
 		cancel(nil)
 		<-done
-		if releaseErr := a.releaseLease(t, reference, owner); releaseErr != nil && !errors.Is(releaseErr, ErrSessionNotFound) {
+		if releaseErr := a.releaseTaskLease(t, reference, owner); releaseErr != nil && !errors.Is(releaseErr, ErrSessionNotFound) {
 			err = errors.Join(err, releaseErr)
 			if result.Status == "entered" {
 				result.Status = "cleanup_failed"

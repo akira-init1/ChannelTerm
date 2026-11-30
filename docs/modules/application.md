@@ -309,13 +309,19 @@ activity/events, with at most 256 KiB of write payload. Gaps, truncation, unavai
 independent sampling are explicit. Capture times are application observation times, not UART
 arrival times. See the [MCP contracts](../reference/mcp-tools.md#terminal_export_diagnostics).
 
-### Existing lease contract
+### Lease contract
 
 Application owns one exclusive lease per managed Session. Supported lease types are
 `terminal`, `file-transfer`, and `debug`. A normal write fails immediately with
 `ErrSessionBusy` while a lease is active. `WriteSessionWithLease` requires a non-empty matching
 opaque owner capability and rejects a missing, released, expired, or replacement lease with
 `ErrLeaseNotOwned`.
+
+Acquire, renew and release require a declared writer. Credentialed requests present a live
+instance and current control proof. Renewal and release also check the lease initiator or
+its validated delegate under the write gate. A queued request that has been cancelled cannot
+change the lease. An admitted worker can release its own captured registration during cleanup
+after the initiating request ends.
 
 File-transfer acquisition checks retained input activity after claiming writer ownership. An
 unsubmitted command or recalled history line returns `ErrTerminalCommandInputPending` with recovery

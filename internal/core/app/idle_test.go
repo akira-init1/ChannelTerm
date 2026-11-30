@@ -374,7 +374,10 @@ func TestIdleLeaseAdmissionRacesRemoval(t *testing.T) {
 		var wg sync.WaitGroup
 		wg.Add(2)
 		var leaseErr, sweepErr error
-		go func() { defer wg.Done(); _, leaseErr = a.AcquireLease("board", "idle-test", LeaseTypeTerminal) }()
+		go func() {
+			defer wg.Done()
+			_, leaseErr = a.AcquireLease(WithLocalOperator(t.Context()), "board", "idle-test", LeaseTypeTerminal)
+		}()
 		go func() { defer wg.Done(); _, sweepErr = a.SweepIdle(context.Background()) }()
 		wg.Wait()
 		if sweepErr != nil {
@@ -384,7 +387,7 @@ func TestIdleLeaseAdmissionRacesRemoval(t *testing.T) {
 			t.Fatal("admitted lease lost its Session")
 		}
 		if leaseErr == nil {
-			_ = a.ReleaseLease("board", "idle-test")
+			_ = a.ReleaseLease(WithLocalOperator(t.Context()), "board", "idle-test")
 		} else if !errors.Is(leaseErr, ErrSessionNotFound) {
 			t.Fatal(leaseErr)
 		}

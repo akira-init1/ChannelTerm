@@ -228,16 +228,16 @@ func TestTerminalCommandCancellationAfterReconnectPreservesReplacement(t *testin
 		t.Fatalf("replacement accepted original lease: %v", err)
 	}
 	a.leases.removeRegistration(original.ID(), ref)
-	lease, err := a.AcquireLease(next.ID(), "next-owner", LeaseTypeTerminal)
+	lease, err := a.AcquireLease(WithLocalOperator(t.Context()), next.ID(), "next-owner", LeaseTypeTerminal)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.ReleaseLease(next.ID(), lease.Owner)
+	defer a.ReleaseLease(WithLocalOperator(t.Context()), next.ID(), lease.Owner)
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled command returned %v", err)
 	}
-	if _, err := a.RenewLease(next.ID(), lease.Owner); err != nil || next.State() != session.StateOpen || len(next.writtenData()) != 0 {
+	if _, err := a.RenewLease(WithLocalOperator(t.Context()), next.ID(), lease.Owner); err != nil || next.State() != session.StateOpen || len(next.writtenData()) != 0 {
 		t.Fatalf("replacement state=%v data=%q renew=%v", next.State(), next.writtenData(), err)
 	}
 }

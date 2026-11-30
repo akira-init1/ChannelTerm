@@ -14,7 +14,7 @@ import (
 func TestFileTransferConfirmationExpiresWhileOwnerRenews(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, terminal := newSerialTestApplication(t)
-		lease, err := a.AcquireLease(terminal.ID(), "owner", LeaseTypeFileTransfer)
+		lease, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "owner", LeaseTypeFileTransfer)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -35,7 +35,7 @@ func TestFileTransferConfirmationExpiresWhileOwnerRenews(t *testing.T) {
 		// The initiating client sends nothing else, including no disconnect.
 		for range 3 {
 			time.Sleep(10 * time.Second)
-			if _, err := a.RenewLease(terminal.ID(), "owner"); err != nil {
+			if _, err := a.RenewLease(WithLocalOperator(t.Context()), terminal.ID(), "owner"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -94,7 +94,7 @@ func TestFileTransferConfirmationDecisionStopsTimer(t *testing.T) {
 				if err != nil || action != want {
 					t.Fatalf("checkpoint = %q, %v", action, err)
 				}
-				if _, _, _, err := c.release("s", "", "owner"); err != nil {
+				if _, _, _, err := c.release("s", "", "owner", nil); err != nil {
 					t.Fatal(err)
 				}
 				resolution := <-result
@@ -165,7 +165,7 @@ func TestFileTransferConfirmationOldRequestCannotAffectReplacementTransfer(t *te
 		done := make(chan error, 1)
 		go func() { _, err := c.fileTransferCheckpoint(context.Background(), "s", "owner"); done <- err }()
 		synctest.Wait()
-		if _, _, _, err := c.release("s", "", "owner"); err != nil {
+		if _, _, _, err := c.release("s", "", "owner", nil); err != nil {
 			t.Fatal(err)
 		}
 		// Reuse the same owner as well as ID: the waiting call must remain
@@ -258,7 +258,7 @@ func TestFileTransferConfirmationTerminalCleanup(t *testing.T) {
 				if end == "lease-expiry" {
 					a.leases.ttl = time.Second
 				}
-				if _, err := a.AcquireLease(terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
+				if _, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
 					t.Fatal(err)
 				}
 				request, err := a.BeginFileTransferCancel(terminal.ID())
@@ -271,7 +271,7 @@ func TestFileTransferConfirmationTerminalCleanup(t *testing.T) {
 				synctest.Wait()
 				switch end {
 				case "complete":
-					if err := a.ReleaseLease(terminal.ID(), "owner"); err != nil {
+					if err := a.ReleaseLease(WithLocalOperator(t.Context()), terminal.ID(), "owner"); err != nil {
 						t.Fatal(err)
 					}
 				case "close":
@@ -296,7 +296,7 @@ func TestFileTransferConfirmationTerminalCleanup(t *testing.T) {
 				}
 				time.Sleep(FileTransferCancelConfirmationTimeout)
 				a.leases.expireFileTransferConfirmation(terminal.ID(), control, request.RequestID)
-				if _, err := a.RenewLease(terminal.ID(), "owner"); err == nil {
+				if _, err := a.RenewLease(WithLocalOperator(t.Context()), terminal.ID(), "owner"); err == nil {
 					t.Fatal("timeout restored lease")
 				}
 				if end == "complete" {
@@ -317,7 +317,7 @@ func TestFileTransferConfirmationTerminalCleanup(t *testing.T) {
 func TestFileTransferConfirmationCompletedPromptCanCloseWithoutDoubleCleanup(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, _, control := newConfirmationTest(t)
-		if _, _, _, err := c.release("s", "", "owner"); err != nil {
+		if _, _, _, err := c.release("s", "", "owner", nil); err != nil {
 			t.Fatal(err)
 		}
 		c.remove("s")
@@ -331,7 +331,7 @@ func TestFileTransferConfirmationCompletedPromptCanCloseWithoutDoubleCleanup(t *
 func TestFileTransferConfirmationTimeoutCannotBypassOverdueLeaseTimer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, terminal := newSerialTestApplication(t)
-		if _, err := a.AcquireLease(terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
+		if _, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := a.BeginFileTransferCancel(terminal.ID()); err != nil {
@@ -374,7 +374,7 @@ func TestFileTransferConfirmationDecisionExpiryAndEndRace(t *testing.T) {
 				wg.Go(func() {
 					<-start
 					if end == "release" {
-						if _, _, _, err := c.release("s", "", "owner"); err != nil {
+						if _, _, _, err := c.release("s", "", "owner", nil); err != nil {
 							t.Error(err)
 						}
 					} else {
@@ -401,7 +401,7 @@ func TestFileTransferConfirmationWakeRechecksSessionLifecycle(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a, terminal := newSerialTestApplication(t)
 				a.leases.ttl = time.Hour
-				lease, err := a.AcquireLease(terminal.ID(), "owner", LeaseTypeFileTransfer)
+				lease, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "owner", LeaseTypeFileTransfer)
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -97,7 +97,7 @@ func TestFileTransferLeaseRejectsPendingShellInput(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := a.AcquireLease(terminal.ID(), "transfer", LeaseTypeFileTransfer); !errors.Is(err, ErrTerminalCommandInputPending) || !strings.Contains(err.Error(), "Ctrl+C") {
+			if _, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "transfer", LeaseTypeFileTransfer); !errors.Is(err, ErrTerminalCommandInputPending) || !strings.Contains(err.Error(), "Ctrl+C") {
 				t.Fatalf("acquire with pending shell input = %v, want actionable rejection", err)
 			}
 			if _, active, err := a.LeaseStatus(terminal.ID()); err != nil || active {
@@ -109,10 +109,10 @@ func TestFileTransferLeaseRejectsPendingShellInput(t *testing.T) {
 			if _, err := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte{3}}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := a.AcquireLease(terminal.ID(), "retry", LeaseTypeFileTransfer); err != nil {
+			if _, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "retry", LeaseTypeFileTransfer); err != nil {
 				t.Fatalf("acquire after clearing input: %v", err)
 			}
-			if err := a.ReleaseLease(terminal.ID(), "retry"); err != nil {
+			if err := a.ReleaseLease(WithLocalOperator(t.Context()), terminal.ID(), "retry"); err != nil {
 				t.Fatal(err)
 			}
 		})

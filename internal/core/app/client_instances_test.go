@@ -261,7 +261,12 @@ func TestClientInstanceOfflineLeaseAndHostRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = a.AcquireLeaseForClient(bound, "board", "test-owner", LeaseTypeTerminal); err != nil {
+	bound = WithClientAccess(bound, ClientAccess{Write: true})
+	idle, err := a.SessionControl(bound, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.AcquireLease(WithControlProof(bound, controlProof(idle)), "board", "test-owner", LeaseTypeTerminal); err != nil {
 		t.Fatal(err)
 	}
 	if err = a.EndClientInstance(ctx, proof); err != nil {
@@ -273,7 +278,7 @@ func TestClientInstanceOfflineLeaseAndHostRestart(t *testing.T) {
 	if err != nil || len(views) != 1 || views[0].State != "ended" || len(views[0].Uses) != 1 || !views[0].Uses[0].Active {
 		t.Fatalf("offline lease lost: %+v, %v", views, err)
 	}
-	if err = a.ReleaseLease("board", "test-owner"); err != nil {
+	if err = a.ReleaseLease(WithLocalOperator(t.Context()), "board", "test-owner"); err != nil {
 		t.Fatal(err)
 	}
 	views, _ = a.ListClientInstances(ctx)

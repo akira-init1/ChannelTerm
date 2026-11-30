@@ -84,7 +84,7 @@ func TestReleaseInterruptsBlockedWriteAndRejectsStaleRegistration(t *testing.T) 
 			t.Fatalf("unauthorized release: %v", err)
 		}
 	}
-	if _, err := a.AcquireLease(row.ID, "worker", LeaseTypeFileTransfer); err != nil {
+	if _, err := a.AcquireLease(WithLocalOperator(t.Context()), row.ID, "worker", LeaseTypeFileTransfer); err != nil {
 		t.Fatal(err)
 	}
 	wrote := make(chan error, 1)

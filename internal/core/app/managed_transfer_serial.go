@@ -113,7 +113,7 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 			case <-stop:
 				return
 			case <-ticker.C:
-				if _, err := a.renewSessionLease(terminal.ID(), ref, owner); err != nil {
+				if _, err := a.renewTaskLease(terminal.ID(), ref, owner); err != nil {
 					cancel()
 					return
 				}
@@ -139,7 +139,7 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 		}
 		reportErr := a.ReportFileTransferEventForClient(ctx, q.SessionID, owner, lease.TransferID, typ, "system", metadata)
 		a.controlRecovered(terminal.ID(), owner)
-		releaseErr := a.releaseLease(terminal, ref, owner)
+		releaseErr := a.releaseTaskLease(terminal, ref, owner)
 		err = errors.Join(err, reportErr, releaseErr)
 	}()
 	if err := a.ReportFileTransferEventForClient(ctx, q.SessionID, owner, lease.TransferID, session.EventFileTransferStarted, "system", map[string]any{"managed_transfer_id": r.snapshot().ID, "direction": q.Direction}); err != nil {

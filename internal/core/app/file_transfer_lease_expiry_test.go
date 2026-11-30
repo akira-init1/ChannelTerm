@@ -28,7 +28,7 @@ func TestFileTransferExpiryExcludesWritersWhileWaitingForPeer(t *testing.T) {
 					<-proceed
 					a.publishExpiredLease(lease, abort)
 				}
-				lease, err := a.AcquireLease(terminal.ID(), "transfer", LeaseTypeFileTransfer)
+				lease, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "transfer", LeaseTypeFileTransfer)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -64,7 +64,7 @@ func TestFileTransferExpiryExcludesWritersWhileWaitingForPeer(t *testing.T) {
 						if _, err := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), request); !errors.Is(err, ErrSessionBusy) {
 							t.Errorf("ordinary write during expiry: %v", err)
 						}
-						if _, err := a.AcquireLease(terminal.ID(), "next", LeaseTypeTerminal); !errors.Is(err, ErrSessionBusy) {
+						if _, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "next", LeaseTypeTerminal); !errors.Is(err, ErrSessionBusy) {
 							t.Errorf("new operation during expiry: %v", err)
 						}
 						if _, err := a.WriteSessionWithLease(WithLocalOperator(context.Background()), terminal.ID(), lease.Owner, request); !errors.Is(err, ErrLeaseNotOwned) {
@@ -74,11 +74,11 @@ func TestFileTransferExpiryExcludesWritersWhileWaitingForPeer(t *testing.T) {
 				}
 				writers.Wait()
 				for range 2 {
-					if err := a.ReleaseLease(terminal.ID(), lease.Owner); err != nil {
+					if err := a.ReleaseLease(WithLocalOperator(t.Context()), terminal.ID(), lease.Owner); err != nil {
 						t.Fatal(err)
 					}
 				}
-				if _, err := a.RenewLease(terminal.ID(), lease.Owner); !errors.Is(err, ErrLeaseNotOwned) {
+				if _, err := a.RenewLease(WithLocalOperator(t.Context()), terminal.ID(), lease.Owner); !errors.Is(err, ErrLeaseNotOwned) {
 					t.Fatalf("late renew: %v", err)
 				}
 				if got := string(terminal.writtenData()); got != string(request.Data) {
@@ -134,9 +134,9 @@ func TestFileTransferExpiryIsEnforcedBeforeDelayedTimer(t *testing.T) {
 			case "acquire":
 				_, err = c.acquire("s", "next", LeaseTypeTerminal)
 			case "renew":
-				_, err = c.renew("s", "", "owner")
+				_, err = c.renew("s", "", "owner", nil)
 			case "release":
-				_, _, _, err = c.release("s", "", "owner")
+				_, _, _, err = c.release("s", "", "owner", nil)
 			case "status":
 				_, active := c.status("s")
 				if active {
@@ -172,7 +172,7 @@ func checkDelayedLeaseExpiry(t *testing.T, typ LeaseType) {
 		a.leases.ttl = time.Second
 		expired := make(chan SessionLease, 1)
 		a.leases.onExpired = func(lease SessionLease, _ bool) { expired <- lease }
-		if _, err := a.AcquireLease(original.ID(), "old", typ); err != nil {
+		if _, err := a.AcquireLease(WithLocalOperator(t.Context()), original.ID(), "old", typ); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Second)
@@ -186,7 +186,7 @@ func checkDelayedLeaseExpiry(t *testing.T, typ LeaseType) {
 			t.Fatal(err)
 		}
 		a.leases.ttl = time.Hour
-		current, err := a.AcquireLease(replacement.ID(), "new", typ)
+		current, err := a.AcquireLease(WithLocalOperator(t.Context()), replacement.ID(), "new", typ)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -202,10 +202,10 @@ func checkDelayedLeaseExpiry(t *testing.T, typ LeaseType) {
 		if events, err := replacement.ReadEvents(t.Context(), before.Next, 16); err != nil || len(events.Events) != 0 {
 			t.Fatalf("old expiry published events to replacement: %+v, %v", events, err)
 		}
-		if _, err := a.renewSessionLease(old.SessionID, old.sessionReference, current.Owner); !errors.Is(err, ErrLeaseNotOwned) {
+		if _, err := a.renewTaskLease(old.SessionID, old.sessionReference, current.Owner); !errors.Is(err, ErrLeaseNotOwned) {
 			t.Fatalf("old registration renewed replacement lease: %v", err)
 		}
-		if err := a.releaseLease(original, old.sessionReference, current.Owner); !errors.Is(err, ErrLeaseNotOwned) {
+		if err := a.releaseTaskLease(original, old.sessionReference, current.Owner); !errors.Is(err, ErrLeaseNotOwned) {
 			t.Fatalf("old registration released replacement lease: %v", err)
 		}
 		if replacement.State() != session.StateOpen {
@@ -214,13 +214,13 @@ func checkDelayedLeaseExpiry(t *testing.T, typ LeaseType) {
 		if _, err := a.WriteSession(WithLocalOperator(context.Background()), replacement.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionBusy) {
 			t.Fatalf("replacement lost protection: %v", err)
 		}
-		if _, err := a.RenewLease(replacement.ID(), current.Owner); err != nil {
+		if _, err := a.RenewLease(WithLocalOperator(t.Context()), replacement.ID(), current.Owner); err != nil {
 			t.Fatal(err)
 		}
-		if err := a.ReleaseLease(replacement.ID(), old.Owner); !errors.Is(err, ErrLeaseNotOwned) {
+		if err := a.ReleaseLease(WithLocalOperator(t.Context()), replacement.ID(), old.Owner); !errors.Is(err, ErrLeaseNotOwned) {
 			t.Fatalf("old release: %v", err)
 		}
-		if err := a.ReleaseLease(replacement.ID(), current.Owner); err != nil {
+		if err := a.ReleaseLease(WithLocalOperator(t.Context()), replacement.ID(), current.Owner); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -239,7 +239,7 @@ func TestFileTransferExpiryKeepsExclusionUntilConcurrentCloserFinishes(t *testin
 			t.Fatal(err)
 		}
 		a.leases.ttl = time.Second
-		if _, err := a.AcquireLease(terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
+		if _, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
 			t.Fatal(err)
 		}
 		done := make(chan error, 1)
@@ -294,7 +294,7 @@ func TestFileTransferExpiryInterruptsWriteWithoutRollingBackPrefix(t *testing.T)
 			t.Fatal(err)
 		}
 		a.leases.ttl = time.Second
-		if _, err := a.AcquireLease(terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
+		if _, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
 			t.Fatal(err)
 		}
 		done := make(chan struct{})
