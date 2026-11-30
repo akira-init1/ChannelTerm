@@ -76,7 +76,7 @@ func (a *Application) ReleaseRegistration(ctx context.Context, id, reference str
 	if err := checkReleaseAccess(ctx); err != nil {
 		return err
 	}
-	done, err := a.beginIdleWork()
+	_, done, err := a.beginHostWork(ctx, reference)
 	if err != nil {
 		return err
 	}

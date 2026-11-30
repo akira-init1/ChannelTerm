@@ -1125,7 +1125,8 @@ credential rotation requires fresh authorization for a new operation.
 heartbeat `expires_at`, and optional `error`. States are `starting`, `stopped`, `running`, `exited`,
 `recovering`, `closed`, and `failed`. `closed` means shell restoration was verified. A failed call
 uses the ordinary MCP `isError` result, not a successful status object; subsequent authenticated
-event reads can still inspect the retained failure. After the original Session disconnects,
+event reads can still inspect the retained failure. A read between transport disconnect and
+publication of the final debugger event waits within its requested timeout. After the original Session disconnects,
 the starting instance can read retained events with its original credential issuance, delegation,
 owner capability and current write grant. The same identity and current writer control on the
 original registration and lease are required for live event reads, commands and stop. The original endpoint's manual-only policy still applies.

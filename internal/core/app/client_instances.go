@@ -479,7 +479,7 @@ func (a *Application) BeginClientCall(ctx context.Context, target, label string,
 			if controlExternal(ctx) {
 				return ctx, nil, ErrIdleRegistration
 			}
-			finish, err := a.beginIdleWork()
+			ctx, finish, err := a.beginHostWork(ctx, "")
 			return ctx, finish, err
 		}
 		return ctx, func() {}, nil

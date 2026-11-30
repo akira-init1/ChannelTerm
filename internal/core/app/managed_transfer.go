@@ -150,6 +150,11 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	if err := validateTransferRequest(q); err != nil {
 		return TransferStatus{}, err
 	}
+	ctx, finish, err := a.beginHostWork(ctx, "")
+	if err != nil {
+		return TransferStatus{}, err
+	}
+	defer finish()
 	q.Sources = append([]string(nil), q.Sources...)
 	encoded, _ := json.Marshal(q)
 	if q.ChannelID != "" {
@@ -606,23 +611,29 @@ func (r *transferRun) summary() TransferSummary {
 // It is idempotent. Composition must call it before closing the Session Manager;
 // allow at least the serial recovery timeout before forcing Host shutdown.
 func (a *Application) CloseFileTransfers(ctx context.Context) error {
-	c := &a.transfers
-	c.mu.Lock()
-	c.closed = true
-	runs := make([]*transferRun, 0, len(c.runs))
-	for _, r := range c.runs {
-		r.cancel()
-		runs = append(runs, r)
-	}
-	c.mu.Unlock()
-	for _, r := range runs {
+	for _, done := range a.stopFileTransfers() {
 		select {
-		case <-r.done:
+		case <-done:
 		case <-ctx.Done():
 			return ctx.Err()
 		}
 	}
 	return nil
+}
+
+// stopFileTransfers seals transfer admission and captures the actual workers.
+// Waiting happens outside the grant lock, even when a protocol must recover.
+func (a *Application) stopFileTransfers() []<-chan struct{} {
+	c := &a.transfers
+	c.mu.Lock()
+	c.closed = true
+	done := make([]<-chan struct{}, 0, len(c.runs))
+	for _, r := range c.runs {
+		r.cancel()
+		done = append(done, r.done)
+	}
+	c.mu.Unlock()
+	return done
 }
 
 func validateTransferRequest(q TransferRequest) error {

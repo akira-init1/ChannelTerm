@@ -109,6 +109,11 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	if source.metadata.Transport != "serial" {
 		return result, fmt.Errorf("%w: requires an open serial Session", ErrInvalidUBootRequest)
 	}
+	ctx, finish, err := a.beginHostWork(ctx, source.metadata.Reference)
+	if err != nil {
+		return result, err
+	}
+	defer finish()
 	reference := source.metadata.Reference
 	if t.State() != session.StateOpen {
 		return result, session.ErrNotOpen

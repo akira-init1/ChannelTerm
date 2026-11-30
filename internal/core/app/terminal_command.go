@@ -79,6 +79,11 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 	if err != nil {
 		return TerminalCommandResult{}, err
 	}
+	ctx, finish, err := a.beginHostWork(ctx, source.metadata.Reference)
+	if err != nil {
+		return TerminalCommandResult{}, err
+	}
+	defer finish()
 	reference := source.metadata.Reference
 	token, err := newTerminalCommandToken()
 	if err != nil {

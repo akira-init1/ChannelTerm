@@ -29,7 +29,7 @@ func TestClientFileLeaseRecordFollowsOriginalCleanup(t *testing.T) {
 			case "disconnect":
 				_, err = a.CloseSession(ctx, terminal.ID())
 			case "host shutdown":
-				err = a.CloseSessions()
+				err = a.Shutdown(t.Context())
 			case "expiry":
 				a.leases.mu.Lock()
 				expired, abort := a.leases.expireLocked(terminal.ID())

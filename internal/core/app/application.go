@@ -8,6 +8,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -78,6 +79,8 @@ type Dependencies struct {
 // host stdin/stdout, or Host process lifetime. The Composition Root owns the
 // supplied Manager and Registry.
 type Application struct {
+	shutdownOnce    sync.Once
+	shutdownErr     error
 	interruptions   config.TaskInterruptions
 	catalog         config.ChannelCatalog
 	observe         func(LifecycleEvent)
@@ -177,7 +180,7 @@ func (a *Application) OpenSerial(ctx context.Context, request OpenSerialRequest)
 	if err := a.checkOpenAccess(ctx, ClientWrite); err != nil {
 		return OpenSerialResult{}, err
 	}
-	finish, err := a.beginIdleWork()
+	ctx, finish, err := a.beginHostWork(ctx, "")
 	if err != nil {
 		return OpenSerialResult{}, err
 	}
@@ -416,6 +419,11 @@ func (a *Application) writeForClient(ctx context.Context, id, owner string, requ
 	if err != nil {
 		return 0, err
 	}
+	ctx, finish, err := a.beginHostWork(ctx, ref)
+	if err != nil {
+		return 0, err
+	}
+	defer finish()
 	return a.writeToRegistration(ctx, terminal, ref, strings.TrimSpace(id), owner, request)
 }
 
@@ -427,6 +435,9 @@ func (a *Application) writeTarget(ctx context.Context, id string) (context.Conte
 	}
 	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
 		return ctx, nil, "", err
+	}
+	if a.hostDraining() {
+		return ctx, nil, "", ErrHostDraining
 	}
 	if !localOperator(ctx) {
 		ctx = ExternalControl(ctx)

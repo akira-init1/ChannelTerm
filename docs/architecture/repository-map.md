@@ -107,7 +107,8 @@ The main ownership distinctions are deliberate:
 - **Application:** `internal/core/app` orchestrates adapter-neutral use cases and managed debug
   operations, bounded managed file transfers, unified debug observation records, and volatile
   credential-bound client instances/Session uses, Agent call activity, and idle reclamation decisions. CLI composition
-  schedules those decisions and owns Host process shutdown; Application owns neither the process nor presentation.
+  schedules those decisions and owns Host process shutdown. Application closes its device-work
+  admission gate and joins recovery, debugger detach, and Session cleanup for that Host.
   It also owns bounded serial directory snapshots in the existing transfer child shell,
   serial U-Boot entry orchestration and bounded diagnostic archive retention/download
   use cases. These reuse Session cursors and application leases without adding Transport ownership.

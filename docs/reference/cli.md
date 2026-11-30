@@ -1189,7 +1189,8 @@ channelterm mcp --transport http --listen 127.0.0.1:12345 --path /terminal
 
 Important errors include an unsupported transport, path without a leading slash, invalid connection
 policy, invalid configuration or state, initial discovery failure, listen failure, and protocol
-serving failure. Normal client EOF and process cancellation are normal shutdowns.
+serving failure. On normal stdio EOF or Host process cancellation, shutdown waits for device
+tasks to finish cleanup. After 30 seconds it closes remaining streams to wake blocked I/O.
 
 
 ### Persistent Host idle policy

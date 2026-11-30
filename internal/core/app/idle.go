@@ -10,8 +10,8 @@ import (
 )
 
 var (
-	// ErrHostDraining fences new work after an explicit idle-exit decision.
-	ErrHostDraining = errors.New("Host is shutting down after confirmed idleness; start or select a Host explicitly")
+	// ErrHostDraining fences new work once Host shutdown or idle exit begins.
+	ErrHostDraining = errors.New("Host is shutting down; start or select a Host explicitly")
 	// ErrIdleRegistration requires old readers to migrate on a reclaiming Host.
 	ErrIdleRegistration = errors.New("this Host reclaims idle Sessions; register a client instance and explicit Session use before monitoring")
 )
@@ -56,7 +56,10 @@ type idleState struct {
 	detached           map[string]string    // registration reference -> ID awaiting a final idle check
 	closing            int                  // removed registrations whose transport cleanup is in progress
 	exitSince          time.Time
-	work               int
+	lifetime           context.Context
+	stop               context.CancelCauseFunc
+	drained            chan struct{}  // shutdown waiter for admitted work and removed Sessions
+	work               map[string]int // registration reference, or empty while the target is unresolved
 	epoch              uint64
 	fullyIdle          bool // last observed Host state for transition-only diagnostics
 	draining           bool
@@ -97,21 +100,46 @@ func (a *Application) touchIdleLocked(id string) {
 	}
 }
 
-// beginIdleWork protects connection setup and trusted targetless work. It shares
-// admission with idle exit without holding a lock during network/device I/O.
-func (a *Application) beginIdleWork() (func(), error) {
+// beginHostWork admits foreground device work and setup under the same lock as
+// idle exit. Shutdown cancels these requests and joins their actual cleanup.
+func (a *Application) beginHostWork(ctx context.Context, reference string) (context.Context, func(), error) {
 	a.instances.mu.Lock()
 	if a.idle.draining {
 		a.instances.mu.Unlock()
-		return nil, ErrHostDraining
+		return ctx, nil, ErrHostDraining
 	}
-	a.idle.work++
-	a.touchIdleLocked("")
+	if a.idle.lifetime == nil {
+		a.idle.lifetime, a.idle.stop = context.WithCancelCause(context.Background())
+	}
+	work, cancel := context.WithCancelCause(ctx)
+	stop := context.AfterFunc(a.idle.lifetime, func() { cancel(ErrHostDraining) })
+	if a.idle.work == nil {
+		a.idle.work = make(map[string]int)
+	}
+	a.idle.work[reference]++
+	a.touchIdleLocked(reference)
 	a.instances.mu.Unlock()
-	var once sync.Once
-	return func() {
-		once.Do(func() { a.instances.mu.Lock(); a.idle.work--; a.touchIdleLocked(""); a.instances.mu.Unlock() })
-	}, nil
+	return work, sync.OnceFunc(func() {
+		stop()
+		cancel(nil)
+		a.instances.mu.Lock()
+		a.idle.work[reference]--
+		if a.idle.work[reference] == 0 {
+			delete(a.idle.work, reference)
+		}
+		a.touchIdleLocked(reference)
+		a.signalHostDrainLocked()
+		a.instances.mu.Unlock()
+	}), nil
+}
+
+// A removed registration can still own a physical stream. Both counters must
+// reach zero before shutdown stops waiting for foreground work.
+func (a *Application) signalHostDrainLocked() {
+	if a.idle.drained != nil && len(a.idle.work) == 0 && a.idle.closing == 0 {
+		close(a.idle.drained)
+		a.idle.drained = nil
+	}
 }
 
 // idleObservation snapshots debug ownership before taking lease/presence locks.
@@ -138,7 +166,7 @@ func (a *Application) idleObservation(ctx context.Context) (uint64, map[string]b
 // idleReasonLocked uses full authoritative records, never truncated display data.
 // Lock order is leases.mu -> instances.mu -> Manager. No owner I/O is performed.
 func (a *Application) idleReasonLocked(id, ref string, debug map[string]bool, now time.Time) string {
-	if a.idle.work != 0 {
+	if a.idle.work[""] != 0 || a.idle.work[ref] != 0 {
 		return "setup"
 	}
 	if debug[ref] {
@@ -284,7 +312,7 @@ func (a *Application) reclaimDetached(ctx context.Context, ref string) error {
 		id, pending := a.idle.detached[ref]
 		retry := pending && epoch != a.idle.epoch
 		var terminal session.Session
-		if pending && !retry && a.idleReasonLocked(id, ref, debug, a.instances.clock()) == "idle" {
+		if !a.idle.draining && pending && !retry && a.idleReasonLocked(id, ref, debug, a.instances.clock()) == "idle" {
 			terminal, _ = a.manager.RemoveRegistration(id, ref)
 			delete(a.idle.detached, ref)
 			delete(a.idle.since, ref)
@@ -314,6 +342,7 @@ func (a *Application) closeIdle(terminal session.Session, ref, reason string) er
 	err = errors.Join(err, a.leases.removeRegistration(terminal.ID(), ref))
 	a.instances.mu.Lock()
 	a.idle.closing--
+	a.signalHostDrainLocked()
 	a.idle.epoch++
 	a.idle.exitSince = time.Time{}
 	a.instances.mu.Unlock()
@@ -333,6 +362,11 @@ func (a *Application) SweepIdle(ctx context.Context) (exit bool, err error) {
 	}
 	a.leases.mu.Lock()
 	a.instances.mu.Lock()
+	if a.idle.draining {
+		a.instances.mu.Unlock()
+		a.leases.mu.Unlock()
+		return true, nil
+	}
 	if epoch != a.idle.epoch || ctx.Err() != nil {
 		a.instances.mu.Unlock()
 		a.leases.mu.Unlock()
@@ -388,7 +422,7 @@ func (a *Application) SweepIdle(ctx context.Context) (exit bool, err error) {
 			delete(a.idle.detached, ref)
 		}
 	}
-	busy := a.idle.work != 0 || a.idle.closing != 0 || len(removed) != 0 || len(a.manager.ListInfo()) != 0 || len(debug) != 0
+	busy := len(a.idle.work) != 0 || a.idle.closing != 0 || len(removed) != 0 || len(a.manager.ListInfo()) != 0 || len(debug) != 0
 	busy = busy || len(a.leases.leases) != 0 || len(a.leases.recovering) != 0
 	for _, active := range a.leases.activeWrites {
 		busy = busy || active != 0

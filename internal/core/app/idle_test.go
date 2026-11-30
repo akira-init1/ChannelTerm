@@ -336,7 +336,7 @@ func TestIdleExitFencesAdmissionAndWaitsForIndependentWork(t *testing.T) {
 	if _, _, err := a.RegisterClientInstance(ctx, InstanceRegistration{Name: "late", Entry: "cli"}); !errors.Is(err, ErrHostDraining) {
 		t.Fatal(err)
 	}
-	if _, err := a.beginIdleWork(); !errors.Is(err, ErrHostDraining) {
+	if _, _, err := a.beginHostWork(ctx, ""); !errors.Is(err, ErrHostDraining) {
 		t.Fatal(err)
 	}
 }

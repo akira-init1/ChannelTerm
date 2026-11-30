@@ -184,8 +184,10 @@ Standalone HTTP, attachment-started HTTP, stdio, and foreground SSH share one Ho
 It creates the Session Manager, Application, and tool registry for the process. The standalone
 and attachment-started hosts and stdio supply device discovery and configured transfer grants.
 Foreground SSH supplies the configuration path and manual access policy. On shutdown the Host
-cancels managed file transfers and allows time for recovery before releasing discovery and
-Sessions. Once registrations close, outstanding client file leases release their record locks
+cancels foreground device work and managed transfers, detaches managed debuggers, and closes
+external RSP bridges. After a 30-second recovery interval it closes remaining Sessions to
+unblock device I/O. Shutdown joins the actual cleanup even when that interval expires.
+Once registrations close, outstanding client file leases release their record locks
 and retain their unknown outcomes for operator inspection. Concurrent shutdown callers wait for the same result.
 
 The foreground SSH command owns this Host. Exiting that command closes its Sessions;

@@ -61,14 +61,13 @@ func interruptClientFileRecord(record *config.ActiveTaskRecord) error {
 	return nil
 }
 
-// CloseSessions closes Host registrations and releases interruption records
-// for client-executed transfers whose cleanup the Host could not confirm.
-// Device workers use their own records and cleanup sequence.
-func (a *Application) CloseSessions() error {
-	err := a.manager.Close()
+// interruptFileLeases releases durable markers after the Manager and Host
+// workers stop. A client-executed transfer can still have an unknown outcome.
+func (a *Application) interruptFileLeases() error {
 	if a.interruptions.Directory == "" {
-		return err
+		return nil
 	}
+	var err error
 	c := a.leases
 	c.mu.Lock()
 	gates := maps.Clone(c.gates)

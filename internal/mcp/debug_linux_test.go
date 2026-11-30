@@ -521,6 +521,22 @@ func TestGDBLocalMCPAttachDetach(t *testing.T) {
 	f.assertShell(t)
 }
 
+func TestGDBLocalHostShutdownDetachesInferior(t *testing.T) {
+	f := newDebugFixture(t)
+	inferior := f.startAttachInferior(t, nil)
+	f.start(t, inferior.Process.Pid)
+	f.command(t, "continue", "")
+	grace, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	if err := f.app.Shutdown(grace); err != nil {
+		t.Fatal(err)
+	}
+	waitInferiorDetached(t, inferior)
+	if _, err := os.Stat(filepath.Join(f.records.Directory, f.id+".pending")); !os.IsNotExist(err) {
+		t.Fatalf("interruption marker after debugger cleanup: %v", err)
+	}
+}
+
 func TestGDBLocalRejectsUnsafeAttachAndMismatchedELF(t *testing.T) {
 	f := newDebugFixture(t)
 	ctx := app.WithLocalOperator(t.Context())

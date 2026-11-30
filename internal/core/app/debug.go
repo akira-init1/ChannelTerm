@@ -165,7 +165,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 	if e != nil {
 		return DebugStatus{}, e
 	}
-	finish, idleErr := a.beginIdleWork()
+	ctx, finish, idleErr := a.beginHostWork(ctx, source.metadata.Reference)
 	if idleErr != nil {
 		return DebugStatus{}, idleErr
 	}
@@ -175,6 +175,10 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 	encoded, _ := json.Marshal(request)
 	key := debugStartKey{source.owner, request.RequestID}
 	a.debug.mu.Lock()
+	if a.hostDraining() {
+		a.debug.mu.Unlock()
+		return DebugStatus{}, ErrHostDraining
+	}
 	if r := a.debug.requests[key]; r != nil {
 		a.debug.mu.Unlock()
 		replayCtx, _, finishReplay, admissionErr := a.guardDebugCall(ctx, r.id, request.Owner)
@@ -531,7 +535,9 @@ func (a *Application) ReadDebugEvents(ctx context.Context, id, owner string, cur
 		live := state != "closed" && state != "failed"
 		if live {
 			e := a.checkDebugWriter(ctx, r.terminal, r.reference, r.owner)
-			if errors.Is(e, ErrSessionNotFound) || errors.Is(e, ErrLeaseNotOwned) {
+			// A disconnected stream can remain registered until its monitor
+			// publishes the outcome. Wait for that event without renewing control.
+			if errors.Is(e, ErrSessionNotFound) || errors.Is(e, ErrLeaseNotOwned) || r.terminal.State() != session.StateOpen {
 				select {
 				case <-ctx.Done():
 					return DebugEvents{}, ctx.Err()

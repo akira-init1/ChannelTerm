@@ -212,8 +212,17 @@ func TestDebugEventsAfterDisconnectRequireOriginalInstanceAndEndpointAccess(t *t
 	if _, err := read(creator); !errors.Is(err, ErrControlRequired) {
 		t.Fatalf("live read without control: %v", err)
 	}
+	// Transport Close and the monitor's final event are separate transitions.
+	// The closed registration can still exist without a live control proof.
+	if err := terminal.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waiting, stopWaiting := context.WithTimeout(creator, 40*time.Millisecond)
+	defer stopWaiting()
+	if _, err := read(waiting); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("closed transport still awaiting final debug event: %v", err)
+	}
 	a.manager.RemoveRegistration("board", reference)
-	defer terminal.Close()
 	cancelled, cancel := context.WithCancel(creator)
 	cancel()
 	if _, err := read(cancelled); !errors.Is(err, context.Canceled) {

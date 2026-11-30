@@ -320,6 +320,11 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	// Queued client admissions must recheck after acquiring their gate.
+	// An existing device worker retains its private lease for bounded cleanup.
+	if owner == "" && a.hostDraining() {
+		return ErrHostDraining
+	}
 	r, err := a.controlLocked(t, ref)
 	if err != nil {
 		return err

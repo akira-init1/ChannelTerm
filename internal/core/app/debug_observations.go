@@ -183,7 +183,7 @@ func (a *Application) RegisterDebugObservation(ctx context.Context, q DebugRegis
 	if err != nil {
 		return DebugObservation{}, err
 	}
-	finish, idleErr := a.beginIdleWork()
+	ctx, finish, idleErr := a.beginHostWork(ctx, "")
 	if idleErr != nil {
 		return DebugObservation{}, idleErr
 	}
@@ -277,7 +277,7 @@ func (a *Application) ReportDebugObservation(ctx context.Context, q DebugObserva
 	if err != nil {
 		return DebugObservation{}, err
 	}
-	finish, idleErr := a.beginIdleWork()
+	ctx, finish, idleErr := a.beginHostWork(ctx, "")
 	if idleErr != nil {
 		return DebugObservation{}, idleErr
 	}

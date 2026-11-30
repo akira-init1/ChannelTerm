@@ -62,28 +62,23 @@ func startTerminalHost(ctx context.Context, deps app.Dependencies, lifecycle *ho
 	return h, nil
 }
 
-// Close gives transfer workers their recovery interval before releasing
-// Sessions. All callers wait for the cleanup owner and receive its errors.
+// Close stops discovery and joins Application-owned device work and Sessions.
+// All callers wait for the cleanup owner and receive its errors.
 func (h *terminalHost) Close() error {
 	h.closeOnce.Do(func() {
-		if h.application != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			h.closeErr = h.application.CloseFileTransfers(ctx)
-			cancel()
-			if h.closeErr != nil {
-				h.lifecycle.record(lifecycleRecord{Event: "host_cleanup_error", Reason: "transfers"})
-			}
-		}
 		if h.devices != nil {
 			h.devices.Close()
 		}
-		closeSessions := h.manager.Close
-		if h.application != nil {
-			closeSessions = h.application.CloseSessions
+		if h.application == nil {
+			h.closeErr = h.manager.Close()
+		} else {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			h.closeErr = h.application.Shutdown(ctx)
 		}
-		if err := closeSessions(); err != nil {
-			h.lifecycle.record(lifecycleRecord{Event: "host_cleanup_error", Reason: "sessions"})
-			h.closeErr = errors.Join(h.closeErr, fmt.Errorf("close Host terminal sessions: %w", err))
+		if h.closeErr != nil {
+			h.lifecycle.record(lifecycleRecord{Event: "host_cleanup_error", Reason: "device_work"})
+			h.closeErr = fmt.Errorf("close Host device resources: %w", h.closeErr)
 		}
 	})
 	return h.closeErr

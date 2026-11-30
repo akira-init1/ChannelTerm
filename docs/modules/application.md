@@ -878,6 +878,12 @@ at the same address has a separate registration.
 
 ## Host idle reclamation
 
+Explicit Host shutdown seals the same admission gate used for idle exit. It cancels command,
+U-Boot, connection setup and transfer work. Each managed debugger gets a detach attempt on its
+original registration while external RSP bridges close their raw Sessions. The grace deadline
+allows the Manager to close remaining streams and unblock I/O. Concurrent callers wait until
+workers release their resources and interruption records, including after the deadline.
+
 Application reports explicit user departure, observed presence expiry, reclamation and draining after releasing admission locks. The CLI owns [persistent lifecycle diagnostics](../reference/configuration.md#host-lifecycle-diagnostics) and writes the final exit outcome after shutdown.
 
 `IdlePolicy` supplies launch defaults. The authenticated human desktop management route can

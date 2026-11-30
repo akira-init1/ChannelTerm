@@ -143,7 +143,7 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 	if source.metadata.Transport != serialTransportName || terminal.State() != session.StateOpen {
 		return BridgeStartResult{}, errors.New("RSP bridge requires an open serial Session")
 	}
-	finish, idleErr := a.beginIdleWork()
+	ctx, finish, idleErr := a.beginHostWork(ctx, source.metadata.Reference)
 	if idleErr != nil {
 		return BridgeStartResult{}, idleErr
 	}
@@ -265,6 +265,12 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 	r.op.Lock()
 	defer r.op.Unlock()
 	a.bridges.mu.Lock()
+	if a.hostDraining() {
+		a.bridges.mu.Unlock()
+		cancel()
+		endpoint.Close()
+		return nil, ErrHostDraining
+	}
 	if a.bridges.runs == nil {
 		a.bridges.runs = make(map[string]*bridgeRun)
 	}
