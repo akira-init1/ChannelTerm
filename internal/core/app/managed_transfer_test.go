@@ -530,6 +530,71 @@ func (s managedSerialFixture) ReadOutput(ctx context.Context, cursor session.Out
 }
 func (s managedSerialFixture) Write(q session.WriteRequest) (int, error) { return s.peer.Write(q) }
 
+func TestManagedFileTransferBySavedChannelUsesExactLiveGrant(t *testing.T) {
+	root := t.TempDir()
+	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("channel fixture"))
+	a := managedTestApplication(t, root, sshtransport.Config{})
+	a.configPath = filepath.Join(t.TempDir(), "config.toml")
+	a.catalog = config.ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
+	base := newFakeConnectedSession("board")
+	if err := base.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	peer := newFileTransferTestSession(nil)
+	peer.wire = FileTransferWireBase64
+	if err := a.manager.RegisterWithMetadata(managedSerialFixture{base, peer}, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	operator := transferOperator(t.Context())
+	saved, err := a.catalog.Create(operator, "bench", "serial", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := session.ClientIdentity{ID: "agent-fixture", Kind: "agent"}
+	generation := config.CredentialGenerationTag("fixture-issued")
+	ctx := WithCredentialGeneration(WithClientAccess(WithClientIdentity(t.Context(), client), ClientAccess{Write: true}), generation)
+	q := TransferRequest{ChannelID: saved.ID, RequestID: "saved", Transport: "serial", Direction: "send", Sources: []string{"source"}, Destination: "/out"}
+	ref, _ := a.manager.Reference(base.ID())
+	deny := func(q TransferRequest) {
+		t.Helper()
+		if _, err := a.StartFileTransfer(ctx, q); !errors.Is(err, ErrClientPermissionDenied) {
+			t.Fatal("expected file permission denial", err)
+		}
+	}
+	deny(q)
+	if err := a.BindSavedChannel(operator, saved.ID, base.ID(), ref); err != nil {
+		t.Fatal(err)
+	}
+	deny(q)
+	policy := config.LiveFilePolicy{Reference: ref, Allow: []config.FilePermission{{ClientID: client.ID, CredentialGeneration: generation, Protocol: "serial", Direction: "send"}}}
+	if err := config.Save(a.configPath, config.File{FileTransfer: config.FileTransfer{Root: root, LiveSessions: map[string]config.LiveFilePolicy{base.ID(): policy}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ReloadFileTransferConfig(operator); err != nil {
+		t.Fatal(err)
+	}
+	receive := TransferRequest{ChannelID: saved.ID, RequestID: "download", Transport: "serial", Direction: "receive", Sources: []string{"/in"}, Destination: "received"}
+	deny(receive)
+	receive.ChannelID, receive.SessionID = "", base.ID()
+	deny(receive)
+	if err := a.catalog.Rename(operator, saved.ID, "renamed", ""); err != nil {
+		t.Fatal(err)
+	}
+	status := managedWait(t, a, ctx, q)
+	if status.State != "completed" || status.SessionID != base.ID() {
+		t.Fatalf("transfer through verified binding: %+v", status)
+	}
+	if err := a.catalog.Remove(operator, saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	retry, err := a.StartFileTransfer(ctx, q)
+	if err != nil || retry.ID != status.ID || retry.State != "completed" {
+		t.Fatal("lost original result for exact retry", err)
+	}
+	q.RequestID = "removed"
+	deny(q)
+}
+
 func TestManagedTransferSerialCompletionReleasesLeaseAndRestoresShell(t *testing.T) {
 	for _, failInit := range []bool{false, true} {
 		t.Run(fmt.Sprint(failInit), func(t *testing.T) {

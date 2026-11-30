@@ -42,6 +42,7 @@ func terminalOutputSchema(name string) (jsonSchema, bool) {
 	case "terminal_control":
 		schema = objectSchema(map[string]jsonSchema{
 			"action":  stringSchema(),
+			"proof":   objectSchema(map[string]jsonSchema{"version": stringSchema(), "operation_id": stringSchema()}, "version"),
 			"control": objectSchema(map[string]jsonSchema{"session_id": stringSchema(), "version": stringSchema(), "operation_id": stringSchema(), "state": stringSchema(), "client": clientIdentitySchema(), "ai_paused": booleanSchema(), "writable": booleanSchema(), "expires_at": stringSchema()}, "session_id", "version", "state", "ai_paused"),
 			"result":  objectSchema(map[string]jsonSchema{"session_id": stringSchema(), "version": stringSchema(), "operation_id": stringSchema(), "status": stringSchema(), "reason": stringSchema(), "recovery": stringSchema(), "requested_by": clientIdentitySchema(), "retry_allowed": booleanSchema()}, "session_id", "version", "status", "reason", "recovery", "retry_allowed"),
 		}, "action")

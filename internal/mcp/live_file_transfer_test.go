@@ -96,7 +96,8 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	manager := session.NewManager()
 	defer manager.Close()
-	a, err := app.New(app.Dependencies{Manager: manager, ConfigPath: path, FileTransfer: config.FileTransfer{Root: root}})
+	catalog := config.ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
+	a, err := app.New(app.Dependencies{Manager: manager, ConfigPath: path, Catalog: catalog, FileTransfer: config.FileTransfer{Root: root}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +107,16 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		t.Fatal(err)
 	}
 	id := opened.Info.ID
+	saved, err := catalog.Create(t.Context(), "bench", "ssh", cfg.User+"@"+cfg.Host, cfg.Port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.PinSSHHostKey(t.Context(), saved.ID, peer.hostFingerprint); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.BindSavedChannel(testControlContext(t.Context()), saved.ID, id, opened.Info.Metadata.Reference); err != nil {
+		t.Fatal(err)
+	}
 	if err = os.WriteFile(filepath.Join(root, "source"), fixtureBody, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -171,6 +182,12 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		return map[string]any{"action": "start", "request_id": request, "transport": protocol, "direction": direction, "session_id": id, "sources": []string{src}, "destination": dst}
 	}
 	send := args("scp", "upload", "send", "source", "/target")
+	send["channel_id"] = saved.ID
+	delete(send, "session_id")
+	controlQuery := map[string]any{"action": "status", "channel_id": saved.ID}
+	if res := callTool(t, client, "terminal_control", controlQuery); !res.IsError {
+		t.Fatal("ungranted credential could inspect Channel control")
+	}
 	deny := func() {
 		t.Helper()
 		if res := callTool(t, client, "file_transfer", send); !res.IsError {
@@ -207,6 +224,19 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		t.Fatal(err)
 	}
 	rotated, closeRotated := connectTestClientAs(t, registry, app.WithCredentialGeneration(agent, config.CredentialGenerationTag("replacement-fixture-token")))
+	if res := callTool(t, client, "terminal_control", controlQuery); res.IsError {
+		t.Fatal(resultText(t, res))
+	} else if view := res.StructuredContent.(map[string]any); len(view) != 2 || view["proof"] == nil || view["control"] != nil {
+		t.Fatal("file grant exposed terminal status or omitted its proof")
+	}
+	if res := callTool(t, rotated, "terminal_control", controlQuery); !res.IsError {
+		t.Fatal("replacement credential obtained control information")
+	}
+	send["session_id"] = id
+	if result := callTool(t, client, "file_transfer", send); !result.IsError {
+		t.Fatal("accepted both Channel and Session selectors")
+	}
+	delete(send, "session_id")
 	if result := callTool(t, rotated, "file_transfer", send); !result.IsError {
 		t.Fatal("new issuance inherited the previous file grant")
 	}
@@ -235,6 +265,10 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	for _, protocol := range []string{"scp", "sftp"} {
 		var uploaded string
 		for _, q := range []map[string]any{args(protocol, protocol+"-up", "send", "source", "/target"), args(protocol, protocol+"-down", "receive", "/target", protocol+"-out")} {
+			if q["direction"] == "send" {
+				delete(q, "session_id")
+				q["channel_id"] = saved.ID
+			}
 			s := finish(start(q), "status")
 			digest, ok := s["sha256"].(string)
 			raw, digestErr := hex.DecodeString(digest)

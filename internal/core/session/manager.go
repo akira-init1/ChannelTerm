@@ -95,20 +95,35 @@ func (m *Manager) BindResource(id, reference, resourceID string) error {
 	return nil
 }
 
-// ActiveResourceBindings snapshots resource IDs explicitly attached to open
-// registrations. Catalog discovery uses this without opening or retaining I/O.
-func (m *Manager) ActiveResourceBindings() map[string]bool {
+// ActiveResourceBindings maps saved resource IDs to their exact open registration
+// references. A captured reference can never resolve to a replacement Session.
+func (m *Manager) ActiveResourceBindings() map[string]string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	active := make(map[string]bool)
+	active := make(map[string]string)
 	if m.closeDone == nil {
 		for _, entry := range m.sessions {
 			if entry.resourceID != "" && entry.session.State() == StateOpen {
-				active[entry.resourceID] = true
+				active[entry.resourceID] = entry.metadata.Reference
 			}
 		}
 	}
 	return active
+}
+
+// ResourceReference selects one open, explicitly bound registration. Looking
+// up a single Channel need not inspect the state of unrelated Sessions.
+func (m *Manager) ResourceReference(resourceID string) string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.closeDone == nil && resourceID != "" {
+		for _, entry := range m.sessions {
+			if entry.resourceID == resourceID && entry.session.State() == StateOpen {
+				return entry.metadata.Reference
+			}
+		}
+	}
+	return ""
 }
 
 // managedLifecycleSession exposes internal lifecycle information implemented
@@ -171,9 +186,9 @@ func (m *Manager) RegisterWithMetadata(s Session, metadata SessionMetadata) erro
 		m.mu.Unlock()
 		return ErrManagerClosed
 	}
-	if _, exists := m.sessions[s.ID()]; exists {
+	if err := m.checkSessionIDLocked(s.ID()); err != nil {
 		m.mu.Unlock()
-		return ErrDuplicateSession
+		return err
 	}
 	metadata.Reference = m.nextReferenceLocked(metadata.Transport)
 	m.sessions[s.ID()] = registeredSession{session: s, metadata: metadata, reuseKey: metadata.Endpoint}
@@ -271,9 +286,7 @@ func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, 
 			err = ErrManagerClosed
 		} else if ctx.Err() != nil {
 			err = ctx.Err()
-		} else if _, exists := m.sessions[candidate.ID()]; exists {
-			err = ErrDuplicateSession
-		} else {
+		} else if err = m.checkSessionIDLocked(candidate.ID()); err == nil {
 			metadata.Reference = m.nextReferenceLocked(metadata.Transport)
 			m.sessions[candidate.ID()] = registeredSession{session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
 			info = SessionInfo{ID: candidate.ID(), Metadata: metadata, State: candidate.State()}
@@ -505,24 +518,30 @@ func (m *Manager) Close() error {
 	return m.closeErr
 }
 
-// nextReferenceLocked allocates a readable reference without reusing a value
-// after a Session closes. The lock also protects the registration map, so a
-// concurrent registration cannot observe the same reference.
-func (m *Manager) nextReferenceLocked(transport string) string {
-	key := strings.ToLower(strings.TrimSpace(transport))
-	prefix := referencePrefix(key)
-	for {
-		m.nextReferences[key]++
-		reference := prefix + "-" + strconv.FormatUint(m.nextReferences[key], 10)
-		if _, _, exists := m.sessionIDLocked(reference); !exists {
-			return reference
+// A runtime ID must never shadow a registration reference, even one whose
+// Session has closed. Workers can still hold that reference while cleaning up.
+func (m *Manager) checkSessionIDLocked(id string) error {
+	if _, exists := m.sessions[id]; exists {
+		return ErrDuplicateSession
+	}
+	i := strings.LastIndexByte(id, '-')
+	if i > 0 && i+1 < len(id) && id[:i] == strings.ToUpper(id[:i]) && id[i+1] >= '1' && id[i+1] <= '9' {
+		if _, err := strconv.ParseUint(id[i+1:], 10, 64); err == nil {
+			return errors.New("opaque Session ID uses the reserved short-reference format")
 		}
 	}
+	return nil
 }
 
-// sessionLocked resolves either durable Session IDs or short references while
-// Manager's lock is held. Direct ID lookup wins so an unusual caller-provided
-// ID can never be shadowed by a presentation reference.
+// Allocate by the emitted prefix. Transport names can normalize to the same
+// prefix and must share its counter even after an earlier Session closes.
+func (m *Manager) nextReferenceLocked(transport string) string {
+	prefix := referencePrefix(strings.ToLower(strings.TrimSpace(transport)))
+	m.nextReferences[prefix]++
+	return prefix + "-" + strconv.FormatUint(m.nextReferences[prefix], 10)
+}
+
+// sessionLocked resolves the disjoint ID and reference namespaces under the lock.
 func (m *Manager) sessionLocked(identifier string) (registeredSession, bool) {
 	_, registered, ok := m.sessionIDLocked(identifier)
 	return registered, ok

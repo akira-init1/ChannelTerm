@@ -58,6 +58,37 @@ func TestManagerPublishesOnlyAcceptedCandidates(t *testing.T) {
 	}
 }
 
+func TestManagerKeepsOpaqueIDsDisjointFromEveryRegistrationReference(t *testing.T) {
+	m := NewManager()
+	defer m.Close()
+	original, _ := New("board", newFakeTransport())
+	if err := m.RegisterWithMetadata(original, SessionMetadata{Transport: "serial"}); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := m.Reference(original.ID())
+	candidate, _ := New(ref, newFakeTransport())
+	defer candidate.Close()
+	if err := m.Register(candidate); err == nil {
+		t.Fatal("new opaque ID shadowed an active reference")
+	}
+	removed, _ := m.Remove(ref)
+	removed.Close()
+	meta := SessionMetadata{Transport: "ser"}
+	_, _, err := m.Open(t.Context(), meta, "fixture", true, func(context.Context) (Session, error) {
+		return candidate, nil
+	}, nil)
+	if err == nil || candidate.State() != StateClosed {
+		t.Fatal("opening with a retired reference should reject and close the candidate", err)
+	}
+	successor, _ := New("replacement", newFakeTransport())
+	if err := m.RegisterWithMetadata(successor, meta); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.Get(ref); ok {
+		t.Fatal("transport prefix alias reused the retired reference")
+	}
+}
+
 func TestManagerConcurrentResourceBindingHasOneWinner(t *testing.T) {
 	m := NewManager()
 	defer m.Close()
@@ -90,7 +121,7 @@ func TestManagerConcurrentResourceBindingHasOneWinner(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if accepted != 1 || rejected != 1 || !m.ActiveResourceBindings()["resource"] {
+	if accepted != 1 || rejected != 1 || m.ActiveResourceBindings()["resource"] == "" {
 		t.Fatalf("accepted %d, rejected %d", accepted, rejected)
 	}
 }

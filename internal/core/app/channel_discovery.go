@@ -53,7 +53,7 @@ func (a *Application) DiscoverChannels(ctx context.Context) ([]ChannelInfo, erro
 	bound := a.manager.ActiveResourceBindings()
 	for _, c := range saved {
 		state, availability := "unbound", "no_bound_session"
-		if bound[c.ID] {
+		if ref := bound[c.ID]; ref != "" && a.verifyChannelTarget(c, ref) == nil {
 			state, availability = "connected", "discovery_only"
 		}
 		out = append(out, ChannelInfo{
@@ -88,6 +88,18 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 	if err != nil {
 		return errors.New("saved Channel unavailable")
 	}
+	if err := a.verifyChannelTarget(saved, reference); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return a.manager.BindResource(sessionID, reference, saved.ID)
+}
+
+// A saved ID selects a runtime binding. Current connection facts still have to
+// match the saved definition, including the key presented by the SSH peer.
+func (a *Application) verifyChannelTarget(saved config.SavedChannel, reference string) error {
 	endpoint := saved.Endpoint
 	if saved.Backend == "ssh" {
 		connection := a.sshConnections.connection(reference)
@@ -103,8 +115,61 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 	if actual := a.connectionFor(reference); actual != connectionKey(saved.Backend, endpoint) {
 		return errors.New("saved Channel and Session endpoints differ")
 	}
-	if err := ctx.Err(); err != nil {
-		return err
+	return nil
+}
+
+// BoundChannelReference captures the verified registration for admission and
+// adapter call tracking. It conveys no permission and is never sent to a client.
+func (a *Application) BoundChannelReference(id string) string {
+	ref := a.manager.ResourceReference(id)
+	if ref == "" || a.catalog.Path == "" {
+		return ""
 	}
-	return a.manager.BindResource(sessionID, reference, saved.ID)
+	saved, err := a.catalog.ByID(id)
+	if err != nil || a.verifyChannelTarget(saved, ref) != nil {
+		return ""
+	}
+	return ref
+}
+
+// FileChannelControl reads the control generation needed to start a managed
+// transfer by saved ID. A catalog reader cannot obtain this device information
+// without a current file permission. The start checks the exact operation again.
+func (a *Application) FileChannelControl(ctx context.Context, id string) (proof ControlProof, err error) {
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return ControlProof{}, err
+	}
+	owner, ok := resultOwnerFromContext(ctx)
+	ref := a.BoundChannelReference(id)
+	if !ok || ref == "" {
+		return ControlProof{}, ErrClientPermissionDenied
+	}
+	guarded, finish, err := a.GuardSessionCall(ctx, ref)
+	if err != nil {
+		return ControlProof{}, err
+	}
+	defer func() {
+		if denied := finish(); denied != nil {
+			proof, err = ControlProof{}, denied
+		}
+	}()
+	a.transfers.mu.Lock()
+	defer a.transfers.mu.Unlock()
+	if !owner.local {
+		if err := a.validateControlIdentity(ctx, ref); err != nil {
+			return ControlProof{}, err
+		}
+		allowed := false
+		for grant := range a.transfers.live[ref] {
+			if grant.ClientID == owner.clientID && grant.CredentialGeneration == owner.credential {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			return ControlProof{}, ErrClientPermissionDenied
+		}
+	}
+	status, err := a.SessionControl(guarded, ref)
+	return ControlProof{Version: status.Version, OperationID: status.OperationID}, err
 }

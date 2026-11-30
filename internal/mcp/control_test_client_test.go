@@ -45,24 +45,34 @@ func configureControlTestClient(t *testing.T, c *protocol.Client) func(*protocol
 				data, _ := json.Marshal(q.Arguments)
 				var args struct {
 					SessionID string `json:"session_id"`
+					ChannelID string `json:"channel_id"`
 					DebugID   string `json:"debug_id"`
 					BridgeID  string `json:"bridge_id"`
 				}
 				_ = json.Unmarshal(data, &args)
-				if args.SessionID == "" {
+				if args.SessionID == "" && (args.DebugID != "" || args.BridgeID != "") {
 					mu.Lock()
 					args.SessionID = targets[args.DebugID+args.BridgeID]
 					mu.Unlock()
 				}
-				if args.SessionID != "" {
-					result, err := remote.CallTool(ctx, &protocol.CallToolParams{Name: "terminal_control", Arguments: map[string]any{"action": "status", "session_id": args.SessionID}})
+				if args.SessionID != "" || args.ChannelID != "" {
+					target := map[string]any{"action": "status", "session_id": args.SessionID}
+					if args.ChannelID != "" {
+						target = map[string]any{"action": "status", "channel_id": args.ChannelID}
+					}
+					result, err := remote.CallTool(ctx, &protocol.CallToolParams{Name: "terminal_control", Arguments: target})
 					if err == nil && !result.IsError {
 						data, _ = json.Marshal(result.StructuredContent)
 						var status struct {
 							Control app.ControlStatus `json:"control"`
+							Proof   app.ControlProof  `json:"proof"`
 						}
 						_ = json.Unmarshal(data, &status)
-						q.Meta["io.channelterm/control"] = app.ControlProof{Version: status.Control.Version, OperationID: status.Control.OperationID}
+						p := status.Proof
+						if args.ChannelID == "" {
+							p = app.ControlProof{Version: status.Control.Version, OperationID: status.Control.OperationID}
+						}
+						q.Meta["io.channelterm/control"] = p
 					}
 				}
 			}
@@ -77,7 +87,7 @@ func configureControlTestClient(t *testing.T, c *protocol.Client) func(*protocol
 					} `json:"status"`
 				}
 				_ = json.Unmarshal(data, &decoded)
-				if decoded.Status.SessionID != "" {
+				if decoded.Status.SessionID != "" && (decoded.Status.DebugID != "" || decoded.Status.BridgeID != "") {
 					mu.Lock()
 					targets[decoded.Status.DebugID+decoded.Status.BridgeID] = decoded.Status.SessionID
 					mu.Unlock()

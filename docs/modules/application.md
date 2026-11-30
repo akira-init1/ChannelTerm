@@ -16,6 +16,11 @@ no GUI-specific lifecycle or authentication policy is added to Core.
 
 The standalone Host supplies its saved resource catalog to Application. Discovery projects the public fields using the resource grants and the credential generation verified at request authentication. It does not enumerate hardware, acquire leases or retain Sessions. [Discovery contract](../reference/mcp-tools.md#saved-channel-discovery).
 
+For a managed transfer, a saved Channel ID resolves to its confirmed live registration. Both
+Channel and Session selectors pass through the same file grant, Session control and worker
+admission checks. Renaming a Channel preserves its ID. A removed or disconnected Channel cannot
+start a new transfer. An exact retry returns the original task to its owner.
+
 Human management can associate an exact saved ID with an open registration for the verified
 endpoint. For SSH, Application compares the saved login, host, port and pinned host key with
 the Host-owned authenticated connection for that registration. A missing or different pin

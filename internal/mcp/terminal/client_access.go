@@ -29,11 +29,15 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		// Lists and discovery do not implicitly keep every device in use.
 		var target struct {
 			SessionID string `json:"session_id"`
+			ChannelID string `json:"channel_id"`
 			DebugID   string `json:"debug_id"`
 			BridgeID  string `json:"bridge_id"`
 		}
 		_ = json.Unmarshal(input, &target)
 		callTarget := target.SessionID
+		if callTarget == "" && target.ChannelID != "" && (t.Name() == "file_transfer" || t.Name() == "terminal_control") {
+			callTarget = t.application.BoundChannelReference(target.ChannelID)
+		}
 		if t.Name() == "debug_events" {
 			// ReadDebugEvents authorizes the live registration or the retained failure.
 			// Track the read against the original registration, including for delegated clients.

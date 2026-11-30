@@ -29,6 +29,7 @@ type TransferRequest struct {
 	RequestID      string   `json:"request_id"`
 	Direction      string   `json:"direction"`
 	Transport      string   `json:"transport"`
+	ChannelID      string   `json:"channel_id,omitempty"`
 	SessionID      string   `json:"session_id,omitempty"`
 	SSHProfile     string   `json:"ssh_profile,omitempty"`
 	Sources        []string `json:"sources"`
@@ -150,6 +151,11 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	}
 	q.Sources = append([]string(nil), q.Sources...)
 	encoded, _ := json.Marshal(q)
+	if q.ChannelID != "" {
+		// Resolve before locking transfer admission. Preserve the original request
+		// fingerprint so an exact retry can still retrieve its existing result.
+		q.SessionID = a.BoundChannelReference(q.ChannelID)
+	}
 	r, err := a.reserveFileTransfer(ctx, q, string(encoded))
 	if err != nil {
 		return TransferStatus{}, err
@@ -211,6 +217,9 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	var key config.ManualConnection
 	var sessionID string
 	var live *sshtransport.Connection
+	if q.ChannelID != "" && q.SessionID == "" {
+		return nil, ErrClientPermissionDenied
+	}
 	if q.SessionID != "" {
 		target, metadata, endpoint := a.manager.LookupRegistration(q.SessionID)
 		if target == nil || target.State() != session.StateOpen {
@@ -624,8 +633,14 @@ func validateTransferRequest(q TransferRequest) error {
 	if q.Transport != "serial" && q.Transport != "sftp" && q.Transport != "scp" {
 		return errors.New("transport must be serial, sftp or scp")
 	}
-	if q.Transport == "serial" && (q.SessionID == "" || q.SSHProfile != "") || q.Transport != "serial" && (q.SSHProfile == "") == (q.SessionID == "") {
-		return errors.New("serial requires only session_id; SSH requires exactly one of ssh_profile or session_id")
+	targets := 0
+	for _, target := range []string{q.ChannelID, q.SessionID, q.SSHProfile} {
+		if target != "" {
+			targets++
+		}
+	}
+	if targets != 1 || q.Transport == "serial" && q.SSHProfile != "" {
+		return errors.New("select one bound channel_id, live session_id, or SSH-only ssh_profile")
 	}
 	if q.Mode != "" && q.Mode != "auto" && q.Mode != "files" && q.Mode != "tar" && q.Mode != "tar.gz" {
 		return errors.New("mode must be auto, files, tar or tar.gz")

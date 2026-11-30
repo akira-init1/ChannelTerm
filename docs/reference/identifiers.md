@@ -66,6 +66,10 @@ process-local counter. Serial Sessions receive `SER-1`, `SER-2`, and so on; SSH 
 reference is fixed at registration, is not reused during that Manager's lifetime, and disappears
 when the Session is removed or the host stops.
 
+Manager reserves the uppercase short-reference format for its own registrations. A supplied
+Session ID cannot shadow an active or retired reference. Transport names that produce the same
+display prefix share one counter.
+
 MCP tools that accept `session_id` resolve either the opaque ID or the short Session reference. CLI
 `attach` also accepts both. A Session label is display-only: it may be empty or duplicated and
 cannot be used as an identifier.

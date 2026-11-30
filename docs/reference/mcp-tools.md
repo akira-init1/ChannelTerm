@@ -232,9 +232,15 @@ It does not upload bytes from another MCP client's computer. Enable the
   direction for the configured account and pinned host key. The Host checks admission
   before accepting a new task or dialing its target.
 - `action=start` requires `request_id`, `direction=send|receive`, `transport=serial|sftp|scp`,
-  `sources` (1..128 literal paths) and `destination`. Serial takes `session_id` and requires a
-  live `serial` permission for the selected direction on that registration. SSH
-  requires exactly one of `ssh_profile` (dedicated connection) and `session_id` (operator-granted live connection). Starting on a live connection requires an open terminal, current Session control and instance metadata, and a grant for this credential issuance, protocol and direction. An admitted task can finish after the remote shell exits. Explicit disconnect or loss of the physical connection interrupts its file tasks. No credentials, key paths, globs or
+  `sources` (1..128 literal paths) and `destination`. Select one target. Use `channel_id` from
+  `channel_info` for a saved Channel bound to an open terminal, or `session_id` for a live Session.
+  For a saved Channel, first call `terminal_control` with `action=status` and the same `channel_id`.
+  A client with a live file grant receives a `proof` containing the current version and any operation ID. Pass it in the start call's
+  `_meta["io.channelterm/control"]`. SSH also accepts `ssh_profile` for a dedicated connection. Both live selectors require current
+  Session control, instance metadata and a grant for this credential issuance, protocol and direction.
+  The Host checks the saved endpoint and SSH peer against the captured registration. An admitted
+  SSH task can finish after the remote shell exits. Explicit disconnect or loss of the physical
+  connection interrupts its file tasks. No credentials, key paths, globs or
   shell expressions are accepted. Host paths are relative children of the configured root;
   remote paths are absolute, normalized POSIX paths. Source basenames must be distinct,
   including case-insensitive comparison.
@@ -1424,7 +1430,9 @@ not a credential. Debug/bridge ID-based mutations carry the same Session generat
 must be captured for that request, never silently refreshed after rejection. New connection creation
 has no existing Session generation; authentication/instance and connection grants still apply.
 
-`terminal_control` returns `action` on success. Actions use the complete opaque `session_id`:
+`terminal_control` returns `action` on success. To prepare a managed file transfer, a client with
+write access and a matching live file grant can query `status` with the saved `channel_id`.
+For the following Session actions use the complete opaque `session_id`.
 
 | Action | Additional input | Successful result |
 | --- | --- | --- |
