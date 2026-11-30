@@ -297,16 +297,6 @@ func (a *Application) retireFailedLeaseProof(ctx context.Context, id, reference 
 	}
 }
 
-// CheckOperationControl resolves existing opaque debug/task IDs without exposing
-// private status. The original tool must still validate its owner capability.
-func (a *Application) CheckOperationControl(ctx context.Context, id string) error {
-	target := a.OperationSessionReference(id)
-	if target != "" {
-		return a.CheckSessionControl(ctx, target)
-	}
-	return nil
-}
-
 // OperationSessionReference returns the registration captured by a debug or
 // bridge operation. Resolving it cannot select a replacement Session with the same ID.
 func (a *Application) OperationSessionReference(id string) string {

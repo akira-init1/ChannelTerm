@@ -565,6 +565,11 @@ unsubmitted human/agent input even after activity-history overwrite. Alternate S
 implementations without that summary must have complete retained activity. This summary is not a
 terminal emulator: the caller must supply a known idle Bash prompt.
 
+Application binds the run to its initiating credential issuance, delegation and client instance.
+Commands, live event reads and stop check the writer and the original registration's debug lease.
+Event reads repeat admission after waking. Once cleanup has finished, the original authorized
+instance can inspect retained events and the stop outcome without touching a successor Session.
+
 Start claims a fresh internal debug lease capability, separate from the client owner. It saves
 `stty -g`, verifies the same local filesystem, and switches the PTY to raw/no-echo mode. A private
 wrapper launches gdbserver without a controlling terminal; a second wrapper redirects new-inferior

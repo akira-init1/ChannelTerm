@@ -590,22 +590,6 @@ func (a *Application) RenewRSPBridge(ctx context.Context, id, owner string) (Bri
 	return r.snapshot(), nil
 }
 
-// checkBridgeWriter verifies the current writer, captured registration and
-// exact active lease in a single admission decision.
-func (a *Application) checkBridgeWriter(ctx context.Context, r *bridgeRun) error {
-	check := a.leaseMutationCheck(ctx, r.terminal, r.reference)
-	a.leases.mu.Lock()
-	defer a.leases.mu.Unlock()
-	if err := check(); err != nil {
-		return err
-	}
-	lease, ok := a.leases.leases[r.terminal.ID()]
-	if !ok || lease.Owner != r.owner || lease.sessionReference != r.reference || !time.Now().Before(lease.ExpiresAt) {
-		return ErrLeaseNotOwned
-	}
-	return nil
-}
-
 // lockBridgeManagement serializes the effect with shutdown and checks the
 // original registration after waiting. Retained results need no live lease.
 // A close may finish cleanup of an already disconnected original stream.
@@ -659,7 +643,7 @@ func (a *Application) lockBridgeManagement(ctx context.Context, id, owner string
 		case !a.matchesRequestRegistration(ctx, ref):
 			err = ErrSessionNotFound
 		default:
-			err = a.checkBridgeWriter(ctx, r)
+			err = a.checkDebugWriter(ctx, r.terminal, ref, r.owner)
 		}
 	}
 	if err != nil {

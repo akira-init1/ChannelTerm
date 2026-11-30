@@ -248,9 +248,7 @@ func (f *debugFixture) start(t *testing.T, pid int) {
 	}
 	t.Cleanup(func() {
 		if f.id != "" {
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			defer cancel()
-			_, _ = f.app.StopDebug(ctx, f.id, f.owner, false)
+			callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner})
 		}
 	})
 }
@@ -514,7 +512,7 @@ func TestGDBLocalMCPAttachDetach(t *testing.T) {
 	// them before signalling readiness; the production attach guard stays strict.
 	inferior := f.startAttachInferior(t, nil, reader, f.slave)
 	f.start(t, inferior.Process.Pid)
-	if _, e := f.app.StopDebug(context.Background(), f.id, f.owner, true); e == nil {
+	if res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner, "terminate": true}); !res.IsError || !strings.Contains(resultText(t, res), "attached process") {
 		t.Fatal("attached termination accepted")
 	}
 	f.command(t, "continue", "")
@@ -581,14 +579,14 @@ func TestGDBLocalLostShellFailsClosed(t *testing.T) {
 	if e := f.shell.Process.Kill(); e != nil {
 		t.Fatal(e)
 	}
-	_, e := f.app.StopDebug(context.Background(), f.id, f.owner, false)
-	if e == nil || !strings.Contains(e.Error(), "recovery failed") {
-		t.Fatalf("missing shell falsely recovered: %v", e)
+	res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner})
+	if !res.IsError || !strings.Contains(resultText(t, res), "recovery failed") {
+		t.Fatalf("missing shell falsely recovered: %s", resultText(t, res))
 	}
-	if _, e = f.app.WriteSession(app.WithLocalOperator(context.Background()), "debug-pty", session.WriteRequest{Actor: session.ActorUser, Data: []byte("printf should-not-run\n")}); e == nil {
+	if _, e := f.app.WriteSession(app.WithLocalOperator(context.Background()), "debug-pty", session.WriteRequest{Actor: session.ActorUser, Data: []byte("printf should-not-run\n")}); e == nil {
 		t.Fatal("ordinary input reopened after failed recovery")
 	}
-	if _, e = f.app.StopDebug(context.Background(), f.id, f.owner, false); e == nil {
+	if res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner}); !res.IsError {
 		t.Fatal("repeat failed stop returned success")
 	}
 }
@@ -596,28 +594,24 @@ func TestGDBLocalLostShellFailsClosed(t *testing.T) {
 func TestGDBLocalMCPAuthorizationAndIdempotency(t *testing.T) {
 	f := newDebugFixture(t)
 	f.start(t, 0)
-	q := app.DebugCommandRequest{DebugID: f.id, Owner: f.owner, RequestID: "same-break", Action: "break_insert", Argument: "add"}
-	first, e := f.app.DebugCommand(context.Background(), q)
-	if e != nil {
-		t.Fatal(e)
+	q := map[string]any{"debug_id": f.id, "owner": f.owner, "request_id": "same-break", "action": "break_insert", "argument": "add"}
+	first := f.call(t, "debug_command", q)
+	again := f.call(t, "debug_command", q)
+	if !reflect.DeepEqual(first, again) {
+		t.Fatalf("command retry: %v / %v", first, again)
 	}
-	again, e := f.app.DebugCommand(context.Background(), q)
-	if e != nil || !reflect.DeepEqual(first, again) {
-		t.Fatalf("command retry: %v %v", again, e)
-	}
-	q.Argument = "main"
-	if _, e = f.app.DebugCommand(context.Background(), q); e == nil {
+	q["argument"] = "main"
+	if res := callTool(t, f.client, "debug_command", q); !res.IsError {
 		t.Fatal("conflicting command retry accepted")
 	}
-	q.Owner = "wrong"
-	q.RequestID = "bad-owner"
-	if _, e = f.app.DebugCommand(context.Background(), q); e == nil {
+	q["owner"], q["request_id"] = "wrong", "bad-owner"
+	if res := callTool(t, f.client, "debug_command", q); !res.IsError {
 		t.Fatal("wrong command owner accepted")
 	}
-	if _, e = f.app.StopDebug(context.Background(), f.id, "wrong", false); e == nil {
+	if res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": "wrong"}); !res.IsError {
 		t.Fatal("wrong stop owner accepted")
 	}
-	if _, e = f.app.ReadDebugEvents(app.WithLocalOperator(t.Context()), f.id, "wrong", 0); e == nil {
+	if res := callTool(t, f.client, "debug_events", map[string]any{"debug_id": f.id, "owner": "wrong", "cursor": 0}); !res.IsError {
 		t.Fatal("wrong event owner accepted")
 	}
 	f.command(t, "renew", "")
@@ -644,7 +638,7 @@ func TestGDBLocalRenewalAndDisconnectPreservesAttachedProcess(t *testing.T) {
 		t.Fatal(e)
 	}
 	f.wait(t, "failed")
-	if _, e = f.app.StopDebug(context.Background(), f.id, f.owner, false); e == nil {
+	if res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner}); !res.IsError {
 		t.Fatal("disconnect falsely recovered")
 	}
 	waitInferiorDetached(t, inferior)
@@ -665,7 +659,9 @@ func TestGDBLocalLiteralArgumentsAndELFPath(t *testing.T) {
 	argument := "literal $(touch " + marker + ")"
 	out := f.call(t, "debug_start", map[string]any{"session_id": "debug-pty", "owner": f.owner, "request_id": "literal-args", "elf": path, "args": []string{argument}})
 	f.id = out["status"].(map[string]any)["debug_id"].(string)
-	t.Cleanup(func() { _, _ = f.app.StopDebug(context.Background(), f.id, f.owner, true) })
+	t.Cleanup(func() {
+		callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner, "terminate": true})
+	})
 	f.wait(t, "stopped")
 	f.command(t, "break_insert", "main")
 	f.command(t, "continue", "")

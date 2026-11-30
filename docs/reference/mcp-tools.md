@@ -1126,8 +1126,9 @@ heartbeat `expires_at`, and optional `error`. States are `starting`, `stopped`, 
 `recovering`, `closed`, and `failed`. `closed` means shell restoration was verified. A failed call
 uses the ordinary MCP `isError` result, not a successful status object; subsequent authenticated
 event reads can still inspect the retained failure. After the original Session disconnects,
-the instance that started the operation can read the retained events with its original owner
-capability and current write grant. The original endpoint's manual-only policy still applies.
+the starting instance can read retained events with its original credential issuance, delegation,
+owner capability and current write grant. The same identity and current writer control on the
+original registration and lease are required for live event reads, commands and stop. The original endpoint's manual-only policy still applies.
 These reads do not renew the heartbeat or restore the Session.
 
 `elf` is an absolute native amd64/arm64 executable/PIE path. Start accepts at most 128 launch
@@ -1139,8 +1140,8 @@ descriptors. `/dev/null`, `/dev/zero`, `/dev/random`, and `/dev/urandom` are all
 state is refused. Pipes and sockets are rejected because their peers could forward Session I/O.
 The target must not reopen terminal devices during debugging.
 
-Start and command request IDs are 1..128 characters. Reusing the same start ID and exact arguments
-returns the same operation; reusing a command ID returns its cached response/error. Changed
+Start and command request IDs are 1..128 characters. The initiating instance can retry the same start ID and exact arguments
+to retrieve the original operation. During a live debug heartbeat, the authorized writer can reuse a command ID to read its cached response or error. Changed
 arguments are an error. No state-mutating command is automatically replayed after a timeout.
 Start/MI commands have a 30-second maximum; uncertain execution fails closed. Stop uses an
 independent 10-second recovery context even if its caller disconnects. A repeat successful stop

@@ -63,19 +63,132 @@ func TestDebugCommandsRejectRawAndMultipleInferiors(t *testing.T) {
 	}
 }
 func TestDebugOwnerAndLostEventCursor(t *testing.T) {
-	a := &Application{}
-	r := &debugRun{request: DebugStartRequest{Owner: strings.Repeat("a", 32)}, id: "debug", terminal: newFakeConnectedSession("s"), state: "stopped", changed: make(chan struct{})}
+	a, terminal := bridgeFixture(t)
+	r := &debugRun{principal: resultOwner{local: true}, request: DebugStartRequest{Owner: strings.Repeat("a", 32)}, id: "debug", terminal: terminal, state: "closed", changed: make(chan struct{})}
 	a.debug.runs = map[string]*debugRun{"debug": r}
 	if _, e := a.debug.get("debug", "wrong"); e == nil {
 		t.Fatal("bad owner accepted")
 	}
 	r.next = 1000
 	r.events = []DebugEvent{{Sequence: 999}}
-	if _, e := a.ReadDebugEvents(WithLocalOperator(t.Context()), "debug", r.request.Owner, 0); e == nil {
+	if _, e := a.ReadDebugEvents(WithLocalOperator(t.Context()), "debug", r.request.Owner, 0); e == nil || !strings.Contains(e.Error(), "cursor") {
 		t.Fatal("lost events silently skipped")
 	}
-	if _, e := a.ReadDebugEvents(WithLocalOperator(t.Context()), "debug", r.request.Owner, 1001); e == nil {
+	if _, e := a.ReadDebugEvents(WithLocalOperator(t.Context()), "debug", r.request.Owner, 1001); e == nil || !strings.Contains(e.Error(), "cursor") {
 		t.Fatal("future cursor accepted")
+	}
+}
+
+func TestManagedDebugCallsRecheckWriterBeforeCommandRetryOrStop(t *testing.T) {
+	a, target := bridgeFixture(t)
+	agent := controlTestClient(t, a, "fixture-debugger", "agent")
+	idle, err := a.SessionControl(agent, target.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := a.BeginControl(agent, target.ID(), controlProof(idle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := WithControlProof(agent, controlProof(active))
+	ref, _ := a.manager.Reference(target.ID())
+	principal, _ := resultOwnerFromContext(writer)
+	r := &debugRun{
+		principal: principal, clientIdentity: ClientIdentityFromContext(writer), app: a,
+		id: "DBG-fixture", request: DebugStartRequest{Owner: "fixture-management"}, owner: "fixture-lease",
+		terminal: target, reference: ref, connection: a.connectionFor(ref),
+		state: "stopped", expires: time.Now().Add(time.Minute), changed: make(chan struct{}),
+		commands: make(map[string]debugCommandResult),
+	}
+	if _, err := a.acquireSessionLease(writer, target, ref, r.owner, LeaseTypeDebug, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.releaseTaskLease(target, ref, r.owner) })
+	a.debug.runs = map[string]*debugRun{r.id: r}
+	q := DebugCommandRequest{DebugID: r.id, Owner: r.request.Owner, RequestID: "cached", Action: "renew"}
+	if result, err := a.DebugCommand(writer, q); err != nil || result.Class != "done" {
+		t.Fatalf("authorized command: %+v, %v", result, err)
+	}
+	expiry := r.status().ExpiresAt
+	for _, tc := range []struct {
+		ctx  context.Context
+		want error
+	}{
+		{t.Context(), ErrControlRequired},
+		{WithLocalOperator(t.Context()), ErrClientPermissionDenied},
+		{WithCredentialGeneration(writer, "new-issuance"), ErrClientPermissionDenied},
+		{WithClientAccess(writer, ClientAccess{}), ErrDevicePermissionDenied},
+		{controlTestClient(t, a, "fixture-debugger", "agent"), ErrClientInstance},
+		{WithControlProof(writer, controlProof(idle)), ErrControlStale},
+	} {
+		if got, err := a.DebugCommand(tc.ctx, q); !errors.Is(err, tc.want) || got.Class != "" {
+			t.Fatalf("cached command: %+v, %v; want %v", got, err, tc.want)
+		}
+		if got, err := a.StopDebug(tc.ctx, r.id, q.Owner, false); !errors.Is(err, tc.want) || got.DebugID != "" {
+			t.Fatalf("stop: %+v, %v; want %v", got, err, tc.want)
+		}
+	}
+	r.op.Lock()
+	done := make(chan error, 1)
+	go func() {
+		next := q
+		next.RequestID = "queued"
+		_, err := a.DebugCommand(writer, next)
+		done <- err
+	}()
+	for deadline := time.Now().Add(2 * time.Second); ; {
+		a.access.mu.Lock()
+		waiting := len(a.access.calls) > 0
+		a.access.mu.Unlock()
+		if waiting {
+			break
+		}
+		if time.Now().After(deadline) {
+			r.op.Unlock()
+			<-done
+			t.Fatal("queued command did not register with the endpoint")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	a.applyConnectionPolicy(r.connection, true)
+	a.applyConnectionPolicy(r.connection, false)
+	r.op.Unlock()
+	if err := <-done; !errors.Is(err, ErrManualOnly) {
+		t.Fatal("queued command survived revocation", err)
+	}
+	if !r.status().ExpiresAt.Equal(expiry) || len(r.commands) != 1 || r.status().State != "stopped" || len(target.writtenData()) != 0 {
+		t.Fatal("denied call changed the original run")
+	}
+	if record, err := a.DebugCommand(writer, q); err != nil || record.Class != "done" || !r.status().ExpiresAt.Equal(expiry) {
+		t.Fatal("authorized retry failed or extended the heartbeat", err)
+	}
+	r.mu.Lock()
+	r.expires = time.Now().Add(-time.Second)
+	r.mu.Unlock()
+	if record, err := a.DebugCommand(writer, q); err == nil || record.Class != "" {
+		t.Fatal("expired debug heartbeat returned a cached command")
+	}
+}
+
+func TestDebugStartRetryBelongsToOriginalInstance(t *testing.T) {
+	a, target := bridgeFixture(t)
+	first := controlTestClient(t, a, "fixture-debug-owner", "user")
+	next := controlTestClient(t, a, "fixture-debug-owner", "user")
+	view, err := a.SessionControl(first, target.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := DebugStartRequest{SessionID: target.ID(), RequestID: "failed-setup", Owner: strings.Repeat("x", 32)}
+	original := WithControlProof(first, controlProof(view))
+	status, setupErr := a.StartDebug(original, q)
+	if setupErr == nil || status.DebugID == "" || status.State != "failed" {
+		t.Fatal("missing retained setup failure", status, setupErr)
+	}
+	if got, err := a.StartDebug(original, q); err == nil || got.DebugID != status.DebugID {
+		t.Fatal("authorized retry lost original outcome", got, err)
+	}
+	if got, err := a.StartDebug(WithControlProof(next, controlProof(view)), q); !errors.Is(err, ErrClientInstance) || got.DebugID != "" {
+		t.Fatal("another instance recovered the original setup outcome", got, err)
 	}
 }
 
@@ -85,7 +198,8 @@ func TestDebugEventsAfterDisconnectRequireOriginalInstanceAndEndpointAccess(t *t
 	other := controlTestClient(t, a, "CL-agent", "agent")
 	terminal, reference, _ := a.manager.GetWithReference("board")
 	expires := time.Now().Add(time.Minute)
-	r := &debugRun{
+	principal, _ := resultOwnerFromContext(creator)
+	r := &debugRun{principal: principal,
 		id: "debug", request: DebugStartRequest{Owner: strings.Repeat("a", 32)},
 		terminal: terminal, reference: reference, connection: connectionKey("serial", "COM8"),
 		clientIdentity: ClientIdentityFromContext(creator), state: "running", expires: expires,
@@ -117,6 +231,9 @@ func TestDebugEventsAfterDisconnectRequireOriginalInstanceAndEndpointAccess(t *t
 	page, err := read(creator)
 	if err != nil || page.Status.State != "failed" || len(page.Events) != 1 || page.Events[0].Record.Class != "failed" || !page.Status.ExpiresAt.Equal(expires) {
 		t.Fatalf("retained failure: %+v, %v", page, err)
+	}
+	if _, err := read(WithCredentialGeneration(creator, "reissued")); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatalf("reissued credential read original failure: %v", err)
 	}
 	if _, err := read(other); !errors.Is(err, ErrClientInstance) {
 		t.Fatalf("different instance of same client: %v", err)

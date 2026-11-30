@@ -65,7 +65,7 @@ func (a *Application) ReportRSPBridge(ctx context.Context, q BridgeReportRequest
 	}
 	// Admit both publication and duplicate receipts after waiting for shutdown
 	// or another report. Takeover and lease expiry fence the original writer.
-	if err := a.checkBridgeWriter(ctx, r); err != nil {
+	if err := a.checkDebugWriter(ctx, r.terminal, r.reference, r.owner); err != nil {
 		if cause := context.Cause(ctx); cause != nil {
 			return BridgeReportResult{}, cause
 		}

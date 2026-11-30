@@ -38,11 +38,6 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		if callTarget == "" && target.ChannelID != "" && (t.Name() == "file_transfer" || t.Name() == "terminal_control") {
 			callTarget = t.application.BoundChannelReference(target.ChannelID)
 		}
-		if t.Name() == "debug_events" {
-			// ReadDebugEvents authorizes the live registration or the retained failure.
-			// Track the read against the original registration, including for delegated clients.
-			callTarget = t.application.DebugEventSessionReference(target.DebugID)
-		}
 		if callTarget == "" && target.DebugID != "" {
 			callTarget = t.application.OperationSessionReference(target.DebugID)
 		}
@@ -77,8 +72,6 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 				} else {
 					err = t.application.CheckSessionControl(ctx, target.SessionID)
 				}
-			} else if target.DebugID != "" && t.Name() != "debug_events" {
-				err = t.application.CheckOperationControl(ctx, target.DebugID)
 			}
 			if err != nil {
 				return nil, err

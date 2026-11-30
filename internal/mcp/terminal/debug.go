@@ -31,7 +31,7 @@ func (t *debugTool) Name() string { return t.name }
 func (t *debugTool) Description() string {
 	switch t.name {
 	case "debug_start":
-		return "Start native Linux user-space GDB/MI on an idle Bash Session using an exclusive managed lease. ChannelTerm, GDB, gdbserver, and ELF must share one Linux environment. PID omitted launches with isolated I/O; attach rejects controlling terminals, pipes, sockets, or shared character devices. Single inferior, multithreaded, all-stop only. Retry with the original credential, delegation, live Session registration, owner, arguments and current control."
+		return "Start native Linux user-space GDB/MI on an idle Bash Session using an exclusive managed lease. ChannelTerm, GDB, gdbserver, and ELF must share one Linux environment. PID omitted launches with isolated I/O; attach rejects controlling terminals, pipes, sockets, or shared character devices. Single inferior, multithreaded, all-stop only. Retry from the initiating instance with its original credential, delegation, live registration, owner, arguments and current control."
 	case "debug_command":
 		return "Execute one supported GDB action, or renew the 60-second debug heartbeat. Reuse request_id and parameters unchanged after a lost response. Execution is asynchronous: consume debug_events for stops. Raw MI/console and multi-inferior control are unavailable."
 	case "debug_events":
@@ -41,7 +41,7 @@ func (t *debugTool) Description() string {
 	}
 }
 func (t *debugTool) InputSchema() tool.InputSchema {
-	props := map[string]tool.InputProperty{"owner": {Type: "string", Description: "Secret random capability, 32..128 characters; retain for retries and all calls. Never publish it in events."}}
+	props := map[string]tool.InputProperty{"owner": {Type: "string", Description: "Secret capability, 32..128 characters. Keep it with the initiating credential and instance for management calls and retries. Never publish it in events."}}
 	required := []string{"owner"}
 	if t.name == "debug_start" {
 		props["session_id"] = tool.InputProperty{Type: "string", Description: activeSessionIDDescription}

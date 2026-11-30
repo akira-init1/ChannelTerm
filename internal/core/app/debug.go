@@ -90,6 +90,7 @@ type debugCommandResult struct {
 	err     error
 }
 type debugRun struct {
+	principal     resultOwner
 	gdbPath       string // resolved on the Host before acquiring the device lease
 	gdbserverPath string
 	interruption  taskRecord
@@ -155,7 +156,7 @@ func (c *debugCoordinator) get(id, owner string) (*debugRun, error) {
 // Cancellation after terminal mutation closes the Session unless recovery can
 // be proven; a duplicate request returns the original operation, never launches
 // another inferior. At most 128 operations are retained per Application.
-func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest) (DebugStatus, error) {
+func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest) (status DebugStatus, err error) {
 	ctx = context.WithValue(ctx, controlKindKey{}, "debug")
 	if len(request.Owner) < 32 || len(request.Owner) > 128 || len(request.RequestID) < 1 || len(request.RequestID) > 128 {
 		return DebugStatus{}, errors.New("owner must have 32..128 characters and request_id 1..128")
@@ -176,6 +177,15 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 	a.debug.mu.Lock()
 	if r := a.debug.requests[key]; r != nil {
 		a.debug.mu.Unlock()
+		replayCtx, _, finishReplay, admissionErr := a.guardDebugCall(ctx, r.id, request.Owner)
+		if admissionErr != nil {
+			return DebugStatus{}, admissionErr
+		}
+		defer func() {
+			if denied := finishReplay(); denied != nil {
+				status, err = DebugStatus{}, denied
+			}
+		}()
 		if r.reference != reference {
 			return DebugStatus{}, ErrControlStale
 		}
@@ -184,7 +194,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 		}
 		r.op.Lock()
 		defer r.op.Unlock()
-		if _, _, _, err := a.operationTarget(ctx, reference); err != nil {
+		if _, _, _, err := a.operationTarget(replayCtx, reference); err != nil {
 			return DebugStatus{}, err
 		}
 		return r.status(), r.err
@@ -206,6 +216,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 	r := &debugRun{updated: time.Now(), clientIdentity: ClientIdentityFromContext(ctx), app: a, terminal: terminal, request: request, fingerprint: string(encoded), id: "DBG-" + token, token: token, owner: "debug-" + owner, state: "starting", expires: time.Now().Add(debugClientTTL), changed: make(chan struct{}), commands: map[string]debugCommandResult{}, finished: make(chan struct{})}
 	r.reference = reference
 	r.connection = source.connection
+	r.principal = source.owner
 	r.op.Lock()
 	defer r.op.Unlock()
 	if a.debug.runs == nil {
@@ -394,12 +405,16 @@ func (r *debugRun) monitor() {
 // DebugCommand executes an allow-listed action with token correlation and
 // retry deduplication. A timeout with uncertain execution fails the operation
 // closed. Completed GDB errors remain retryable with a new request ID.
-func (a *Application) DebugCommand(ctx context.Context, q DebugCommandRequest) (debugger.Record, error) {
-	r, e := a.debug.get(q.DebugID, q.Owner)
+func (a *Application) DebugCommand(ctx context.Context, q DebugCommandRequest) (out debugger.Record, err error) {
+	ctx, r, finish, e := a.guardDebugCall(ctx, q.DebugID, q.Owner)
 	if e != nil {
 		return debugger.Record{}, e
 	}
-	a.observeAgentRegistration(ctx, r.terminal.ID(), r.reference)
+	defer func() {
+		if denied := finish(); denied != nil {
+			out, err = debugger.Record{}, denied
+		}
+	}()
 	if q.RequestID == "" || len(q.RequestID) > 128 {
 		return debugger.Record{}, errors.New("request_id is required (maximum 128 characters)")
 	}
@@ -409,29 +424,23 @@ func (a *Application) DebugCommand(ctx context.Context, q DebugCommandRequest) (
 	}
 	r.op.Lock()
 	defer r.op.Unlock()
-	if e = a.CheckSessionControl(ctx, r.terminal.ID()); e != nil {
+	if e = a.checkDebugWriter(ctx, r.terminal, r.reference, r.owner); e != nil {
 		return debugger.Record{}, e
 	}
-	if old, ok := r.commands[q.RequestID]; ok {
-		if old.request != q {
-			return debugger.Record{}, errors.New("command request_id reused with different parameters")
-		}
-		return old.record, old.err
+	a.observeAgentRegistration(ctx, r.terminal.ID(), r.reference)
+	old, retry := r.commands[q.RequestID]
+	if retry && old.request != q {
+		return debugger.Record{}, errors.New("command request_id reused with different parameters")
 	}
-	if len(r.commands) >= 4096 || r.commandBytes >= 16*1024*1024 {
+	if !retry && (len(r.commands) >= 4096 || r.commandBytes >= 16*1024*1024) {
 		return debugger.Record{}, errors.New("debug command retention limit reached")
 	}
-	s := r.status()
-	if s.State == "closed" || s.State == "failed" || s.State == "exited" {
-		return debugger.Record{}, fmt.Errorf("debug operation is %s", s.State)
+	if e := r.admitCommand(retry); e != nil {
+		return debugger.Record{}, e
 	}
-	r.mu.Lock()
-	if !time.Now().Before(r.expires) {
-		r.mu.Unlock()
-		return debugger.Record{}, errors.New("debug client heartbeat expired; wait for recovery")
+	if retry {
+		return old.record, old.err
 	}
-	r.expires = time.Now().Add(debugClientTTL)
-	r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, debugTimeout)
 	defer cancel()
 	var record debugger.Record
@@ -447,6 +456,24 @@ func (a *Application) DebugCommand(ctx context.Context, q DebugCommandRequest) (
 		r.fail(e)
 	}
 	return record, e
+}
+
+// admitCommand checks asynchronous MI state and the heartbeat together.
+// Reading a cached result does not renew the run or repeat the command.
+func (r *debugRun) admitCommand(retry bool) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now := time.Now()
+	if r.state == "closed" || r.state == "failed" || r.state == "exited" {
+		return fmt.Errorf("debug operation is %s", r.state)
+	}
+	if !now.Before(r.expires) {
+		return errors.New("debug client heartbeat expired; wait for recovery")
+	}
+	if !retry {
+		r.expires = now.Add(debugClientTTL)
+	}
+	return nil
 }
 
 func debugMICommand(action, argument string) (string, error) {
@@ -478,29 +505,11 @@ func debugMICommand(action, argument string) (string, error) {
 	return "", errors.New("unsupported action or invalid argument; single inferior/all-stop only")
 }
 
-// DebugEventSessionReference identifies the original registration for request tracking.
-// It grants no access to the operation and does not resolve a reused Session ID.
-func (a *Application) DebugEventSessionReference(id string) string {
-	a.debug.mu.Lock()
-	defer a.debug.mu.Unlock()
-	if r := a.debug.runs[id]; r != nil {
-		return r.reference
-	}
-	return ""
-}
-
 // ReadDebugEvents waits up to the caller's deadline for events after cursor.
 // Live reads renew the heartbeat. After disconnect, the original instance can
 // inspect a retained failure under the original endpoint's access policy.
 func (a *Application) ReadDebugEvents(ctx context.Context, id, owner string, cursor uint64) (page DebugEvents, err error) {
-	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
-		return DebugEvents{}, err
-	}
-	r, e := a.debug.get(id, owner)
-	if e != nil {
-		return DebugEvents{}, e
-	}
-	ctx, finish, e := a.guardConnection(ctx, r.connection)
+	ctx, r, finish, e := a.guardDebugCall(ctx, id, owner)
 	if e != nil {
 		return DebugEvents{}, e
 	}
@@ -510,31 +519,32 @@ func (a *Application) ReadDebugEvents(ctx context.Context, id, owner string, cur
 			page, err = DebugEvents{}, denied
 		}
 	}()
-	if e := a.checkSessionControl(ctx, r.terminal.ID(), r.reference); e != nil {
-		if !errors.Is(e, ErrSessionNotFound) {
-			return DebugEvents{}, e
-		}
-		// The Session can disappear before the monitor publishes its final event.
-		// Only the original instance can wait here, and this wait never renews the run.
-		if e := a.validateControlIdentity(ctx, r.terminal.ID()); e != nil {
-			return DebugEvents{}, e
-		}
-		reader := ClientIdentityFromContext(ctx)
-		if reader.ID != r.clientIdentity.ID || reader.InstanceID != r.clientIdentity.InstanceID {
-			return DebugEvents{}, ErrClientInstance
-		}
-		select {
-		case <-ctx.Done():
-			return DebugEvents{}, ctx.Err()
-		case <-r.finished:
-		}
-		if r.status().State != "failed" {
-			return DebugEvents{}, ErrSessionNotFound
-		}
-	}
 	for {
+		if e := a.checkDebugInstance(ctx, r); e != nil {
+			return DebugEvents{}, e
+		}
+		// Capture the wakeup before checking the lease. Shutdown may release the
+		// lease just before publishing its final event.
 		r.mu.Lock()
-		if time.Now().Before(r.expires) && r.state != "closed" && r.state != "failed" {
+		state, changed := r.state, r.changed
+		r.mu.Unlock()
+		live := state != "closed" && state != "failed"
+		if live {
+			e := a.checkDebugWriter(ctx, r.terminal, r.reference, r.owner)
+			if errors.Is(e, ErrSessionNotFound) || errors.Is(e, ErrLeaseNotOwned) {
+				select {
+				case <-ctx.Done():
+					return DebugEvents{}, ctx.Err()
+				case <-changed:
+					continue
+				}
+			}
+			if e != nil {
+				return DebugEvents{}, e
+			}
+		}
+		r.mu.Lock()
+		if live && time.Now().Before(r.expires) && r.state != "closed" && r.state != "failed" {
 			r.expires = time.Now().Add(debugClientTTL)
 		}
 		base := r.next - uint64(len(r.events))
@@ -549,7 +559,7 @@ func (a *Application) ReadDebugEvents(ctx context.Context, id, owner string, cur
 			r.mu.Unlock()
 			return out, nil
 		}
-		changed := r.changed
+		changed = r.changed
 		r.mu.Unlock()
 		select {
 		case <-ctx.Done():
@@ -562,18 +572,31 @@ func (a *Application) ReadDebugEvents(ctx context.Context, id, owner string, cur
 // StopDebug idempotently detaches by default. terminate is permitted only for
 // an inferior launched by this operation. Recovery uses its own bounded context
 // so a cancelled MCP request cannot release an unverified terminal.
-func (a *Application) StopDebug(ctx context.Context, id, owner string, terminate bool) (DebugStatus, error) {
-	r, e := a.debug.get(id, owner)
+func (a *Application) StopDebug(ctx context.Context, id, owner string, terminate bool) (status DebugStatus, err error) {
+	ctx, r, finish, e := a.guardDebugCall(ctx, id, owner)
 	if e != nil {
 		return DebugStatus{}, e
 	}
-	a.observeAgentRegistration(ctx, r.terminal.ID(), r.reference)
-	if terminate && r.request.PID > 0 {
-		return r.status(), errors.New("termination of an attached process is not supported; detach instead")
-	}
+	defer func() {
+		if denied := finish(); denied != nil {
+			status, err = DebugStatus{}, denied
+		}
+	}()
 	r.op.Lock()
 	defer r.op.Unlock()
+	if e := a.checkDebugInstance(ctx, r); e != nil {
+		return DebugStatus{}, e
+	}
 	s := r.status()
+	if s.State != "closed" && s.State != "failed" {
+		if e := a.checkDebugWriter(ctx, r.terminal, r.reference, r.owner); e != nil {
+			return DebugStatus{}, e
+		}
+	}
+	a.observeAgentRegistration(ctx, r.terminal.ID(), r.reference)
+	if terminate && r.request.PID > 0 {
+		return s, errors.New("termination of an attached process is not supported; detach instead")
+	}
 	if s.State == "closed" {
 		return s, nil
 	}

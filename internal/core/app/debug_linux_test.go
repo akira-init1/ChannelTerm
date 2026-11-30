@@ -143,7 +143,7 @@ func simulatedDebugRun(t *testing.T) *debugRun {
 		t.Fatal(e)
 	}
 	t.Cleanup(client.Close)
-	r := &debugRun{app: a, terminal: terminal, owner: "internal-owner", id: "debug-simulated", token: "fixture", state: "stopped", client: client, changed: make(chan struct{}), finished: make(chan struct{}), expires: time.Now().Add(time.Minute), touched: true}
+	r := &debugRun{principal: resultOwner{local: true}, app: a, terminal: terminal, owner: "internal-owner", id: "debug-simulated", token: "fixture", state: "stopped", client: client, changed: make(chan struct{}), finished: make(chan struct{}), expires: time.Now().Add(time.Minute), touched: true}
 	r.protocol = &terminalCommandProtocol{terminal: terminal, token: r.token}
 	a.debug.runs = map[string]*debugRun{r.id: r}
 	lease, e := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), r.owner, LeaseTypeDebug)
@@ -222,7 +222,7 @@ func TestDebugExpiredHeartbeatCannotBeResurrected(t *testing.T) {
 	r.expires = time.Now().Add(-time.Second)
 	r.request.Owner = "client-owner"
 	r.commands = map[string]debugCommandResult{}
-	if _, e := r.app.DebugCommand(context.Background(), DebugCommandRequest{DebugID: r.id, Owner: r.request.Owner, RequestID: "late-renew", Action: "renew"}); e == nil {
+	if _, e := r.app.DebugCommand(WithLocalOperator(t.Context()), DebugCommandRequest{DebugID: r.id, Owner: r.request.Owner, RequestID: "late-renew", Action: "renew"}); e == nil {
 		t.Fatal("late command resurrected heartbeat")
 	}
 	r.mu.Lock()
