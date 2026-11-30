@@ -22,9 +22,15 @@ configuration fields or automatic raw-terminal logging settings.
 
 ## Saved Channel catalog
 
-The local Host directory selected by `CHANNELTERM_HOST_CONFIG_DIR` (or the default directory beside `http-host.json`) contains `channels.json`. Its version 1 catalog holds up to 512 terminal definitions in creation order, each with a random ID, exact case-sensitive nickname, backend and endpoint. SSH additionally stores a port (default 22). Use the [catalog commands](cli.md#saved-channels) to update it. Readers reject invalid or unsupported versions. Concurrent writers lock the catalog and publish the complete replacement atomically.
+The local Host directory selected by `CHANNELTERM_HOST_CONFIG_DIR` (or the default directory beside `http-host.json`) contains `channels.json`. Its version 2 catalog holds up to 512 terminal definitions in creation order, each with a random ID, exact case-sensitive nickname, backend and endpoint. SSH also stores a port (default 22) and an optional `ssh_host_key`. Binding an SSH terminal requires the pin. It is the SHA-256 fingerprint of the exact SSH public key blob accepted during the handshake, including the certificate blob if a host certificate is presented. Confirm the expected value independently. A replacement key or certificate requires a new saved resource. Concurrent writers lock the catalog and publish the complete replacement atomically. [Catalog commands](cli.md#saved-channels).
 
-Each resource can record discovery grants for up to 128 Agent IDs in the catalog. A grant is bound to the current credential generation. Subsequent authenticated requests see withdrawals, and a rotated or revoked credential loses access. Removing the resource deletes its grants. Older binaries can still use the existing credential store. Existing serial profiles, SSH file grants and Session IDs require no migration. Creating a saved definition performs no device I/O.
+Reading a version 1 catalog leaves it untouched. Its existing SSH definitions have no pin.
+The first successful edit preserves the original bytes in `channels.json.v1.bak` before publishing
+version 2. A conflicting backup blocks the edit and both files are preserved. Unknown or malformed
+catalogs reject edits. To revert to an older binary, stop the Host and catalog writers, save the
+current file separately and restore the version 1 backup. That snapshot predates subsequent edits.
+
+Each resource can record discovery grants for up to 128 Agent IDs in the catalog. A grant is bound to the current credential generation. Catalog upgrade preserves those grants and adds no new permissions. Subsequent authenticated requests see withdrawals, and a rotated or revoked credential loses access. Removing the resource deletes its grants. Creating a saved definition performs no device I/O.
 
 The running Host can associate a verified open Session with a saved ID. That association is
 held in memory and expires with the registration. See [binding a saved Channel](cli.md#saved-channels).

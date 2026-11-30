@@ -243,6 +243,7 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 	// Rekeying can occur after setup context ownership has ended. Pin the
 	// verified server identity to this connection so it never prompts again.
 	var establishedKey []byte
+	var hostFingerprint string
 	sshConn, channels, requests, err := gossh.NewClientConn(conn, address, &gossh.ClientConfig{
 		User: t.config.User, Auth: auth,
 		HostKeyAlgorithms: preferredHostKeyAlgorithms(t.verifyHostKey, t.hostKeyAuthorities, address, conn.RemoteAddr()),
@@ -272,6 +273,7 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 				return stageError("host-key", err)
 			}
 			establishedKey = key.Marshal()
+			hostFingerprint = gossh.FingerprintSHA256(key)
 			return nil
 		},
 	})
@@ -285,6 +287,7 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 		return nil, stageError(stage, err)
 	}
 	client := newLiveClient(gossh.NewClient(sshConn, channels, requests), t.config)
+	client.hostFingerprint = hostFingerprint
 	defer func() {
 		if err != nil {
 			_ = client.Close()

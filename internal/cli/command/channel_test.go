@@ -157,6 +157,11 @@ func TestChannelCatalogDiscoveryThroughAuthenticatedHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	cli("create", "private", "serial", "COM8")
+	const pin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	cli("pin-ssh", saved.ID, pin)
+	if err := json.Unmarshal(cli("info", "lab"), &saved); err != nil || saved.SSHHostKey != pin {
+		t.Fatal("local operator cannot inspect the configured pin", err)
+	}
 	store, err := config.DefaultClientStore()
 	if err != nil {
 		t.Fatal(err)
@@ -216,7 +221,7 @@ func TestChannelCatalogDiscoveryThroughAuthenticatedHost(t *testing.T) {
 		if err := json.Unmarshal(raw, &view); err != nil {
 			t.Fatal(err)
 		}
-		if bytes.Contains(raw, []byte("192.0.2.7")) || bytes.Contains(raw, []byte("private")) {
+		if bytes.Contains(raw, []byte("192.0.2.7")) || bytes.Contains(raw, []byte("private")) || bytes.Contains(raw, []byte(pin)) {
 			t.Fatalf("private metadata leaked: %s", raw)
 		}
 		if want == "" {

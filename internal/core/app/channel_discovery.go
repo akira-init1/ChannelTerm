@@ -98,8 +98,12 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 	}
 	endpoint := saved.Endpoint
 	if saved.Backend == "ssh" {
-		if a.sshConnections.connection(reference) == nil {
+		connection := a.sshConnections.connection(reference)
+		if connection == nil {
 			return errors.New("Session has no Host-owned SSH connection")
+		}
+		if saved.SSHHostKey == "" || connection.HostFingerprint() != saved.SSHHostKey {
+			return errors.New("saved Channel requires a matching pinned SSH host key")
 		}
 		user, host, _ := strings.Cut(endpoint, "@")
 		endpoint = user + "@" + net.JoinHostPort(host, strconv.Itoa(saved.SSHPort))

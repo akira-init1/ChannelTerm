@@ -52,6 +52,15 @@ Use the ID printed by `create` for `rename`, `remove`, `show-to` and `hide-from`
 For example, `channelterm channel show-to CHANNEL_ID AGENT_ID` grants that Agent's current credential discovery of one resource. Substitute both actual IDs. Reverse it with `hide-from`. A renamed resource keeps its ID. Recreating a removed resource gives it a new ID and requires a new grant. These catalog edits use local filesystem access and work with the Host stopped.
 
 To associate an open terminal with a saved resource, first verify the device in that terminal.
+For SSH, obtain the host key fingerprint from a trusted source such as the device console.
+Save the verified fingerprint under the Channel ID:
+
+```sh
+channelterm channel pin-ssh CHANNEL_ID SHA256_FINGERPRINT
+```
+
+Supply the complete `SHA256:…` value. Repeating the same pin is safe. A different key requires
+a new Channel ID and new grants. SSH host trust and login checks still apply on every connection.
 Use its opaque Session ID and current short reference from the same Host:
 
 ```sh
@@ -60,7 +69,7 @@ channelterm channel bind CHANNEL_ID SESSION_ID SESSION_REF
 
 This contacts the running standalone HTTP Host with its human management credential. An explicit
 `--endpoint MCP_URL` uses the selected Host and requires its explicit credential. The configured
-serial endpoint or SSH login and port must match. The binding ends with the registration.
+serial endpoint or SSH login, host, port and presented host key must match. The binding ends with the registration.
 Discovery can then report the active connection. Binding supplies no terminal or file grant.
 
 ## Runtime presence

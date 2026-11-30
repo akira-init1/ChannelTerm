@@ -38,6 +38,8 @@ by opening a port. Check ownership/permissions before retrying; ChannelTerm does
 
 Each object includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), backend terminal capabilities, effective catalog permissions, `state` and `availability`. The current catalog grants only `channel.discover`. A resource without an explicit live binding reports `unbound` and `no_bound_session`. An operator-confirmed active binding reports `connected` and `discovery_only`. These tools do not infer a live Session from a matching address or label. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted. Continue to use the existing Session and transfer tools for live work.
 
+The SSH host key fingerprint stays in the operator's catalog. Agent discovery does not expose it.
+
 ## Client instance presence
 
 `client_instance` is presence bookkeeping, required for protocol writers and for Session readers on Hosts that enable idle reclamation; it remains optional for readers on keep-mode Hosts.

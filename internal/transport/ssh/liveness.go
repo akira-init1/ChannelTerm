@@ -20,6 +20,7 @@ var ErrWriteTimeout = errors.New("SSH write timed out; connection closed")
 // Shutdown closes the socket before joining workers, including a blocked probe.
 type liveClient struct {
 	*gossh.Client
+	hostFingerprint      string // Set on the authenticated root client before publishing it.
 	ready, stopped, done chan struct{}
 	once                 sync.Once
 	mu                   sync.Mutex

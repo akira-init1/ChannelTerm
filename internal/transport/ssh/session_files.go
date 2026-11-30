@@ -45,6 +45,10 @@ func (t *Transport) OpenShellConnection(ctx context.Context) (*Connection, chann
 // Done signals physical disconnect, independently of PTY closure.
 func (c *Connection) Done() <-chan struct{} { return c.client.FileConnectionDone() }
 
+// HostFingerprint identifies the verified public key presented during authentication.
+// Rekeying this connection must continue to present the same key.
+func (c *Connection) HostFingerprint() string { return c.client.hostFingerprint }
+
 // Disconnect fences future acquisitions and interrupts all of this socket's channels.
 // The Host joins admitted tasks separately after requesting cancellation.
 func (c *Connection) Disconnect() error {

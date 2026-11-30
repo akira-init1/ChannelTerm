@@ -26,10 +26,12 @@ func runChannel(ctx context.Context, args []string, output io.Writer) error {
   remove CHANNEL_ID
   show-to CHANNEL_ID AGENT_ID
   hide-from CHANNEL_ID AGENT_ID
+  pin-ssh CHANNEL_ID SHA256_FINGERPRINT
   bind CHANNEL_ID SESSION_ID SESSION_REF [--endpoint MCP_URL]
 
 Manage the saved catalog of the local Host account. Create, list and info return JSON.
 Use the ID returned by create for changes. Removing a definition leaves live Sessions alone.
+Pin an SSH resource to its independently verified host key before binding it.
 Bind confirms the device you verified on the running Host for this connection only.`)
 		return err
 	}
@@ -91,6 +93,10 @@ Bind confirms the device you verified on the running Host for this connection on
 		if len(args) == 2 {
 			return catalog.Remove(ctx, args[1])
 		}
+	case "pin-ssh":
+		if len(args) == 3 {
+			return catalog.PinSSHHostKey(ctx, args[1], args[2])
+		}
 	case "show-to", "hide-from":
 		if len(args) != 3 {
 			break
@@ -127,7 +133,7 @@ func bindChannel(ctx context.Context, endpoint, id, sessionID, ref string) error
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("bind Channel: HTTP %d; check management credentials, the configured endpoint and the current Session ID and reference", resp.StatusCode)
+		return fmt.Errorf("bind Channel: HTTP %d; check management credentials, the endpoint, pinned SSH host key and current Session registration", resp.StatusCode)
 	}
 	return nil
 }

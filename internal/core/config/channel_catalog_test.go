@@ -6,8 +6,127 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
+
+func TestChannelCatalogPreservesV1BeforeExplicitEdit(t *testing.T) {
+	const id = "CH-0123456789abcdef0123456789abcdef"
+	const agent = "CL-0123456789abcdef0123456789abcdef"
+	const pin = "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	tag := strings.Repeat("1", 64)
+	original := "{ \"version\": 1, \"channels\": [{\"id\":\"" + id + "\",\"name\":\"bench\",\"endpoint\":\"dev@host\",\"backend\":\"ssh\",\"ssh_port\":22,\"readers\":{\"" + agent + "\":\"" + tag + "\"}}] }\r\n"
+	for _, backup := range []string{"missing", "matching", "conflicting", "directory"} {
+		t.Run(backup, func(t *testing.T) {
+			s := ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
+			if err := os.WriteFile(s.Path, []byte(original), 0600); err != nil {
+				t.Fatal(err)
+			}
+			assertFile := func(path, want string) {
+				t.Helper()
+				got, err := os.ReadFile(path)
+				if err != nil || string(got) != want {
+					t.Fatalf("unexpected contents of %s: %q, %v", path, got, err)
+				}
+			}
+			visible, err := s.VisibleTo(agent, tag)
+			if err != nil || len(visible) != 1 || visible[0].SSHHostKey != "" {
+				t.Fatal(visible, err)
+			}
+			if err := s.Rename(t.Context(), "unknown", "name"); err == nil {
+				t.Fatal("unknown edit accepted")
+			}
+			assertFile(s.Path, original)
+			path := s.Path + ".v1.bak"
+			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatal("backup created by read or failed edit", err)
+			}
+			if backup == "directory" {
+				if err := os.Mkdir(path, 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.PinSSHHostKey(t.Context(), id, pin); err == nil {
+					t.Fatal("accepted backup directory")
+				}
+				assertFile(s.Path, original)
+				return
+			}
+			if backup != "missing" {
+				data := original
+				if backup == "conflicting" {
+					data = "previous backup"
+				}
+				if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			err = s.PinSSHHostKey(t.Context(), id, pin)
+			if backup == "conflicting" {
+				if err == nil {
+					t.Fatal("conflicting backup accepted")
+				}
+				assertFile(s.Path, original)
+				assertFile(path, "previous backup")
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertFile(path, original)
+			f, err := s.read()
+			if err != nil || f.Version != 2 {
+				t.Fatal("catalog version after edit", f.Version, err)
+			}
+			visible, err = s.VisibleTo(agent, tag)
+			if err != nil || len(visible) != 1 || visible[0].ID != id || visible[0].SSHHostKey != pin {
+				t.Fatal(visible, err)
+			}
+			if other, err := s.VisibleTo(agent, strings.Repeat("2", 64)); err != nil || len(other) != 0 {
+				t.Fatal("credential generation changed", other, err)
+			}
+		})
+	}
+}
+
+func TestChannelCatalogPinIsImmutableAndCanonical(t *testing.T) {
+	s := ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
+	ctx := t.Context()
+	serial, err := s.Create(ctx, "console", "serial", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := "SHA256:" + strings.Repeat("A", 43)
+	if err := s.PinSSHHostKey(ctx, serial.ID, pin); err == nil {
+		t.Fatal("accepted SSH pin on serial")
+	}
+	saved, err := s.Create(ctx, "shell", "ssh", "dev@host", 22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{"", "MD5:00", pin + "=", pin[:len(pin)-1], pin + "\n", pin[:len(pin)-1] + "B"} {
+		if err := s.PinSSHHostKey(ctx, saved.ID, invalid); err == nil {
+			t.Fatalf("accepted invalid fingerprint %q", invalid)
+		}
+	}
+	second := "SHA256:B" + strings.Repeat("A", 42)
+	done := make(chan error, 2)
+	for _, candidate := range []string{pin, second} {
+		go func() { done <- s.PinSSHHostKey(ctx, saved.ID, candidate) }()
+	}
+	if a, b := <-done, <-done; (a == nil) == (b == nil) {
+		t.Fatalf("competing pins: %v / %v", a, b)
+	}
+	if err := s.Rename(ctx, saved.ID, "renamed"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ByID(saved.ID)
+	if err != nil || (got.SSHHostKey != pin && got.SSHHostKey != second) {
+		t.Fatal(got, err)
+	}
+	if err := s.PinSSHHostKey(ctx, saved.ID, got.SSHHostKey); err != nil {
+		t.Fatal("repeating confirmed pin", err)
+	}
+}
 
 func TestChannelCatalogConcurrentCreateAndRestart(t *testing.T) {
 	store := ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
@@ -66,7 +185,7 @@ func TestChannelCatalogRejectsInvalidTransaction(t *testing.T) {
 			t.Fatalf("accepted %+v", q)
 		}
 	}
-	broken := []byte(`{"version":2,"channels":[]}`)
+	broken := []byte(`{"version":99,"channels":[]}`)
 	if err := os.WriteFile(store.Path, broken, 0600); err != nil {
 		t.Fatal(err)
 	}

@@ -83,6 +83,7 @@ separate from call status. Each use has `agent_id`, `channel_id`, `session_id`, 
 On a standalone HTTP Host, a human management client can POST
 `{"channel_id":"CH-…","session_id":"…","session_ref":"SER-1"}` to `/gui/v1/channels/bind`
 after verifying the device. The Host checks the saved endpoint and exact open registration.
+SSH also requires a previously pinned host key matching the authenticated connection.
 A 204 confirms the binding, a 403 denies the caller, and a 409 requires checking the catalog,
 endpoint and registration again. The request grants no device access and performs no device I/O.
 The binding lasts through renames and ends when the Session registration goes away.

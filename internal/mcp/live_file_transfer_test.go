@@ -28,8 +28,9 @@ func TestMCPAuthenticatedSSHFileTransfer(t *testing.T) {
 	t.Run("terminal-exit/password", func(t *testing.T) { checkLiveFileTransfer(t, true) })
 }
 
-func TestBindSavedSSHChannelRequiresMatchingAuthenticatedLogin(t *testing.T) {
-	cfg, peer := liveFilePeer(t, "password", 1)
+func TestBindSavedSSHChannelRequiresMatchingAuthenticatedPeerAndLogin(t *testing.T) {
+	next, _ := liveFixtureIdentity(t)
+	cfg, peer := liveFilePeerWithNextKey(t, "password", 2, next)
 	ctx := t.Context()
 	catalog := config.ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
 	m := session.NewManager()
@@ -43,18 +44,46 @@ func TestBindSavedSSHChannelRequiresMatchingAuthenticatedLogin(t *testing.T) {
 		t.Fatal(err)
 	}
 	human := testControlContext(ctx)
-	for _, user := range []string{"other", cfg.User} {
-		saved, err := catalog.Create(ctx, user, "ssh", user+"@"+cfg.Host, cfg.Port)
+	var original string
+	for _, tc := range []struct{ name, user, pin string }{
+		{"unpinned", cfg.User, ""},
+		{"wrong-key", cfg.User, gossh.FingerprintSHA256(next.PublicKey())},
+		{"wrong-account", "other", peer.hostFingerprint},
+		{"verified", cfg.User, peer.hostFingerprint},
+	} {
+		saved, err := catalog.Create(ctx, tc.name, "ssh", tc.user+"@"+cfg.Host, cfg.Port)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if tc.pin != "" {
+			if err := catalog.PinSSHHostKey(ctx, saved.ID, tc.pin); err != nil {
+				t.Fatal(err)
+			}
+		}
 		err = a.BindSavedChannel(human, saved.ID, opened.Info.ID, opened.Info.Metadata.Reference)
-		if (err == nil) != (user == cfg.User) {
-			t.Fatalf("bind login %q: %v", user, err)
+		if (err == nil) != (tc.name == "verified") {
+			t.Fatalf("bind %s: %v", tc.name, err)
+		}
+		if err == nil {
+			original = saved.ID
 		}
 	}
 	if peer.authenticated.Load() != 1 || peer.channels.Load() != 1 {
 		t.Fatal("binding opened another connection or channel")
+	}
+	<-peer.pty
+	if _, err := a.CloseSession(app.WithLocalOperator(ctx), opened.Info.ID); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := a.OpenSSH(app.WithLocalOperator(ctx), app.OpenSSHRequest{Config: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.BindSavedChannel(human, original, replacement.Info.ID, replacement.Info.Metadata.Reference); err == nil {
+		t.Fatal("replacement with another trusted key inherited the saved identity")
+	}
+	if peer.authenticated.Load() != 2 || peer.channels.Load() != 2 {
+		t.Fatal("expected exactly one terminal per authenticated peer")
 	}
 }
 func checkLiveFileTransfer(t *testing.T, terminalExit bool) {

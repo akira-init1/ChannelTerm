@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -24,11 +25,12 @@ import (
 // describes where to connect. It conveys neither peer identity nor authority.
 // A serial endpoint names a native port. An SSH endpoint names USER@HOST.
 type SavedChannel struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Backend  string `json:"backend"`
-	Endpoint string `json:"endpoint"`
-	SSHPort  int    `json:"ssh_port,omitempty"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Backend    string `json:"backend"`
+	Endpoint   string `json:"endpoint"`
+	SSHPort    int    `json:"ssh_port,omitempty"`
+	SSHHostKey string `json:"ssh_host_key,omitempty"`
 }
 
 // ChannelCatalog owns the persistent resource definitions in one local Host
@@ -81,18 +83,30 @@ func (c SavedChannel) validate() error {
 	}
 	switch c.Backend {
 	case "serial":
-		if c.SSHPort != 0 {
-			return errors.New("serial Channels do not accept an SSH port")
+		if c.SSHPort != 0 || c.SSHHostKey != "" {
+			return errors.New("serial Channels do not accept SSH settings")
 		}
 	case "ssh":
 		user, host, ok := strings.Cut(c.Endpoint, "@")
 		if !ok || !channelUserPattern.MatchString(user) || !validChannelHost(host) || c.SSHPort < 1 || c.SSHPort > 65535 {
 			return errors.New("SSH Channels require USER@HOST and a port from 1 to 65535")
 		}
+		if c.SSHHostKey != "" && !validHostFingerprint(c.SSHHostKey) {
+			return errors.New("invalid SHA256 SSH host key fingerprint")
+		}
 	default:
 		return errors.New("Channel backend must be serial or ssh")
 	}
 	return nil
+}
+
+func validHostFingerprint(value string) bool {
+	payload, ok := strings.CutPrefix(value, "SHA256:")
+	if !ok {
+		return false
+	}
+	digest, err := base64.RawStdEncoding.Strict().DecodeString(payload)
+	return err == nil && len(digest) == sha256.Size && base64.RawStdEncoding.EncodeToString(digest) == payload
 }
 
 // A grant names the credential generation. Rotation invalidates the tag even
@@ -104,8 +118,9 @@ type channelRecord struct {
 }
 
 type channelCatalogFile struct {
-	Version  int             `json:"version"`
-	Channels []channelRecord `json:"channels"`
+	Version    int             `json:"version"`
+	Channels   []channelRecord `json:"channels"`
+	originalV1 []byte
 }
 
 // List returns a detached snapshot in creation order. A missing catalog is
@@ -123,12 +138,12 @@ func (s ChannelCatalog) VisibleTo(clientID, tag string) ([]SavedChannel, error) 
 }
 
 func (s ChannelCatalog) selectChannels(id, tag string, all bool) ([]SavedChannel, error) {
-	rows, err := s.read()
+	file, err := s.read()
 	if err != nil {
 		return nil, err
 	}
-	out := make([]SavedChannel, 0, len(rows))
-	for _, row := range rows {
+	out := make([]SavedChannel, 0, len(file.Channels))
+	for _, row := range file.Channels {
 		if all || row.Readers[id] == tag {
 			out = append(out, row.SavedChannel)
 		}
@@ -136,29 +151,37 @@ func (s ChannelCatalog) selectChannels(id, tag string, all bool) ([]SavedChannel
 	return out, nil
 }
 
-func (s ChannelCatalog) read() ([]channelRecord, error) {
+func (s ChannelCatalog) read() (channelCatalogFile, error) {
 	f, err := os.Open(s.Path)
 	if errors.Is(err, os.ErrNotExist) {
-		return []channelRecord{}, nil
+		return channelCatalogFile{Version: 2, Channels: []channelRecord{}}, nil
 	}
 	if err != nil {
-		return nil, err
+		return channelCatalogFile{}, err
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxCatalogBytes+1))
 	if err != nil {
-		return nil, err
+		return channelCatalogFile{}, err
 	}
 	var file channelCatalogFile
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
-	if len(data) > maxCatalogBytes || !utf8.Valid(data) || d.Decode(&file) != nil || d.Decode(new(any)) != io.EOF || file.Version != 1 || file.Channels == nil {
-		return nil, errors.New("invalid or unsupported Channel catalog")
+	if len(data) > maxCatalogBytes || !utf8.Valid(data) || d.Decode(&file) != nil || d.Decode(new(any)) != io.EOF || (file.Version != 1 && file.Version != 2) || file.Channels == nil {
+		return channelCatalogFile{}, errors.New("invalid or unsupported Channel catalog")
 	}
 	if err := validateChannels(file.Channels); err != nil {
-		return nil, err
+		return channelCatalogFile{}, err
 	}
-	return file.Channels, nil
+	if file.Version == 1 {
+		for _, c := range file.Channels {
+			if c.SSHHostKey != "" {
+				return channelCatalogFile{}, errors.New("version 1 Channel catalog cannot define SSH trust")
+			}
+		}
+		file.originalV1 = data
+	}
+	return file, nil
 }
 
 func validateChannels(channels []channelRecord) error {
@@ -194,14 +217,14 @@ func (s ChannelCatalog) update(ctx context.Context, change func([]channelRecord)
 		if err != nil {
 			return err
 		}
-		next, err := change(current)
+		next, err := change(current.Channels)
 		if err != nil {
 			return err
 		}
 		if err := validateChannels(next); err != nil {
 			return err
 		}
-		data, err := json.MarshalIndent(channelCatalogFile{Version: 1, Channels: next}, "", "  ")
+		data, err := json.MarshalIndent(channelCatalogFile{Version: 2, Channels: next}, "", "  ")
 		if err != nil {
 			return err
 		}
@@ -211,8 +234,57 @@ func (s ChannelCatalog) update(ctx context.Context, change func([]channelRecord)
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if current.originalV1 != nil {
+			if err := s.preserveV1(current.originalV1); err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+		}
 		return writeFileAtomically(s.Path, append(data, '\n'), 0o600)
 	})
+}
+
+// Preserve the exact source bytes before the first operator edit upgrades the
+// catalog. A conflicting backup blocks publication. All catalog writers hold
+// the same lock. A backup is never used as runtime authority.
+func (s ChannelCatalog) preserveV1(original []byte) error {
+	path := s.Path + ".v1.bak"
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, os.ErrExist) {
+		info, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return errors.New("Channel catalog backup must be a regular file")
+		}
+		backup, err := os.OpenFile(path, os.O_RDWR, 0)
+		if err != nil {
+			return err
+		}
+		defer backup.Close()
+		prior, err := io.ReadAll(io.LimitReader(backup, maxCatalogBytes+1))
+		if err != nil || !bytes.Equal(original, prior) {
+			return errors.New("existing Channel catalog backup differs; original catalog preserved")
+		}
+		// A previous process may have written all bytes without finishing
+		// the durability barrier. Complete it before replacing the catalog.
+		if err := backup.Sync(); err != nil {
+			return err
+		}
+		return syncDirectory(filepath.Dir(path))
+	}
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(original)
+	err = errors.Join(err, f.Sync(), f.Close())
+	if err != nil {
+		return errors.Join(err, os.Remove(path))
+	}
+	return syncDirectory(filepath.Dir(path))
 }
 
 // Create allocates a new identity even if an operator reuses a deleted name.
@@ -225,7 +297,7 @@ func (s ChannelCatalog) Create(ctx context.Context, name, backend, endpoint stri
 	if backend == "ssh" && port == 0 {
 		port = 22
 	}
-	c := SavedChannel{"CH-" + hex.EncodeToString(random[:]), name, backend, endpoint, port}
+	c := SavedChannel{ID: "CH-" + hex.EncodeToString(random[:]), Name: name, Backend: backend, Endpoint: endpoint, SSHPort: port}
 	if err := s.update(ctx, func(all []channelRecord) ([]channelRecord, error) {
 		return append(all, channelRecord{SavedChannel: c}), nil
 	}); err != nil {
@@ -260,15 +332,38 @@ func (s ChannelCatalog) Remove(ctx context.Context, id string) error {
 
 // ByID looks up an exact saved definition without interpreting a nickname.
 func (s ChannelCatalog) ByID(id string) (SavedChannel, error) {
-	all, err := s.read()
+	file, err := s.read()
 	if err != nil {
 		return SavedChannel{}, err
 	}
-	i, err := channelIndex(all, id)
+	i, err := channelIndex(file.Channels, id)
 	if err != nil {
 		return SavedChannel{}, err
 	}
-	return all[i].SavedChannel, nil
+	return file.Channels[i].SavedChannel, nil
+}
+
+// PinSSHHostKey records the operator's independently verified fingerprint.
+// A different peer needs a new resource ID and independent authorization.
+func (s ChannelCatalog) PinSSHHostKey(ctx context.Context, id, fingerprint string) error {
+	if !validHostFingerprint(fingerprint) {
+		return errors.New("expected an OpenSSH SHA256 host key fingerprint")
+	}
+	return s.update(ctx, func(all []channelRecord) ([]channelRecord, error) {
+		i, err := channelIndex(all, id)
+		if err != nil {
+			return nil, err
+		}
+		c := &all[i]
+		if c.Backend != "ssh" {
+			return nil, errors.New("only SSH Channels have a host key")
+		}
+		if c.SSHHostKey != "" && c.SSHHostKey != fingerprint {
+			return nil, errors.New("a changed SSH host key requires a new saved Channel")
+		}
+		c.SSHHostKey = fingerprint
+		return all, nil
+	})
 }
 
 func channelIndex(all []channelRecord, id string) (int, error) {

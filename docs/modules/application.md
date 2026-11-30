@@ -17,7 +17,9 @@ no GUI-specific lifecycle or authentication policy is added to Core.
 The standalone Host supplies its saved resource catalog to Application. Discovery projects the public fields using the resource grants and the credential generation verified at request authentication. It does not enumerate hardware, acquire leases or retain Sessions. [Discovery contract](../reference/mcp-tools.md#saved-channel-discovery).
 
 Human management can associate an exact saved ID with an open registration for the verified
-endpoint. The SSH check additionally requires the Host's authenticated connection. A binding
+endpoint. For SSH, Application compares the saved login, host, port and pinned host key with
+the Host-owned authenticated connection for that registration. A missing or different pin
+rejects binding even if the new peer is separately trusted for SSH. A binding
 is scoped to one registration and supplies no operation authority.
 
 ## Managed file-transfer tasks

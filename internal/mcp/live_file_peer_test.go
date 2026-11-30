@@ -37,6 +37,7 @@ func (fixtureSpace) StatVFS(*sftp.Request) (*sftp.StatVFS, error) {
 // The peer serves a bounded number of sequential logins. Its SCP command dispatcher
 // recognizes the fixture operations on one memory file and never starts a shell.
 type filePeer struct {
+	hostFingerprint                       string
 	socket                                atomic.Pointer[net.TCPConn]
 	hold, reject                          atomic.Bool
 	pending                               chan gossh.NewChannel
@@ -60,6 +61,13 @@ var fixtureBody = bytes.Repeat([]byte("ChannelTerm\x00transfer\n"), 1024)
 
 func liveFilePeer(t *testing.T, auth string, logins int) (sshtransport.Config, *filePeer) {
 	t.Helper()
+	return liveFilePeerWithNextKey(t, auth, logins, nil)
+}
+
+// Both keys are trusted at the SSH layer so a different peer on the same
+// listener must be detected independently by saved Channel binding.
+func liveFilePeerWithNextKey(t *testing.T, auth string, logins int, next gossh.Signer) (sshtransport.Config, *filePeer) {
+	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -67,13 +75,18 @@ func liveFilePeer(t *testing.T, auth string, logins int) (sshtransport.Config, *
 	t.Cleanup(func() { listener.Close() })
 	key, _ := liveFixtureIdentity(t)
 	trust := filepath.Join(t.TempDir(), "known_hosts")
-	if err := os.WriteFile(trust, []byte(knownhosts.Line([]string{listener.Addr().String()}, key.PublicKey())+"\n"), 0600); err != nil {
+	hosts := []string{listener.Addr().String()}
+	entries := knownhosts.Line(hosts, key.PublicKey()) + "\n"
+	if next != nil {
+		entries += knownhosts.Line(hosts, next.PublicKey()) + "\n"
+	}
+	if err := os.WriteFile(trust, []byte(entries), 0600); err != nil {
 		t.Fatal(err)
 	}
 	password := rand.Text()
 	h := sftp.InMemHandler()
 	h.FileCmd = fixtureSpace{h.FileCmd}
-	peerState := &filePeer{pending: make(chan gossh.NewChannel, 1), pty: make(chan gossh.Channel, 1)}
+	peerState := &filePeer{hostFingerprint: gossh.FingerprintSHA256(key.PublicKey()), pending: make(chan gossh.NewChannel, 1), pty: make(chan gossh.Channel, 1)}
 	config := &gossh.ServerConfig{PasswordCallback: func(m gossh.ConnMetadata, p []byte) (*gossh.Permissions, error) {
 		if m.User() != "fixture" || string(p) != password {
 			return nil, errors.New("fixture credential mismatch")
@@ -169,7 +182,10 @@ func liveFilePeer(t *testing.T, auth string, logins int) (sshtransport.Config, *
 	go func() {
 		defer close(serverDone)
 		defer listener.Close()
-		for range logins {
+		for i := range logins {
+			if i == 1 && next != nil {
+				config.AddHostKey(next)
+			}
 			socket, err := listener.Accept()
 			if err != nil {
 				return
