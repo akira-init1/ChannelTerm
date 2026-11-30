@@ -170,7 +170,7 @@ func TestDelayedFileTransferExpiryDoesNotCloseReplacementRegistration(t *testing
 		}
 		time.Sleep(time.Second)
 		old := <-expired
-		if _, err := a.CloseSession(original.ID()); err != nil {
+		if _, err := a.CloseSession(WithLocalOperator(t.Context()), original.ID()); err != nil {
 			t.Fatal(err)
 		}
 		replacement := newFakeConnectedSession(original.ID())
@@ -223,7 +223,7 @@ func TestFileTransferExpiryKeepsExclusionUntilConcurrentCloserFinishes(t *testin
 			t.Fatal(err)
 		}
 		done := make(chan error, 1)
-		go func() { _, err := a.CloseSession(terminal.ID()); done <- err }()
+		go func() { _, err := a.CloseSession(WithLocalOperator(t.Context()), terminal.ID()); done <- err }()
 		<-terminal.entered
 		// Explicit closure has removed the registration, but has not reached
 		// Channel.Close. Expiry's own remove now fails and must retain exclusion.

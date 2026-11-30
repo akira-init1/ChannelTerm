@@ -1014,7 +1014,9 @@ Closing a Session also discards its lease state.
 
 ## `terminal_close`
 
-Purpose: remove one Session from the Manager, close its Transport, and release the endpoint.
+An authenticated human manager can explicitly remove a Session and release its endpoint using
+the current instance and control generation. For SSH this disconnects the login and joins its
+managed file tasks. A remote shell exiting on its own releases only the terminal use.
 
 - Required input: non-empty `session_id` (opaque ID or short Session reference).
 - Optional input: none.

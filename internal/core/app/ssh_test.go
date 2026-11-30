@@ -74,7 +74,7 @@ func TestOpenSSHRegistersReusesAndSeparatesUsersAndPorts(t *testing.T) {
 	if err != nil || fourth.Reused || fourth.Info.Metadata.Reference != "SSH-3" {
 		t.Fatalf("port=%+v, %v", fourth, err)
 	}
-	if _, err := application.CloseSession("SSH-1"); err != nil || !created[0].closed {
+	if _, err := application.CloseSession(WithLocalOperator(t.Context()), "SSH-1"); err != nil || !created[0].closed {
 		t.Fatalf("close=%v", err)
 	}
 	if err := manager.Close(); err != nil {

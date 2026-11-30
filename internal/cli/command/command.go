@@ -967,7 +967,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	terminal := applicationSession{application: application, identifier: opened.Info.ID, ctx: sessionCtx}
 	rawInput, stopInputEcho, err := terminalinput.MakeRaw(input)
 	if err != nil {
-		_, _ = application.CloseSession(opened.Info.ID)
+		_, _ = application.CloseSession(context.WithoutCancel(sessionCtx), opened.Info.Metadata.Reference)
 		return fmt.Errorf("configure console input: %w", err)
 	}
 	input = rawInput
@@ -978,7 +978,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		// restoring the console guarantees no command-owned goroutine can write
 		// terminal output after runSerialWithTarget returns.
 		cancel()
-		_, closeErr := application.CloseSession(opened.Info.ID)
+		_, closeErr := application.CloseSession(context.WithoutCancel(sessionCtx), opened.Info.Metadata.Reference)
 		if inputDone != nil {
 			<-inputDone
 		}

@@ -145,7 +145,7 @@ func TestOldMonitorDepartureLeavesReplacementOpen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.CloseSession("board"); err != nil {
+	if _, err := a.CloseSession(WithLocalOperator(t.Context()), "board"); err != nil {
 		t.Fatal(err)
 	}
 	next := newFakeConnectedSession("board")
@@ -287,7 +287,7 @@ func TestIdleOldRegistrationCannotCloseReopenedID(t *testing.T) {
 	sweepIdle(t, a)
 	old, _ := a.manager.Get("board")
 	ref, _ := a.manager.Reference("board")
-	_, _ = a.CloseSession("board")
+	_, _ = a.CloseSession(WithLocalOperator(t.Context()), "board")
 	newSession := newFakeConnectedSession("board")
 	_ = newSession.Connect(context.Background())
 	if err := a.manager.Register(newSession); err != nil {
@@ -407,8 +407,8 @@ func (s *idleBlockingClose) Close() error {
 func TestIdleCloseRunsOutsideAdmissionAndPreventsConcurrentExit(t *testing.T) {
 	a, ctx, now := idleFixture(t)
 	a.idle.policy.ExitTimeout = time.Second
-	_, _ = a.CloseSession("board")
-	_, _ = a.CloseSession("other")
+	_, _ = a.CloseSession(WithLocalOperator(t.Context()), "board")
+	_, _ = a.CloseSession(WithLocalOperator(t.Context()), "other")
 	terminal := newFakeConnectedSession("blocked")
 	_ = terminal.Connect(ctx)
 	blocked := &idleBlockingClose{Session: terminal, started: make(chan struct{}), release: make(chan struct{})}

@@ -729,7 +729,7 @@ func (a *Application) recoverControl(r *sessionControl, lease SessionLease, resu
 		restored = false
 	}
 	if !restored {
-		_, _ = a.CloseSession(r.reference)
+		_, _ = a.closeSession(r.reference)
 	}
 	a.leases.mu.Lock()
 	if restored && result.RequestedBy.ID != "" {
@@ -846,14 +846,21 @@ func (a *Application) bindPreparingControl(id string, p ControlProof, cancel con
 	}
 }
 
-// CloseSessionForClient fences explicit management removal against takeover.
+// CloseSession admits a local operator or a credentialed management request.
 // Removal is atomic with the version check; potentially blocking Close runs
 // after releasing control locks and never targets a reused registration.
-func (a *Application) CloseSessionForClient(ctx context.Context, id string) (session.SessionInfo, error) {
-	if !controlExternal(ctx) {
-		return a.CloseSession(id)
+func (a *Application) CloseSession(ctx context.Context, id string) (session.SessionInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return session.SessionInfo{}, err
 	}
 	if err := CheckClientAccess(ctx, ClientManage); err != nil {
+		return session.SessionInfo{}, err
+	}
+	if localOperator(ctx) {
+		return a.closeSession(id)
+	}
+	ctx = ExternalControl(ctx)
+	if err := RequireControlIdentity(ctx); err != nil {
 		return session.SessionInfo{}, err
 	}
 	t, ref, err := a.controlTarget(id)

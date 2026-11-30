@@ -397,12 +397,28 @@ func TestControlStaleManagementCannotCloseSuccessor(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = waitControlOutcome(t, a, user, controlProof(v))
-	if _, err := a.CloseSessionForClient(WithControlProof(user, controlProof(v)), "board"); !errors.Is(err, ErrControlStale) {
+	if _, err := a.CloseSession(WithControlProof(user, controlProof(v)), "board"); !errors.Is(err, ErrControlStale) {
 		t.Fatal(err)
 	}
 	current, err := a.SessionControl(user, "board")
 	if err != nil || !current.Writable {
 		t.Fatal("stale close affected takeover", current, err)
+	}
+}
+
+func TestCloseSessionRequiresManagementAndCurrentControl(t *testing.T) {
+	a, agent, _ := instanceFixture(t)
+	human := WithClientIdentity(t.Context(), session.ClientIdentity{ID: "CL-user", Kind: "user"})
+	for _, ctx := range []context.Context{
+		t.Context(), WithStdioObserver(t.Context()), WithClientAccess(agent, ClientAccess{Write: true}),
+		WithClientAccess(human, ClientAccess{Manage: true}),
+	} {
+		if _, err := a.CloseSession(ctx, "board"); err == nil {
+			t.Fatal("closed a Session without management authority and control")
+		}
+	}
+	if _, err := a.CloseSession(WithLocalOperator(t.Context()), "board"); err != nil {
+		t.Fatalf("local operator could not close original registration: %v", err)
 	}
 }
 

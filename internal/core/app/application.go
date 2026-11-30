@@ -776,10 +776,10 @@ func (a *Application) LeaseStatus(identifier string) (SessionLease, bool, error)
 	return lease, ok, nil
 }
 
-// CloseSession removes and closes a managed Session identified by its opaque
-// ID or short reference. It returns the pre-close SessionInfo so adapters can
-// report stable metadata without retaining the Session object.
-func (a *Application) CloseSession(identifier string) (session.SessionInfo, error) {
+// closeSession releases a registration for a local operator or Host recovery.
+// Recovery must pass its captured registration reference. The pre-close
+// metadata can be reported without retaining the Session object.
+func (a *Application) closeSession(identifier string) (session.SessionInfo, error) {
 	identifier = strings.TrimSpace(identifier)
 	if identifier == "" {
 		return session.SessionInfo{}, ErrSessionNotFound

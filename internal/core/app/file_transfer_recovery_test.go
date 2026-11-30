@@ -150,7 +150,7 @@ func (s *leasedRecoverySession) AbortFileTransferRecovery(context.Context) error
 	if s.scenario == "close-rpc-failed" {
 		return errors.New("injected close RPC failure")
 	}
-	_, err := s.app.CloseSession(s.terminal.ID())
+	_, err := s.app.closeSession(s.terminal.ID())
 	return err
 }
 

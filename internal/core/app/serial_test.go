@@ -186,7 +186,7 @@ func TestApplicationOwnsTransportNeutralSessionLifecycle(t *testing.T) {
 	if written, err := application.WriteSession(WithLocalOperator(context.Background()), "SSH-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("status\n")}); err != nil || written != 7 {
 		t.Fatalf("WriteSession() = %d, %v, want 7, nil", written, err)
 	}
-	closed, err := application.CloseSession("SSH-1")
+	closed, err := application.CloseSession(WithLocalOperator(t.Context()), "SSH-1")
 	if err != nil || closed.ID != "ssh-session" || !terminal.closed {
 		t.Fatalf("CloseSession() = %#v, %v, closed=%t", closed, err, terminal.closed)
 	}
@@ -249,7 +249,7 @@ func TestApplicationRoutesCoreUseCases(t *testing.T) {
 	if got := string(terminal.writtenData()); got != "status\n" {
 		t.Errorf("written data = %q, want status command", got)
 	}
-	closed, err := application.CloseSession("SER-1")
+	closed, err := application.CloseSession(WithLocalOperator(t.Context()), "SER-1")
 	if err != nil || closed.ID != "session-8" || !terminal.closed {
 		t.Errorf("CloseSession() = %#v, %v, closed=%t", closed, err, terminal.closed)
 	}

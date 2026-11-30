@@ -70,7 +70,7 @@ func TestResizeControlCreationTakeoverReleaseAndRegistration(t *testing.T) {
 	if err := a.ResizeSessionOwned(cancelled, terminal.ID(), third, 90, 30); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err := a.CloseSession(terminal.ID()); err != nil {
+	if _, err := a.CloseSession(WithLocalOperator(t.Context()), terminal.ID()); err != nil {
 		t.Fatal(err)
 	}
 	replacement := &resizeSession{fakeConnectedSession: newFakeConnectedSession(terminal.ID())}

@@ -61,7 +61,7 @@ func TestFileTransferConfirmationExpiresWhileOwnerRenews(t *testing.T) {
 		if _, err := a.WriteSessionWithLease(WithLocalOperator(context.Background()), terminal.ID(), "owner", session.WriteRequest{Actor: session.ActorSystem, Data: []byte("next block")}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := a.CloseSession(terminal.ID()); err != nil {
+		if _, err := a.CloseSession(WithLocalOperator(t.Context()), terminal.ID()); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -275,7 +275,7 @@ func TestFileTransferConfirmationTerminalCleanup(t *testing.T) {
 						t.Fatal(err)
 					}
 				case "close":
-					if _, err := a.CloseSession(terminal.ID()); err != nil {
+					if _, err := a.CloseSession(WithLocalOperator(t.Context()), terminal.ID()); err != nil {
 						t.Fatal(err)
 					}
 				case "lease-expiry":
@@ -307,8 +307,8 @@ func TestFileTransferConfirmationTerminalCleanup(t *testing.T) {
 				} else if terminal.State() != session.StateClosed {
 					t.Fatal("timeout reopened Session")
 				}
-				_, _ = a.CloseSession(terminal.ID())
-				_, _ = a.CloseSession(terminal.ID())
+				_, _ = a.CloseSession(WithLocalOperator(t.Context()), terminal.ID())
+				_, _ = a.CloseSession(WithLocalOperator(t.Context()), terminal.ID())
 			})
 		})
 	}

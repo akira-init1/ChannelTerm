@@ -1505,7 +1505,7 @@ func (t *closeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resul
 	if identifier == "" {
 		return nil, ErrSessionIDRequired
 	}
-	closed, err := t.application.CloseSessionForClient(ctx, identifier)
+	closed, err := t.application.CloseSession(ctx, identifier)
 	if err != nil {
 		if errors.Is(err, app.ErrSessionNotFound) {
 			return nil, fmt.Errorf("%w: %q", ErrSessionNotFound, identifier)

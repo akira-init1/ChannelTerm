@@ -75,7 +75,7 @@ func (s managedTransferSession) FileTransferCancellationCheckpoint(ctx context.C
 
 // AbortFileTransferRecovery removes only the originally captured registration.
 func (s managedTransferSession) AbortFileTransferRecovery(context.Context) error {
-	_, err := s.app.CloseSession(s.ref)
+	_, err := s.app.closeSession(s.ref)
 	return err
 }
 
@@ -121,7 +121,7 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 		<-done
 		cancel()
 		if errors.Is(err, ErrFileTransferRecoveryUnconfirmed) {
-			_, closeErr := a.CloseSession(q.SessionID)
+			_, closeErr := a.closeSession(q.SessionID)
 			err = errors.Join(err, closeErr)
 			return
 		}

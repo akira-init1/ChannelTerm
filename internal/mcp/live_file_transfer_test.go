@@ -301,7 +301,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		if err := peer.socket.Load().Close(); err != nil {
 			t.Fatal(err)
 		}
-	} else if _, err := a.CloseSession(id); err != nil {
+	} else if _, err := a.CloseSession(app.WithLocalOperator(t.Context()), id); err != nil {
 		t.Fatal(err)
 	}
 	state := finish(task, "status")
