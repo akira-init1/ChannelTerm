@@ -87,6 +87,34 @@ func TestManualRevocationSurvivesEarlierRequestCancellation(t *testing.T) {
 	}
 }
 
+func TestDetachedWorkerRetainsGuardAfterRequestFinishes(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	agent := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "worker", Kind: "agent"}), ClientAccess{Write: true})
+	request, finishRequest, err := a.GuardSessionCall(agent, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := a.connectionFor("board")
+	worker, finishWorker, err := a.guardConnection(context.WithoutCancel(request), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := finishRequest(); err != nil {
+		t.Fatal(err)
+	}
+	if worker.Err() != nil {
+		t.Fatal("request exit stopped independent work")
+	}
+	a.applyConnectionPolicy(key, true)
+	a.applyConnectionPolicy(key, false)
+	if !errors.Is(context.Cause(worker), ErrManualOnly) {
+		t.Fatal("detached worker missed endpoint revocation", context.Cause(worker))
+	}
+	if err := finishWorker(); !errors.Is(err, ErrManualOnly) {
+		t.Fatal("detached worker published a revoked result", err)
+	}
+}
+
 func TestTerminalHistoryChecksPrincipalAndManualPolicyAtApplication(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	agent := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "reader", Kind: "agent"}), ClientAccess{})

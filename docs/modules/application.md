@@ -854,6 +854,8 @@ boundary. Application captures the stream and policy endpoint together. A compou
 cannot continue reading a successor registration using the old Session ID. Enabling manual-only
 protection discards pending automation results even if the policy is subsequently lifted.
 A local operator who cancels a read can still receive bytes already returned by the stream.
+A worker that outlives its initiating request retains a separate cancellation registration.
+Later endpoint protection still interrupts that worker after the request has exited.
 
 Human management can apply a manual-only policy to a transport and actual endpoint. Application
 loads persisted rules before serving clients. It binds pending automation requests to the

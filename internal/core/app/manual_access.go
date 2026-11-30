@@ -26,7 +26,6 @@ type protectedCall struct {
 	cancel  context.CancelCauseFunc
 	revoked bool // guarded by connectionAccess.mu, including after a later allow
 }
-type protectedCallKey struct{}
 type guardedRegistrationKey struct{}
 type guardedRegistration struct {
 	manager   *session.Manager
@@ -95,40 +94,27 @@ func (a *Application) guardConnection(ctx context.Context, key config.ManualConn
 	if a.access.blocked[key] {
 		return nil, nil, ErrManualOnly
 	}
-	// MCP protects the entire request. Nested reads on the same endpoint
-	// share its cancellation, without removing the outer request's guard.
-	if outer, _ := ctx.Value(protectedCallKey{}).(*protectedCall); outer != nil {
-		if target, active := a.access.calls[outer]; active && target == key {
-			return ctx, func() error {
-				a.access.mu.Lock()
-				defer a.access.mu.Unlock()
-				return outer.denial(ctx)
-			}, nil
-		}
-	}
+	// Each caller owns its cancellation registration. An independent worker
+	// may keep request values after the originating request has finished.
 	child, cancel := context.WithCancelCause(ctx)
 	call := &protectedCall{cancel: cancel}
 	if a.access.calls == nil {
 		a.access.calls = make(map[*protectedCall]config.ManualConnection)
 	}
 	a.access.calls[call] = key
-	return context.WithValue(child, protectedCallKey{}, call), func() error {
+	return child, func() error {
 		a.access.mu.Lock()
 		defer a.access.mu.Unlock()
 		delete(a.access.calls, call)
-		denied := call.denial(child)
+		// Ordinary request cancellation can precede revocation. Remember
+		// the policy independently of the context's first cancellation cause.
+		denied := call.revoked || errors.Is(context.Cause(child), ErrManualOnly)
 		cancel(nil)
-		return denied
+		if denied {
+			return ErrManualOnly
+		}
+		return nil
 	}, nil
-}
-
-// The caller holds the access lock. A parent context may have been canceled
-// before revocation, so cancellation cause alone cannot describe the policy.
-func (p *protectedCall) denial(ctx context.Context) error {
-	if p.revoked || errors.Is(context.Cause(ctx), ErrManualOnly) {
-		return ErrManualOnly
-	}
-	return nil
 }
 
 // SetManualOnly persists endpoint policy and fences all matching calls and active
