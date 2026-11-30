@@ -57,7 +57,8 @@ Managed MCP transfers are disabled until the Host's `config.toml` contains an ab
 `file_transfer.root`. On a running standalone HTTP Host, save the file and run
 `channelterm file reload` with human management credentials. The Host reads its own startup
 configuration path and applies only `[file_transfer]`. Removing the section or clearing the
-root disables new managed transfers.
+root disables new managed transfers. A disabled service also withholds saved-Channel file
+permissions and control proofs, even if the rule entries remain in the file.
 Tool paths are relative to this directory, on the Host rather than the MCP client's machine.
 This is a read/write grant to authorized clients, not a per-request consent prompt: use a dedicated
 directory and control who can modify its contents.

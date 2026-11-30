@@ -290,7 +290,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		}
 		key = connectionKey("ssh", profile.User+"@"+net.JoinHostPort(profile.Host, strconv.Itoa(port)))
 	}
-	if err := a.checkTransferPause(ctx, key); err != nil {
+	if err := a.checkTransferPause(ctx, key, q.SessionID); err != nil {
 		cancel()
 		finishUse()
 		return nil, err

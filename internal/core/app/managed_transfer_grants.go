@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -13,6 +15,25 @@ import (
 
 // fileGrant is immutable after publication. An unused permission holds no I/O resources.
 type fileGrant map[config.FilePermission]bool
+
+// fileServiceEnabledLocked is used by observers while holding the coordinator
+// lock. A retained configuration rule alone does not make a disabled service available.
+func (c *transferCoordinator) fileServiceEnabledLocked() bool {
+	return !c.closed && filepath.IsAbs(c.settings.Root)
+}
+
+// permissionsFor returns only this issuance's independently granted operations.
+// Keep protocol and direction paired so an SFTP upload cannot imply an SCP upload.
+func (g fileGrant) permissionsFor(owner resultOwner) []string {
+	var permissions []string
+	for grant := range g {
+		if grant.ClientID == owner.clientID && grant.CredentialGeneration == owner.credential {
+			permissions = append(permissions, "file."+grant.Protocol+"."+grant.Direction)
+		}
+	}
+	slices.Sort(permissions)
+	return permissions
+}
 
 func (g fileGrant) allows(owner resultOwner, request TransferRequest) bool {
 	return g[config.FilePermission{ClientID: owner.clientID, CredentialGeneration: owner.credential, Protocol: request.Transport, Direction: request.Direction}]

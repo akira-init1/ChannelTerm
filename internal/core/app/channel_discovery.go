@@ -51,18 +51,53 @@ func (a *Application) DiscoverChannels(ctx context.Context) ([]ChannelInfo, erro
 		return nil, errors.New("Host Channel catalog unavailable")
 	}
 	bound := a.manager.ActiveResourceBindings()
-	for _, c := range saved {
-		state, availability := "unbound", "no_bound_session"
-		if ref := bound[c.ID]; ref != "" && a.verifyChannelTarget(c, ref) == nil {
-			state, availability = "connected", "discovery_only"
+	// Reload replaces the entire immutable map. Capture one publication for this
+	// list and release the coordinator lock before looking up any endpoints.
+	var live map[string]fileGrant
+	owner, identified := resultOwnerFromContext(ctx)
+	if identified && CheckClientAccess(ctx, ClientWrite) == nil {
+		a.transfers.mu.Lock()
+		if a.transfers.fileServiceEnabledLocked() {
+			live = a.transfers.live
 		}
-		out = append(out, ChannelInfo{
-			ID: c.ID, Name: c.Name, Type: "terminal", Backend: c.Backend,
-			Capabilities: []string{"terminal.read", "terminal.write"},
-			Permissions:  []string{"channel.discover"}, State: state, Availability: availability,
-		})
+		a.transfers.mu.Unlock()
+	}
+	for _, c := range saved {
+		ref := bound[c.ID]
+		out = append(out, a.channelInfo(ctx, c, ref, live[ref], owner))
 	}
 	return out, ctx.Err()
+}
+
+// channelInfo combines backend capability declarations with evidence from this
+// registration. A published grant cannot create a binding or override a human pause.
+func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel, ref string, grant fileGrant, owner resultOwner) ChannelInfo {
+	info := ChannelInfo{
+		ID: saved.ID, Name: saved.Name, Type: "terminal", Backend: saved.Backend,
+		Capabilities: []string{"terminal.read", "terminal.write"}, Permissions: []string{"channel.discover"},
+		State: "unbound", Availability: "no_bound_session",
+	}
+	protocols := []string{"serial"}
+	if saved.Backend == "ssh" {
+		protocols = []string{"scp", "sftp"}
+	}
+	for _, protocol := range protocols {
+		info.Capabilities = append(info.Capabilities, "file."+protocol+".receive", "file."+protocol+".send")
+	}
+	if ref == "" || a.verifyChannelTarget(saved, ref) != nil {
+		return info
+	}
+	info.State, info.Availability = "connected", "discovery_only"
+	permissions := grant.permissionsFor(owner)
+	if len(permissions) == 0 {
+		return info
+	}
+	key := a.connectionFor(ref)
+	if a.checkConnectionAccess(ctx, key) == nil && a.checkTransferPause(ctx, key, ref) == nil {
+		info.Permissions = append(info.Permissions, permissions...)
+		info.Availability = "file_granted"
+	}
+	return info
 }
 
 // BindSavedChannel records a human-confirmed association with this generation
@@ -155,19 +190,18 @@ func (a *Application) FileChannelControl(ctx context.Context, id string) (proof 
 	}()
 	a.transfers.mu.Lock()
 	defer a.transfers.mu.Unlock()
+	if !a.transfers.fileServiceEnabledLocked() {
+		return ControlProof{}, ErrClientPermissionDenied
+	}
 	if !owner.local {
 		if err := a.validateControlIdentity(ctx, ref); err != nil {
 			return ControlProof{}, err
 		}
-		allowed := false
-		for grant := range a.transfers.live[ref] {
-			if grant.ClientID == owner.clientID && grant.CredentialGeneration == owner.credential {
-				allowed = true
-				break
-			}
-		}
-		if !allowed {
+		if len(a.transfers.live[ref].permissionsFor(owner)) == 0 {
 			return ControlProof{}, ErrClientPermissionDenied
+		}
+		if err := a.checkTransferPause(ctx, a.connectionFor(ref), ref); err != nil {
+			return ControlProof{}, err
 		}
 	}
 	status, err := a.SessionControl(guarded, ref)

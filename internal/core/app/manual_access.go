@@ -229,16 +229,16 @@ func (a *Application) SetSavedConnectionPolicy(ctx context.Context, transport, e
 	return a.setConnectionPolicy(ctx, key, enabled)
 }
 
-// checkTransferPause rejects an unbound SSH transfer targeting a manually
-// controlled shell's login. A separate SSH file channel has no Session proof.
-func (a *Application) checkTransferPause(ctx context.Context, key config.ManualConnection) error {
-	if key.Transport != "ssh" || manualClient(ctx) {
+// checkTransferPause checks the original registration and, for SSH, other
+// paused shells at the same login. A dedicated SSH target has no registration.
+func (a *Application) checkTransferPause(ctx context.Context, key config.ManualConnection, reference string) error {
+	if manualClient(ctx) {
 		return nil
 	}
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
 	for _, r := range a.leases.controls.entries {
-		if r.view.AIPaused && a.connectionFor(r.reference) == key {
+		if r.view.AIPaused && (r.reference == reference || key.Transport == "ssh" && a.connectionFor(r.reference) == key) {
 			return ErrAgentPaused
 		}
 	}

@@ -36,7 +36,9 @@ by opening a port. Check ownership/permissions before retrying; ChannelTerm does
 
 `channel_list` takes `{}` and returns `channels` in creation order. `channel_info` takes an exact nickname, for example `{"channel":"board-console"}`, and returns a single `channel`. The authenticated standalone HTTP Host filters both results using the credential's discovery grants. A management credential can inspect all definitions. Unregistered stdio, delegated operations and Hosts without a catalog see an empty list. Absent, retired and undisclosed nicknames produce the same lookup error. When a human explicitly reassigns a retired nickname, its new owner retains its own discovery grants.
 
-Each object includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), backend terminal capabilities, effective catalog permissions, `state` and `availability`. The current catalog grants only `channel.discover`. A resource without an explicit live binding reports `unbound` and `no_bound_session`. An operator-confirmed active binding reports `connected` and `discovery_only`. These tools do not infer a live Session from a matching address or label. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted. Continue to use the existing Session and transfer tools for live work.
+Each row includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), `capabilities`, `permissions`, `state` and `availability`. Backend capabilities include `terminal.read`, `terminal.write` and the supported `file.<protocol>.<direction>` operations. Serial uses `serial`; SSH uses `scp` and `sftp`. `send` means upload to the device and `receive` means download to the Host. These describe backend support. They do not authorize an operation.
+
+`permissions` starts with `channel.discover`. A verified open binding can also report the exact protocol and direction independently granted to this credential issuance on this registration. For example, `file.sftp.send` only covers SFTP uploads. The Host withholds file permissions when the service is disabled, the credential lacks write access, or an operator has blocked Agent operations on that endpoint. An unbound resource reports `unbound` and `no_bound_session`. A bound resource reports `connected` and either `discovery_only` or `file_granted`. The latter indicates a published permission, not a reservation. Starting a task still requires a fresh control proof and admission. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted.
 
 The SSH host key fingerprint stays in the operator's catalog. Agent discovery does not expose it.
 
@@ -235,7 +237,7 @@ It does not upload bytes from another MCP client's computer. Enable the
   `sources` (1..128 literal paths) and `destination`. Select one target. Use `channel_id` from
   `channel_info` for a saved Channel bound to an open terminal, or `session_id` for a live Session.
   For a saved Channel, first call `terminal_control` with `action=status` and the same `channel_id`.
-  A client with a live file grant receives a `proof` containing the current version and any operation ID. Pass it in the start call's
+  A client with a current file grant on an enabled service receives a `proof` containing the current version and any operation ID. Disabling the service or pausing the Agent withholds the proof. Pass it in the start call's
   `_meta["io.channelterm/control"]`. SSH also accepts `ssh_profile` for a dedicated connection. Both live selectors require current
   Session control, instance metadata and a grant for this credential issuance, protocol and direction.
   The Host checks the saved endpoint and SSH peer against the captured registration. An admitted
