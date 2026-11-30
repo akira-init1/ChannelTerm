@@ -65,16 +65,7 @@ func (a *Application) ReportRSPBridge(ctx context.Context, q BridgeReportRequest
 	}
 	// Admit both publication and duplicate receipts after waiting for shutdown
 	// or another report. Takeover and lease expiry fence the original writer.
-	a.leases.mu.Lock()
-	err = a.checkControlLocked(ctx, r.terminal, r.reference, "")
-	if err == nil {
-		lease, ok := a.leases.leases[r.terminal.ID()]
-		if !ok || lease.sessionReference != r.reference || lease.Owner != r.owner || !time.Now().Before(lease.ExpiresAt) {
-			err = ErrLeaseNotOwned
-		}
-	}
-	a.leases.mu.Unlock()
-	if err != nil {
+	if err := a.checkBridgeWriter(ctx, r); err != nil {
 		if cause := context.Cause(ctx); cause != nil {
 			return BridgeReportResult{}, cause
 		}

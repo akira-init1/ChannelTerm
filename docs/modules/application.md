@@ -685,6 +685,12 @@ claiming target cleanup. There are no ACK-mode assumptions, injected detach comm
 signals in this lifecycle. See the [MCP contracts](../reference/mcp-tools.md#external-rsp-bridge-tools)
 and [external workflow](../getting-started/gdb-debugging.md#external-gdb-over-a-prepared-serial-session).
 
+Close and verified restoration accept an authenticated caller at the Application boundary.
+After waiting for other bridge management, both check the original credential, delegation,
+registration, endpoint policy and writer lease before acting. A repeated close or restoration
+can return a retained outcome to its owner. If the original terminal has already disconnected,
+close can finish its cleanup. An admitted restoration keeps its bounded cleanup deadline.
+
 Manual bridge renewal authenticates the original caller and rechecks current writer control
 under the lease lock. A rejected caller cannot change either deadline or close the bridge. An
 admitted renewal that encounters an expired lease follows the original Session's cleanup path.

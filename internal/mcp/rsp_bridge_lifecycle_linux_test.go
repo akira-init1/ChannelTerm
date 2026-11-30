@@ -238,7 +238,9 @@ func TestGDBExternalPTYAbnormalExit(t *testing.T) {
 				if _, err := x.app.WriteSession(x.ctx, x.terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe\n")}); !errors.Is(err, app.ErrSessionBusy) {
 					t.Fatalf("crash reopened writes: %v", err)
 				}
-				if _, err := x.app.RestoreRSPBridge(x.bridgeID, x.owner, x.ttyState, false); err == nil {
+				if result := callTool(t, x.client, "debug_bridge_restore", map[string]any{
+					"bridge_id": x.bridgeID, "owner": x.owner, "tty_state": x.ttyState, "confirm_shell_ready": false,
+				}); !result.IsError || !strings.Contains(resultText(t, result), "confirm_shell_ready") {
 					t.Fatal("unconfirmed shell restored")
 				}
 				time.Sleep(1100 * time.Millisecond) // allow a monitor pass to prove renewal stopped

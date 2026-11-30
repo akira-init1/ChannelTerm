@@ -108,7 +108,7 @@ func TestRSPBridgeReportsDoNotControlRelay(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	if _, err := a.CloseRSPBridge(before.BridgeID, bridgeTestOwner); err != nil {
+	if _, err := a.CloseRSPBridge(WithLocalOperator(t.Context()), before.BridgeID, bridgeTestOwner); err != nil {
 		t.Fatal(err)
 	}
 	q.Sequence = 4
@@ -179,7 +179,7 @@ func TestBridgeReportRequiresCurrentWriterAfterWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(WithControlProof(agent, controlProof(idle)), ErrControlStale)
-	if _, err := a.CloseRSPBridge(run.id, bridgeTestOwner); err != nil {
+	if _, err := a.CloseRSPBridge(writer, run.id, bridgeTestOwner); err != nil {
 		t.Fatal(err)
 	}
 	if receipt, err := a.ReportRSPBridge(writer, report); err == nil || receipt != (BridgeReportResult{}) {

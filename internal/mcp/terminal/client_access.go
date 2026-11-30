@@ -79,9 +79,6 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 				}
 			} else if target.DebugID != "" && t.Name() != "debug_events" {
 				err = t.application.CheckOperationControl(ctx, target.DebugID)
-			} else if target.BridgeID != "" && t.Name() != "debug_bridge_report" && t.Name() != "debug_bridge_renew" {
-				// Reporting and renewal check control inside their own mutation gates.
-				err = t.application.CheckOperationControl(ctx, target.BridgeID)
 			}
 			if err != nil {
 				return nil, err

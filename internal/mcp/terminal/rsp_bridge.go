@@ -38,9 +38,9 @@ func (t *bridgeTool) Description() string {
 	case "debug_bridge_renew":
 		return "Use the original credential and current writer control to renew the bridge heartbeat and internal lease, including while listening or disconnected. Current authenticated rsp-client connections renew automatically. The 60-second grace and 24-hour absolute maximum cannot be resurrected. Expiry closes the serial Session without claiming target restoration."
 	case "debug_bridge_restore":
-		return "After external GDB disconnects and the target returns to its shell, explicitly confirm readiness and supply the pre-debug stty -g value. Applies and reads back that value, then verifies a fresh shell marker before releasing the lease. Never injects RSP detach. Failure or ten-second timeout closes the Session."
+		return "As the original authorized writer, after external GDB disconnects and the target returns to its shell, explicitly confirm readiness and supply the pre-debug stty -g value. Applies and reads back that value, then verifies a fresh shell marker before releasing the lease. Never injects RSP detach. Failure or ten-second timeout closes the Session."
 	default:
-		return "Close the external RSP bridge AND its serial Session. Does not detach, kill a target, or claim shell restoration. Use debug_bridge_restore after externally ending RSP if the Session should be preserved. Idempotent."
+		return "Use the original authorized writer to close the external RSP bridge AND its serial Session. Does not detach, kill a target, or claim shell restoration. Use debug_bridge_restore after externally ending RSP if the Session should be preserved. Idempotent."
 	}
 }
 
@@ -117,7 +117,7 @@ func (t *bridgeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resu
 		if err := decodeDebug(input, &restore); err != nil {
 			return nil, err
 		}
-		status, err := t.application.RestoreRSPBridgeForClient(ctx, restore.BridgeID, restore.Owner, restore.TTYState, restore.ConfirmShellReady)
+		status, err := t.application.RestoreRSPBridge(ctx, restore.BridgeID, restore.Owner, restore.TTYState, restore.ConfirmShellReady)
 		return tool.Result{"status": status}, err
 	}
 	if err := decodeDebug(input, &q); err != nil {
@@ -131,7 +131,7 @@ func (t *bridgeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resu
 	case "debug_bridge_renew":
 		status, err = t.application.RenewRSPBridge(ctx, q.BridgeID, q.Owner)
 	default:
-		status, err = t.application.CloseRSPBridgeForClient(ctx, q.BridgeID, q.Owner)
+		status, err = t.application.CloseRSPBridge(ctx, q.BridgeID, q.Owner)
 	}
 	return tool.Result{"status": status}, err
 }

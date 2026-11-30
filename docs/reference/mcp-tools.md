@@ -1204,7 +1204,10 @@ The management, single-status, and reporting calls below require the secret mana
 (32..128 characters on start). Management ownership is distinct from the generated connection
 token and internal debug lease capability. A detailed status read also requires the original
 credential issuance or scoped delegation and read access under the original endpoint policy.
-The owner can inspect a retained failure after the Session closes. A replacement Session cannot
+Closing or restoring a live bridge also requires the original credential, a live authorized
+instance and writer control on its registration. A retry of a completed close or restore can
+return the existing outcome to its authorized owner. The owner can inspect a retained failure
+after the Session closes. A replacement Session cannot
 change which endpoint is checked.
 
 | Tool | Required arguments besides `owner` | Optional arguments | Result |

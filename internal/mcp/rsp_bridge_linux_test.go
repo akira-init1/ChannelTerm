@@ -63,7 +63,9 @@ func newExternalBridgeFixture(t *testing.T, timeout time.Duration) *externalBrid
 	}
 	start := f.call(t, "debug_bridge_start", map[string]any{"session_id": f.terminal.ID(), "owner": f.owner, "request_id": "external-1", "acknowledge_unverified_target": true})
 	id := start["status"].(map[string]any)["bridge_id"].(string)
-	t.Cleanup(func() { _, _ = f.app.CloseRSPBridge(id, f.owner) })
+	t.Cleanup(func() {
+		callTool(t, f.client, "debug_bridge_close", map[string]any{"bridge_id": id, "owner": f.owner})
+	})
 	descriptor := filepath.Join(dir, "connection.json")
 	data, _ := json.Marshal(start["connection"])
 	if err := os.WriteFile(descriptor, data, 0600); err != nil {

@@ -195,7 +195,7 @@ func TestRSPBridgeListObservesWithoutRenewingOrDisclosingSecrets(t *testing.T) {
 	if err != nil || !active || !after.ExpiresAt.Equal(lease.ExpiresAt) || len(s.writtenData()) != 0 {
 		t.Fatalf("observation changed lease or target input: %+v, %v", after, err)
 	}
-	if _, err := a.CloseRSPBridge(start.Status.BridgeID, bridgeTestOwner); err != nil {
+	if _, err := a.CloseRSPBridge(WithLocalOperator(t.Context()), start.Status.BridgeID, bridgeTestOwner); err != nil {
 		t.Fatal(err)
 	}
 	items, err = a.ListRSPBridges(WithLocalOperator(t.Context()))
@@ -277,7 +277,7 @@ func TestRSPBridgeListConcurrentStartAndClose(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := a.CloseRSPBridge(start.Status.BridgeID, bridgeTestOwner); err != nil {
+		if _, err := a.CloseRSPBridge(WithLocalOperator(t.Context()), start.Status.BridgeID, bridgeTestOwner); err != nil {
 			t.Fatal(err)
 		}
 	}

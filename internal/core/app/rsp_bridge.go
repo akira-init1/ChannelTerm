@@ -590,24 +590,101 @@ func (a *Application) RenewRSPBridge(ctx context.Context, id, owner string) (Bri
 	return r.snapshot(), nil
 }
 
+// checkBridgeWriter verifies the current writer, captured registration and
+// exact active lease in a single admission decision.
+func (a *Application) checkBridgeWriter(ctx context.Context, r *bridgeRun) error {
+	check := a.leaseMutationCheck(ctx, r.terminal, r.reference)
+	a.leases.mu.Lock()
+	defer a.leases.mu.Unlock()
+	if err := check(); err != nil {
+		return err
+	}
+	lease, ok := a.leases.leases[r.terminal.ID()]
+	if !ok || lease.Owner != r.owner || lease.sessionReference != r.reference || !time.Now().Before(lease.ExpiresAt) {
+		return ErrLeaseNotOwned
+	}
+	return nil
+}
+
+// lockBridgeManagement serializes the effect with shutdown and checks the
+// original registration after waiting. Retained results need no live lease.
+// A close may finish cleanup of an already disconnected original stream.
+func (a *Application) lockBridgeManagement(ctx context.Context, id, owner string, closing bool) (*bridgeRun, func() error, error) {
+	r, err := a.ownedBridge(ctx, id, owner, ClientWrite)
+	if err != nil {
+		return nil, nil, err
+	}
+	ctx, finish, err := a.guardConnection(ctx, r.connection)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !localOperator(ctx) {
+		ctx = ExternalControl(ctx)
+	}
+	checkScope := func() error {
+		if err := context.Cause(ctx); err != nil {
+			return err
+		}
+		if !localOperator(ctx) {
+			scope, err := a.instanceTargetReference(ctx)
+			if err != nil || scope != "" && scope != r.reference {
+				return ErrClientInstance
+			}
+		}
+		return nil
+	}
+	r.op.Lock()
+	release := func() error {
+		r.op.Unlock()
+		// Cleanup may have taken long enough for the request or its delegated
+		// instance to expire. Keep the actual outcome, but withhold the reply.
+		scopeErr := checkScope()
+		if err := finish(); err != nil {
+			return err
+		}
+		return scopeErr
+	}
+	if err := checkScope(); err != nil {
+		r.op.Unlock()
+		finish()
+		return nil, nil, err
+	}
+	if !bridgeEnded(r.snapshot().State) {
+		ref, registered := a.manager.Reference(r.terminal.ID())
+		switch {
+		case !registered || ref != r.reference:
+			if !closing || r.terminal.State() == session.StateOpen {
+				err = ErrSessionNotFound
+			}
+		case !a.matchesRequestRegistration(ctx, ref):
+			err = ErrSessionNotFound
+		default:
+			err = a.checkBridgeWriter(ctx, r)
+		}
+	}
+	if err != nil {
+		release()
+		return nil, nil, err
+	}
+	a.observeAgentRegistration(ctx, r.terminal.ID(), r.reference)
+	return r, release, nil
+}
+
 // CloseRSPBridge idempotently closes both the bridge and its serial Session.
 // It never sends RSP commands or claims shell recovery. Use RestoreRSPBridge
 // after externally ending RSP to preserve a verified terminal Session instead.
-func (a *Application) CloseRSPBridge(id, owner string) (BridgeStatus, error) {
-	return a.CloseRSPBridgeForClient(context.Background(), id, owner)
-}
-
-// CloseRSPBridgeForClient observes the authorized bridge target before closing.
-func (a *Application) CloseRSPBridgeForClient(ctx context.Context, id, owner string) (BridgeStatus, error) {
-	r, err := a.bridges.get(id, owner)
+func (a *Application) CloseRSPBridge(ctx context.Context, id, owner string) (status BridgeStatus, err error) {
+	r, release, err := a.lockBridgeManagement(ctx, id, owner, true)
 	if err != nil {
 		return BridgeStatus{}, err
 	}
-	a.observeAgentRegistration(ctx, r.terminal.ID(), r.reference)
-	r.op.Lock()
-	defer r.op.Unlock()
+	defer func() {
+		if denied := release(); denied != nil {
+			status, err = BridgeStatus{}, denied
+		}
+	}()
 	r.end("closed", nil)
-	status := r.snapshot()
+	status = r.snapshot()
 	if status.State == "failed" {
 		return status, errors.New(status.Error)
 	}
@@ -619,23 +696,19 @@ func (a *Application) CloseRSPBridgeForClient(ctx context.Context, id, owner str
 // It refuses an active client. A fresh split-token probe applies and reads back
 // that TTY state; only success releases the lease. Recovery has an independent
 // ten-second deadline; uncertainty closes the Session. No RSP detach is injected.
-func (a *Application) RestoreRSPBridge(id, owner, ttyState string, confirmShellReady bool) (BridgeStatus, error) {
-	return a.RestoreRSPBridgeForClient(context.Background(), id, owner, ttyState, confirmShellReady)
-}
-
-// RestoreRSPBridgeForClient observes the authorized bridge target. The
-// observation context does not cancel or extend the existing recovery probe.
-func (a *Application) RestoreRSPBridgeForClient(observation context.Context, id, owner, ttyState string, confirmShellReady bool) (BridgeStatus, error) {
-	r, err := a.bridges.get(id, owner)
+func (a *Application) RestoreRSPBridge(caller context.Context, id, owner, ttyState string, confirmShellReady bool) (status BridgeStatus, err error) {
+	r, release, err := a.lockBridgeManagement(caller, id, owner, false)
 	if err != nil {
 		return BridgeStatus{}, err
 	}
-	a.observeAgentRegistration(observation, r.terminal.ID(), r.reference)
+	defer func() {
+		if denied := release(); denied != nil {
+			status, err = BridgeStatus{}, denied
+		}
+	}()
 	if !confirmShellReady || ttyState == "" || len(ttyState) > 512 || validateTerminalCommand(ttyState) != nil {
 		return r.snapshot(), errors.New("restore requires confirm_shell_ready and the saved pre-debug stty -g value (1..512 printable bytes)")
 	}
-	r.op.Lock()
-	defer r.op.Unlock()
 	s := r.snapshot()
 	if s.State == "restored" {
 		return s, nil
