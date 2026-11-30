@@ -990,6 +990,11 @@ The command requires no AI client. It joins an already-open host-owned Session, 
 `file-transfer` lease, and leaves the Session open after confirmed cleanup. It does not open a Serial Transport or
 start a Host itself. The default `attach` workflow starts the local Host when needed.
 
+Both the standalone command and an attachment shortcut require lease renewal and structured
+transfer-event reporting. An attachment missing either capability fails before acquiring a lease.
+When transfer and release both fail, the error includes both causes so the operator can check
+the original Session's ownership and device state.
+
 `--wire base64|raw` defaults to `base64`, requiring peer `base64 -d` and `tr`; explicit `raw`
 retains compatibility for eight-bit links without XON/XOFF. See
 [transfer encoding](../getting-started/file-transfer.md#transfer-encoding-and-compatibility).

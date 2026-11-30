@@ -658,7 +658,7 @@ func (s nonClosingAttachSession) WriteContext(ctx context.Context, request sessi
 func (s nonClosingAttachSession) AcquireFileTransferLease(ctx context.Context) error {
 	lease, ok := s.attachSession.(fileLeaseSession)
 	if !ok {
-		return errors.New("attached Session does not support file transfer leases")
+		return errFileLeaseSupport
 	}
 	return lease.AcquireFileTransferLease(ctx)
 }
@@ -666,9 +666,9 @@ func (s nonClosingAttachSession) AcquireFileTransferLease(ctx context.Context) e
 // RenewFileTransferLease preserves the Host heartbeat through the shortcut's
 // non-owning wrapper so active transfers do not expire after the lease TTL.
 func (s nonClosingAttachSession) RenewFileTransferLease(ctx context.Context) error {
-	renewer, ok := s.attachSession.(fileLeaseRenewSession)
+	renewer, ok := s.attachSession.(fileLeaseSession)
 	if !ok {
-		return nil
+		return errFileLeaseSupport
 	}
 	return renewer.RenewFileTransferLease(ctx)
 }
@@ -676,7 +676,7 @@ func (s nonClosingAttachSession) RenewFileTransferLease(ctx context.Context) err
 func (s nonClosingAttachSession) ReleaseFileTransferLease(ctx context.Context) error {
 	lease, ok := s.attachSession.(fileLeaseSession)
 	if !ok {
-		return nil
+		return errFileLeaseSupport
 	}
 	return lease.ReleaseFileTransferLease(ctx)
 }
@@ -699,7 +699,7 @@ func (s nonClosingAttachSession) ReportFileTransferEvent(ctx context.Context, ty
 	}
 	reporter, ok := s.attachSession.(fileTransferEventReporter)
 	if !ok {
-		return nil
+		return errFileLeaseSupport
 	}
 	return reporter.ReportFileTransferEvent(ctx, typ, metadata)
 }

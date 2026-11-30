@@ -16,7 +16,7 @@ import (
 )
 
 type checkpointShortcutSession struct {
-	fakeAttachSession
+	eventReportingAttachSession
 	target   mcpListedSession
 	calls    int
 	change   bool

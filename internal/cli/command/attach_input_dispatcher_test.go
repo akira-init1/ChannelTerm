@@ -20,7 +20,7 @@ func TestAttachInputDispatcherRoutesControlCByMode(t *testing.T) {
 	defer inputReader.Close()
 	defer inputWriter.Close()
 	pump := newAttachInputPump(inputReader)
-	attached := &fakeAttachSession{}
+	attached := &eventReportingAttachSession{}
 	var output lockedBuffer
 	transferStarted := make(chan struct{})
 	transferCancelled := make(chan struct{})
@@ -177,7 +177,7 @@ func TestAttachInputDispatcherContextCancellationTerminatesProgressLine(t *testi
 	}
 	started := make(chan struct{})
 	dispatcher := newAttachInputDispatcherWithPump(ctx, &pump, &fakeAttachSession{}, writeLocal, func() error { return nil }, func() {}, func(_ context.Context, transfer attachSession, workerOutput io.Writer, _ func() bool, _ string, _, _ string) error {
-		progress := newFileTransferProgress(context.Background(), workerOutput, nil, map[string]any{"direction": "send"})
+		progress := newFileTransferProgress(context.Background(), workerOutput, &eventReportingAttachSession{}, map[string]any{"direction": "send"})
 		if err := progress.Start(64 * 1024); err != nil {
 			return err
 		}
@@ -212,7 +212,7 @@ func TestAttachInputDispatcherPrintsCompletionBeforeVerificationSummary(t *testi
 		return err
 	}, func() error { return nil }, func() {}, func(_ context.Context, _ attachSession, workerOutput io.Writer, _ func() bool, _ string, _, _ string) error {
 		const total = 28 * 1024
-		progress := newFileTransferProgress(context.Background(), workerOutput, nil, map[string]any{"direction": "send"})
+		progress := newFileTransferProgress(context.Background(), workerOutput, &eventReportingAttachSession{}, map[string]any{"direction": "send"})
 		if err := progress.Report(total, total); err != nil {
 			return err
 		}

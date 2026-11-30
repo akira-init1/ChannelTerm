@@ -40,16 +40,16 @@ type fileCommandDependencies struct {
 	sendFile                func(context.Context, app.FileTransferSession, io.Reader, int64, string, app.FileTransferCancelRequested, app.FileTransferProgress) (app.FileTransferResult, error)
 }
 
-// fileLeaseSession is implemented by attachments that can request Host-side
-// writer coordination for an entire file transfer.
+// fileLeaseSession holds Host ownership through recovery and reports the
+// transfer's progress to observers of the shared Session.
 type fileLeaseSession interface {
+	fileTransferEventReporter
 	AcquireFileTransferLease(context.Context) error
+	RenewFileTransferLease(context.Context) error
 	ReleaseFileTransferLease(context.Context) error
 }
 
-type fileLeaseRenewSession interface {
-	RenewFileTransferLease(context.Context) error
-}
+var errFileLeaseSupport = errors.New("attached Session requires file transfer leases, renewal and event reporting")
 
 // fileTransferEventReporter forwards client-side file-transfer status to the
 // host-owned Session event stream. The file payload continues to use the
@@ -273,22 +273,12 @@ func runFileSend(ctx context.Context, args []string, output io.Writer, dependenc
 	operationErr := withFileTransferLease(ctx, attached, identifier, func(operationCtx context.Context) (operationErr error) {
 		ctx = operationCtx
 		terminal := internalFileTransferSession{attachSession: attached, wire: options.wire}
-		started := false
 		metadata := fileTransferPathMetadata("send", localPath, remotePath)
 		metadata["total"] = info.Size()
 		if eventErr := reportFileTransferEvent(ctx, attached, session.EventFileTransferStarted, metadata); eventErr != nil {
 			return eventErr
 		}
-		started = true
-		defer func() {
-			if operationErr == nil || !started {
-				return
-			}
-			failureCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			failureMetadata := fileTransferFailureMetadata(metadata, operationErr)
-			_ = reportFileTransferEvent(failureCtx, attached, session.EventFileTransferFailed, failureMetadata)
-		}()
+		defer reportFailedFileTransfer(ctx, attached, metadata, &operationErr)
 		progress = newFileTransferProgress(ctx, output, attached, metadata)
 		if startErr := progress.Start(info.Size()); startErr != nil {
 			return startErr
@@ -489,29 +479,18 @@ func runFileReceive(ctx context.Context, args []string, output io.Writer, depend
 			if pathErr != nil {
 				return pathErr
 			}
-			directory := filepath.Dir(resolvedLocalPath)
-			temporary, err := os.CreateTemp(directory, ".channelterm-receive-*")
-			if err != nil {
-				return fmt.Errorf("create temporary destination beside %q: %w", resolvedLocalPath, err)
-			}
-			temporaryPath := temporary.Name()
-			defer func() { _ = os.Remove(temporaryPath) }()
-			started := false
 			metadata := fileTransferPathMetadata("receive", remotePath, requestedLocalPath)
 			setResolvedTransferPathMetadata(metadata, requestedLocalPath, resolvedLocalPath, filepath.Clean(requestedLocalPath) != filepath.Clean(resolvedLocalPath))
 			if eventErr := reportFileTransferEvent(ctx, attached, session.EventFileTransferStarted, metadata); eventErr != nil {
 				return eventErr
 			}
-			started = true
-			defer func() {
-				if operationErr == nil || !started {
-					return
-				}
-				failureCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				defer cancel()
-				failureMetadata := fileTransferFailureMetadata(metadata, operationErr)
-				_ = reportFileTransferEvent(failureCtx, attached, session.EventFileTransferFailed, failureMetadata)
-			}()
+			defer reportFailedFileTransfer(ctx, attached, metadata, &operationErr)
+			temporary, err := os.CreateTemp(filepath.Dir(resolvedLocalPath), ".channelterm-receive-*")
+			if err != nil {
+				return fmt.Errorf("create temporary destination beside %q: %w", resolvedLocalPath, err)
+			}
+			temporaryPath := temporary.Name()
+			defer func() { _ = os.Remove(temporaryPath) }()
 			progress = newFileTransferProgress(ctx, output, attached, metadata)
 			result, transferErr := app.ReceiveFileWithCancellation(ctx, terminal, temporary, remotePath, dependencies.transferCancelRequested, fileTransferProgressWithCancellation(progress.Report, dependencies.transferCancelRequested))
 			if transferErr != nil {
@@ -638,7 +617,7 @@ func runFileReceiveDirectory(ctx context.Context, terminal app.FileTransferSessi
 func withFileTransferLease(ctx context.Context, attached attachSession, identifier string, operation func(context.Context) error) (err error) {
 	lease, ok := attached.(fileLeaseSession)
 	if !ok {
-		return errors.New("attached Session does not support file transfer leases")
+		return errFileLeaseSupport
 	}
 	if err := lease.AcquireFileTransferLease(ctx); err != nil {
 		return fmt.Errorf("acquire file transfer lease for Session %q: %w", identifier, err)
@@ -651,8 +630,8 @@ func withFileTransferLease(ctx context.Context, attached attachSession, identifi
 		}
 		releaseCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if releaseErr := lease.ReleaseFileTransferLease(releaseCtx); releaseErr != nil && err == nil {
-			err = fmt.Errorf("release file transfer lease for Session %q: %w", identifier, releaseErr)
+		if releaseErr := lease.ReleaseFileTransferLease(releaseCtx); releaseErr != nil {
+			err = errors.Join(err, fmt.Errorf("release file transfer lease for Session %q: %w", identifier, releaseErr))
 		}
 	}()
 	operationCtx, cancelOperation := context.WithCancel(ctx)
@@ -660,7 +639,7 @@ func withFileTransferLease(ctx context.Context, attached attachSession, identifi
 	// Cancellation stops payload work, but recovery still owns the terminal.
 	// Renew until operation returns after cleanup; otherwise a slow recovery can
 	// outlive the Host TTL and lose the lease while restoring the remote TTY.
-	stopHeartbeat, heartbeatResult := startFileTransferLeaseHeartbeat(context.WithoutCancel(operationCtx), attached, identifier, cancelOperation)
+	stopHeartbeat, heartbeatResult := startFileTransferLeaseHeartbeat(context.WithoutCancel(operationCtx), lease, identifier, cancelOperation)
 	err = operation(operationCtx)
 	close(stopHeartbeat)
 	if heartbeatErr := <-heartbeatResult; heartbeatErr != nil {
@@ -676,22 +655,17 @@ func withFileTransferLease(ctx context.Context, attached attachSession, identifi
 }
 
 // startFileTransferLeaseHeartbeat renews immediately, then once per interval.
-// It owns no release responsibility: a renewal failure cancels protocol work,
-// while withFileTransferLease still performs the bounded release attempt.
-func startFileTransferLeaseHeartbeat(ctx context.Context, attached attachSession, identifier string, cancelOperation context.CancelFunc) (chan struct{}, <-chan error) {
+// Renewal failure cancels protocol work. The lease owner then requests closure
+// of the original Session because it cannot confirm exclusive recovery.
+func startFileTransferLeaseHeartbeat(ctx context.Context, lease fileLeaseSession, identifier string, cancelOperation context.CancelFunc) (chan struct{}, <-chan error) {
 	stop := make(chan struct{})
 	result := make(chan error, 1)
-	renewer, ok := attached.(fileLeaseRenewSession)
-	if !ok {
-		result <- nil
-		return stop, result
-	}
 	go func() {
 		ticker := time.NewTicker(10 * time.Second)
 		defer ticker.Stop()
 		for {
 			renewCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			renewErr := renewer.RenewFileTransferLease(renewCtx)
+			renewErr := lease.RenewFileTransferLease(renewCtx)
 			cancel()
 			if renewErr != nil {
 				cancelOperation()
@@ -712,17 +686,18 @@ func startFileTransferLeaseHeartbeat(ctx context.Context, attached attachSession
 	return stop, result
 }
 
-// reportFailedFileTransfer preserves the existing failure-event contract for
-// both file and directory transfers while keeping the lease owner active until
-// cleanup has completed.
+// reportFailedFileTransfer reports the confirmed progress before lease release.
+// Preserve both causes when the original operation and its notification fail.
 func reportFailedFileTransfer(ctx context.Context, attached attachSession, metadata map[string]any, operationErr *error) {
 	if operationErr == nil || *operationErr == nil {
 		return
 	}
-	failureCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	failureCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	failureMetadata := fileTransferFailureMetadata(metadata, *operationErr)
-	_ = reportFileTransferEvent(failureCtx, attached, session.EventFileTransferFailed, failureMetadata)
+	if err := reportFileTransferEvent(failureCtx, attached, session.EventFileTransferFailed, failureMetadata); err != nil {
+		*operationErr = errors.Join(*operationErr, fmt.Errorf("report file transfer failure: %w", err))
+	}
 }
 
 func fileTransferFailureMetadata(metadata map[string]any, operationErr error) map[string]any {
@@ -1106,13 +1081,11 @@ func formatFileTransferVerificationSummary(localDigest, remoteDigest, savedPath,
 	return text
 }
 
-// reportFileTransferEvent is intentionally a no-op for legacy or test attach
-// implementations. Production MCP attachments implement the reporter and
-// therefore make status visible to every Session event observer.
+// reportFileTransferEvent returns Host publication errors to the operation.
 func reportFileTransferEvent(ctx context.Context, attached attachSession, typ session.EventType, metadata map[string]any) error {
 	reporter, ok := attached.(fileTransferEventReporter)
 	if !ok {
-		return nil
+		return errFileLeaseSupport
 	}
 	return reporter.ReportFileTransferEvent(ctx, typ, metadata)
 }
