@@ -19,7 +19,7 @@ func testControlContext(ctx context.Context) context.Context {
 	return app.WithClientAccess(app.WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-protocol-test", Kind: "user", Name: "Protocol test"}), app.ClientAccess{Write: true, Manage: true})
 }
 
-func configureControlTestClient(t *testing.T, c *protocol.Client) func(*protocol.ClientSession) {
+func configureControlTestClient(t *testing.T, c *protocol.Client) func(*protocol.ClientSession) app.InstanceProof {
 	t.Helper()
 	var remote *protocol.ClientSession
 	var proof app.InstanceProof
@@ -86,7 +86,7 @@ func configureControlTestClient(t *testing.T, c *protocol.Client) func(*protocol
 			return result, err
 		}
 	})
-	return func(s *protocol.ClientSession) {
+	return func(s *protocol.ClientSession) app.InstanceProof {
 		remote = s
 		result, err := s.CallTool(context.Background(), &protocol.CallToolParams{Name: "client_instance", Arguments: map[string]any{"action": "register", "name": "Protocol test", "entry": "test"}})
 		if err != nil || result.IsError {
@@ -102,6 +102,7 @@ func configureControlTestClient(t *testing.T, c *protocol.Client) func(*protocol
 		mu.Lock()
 		proof = v.Credential
 		mu.Unlock()
+		return v.Credential
 	}
 }
 

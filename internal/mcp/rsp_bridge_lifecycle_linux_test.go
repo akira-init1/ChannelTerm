@@ -160,6 +160,8 @@ func TestGDBExternalPTYLongIdle(t *testing.T) {
 	defer deadline.Stop()
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
+	presence := time.NewTicker(app.ClientInstanceTTL / 3)
+	defer presence.Stop()
 idle:
 	for {
 		select {
@@ -169,6 +171,10 @@ idle:
 			t.Fatalf("GDB ended during idle: %v", p.err)
 		case <-x.ctx.Done():
 			t.Fatal(x.ctx.Err())
+		case <-presence.C:
+			// Renew only the operator's presence for the later restore. The
+			// connected bridge must renew its own lease without any RSP traffic.
+			x.call(t, "client_instance", map[string]any{"action": "renew", "credential": x.proof})
 		case <-ticker.C:
 			s := waitExternalBridge(t, x, "connected")
 			if !s.AutoKeepalive || !s.ExpiresAt.After(before) {
@@ -204,7 +210,7 @@ idle:
 	waitExternalBridge(t, x, "disconnected")
 	x.call(t, "debug_bridge_restore", map[string]any{"bridge_id": x.bridgeID, "owner": x.owner, "confirm_shell_ready": true, "tty_state": x.ttyState})
 	x.assertShell(t)
-	t.Log("310-second real GDB breakpoint idle; no RSP/renew calls; step/next/finish, variable/register/backtrace, detach and shell/TTY restoration passed")
+	t.Log("310-second real GDB breakpoint idle; only client presence renewed; bridge lease, silent RSP stream, stepping, registers, backtrace, detach and shell/TTY restoration passed")
 }
 
 // TestGDBExternalPTYAbnormalExit uses actual process death and MCP closure. It

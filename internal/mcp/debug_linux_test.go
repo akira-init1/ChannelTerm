@@ -31,6 +31,7 @@ type debugFixture struct {
 	terminal session.Session
 	app      *app.Application
 	client   *protocol.ClientSession
+	proof    app.InstanceProof
 	slave    *os.File
 	original *unix.Termios
 	elf      string
@@ -167,7 +168,7 @@ int main(int argc, char **argv) {
 			t.Fatal(e)
 		}
 	}
-	client, closeClient := connectTestClient(t, registry)
+	client, proof, closeClient := connectTestClientWithProof(t, registry, testControlContext(t.Context()))
 	t.Cleanup(closeClient)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -185,7 +186,7 @@ int main(int argc, char **argv) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	fixture := &debugFixture{shell: shell, terminal: s, app: a, client: client, slave: slave, original: original, elf: elf, owner: strings.Repeat("test-owner-", 4)}
+	fixture := &debugFixture{shell: shell, terminal: s, app: a, client: client, proof: proof, slave: slave, original: original, elf: elf, owner: strings.Repeat("test-owner-", 4)}
 	watch, stopWatch := context.WithCancel(context.Background())
 	t.Cleanup(stopWatch)
 	go func() {

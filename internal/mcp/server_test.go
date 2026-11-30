@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
 	"github.com/akira-init1/ChannelTerm/internal/core/connectionpolicy"
 	"github.com/akira-init1/ChannelTerm/internal/core/device"
@@ -873,6 +874,12 @@ func connectTestClient(t *testing.T, registry *tool.Registry) (*protocol.ClientS
 
 func connectTestClientAs(t *testing.T, registry *tool.Registry, identity context.Context) (*protocol.ClientSession, func()) {
 	t.Helper()
+	client, _, closeClient := connectTestClientWithProof(t, registry, identity)
+	return client, closeClient
+}
+
+func connectTestClientWithProof(t *testing.T, registry *tool.Registry, identity context.Context) (*protocol.ClientSession, app.InstanceProof, func()) {
+	t.Helper()
 	server, err := NewServer(registry, "test")
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
@@ -889,8 +896,8 @@ func connectTestClientAs(t *testing.T, registry *tool.Registry, identity context
 		_ = serverSession.Close()
 		t.Fatalf("client Connect() error = %v", err)
 	}
-	configureControl(clientSession)
-	return clientSession, func() {
+	proof := configureControl(clientSession)
+	return clientSession, proof, func() {
 		_ = clientSession.Close()
 		_ = serverSession.Close()
 	}
