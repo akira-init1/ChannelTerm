@@ -70,16 +70,8 @@ func (a *Application) debugReporter(ctx context.Context) (resultOwner, string, e
 	if !ok {
 		return resultOwner{}, "", ErrClientPermissionDenied
 	}
-	if ClientIdentityFromContext(ctx).InstanceID != "" || ctx.Value(instanceProofKey{}) != nil {
-		ref, err := a.instanceTargetReference(ctx)
-		return owner, ref, err
-	}
-	return owner, "", nil
-}
-
-// The instance proof and an enclosing device request may each narrow the target.
-func (a *Application) matchesReportRegistration(ctx context.Context, scope, original string) bool {
-	return (scope == "" || scope == original) && a.matchesRequestRegistration(ctx, original)
+	scope, err := a.retainedRegistrationScope(ctx)
+	return owner, scope, err
 }
 
 func debugText(s string, maximum int) bool {
@@ -209,7 +201,7 @@ func (a *Application) RegisterDebugObservation(ctx context.Context, q DebugRegis
 	defer a.observations.mu.Unlock()
 	if id := a.observations.requests[key]; id != "" {
 		r := a.observations.runs[id]
-		if !a.matchesReportRegistration(ctx, scope, r.item.reference) {
+		if scope != "" && scope != r.item.reference {
 			return DebugObservation{}, ErrClientPermissionDenied
 		}
 		if r.registration != digest {
@@ -230,7 +222,7 @@ func (a *Application) RegisterDebugObservation(ctx context.Context, q DebugRegis
 	} else if strings.HasPrefix(q.Mode, "ssh_terminal") {
 		return DebugObservation{}, errors.New("terminal debugger requires full SSH Session ID")
 	}
-	if !a.matchesReportRegistration(ctx, scope, reference) {
+	if scope != "" && scope != reference {
 		return DebugObservation{}, ErrClientPermissionDenied
 	}
 	if len(a.observations.runs) >= 128 {
@@ -300,7 +292,7 @@ func (a *Application) ReportDebugObservation(ctx context.Context, q DebugObserva
 	defer a.observations.mu.Unlock()
 	r := a.observations.runs[q.ID]
 	if r == nil || r.reporter != reporter || subtle.ConstantTimeCompare(owner[:], r.owner[:]) != 1 ||
-		!a.matchesReportRegistration(ctx, scope, r.item.reference) {
+		scope != "" && scope != r.item.reference {
 		return DebugObservation{}, errors.New("unknown debug observation or invalid reporter")
 	}
 	if r.executor != "mi" {

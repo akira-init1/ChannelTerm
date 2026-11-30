@@ -40,6 +40,32 @@ func (a *Application) matchesRequestRegistration(ctx context.Context, ref string
 	return !captured || target.manager == a.manager && target.reference == ref
 }
 
+// retainedRegistrationScope validates any supplied instance and the enclosing
+// request's target. Compare its result with the reference captured at admission,
+// even after the Session closes. An empty scope permits credential-level reads.
+func (a *Application) retainedRegistrationScope(ctx context.Context) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	var scope string
+	client := ClientIdentityFromContext(ctx)
+	if client.InstanceID != "" || client.ParentInstanceID != "" || client.OperationID != "" || ctx.Value(instanceProofKey{}) != nil {
+		var err error
+		scope, err = a.instanceTargetReference(ctx)
+		if err != nil {
+			return "", err
+		}
+	}
+	target, captured := ctx.Value(guardedRegistrationKey{}).(guardedRegistration)
+	if !captured {
+		return scope, nil
+	}
+	if target.manager != a.manager || target.reference == "" || scope != "" && target.reference != scope {
+		return "", ErrClientInstance
+	}
+	return target.reference, nil
+}
+
 func connectionKey(transport, endpoint string) config.ManualConnection {
 	if transport == "serial" {
 		endpoint = serialtransport.EndpointKey(endpoint)

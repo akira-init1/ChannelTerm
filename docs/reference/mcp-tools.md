@@ -202,7 +202,9 @@ do not authorize operations. See the [HTTP upgrade workflow](../getting-started/
 
 `file_transfer_list` accepts an empty object and returns `transfers`, at most 128 retained public
 Host-managed task summaries. Agents see their current credential issuance's tasks within the
-same delegation scope. Human management can review summaries across credentials. Unregistered
+same delegation scope. An unrestricted human administrator can review summaries across credentials.
+A device-scoped operation sees only its owner's transfers on the original registration, including
+when the same credential has independent SSH profile tasks or tasks on another device. Unregistered
 stdio has an empty inventory. Each summary contains `transfer_id`, optional full
 `session_id` and `session_transfer_id`, optional public `client`, `transport`, `direction`,
 `state`, `phase`, `bytes`, `total_bytes`, and optional `stop_reason`. Independent SSH tasks have no terminal Session;
@@ -215,7 +217,9 @@ unless an earlier interruption already requested cancellation. A running result 
 is still pending. A final result retains the observed progress and any reported partial effects.
 
 This projection does not authorize private `file_transfer status` or `cancel`: those remain bound
-to the initiating credential issuance and delegation. A rotated credential starts a new request
+to the initiating credential issuance and delegation. Any supplied instance and operation must
+still be valid for the original registration, including on status waits and exact start retries.
+A rotated credential starts a new request
 namespace even when its client ID is unchanged. Inspect the previous device outcome before
 deliberately starting another transfer. Independent CLI/desktop SSH copies do not
 appear here. Serial managed tasks also emit Session events with `managed_transfer_id`, correlating

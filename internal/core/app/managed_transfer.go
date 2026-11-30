@@ -105,6 +105,8 @@ type transferRun struct {
 	lastProgress   time.Time
 }
 
+var errUnknownTransfer = errors.New("unknown file transfer for this client")
+
 // The caller holds the admission lock while capturing workers. A later
 // reconnect or request on the same login cannot join an earlier cancellation.
 func (c *transferCoordinator) agentCancellationsLocked(key config.ManualConnection) []context.CancelFunc {
@@ -173,6 +175,9 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	case <-ctx.Done():
 		return TransferStatus{}, ctx.Err()
 	case <-r.admitted:
+		if err := a.checkTransferResultScope(ctx, r); err != nil {
+			return TransferStatus{}, err
+		}
 		if r.admissionErr != nil {
 			return TransferStatus{}, r.admissionErr
 		}
@@ -198,6 +203,9 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	var oldest *transferRun
 	for _, r := range c.runs {
 		if r.owner == owner && r.request.RequestID == q.RequestID {
+			if err := a.checkTransferResultScope(ctx, r); err != nil {
+				return nil, err
+			}
 			if r.fingerprint != fingerprint {
 				return nil, errors.New("request_id was already used with different arguments")
 			}
@@ -263,6 +271,13 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		if _, ok := settings.SSH[q.SSHProfile]; !ok {
 			return nil, errors.New("unknown Host file-transfer SSH profile")
 		}
+	}
+	scope, err := a.retainedRegistrationScope(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if scope != "" && scope != q.SessionID {
+		return nil, ErrClientPermissionDenied
 	}
 	if active >= 4 {
 		return nil, errors.New("four file transfers are already active; wait or cancel one")
@@ -478,6 +493,19 @@ func (r *transferRun) outcome(ctx context.Context, err error) (string, string) {
 	return "failed", err.Error()
 }
 
+// checkTransferResultScope compares against the original registration reference
+// stored in the worker request. A dedicated SSH profile has no such reference.
+func (a *Application) checkTransferResultScope(ctx context.Context, r *transferRun) error {
+	scope, err := a.retainedRegistrationScope(ctx)
+	if err != nil {
+		return err
+	}
+	if scope != "" && scope != r.request.SessionID {
+		return errUnknownTransfer
+	}
+	return nil
+}
+
 // FileTransferStatus observes or cancels only the authenticated caller's task.
 // wait is bounded to 30 seconds; its timeout returns the latest running snapshot
 // without cancelling the task. Cancel is idempotent and still requires cleanup.
@@ -497,14 +525,20 @@ func (a *Application) FileTransferStatus(ctx context.Context, id string, cancel 
 	a.transfers.mu.Unlock()
 	owner, ok := resultOwnerFromContext(ctx)
 	if !ok || r == nil || r.owner != owner {
-		return TransferStatus{}, errors.New("unknown file transfer for this client")
+		return TransferStatus{}, errUnknownTransfer
 	}
-	ctx, finishAccess, accessErr := a.guardConnection(ctx, r.connection)
+	if err := a.checkTransferResultScope(ctx, r); err != nil {
+		return TransferStatus{}, err
+	}
+	callCtx, finishAccess, accessErr := a.guardConnection(ctx, r.connection)
 	if accessErr != nil {
 		return TransferStatus{}, accessErr
 	}
 	defer func() {
 		if denied := finishAccess(); denied != nil {
+			status = TransferStatus{}
+			statusErr = denied
+		} else if denied := a.checkTransferResultScope(ctx, r); denied != nil {
 			status = TransferStatus{}
 			statusErr = denied
 		}
@@ -514,14 +548,14 @@ func (a *Application) FileTransferStatus(ctx context.Context, id string, cancel 
 		r.cancel()
 	}
 	if wait > 0 {
-		ObserveAgentTransfer(ctx, r.snapshot())
+		ObserveAgentTransfer(callCtx, r.snapshot())
 		timer := time.NewTimer(wait)
 		defer timer.Stop()
 		select {
 		case <-r.done:
 		case <-timer.C:
-		case <-ctx.Done():
-			return TransferStatus{}, ctx.Err()
+		case <-callCtx.Done():
+			return TransferStatus{}, callCtx.Err()
 		}
 	}
 	return r.snapshot(), nil
@@ -550,15 +584,20 @@ func (a *Application) ListFileTransfers(ctx context.Context) ([]TransferSummary,
 	if err := CheckClientAccess(ctx, ClientRead); err != nil {
 		return nil, err
 	}
-	if err := ctx.Err(); err != nil {
+	a.transfers.mu.Lock()
+	defer a.transfers.mu.Unlock()
+	scope, err := a.retainedRegistrationScope(ctx)
+	if err != nil {
 		return nil, err
 	}
 	owner, hasOwner := resultOwnerFromContext(ctx)
-	manage := CheckClientAccess(ctx, ClientManage) == nil && ClientIdentityFromContext(ctx).ParentInstanceID == ""
-	a.transfers.mu.Lock()
-	defer a.transfers.mu.Unlock()
+	client := ClientIdentityFromContext(ctx)
+	manage := scope == "" && client.ParentInstanceID == "" && client.OperationID == "" && CheckClientAccess(ctx, ClientManage) == nil
 	rows := make([]TransferSummary, 0, len(a.transfers.runs))
 	for _, r := range a.transfers.runs {
+		if scope != "" && scope != r.request.SessionID {
+			continue
+		}
 		if (manage || (hasOwner && r.owner == owner)) && a.checkConnectionAccess(ctx, r.connection) == nil {
 			rows = append(rows, r.summary())
 		}

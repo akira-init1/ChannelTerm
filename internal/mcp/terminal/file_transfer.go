@@ -18,7 +18,7 @@ type listFileTransfersTool struct{ application *app.Application }
 
 func (*listFileTransfersTool) Name() string { return "file_transfer_list" }
 func (*listFileTransfersTool) Description() string {
-	return "List up to 128 Host-managed transfer summaries visible to this credential and delegation. Human management can see summaries across clients. Summaries include initiator, correlation IDs, state and byte counts. Private paths, SSH profiles and errors require owner status access. Listing has no device or cancellation effects."
+	return "List up to 128 Host-managed transfer summaries visible to this credential and delegation. A device-scoped operation sees only its owner's tasks on that registration. Unrestricted human management can see summaries across clients. Summaries include initiator, correlation IDs, state and byte counts. Private paths, SSH profiles and errors require owner status access. Listing has no device or cancellation effects."
 }
 func (*listFileTransfersTool) InputSchema() tool.InputSchema {
 	return tool.InputSchema{Type: "object", Properties: map[string]tool.InputProperty{}}

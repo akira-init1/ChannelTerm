@@ -30,7 +30,8 @@ An exact retry retrieves the retained task even if the Channel is renamed.
 
 To inspect who initiated a Host-managed task without opening private transfer details, call
 `file_transfer_list` with `{}`. Agents see summaries for tasks started with their current
-credential and delegation. A human management client can review progress across clients.
+credential and delegation. A device-scoped request lists only that registration's tasks.
+Use an unrestricted human management client to review progress across clients.
 Private paths and cancellation require separate authority.
 Electron combines these summaries with observed serial events and separately labels its independent
 SSH jobs as visible only in the current window. Expand source details for full client/instance/

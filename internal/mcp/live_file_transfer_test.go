@@ -18,6 +18,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
+	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -140,7 +141,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	agent = app.WithCredentialGeneration(agent, tag)
 	client, closeClient := connectTestClientAs(t, registry, agent)
 	defer closeClient()
-	human, closeHuman := connectTestClient(t, registry)
+	human, humanProof, closeHuman := connectTestClientWithProof(t, registry, testControlContext(t.Context()))
 	defer closeHuman()
 	var next session.OutputCursor
 	echo := func() {
@@ -292,6 +293,32 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 			t.Fatal("downloaded bytes differ", err)
 		}
 		echo()
+	}
+	// The administrator sees the Agent's completed transfers from a normal
+	// management call. An operation scoped to the very same device sees only
+	// the caller's own tasks, and an ended operation cannot list anything.
+	list := callTool(t, human, "file_transfer_list", map[string]any{})
+	if list.IsError || len(list.StructuredContent.(map[string]any)["transfers"].([]any)) == 0 {
+		t.Fatal("management inventory omitted Agent transfers")
+	}
+	use := callTool(t, human, "client_instance", map[string]any{"action": "use", "credential": humanProof, "key": "scope-check", "session_id": id, "kind": "operation"})
+	if use.IsError {
+		t.Fatal(resultText(t, use))
+	}
+	operation := humanProof
+	operation.UseID = use.StructuredContent.(map[string]any)["use"].(map[string]any)["id"].(string)
+	query := &protocol.CallToolParams{Name: "file_transfer_list", Arguments: map[string]any{}, Meta: protocol.Meta{"io.channelterm/instance": operation}}
+	list, err = human.CallTool(t.Context(), query)
+	if err != nil || list.IsError || len(list.StructuredContent.(map[string]any)["transfers"].([]any)) != 0 {
+		t.Fatal("scoped manager received foreign transfers", err)
+	}
+	ended := callTool(t, human, "client_instance", map[string]any{"action": "unuse", "credential": humanProof, "use_id": operation.UseID})
+	if ended.IsError {
+		t.Fatal(resultText(t, ended))
+	}
+	list, err = human.CallTool(t.Context(), query)
+	if err != nil || !list.IsError {
+		t.Fatal("ended operation returned an inventory", err)
 	}
 	auto := args("", "saved-auto", "receive", "/target", "auto-out")
 	delete(auto, "transport")

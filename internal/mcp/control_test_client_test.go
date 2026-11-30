@@ -40,7 +40,9 @@ func configureControlTestClient(t *testing.T, c *protocol.Client) func(*protocol
 			if q.Meta == nil {
 				q.Meta = protocol.Meta{}
 			}
-			q.Meta["io.channelterm/instance"] = current
+			if _, supplied := q.Meta["io.channelterm/instance"]; !supplied {
+				q.Meta["io.channelterm/instance"] = current
+			}
 			if q.Name != "terminal_control" {
 				data, _ := json.Marshal(q.Arguments)
 				var args struct {

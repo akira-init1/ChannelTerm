@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
@@ -207,9 +210,10 @@ func TestDelegatedTaskInventoryCannotSeeParentTasks(t *testing.T) {
 	}
 	childOwner := parentOwner
 	childOwner.delegation = child.ID
+	ref, _ := a.manager.Reference("board")
 	a.transfers.runs = map[string]*transferRun{
-		"parent": {owner: parentOwner, status: TransferStatus{ID: "parent"}},
-		"child":  {owner: childOwner, status: TransferStatus{ID: "child"}},
+		"parent": {owner: parentOwner, request: TransferRequest{SessionID: ref}, status: TransferStatus{ID: "parent"}},
+		"child":  {owner: childOwner, request: TransferRequest{SessionID: ref}, status: TransferStatus{ID: "child"}},
 	}
 	list, err := a.ListFileTransfers(delegated)
 	if err != nil || len(list) != 1 || list[0].ID != "child" {
@@ -217,5 +221,88 @@ func TestDelegatedTaskInventoryCannotSeeParentTasks(t *testing.T) {
 	}
 	if _, err := a.FileTransferStatus(delegated, "parent", false, 0); err == nil {
 		t.Fatal("delegation inherited parent task details")
+	}
+}
+
+func TestTransferResultsRespectTheCurrentOperationRegistration(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	admin := WithClientIdentity(t.Context(), session.ClientIdentity{ID: "manager", Kind: "user"})
+	admin = WithCredentialGeneration(WithClientAccess(admin, ClientAccess{Write: true, Manage: true}), "issued")
+	_, proof := registerInstance(t, a, admin)
+	use, err := a.SetClientUse(admin, proof, "work", "board", "operation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	operationProof := proof
+	operationProof.UseID = use.ID
+	scoped, err := a.BindClientInstance(WithInstanceProof(admin, operationProof), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	board, _ := a.manager.Reference("board")
+	other, _ := a.manager.Reference("other")
+	owner, _ := resultOwnerFromContext(admin)
+	retry := TransferRequest{RequestID: "profile", Transport: "sftp", Direction: "send", SSHProfile: "independent", Destination: "/out", Sources: []string{"file"}}
+	args, err := json.Marshal(retry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admitted := make(chan struct{})
+	close(admitted)
+	a.transfers.runs = map[string]*transferRun{
+		"board":   {owner: owner, request: TransferRequest{SessionID: board}, status: TransferStatus{ID: "board"}},
+		"other":   {owner: owner, request: TransferRequest{SessionID: other}, status: TransferStatus{ID: "other"}},
+		"profile": {owner: owner, request: retry, fingerprint: string(args), admitted: admitted, status: TransferStatus{ID: "profile"}},
+		"foreign": {owner: resultOwner{clientID: "other"}, request: TransferRequest{SessionID: board}, status: TransferStatus{ID: "foreign"}},
+	}
+	for _, r := range a.transfers.runs {
+		r.cancel = func() { t.Fatal("out-of-scope transfer was cancelled") }
+	}
+	rows, err := a.ListFileTransfers(admin)
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("account inventory: %v, %v", rows, err)
+	}
+	rows, err = a.ListFileTransfers(scoped)
+	if err != nil || len(rows) != 1 || rows[0].ID != "board" {
+		t.Fatalf("operation inventory: %v, %v", rows, err)
+	}
+	if s, err := a.FileTransferStatus(scoped, "board", false, 0); err != nil || s.ID != "board" {
+		t.Fatal("original result unavailable", err)
+	}
+	for _, id := range []string{"profile", "other", "foreign", "absent"} {
+		for _, cancel := range []bool{false, true} {
+			if _, err := a.FileTransferStatus(scoped, id, cancel, 0); !errors.Is(err, errUnknownTransfer) {
+				t.Fatalf("id=%s cancel=%v: %v", id, cancel, err)
+			}
+		}
+	}
+	if _, err := a.StartFileTransfer(scoped, retry); !errors.Is(err, errUnknownTransfer) {
+		t.Fatalf("scoped request retrieved an independent profile receipt: %v", err)
+	}
+	if s, err := a.StartFileTransfer(admin, retry); err != nil || s.ID != "profile" {
+		t.Fatal("credential-level retry lost its receipt", err)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		run := a.transfers.runs["board"]
+		run.done = make(chan struct{})
+		result := make(chan error, 1)
+		go func() {
+			status, err := a.FileTransferStatus(context.WithoutCancel(scoped), "board", false, time.Second)
+			if status.ID != "" {
+				t.Errorf("wait returned private status after its operation ended")
+			}
+			result <- err
+		}()
+		synctest.Wait()
+		if err := a.EndClientUse(admin, proof, use.ID); err != nil {
+			t.Fatal(err)
+		}
+		close(run.done)
+		if err := <-result; !errors.Is(err, ErrClientInstance) {
+			t.Fatalf("scope lost while waiting: %v", err)
+		}
+	})
+	if rows, err := a.ListFileTransfers(scoped); !errors.Is(err, ErrClientInstance) || len(rows) != 0 {
+		t.Fatal("ended operation returned an inventory", rows, err)
 	}
 }

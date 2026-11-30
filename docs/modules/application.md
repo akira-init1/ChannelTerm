@@ -33,7 +33,10 @@ is scoped to one registration and supplies no operation authority.
 serial and SSH copy use cases. MCP only translates arguments/results. Composition passes explicit
 configuration grants and cancels/joins tasks before closing the Session Manager. Accepted task
 lifetime survives its starting request; client identity and exact retry fingerprints bind admission,
-observation and cancellation. Serial captures a never-reused registration reference, renews a private
+observation and cancellation. A supplied terminal instance must still be live. Application intersects
+its operation scope with the enclosing request's captured registration before exposing any retained
+result, including an exact retry. A status wait rechecks this scope before returning.
+Serial captures a never-reused registration reference, renews a private
 lease and restores the child shell before release. Failed recovery closes that Session.
 Profile-backed SFTP/SCP opens a dedicated connection. External callers need a grant
 for their credential generation, direction and protocol on the profile's account and
