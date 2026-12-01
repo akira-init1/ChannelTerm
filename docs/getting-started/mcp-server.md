@@ -299,6 +299,10 @@ The returned `lease_released: true` means the next ordinary Session command will
 transfer's lease. A cancelled result includes the retained byte counts and `reason: user_cancelled`
 in its event metadata.
 
+For a saved Channel, take the event snapshot by Channel ID or visible nickname and pass its
+`registration_generation` with the cursor to the transfer wait. After a rebind, obtain a fresh
+snapshot before observing transfers on the new registration.
+
 ## Network security
 
 The default listener is loopback-only. The Host checks the registered identity and current grants on

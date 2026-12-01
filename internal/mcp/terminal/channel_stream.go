@@ -14,7 +14,7 @@ import (
 // registration. The MCP wait aliases share these same registry tools.
 func channelStream(name string) bool {
 	switch name {
-	case "terminal_read", "terminal_read_activity", "terminal_session_events":
+	case "terminal_read", "terminal_read_activity", "terminal_session_events", "terminal_wait_file_transfer":
 		return true
 	default:
 		return false

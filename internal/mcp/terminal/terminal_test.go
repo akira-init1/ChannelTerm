@@ -1616,7 +1616,7 @@ func TestTerminalListSerialPortsSchema(t *testing.T) {
 func TestFileTransferToolSchemasRequireIdentityAndReporterCapability(t *testing.T) {
 	tools := newTestTools(t, session.NewManager(), config.File{}, nil)
 	wantRequired := map[string]map[string]bool{
-		"terminal_wait_file_transfer":   {"session_id": true, "transfer_id": true, "cursor": true},
+		"terminal_wait_file_transfer":   {"transfer_id": true, "cursor": true},
 		"terminal_report_file_transfer": {"session_id": true, "owner": true, "transfer_id": true, "type": true},
 	}
 	for _, candidate := range tools {

@@ -647,7 +647,10 @@ completes, is cancelled, or fails and its matching `file-transfer` lease has bee
 tool rather than `terminal_wait` for a transfer outcome; `terminal_wait` observes raw terminal bytes
 and a cancellation does not guarantee another byte or shell prompt.
 
-- Required input: `session_id`, `transfer_id`, `cursor`.
+- Supply `transfer_id`, the Session event `cursor`, and exactly one of `session_id`, `channel_id`, or
+  `channel` (visible saved nickname). For a saved Channel, include the `registration_generation` from
+  its `terminal_session_events` snapshot. The wait requires terminal read permission and returns
+  the same generation on success. A replacement registration rejects the old cursor.
 - Optional input: `max_events` (0 means 1024), `timeout_ms`.
 - Result: `state` (`completed`, `cancelled`, or `failed`), `transfer_id`, `lease_released: true`,
   the terminal `event`, `next`, and `dropped`. Every completed transfer also returns top-level

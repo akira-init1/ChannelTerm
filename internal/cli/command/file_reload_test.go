@@ -277,11 +277,25 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := catalog.SetVisibility(ctx, store, saved.ID, identity.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"terminal_read_activity", "terminal_session_events"} {
-		result, err := streamRead(name, map[string]any{"channel": saved.Name})
-		if err != nil || result["registration_generation"] != gen {
-			t.Fatalf("%s did not select the original registration: %v %v", name, result, err)
-		}
+	activity, err := streamRead("terminal_read_activity", map[string]any{"channel": saved.Name})
+	if err != nil || activity["registration_generation"] != gen {
+		t.Fatal("activity from saved registration", activity, err)
+	}
+	events, err := streamRead("terminal_session_events", map[string]any{"channel": saved.Name})
+	if err != nil || events["registration_generation"] != gen {
+		t.Fatal("events from saved registration", events, err)
+	}
+	board, ok := manager.Get("live-serial")
+	if !ok {
+		t.Fatal("missing serial fixture")
+	}
+	board.PublishEvent(session.Event{Type: session.EventFileTransferCancelled, Metadata: map[string]any{"transfer_id": "FT-fixture", "lease_released": true}})
+	waitTransfer := func() (map[string]any, error) {
+		return streamRead("terminal_wait_file_transfer", map[string]any{"channel": saved.Name, "registration_generation": gen, "transfer_id": "FT-fixture", "cursor": events["next"], "timeout_ms": 1000})
+	}
+	transfer, err := waitTransfer()
+	if err != nil || transfer["state"] != "cancelled" || transfer["registration_generation"] != gen {
+		t.Fatal("transfer result on saved registration", transfer, err)
 	}
 	serial.reads <- []byte("fixture-output")
 	result, err := streamRead("terminal_wait", map[string]any{"channel": saved.Name, "registration_generation": gen, "cursor": initial["next"], "timeout_ms": 2000})
@@ -358,6 +372,9 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := read(); err == nil {
 		t.Fatal("writer received terminal history")
 	}
+	if _, err := waitTransfer(); err == nil {
+		t.Fatal("writer without read permission received a transfer result")
+	}
 	idle := control("status", app.ControlProof{}, true)
 	denied := call("terminal_exec", map[string]any{"session_id": "live-serial", "command": "pwd"}, idle, false)
 	if !strings.Contains(resultMessage(denied), "managed command permission") {
@@ -433,6 +450,9 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 		t.Fatal("replacement inherited the old control proof")
 	}
 	control("begin", oldIdle, false)
+	if _, err := waitTransfer(); err == nil || !strings.Contains(err.Error(), "registration changed") {
+		t.Fatal("transfer cursor followed the Channel to a replacement", err)
+	}
 	if _, err := streamRead("terminal_wait", map[string]any{"channel": saved.Name, "registration_generation": gen, "cursor": 0, "timeout_ms": 100}); err == nil || !strings.Contains(err.Error(), "registration changed") {
 		t.Fatal("cursor from a replaced Session was not rejected", err)
 	}
