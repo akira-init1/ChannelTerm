@@ -443,7 +443,9 @@ export async function checkSplits(environment) {
         survivingOutput += Buffer.from(
           (await observer.read(owner.id)).data,
         ).toString();
-        return survivingOutput;
+        // The SSH fixture echoes each keystroke and independently reports PTY resizes.
+        // Strip only complete fixture reports so the assertion covers every input byte in order.
+        return survivingOutput.replace(/\r\nPTY SIZE \d+ \d+\r\n/g, "");
       })
       .toContain("after-failed-split");
     assert.deepEqual(errors, []);
