@@ -918,7 +918,7 @@ or Agent input line, the call fails before writing any bootstrap bytes. ChannelT
 prove that an arbitrary terminal is showing a shell prompt, so clients must call this tool only at a
 known idle prompt. Cancellation or timeout sends Ctrl+C, waits up to five seconds for remote echo
 restoration, then releases the lease. If restoration cannot be confirmed, the Host closes the
-Session instead of returning it in an unknown TTY state.
+original Session and retains the interrupted command ID for inspection. A failed startup write reports the command ID and confirmed bootstrap byte count. If the count is positive, the Host isolates that registration immediately because it cannot confirm the state of the remote line editor. A zero-byte failure releases the lease.
 
 Important errors: empty, multiline, control-character, invalid UTF-8, or oversized command;
 unknown/non-open Session; active lease; pending interactive input; non-Bash parent; timeout or MCP

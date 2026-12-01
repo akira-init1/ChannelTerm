@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -27,6 +28,9 @@ const (
 )
 
 var (
+	// No terminal marker confirmed the device outcome before isolation.
+	errCommandOutcomeUnknown = errors.New("terminal command device outcome unknown")
+
 	// ErrTerminalCommandRequired is returned when terminal_exec has no command.
 	ErrTerminalCommandRequired = errors.New("terminal command is required")
 	// ErrTerminalCommandTooLarge is returned before acquiring a lease when one
@@ -100,9 +104,18 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 	}
 	commandID := "CMD-" + token
 	result = TerminalCommandResult{SessionID: terminal.ID(), CommandID: commandID}
-	var record taskRecord
+	var record *config.ActiveTaskRecord
 	defer func() {
-		if recordErr := record.finish(); recordErr != nil {
+		if record == nil {
+			return
+		}
+		if errors.Is(err, errCommandOutcomeUnknown) {
+			if record.Interrupt() != nil {
+				err = errors.Join(err, errors.New("could not unlock interrupted command record"))
+			}
+			return
+		}
+		if recordErr := taskRecord(record.Finish).finish(); recordErr != nil {
 			result.RecordWarning = recordErr.Error()
 		}
 	}()
@@ -132,7 +145,7 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		<-renewDone
 	}()
 
-	record, err = beginTaskRecord(executionCtx, a.interruptions, commandID)
+	record, err = openTaskRecord(executionCtx, a.interruptions, commandID)
 	if err != nil {
 		return result, err
 	}
@@ -149,10 +162,19 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 
 	protocol := &terminalCommandProtocol{terminal: terminal, cursor: startCursor, token: token}
 	bootstrap := terminalCommandBootstrap(command, token)
-	if _, writeErr := a.writeToRegistration(executionCtx, terminal, reference, identifier, taskLeaseOwner(owner), session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap + "\n")}); writeErr != nil {
-		a.publishTerminalCommandFailed(terminal, commandID, writeErr)
-		cancelExecution(writeErr)
-		return result, fmt.Errorf("start terminal command: %w", writeErr)
+	n, writeErr := a.writeToRegistration(executionCtx, terminal, reference, identifier, taskLeaseOwner(owner), session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap + "\n")})
+	if writeErr != nil {
+		startErr := fmt.Errorf("start terminal command %s after submitting %d bootstrap bytes: %w", commandID, n, writeErr)
+		cancelExecution(startErr)
+		if n == 0 {
+			a.publishTerminalCommandFailed(terminal, commandID, startErr)
+			return result, startErr
+		}
+		// A prefix can remain in the line editor. Even a complete write with
+		// an error does not confirm execution or safe shell recovery.
+		startErr = errors.Join(startErr, errCommandOutcomeUnknown)
+		a.publishTerminalCommandFailed(terminal, commandID, startErr)
+		return result, errors.Join(startErr, a.closeTaskRegistration(terminal.ID(), reference, "command_recovery"))
 	}
 
 	outputStart, startErr := protocol.waitStart(executionCtx)
@@ -326,9 +348,9 @@ func (a *Application) recoverTerminalCommand(terminal session.Session, reference
 		}
 		interruptErr = waitErr
 	}
-	a.publishTerminalCommandFailed(terminal, commandID, errors.Join(cause, interruptErr), 0, 0)
-	closeErr := a.closeTaskRegistration(terminal.ID(), reference, "command_recovery")
-	return result, errors.Join(cause, fmt.Errorf("terminal command recovery failed: %w", interruptErr), closeErr)
+	failure := errors.Join(cause, errCommandOutcomeUnknown, fmt.Errorf("terminal command recovery failed: %w", interruptErr))
+	a.publishTerminalCommandFailed(terminal, commandID, failure, 0, 0)
+	return result, errors.Join(failure, a.closeTaskRegistration(terminal.ID(), reference, "command_recovery"))
 }
 
 func (a *Application) publishTerminalCommandFailed(terminal session.Session, commandID string, commandErr error, hiddenRange ...session.OutputCursor) {

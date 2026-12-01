@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"regexp"
@@ -85,6 +86,62 @@ func TestExecuteTerminalCommandUsesIsolatedHistoryFreeShell(t *testing.T) {
 	}
 	if rows, err := application.interruptions.List(t.Context()); err != nil || len(rows) != 0 || result.RecordWarning != "" {
 		t.Fatal("completed command retained its interruption record", rows, err, result.RecordWarning)
+	}
+}
+
+type interruptedCommandWrite struct {
+	*fakeConnectedSession
+	accepted int
+}
+
+func (s interruptedCommandWrite) Write(request session.WriteRequest) (int, error) {
+	request.Data = request.Data[:min(len(request.Data), s.accepted)]
+	n, _ := s.fakeConnectedSession.Write(request)
+	return n, io.ErrClosedPipe
+}
+
+func TestTerminalCommandStartupWriteFailureQuarantinesOnlySubmittedInput(t *testing.T) {
+	for _, accepted := range []int{0, 3, MaxTerminalCommandBytes} {
+		t.Run(fmt.Sprint(accepted), func(t *testing.T) {
+			manager := session.NewManager()
+			t.Cleanup(func() { _ = manager.Close() })
+			terminal := interruptedCommandWrite{newFakeConnectedSession("board"), accepted}
+			if err := manager.Register(terminal); err != nil {
+				t.Fatal(err)
+			}
+			other := newFakeConnectedSession("other")
+			if err := manager.Register(other); err != nil {
+				t.Fatal(err)
+			}
+			a, err := New(Dependencies{Manager: manager})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.interruptions.Directory = t.TempDir()
+			result, err := a.ExecuteTerminalCommand(WithLocalOperator(t.Context()), terminal.ID(), "pwd")
+			if !errors.Is(err, io.ErrClosedPipe) {
+				t.Fatalf("original write failure lost: %v", err)
+			}
+			got := len(terminal.writtenData())
+			if !strings.Contains(err.Error(), fmt.Sprintf("%d bootstrap bytes", got)) || !strings.Contains(err.Error(), result.CommandID) {
+				t.Fatal("startup error lost the command ID or submitted count", err)
+			}
+			_, live := manager.Get(terminal.ID())
+			if live != (accepted == 0) || (got == 0) != (accepted == 0) || other.State() != session.StateOpen {
+				t.Fatalf("accepted=%d original live=%t other=%s", got, live, other.State())
+			}
+			rows, err := a.interruptions.List(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if accepted == 0 {
+				if len(rows) != 0 {
+					t.Fatal("unsubmitted operation marked interrupted", rows)
+				}
+			} else if len(rows) != 1 || rows[0].ID != result.CommandID || rows[0].DeviceOutcome != "unknown" {
+				t.Fatal("missing unknown device outcome", rows)
+			}
+		})
 	}
 }
 
@@ -195,6 +252,7 @@ func TestExecuteTerminalCommandCancellationRestoresProtocolAndReleasesLease(t *t
 
 func TestTerminalCommandCancellationAfterReconnectPreservesReplacement(t *testing.T) {
 	a, original := newSerialTestApplication(t)
+	a.interruptions.Directory = t.TempDir()
 	defer a.manager.Close()
 	started := make(chan struct{}, 1)
 	original.onWrite = func(session.WriteRequest) { started <- struct{}{} }
@@ -243,6 +301,10 @@ func TestTerminalCommandCancellationAfterReconnectPreservesReplacement(t *testin
 	}
 	if _, err := a.RenewLease(WithLocalOperator(t.Context()), next.ID(), lease.Owner); err != nil || next.State() != session.StateOpen || len(next.writtenData()) != 0 {
 		t.Fatalf("replacement state=%v data=%q renew=%v", next.State(), next.writtenData(), err)
+	}
+	rows, err := a.interruptions.List(t.Context())
+	if err != nil || len(rows) != 1 || rows[0].DeviceOutcome != "unknown" {
+		t.Fatal("lost the original command's unconfirmed result", rows, err)
 	}
 }
 

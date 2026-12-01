@@ -103,7 +103,7 @@ device work in its Host configuration directory. The existing `transfer-interrup
 directory holds an empty `TASK_ID.pending` file per task. IDs begin with `FT-`, `FL-`, `CMD-`,
 `BOOT-`, `DBG-` or `RSP-`. The owner holds an OS file lock through cleanup. Ordinary completion removes the
 marker. A client file lease lost to expiry, Session closure or Host exit retains its marker with
-an unknown device outcome. A managed serial task has a single `FT-` marker. The operator can inspect a surviving marker and acknowledge
+an unknown device outcome. A command also retains its marker after a failed nonzero startup write or unconfirmed shell recovery. A managed serial task has a single `FT-` marker. The operator can inspect a surviving marker and acknowledge
 it locally. Storage must support OS locks. A full (512 pending records) or unwritable directory
 rejects new tasks before device I/O. The markers contain no payloads, command text, device
 paths, credentials or authority to replay a task. [Operator commands](cli.md#task-interrupted).
