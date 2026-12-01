@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -114,9 +115,19 @@ func (a *Application) RunLocalSessionSSHFiles(ctx context.Context, id, generatio
 	if err != nil {
 		return result, err
 	}
-	defer func() { err = errors.Join(err, release()) }()
+	var record *config.ActiveTaskRecord
+	defer func() {
+		releaseErr := release()
+		err = errors.Join(err, releaseErr, finishTaskRecord(record, releaseErr != nil))
+	}()
 	if current, _ := a.manager.RegistrationIdentity(id, ref); current != generation {
 		return result, ErrSessionNotFound
+	}
+	// The serving Host executes the file request even though the desktop owns
+	// its local paths. Publish its marker before the dedicated device login.
+	record, err = openTaskRecord(ctx, a.interruptions, "FT-"+rand.Text())
+	if err != nil {
+		return result, err
 	}
 	request.Config.HostKeyFingerprint = connection.HostFingerprint()
 	return runOwnedSSHFiles(ctx, request, &a.sshOwner)

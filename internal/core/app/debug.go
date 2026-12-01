@@ -687,7 +687,7 @@ func (r *debugRun) cleanup() {
 	if r.dir != "" {
 		_ = os.RemoveAll(r.dir)
 	}
-	if err := finishDebugRecord(r.interruption, r.shellUnconfirmed); err != nil {
+	if err := finishTaskRecord(r.interruption, r.shellUnconfirmed); err != nil {
 		r.mu.Lock()
 		r.recordWarning = err.Error()
 		r.mu.Unlock()

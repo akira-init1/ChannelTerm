@@ -75,7 +75,8 @@ func run() error {
 		idle = app.IdlePolicy{ReleaseOnDetach: true, SessionTimeout: time.Second, ExitTimeout: app.DesktopIdleExitTimeout, Origin: "desktop"}
 	}
 	catalog := config.ChannelCatalog{Path: filepath.Join(configDirectory, "channels.json")}
-	application, err := app.New(app.Dependencies{Manager: manager, Catalog: catalog, ConfigPath: filepath.Join(configDirectory, "config.toml"),
+	records := config.TaskInterruptions{Directory: filepath.Join(configDirectory, "transfer-interruptions-v1")}
+	application, err := app.New(app.Dependencies{Manager: manager, TaskInterruptions: records, Catalog: catalog, ConfigPath: filepath.Join(configDirectory, "config.toml"),
 		Devices: discovery.registry,
 		Idle:    idle,
 		ListSerialPorts: func() ([]serialtransport.Port, error) {
@@ -254,7 +255,7 @@ func run() error {
 		return nil
 	}
 	encoder := json.NewEncoder(os.Stdout)
-	if err := encoder.Encode(map[string]string{"endpoint": "http://" + listener.Addr().String() + "/mcp", "ssh_port": sshPort, "known_hosts": trust}); err != nil {
+	if err := encoder.Encode(map[string]string{"endpoint": "http://" + listener.Addr().String() + "/mcp", "ssh_port": sshPort, "known_hosts": trust, "task_records": records.Directory}); err != nil {
 		return err
 	}
 	// Test controls travel over the fixture's private stdin, not a product API.

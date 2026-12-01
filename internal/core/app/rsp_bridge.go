@@ -231,7 +231,7 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 	defer func() {
 		if release {
 			_ = a.releaseTaskLease(terminal, reference, owner)
-			if recordErr := finishDebugRecord(record, false); recordErr != nil {
+			if recordErr := finishTaskRecord(record, false); recordErr != nil {
 				err = errors.Join(err, recordErr)
 			}
 		}
@@ -553,7 +553,7 @@ func (r *bridgeRun) end(state string, cause error) {
 
 func (r *bridgeRun) finish(state string, cause error) {
 	r.stopAccess()
-	if err := finishDebugRecord(r.interruption, r.submitted && state != "restored"); err != nil {
+	if err := finishTaskRecord(r.interruption, r.submitted && state != "restored"); err != nil {
 		r.mu.Lock()
 		r.status.RecordWarning = err.Error()
 		r.mu.Unlock()

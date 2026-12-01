@@ -61,6 +61,7 @@ export async function startFixture(options: { idle?: boolean } = {}) {
     agentToken,
     sshPort: Number(ready.ssh_port),
     knownHosts: ready.known_hosts!,
+    taskRecords: ready.task_records!,
     process,
     async grantSessionAccess(
       row: { session_id: string; registration_generation?: string },

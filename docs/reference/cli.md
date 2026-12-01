@@ -1006,7 +1006,7 @@ change `attach`, `terminal_read`, or another observer's cursor.
 
 ## `task interrupted`
 
-On the Host account, `channelterm task interrupted` lists managed transfers, terminal commands,
+On the Host account, `channelterm task interrupted` lists managed transfers, desktop SSH file operations executed by that Host, terminal commands,
 U-Boot operations and GDB or RSP tasks whose Host exited before recording the end of cleanup.
 It also lists managed commands, U-Boot operations and managed or external debugger tasks that submitted input and
 ended with an unconfirmed device outcome. Client-executed file leases appear when the Session or

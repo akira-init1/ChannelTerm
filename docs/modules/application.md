@@ -206,6 +206,12 @@ ownership. See the [SSH workflow](../getting-started/ssh-terminal.md) for CLI Ho
 
 ## Dedicated SSH file operations
 
+For a desktop operation on a live SSH Session, Application checks the local operator, registration
+and peer, retains the original connection, and records the task before starting its dedicated
+login. The interruption marker stays locked until file cleanup and release of that reference.
+Losing the companion cancels this file operation. Losing the executing Host leaves an inspectable
+marker. See [device task interruption records](../reference/configuration.md#device-task-interruption-records).
+
 `RunSSHFiles` validates requests and preflights upload trees before connecting. Only regular files
 and directories are uploaded; source symlinks and special files fail. Directory copies require
 `Recursive`. An existing destination directory receives the source basename. Missing destination

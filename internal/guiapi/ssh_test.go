@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -22,7 +23,9 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
+	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 	gossh "golang.org/x/crypto/ssh"
 	"golang.org/x/crypto/ssh/knownhosts"
 )
@@ -335,6 +338,116 @@ func TestSSHRealAuthenticationTrustAndSharedLifecycle(t *testing.T) {
 			}
 			if live.State() == session.StateOpen {
 				t.Fatal("owner close left Session open")
+			}
+		})
+	}
+}
+
+// The desktop file companion uses a dedicated SSH login retained by a verified
+// shell registration. Loss of the executing Host must leave a record even when
+// it exits between verifying the file peer and completing its authentication.
+func TestDesktopSSHFileHostExitRecordsInterruptedTask(t *testing.T) {
+	const fixtureEnv = "CHANNELTERM_TEST_FILE_HOST_EXIT"
+	const interrupted = 73
+	if raw := os.Getenv(fixtureEnv); raw != "" {
+		var fixture struct {
+			Directory, Host, Trust, Key, Mode string
+			Port                              int
+		}
+		if err := json.Unmarshal([]byte(raw), &fixture); err != nil {
+			t.Fatal(err)
+		}
+		if ip := net.ParseIP(fixture.Host); ip == nil || !ip.IsLoopback() {
+			t.Fatal("file interruption fixture requires loopback")
+		}
+		store := config.TaskInterruptions{Directory: fixture.Directory}
+		m := session.NewManager()
+		defer m.Close()
+		a, err := app.New(app.Dependencies{Manager: m, TaskInterruptions: store})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := app.WithClientIdentity(app.WithLocalOperator(t.Context()), session.ClientIdentity{ID: "fixture-operator", Kind: "user"})
+		ctx = app.WithClientAccess(ctx, app.ClientAccess{Manage: true, Write: true})
+		cfg := sshtransport.Config{Host: fixture.Host, Port: fixture.Port, User: "fixture-user", PrivateKeyPath: fixture.Key, KnownHostsPath: fixture.Trust}
+		opened, err := a.OpenSSH(ctx, app.OpenSSHRequest{Config: cfg})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.PrivateKeyPath = ""
+		asked := false
+		cfg.Password = func(context.Context) ([]byte, error) {
+			asked = true
+			if fixture.Mode == "exit" {
+				// Exit only this fixture child, without running its deferred cleanup.
+				os.Exit(interrupted)
+			}
+			return nil, errors.New("fixture declined file authentication")
+		}
+		_, err = a.RunLocalSessionSSHFiles(ctx, opened.Info.ID, opened.Info.Generation, app.SSHFilesRequest{Config: cfg, Protocol: "sftp", Operation: "stat", Remote: "/"})
+		switch fixture.Mode {
+		case "decline":
+			if !asked || err == nil {
+				t.Fatalf("file authentication: asked=%t, err=%v", asked, err)
+			}
+		case "unwritable":
+			if asked || err == nil || !strings.Contains(err.Error(), "record task admission") {
+				t.Fatalf("storage must reject before file authentication: asked=%t, err=%v", asked, err)
+			}
+		default:
+			t.Fatalf("dedicated authentication was never reached: %v", err)
+		}
+		if _, err := a.WriteSession(app.WithLocalOperator(t.Context()), opened.Info.Metadata.Reference, session.WriteRequest{Actor: "user", Data: []byte("still-open\n")}); err != nil {
+			t.Fatalf("file rejection affected original PTY: %v", err)
+		}
+		return
+	}
+
+	host, port, trust, key := sshFixture(t, false)
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"exit", "decline", "unwritable"} {
+		t.Run(mode, func(t *testing.T) {
+			store := config.TaskInterruptions{Directory: filepath.Join(t.TempDir(), "records")}
+			if mode == "unwritable" {
+				if err := os.WriteFile(store.Directory, []byte("fixture"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			raw, err := json.Marshal(map[string]any{"Directory": store.Directory, "Host": host, "Port": port, "Trust": trust, "Key": key, "Mode": mode})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			child := exec.CommandContext(ctx, executable, "-test.run=^TestDesktopSSHFileHostExitRecordsInterruptedTask$")
+			child.Env = append(os.Environ(), fixtureEnv+"="+string(raw))
+			out, err := child.CombinedOutput()
+			if mode == "exit" {
+				var exit *exec.ExitError
+				if !errors.As(err, &exit) || exit.ExitCode() != interrupted {
+					t.Fatalf("fixture exit = %v: %s", err, out)
+				}
+			} else if err != nil {
+				t.Fatalf("fixture failed: %v: %s", err, out)
+			}
+			if mode == "unwritable" {
+				return
+			}
+			rows, err := store.List(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mode == "decline" {
+				if len(rows) != 0 {
+					t.Fatalf("cleanly rejected login retained a marker: %+v", rows)
+				}
+				return
+			}
+			if len(rows) != 1 || !strings.HasPrefix(rows[0].ID, "FT-") || rows[0].State != "interrupted" || rows[0].DeviceOutcome != "unknown" {
+				t.Fatalf("interrupted dedicated file task = %+v", rows)
 			}
 		})
 	}

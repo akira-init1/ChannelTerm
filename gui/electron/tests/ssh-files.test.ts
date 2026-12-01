@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdtemp, writeFile, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -254,6 +254,7 @@ test(
     const root = await mkdtemp(join(tmpdir(), "channelterm-ssh-files-test-"));
     const host = new HostClient(fixture.endpoint, fixture.token);
     let diagnostics = "";
+    let stopCompanion: (() => boolean) | undefined;
     const files = new DesktopSSHFiles(
       resolve(
         "test-results",
@@ -265,6 +266,7 @@ test(
           windowsHide: true,
           stdio: ["pipe", "pipe", "pipe"],
         });
+        stopCompanion = () => child.kill("SIGKILL");
         child.stderr.on("data", (data: Buffer) => {
           diagnostics += data.toString();
         });
@@ -398,6 +400,56 @@ test(
       );
       assert.equal(files.snapshots().at(-1)?.sshResult?.reason, "timeout");
       assert.equal(files.snapshots().at(-1)?.sshResult?.outcome, "unknown");
+      // Kill only the spawned local file client after confirmed transport
+      // progress. Its lost receipt cannot confirm the final device contents.
+      const lost = files
+        .transfer(
+          host,
+          { ...simple, remotePath: "/companion-loss.bin" },
+          () => local,
+        )
+        .then(
+          () => false,
+          () => true,
+        );
+      let partial: TransferStatus | undefined;
+      const lossDeadline = Date.now() + 15000;
+      while (Date.now() < lossDeadline) {
+        partial = files
+          .snapshots()
+          .find(
+            (job) =>
+              !job.released &&
+              job.transferred > 0 &&
+              job.transferred < job.total,
+          );
+        if (partial) break;
+        await delay(5);
+      }
+      assert.ok(partial, "no acknowledged progress before client loss");
+      const pendingFiles = async () =>
+        (await readdir(fixture.taskRecords)).filter((name) =>
+          name.endsWith(".pending"),
+        );
+      assert.equal((await pendingFiles()).length, 1);
+      assert.ok(stopCompanion?.());
+      assert.equal(await lost, true);
+      const interrupted = files
+        .snapshots()
+        .find((job) => job.id === partial.id);
+      assert.equal(interrupted?.state, "failed");
+      assert.equal(interrupted.sshResult?.outcome, "unknown");
+      assert.equal(interrupted.sshResult?.reported, false);
+      assert.ok(interrupted.transferred >= partial.transferred);
+      const cleanupDeadline = Date.now() + 10000;
+      while ((await pendingFiles()).length && Date.now() < cleanupDeadline)
+        await delay(20);
+      assert.deepEqual(
+        await pendingFiles(),
+        [],
+        "surviving Host did not finish file cleanup",
+      );
+
       await host.write(attachment.id, "terminal still alive\n");
       assert.equal(
         (await host.list()).find((s) => s.session_id === r.sessionId)?.state,

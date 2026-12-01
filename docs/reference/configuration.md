@@ -113,11 +113,14 @@ their own output. [Grant temporary Session access](cli.md#temporary-session-term
 
 Each serving Host, including a foreground SSH Host, records tasks before device work in
 its Host configuration directory. Recorded tasks include managed transfers, client-executed
-Session file leases, terminal commands, U-Boot operations and GDB or RSP tasks.
+Session file leases, dedicated SSH file operations executed by the Host for the local desktop,
+terminal commands, U-Boot operations and GDB or RSP tasks.
 The existing `transfer-interruptions-v1/`
 directory holds an empty `TASK_ID.pending` file per task. IDs begin with `FT-`, `FL-`, `CMD-`,
 `BOOT-`, `DBG-` or `RSP-`. The owner holds an OS file lock through cleanup. Ordinary completion removes the
-marker. A client file lease lost to expiry, Session closure or Host exit retains its marker with
+marker. A desktop SSH file operation keeps its marker through the dedicated login and release of
+its reference to the original registration. Host exit during this interval leaves an interrupted
+record with an unknown outcome. A client file lease lost to expiry, Session closure or Host exit retains its marker with
 an unknown device outcome. A command also retains its marker after a failed nonzero startup write or
 unconfirmed shell recovery. A boot operation retains its marker when it submitted input and could
 not confirm the device outcome. A terminal or external RSP grant cannot authorize local managed GDB. Managed Agent target grants are unavailable. A managed GDB task retains its marker after any submitted shell

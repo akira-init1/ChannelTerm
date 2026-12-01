@@ -840,7 +840,7 @@ func (c *leaseCoordinator) removeRegistration(sessionID, reference string) error
 	lease := c.removeRegistrationLocked(sessionID, reference)
 	c.mu.Unlock()
 	defer lease.finishCredential()
-	return interruptClientFileRecord(lease.fileRecord)
+	return finishTaskRecord(lease.fileRecord, true)
 }
 
 func (c *leaseCoordinator) removeRegistrationLocked(sessionID, reference string) SessionLease {

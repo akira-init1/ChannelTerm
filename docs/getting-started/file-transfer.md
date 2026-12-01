@@ -758,6 +758,8 @@ Cancelling stops only this window's pending SFTP child, without closing the shar
 The local Host opens a separate connection for the selected operation. Enter its credentials and
 trust file when prompted. The desktop and Host must use the same OS account and local socket
 directory. The Host verifies that trust file and the key observed on the original Session.
+If the executing Host exits during a dedicated SSH file operation, inspect its interruption record with `channelterm task interrupted`. The record contains an opaque task ID. Verify the actual destination before starting a new transfer.
+
 The companion transfers credentials over private local IPC. The GUI always verifies SHA-256.
 SCP requires remote `sha256sum`.
 
