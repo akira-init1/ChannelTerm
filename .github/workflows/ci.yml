@@ -80,7 +80,7 @@ jobs:
           brew list --versions coreutils >/dev/null || brew install coreutils
           echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
       - run: go test ./...
-      - run: go test go.bug.st/serial -run TestFlowControl -count=1
+      - run: go test go.bug.st/serial -run 'TestFlowControl|TestDiscovery|TestSerialAliasOwnership' -count=1
       - run: go test golang.org/x/crypto/ssh
       - name: Validate PowerShell release build
         if: runner.os == 'Windows'
@@ -154,7 +154,7 @@ jobs:
           done
       - run: go vet ./...
       - run: go test -race ./...
-      - run: go test -race go.bug.st/serial -run TestFlowControl -count=1
+      - run: go test -race go.bug.st/serial -run 'TestFlowControl|TestDiscovery|TestSerialAliasOwnership' -count=1
       - run: go test -race golang.org/x/crypto/ssh
       - run: ./scripts/build.sh
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...

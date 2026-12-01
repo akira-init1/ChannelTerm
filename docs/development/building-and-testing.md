@@ -31,7 +31,7 @@ The simulated board uses GNU `stat` to report free space and GNU `mv` to publish
 without replacing a competing destination. CI configures these tools for the macOS Go job.
 
 The pinned serial dependency has a local flow-control patch in a nested module. Also run
-`go test go.bug.st/serial -run TestFlowControl -count=1` (with `-race` on Linux).
+`go test go.bug.st/serial -run 'TestFlowControl|TestDiscovery|TestSerialAliasOwnership' -count=1` (with `-race` on Linux).
 These tests use flag structures and disposable Linux PTYs, not physical ports. See the
 [patch maintenance instructions](../../third_party/serial/CHANNELTERM.md).
 

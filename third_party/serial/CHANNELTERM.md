@@ -19,10 +19,16 @@ The root module resolves `go.bug.st/serial` to this directory. It also carries a
   active reads/writes before releasing the fd, including CTS/XOFF-stopped writes.
   No flow restart or replay is used to make shutdown succeed.
 - Hardware-free flag, transition, validation and Linux PTY lifecycle tests.
+- Unix discovery reads character-device metadata. Listing a UART preserves its
+  current termios and exclusivity, including when it is already in use. The OS
+  may expose placeholder character devices that fail at explicit connection time.
+- Unix opens use close-on-exec and require a nonblocking descriptor lock and
+  terminal exclusivity before configuring the port. If either acquisition fails,
+  the contender closes only its own descriptor.
 - Two stale upstream example names are corrected for modern Go vet; the portlist
   package comment is normalized by gofmt. Other upstream implementations are retained.
 
-Run `go test go.bug.st/serial -run TestFlowControl -count=1` from the repository root.
+Run `go test go.bug.st/serial -run 'TestFlowControl|TestDiscovery|TestSerialAliasOwnership' -count=1` from the repository root.
 On Linux add `-race`; the PTY test requires `/dev/ptmx`. This does not prove real
 adapter wiring or driver handshaking. Upstream's separate socat tests are not selected
 by that command. CI runs the patch tests explicitly because a nested module is not

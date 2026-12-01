@@ -10,9 +10,9 @@ package serial
 
 import (
 	"fmt"
-	"io/ioutil"
+	"os"
+	"path/filepath"
 	"regexp"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -233,7 +233,7 @@ func (port *unixPort) GetModemStatusBits() (*ModemStatusBits, error) {
 }
 
 func nativeOpen(portName string, mode *Mode) (*unixPort, error) {
-	h, err := unix.Open(portName, unix.O_RDWR|unix.O_NOCTTY|unix.O_NDELAY, 0)
+	h, err := unix.Open(portName, unix.O_RDWR|unix.O_NOCTTY|unix.O_NDELAY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		switch err {
 		case unix.EBUSY:
@@ -249,6 +249,23 @@ func nativeOpen(portName string, mode *Mode) (*unixPort, error) {
 		readTimeout: NoTimeout,
 	}
 
+	// Two opens can both reach this point before TIOCEXCL fences new opens.
+	// Serialize contenders on the opened node before changing mode or modem
+	// lines. The kernel releases the advisory lock with the descriptor.
+	if err := unix.Flock(h, unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		_ = unix.Close(h)
+		if err == unix.EWOULDBLOCK {
+			return nil, &PortError{code: PortBusy, causedBy: err}
+		}
+		return nil, fmt.Errorf("reserve serial device: %w", err)
+	}
+	if err := port.acquireExclusiveAccess(); err != nil {
+		// Close only this descriptor. Clearing exclusivity here could affect
+		// an owner whose exclusion we never acquired.
+		_ = unix.Close(h)
+		return nil, fmt.Errorf("reserve exclusive serial access: %w", err)
+	}
+
 	// Setup serial port
 	settings, err := port.getTermSettings()
 	if err != nil {
@@ -262,7 +279,7 @@ func nativeOpen(portName string, mode *Mode) (*unixPort, error) {
 	// Explicitly disable RTS/CTS flow control
 	setTermSettingsCtsRts(false, settings)
 
-	if port.setTermSettings(settings) != nil {
+	if err := port.setTermSettings(settings); err != nil {
 		port.Close()
 		return nil, &PortError{code: InvalidSerialPort, causedBy: fmt.Errorf("error setting term settings: %w", err)}
 	}
@@ -299,8 +316,6 @@ func nativeOpen(portName string, mode *Mode) (*unixPort, error) {
 	// Keep O_NONBLOCK: readiness waits share the close-signal pipe, allowing
 	// cancellation without resuming flow or transmitting discarded bytes.
 
-	port.acquireExclusiveAccess()
-
 	// This pipe is used as a signal to cancel blocking Read
 	pipe := &unixutils.Pipe{}
 	if err := pipe.Open(); err != nil {
@@ -313,43 +328,31 @@ func nativeOpen(portName string, mode *Mode) (*unixPort, error) {
 }
 
 func nativeGetPortsList() ([]string, error) {
-	files, err := ioutil.ReadDir(devFolder)
+	return listDeviceNodes(devFolder)
+}
+
+// Discovery reads directory metadata only. Opening a UART, even momentarily,
+// can change termios and modem lines or interfere with an existing owner.
+func listDeviceNodes(directory string) ([]string, error) {
+	entries, err := os.ReadDir(directory)
 	if err != nil {
 		return nil, err
 	}
-
-	ports := make([]string, 0, len(files))
-	regex, err := regexp.Compile(regexFilter)
+	pattern, err := regexp.Compile(regexFilter)
 	if err != nil {
 		return nil, err
 	}
-	for _, f := range files {
-		// Skip folders
-		if f.IsDir() {
+	ports := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || !pattern.MatchString(entry.Name()) {
 			continue
 		}
-
-		// Keep only devices with the correct name
-		if !regex.MatchString(f.Name()) {
-			continue
+		name := filepath.Join(directory, entry.Name())
+		info, err := os.Stat(name)
+		if err == nil && info.Mode()&os.ModeCharDevice != 0 {
+			ports = append(ports, name)
 		}
-
-		portName := devFolder + "/" + f.Name()
-
-		// Check if serial port is real or is a placeholder serial port "ttySxx" or "ttyHSxx"
-		if strings.HasPrefix(f.Name(), "ttyS") || strings.HasPrefix(f.Name(), "ttyHS") {
-			port, err := nativeOpen(portName, &Mode{})
-			if err != nil {
-				continue
-			} else {
-				port.Close()
-			}
-		}
-
-		// Save serial port in the resulting list
-		ports = append(ports, portName)
 	}
-
 	return ports, nil
 }
 

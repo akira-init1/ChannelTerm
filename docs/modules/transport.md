@@ -1,5 +1,20 @@
 # Channel and Transport Modules
 
+Unix serial discovery lists matching character devices by metadata. A UART can appear
+while another process holds it, or when its driver has created an unused device node.
+Opening the selected port verifies availability. Enumeration does not configure the port.
+On Unix, opening reserves the device descriptor with a nonblocking file lock, then obtains
+terminal exclusivity before applying serial settings. A competing ChannelTerm process
+opening a symlink to that device fails before changing termios. Kernel or driver busy
+errors still require the existing holder to release the device.
+After abrupt process exit the descriptor lock is released. A PTY with a surviving
+master can retain the driver's exclusive flag. A successor reports busy until
+the driver releases it and must verify the newly opened target.
+
+Separate interfaces on one device can have different executing Hosts. Each Channel has its
+own authorization and runtime resources. For example, a serial operation that reboots a
+board can interrupt an SSH operation on the same board.
+
 After SSH authentication, Application's ownership check reserves the presented public
 key and the connected network address before the Transport opens a PTY or file subsystem.
 For a host certificate the ownership key is its underlying public key. Trust checks and

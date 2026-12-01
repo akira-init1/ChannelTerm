@@ -101,6 +101,11 @@ when appropriate; neither a closed connection nor reopening it proves that boot 
 
 ## Find a port
 
+On Unix, the list includes matching character devices even while another process
+holds the port. Some drivers also create nodes for unused UARTs. Selecting a
+listed port can therefore report busy or unavailable. Listing does not apply
+serial settings.
+
 List currently detected serial targets without querying MCP:
 
 ```powershell
