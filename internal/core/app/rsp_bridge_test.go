@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/debugger"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/gofrs/flock"
@@ -180,6 +181,116 @@ func TestRSPBridgeCloseAfterReconnectKeepsNewSessionAndLease(t *testing.T) {
 	}
 	if _, err := a.RenewLease(WithLocalOperator(t.Context()), next.ID(), lease.Owner); err != nil || next.State() != session.StateOpen {
 		t.Fatalf("old bridge affected replacement: state=%v renew=%v", next.State(), err)
+	}
+}
+
+func TestRetiredCredentialClosesDetachedRSPBridge(t *testing.T) {
+	for _, state := range []string{"listening", "connected"} {
+		t.Run(state, func(t *testing.T) {
+			a, original := bridgeFixture(t)
+			a.manager.Remove(original.ID())
+			blocked := &idleBlockingClose{Session: original, started: make(chan struct{}), release: make(chan struct{})}
+			unblock := sync.OnceFunc(func() { close(blocked.release) })
+			defer unblock()
+			if err := a.manager.RegisterWithMetadata(blocked, session.SessionMetadata{Transport: "serial", Endpoint: "TEST-NO-HARDWARE"}); err != nil {
+				t.Fatal(err)
+			}
+			store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+			agent, token, err := store.AddAgent("fixture", "Debugger")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.SetWriteAllowed(agent.ID, true); err != nil {
+				t.Fatal(err)
+			}
+			host := NewHostCredentials(store)
+			ctx, finishRequest, err := host.Authenticate(t.Context(), token)
+			if err != nil || ctx == nil {
+				t.Fatal("authentication failed", err)
+			}
+			defer finishRequest()
+			_, proof, err := a.RegisterClientInstance(ctx, InstanceRegistration{Name: "fixture", Entry: "test"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, err = a.BindClientInstance(WithInstanceProof(ctx, proof), "mcp")
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx = ExternalControl(ctx)
+			idle, err := a.SessionControl(ctx, original.ID())
+			if err != nil {
+				t.Fatal(err)
+			}
+			active, err := a.BeginControl(ctx, original.ID(), controlProof(idle))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := a.StartRSPBridge(WithControlProof(ctx, controlProof(active)), bridgeRequest())
+			if err != nil {
+				t.Fatal(err)
+			}
+			finishRequest()
+			run := a.bridges.runs[result.Status.BridgeID]
+			if state == "connected" {
+				conn, err := debugger.DialBridge(t.Context(), *result.Connection)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer conn.Close()
+				original.emitOutput([]byte("ready"))
+				if err := conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+					t.Fatal(err)
+				}
+				buf := make([]byte, 5)
+				if _, err := io.ReadFull(conn, buf); err != nil || string(buf) != "ready" {
+					t.Fatal("detached relay did not survive ordinary HTTP completion", err)
+				}
+			}
+			admin := transferOperator(t.Context())
+			resultChange, err := host.ManageAgent(admin, AgentRequest{Action: "revoke", ID: agent.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-blocked.started:
+			case <-time.After(3 * time.Second):
+				t.Fatal("retirement did not close the original registration")
+			}
+			query := AgentRequest{Action: "enforce_retirement", Generation: resultChange.RegistrationChange.RetiredGeneration}
+			checkPending := func(want int) {
+				t.Helper()
+				got, err := host.ManageAgent(admin, query)
+				if err != nil || got.HostRetirement == nil || got.HostRetirement.PendingUses != want {
+					t.Fatalf("expected %d pending, got %+v (%v)", want, got.HostRetirement, err)
+				}
+			}
+			checkPending(1)
+			if stale, err := run.startResult(context.WithoutCancel(ctx)); !errors.Is(err, ErrClientPermissionDenied) || stale.Connection != nil {
+				t.Fatal("retired request received a bridge descriptor", err)
+			}
+			next := newFakeConnectedSession(original.ID())
+			if err := next.Connect(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.manager.RegisterWithMetadata(next, session.SessionMetadata{Transport: "serial"}); err != nil {
+				t.Fatal(err)
+			}
+			unblock()
+			select {
+			case <-run.finished:
+			case <-time.After(3 * time.Second):
+				t.Fatal("bridge cleanup did not finish")
+			}
+			checkPending(0)
+			if s := run.snapshot(); s.State != "failed" || s.TargetState != "unverified" || s.Error != ErrClientPermissionDenied.Error() {
+				t.Fatalf("incorrect retirement outcome: %+v", s)
+			}
+			if next.State() != session.StateOpen || original.State() != session.StateClosed || len(original.writtenData()) != 0 {
+				t.Fatal("retirement changed the successor, failed to close the original, or sent device data")
+			}
+			assertBridgePortReleased(t, result.Status.Address)
+		})
 	}
 }
 

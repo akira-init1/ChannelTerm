@@ -391,6 +391,9 @@ retains its bind and logical address reservation until bridge finalization. A cu
 authenticates one control TLS socket on that same listener. Its random challenge/response loop is
 separate from the unchanged RSP stream and supplies liveness evidence to Application's lease monitor.
 The control connection reuses the bridge listener; it does not open another listening port.
+For an HTTP Agent, Application binds the relay to the credential generation at
+creation. The executing Host can close both the relay and its original serial
+registration when it enforces retirement, even after the management call returns.
 Later data clients cannot reconnect or take over. The external operator prepares gdbserver and
 controls GDB independently. No terminal history is replayed at startup, and no MI subprocess
 participates in this path. TCP disconnect

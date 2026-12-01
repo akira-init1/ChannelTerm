@@ -336,6 +336,11 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	if recovery, _ := ctx.Value(controlRecoveryKey{}).(bool); recovery && owner != "" {
 		return nil
 	}
+	// A detached relay uses its private lease and the issuing credential.
+	// Check after the write gate, even if the cancellation signal is pending.
+	if u := requestCredentialUse(ctx); u != nil && u.accessDenied() {
+		return ErrClientPermissionDenied
+	}
 	if err := a.checkConnectionAccess(ctx, r.connection); err != nil {
 		return err
 	}

@@ -1011,3 +1011,9 @@ respond to later credential retirement. Completion rechecks the fence before
 returning copied terminal data. Managed file workers release their use after resource
 cleanup and final status publication. The runtime count has narrower scope than a
 device-task inventory. [Management response](../reference/gui-host-api.md#agent-identities).
+
+An external RSP bridge opened by an HTTP Agent retains an independent use through
+relay shutdown. Retirement cancels the listener and relay, closes the original
+serial registration and records the final bridge state. A queued leased write
+rechecks the credential after taking the write gate. A read rechecks before
+returning copied bytes to the relay.

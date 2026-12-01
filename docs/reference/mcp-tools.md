@@ -1206,6 +1206,11 @@ The [target workflow](../getting-started/gdb-debugging.md#external-gdb-over-a-pr
 supports Linux boards with a compatible gdbserver over serial; it has no board-model or target-CPU
 restriction. Bare-metal debugging is outside scope.
 
+An HTTP Agent can leave after starting a bridge. If the executing Host enforces
+retirement of that Agent credential, it shuts down the bridge and closes its
+original serial Session. The resulting failure leaves target state unverified.
+An already completed, verified restoration retains its recorded outcome.
+
 `debug_bridge_list` accepts an empty argument object and returns `bridges`, an array of all
 unfinished external bridges in this Host, ordered by numeric port, address, then bridge ID.
 Each entry contains `bridge_id`, canonical `session_id`, `session_ref`, serial `target`, actual
