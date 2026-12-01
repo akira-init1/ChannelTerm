@@ -159,19 +159,16 @@ func TestOpenSerialReusesActiveSessionForSameEndpoint(t *testing.T) {
 func TestOpenSerialSavesResolvedProfileBeforeOpening(t *testing.T) {
 	manager := session.NewManager()
 	path := filepath.Join(t.TempDir(), "serial.toml")
-	tools, err := newSerialTools(
-		manager,
-		app.SerialDependencies{
+	tools := newTestApplicationTools(t, app.Dependencies{
+		Manager: manager,
+		Serial: app.SerialDependencies{
 			ConfigPath:   func() (string, error) { return path, nil },
 			LoadConfig:   config.LoadOrCreate,
 			OpenSession:  openFakeSerialSession,
 			NewSessionID: func() (string, error) { return "saved-session", nil },
 		},
-		func() ([]serialtransport.Port, error) { return nil, nil },
-	)
-	if err != nil {
-		t.Fatalf("newSerialTools() error = %v", err)
-	}
+		ListSerialPorts: func() ([]serialtransport.Port, error) { return nil, nil },
+	})
 	if _, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM8","baud":921600,"save":"board"}`); err != nil {
 		t.Fatalf("terminal_open_serial error = %v", err)
 	}
@@ -218,9 +215,9 @@ func TestOpenSerialAppliesExplicitProfileOverrides(t *testing.T) {
 func TestOpenSerialBindsMetadataToEachSession(t *testing.T) {
 	manager := session.NewManager()
 	ids := []string{"session-a", "session-b"}
-	tools, err := newSerialTools(
-		manager,
-		app.SerialDependencies{
+	tools := newTestApplicationTools(t, app.Dependencies{
+		Manager: manager,
+		Serial: app.SerialDependencies{
 			ConfigPath:  func() (string, error) { return "test.toml", nil },
 			LoadConfig:  func(string) (config.File, error) { return config.File{}, nil },
 			OpenSession: openFakeSerialSession,
@@ -230,11 +227,8 @@ func TestOpenSerialBindsMetadataToEachSession(t *testing.T) {
 				return id, nil
 			},
 		},
-		func() ([]serialtransport.Port, error) { return nil, nil },
-	)
-	if err != nil {
-		t.Fatalf("newSerialTools() error = %v", err)
-	}
+		ListSerialPorts: func() ([]serialtransport.Port, error) { return nil, nil },
+	})
 	for _, input := range []string{
 		`{"port":"COM8","label":"imx6ull-left"}`,
 		`{"port":"COM6","label":"zynq-debug"}`,
@@ -282,10 +276,7 @@ func TestConnectionDecisionReturnsPolicyActionsWithoutCreatingSessions(t *testin
 		t.Run(tt.name, func(t *testing.T) {
 			manager := session.NewManager()
 			devices := newPresentDeviceRegistry(t, "COM6")
-			tools, err := NewConnectionDecisionTools(manager, devices, tt.policy)
-			if err != nil {
-				t.Fatalf("NewConnectionDecisionTools() error = %v", err)
-			}
+			tools := newTestApplicationTools(t, app.Dependencies{Manager: manager, Devices: devices, Policy: tt.policy})
 			result, err := callTool(tools, "terminal_get_connection_decision", context.Background(), `{"transport":"serial","endpoint":"COM6"}`)
 			if err != nil {
 				t.Fatalf("terminal_get_connection_decision error = %v", err)
@@ -322,10 +313,7 @@ func TestConnectionDecisionUsesExactActiveSessionMetadata(t *testing.T) {
 		}
 	}
 	devices := newPresentDeviceRegistry(t, "COM6", "COM8")
-	tools, err := NewConnectionDecisionTools(manager, devices, connectionpolicy.PolicyAsk)
-	if err != nil {
-		t.Fatalf("NewConnectionDecisionTools() error = %v", err)
-	}
+	tools := newTestApplicationTools(t, app.Dependencies{Manager: manager, Devices: devices, Policy: connectionpolicy.PolicyAsk})
 	for _, tt := range []struct {
 		endpoint      string
 		wantConnected bool
@@ -352,19 +340,24 @@ func TestConnectionDecisionUsesExactActiveSessionMetadata(t *testing.T) {
 func TestConnectionDecisionReturnsNoneForMissingDeviceAndDenyDoesNotBlockManualOpen(t *testing.T) {
 	manager := session.NewManager()
 	devices := newPresentDeviceRegistry(t, "COM6")
-	decisionTools, err := NewConnectionDecisionTools(manager, devices, connectionpolicy.PolicyDeny)
-	if err != nil {
-		t.Fatalf("NewConnectionDecisionTools() error = %v", err)
-	}
-	missing, err := callTool(decisionTools, "terminal_get_connection_decision", context.Background(), `{"transport":"serial","endpoint":"COM8"}`)
+	tools := newTestApplicationTools(t, app.Dependencies{
+		Manager: manager,
+		Devices: devices,
+		Policy:  connectionpolicy.PolicyDeny,
+		Serial: app.SerialDependencies{
+			ConfigPath:  func() (string, error) { return "test.toml", nil },
+			LoadConfig:  func(string) (config.File, error) { return config.File{}, nil },
+			OpenSession: openFakeSerialSession,
+		},
+	})
+	missing, err := callTool(tools, "terminal_get_connection_decision", context.Background(), `{"transport":"serial","endpoint":"COM8"}`)
 	if err != nil {
 		t.Fatalf("missing-device decision error = %v", err)
 	}
 	if missing["present"] != false || missing["action"] != "none" || missing["reason"] != "device_not_present" {
 		t.Errorf("missing-device decision = %#v, want not present and none", missing)
 	}
-	serialTools := newTestTools(t, manager, config.File{}, nil)
-	if _, err := callTool(serialTools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM6"}`); err != nil {
+	if _, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM6"}`); err != nil {
 		t.Errorf("terminal_open_serial under deny policy error = %v, want explicit manual open to remain allowed", err)
 	}
 }
@@ -578,10 +571,7 @@ func TestTerminalWriteLeasedRejectsMissingLease(t *testing.T) {
 
 func TestTerminalExecSchemaAndInputValidation(t *testing.T) {
 	manager := session.NewManager()
-	tools, err := NewSerialTools(manager)
-	if err != nil {
-		t.Fatal(err)
-	}
+	tools := newTestApplicationTools(t, app.Dependencies{Manager: manager})
 	execute := findTool(t, tools, "terminal_exec")
 	schema := execute.InputSchema()
 	for _, required := range []string{"session_id", "command"} {
@@ -1636,10 +1626,7 @@ func TestTerminalListDevicesReturnsBestEffortSerialMetadata(t *testing.T) {
 	if err := registry.Start(context.Background()); err != nil {
 		t.Fatalf("Registry.Start() error = %v", err)
 	}
-	tools, err := NewDeviceTools(registry)
-	if err != nil {
-		t.Fatalf("NewDeviceTools() error = %v", err)
-	}
+	tools := newTestApplicationTools(t, app.Dependencies{Manager: session.NewManager(), Devices: registry})
 	result, err := callTool(tools, "terminal_list_devices", context.Background(), `{}`)
 	if err != nil {
 		t.Fatalf("terminal_list_devices error = %v", err)
@@ -1660,6 +1647,19 @@ func TestTerminalListDevicesReturnsBestEffortSerialMetadata(t *testing.T) {
 	}
 }
 
+func newTestApplicationTools(t *testing.T, deps app.Dependencies) []tool.Tool {
+	t.Helper()
+	application, err := app.New(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools, err := NewTools(application)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tools
+}
+
 func openFakeSerialSession(ctx context.Context, id string, _ serialtransport.Config) (session.Session, error) {
 	terminal := newFakeSession(id)
 	return terminal, terminal.Connect(ctx)
@@ -1675,24 +1675,21 @@ func newTestTools(t *testing.T, manager *session.Manager, file config.File, fact
 
 // newTestToolsWithPortLister adds a fake device enumerator so port-list tests
 // remain deterministic without requiring a host serial device.
-func newTestToolsWithPortLister(t *testing.T, manager *session.Manager, file config.File, factory app.SerialSessionOpener, listPorts serialPortLister) []tool.Tool {
+func newTestToolsWithPortLister(t *testing.T, manager *session.Manager, file config.File, factory app.SerialSessionOpener, listPorts func() ([]serialtransport.Port, error)) []tool.Tool {
 	t.Helper()
 	if factory == nil {
 		factory = openFakeSerialSession
 	}
-	tools, err := newSerialTools(
-		manager,
-		app.SerialDependencies{
+	tools := newTestApplicationTools(t, app.Dependencies{
+		Manager: manager,
+		Serial: app.SerialDependencies{
 			ConfigPath:   func() (string, error) { return "test.toml", nil },
 			LoadConfig:   func(string) (config.File, error) { return file, nil },
 			OpenSession:  factory,
 			NewSessionID: func() (string, error) { return "session-1", nil },
 		},
-		listPorts,
-	)
-	if err != nil {
-		t.Fatalf("newSerialTools() error = %v", err)
-	}
+		ListSerialPorts: listPorts,
+	})
 	return tools
 }
 

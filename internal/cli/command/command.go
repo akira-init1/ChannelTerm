@@ -749,23 +749,6 @@ func isLoopbackListen(listen string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// newMCPRegistry registers the existing terminal Tools once for an MCP process.
-// It shares the supplied Manager; protocol-specific opening remains in Application.
-func newMCPRegistry(manager *session.Manager, devices *device.Registry) (*tool.Registry, error) {
-	return newMCPRegistryWithPolicy(manager, devices, connectionpolicy.Default)
-}
-
-// newMCPRegistryWithPolicy registers the terminal and discovery-decision tools
-// for a single MCP process. It wires an already resolved policy into the
-// read-only decision tool without allowing device discovery to create Sessions.
-func newMCPRegistryWithPolicy(manager *session.Manager, devices *device.Registry, policy connectionpolicy.Policy) (*tool.Registry, error) {
-	application, err := app.New(app.Dependencies{Manager: manager, Devices: devices, Policy: policy, Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime}})
-	if err != nil {
-		return nil, fmt.Errorf("create MCP application: %w", err)
-	}
-	return newMCPRegistryForApplication(application)
-}
-
 // newMCPRegistryForApplication shares one authority across Host adapters.
 func newMCPRegistryForApplication(application *app.Application) (*tool.Registry, error) {
 	registry := tool.NewRegistry()

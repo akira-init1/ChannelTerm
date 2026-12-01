@@ -23,6 +23,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/connectionpolicy"
 	"github.com/akira-init1/ChannelTerm/internal/core/device"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
+	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
@@ -282,11 +283,15 @@ func TestMCPHTTPBearerAuthentication(t *testing.T) {
 func TestGUIEndpointUsesHostAuthentication(t *testing.T) {
 	manager := session.NewManager()
 	defer manager.Close()
-	registry, err := newMCPRegistry(manager, newTestDeviceRegistry(t))
+	application, err := app.New(app.Dependencies{
+		Manager: manager,
+		Devices: newTestDeviceRegistry(t),
+		Serial:  app.SerialDependencies{ConfigPath: func() (string, error) { return filepath.Join(t.TempDir(), "config.toml"), nil }},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	application, err := app.New(app.Dependencies{Manager: manager, Serial: app.SerialDependencies{ConfigPath: func() (string, error) { return filepath.Join(t.TempDir(), "config.toml"), nil }}})
+	registry, err := newMCPRegistryForApplication(application)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -383,6 +388,18 @@ func TestDefaultMCPListen(t *testing.T) {
 	if defaultMCPListen != "127.0.0.1:37099" {
 		t.Errorf("defaultMCPListen = %q, want 127.0.0.1:37099", defaultMCPListen)
 	}
+}
+
+func newMCPRegistry(manager *session.Manager, devices *device.Registry) (*tool.Registry, error) {
+	application, err := app.New(app.Dependencies{
+		Manager: manager,
+		Devices: devices,
+		Build:   app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime},
+	})
+	if err != nil {
+		return nil, err
+	}
+	return newMCPRegistryForApplication(application)
 }
 
 // newTestDeviceRegistry supplies MCP construction tests with discovery state

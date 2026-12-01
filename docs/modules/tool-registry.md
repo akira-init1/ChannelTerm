@@ -23,6 +23,9 @@ output.
 
 ## MCP adaptation
 
+The Host passes its Application to `terminal.NewTools` once. Serial, discovery,
+connection decisions, and Session operations share that runtime and its authority.
+
 `internal/mcp/terminal` implements registered Tool names for serial, Session, file-transfer, device,
 decision, and user-space debug use cases. `internal/mcp/server.go` requires those names and exposes them over MCP. The
 three generic wait tools below are public aliases with `cursor` made required; the focused

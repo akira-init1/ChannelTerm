@@ -692,24 +692,7 @@ func TestServerWaitDeviceEventDoesNotCreateSession(t *testing.T) {
 		t.Fatalf("Device Registry Start() error = %v", err)
 	}
 
-	registry := tool.NewRegistry()
-	serialTools, err := terminal.NewSerialTools(manager)
-	if err != nil {
-		t.Fatalf("NewSerialTools() error = %v", err)
-	}
-	deviceTools, err := terminal.NewDeviceTools(devices)
-	if err != nil {
-		t.Fatalf("NewDeviceTools() error = %v", err)
-	}
-	decisionTools, err := terminal.NewConnectionDecisionTools(manager, devices, connectionpolicy.PolicyAsk)
-	if err != nil {
-		t.Fatalf("NewConnectionDecisionTools() error = %v", err)
-	}
-	for _, registered := range append(append(serialTools, deviceTools...), decisionTools...) {
-		if err := registry.Register(registered); err != nil {
-			t.Fatalf("Register(%q) error = %v", registered.Name(), err)
-		}
-	}
+	registry := newRuntimeTestRegistry(t, manager, devices)
 	client, closeClient := connectTestClient(t, registry)
 	defer closeClient()
 
@@ -808,16 +791,6 @@ func newTestRegistry(t *testing.T) (*session.Manager, *tool.Registry, *fakeTrans
 		t.Fatalf("Register() error = %v", err)
 	}
 
-	registry := tool.NewRegistry()
-	registered, err := terminal.NewSerialTools(manager)
-	if err != nil {
-		t.Fatalf("NewSerialTools() error = %v", err)
-	}
-	for _, current := range registered {
-		if err := registry.Register(current); err != nil {
-			t.Fatalf("Register(%q) error = %v", current.Name(), err)
-		}
-	}
 	devices, err := device.NewRegistry(device.ScannerFunc(func(context.Context) ([]device.Endpoint, error) {
 		return nil, nil
 	}))
@@ -825,25 +798,26 @@ func newTestRegistry(t *testing.T) (*session.Manager, *tool.Registry, *fakeTrans
 		t.Fatalf("NewRegistry() error = %v", err)
 	}
 	t.Cleanup(devices.Close)
-	deviceTools, err := terminal.NewDeviceTools(devices)
+	return manager, newRuntimeTestRegistry(t, manager, devices), transport
+}
+
+func newRuntimeTestRegistry(t *testing.T, manager *session.Manager, devices *device.Registry) *tool.Registry {
+	t.Helper()
+	application, err := app.New(app.Dependencies{Manager: manager, Devices: devices, Policy: connectionpolicy.PolicyAsk})
 	if err != nil {
-		t.Fatalf("NewDeviceTools() error = %v", err)
+		t.Fatal(err)
 	}
-	for _, current := range deviceTools {
+	tools, err := terminal.NewTools(application)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry := tool.NewRegistry()
+	for _, current := range tools {
 		if err := registry.Register(current); err != nil {
 			t.Fatalf("Register(%q) error = %v", current.Name(), err)
 		}
 	}
-	decisionTools, err := terminal.NewConnectionDecisionTools(manager, devices, connectionpolicy.PolicyAsk)
-	if err != nil {
-		t.Fatalf("NewConnectionDecisionTools() error = %v", err)
-	}
-	for _, current := range decisionTools {
-		if err := registry.Register(current); err != nil {
-			t.Fatalf("Register(%q) error = %v", current.Name(), err)
-		}
-	}
-	return manager, registry, transport
+	return registry
 }
 
 // mutableDeviceScanner lets the device-event MCP test simulate a physical

@@ -23,7 +23,6 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
-	"github.com/akira-init1/ChannelTerm/internal/core/connectionpolicy"
 	"github.com/akira-init1/ChannelTerm/internal/core/device"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
@@ -37,8 +36,6 @@ const (
 )
 
 var (
-	// ErrNilSessionManager is returned when terminal tools have no Session owner.
-	ErrNilSessionManager = app.ErrNilSessionManager
 	// ErrSessionIDRequired is returned when a session operation omits its ID.
 	ErrSessionIDRequired = errors.New("session_id is required")
 	// ErrSessionNotFound is returned when no active Session has the supplied ID.
@@ -63,65 +60,9 @@ var (
 	// ErrInvalidCompletedFileTransferEvent is returned when a completed event
 	// cannot provide the authoritative saved-path result promised by the Tool.
 	ErrInvalidCompletedFileTransferEvent = errors.New("completed file-transfer event is missing required path metadata")
-	// ErrNilDeviceRegistry is returned when device tools have no discovery state owner.
-	ErrNilDeviceRegistry = errors.New("device registry must not be nil")
 	// ErrInvalidSessionLabel is returned when a display label contains a control character.
 	ErrInvalidSessionLabel = errors.New("session label must not contain control characters")
 )
-
-// NewSerialTools creates the serial-open and shared Session tools backed by manager.
-//
-// The returned tools use the standard ChannelTerm configuration path and
-// normal Serial Transport construction. manager owns every Session after a
-// successful terminal_open_serial call and should be closed during application
-// shutdown to release any remaining terminal resources. The constructor name
-// is retained for existing internal callers; transport-neutral Session tools
-// are assembled independently from the serial-open tools.
-func NewSerialTools(manager *session.Manager) ([]tool.Tool, error) {
-	application, err := app.New(app.Dependencies{Manager: manager})
-	if err != nil {
-		return nil, err
-	}
-	return authorizeTools(terminalToolsForApplication(application), application), nil
-}
-
-// NewDeviceTools creates read-only device discovery tools backed by registry.
-//
-// The tools only expose Registry state and events. They do not inspect session
-// state, open endpoints, create Sessions, or send bytes to any device.
-func NewDeviceTools(registry *device.Registry) ([]tool.Tool, error) {
-	if registry == nil {
-		return nil, ErrNilDeviceRegistry
-	}
-	application, err := app.New(app.Dependencies{Manager: session.NewManager(), Devices: registry})
-	if err != nil {
-		return nil, err
-	}
-	return newDeviceTools(application), nil
-}
-
-// NewConnectionDecisionTools creates discovery-decision tools backed by a
-// Device Registry and Session Manager.
-//
-// The tools only report what a client should do after discovery. They never
-// open an endpoint, create a Session, or prompt a user, preserving the boundary
-// between Device Registry observation and client-controlled connection setup.
-func NewConnectionDecisionTools(manager *session.Manager, registry *device.Registry, policy connectionpolicy.Policy) ([]tool.Tool, error) {
-	if manager == nil {
-		return nil, ErrNilSessionManager
-	}
-	if registry == nil {
-		return nil, ErrNilDeviceRegistry
-	}
-	if _, err := connectionpolicy.Parse(string(policy)); err != nil {
-		return nil, err
-	}
-	application, err := app.New(app.Dependencies{Manager: manager, Devices: registry, Policy: policy})
-	if err != nil {
-		return nil, err
-	}
-	return newConnectionDecisionTools(application), nil
-}
 
 // NewTools creates every MCP terminal adapter over one shared Application.
 // Tool names, schemas, and JSON result fields remain protocol compatibility
@@ -135,8 +76,6 @@ func NewTools(application *app.Application) ([]tool.Tool, error) {
 	tools = append(tools, newConnectionDecisionTools(application)...)
 	return authorizeTools(tools, application), nil
 }
-
-type serialPortLister func() ([]serialtransport.Port, error)
 
 // serialTools contains the Application dependency for serial endpoint tools.
 type serialTools struct {
@@ -160,17 +99,6 @@ type deviceTools struct {
 // together only for the read-only decision operation. It owns neither resource.
 type connectionDecisionTools struct {
 	application *app.Application
-}
-
-func newSerialTools(manager *session.Manager, serviceDependencies app.SerialDependencies, listPorts serialPortLister) ([]tool.Tool, error) {
-	if listPorts == nil {
-		return nil, errors.New("serial port lister must not be nil")
-	}
-	application, err := app.New(app.Dependencies{Manager: manager, Serial: serviceDependencies, ListSerialPorts: listPorts})
-	if err != nil {
-		return nil, err
-	}
-	return authorizeTools(terminalToolsForApplication(application), application), nil
 }
 
 func terminalToolsForApplication(application *app.Application) []tool.Tool {
