@@ -37,7 +37,7 @@ func (t *debugTool) Description() string {
 	case "debug_events":
 		return "Wait for ordered MI records and lifecycle events after a debug cursor; renews the client heartbeat. A stale cursor is an error, never silently skipped. Invalid UTF-8 MI values use explicit base64 objects."
 	default:
-		return "End debugging, detach by default, wait for protocol completion, restore original terminal modes and confirm the shell with a unique harmless probe. terminate is allowed only for launched processes. Recovery failure closes the Session and returns an error. Safe to retry."
+		return "End debugging, detach by default, wait for protocol completion, restore original terminal modes and confirm the shell with a unique harmless probe. Termination requires a launched process and current caller authority after any interrupt. Recovery failure closes the Session and returns an error. Safe to retry."
 	}
 }
 func (t *debugTool) InputSchema() tool.InputSchema {

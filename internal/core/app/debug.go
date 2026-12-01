@@ -342,7 +342,7 @@ func (r *debugRun) monitor() {
 			select {
 			case <-r.finished:
 			default:
-				_ = r.stop(false)
+				_ = r.stop(nil)
 			}
 			r.op.Unlock()
 			return
@@ -356,7 +356,7 @@ func (r *debugRun) monitor() {
 				ended := current.State == "closed" || current.State == "failed"
 				expired := current.State == "exited" || time.Now().After(current.ExpiresAt)
 				if !ended && expired {
-					_ = r.stop(false)
+					_ = r.stop(nil)
 				}
 				r.op.Unlock()
 				if ended || expired {
@@ -407,7 +407,7 @@ func (r *debugRun) monitor() {
 			r.op.Lock()
 			s := r.status()
 			if s.State == "exited" {
-				_ = r.stop(false)
+				_ = r.stop(nil)
 			} else if s.State != "closed" && s.State != "failed" {
 				r.mu.Lock()
 				cause := r.bridgeErr
@@ -633,7 +633,18 @@ func (a *Application) StopDebug(ctx context.Context, id, owner string, terminate
 	if s.State == "failed" {
 		return s, r.err
 	}
-	e = r.stop(terminate)
+	// Interrupting a running inferior can take time. Recheck authority at the
+	// termination decision, while the operation still excludes other commands.
+	var authorizeTermination func() error
+	if terminate {
+		authorizeTermination = func() error {
+			if err := a.checkDebugInstance(ctx, r); err != nil {
+				return err
+			}
+			return a.checkDebugWriter(ctx, r.terminal, r.reference, r.owner)
+		}
+	}
+	e = r.stop(authorizeTermination)
 	return r.status(), e
 }
 

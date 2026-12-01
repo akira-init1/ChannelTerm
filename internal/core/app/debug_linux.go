@@ -360,7 +360,9 @@ func (s *debugSessionStream) Write(ctx context.Context, b []byte) error {
 	return err
 }
 
-func (r *debugRun) stop(terminate bool) error {
+// stop detaches under the run's bounded recovery authority. A requested
+// termination needs its own admission after any wait for the inferior to stop.
+func (r *debugRun) stop(authorizeTermination func() error) error {
 	// The MI stop sequence also needs its authenticated RSP relay to deliver ACKs.
 	// op excludes caller commands; this private permission ends before op unlocks.
 	r.mu.Lock()
@@ -380,8 +382,14 @@ func (r *debugRun) stop(terminate bool) error {
 			return e
 		}
 	}
+	var terminationErr error
+	terminate := false
 	if r.status().State != "exited" {
 		command := "-target-detach"
+		if authorizeTermination != nil {
+			terminationErr = authorizeTermination()
+			terminate = terminationErr == nil
+		}
 		if terminate {
 			command = `-interpreter-exec console "kill"`
 		}
@@ -464,7 +472,7 @@ func (r *debugRun) stop(terminate bool) error {
 	r.transition("closed", nil)
 	r.cleanup()
 	close(r.finished)
-	return nil
+	return terminationErr
 }
 func (r *debugRun) waitStopped(ctx context.Context) error {
 	for {

@@ -1200,6 +1200,8 @@ arguments are an error. No state-mutating command is automatically replayed afte
 Start/MI commands have a 30-second maximum; uncertain execution fails closed. Stop uses an
 independent 10-second recovery context even if its caller disconnects. A repeat successful stop
 succeeds; a repeat failed stop remains an error. `terminate: true` is forbidden for attached PIDs.
+After interrupting a running process, the Host rechecks the caller's authority before issuing termination.
+If the caller has disconnected or lost permission, the Host attempts to detach and verify shell recovery.
 
 Supported command actions:
 

@@ -959,7 +959,7 @@ func (a *Application) stopControlDebug(lease SessionLease) bool {
 	case "failed":
 		return false
 	default:
-		return run.stop(false) == nil && run.status().State == "closed"
+		return run.stop(nil) == nil && run.status().State == "closed"
 	}
 }
 

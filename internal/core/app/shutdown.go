@@ -71,7 +71,7 @@ func (a *Application) stopDebuggers() error {
 			case <-run.finished:
 				return nil
 			default:
-				return run.stop(false)
+				return run.stop(nil)
 			}
 		})
 	}

@@ -672,8 +672,11 @@ that record, without inferring success from EOF. In ACK mode, the relay observes
 packet framing without rewriting bytes. For normal exit it confirms the final W/X acknowledgement;
 for explicit termination it confirms the last reply acknowledgement. Only then may Application end
 a gdbserver waiting for stdio EOF, which PTYs cannot transmit. Detach uses GDB's target-detach
-handshake. All paths still require the shell footer, restoration of the exact saved TTY settings,
-and a fresh split-token `printf` probe before releasing the lease. A failure closes the Session;
+handshake. After interrupting a running inferior, Application rechecks the termination request's
+identity, endpoint policy, control and lease before sending the kill command. If that check fails,
+it detaches under the original run's bounded cleanup authority. All paths still require the shell
+footer, restoration of the exact saved TTY settings, and a fresh split-token `printf` probe before
+releasing the lease. A failure closes the Session;
 no timeout, silent period, or socket closure is accepted as proof of restoration.
 
 Operation IDs and exact start requests remain retained for Host-lifetime retry deduplication, with

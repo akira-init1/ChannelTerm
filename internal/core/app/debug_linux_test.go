@@ -139,7 +139,7 @@ func simulatedDebugRun(t *testing.T) *debugRun {
 		t.Fatal(e)
 	}
 	path := filepath.Join(t.TempDir(), "fake-mi")
-	if e = os.WriteFile(path, []byte("#!/bin/sh\nwhile IFS= read -r line;do token=${line%%-*};printf '%s^done\\n' \"$token\";done\n"), 0700); e != nil {
+	if e = os.WriteFile(path, []byte("#!/bin/sh\nwhile IFS= read -r line;do printf '%s\\n' \"$line\" >> \"$0.log\";token=${line%%-*};printf '%s^done\\n' \"$token\";done\n"), 0700); e != nil {
 		t.Fatal(e)
 	}
 	client, e := debugger.Start(path, nil)
@@ -147,7 +147,7 @@ func simulatedDebugRun(t *testing.T) *debugRun {
 		t.Fatal(e)
 	}
 	t.Cleanup(client.Close)
-	r := &debugRun{principal: resultOwner{local: true}, app: a, terminal: terminal, owner: "internal-owner", id: fixtureDebugID, token: "fixture", state: "stopped", client: client, changed: make(chan struct{}), finished: make(chan struct{}), expires: time.Now().Add(time.Minute), touched: true, shellUnconfirmed: true}
+	r := &debugRun{principal: resultOwner{local: true}, gdbPath: path, app: a, terminal: terminal, owner: "internal-owner", id: fixtureDebugID, token: "fixture", state: "stopped", client: client, changed: make(chan struct{}), finished: make(chan struct{}), expires: time.Now().Add(time.Minute), touched: true, shellUnconfirmed: true}
 	r.protocol = &terminalCommandProtocol{terminal: terminal, token: r.token}
 	a.debug.runs = map[string]*debugRun{r.id: r}
 	ref, _ := manager.Reference(terminal.ID())
@@ -216,6 +216,76 @@ func TestDebugBootstrapWriteFailureRecordsDeviceOutcome(t *testing.T) {
 			checkDebugRecord(t, r, tc.accepted > 0)
 		})
 	}
+}
+
+func TestDebugWithdrawalDuringInterruptDetachesWithoutTerminating(t *testing.T) {
+	r := simulatedDebugRun(t)
+	r.request.Owner = "test-owner"
+	r.state = "running"
+	recordDebugFixture(t, r)
+	terminal := r.terminal.(*fakeConnectedSession)
+	terminal.emitOutput([]byte("\x1d\x1cfixture:0\x1c\x1d"))
+	probe := regexp.MustCompile("'([0-9a-f]{12})''([0-9a-f]{12})'")
+	terminal.onWrite = func(q session.WriteRequest) {
+		m := probe.FindSubmatch(q.Data)
+		if len(m) == 3 {
+			terminal.emitOutput([]byte("\x1e\x1f" + string(m[1]) + string(m[2]) + "\x1f\x1e"))
+		}
+	}
+
+	// Exercise the same endpoint publication that fences authenticated MCP
+	// requests. Reopening the endpoint must not revive the in-flight stop.
+	if err := r.app.releaseTaskLease(terminal, r.reference, r.owner); err != nil {
+		t.Fatal(err)
+	}
+	agent := controlTestClient(t, r.app, fixtureWriterID, "agent")
+	idle, err := r.app.SessionControl(agent, terminal.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := r.app.acquireSessionLease(WithControlProof(agent, controlProof(idle)), terminal, r.reference, r.owner, LeaseTypeDebug, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithControlProof(agent, lease.Control)
+	r.principal, _ = resultOwnerFromContext(ctx)
+	r.clientIdentity = ClientIdentityFromContext(ctx)
+	r.connection = r.app.connectionFor(r.reference)
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.app.StopDebug(ctx, r.id, r.request.Owner, true)
+		done <- err
+	}()
+	for deadline := time.Now().Add(3 * time.Second); ; {
+		transcript, _ := os.ReadFile(r.gdbPath + ".log")
+		if bytes.Contains(transcript, []byte("-exec-interrupt")) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("GDB did not receive the interrupt")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	// Release the simulated stop event only after the request loses authority.
+	r.app.applyConnectionPolicy(r.connection, true)
+	r.app.applyConnectionPolicy(r.connection, false)
+	r.record(debugger.Record{Kind: "*", Class: "stopped"})
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrManualOnly) {
+			t.Fatal("termination request after withdrawal", err)
+		}
+	case <-time.After(12 * time.Second):
+		t.Fatal("recovery did not finish")
+	}
+	transcript, err := os.ReadFile(r.gdbPath + ".log")
+	if err != nil || !bytes.Contains(transcript, []byte("-target-detach")) || bytes.Contains(transcript, []byte("kill")) {
+		t.Fatalf("termination must give way to detach: %q, %v", transcript, err)
+	}
+	if r.status().State != "closed" || terminal.closed {
+		t.Fatal("shell restoration was not verified", r.status())
+	}
+	checkDebugRecord(t, r, false)
 }
 
 func TestDebugClientHeartbeatExpiryDetachesAndProbes(t *testing.T) {
@@ -321,7 +391,7 @@ func TestDebugMissingFinalACKCannotRestore(t *testing.T) {
 	r.bridgeDone = make(chan struct{})
 	close(r.bridgeDone)
 	r.terminal.(*fakeConnectedSession).emitOutput([]byte("\x1d\x1cfixture:0\x1c\x1d"))
-	if e := r.stop(false); e == nil {
+	if e := r.stop(nil); e == nil {
 		t.Fatal("missing final ACK returned success")
 	}
 	if s := r.status(); s.State != "failed" {

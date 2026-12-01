@@ -111,8 +111,9 @@ An ordinary disconnect of the starting HTTP client leaves the operation running.
 
 Call `debug_stop` with the same owner and debug ID. The default detaches and leaves the process
 alive. `terminate: true` is allowed only for a process launched by this operation; it is rejected
-for attached processes. Repeating a completed stop is safe. Normal inferior exit automatically
-runs the same restoration path.
+for attached processes. If your request disconnects or loses permission while GDB waits for the
+process to stop, the Host attempts to detach and restore the shell. Repeating a completed stop is
+safe. Normal inferior exit automatically runs the same restoration path.
 
 ```json
 {"debug_id":"DBG-example","owner":"EXAMPLE-ONLY-REPLACE-WITH-RANDOM-OWNER"}
