@@ -799,8 +799,10 @@ fresh selection. Binding grants no file or terminal permissions.
 
 On a connected row, **Attach Session** opens a terminal tab for the Channel selected by
 nickname. A management credential or a current terminal read grant is required. Closing the
-tab leaves the shared Session available. If the binding changes during attachment, refresh the
-directory and select the row again.
+tab releases its attachment. Another observer, active work or an explicit retention policy
+can keep the Session open. With default Host settings the final human departure releases an
+idle Session. Opening it again requires a fresh verified binding. If the binding changes
+during attachment, refresh the directory and select the row again.
 
 In **Sessions**, hover over **Protocol** to see the names and endpoints of stored connections
 grouped by protocol. Click a protocol to combine it with the current search and connection
