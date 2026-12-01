@@ -377,6 +377,7 @@ async function moveTab(
       const attachment = await target.host.attach(
         description.attachment.sessionId,
         description.settings,
+        description.generation,
       );
       if (move.settled) return;
       target.connected = true;
@@ -1210,9 +1211,15 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
         throw new HostError("busy", "Tab move is in progress.");
       return currentHost(context).resizeControl(id, action);
     },
-    [channels.attach]: async (id, settings) => {
+    [channels.attach]: async (id, settings, sourceAttachmentId) => {
       identifier(id);
-      const attachment = await currentHost(context).attach(id, settings);
+      const host = currentHost(context);
+      let generation: string | undefined;
+      if (sourceAttachmentId !== undefined) {
+        identifier(sourceAttachmentId);
+        generation = host.describeAttachment(sourceAttachmentId).generation;
+      }
+      const attachment = await host.attach(id, settings, generation);
       if (context.initialSession === id) context.initialSession = undefined;
       return attachment;
     },
@@ -1351,7 +1358,6 @@ function registerIPC(): void {
             channels.resize,
             channels.resizeControl,
             channels.acceptMovedTab,
-            channels.attach,
             channels.write,
             channels.debugSend,
             channels.startUBoot,
@@ -1365,7 +1371,8 @@ function registerIPC(): void {
             channels.selectDroppedFiles,
           ].includes(channel as typeof channels.write)
             ? 2
-            : channel === channels.chooseTransferPath ||
+            : channel === channels.attach ||
+                channel === channels.chooseTransferPath ||
                 channel === channels.moveTab
               ? 3
               : [

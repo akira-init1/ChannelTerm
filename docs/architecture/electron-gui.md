@@ -377,6 +377,9 @@ detach the source handle and show the destination. Before commitment, failure, r
 or a 20-second deadline discards the destination and retains the source attachment. No uncertain input
 is replayed. There is at most one pending move from a window. Provisional destinations cannot write,
 create connections or run file operations. IPC validates both caller ownership and target attachment.
+Main retains the Host-issued registration generation when attaching. A move or split must find
+that generation before attaching the new view. Copying an AI target checks it before writing
+metadata to the clipboard. A successor with the same ID and short reference requires a fresh selection.
 
 Moving rebuilds xterm from up to 64 KiB of recent Host output. A translated notice explicitly says
 that full screen/parser state and older history may be unavailable. It does not serialize an xterm

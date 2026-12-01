@@ -44,6 +44,41 @@ test("explicit shared close binds to this client's attachment and closes for obs
   }
 });
 
+test("a tab handoff rejects a different Host with matching Session ID and reference", async () => {
+  const first = await startFixture();
+  const source = new HostClient(first.endpoint, first.token);
+  try {
+    await source.connect();
+    const original = (await source.list())[0]!;
+    const active = await source.attach(original.session_id);
+    const captured = source.describeAttachment(active.id);
+    const second = await startFixture();
+    const destination = new HostClient(second.endpoint, second.token);
+    try {
+      await destination.connect();
+      const replacement = (await destination.list())[0]!;
+      assert.equal(replacement.session_id, original.session_id);
+      assert.equal(replacement.session_ref, original.session_ref);
+      assert.notEqual(replacement.registration_generation, captured.generation);
+      await assert.rejects(
+        destination.attach(
+          original.session_id,
+          captured.settings,
+          captured.generation,
+        ),
+        { code: "closed" },
+      );
+      await source.write(active.id, "original");
+    } finally {
+      await destination.disconnect();
+      await second.stop();
+    }
+  } finally {
+    await source.disconnect();
+    await first.stop();
+  }
+});
+
 test("a reused Session ID starts fresh tab, event and recording cursors", async () => {
   const fixture = await startFixture();
   const client = new HostClient(fixture.endpoint, fixture.token);
@@ -51,6 +86,7 @@ test("a reused Session ID starts fresh tab, event and recording cursors", async 
     await client.connect();
     const original = (await client.list())[0]!;
     const tab = await client.attach(original.session_id);
+    const source = client.describeAttachment(tab.id);
     const second = await client.attach(original.session_id);
     const capture = await client.captureOutput(
       second.id,
@@ -72,6 +108,14 @@ test("a reused Session ID starts fresh tab, event and recording cursors", async 
     const successor = (await client.list())[0]!;
     assert.equal(successor.session_id, original.session_id);
     assert.notEqual(successor.session_ref, original.session_ref);
+    await assert.rejects(
+      client.attach(
+        source.attachment.sessionId,
+        source.settings,
+        source.generation,
+      ),
+      { code: "closed" },
+    );
     const fresh = await client.attach(successor.session_id);
     await client.write(fresh.id, "successor");
     await assert.rejects(client.read(tab.id), { code: "closed" });

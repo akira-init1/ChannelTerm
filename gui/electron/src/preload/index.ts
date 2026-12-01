@@ -132,7 +132,8 @@ const api: DesktopAPI = {
   resize: (id, size) => ipcRenderer.invoke(channels.resize, id, size),
   resizeControl: (id, action) =>
     ipcRenderer.invoke(channels.resizeControl, id, action),
-  attach: (id, settings) => ipcRenderer.invoke(channels.attach, id, settings),
+  attach: (id, settings, sourceAttachmentId) =>
+    ipcRenderer.invoke(channels.attach, id, settings, sourceAttachmentId),
   detach: (id) => ipcRenderer.invoke(channels.detach, id),
   previewRelease: (id) => ipcRenderer.invoke(channels.previewRelease, id),
   discardRelease: (ticket) =>

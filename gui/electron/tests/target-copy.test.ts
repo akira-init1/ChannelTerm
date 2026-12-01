@@ -109,6 +109,10 @@ test("copy reads the exact live target and rejects foreign, stale, closed and in
     await assert.rejects(copyAITarget(client, replacement.id, "en", write), {
       code: "closed",
     });
+    await fixture.command("register-successor");
+    await assert.rejects(copyAITarget(client, replacement.id, "en", write), {
+      code: "closed",
+    });
     assert.equal(written.length, 1);
   } finally {
     await client.disconnect();

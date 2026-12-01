@@ -1446,7 +1446,7 @@ export function App() {
     setOperation("attaching");
     try {
       const next = await unwrap(
-        host.attach(original.sessionId, source.settings),
+        host.attach(original.sessionId, source.settings, original.id),
       );
       const current = tabsRef.current.find((tab) => tab.id === source.id);
       if (

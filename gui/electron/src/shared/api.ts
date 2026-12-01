@@ -324,6 +324,7 @@ export interface DesktopAPI {
   attach(
     sessionId: string,
     settings?: TerminalSettings,
+    sourceAttachmentId?: string,
   ): Promise<Result<Attachment>>;
   detach(attachmentId: string): Promise<Result<void>>;
   /** Explicit shared close, separate from attachment cleanup. */

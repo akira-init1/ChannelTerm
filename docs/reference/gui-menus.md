@@ -161,7 +161,7 @@ Main owns BrowserWindow creation, focus and close. Tab state belongs to its rend
 | Close Window | `window.close` | Close only the invoking window through the same guarded native close path as its title bar. Its owned file operations can block closure. |
 | Next Tab / Previous Tab | `tab.next` / `tab.previous` | Cycle in strip order, wrapping; enabled for more than one tab while idle. |
 | Next Window / Previous Window | `window.next` / `window.previous` | Focus/restore the adjacent committed window in creation order, wrapping; requires more than one window. Pending handoff windows are excluded. |
-| Move Tab to New Window; tab context menu | `tab.move` | Move the captured open attachment, including a background tab, when connected and idle with window capacity. Preserve source until destination acknowledgement; owned file work blocks the move. |
+| Move Tab to New Window; tab context menu | `tab.move` | Move the captured open attachment, including a background tab, when connected and idle with window capacity. The destination must find the original registration. Preserve the source until acknowledgement; owned file work blocks the move. |
 | Split right / Split down; tab context menu | `tab.splitRight` / `tab.splitDown` | Show two equal panes using an independent attachment to the captured open Session. Requires connection, idle state and a free tab slot; an existing visible pair can change orientation at the limit without another attachment. |
 | Single view | `view.single` | Show only the focused tab, retaining the companion tab and attachment. Available while idle with an active split. |
 | Exit GUI | `app.quit` | Existing application exit and file-operation guard, independent of Host connection. |

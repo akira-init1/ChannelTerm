@@ -93,6 +93,7 @@ import {
 
 type ActiveAttachment = Attachment & {
   reference: string;
+  generation?: string;
   sizeControl?: RemoteSize;
   feed: ActivityFeed;
   settings: TerminalSettings;
@@ -1452,6 +1453,7 @@ export class HostClient {
   async attach(
     sessionId: string,
     settings: unknown = defaultTerminalSettings,
+    expectedGeneration?: string,
   ): Promise<Attachment> {
     identifier(sessionId);
     if (!isTerminalSettings(settings))
@@ -1474,7 +1476,12 @@ export class HostClient {
       const entry = (await this.list()).find(
         (entry) => entry.session_id === sessionId,
       );
-      if (!entry || entry.state !== "open")
+      if (
+        !entry ||
+        entry.state !== "open" ||
+        (expectedGeneration !== undefined &&
+          entry.registration_generation !== expectedGeneration)
+      )
         throw new HostError(
           "closed",
           "Session is no longer open. Refresh the Session list.",
@@ -1495,6 +1502,7 @@ export class HostClient {
         id: randomUUID(),
         sessionId,
         reference: entry.session_ref,
+        generation: entry.registration_generation,
         feed: new ActivityFeed(sessionId),
         controller: new AbortController(),
         reading: false,
@@ -1589,11 +1597,14 @@ export class HostClient {
   /** Main-only transfer description; the destination must attach through the Host again. */
   describeAttachment(id: string): {
     attachment: Attachment;
+    generation: string;
     settings: TerminalSettings;
   } {
     const active = this.attachment(id);
+    if (!isRegistrationGeneration(active.generation)) throw incompatible();
     return {
       attachment: { id: active.id, sessionId: active.sessionId },
+      generation: active.generation,
       settings: { ...active.settings },
     };
   }

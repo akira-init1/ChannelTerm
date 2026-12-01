@@ -46,9 +46,11 @@ export async function copyAITarget(
 ): Promise<void> {
   if (!isMenuLocale(locale))
     throw new HostError("invalid_input", "Invalid copy language.");
-  const { attachment } = client.describeAttachment(attachmentId);
+  const { attachment, generation } = client.describeAttachment(attachmentId);
   const target = (await client.list()).find(
-    (entry) => entry.session_id === attachment.sessionId,
+    (entry) =>
+      entry.session_id === attachment.sessionId &&
+      entry.registration_generation === generation,
   );
   client.validateAttachment(attachmentId);
   if (!target || target.state !== "open")
