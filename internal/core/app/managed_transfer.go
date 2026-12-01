@@ -404,10 +404,12 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 			}
 		}
 		state, detail := r.outcome(worker, err)
+		if state == "cancelled" && errors.Is(context.Cause(worker), ErrClientPermissionDenied) {
+			r.requestStop("permission_revoked")
+		}
 		cancel()
 		finishUse()
 		finishPreparation()
-		finishAccess()
 		<-controlDone
 		if use != nil {
 			if closeErr := use.Close(); closeErr != nil {
@@ -424,6 +426,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 			s.State, s.Error = state, detail
 			s.RecordWarning = recordWarning
 		})
+		finishAccess()
 		close(r.done)
 	}()
 	return r, nil

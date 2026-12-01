@@ -249,7 +249,7 @@ func TestMCPHTTPBearerAuthentication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := requireHTTPIdentity(store, "Bearer", "agent", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	handler := requireHTTPIdentity(app.NewHostCredentials(store), "Bearer", "agent", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		called = true
 	}))
 	for _, tt := range []struct {

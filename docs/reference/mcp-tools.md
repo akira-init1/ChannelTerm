@@ -212,7 +212,7 @@ no artificial Session ID is created. The list omits paths, SSH profiles, errors,
 capabilities. It is a read-only observation, available to authenticated readers, with no heartbeat,
 device I/O or cancellation side effect. Retention follows the existing managed-task coordinator.
 
-A managed transfer that loses its file grant during reload records `stop_reason=permission_revoked`
+A managed transfer cancelled by file-grant reload or enforcement of its credential retirement records `stop_reason=permission_revoked`
 unless an earlier interruption already requested cancellation. A running result means cleanup
 is still pending. A final result retains the observed progress and any reported partial effects.
 

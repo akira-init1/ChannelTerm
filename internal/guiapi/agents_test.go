@@ -21,7 +21,7 @@ func TestAgentManagementRoutesRequireAccountScope(t *testing.T) {
 		method, path string
 		handler      http.Handler
 	}{
-		{http.MethodPost, AgentsPath, AgentHandler(config.ClientStore{})},
+		{http.MethodPost, AgentsPath, AgentHandler(app.NewHostCredentials(config.ClientStore{}))},
 		{http.MethodGet, AgentActivityPath, AgentActivityHandler(config.ClientStore{}, nil, nil)},
 	} {
 		t.Run(tc.path, func(t *testing.T) {

@@ -49,7 +49,11 @@ permission for each saved Channel or temporary registration. Verify the live
 Session and grant the intended credential before using the Agent to observe it.
 [Temporary Session read access](../reference/cli.md#temporary-session-read-access).
 
-Active requests can finish after credential revocation. New Agent identities have writes disabled. Use
+When retiring a credential, save its public `retired_generation` and enforce it on
+each running Host that used the shared store. Check each runtime acknowledgment
+and the affected tasks' final status. [Retirement workflow](../reference/cli.md#enforce-a-retired-credential-on-running-hosts).
+
+New Agent identities have writes disabled. Use
 **AI Integration > Agent identities > Agent permissions** or `clients grant ID` to allow device writes. Existing control scopes and Lease requirements still apply.
 
 Run `channelterm agent access` to choose an Agent and confirm a permission change from the CLI.

@@ -193,7 +193,7 @@ func TestChannelCatalogDiscoveryThroughAuthenticatedHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(requireClientToken(store, handler))
+	server := httptest.NewServer(requireClientToken(app.NewHostCredentials(store), handler))
 	defer server.Close()
 	connect := func(token string) *protocol.ClientSession {
 		t.Helper()

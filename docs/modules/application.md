@@ -1001,3 +1001,13 @@ Credential rotation, revocation and removal capture the old grant reference insi
 the locked store transaction. Two Hosts racing to rotate an identity each report
 the generation they actually retired. Publication failure produces no retirement
 confirmation. Resource cancellation and cleanup are tracked by their executing Host.
+
+Each HTTP runtime shares one `HostCredentials` across authentication and Agent
+management. A candidate use enters its registry before authentication reads the store.
+Retirement fences matching uses under one lock, then signals cancellation outside
+the lock. A guarded worker acquires its own use before its originating call ends.
+This lets an accepted file transfer survive an ordinary client departure and still
+respond to later credential retirement. Completion rechecks the fence before
+returning copied terminal data. Managed file workers release their use after resource
+cleanup and final status publication. The runtime count has narrower scope than a
+device-task inventory. [Management response](../reference/gui-host-api.md#agent-identities).

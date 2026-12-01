@@ -45,8 +45,9 @@ See the [managed transfer grants](configuration.md#managed-file-transfer-grants)
 
 `POST /gui/v1/agents` requires human management authentication even for enumeration.
 The Host rejects all pre-upgrade human management tokens with HTTP 401 before dispatch to any HTTP route. A valid Agent credential receives HTTP 403 on this route. See the [upgrade and reauthentication workflow](../getting-started/http-authentication-migration.md#upgrade-and-verify).
-Send a JSON object with `action` set to `add`, `list`, `info`, `rename`, `rotate`, `revoke` or
-`remove`. Add takes `agent_type` and `display_name`. Operations targeting one identity take
+The registration actions are `add`, `list`, `info`, `rename`, `rotate`, `revoke`
+and `remove`. Write settings and runtime enforcement are described below.
+Add takes `agent_type` and `display_name`. Operations targeting one identity take
 `agent_id`. Rename also takes `display_name`. Only add and rotate return a one-time
 `credential` in the no-store response. This route never executes a local registration command.
 
@@ -68,10 +69,19 @@ identity was already revoked, `retired_generation` is an empty string. For examp
 a second revoke can return `{"registration_change":{"agent_id":"CL-0123456789abcdef0123456789abcdef","retired_generation":""}}`.
 An absent `registration_change` supplies no retirement evidence.
 
-Credential management updates the selected registration store. Hosts using the store
-check it on each new authenticated request. Its response gives no acknowledgment from
-other executing Hosts about work already admitted. Publish a saved Channel's terminal
-or file withdrawal on its owner. For a file withdrawal, inspect affected tasks for cleanup.
+The contacted Host also fences and signals its outstanding HTTP Agent requests and
+guarded operations for the retired generation. A filesystem-only registration change
+updates the store directly. All Hosts check the store at admission.
+
+To apply or inspect retirement on a particular runtime, POST `action=enforce_retirement`
+with only `credential_generation` (the nonempty public `retired_generation`).
+A currently active generation receives HTTP 409. A successful response contains
+`host_retirement` with `host_instance`, `credential_generation`, and integer
+`pending_uses`. The instance ID lasts for this runtime. A count of zero confirms
+that the runtime has no admitted HTTP requests or guarded operations left for that
+reference. A well-formed reference absent from this store and runtime also reports zero.
+The response supplies no evidence of historical issuance, remote device state,
+independently held debug or lease resources, or another Host's cleanup.
 
 ## Agent activity
 

@@ -284,9 +284,23 @@ credential. The reference is safe to record and cannot sign in. Upgrade the Host
 and CLI together. If a remote rotation returns a valid new credential with
 missing or invalid retirement evidence, the CLI saves the credential to the
 requested private file and reports an error. Inspect the registration before retrying.
-For running file tasks,
-withdraw the applicable file permissions on each owner and check task status. A
-single Host's response covers only its own publication.
+
+### Enforce a retired credential on running Hosts
+
+Run `channelterm agent enforce-retirement [--endpoint MCP_URL] RETIRED_GENERATION`
+on each executing Host sharing the registration store. Supply the nonempty
+`retired_generation` from the registration change. The default target is the
+local HTTP Host. An explicit target requires its management credential.
+The Host rejects a current generation with HTTP 409. Repeating enforcement is safe
+after another credential has been issued for the same Agent.
+
+The JSON `host_retirement` identifies the runtime instance and the selected generation.
+`pending_uses` counts admitted HTTP requests and guarded operations still outstanding
+at publication. Repeat on the same instance to see the count reach zero. Inspect task
+status for cleanup and partial results. Bytes already delivered and completed device
+operations remain observable. A Host restart produces a new instance ID.
+Each response covers one instance. For a withdrawal limited to one Channel,
+publish its terminal or file permission change on the executing Host.
 
 ### Manage Agent device access
 

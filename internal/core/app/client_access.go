@@ -131,6 +131,9 @@ func WithClientAccess(ctx context.Context, access ClientAccess) context.Context 
 // CheckClientAccess rejects insufficient grants before a use case begins. It is
 // deliberately separate from lease ownership and in-flight cancellation.
 func CheckClientAccess(ctx context.Context, effect ClientEffect) error {
+	if u := requestCredentialUse(ctx); u != nil && u.accessDenied() {
+		return ErrClientPermissionDenied
+	}
 	if effect != ClientRead && effect != ClientWrite && effect != ClientManage {
 		return ErrClientPermissionDenied
 	}

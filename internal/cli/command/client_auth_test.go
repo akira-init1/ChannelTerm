@@ -23,7 +23,7 @@ func TestClientAuthenticationRejectsForgeryAndRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var observed session.ClientIdentity
-	handler := requireClientToken(store, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := requireClientToken(app.NewHostCredentials(store), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		observed = app.ClientIdentityFromContext(r.Context())
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -74,7 +74,7 @@ func TestRegisteredMCPClientProvenanceSurvivesCLIActorAndLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	grantTestSessionRead(t, host.application, "board", identity.ID, token)
-	server := httptest.NewServer(requireClientToken(store, host.server.Config.Handler))
+	server := httptest.NewServer(requireClientToken(app.NewHostCredentials(store), host.server.Config.Handler))
 	defer server.Close()
 	transport, err := newBearerTokenTransport(server.URL, token)
 	if err != nil {
@@ -167,7 +167,7 @@ func registeredTestHandler(t *testing.T, next http.Handler) (http.Handler, strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	return requireHTTPIdentity(store, operatorScheme, "user", next), token
+	return requireHTTPIdentity(app.NewHostCredentials(store), operatorScheme, "user", next), token
 }
 
 func TestMCPInitRequiresExplicitClientCredential(t *testing.T) {

@@ -168,6 +168,16 @@ func (a *Application) trackAccessLocked(ctx context.Context, key config.ManualCo
 	// Each caller owns its cancellation registration. An independent worker
 	// may keep request values after the originating request has finished.
 	child, cancel := context.WithCancelCause(ctx)
+	var use *credentialUse
+	if parent := requestCredentialUse(ctx); parent != nil {
+		var err error
+		use, err = parent.retain(cancel)
+		if err != nil {
+			cancel(err)
+			return nil, nil, err
+		}
+		child = context.WithValue(child, credentialUseKey{}, use)
+	}
 	call.cancel = cancel
 	if a.access.calls == nil {
 		a.access.calls = make(map[*protectedCall]config.ManualConnection)
@@ -180,6 +190,9 @@ func (a *Application) trackAccessLocked(ctx context.Context, key config.ManualCo
 		// Ordinary request cancellation can precede revocation. Remember
 		// the policy independently of the context's first cancellation cause.
 		denied := call.revoked
+		if use != nil && use.finish() {
+			denied = ErrClientPermissionDenied
+		}
 		if denied == nil && call.temporary != nil && call.temporary.Err() != nil {
 			denied = ErrClientPermissionDenied
 		}

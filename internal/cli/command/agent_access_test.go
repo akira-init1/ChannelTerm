@@ -112,9 +112,10 @@ func TestAgentAccessUpdatesLiveHostPermission(t *testing.T) {
 	host := newAttachTestHost(t)
 	defer host.close()
 	mux := http.NewServeMux()
-	mux.Handle(guiapi.AgentsPath, guiapi.AgentHandler(store))
+	credentials := app.NewHostCredentials(store)
+	mux.Handle(guiapi.AgentsPath, guiapi.AgentHandler(credentials))
 	mux.Handle("/mcp", host.server.Config.Handler)
-	server := httptest.NewServer(requireClientToken(store, mux))
+	server := httptest.NewServer(requireClientToken(credentials, mux))
 	defer server.Close()
 	endpoint := server.URL + "/mcp"
 

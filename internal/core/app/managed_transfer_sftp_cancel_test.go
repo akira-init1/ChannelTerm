@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/pkg/sftp"
 	gossh "golang.org/x/crypto/ssh"
 )
@@ -66,8 +67,16 @@ func (c gatedSFTPReplies) Write(p []byte) (int, error) {
 }
 
 func TestManagedSFTPCancelDuringBody(t *testing.T) {
-	for _, direction := range []string{"send", "receive"} {
-		t.Run(direction, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, direction string
+		retire          bool
+	}{
+		{"send", "send", false},
+		{"receive", "receive", false},
+		{"retire uploader after request ends", "send", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			direction := tc.direction
 			root := t.TempDir()
 			mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), make([]byte, 256<<10))
 			h := sftp.InMemHandler()
@@ -95,6 +104,30 @@ func TestManagedSFTPCancelDuringBody(t *testing.T) {
 			a := managedTestApplication(t, root, cfg)
 			defer close(release)
 			ctx := WithLocalOperator(t.Context())
+			var retire func()
+			var finishRequest func()
+			if tc.retire {
+				store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+				agent, token, err := store.AddAgent("private", "Uploader")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := store.SetWriteAllowed(agent.ID, true); err != nil {
+					t.Fatal(err)
+				}
+				host := NewHostCredentials(store)
+				ctx, finishRequest, err = host.Authenticate(t.Context(), token)
+				if err != nil || ctx == nil {
+					t.Fatal("authentication failed", err)
+				}
+				grantTestProfileUpload(t, a, ctx)
+				retire = func() {
+					t.Helper()
+					if _, err := host.ManageAgent(transferOperator(t.Context()), AgentRequest{Action: "revoke", ID: agent.ID}); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
 			q := TransferRequest{RequestID: "upload", SSHProfile: "board", Transport: "sftp", Direction: "send", Sources: []string{"source"}, Destination: "/remote"}
 			if direction == "receive" {
 				if s := managedWait(t, a, ctx, q); s.State != "completed" {
@@ -113,12 +146,29 @@ func TestManagedSFTPCancelDuringBody(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if finishRequest != nil {
+				finishRequest()
+			}
 			select {
 			case <-blocked:
 			case <-time.After(5 * time.Second):
 				t.Fatal("SFTP body did not reach the reply gate")
 			}
-			s, err := a.FileTransferStatus(ctx, started.ID, true, 5*time.Second)
+			var s TransferStatus
+			if retire != nil {
+				retire()
+				select {
+				case <-run.done:
+				case <-time.After(5 * time.Second):
+					t.Fatal("retired worker did not finish cleanup")
+				}
+				s = run.snapshot()
+				if s.StopReason != "permission_revoked" || s.Phase != "finished" {
+					t.Fatalf("missing final revocation state: %+v", s)
+				}
+			} else {
+				s, err = a.FileTransferStatus(ctx, started.ID, true, 5*time.Second)
+			}
 			if err != nil || s.State != "cancelled" || s.CurrentBytes == 0 {
 				t.Fatalf("body cancellation: %+v, %v", s, err)
 			}

@@ -9,10 +9,11 @@ import (
 
 // AgentRequest describes a single bounded identity-management operation.
 type AgentRequest struct {
-	Action  string `json:"action"`
-	ID      string `json:"agent_id,omitempty"`
-	Product string `json:"agent_type,omitempty"`
-	Name    string `json:"display_name,omitempty"`
+	Action     string `json:"action"`
+	ID         string `json:"agent_id,omitempty"`
+	Product    string `json:"agent_type,omitempty"`
+	Name       string `json:"display_name,omitempty"`
+	Generation string `json:"credential_generation,omitempty"`
 }
 
 // AgentResult carries a one-time secret only for successful issuance.
@@ -21,6 +22,7 @@ type AgentResult struct {
 	Identity           *config.AgentIdentity    `json:"identity,omitempty"`
 	Token              string                   `json:"credential,omitempty"`
 	RegistrationChange *AgentRegistrationChange `json:"registration_change,omitempty"`
+	HostRetirement     *HostRetirement          `json:"host_retirement,omitempty"`
 }
 
 // AgentRegistrationChange identifies the credential retired by one committed
@@ -42,6 +44,9 @@ func ManageAgent(ctx context.Context, store config.ClientStore, q AgentRequest) 
 	}
 	if err != nil {
 		return AgentResult{}, err
+	}
+	if q.Generation != "" {
+		return AgentResult{}, errors.New("unexpected credential generation for registration operation")
 	}
 	var result AgentResult
 	var retired string

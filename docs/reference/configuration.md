@@ -559,8 +559,9 @@ another client's credential or access to the Host's private configuration when
 OS-level isolation is required.
 
 The Host rereads registrations for each HTTP request. Removal rejects subsequent
-requests, including requests on an existing MCP connection; it does not cancel
-already accepted operations or their recovery. Corrupt/unreadable registrations
+requests, including requests on an existing MCP connection. An executing Host can
+also cancel active uses of the retired generation. Filesystem-only edits require
+explicit enforcement on each running Host. Corrupt/unreadable registrations
 reject independent-client authentication without exposing file contents.
 The retired shared token is rejected with HTTP 401, even for observations. New `agent` registrations
 start with write admission disabled. The GUI's **Agent permissions** action and
@@ -572,6 +573,7 @@ permissions from already admitted uses.
 To find resource grants naming a retired credential, compare their reference with
 `registration_change.retired_generation` from the identity management operation.
 The store format and existing grants are unchanged by the reporting mechanism.
+See [runtime retirement enforcement](cli.md#enforce-a-retired-credential-on-running-hosts).
 The public list includes `write_allowed`. A `user` registration is a management
 credential created only through trusted local administration. Never issue it to an AI
 client to bypass grants. No caller-provided actor label can select these permissions.

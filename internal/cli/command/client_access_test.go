@@ -24,7 +24,7 @@ func TestHTTPClientGrantsEnforceReadOnlyAndImmediateRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(requireClientToken(store, host.server.Config.Handler))
+	server := httptest.NewServer(requireClientToken(app.NewHostCredentials(store), host.server.Config.Handler))
 	defer server.Close()
 	connect := func(credential string) *instanceMCPClient {
 		t.Helper()
@@ -76,7 +76,8 @@ func TestHTTPClientGrantsEnforceReadOnlyAndImmediateRevocation(t *testing.T) {
 			call(client, name, map[string]any{}, true)
 		}
 	}
-	manager := httptest.NewServer(requireClientToken(store, guiapi.AgentHandler(store)))
+	storeCredentials := app.NewHostCredentials(store)
+	manager := httptest.NewServer(requireClientToken(storeCredentials, guiapi.AgentHandler(storeCredentials)))
 	defer manager.Close()
 	management, err := store.LoadOrCreateLocalClientToken()
 	if err != nil {

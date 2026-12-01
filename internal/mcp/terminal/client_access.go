@@ -21,6 +21,13 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 	if err := app.CheckClientAccess(ctx, effect); err != nil {
 		return nil, err
 	}
+	// Host-wide inventory and retained results can have no Session guard.
+	// Fence a response prepared while its credential was being retired.
+	defer func(authenticated context.Context) {
+		if err := app.CheckClientAccess(authenticated, effect); err != nil {
+			result, callErr = nil, err
+		}
+	}(ctx)
 	if t.application != nil && t.Name() != "client_instance" {
 		var err error
 		ctx, err = t.application.BindClientInstance(ctx, "mcp")

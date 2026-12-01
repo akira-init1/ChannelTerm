@@ -36,7 +36,8 @@ func TestAgentManagementCLIAndHTTPShareOnlyPublicIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(requireClientToken(store, guiapi.AgentHandler(store)))
+	storeCredentials := app.NewHostCredentials(store)
+	server := httptest.NewServer(requireClientToken(storeCredentials, guiapi.AgentHandler(storeCredentials)))
 	defer server.Close()
 	t.Setenv(httpAuthTokenEnvVar, operator)
 	empty, err := manageAgent(t.Context(), server.URL, app.AgentRequest{Action: "list"})
@@ -128,10 +129,12 @@ func TestCredentialChangeIdentifiesRetirementAcrossHostsSharingAStore(t *testing
 		t.Fatal(err)
 	}
 	t.Setenv(httpAuthTokenEnvVar, operator)
-	first := httptest.NewServer(requireClientToken(store, guiapi.AgentHandler(store)))
+	storeCredentials := app.NewHostCredentials(store)
+	first := httptest.NewServer(requireClientToken(storeCredentials, guiapi.AgentHandler(storeCredentials)))
 	defer first.Close()
 	secondStore := config.ClientStore{Path: store.Path}
-	second := httptest.NewServer(requireClientToken(secondStore, guiapi.AgentHandler(secondStore)))
+	secondStoreCredentials := app.NewHostCredentials(secondStore)
+	second := httptest.NewServer(requireClientToken(secondStoreCredentials, guiapi.AgentHandler(secondStoreCredentials)))
 	defer second.Close()
 	agent, original, err := store.AddAgent("private", "Retirement test")
 	if err != nil {
@@ -517,7 +520,7 @@ func TestTwoAgentIdentitiesShareHTTPHostAndIsolateRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "agents.json")}
-	server := httptest.NewServer(requireClientToken(store, host.server.Config.Handler))
+	server := httptest.NewServer(requireClientToken(app.NewHostCredentials(store), host.server.Config.Handler))
 	defer server.Close()
 	var peers [2]*instanceMCPClient
 	var ids [2]string

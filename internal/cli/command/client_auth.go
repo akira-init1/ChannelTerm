@@ -8,13 +8,12 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
-	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
 // requireClientToken authenticates non-MCP HTTP APIs. Their handlers enforce
 // the access needed for each operation, including management-only mutations.
-func requireClientToken(store config.ClientStore, next http.Handler) http.Handler {
-	return requireHTTPIdentity(store, "Bearer", "", next)
+func requireClientToken(credentials *app.HostCredentials, next http.Handler) http.Handler {
+	return requireHTTPIdentity(credentials, "Bearer", "", next)
 }
 
 const operatorScheme = "ChannelTerm-Operator"
@@ -30,7 +29,7 @@ func operatorPath(path string) string {
 
 // requireHTTPIdentity verifies the bearer against the current store and binds
 // its registered identity. A nonempty kind also restricts the entire route.
-func requireHTTPIdentity(store config.ClientStore, scheme, kind string, next http.Handler) http.Handler {
+func requireHTTPIdentity(credentials *app.HostCredentials, scheme, kind string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		header := r.Header.Get("Authorization")
 		if len(r.Header.Values("Authorization")) != 1 || !strings.HasPrefix(header, scheme+" ") || len(header) > 4096 {
@@ -39,23 +38,21 @@ func requireHTTPIdentity(store config.ClientStore, scheme, kind string, next htt
 			return
 		}
 		token := strings.TrimPrefix(header, scheme+" ")
-		client, ok, err := store.Authenticate(token)
+		ctx, release, err := credentials.Authenticate(r.Context(), token)
 		if err != nil {
 			http.Error(w, "client authentication unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		if !ok {
+		if ctx == nil {
 			w.Header().Set("WWW-Authenticate", scheme)
 			http.Error(w, "unauthorized: check the configured credential; ask the operator to inspect or rotate it in AI Integration > Agent identities", http.StatusUnauthorized)
 			return
 		}
-		if kind != "" && client.Kind != kind {
+		defer release()
+		if kind != "" && app.ClientIdentityFromContext(ctx).Kind != kind {
 			http.Error(w, "credential not authorized for this endpoint", http.StatusForbidden)
 			return
 		}
-		ctx := app.WithClientAccess(r.Context(), app.ClientAccess{Write: client.WriteAllowed || client.Kind == "user", Manage: client.Kind == "user"})
-		ctx = app.WithCredentialGeneration(ctx, config.CredentialGenerationTag(token))
-		ctx = app.WithClientIdentity(ctx, session.ClientIdentity{ID: client.ID, Name: client.Name, Kind: client.Kind})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

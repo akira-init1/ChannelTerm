@@ -129,6 +129,24 @@ func (c clientCredential) grantReference() string {
 	return credentialTagFromDigest(c.Digest)
 }
 
+// GenerationActive checks all registrations before a Host enforces retirement.
+// Store corruption or a malformed reference cannot establish retirement.
+func (s ClientStore) GenerationActive(tag string) (bool, error) {
+	if !ValidCredentialGeneration(tag) {
+		return false, errors.New("invalid credential generation")
+	}
+	file, err := s.read()
+	if err != nil {
+		return false, err
+	}
+	for _, c := range file.Clients {
+		if c.grantReference() == tag {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // CredentialGenerationTag binds a verified bearer to its issuance for resource
 // grants and task ownership. The tag cannot authenticate HTTP requests.
 func CredentialGenerationTag(token string) string {

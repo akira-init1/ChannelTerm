@@ -15,7 +15,7 @@ const AgentsPath = "/gui/v1/agents"
 
 // AgentHandler requires management authority for all operations, including
 // enumeration. Authentication must wrap this handler at the composition root.
-func AgentHandler(store config.ClientStore) http.Handler {
+func AgentHandler(credentials *app.HostCredentials) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if len(r.Header.Values("Origin")) != 0 {
@@ -39,10 +39,12 @@ func AgentHandler(store config.ClientStore) http.Handler {
 			http.Error(w, "invalid agent request", http.StatusBadRequest)
 			return
 		}
-		result, err := app.ManageAgent(ctx, store, q)
+		result, err := credentials.ManageAgent(ctx, q)
 		if err != nil {
 			if errors.Is(err, config.ErrAgentNotFound) {
 				http.Error(w, "agent identity not found", http.StatusNotFound)
+			} else if errors.Is(err, app.ErrCredentialActive) {
+				http.Error(w, "credential generation is still active", http.StatusConflict)
 			} else {
 				http.Error(w, "agent operation failed", http.StatusBadRequest)
 			}

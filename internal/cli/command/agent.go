@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
@@ -23,12 +24,13 @@ import (
 // runAgent routes Agent administration and monitoring using the CLI's streams.
 func runAgent(ctx context.Context, args []string, input io.Reader, output io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(output, "Usage: channelterm agent <add|list|info|rename|rotate|revoke|remove|access|activity|session-read> [options]")
+		fmt.Fprintln(output, "Usage: channelterm agent <add|list|info|rename|rotate|revoke|remove|enforce-retirement|access|activity|session-read> [options]")
 		fmt.Fprintln(output, "  add --type PRODUCT --name NAME --credential-file NEW_FILE")
 		fmt.Fprintln(output, "  rename --name NAME AGENT_ID")
 		fmt.Fprintln(output, "  rotate --credential-file NEW_FILE AGENT_ID")
 		fmt.Fprintln(output, "  list | info AGENT_ID | revoke AGENT_ID | remove AGENT_ID")
 		fmt.Fprintln(output, "  rotate/revoke/remove report the registration change and any retired credential generation.")
+		fmt.Fprintln(output, "  enforce-retirement [--endpoint MCP_URL] RETIRED_GENERATION")
 		fmt.Fprintln(output, "  access [AGENT_NAME_OR_ID (--write | --read-only)]")
 		fmt.Fprintln(output, "  session-read [--endpoint MCP_URL] grant|revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID [GRANT_REFERENCE]")
 		fmt.Fprintln(output, "  activity [--agent ID] [--channel ID] [--session ID] [--status STATUS] [--json] [--watch]")
@@ -49,6 +51,12 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 	endpoint := flags.String("endpoint", "", "target Host MCP URL (HTTPS or loopback HTTP)")
 	var destination string
 	switch q.Action {
+	case "enforce-retirement":
+		q.Action = "enforce_retirement"
+		flags.Usage = func() {
+			fmt.Fprintln(output, "Usage: channelterm agent enforce-retirement [--endpoint MCP_URL] RETIRED_GENERATION")
+			fmt.Fprintln(output, "Cancel uses of the public retired generation on this running Host. Repeat to inspect pending uses.")
+		}
 	case "add":
 		flags.StringVar(&q.Product, "type", "private", "agent product identifier")
 		flags.StringVar(&q.Name, "name", "", "public display name")
@@ -79,6 +87,12 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 		return errors.New("invalid agent arguments; see agent --help")
 	}
 	q.ID = flags.Arg(0)
+	if q.Action == "enforce_retirement" {
+		q.Generation, q.ID = q.ID, ""
+		if !config.ValidCredentialGeneration(q.Generation) {
+			return errors.New("expected the public retired_generation from a credential change")
+		}
+	}
 	var file *os.File
 	if issuing {
 		var err error
@@ -123,22 +137,17 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 // manageAgent uses filesystem authority only when the operator selects the
 // local store. A remote request never falls back to a local management secret.
 func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.AgentResult, error) {
-	if endpoint == "" {
+	if endpoint == "" && q.Action != "enforce_retirement" {
 		store, err := config.DefaultClientStore()
 		if err != nil {
 			return app.AgentResult{}, err
 		}
 		return app.ManageAgent(app.WithLocalOperator(ctx), store, q)
 	}
-	u, err := agentManagementEndpoint(endpoint)
+	u, token, err := hostManagementTarget(endpoint, guiapi.AgentsPath)
 	if err != nil {
 		return app.AgentResult{}, err
 	}
-	token, err := explicitHTTPClientToken()
-	if err != nil {
-		return app.AgentResult{}, err
-	}
-	u.Path, u.RawPath = guiapi.AgentsPath, ""
 	data, err := json.Marshal(q)
 	if err != nil {
 		return app.AgentResult{}, err
@@ -162,7 +171,8 @@ func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.
 	// the one-time replacement secret after the Host has retired the old one.
 	var wire struct {
 		app.AgentResult
-		Change json.RawMessage `json:"registration_change"`
+		Change     json.RawMessage `json:"registration_change"`
+		Retirement json.RawMessage `json:"host_retirement"`
 	}
 	data, err = io.ReadAll(io.LimitReader(resp.Body, 131073))
 	if err != nil || len(data) > 131072 || json.Unmarshal(data, &wire) != nil {
@@ -203,6 +213,18 @@ func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.
 			return app.AgentResult{Token: result.Token}, errors.New("invalid Host credential retirement response")
 		}
 		result.RegistrationChange = &app.AgentRegistrationChange{AgentID: change.ID, RetiredGeneration: *change.Retired}
+	}
+	if q.Action == "enforce_retirement" {
+		var receipt struct {
+			Instance   string `json:"host_instance"`
+			Generation string `json:"credential_generation"`
+			Pending    *int   `json:"pending_uses"`
+		}
+		if json.Unmarshal(wire.Retirement, &receipt) != nil || len(receipt.Instance) < 26 || len(receipt.Instance) > 128 ||
+			strings.Trim(receipt.Instance, "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") != "" || receipt.Generation != q.Generation || receipt.Pending == nil || *receipt.Pending < 0 {
+			return app.AgentResult{}, errors.New("invalid Host retirement acknowledgment")
+		}
+		result.HostRetirement = &app.HostRetirement{HostInstance: receipt.Instance, Generation: receipt.Generation, PendingUses: *receipt.Pending}
 	}
 	return result, nil
 }

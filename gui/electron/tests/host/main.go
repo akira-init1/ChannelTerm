@@ -170,7 +170,8 @@ func run() error {
 	sshHandler := guiapi.NewHandler(application)
 	localFiles := command.NewLocalSSHFileHandler(application)
 	store := config.ClientStore{Path: filepath.Join(configDirectory, "agents.json")}
-	agents := guiapi.AgentHandler(store)
+	credentials := app.NewHostCredentials(store)
+	agents := guiapi.AgentHandler(credentials)
 	activityTracker := app.NewAgentActivityTracker()
 	agentActivity := guiapi.AgentActivityHandler(store, activityTracker, application.ListFileTransfers)
 	server := &http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -186,13 +187,22 @@ func run() error {
 				identity = session.ClientIdentity{ID: fixtureAgentID, Name: "Fixture agent", Kind: "agent"}
 			} else {
 				key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-				registration, valid, err := store.Authenticate(key)
-				if !ok || !valid || err != nil || registration.Kind != "agent" {
+				verified, release, err := credentials.Authenticate(r.Context(), key)
+				if !ok || err != nil || verified == nil {
+					if release != nil {
+						release()
+					}
 					w.WriteHeader(http.StatusUnauthorized)
 					return
 				}
-				write = registration.WriteAllowed
-				identity = session.ClientIdentity{ID: registration.ID, Name: registration.Name, Kind: "agent"}
+				defer release()
+				identity = app.ClientIdentityFromContext(verified)
+				if identity.Kind != "agent" {
+					w.WriteHeader(http.StatusForbidden)
+					return
+				}
+				write = app.CheckClientAccess(verified, app.ClientWrite) == nil
+				r = r.WithContext(verified)
 			}
 			manage = false
 		}

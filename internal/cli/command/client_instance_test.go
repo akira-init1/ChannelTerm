@@ -94,7 +94,7 @@ func TestCLIInstanceDelegationPreservesAgentAndRejectsForgery(t *testing.T) {
 		t.Fatal(err)
 	}
 	grantTestSessionRead(t, host.application, "board", identity.ID, token)
-	server := httptest.NewServer(requireClientToken(store, host.server.Config.Handler))
+	server := httptest.NewServer(requireClientToken(app.NewHostCredentials(store), host.server.Config.Handler))
 	defer server.Close()
 	t.Setenv(httpAuthTokenEnvVar, token)
 	ctx := context.Background()

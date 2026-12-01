@@ -639,17 +639,18 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 		_ = listener.Close()
 		return err
 	}
-	authenticate := func(next http.Handler) http.Handler { return requireClientToken(store, next) }
+	credentials := app.NewHostCredentials(store)
+	authenticate := func(next http.Handler) http.Handler { return requireClientToken(credentials, next) }
 	mux := http.NewServeMux()
 	tracker := app.NewAgentActivityTracker()
 	observed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		handler.ServeHTTP(w, r.WithContext(app.WithAgentActivityTracker(r.Context(), tracker)))
 	})
 	terminal := advertiseHostLifetime(temporaryHost, observed)
-	mux.Handle(path, requireHTTPIdentity(store, "Bearer", "agent", terminal))
-	mux.Handle(operatorPath(path), requireHTTPIdentity(store, operatorScheme, "user", terminal))
+	mux.Handle(path, requireHTTPIdentity(credentials, "Bearer", "agent", terminal))
+	mux.Handle(operatorPath(path), requireHTTPIdentity(credentials, operatorScheme, "user", terminal))
 	if path != guiapi.AgentsPath {
-		mux.Handle(guiapi.AgentsPath, authenticate(guiapi.AgentHandler(store)))
+		mux.Handle(guiapi.AgentsPath, authenticate(guiapi.AgentHandler(credentials)))
 	}
 	if application != nil && path != guiapi.SessionReadPath {
 		mux.Handle(guiapi.SessionReadPath, authenticate(guiapi.SessionReadHandler(application, store)))
