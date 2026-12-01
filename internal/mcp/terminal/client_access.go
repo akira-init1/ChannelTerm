@@ -16,6 +16,7 @@ type authorizedTool struct {
 }
 
 func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result tool.Result, callErr error) {
+	var generation string
 	effect := clientEffect(t.Name())
 	if err := app.CheckClientAccess(ctx, effect); err != nil {
 		return nil, err
@@ -36,6 +37,12 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		}
 		_ = json.Unmarshal(input, &target)
 		callTarget := target.SessionID
+		if channelStream(t.Name()) {
+			input, callTarget, generation, err = t.selectStream(ctx, input)
+			if err != nil {
+				return nil, err
+			}
+		}
 		if callTarget == "" && (target.ChannelID != "" || target.Channel != "") && (t.Name() == "file_transfer" || t.Name() == "terminal_control") {
 			callTarget = t.application.BoundChannelReference(ctx, target.ChannelID, target.Channel)
 		}
@@ -92,7 +99,11 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		}
 		defer done()
 	}
-	return t.Tool.Call(ctx, input)
+	result, callErr = t.Tool.Call(ctx, input)
+	if callErr == nil && generation != "" {
+		result["registration_generation"] = generation
+	}
+	return result, callErr
 }
 
 // clientEffect admits only tools whose minimum access has been reviewed.

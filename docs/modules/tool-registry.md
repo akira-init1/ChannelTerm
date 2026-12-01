@@ -5,7 +5,8 @@ operations to be registered without importing MCP or another model/protocol SDK.
 
 A Tool supplies a stable name, human description, JSON-object input schema, and cancellable call
 returning JSON-serializable structured data. The schema subset supports object properties, primitive
-types, array item schemas, descriptions, enums, and required fields.
+types, array item schemas, descriptions, enums, required fields, and mutually exclusive
+selector alternatives (`oneOf`).
 
 ## Registry behavior
 

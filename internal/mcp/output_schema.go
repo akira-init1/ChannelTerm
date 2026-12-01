@@ -120,16 +120,19 @@ func terminalOutputSchema(name string) (jsonSchema, bool) {
 		schema = objectSchema(map[string]jsonSchema{"sessions": arraySchema(sessionSummarySchema())}, "sessions")
 	case "terminal_read", "terminal_wait":
 		schema = objectSchema(map[string]jsonSchema{
-			"data":       stringSchema(),
-			"encoding":   stringSchema("utf8", "hex", "base64"),
-			"bytes_read": integerSchema(),
-			"next":       integerSchema(),
-			"dropped":    booleanSchema(),
+			"registration_generation": stringSchema(),
+			"data":                    stringSchema(),
+			"encoding":                stringSchema("utf8", "hex", "base64"),
+			"bytes_read":              integerSchema(),
+			"next":                    integerSchema(),
+			"dropped":                 booleanSchema(),
 		}, "data", "encoding", "bytes_read", "next", "dropped")
 	case "terminal_read_activity", "terminal_wait_activity":
 		schema = cursorChunkSchema(activityEventSchema())
+		schema.Properties["registration_generation"] = stringSchema()
 	case "terminal_session_events":
 		schema = cursorChunkSchema(sessionEventSchema())
+		schema.Properties["registration_generation"] = stringSchema()
 	case "terminal_wait_file_transfer":
 		schema = fileTransferResultSchema()
 	case "terminal_session_attach":

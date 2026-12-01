@@ -47,6 +47,21 @@ func TestToolSelectionBoundaries(t *testing.T) {
 	assertInputBoundary(t, tools, "terminal_wait_device_event", []string{"cursor"}, nil, []string{"cursor"}, nil)
 	assertInputBoundary(t, tools, "terminal_wait_file_transfer", []string{"cursor", "transfer_id"}, nil, []string{"cursor", "transfer_id"}, nil)
 
+	for _, name := range []string{"terminal_read", "terminal_wait", "terminal_read_activity", "terminal_wait_activity", "terminal_session_events"} {
+		assertInputBoundary(t, tools, name, []string{"session_id", "channel_id", "channel", "registration_generation"}, nil, nil, []string{"session_id"})
+		schema := tools[name].InputSchema.(map[string]any)
+		choices, _ := schema["oneOf"].([]any)
+		if len(choices) != 3 {
+			t.Fatalf("%s must advertise mutually exclusive stream selectors: %v", name, schema)
+		}
+		for i, key := range []string{"channel", "channel_id", "session_id"} {
+			choice, _ := choices[i].(map[string]any)
+			if !schemaListContains(choice["required"], key) {
+				t.Fatalf("%s lacks selector %q: %v", name, key, choices)
+			}
+		}
+	}
+
 	assertDestructiveBoundary(t, tools, "terminal_close", true)
 	assertDestructiveBoundary(t, tools, "terminal_session_detach", false)
 }

@@ -20,6 +20,7 @@ Treat `cterm` as an alias for ChannelTerm. Use ChannelTerm's MCP tools to work t
 ## Observe Before Writing
 
 - Use `terminal_read` without a cursor for an immediate recent snapshot. Save its `next` cursor, then use `terminal_wait` with that cursor for new bytes.
+- With a saved Channel selector, keep the snapshot's `registration_generation` with the cursor. After a stale registration error, take a new snapshot.
 - Treat `dropped: true` as lost earlier history; continue from `next` without reconstructing or inventing the missing output.
 - Use `terminal_read_activity` or `terminal_wait_activity` when attribution matters. Activity and raw-output cursors are independent.
 - If UTF-8 decoding fails or the protocol is binary, read and write with `hex` or `base64` rather than replacing bytes.

@@ -515,10 +515,21 @@ after the call. Empty and duplicate labels are valid and are not lookup keys.
 
 Purpose: read recent raw Session output, or read/wait from an output cursor.
 
-- Required input: `session_id`.
+- Choose exactly one of `channel` (an exact visible nickname), `channel_id` (an immutable saved ID), or `session_id` (an active registration).
 - Optional input: `cursor`, `max_bytes` (0 means 65536), `encoding` (`utf8`, `hex`, or `base64`;
   default `utf8`), and `timeout_ms`.
 - Result: `data`, `encoding`, `bytes_read`, `next`, and `dropped`.
+
+For all terminal output, activity and Session event streams, a saved Channel
+selector requires a verified open binding and current terminal read permission.
+A Channel snapshot also returns `registration_generation`. Supply this value
+with its next cursor on every Channel wait or cursor read. The Host reports
+`stale_registration` if the Channel has since been rebound. Start a fresh
+snapshot with the cursor and generation omitted. Each stream has its own cursor.
+
+```json
+{"channel":"bench","max_bytes":4096}
+```
 
 ```json
 {"session_id":"SER-1","max_bytes":4096,"encoding":"utf8"}
@@ -542,7 +553,7 @@ Purpose: wait for raw terminal output after a known cursor. It invokes `terminal
 an accidental recent snapshot. It does not return file-transfer state; use
 `terminal_wait_file_transfer` for completion, cancellation, or failure.
 
-- Required input: `session_id`, `cursor`.
+- Choose one [terminal stream selector](#terminal_read) and supply `cursor`. Saved Channel selectors also require the snapshot's `registration_generation`.
 - Optional input: `max_bytes`, `encoding`, `timeout_ms`.
 - Result: `data`, `encoding`, `bytes_read`, `next`, `dropped`.
 
@@ -558,7 +569,7 @@ the wait and does not close the Session; the same HTTP client can continue with 
 Purpose: read recent Session operation metadata, or read/wait from an activity cursor. Activity is
 separate from remote terminal output.
 
-- Required input: `session_id`.
+- Choose one [terminal stream selector](#terminal_read). Saved Channel cursors require the returned `registration_generation`.
 - Optional input: `cursor`, `max_events` (0 means 1024), `timeout_ms`.
 - Result: `events`, `next`, and `dropped`. Each event contains `timestamp`, `actor`, `operation`,
   `data`, and `encoding`.
@@ -583,7 +594,7 @@ never reads or alters remote output cursors.
 Purpose: wait for Session activity after a known activity cursor. It invokes
 `terminal_read_activity` with a required cursor.
 
-- Required input: `session_id`, `cursor`.
+- Choose one [terminal stream selector](#terminal_read) and supply `cursor`. Saved Channel selectors also require the snapshot's `registration_generation`.
 - Optional input: `max_events`, `timeout_ms`.
 - Result: `events`, `next`, `dropped`.
 
@@ -599,7 +610,7 @@ ends only this wait and does not affect the Session or another consumer.
 Purpose: read retained structured Session state, or wait after an event cursor. It is read-only:
 events do not include or consume terminal output.
 
-- Required input: `session_id`.
+- Choose one [terminal stream selector](#terminal_read). Saved Channel cursors require the returned `registration_generation`.
 - Optional input: `cursor`, `max_events` (0 means 1024), `timeout_ms`.
 - Result: `events`, `next`, and `dropped`. Each event has `id`, `timestamp`, `session_id`, `type`,
   `actor`, and optional JSON `metadata`.

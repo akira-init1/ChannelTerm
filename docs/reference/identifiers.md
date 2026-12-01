@@ -72,6 +72,10 @@ It changes even if two Hosts assign the same Session ID and short reference. Ver
 device before using its Session ID and generation to bind a saved Channel. A generation
 alone grants no access.
 
+MCP snapshots addressed by saved Channel ID or nickname return this generation
+alongside the stream cursor. Reuse both on a cursor read. The generation detects
+a rebind even when the nickname, Channel ID and numeric cursor all stay the same.
+
 Manager reserves the uppercase short-reference format for its own registrations. A supplied
 Session ID cannot shadow an active or retired reference. Transport names that produce the same
 display prefix share one counter.

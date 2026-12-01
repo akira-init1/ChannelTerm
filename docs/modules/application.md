@@ -456,6 +456,9 @@ rules against the same owner and registration. Withdrawing terminal read
 interrupts affected waits, including delivery of buffered results after a later
 regrant. Diagnostic snapshots and reads of archives from a bound registration
 require its read permission. A file task uses its independent file grant.
+For a saved Channel stream, Application resolves the visible nickname or saved
+ID, verifies the target and observation authority, and captures the live
+reference and generation. The adapter uses that reference for the entire call.
 An explicit local operator is recorded as `user` and an unidentified stdio observer as `unknown`.
 See [Session](session.md).
 

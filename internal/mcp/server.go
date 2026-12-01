@@ -537,7 +537,12 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	case errors.Is(err, app.ErrDevicePermissionDenied):
 		message += ". Ask the Host operator to open AI Integration > Agent identities > Agent permissions, or run channelterm clients grant <CLIENT_ID> on the target Host. Wait for confirmation before issuing a new request."
 	case errors.Is(err, app.ErrClientPermissionDenied):
-		message += ". This action requires a human operator with Host management access."
+		switch name {
+		case "terminal_read", "terminal_wait", "terminal_read_activity", "terminal_wait_activity", "terminal_session_events":
+			message += ". For a saved Channel, ask its operator to verify the binding and publish terminal read permission for this credential."
+		default:
+			message += ". This action requires a human operator with Host management access."
+		}
 	case errors.Is(err, app.ErrAgentPaused), errors.Is(err, app.ErrControlInterrupted):
 		message += ". The controlling human can resume AI operations in the Session status bar or with Ctrl+] a in their CLI attachment."
 	case errors.Is(err, app.ErrLeaseNotOwned), errors.Is(err, app.ErrSessionBusy), errors.Is(err, app.ErrControlBusy):

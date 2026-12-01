@@ -75,6 +75,30 @@ func (a *Application) GuardTerminalReadCall(ctx context.Context, identifier stri
 	return a.guardTerminalObservation(ctx, terminal.ID(), ref, key)
 }
 
+// ResolveChannelRead captures the exact open registration and its cursor
+// generation after verifying both the saved target and terminal read access.
+// An adapter must pass the returned reference to the guarded stream operation.
+func (a *Application) ResolveChannelRead(ctx context.Context, id, nickname string) (reference, generation string, err error) {
+	ref := a.BoundChannelReference(ctx, id, nickname)
+	if ref == "" {
+		return "", "", ErrClientPermissionDenied
+	}
+	terminal, _, key, err := a.observerTarget(ctx, ref)
+	if err != nil {
+		return "", "", err
+	}
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	if err := a.checkTerminalObservationLocked(ctx, terminal.ID(), ref, key); err != nil {
+		return "", "", err
+	}
+	generation, resource := a.manager.RegistrationIdentity(terminal.ID(), ref)
+	if generation == "" || resource == "" {
+		return "", "", ErrSessionNotFound
+	}
+	return ref, generation, nil
+}
+
 // ReloadChannelTerminalAccess publishes one saved Channel's terminal read
 // permissions on its executing Host. Removal fences new reads and cancels
 // affected waits before returning. File permissions and leases are independent.

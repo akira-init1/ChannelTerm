@@ -62,8 +62,13 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	serial := newAttachTestTransport()
 	for _, kind := range []string{"serial", "ssh"} {
-		board, err := session.New("live-"+kind, newAttachTestTransport())
+		stream := serial
+		if kind == "ssh" {
+			stream = newAttachTestTransport()
+		}
+		board, err := session.New("live-"+kind, stream)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -186,6 +191,14 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := read(); err == nil || len(list()) != 1 {
 		t.Fatal("ungranted bound terminal visible to an Agent", err)
 	}
+	streamRead := func(name string, args map[string]any) (map[string]any, error) {
+		var result map[string]any
+		err := callMCPTool(ctx, peer, name, args, &result)
+		return result, err
+	}
+	if _, err := streamRead("terminal_read", map[string]any{"channel_id": saved.ID}); err == nil {
+		t.Fatal("Channel ID granted terminal access before publication")
+	}
 	terminalRule := config.TerminalAccessRule{ChannelTarget: config.ChannelTarget{Endpoint: saved.Endpoint}, Read: map[string]string{identity.ID: config.CredentialGenerationTag(agent)}}
 	if err := config.Save(path, config.File{TerminalAccess: map[string]config.TerminalAccessRule{saved.ID: terminalRule}}); err != nil {
 		t.Fatal(err)
@@ -202,6 +215,73 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := read(); err != nil || len(list()) != 2 {
 		t.Fatal("read-only Agent could not observe the published Channel", err)
 	}
+	if _, err := streamRead("terminal_read", map[string]any{"channel": saved.Name}); err == nil {
+		t.Fatal("an undiscoverable nickname selected a Channel")
+	}
+	initial, err := streamRead("terminal_read", map[string]any{"channel_id": saved.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gen, ok := initial["registration_generation"].(string)
+	if !ok || gen == "" {
+		t.Fatalf("missing original cursor generation: %v", initial)
+	}
+	if err := catalog.SetVisibility(ctx, store, saved.ID, identity.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"terminal_read_activity", "terminal_session_events"} {
+		result, err := streamRead(name, map[string]any{"channel": saved.Name})
+		if err != nil || result["registration_generation"] != gen {
+			t.Fatalf("%s did not select the original registration: %v %v", name, result, err)
+		}
+	}
+	serial.reads <- []byte("fixture-output")
+	result, err := streamRead("terminal_wait", map[string]any{"channel": saved.Name, "registration_generation": gen, "cursor": initial["next"], "timeout_ms": 2000})
+	if err != nil || result["data"] != "fixture-output" || result["registration_generation"] != gen {
+		t.Fatalf("saved Channel wait: %v %v", result, err)
+	}
+	for _, args := range []map[string]any{
+		{"channel_id": saved.ID, "cursor": 0},
+		{"channel_id": saved.ID, "registration_generation": gen, "cursor": nil},
+		{"channel": saved.Name, "session_id": "live-ssh"},
+		{"channel_id": saved.ID, "SESSION_ID": "live-ssh"},
+		{"channel": saved.Name, "channel_id": saved.ID},
+	} {
+		if _, err := streamRead("terminal_read", args); err == nil {
+			t.Fatalf("accepted invalid selector or cursor: %v", args)
+		}
+	}
+	original, ref, ok := manager.RemoveWithReference("live-serial")
+	if !ok {
+		t.Fatal("missing original registration")
+	}
+	if err := manager.CloseRemoved(original, ref, "test"); err != nil {
+		t.Fatal(err)
+	}
+	replacement, err := session.New("live-serial", newAttachTestTransport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.RegisterWithMetadata(replacement, session.SessionMetadata{Transport: "serial", Endpoint: saved.Endpoint}); err != nil {
+		t.Fatal(err)
+	}
+	for _, info := range manager.ListInfo() {
+		if info.ID == replacement.ID() {
+			if err := a.BindSavedChannel(human, saved.ID, info.ID, info.Generation); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := publishTerminal(operator); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := streamRead("terminal_wait", map[string]any{"channel": saved.Name, "registration_generation": gen, "cursor": 0, "timeout_ms": 100}); err == nil || !strings.Contains(err.Error(), "registration changed") {
+		t.Fatal("cursor from a replaced Session was not rejected", err)
+	}
+	fresh, err := streamRead("terminal_read", map[string]any{"channel": saved.Name})
+	if err != nil || fresh["registration_generation"] == nil || fresh["registration_generation"] == gen {
+		t.Fatal("new snapshot lacks a fresh generation", fresh, err)
+	}
 	if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: "relative"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -210,6 +290,9 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	}
 	if err := read(); err == nil || len(list()) != 1 {
 		t.Fatal("existing MCP client retained the withdrawn observation", err)
+	}
+	if _, err := streamRead("terminal_read", map[string]any{"channel": saved.Name}); err == nil {
+		t.Fatal("discoverable nickname bypassed withdrawal")
 	}
 	if err := reload(operator); err == nil || !strings.Contains(err.Error(), "validate") {
 		t.Fatalf("invalid candidate: %v", err)
