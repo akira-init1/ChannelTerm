@@ -222,7 +222,7 @@ func (a *Application) checkSessionControl(ctx context.Context, id, expectedRefer
 	}
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
-	return a.checkControlLocked(ctx, t, ref, "")
+	return a.checkControlLocked(ctx, t, ref, leaseOwner{})
 }
 
 // CheckControlGeneration fences explicit management/cancellation without giving
@@ -310,7 +310,8 @@ func (a *Application) OperationSessionReference(id string) string {
 
 // checkControlLocked validates a normal write/lease admission while leases.mu is held.
 // Internal recovery is allowed only for the captured lease, never a replacement.
-func (a *Application) checkControlLocked(ctx context.Context, t session.Session, ref, owner string) error {
+func (a *Application) checkControlLocked(ctx context.Context, t session.Session, ref string, writer leaseOwner) error {
+	owner := writer.token
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -324,7 +325,10 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 		return err
 	}
 	lease, leased := a.leases.leases[t.ID()]
-	if owner != "" && (!leased || lease.Owner != owner || lease.sessionReference != ref) {
+	if owner != "" && (!leased || !lease.heldBy(writer) || lease.sessionReference != ref) {
+		return ErrLeaseNotOwned
+	}
+	if owner != "" && !writer.task && controlExternal(ctx) && !sameController(ClientIdentityFromContext(ctx), lease.Client) {
 		return ErrLeaseNotOwned
 	}
 	if owner != "" && lease.credential != nil && lease.credential.accessDenied() {
@@ -475,7 +479,7 @@ func (a *Application) beginControl(ctx context.Context, id string, expected Cont
 	defer gate.Unlock()
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
-	if err = a.checkControlLocked(ctx, t, ref, ""); err != nil {
+	if err = a.checkControlLocked(ctx, t, ref, leaseOwner{}); err != nil {
 		return ControlStatus{}, err
 	}
 	r := a.leases.controls.entries[ref]
@@ -553,7 +557,7 @@ func (a *Application) RenewControl(ctx context.Context, id string, p ControlProo
 	}
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
-	if err = a.checkControlLocked(WithControlProof(ExternalControl(ctx), p), t, ref, ""); err != nil {
+	if err = a.checkControlLocked(WithControlProof(ExternalControl(ctx), p), t, ref, leaseOwner{}); err != nil {
 		return ControlStatus{}, err
 	}
 	r := a.leases.controls.entries[ref]
@@ -577,7 +581,7 @@ func (a *Application) EndControl(ctx context.Context, id string, p ControlProof)
 	defer gate.Unlock()
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
-	if err = a.checkControlLocked(WithControlProof(ExternalControl(ctx), p), t, ref, ""); err != nil {
+	if err = a.checkControlLocked(WithControlProof(ExternalControl(ctx), p), t, ref, leaseOwner{}); err != nil {
 		return ControlStatus{}, err
 	}
 	r := a.leases.controls.entries[ref]
@@ -927,11 +931,11 @@ func (a *Application) stopControlDebug(lease SessionLease) bool {
 
 // bindControlCancellation pins the worker's cancellation hook until its cleanup
 // returns. The mutex never spans cancellation, I/O or worker joins.
-func (a *Application) bindControlCancellation(id, owner string, cancel context.CancelCauseFunc) func() {
+func (a *Application) bindControlCancellation(id, reference, owner string, cancel context.CancelCauseFunc) func() {
 	a.leases.mu.Lock()
 	lease := a.leases.leases[id]
 	r := a.leases.controls.entries[lease.sessionReference]
-	if r == nil || lease.Owner != owner || lease.controlVersion == "" {
+	if r == nil || lease.sessionReference != reference || !lease.heldBy(taskLeaseOwner(owner)) || lease.controlVersion == "" {
 		a.leases.mu.Unlock()
 		return func() {}
 	}
@@ -955,10 +959,10 @@ func (a *Application) bindControlCancellation(id, owner string, cancel context.C
 	}
 }
 
-func (a *Application) controlRecovered(id, owner string) {
+func (a *Application) controlRecovered(id, reference, owner string) {
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
-	if lease, ok := a.leases.leases[id]; ok && lease.Owner == owner {
+	if lease, ok := a.leases.leases[id]; ok && lease.sessionReference == reference && lease.heldBy(taskLeaseOwner(owner)) {
 		if r := a.leases.controls.entries[lease.sessionReference]; r != nil {
 			r.recovered = true
 			// The command's verified end marker accounts for its managed writes.

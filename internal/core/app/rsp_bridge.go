@@ -104,17 +104,6 @@ type bridgeRun struct {
 	reportDigest   [32]byte
 }
 
-func (c *bridgeCoordinator) owns(id, owner string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, r := range c.runs {
-		if r.terminal.ID() == id && r.owner == owner {
-			return true
-		}
-	}
-	return false
-}
-
 func (c *bridgeCoordinator) get(id, owner string) (*bridgeRun, error) {
 	c.mu.Lock()
 	r := c.runs[id]
@@ -236,7 +225,7 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 	}
 	ctx, cancelSetup := context.WithCancelCause(ctx)
 	defer cancelSetup(nil)
-	defer a.bindControlCancellation(terminal.ID(), owner, cancelSetup)()
+	defer a.bindControlCancellation(terminal.ID(), reference, owner, cancelSetup)()
 	record, err = beginTaskRecord(ctx, a.interruptions, "RSP-"+id)
 	if err != nil {
 		return nil, err
@@ -244,7 +233,7 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 	// The filesystem wait may outlive the registration, lease or control.
 	// Recheck the exact worker before publishing a listener or a descriptor.
 	a.leases.mu.Lock()
-	err = a.checkControlLocked(WithControlProof(ctx, lease.Control), terminal, reference, owner)
+	err = a.checkControlLocked(WithControlProof(ctx, lease.Control), terminal, reference, taskLeaseOwner(owner))
 	a.leases.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -392,7 +381,7 @@ func (s *bridgeSessionStream) Read(ctx context.Context) ([]byte, bool, error) {
 
 func (s *bridgeSessionStream) Write(ctx context.Context, data []byte) error {
 	r := s.run
-	_, err := r.app.writeToRegistration(ctx, r.terminal, r.reference, r.reference, r.owner, session.WriteRequest{Actor: session.ActorSystem, Data: data})
+	_, err := r.app.writeToRegistration(ctx, r.terminal, r.reference, r.reference, taskLeaseOwner(r.owner), session.WriteRequest{Actor: session.ActorSystem, Data: data})
 	if err != nil && !errors.Is(err, context.Canceled) {
 		err = fmt.Errorf("%w: %w", errBridgeSessionIO, err)
 	}
@@ -604,7 +593,7 @@ func (a *Application) RenewRSPBridge(ctx context.Context, id, owner string) (Bri
 		}
 		return nil
 	}
-	if _, err := a.renewSessionLease(r.terminal.ID(), r.reference, r.owner, check); err != nil {
+	if _, err := a.renewSessionLease(r.terminal.ID(), r.reference, taskLeaseOwner(r.owner), check); err != nil {
 		if admissionErr != nil {
 			if cause := context.Cause(ctx); cause != nil {
 				return BridgeStatus{}, cause
@@ -759,7 +748,7 @@ func (a *Application) RestoreRSPBridge(caller context.Context, id, owner, ttySta
 	if err == nil {
 		p := &terminalCommandProtocol{terminal: r.terminal, cursor: sessionOutputCursor(r.terminal), token: token}
 		command := rspBridgeRestoreCommand(ttyState, token)
-		_, err = a.writeToRegistration(ctx, r.terminal, r.reference, r.reference, r.owner, session.WriteRequest{Actor: session.ActorSystem, Data: []byte(command)})
+		_, err = a.writeToRegistration(ctx, r.terminal, r.reference, r.reference, taskLeaseOwner(r.owner), session.WriteRequest{Actor: session.ActorSystem, Data: []byte(command)})
 		if err == nil {
 			_, err = p.waitStart(ctx)
 		}

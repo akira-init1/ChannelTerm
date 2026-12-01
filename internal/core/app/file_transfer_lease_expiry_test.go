@@ -130,11 +130,11 @@ func TestFileTransferExpiryIsEnforcedBeforeDelayedTimer(t *testing.T) {
 			write := func() (int, error) { t.Error("expired write reached Session"); return 1, nil }
 			switch entry {
 			case "write":
-				_, err = c.write("s", "", "s", write)
+				_, err = c.write("s", clientLeaseOwner(""), "s", write)
 			case "acquire":
 				_, err = c.acquire("s", "next", LeaseTypeTerminal)
 			case "renew":
-				_, err = c.renew("s", "", "owner", nil)
+				_, err = c.renew("s", "", clientLeaseOwner("owner"), nil)
 			case "release":
 				_, _, _, err = c.release("s", "", "owner", nil)
 			case "status":
@@ -148,7 +148,7 @@ func TestFileTransferExpiryIsEnforcedBeforeDelayedTimer(t *testing.T) {
 			if entry != "status" && entry != "timer" && err == nil {
 				t.Fatal("expired request succeeded")
 			}
-			if _, err := c.write("s", "", "s", write); !errors.Is(err, ErrSessionBusy) {
+			if _, err := c.write("s", clientLeaseOwner(""), "s", write); !errors.Is(err, ErrSessionBusy) {
 				t.Fatalf("expiry lost exclusion: %v", err)
 			}
 			c.expire(lease)
@@ -249,7 +249,7 @@ func TestFileTransferExpiryKeepsExclusionUntilConcurrentCloserFinishes(t *testin
 		// Channel.Close. Expiry's own remove now fails and must retain exclusion.
 		time.Sleep(time.Second)
 		synctest.Wait()
-		_, err = a.leases.write(terminal.ID(), "", "closing", func() (int, error) {
+		_, err = a.leases.write(terminal.ID(), clientLeaseOwner(""), "closing", func() (int, error) {
 			t.Error("a previously resolved writer entered the not-yet-closed Session")
 			return 1, nil
 		})

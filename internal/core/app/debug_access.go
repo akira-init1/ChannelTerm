@@ -20,7 +20,7 @@ func (a *Application) checkDebugWriter(ctx context.Context, terminal session.Ses
 		return err
 	}
 	lease, ok := a.leases.leases[terminal.ID()]
-	if !ok || lease.Owner != owner || lease.sessionReference != reference || !time.Now().Before(lease.ExpiresAt) {
+	if !ok || !lease.heldBy(taskLeaseOwner(owner)) || lease.sessionReference != reference || !time.Now().Before(lease.ExpiresAt) {
 		return ErrLeaseNotOwned
 	}
 	return nil

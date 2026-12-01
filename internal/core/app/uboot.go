@@ -143,7 +143,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	ctx, stop := context.WithTimeout(ctx, r.Timeout)
 	defer stop()
 	runCtx, cancel := context.WithCancelCause(ctx)
-	defer a.bindControlCancellation(t.ID(), owner, cancel)()
+	defer a.bindControlCancellation(t.ID(), reference, owner, cancel)()
 	done := make(chan struct{})
 	go a.renewTerminalCommandLease(runCtx, cancel, t.ID(), reference, owner, done)
 	var capture *diagnosticCapture
@@ -207,7 +207,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	armed := r.Mode == "wait_reset"
 	if !armed {
 		bootstrap := "if [ -n \"$BASH_VERSION\" ];then " + bashDeleteCurrentHistoryEntry + ";printf '\\036%s\\037' " + quoteSplitTerminalCommandToken(token) + ";\"$BASH\" --noprofile --norc -c " + quoteTerminalCommand(r.RebootCommand) + ";else printf '\\036%s:unsupported\\037' " + quoteSplitTerminalCommandToken(token) + ";fi\n"
-		n, writeErr := a.writeToRegistration(runCtx, t, reference, identifier, owner, session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap)})
+		n, writeErr := a.writeToRegistration(runCtx, t, reference, identifier, taskLeaseOwner(owner), session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap)})
 		result.BytesWritten += n
 		if writeErr != nil {
 			result.Status = "write_failed"
@@ -277,7 +277,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 			return result, nil
 		}
 		if matcher.countdown && !sent {
-			n, writeErr := a.writeToRegistration(runCtx, t, reference, identifier, owner, session.WriteRequest{Actor: session.ActorAgent, Data: r.Interrupt})
+			n, writeErr := a.writeToRegistration(runCtx, t, reference, identifier, taskLeaseOwner(owner), session.WriteRequest{Actor: session.ActorAgent, Data: r.Interrupt})
 			result.BytesWritten += n
 			if writeErr != nil {
 				result.Status = "write_failed"

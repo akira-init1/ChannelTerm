@@ -27,7 +27,7 @@ func (c *leaseCoordinator) release(id, ref, owner string, check func() error) (S
 	gate := c.gate(id)
 	gate.Lock()
 	defer gate.Unlock()
-	return c.releaseUnderGate(id, ref, owner, check)
+	return c.releaseUnderGate(id, ref, clientLeaseOwner(owner), check)
 }
 
 func (c *leaseCoordinator) remove(id string) { c.removeRegistration(id, "") }
@@ -85,6 +85,59 @@ func TestLeasePublicationExcludesOnlySuccessorWritesOnItsSession(t *testing.T) {
 	}
 	if len(published) != 2 || published[0] != session.EventLeaseAcquired || published[1] != session.EventLeaseReleased || string(second.writtenData()) != "xx" {
 		t.Fatalf("published=%v independent output=%q", published, second.writtenData())
+	}
+}
+
+func TestTaskLeaseIsConfinedToItsWorker(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	user := controlTestClient(t, a, "fixture-human", "user")
+	terminal, ref, ok := a.manager.GetWithReference("board")
+	if !ok {
+		t.Fatal("missing fixture registration")
+	}
+	idle, err := a.SessionControl(user, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := a.acquireSessionLease(WithControlProof(user, controlProof(idle)), terminal, ref, "fixture-owner", LeaseTypeFileTransfer, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller := WithControlProof(user, lease.Control)
+	if _, err := a.RenewLease(caller, ref, lease.Owner); !errors.Is(err, ErrLeaseNotOwned) {
+		t.Errorf("client renewed worker lease: %v", err)
+	}
+	if _, err := a.WriteSessionWithLease(caller, ref, lease.Owner, session.WriteRequest{Actor: session.ActorUser, Data: []byte("fixture")}); !errors.Is(err, ErrLeaseNotOwned) {
+		t.Errorf("client wrote through worker lease: %v", err)
+	}
+	if _, err := a.FileTransferCheckpoint(caller, ref, lease.Owner); !errors.Is(err, ErrLeaseNotOwned) {
+		t.Errorf("client used worker checkpoint: %v", err)
+	}
+	if err := a.ReportFileTransferEvent(caller, ref, lease.Owner, lease.TransferID, session.EventFileTransferProgress, "user", nil); !errors.Is(err, ErrLeaseNotOwned) {
+		t.Errorf("client reported worker progress: %v", err)
+	}
+	if err := a.ReleaseLease(caller, ref, lease.Owner); !errors.Is(err, ErrLeaseNotOwned) {
+		t.Errorf("client released worker lease: %v", err)
+	}
+	if _, err := a.renewTaskLease(terminal.ID(), ref, lease.Owner); err != nil {
+		t.Fatalf("worker renewal: %v", err)
+	}
+	if err := a.releaseTaskLease(terminal, ref, lease.Owner); err != nil {
+		t.Fatalf("worker release: %v", err)
+	}
+	control, err := a.SessionControl(user, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := a.AcquireLease(WithControlProof(user, controlProof(control)), ref, lease.Owner, LeaseTypeTerminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.releaseTaskLease(terminal, ref, lease.Owner); !errors.Is(err, ErrLeaseNotOwned) {
+		t.Fatal("delayed worker release affected a client lease with the same token", err)
+	}
+	if err := a.ReleaseLease(WithControlProof(user, client.Control), ref, client.Owner); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -205,7 +258,7 @@ func TestLeaseCoordinatorRejectsStaleOwnerWriteAfterExpiry(t *testing.T) {
 	}
 	time.Sleep(2 * leaseTTL)
 	called := false
-	if _, err := coordinator.write("session-1", "expired-owner", "SER-1", func() (int, error) {
+	if _, err := coordinator.write("session-1", clientLeaseOwner("expired-owner"), "SER-1", func() (int, error) {
 		called = true
 		return 1, nil
 	}); !errors.Is(err, ErrLeaseNotOwned) {

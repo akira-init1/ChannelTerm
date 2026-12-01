@@ -991,6 +991,9 @@ Authenticated calls to acquire, renew or release a lease need write access, a li
 instance and the current Session control proof. Renewal and release require the initiating
 instance or its authorized delegate as well as the owner capability.
 
+The generic lease tools operate on client-issued leases. Host-managed transfers, commands
+and debuggers retain their own leases. Use each operation's controls to manage its work.
+
 On a persistent Host, acquisition records the client file lease before returning its ID. If Host storage
 is unavailable, acquisition fails before device I/O. Release after cleanup retires the record.
 An interrupted lease can be inspected with the [local operator command](cli.md#task-interrupted).

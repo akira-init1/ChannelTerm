@@ -189,7 +189,7 @@ func TestFileTransferConfirmationDecisionStopsTimer(t *testing.T) {
 				}
 				time.Sleep(FileTransferCancelConfirmationTimeout)
 				c.expireFileTransferConfirmation("s", control, request.RequestID)
-				action, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), "owner")
+				action, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), clientLeaseOwner("owner"))
 				want := FileTransferContinue
 				if cancel {
 					want = FileTransferCancel
@@ -273,7 +273,7 @@ func TestFileTransferConfirmationDeadlineDoesNotDependOnTimerScheduling(t *testi
 						t.Fatalf("late answer = %v", err)
 					}
 				case "checkpoint":
-					if action, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), "owner"); action != FileTransferContinue || err != nil {
+					if action, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), clientLeaseOwner("owner")); action != FileTransferContinue || err != nil {
 						t.Fatalf("checkpoint = %q, %v", action, err)
 					}
 				}
@@ -291,7 +291,7 @@ func TestFileTransferConfirmationOldRequestCannotAffectReplacementTransfer(t *te
 		c, old, control := newConfirmationTest(t)
 		done := make(chan error, 1)
 		go func() {
-			_, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), "owner")
+			_, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), clientLeaseOwner("owner"))
 			done <- err
 		}()
 		synctest.Wait()
@@ -525,7 +525,7 @@ func TestFileTransferConfirmationDecisionExpiryAndEndRace(t *testing.T) {
 				if control.confirmationTimer != nil {
 					t.Fatal("racing terminal path retained timer")
 				}
-				if _, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), "owner"); !errors.Is(err, ErrLeaseNotOwned) {
+				if _, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), clientLeaseOwner("owner")); !errors.Is(err, ErrLeaseNotOwned) {
 					t.Fatalf("racing end resumed transfer: %v", err)
 				}
 				c.remove("s")

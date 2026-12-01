@@ -63,10 +63,21 @@ func (typ LeaseType) Valid() bool {
 	}
 }
 
+// The calling use case supplies the owner domain. The token alone cannot turn
+// a worker's private lease into a general-purpose client capability.
+type leaseOwner struct {
+	token string
+	task  bool
+}
+
+func clientLeaseOwner(token string) leaseOwner { return leaseOwner{token: token} }
+func taskLeaseOwner(token string) leaseOwner   { return leaseOwner{token: token, task: true} }
+
 // SessionLease is a point-in-time description of an exclusive Session lease.
 // Owner is an opaque caller-selected capability and must not be presented as a
 // human identity.
 type SessionLease struct {
+	taskOwned bool
 	// CheckpointTarget is returned to the acquiring file client for manual resume.
 	CheckpointTarget CheckpointTarget
 	// Client-executed file leases own their interruption marker. Managed workers
@@ -95,6 +106,10 @@ type SessionLease struct {
 	// sessionReference binds delayed expiry and recovery to one Manager
 	// registration. References are never reused, unlike caller-supplied IDs.
 	sessionReference string
+}
+
+func (lease SessionLease) heldBy(owner leaseOwner) bool {
+	return lease.taskOwned == owner.task && lease.Owner == owner.token
 }
 
 // FileTransferCancelRequest describes a Host-owned cancellation confirmation.
@@ -285,8 +300,8 @@ func (lease SessionLease) finishCredential() {
 	}
 }
 
-func (c *leaseCoordinator) renew(sessionID, reference, owner string, check func() error) (SessionLease, error) {
-	owner = strings.TrimSpace(owner)
+func (c *leaseCoordinator) renew(sessionID, reference string, owner leaseOwner, check func() error) (SessionLease, error) {
+	owner.token = strings.TrimSpace(owner.token)
 	gate := c.gate(sessionID)
 	gate.Lock()
 	defer gate.Unlock()
@@ -298,7 +313,7 @@ func (c *leaseCoordinator) renew(sessionID, reference, owner string, check func(
 		}
 	}
 	lease, exists := c.leases[sessionID]
-	if !exists || lease.sessionReference != reference || lease.Owner != owner {
+	if !exists || lease.sessionReference != reference || !lease.heldBy(owner) {
 		c.mu.Unlock()
 		return SessionLease{}, ErrLeaseNotOwned
 	}
@@ -317,7 +332,7 @@ func (c *leaseCoordinator) renew(sessionID, reference, owner string, check func(
 
 // releaseUnderGate removes the exact lease while its caller excludes successor
 // writes through publication of the release or rejection of a failed acquisition.
-func (c *leaseCoordinator) releaseUnderGate(sessionID, reference, owner string, check func() error) (SessionLease, bool, *FileTransferCancelResolution, error) {
+func (c *leaseCoordinator) releaseUnderGate(sessionID, reference string, owner leaseOwner, check func() error) (SessionLease, bool, *FileTransferCancelResolution, error) {
 	c.mu.Lock()
 	var expired SessionLease
 	var abortSession bool
@@ -336,7 +351,7 @@ func (c *leaseCoordinator) releaseUnderGate(sessionID, reference, owner string, 
 	if !exists {
 		return SessionLease{}, false, nil, nil
 	}
-	if active.sessionReference != reference || active.Owner != owner {
+	if active.sessionReference != reference || !active.heldBy(owner) {
 		return SessionLease{}, false, nil, ErrLeaseNotOwned
 	}
 	// A delayed timer must not let deferred cleanup turn an expired transfer
@@ -612,13 +627,13 @@ func (c *leaseCoordinator) resolveFileTransferCancel(ctx context.Context, target
 	}
 }
 
-func (c *leaseCoordinator) fileTransferCheckpoint(ctx context.Context, target transferLeaseTarget, owner string) (FileTransferControlAction, error) {
+func (c *leaseCoordinator) fileTransferCheckpoint(ctx context.Context, target transferLeaseTarget, owner leaseOwner) (FileTransferControlAction, error) {
 	sessionID := target.sessionID
 	var transferID string
 	for {
 		c.mu.Lock()
 		lease, exists := c.leases[sessionID]
-		if !exists || lease.sessionReference != target.reference || lease.Owner != owner || lease.Type != LeaseTypeFileTransfer || !time.Now().Before(lease.ExpiresAt) {
+		if !exists || lease.sessionReference != target.reference || !lease.heldBy(owner) || lease.Type != LeaseTypeFileTransfer || !time.Now().Before(lease.ExpiresAt) {
 			c.mu.Unlock()
 			return "", ErrLeaseNotOwned
 		}
@@ -657,7 +672,7 @@ func (c *leaseCoordinator) fileTransferCheckpoint(ctx context.Context, target tr
 
 // Validate ownership and apply progress in one critical section. A reporter
 // queued during release or replacement cannot modify the next transfer.
-func (c *leaseCoordinator) recordFileTransferProgress(sessionID, ref, owner, transferID string, metadata map[string]any, check func() error) (session.ClientIdentity, bool, error) {
+func (c *leaseCoordinator) recordFileTransferProgress(sessionID, ref string, owner leaseOwner, transferID string, metadata map[string]any, check func() error) (session.ClientIdentity, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if check != nil {
@@ -665,9 +680,10 @@ func (c *leaseCoordinator) recordFileTransferProgress(sessionID, ref, owner, tra
 			return session.ClientIdentity{}, false, err
 		}
 	}
+	owner.token = strings.TrimSpace(owner.token)
 	lease, exists := c.leases[sessionID]
 	control := c.fileTransfers[sessionID]
-	if !exists || lease.Type != LeaseTypeFileTransfer || lease.sessionReference != ref || lease.Owner != strings.TrimSpace(owner) || !time.Now().Before(lease.ExpiresAt) || control == nil {
+	if !exists || lease.Type != LeaseTypeFileTransfer || lease.sessionReference != ref || !lease.heldBy(owner) || !time.Now().Before(lease.ExpiresAt) || control == nil {
 		return session.ClientIdentity{}, false, ErrLeaseNotOwned
 	}
 	if transferID == "" || lease.TransferID != transferID {
@@ -721,8 +737,8 @@ func (c *leaseCoordinator) status(sessionID string) (SessionLease, bool) {
 	return lease, ok
 }
 
-func (c *leaseCoordinator) write(sessionID, owner, displayID string, operation func() (int, error)) (int, error) {
-	requireLease := strings.TrimSpace(owner) != ""
+func (c *leaseCoordinator) write(sessionID string, owner leaseOwner, displayID string, operation func() (int, error)) (int, error) {
+	requireLease := owner.task || strings.TrimSpace(owner.token) != ""
 	gate := c.gate(sessionID)
 	gate.Lock()
 	defer gate.Unlock()
@@ -748,7 +764,7 @@ func (c *leaseCoordinator) write(sessionID, owner, displayID string, operation f
 		return operation()
 	}
 	if requireLease {
-		if !exists || lease.Owner != owner {
+		if !exists || !lease.heldBy(owner) {
 			c.mu.Unlock()
 			return 0, ErrLeaseNotOwned
 		}
@@ -850,11 +866,11 @@ func (c *leaseCoordinator) gate(sessionID string) *sync.Mutex {
 
 // writeClient is called with the Session write gate held after owner validation.
 // It never reacquires that gate or changes lease lifetime.
-func (c *leaseCoordinator) writeClient(id, owner string) session.ClientIdentity {
+func (c *leaseCoordinator) writeClient(id string, owner leaseOwner) session.ClientIdentity {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	lease, ok := c.leases[id]
-	if ok && lease.Owner == owner {
+	if ok && lease.heldBy(owner) {
 		return lease.Client
 	}
 	return session.ClientIdentity{}

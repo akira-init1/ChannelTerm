@@ -42,7 +42,7 @@ func TestDebugLeaseExpiryFailsClosedWithoutActiveWrite(t *testing.T) {
 		t.Fatal("debug expiry did not require Session close")
 	}
 	wrote := false
-	if _, e := c.write("s", "", "s", func() (int, error) { wrote = true; return 1, nil }); !errors.Is(e, ErrSessionBusy) || wrote {
+	if _, e := c.write("s", clientLeaseOwner(""), "s", func() (int, error) { wrote = true; return 1, nil }); !errors.Is(e, ErrSessionBusy) || wrote {
 		t.Fatalf("write reopened after expiry: %v", e)
 	}
 	if _, e := c.acquire("s", "new", LeaseTypeTerminal); !errors.Is(e, ErrSessionBusy) {
@@ -65,11 +65,11 @@ func TestDebugLeaseRenewAndConflict(t *testing.T) {
 	c.leases["s"] = l
 	c.scheduleExpiryLocked(l)
 	c.mu.Unlock()
-	n, e := c.renew("s", "", "owner", nil)
+	n, e := c.renew("s", "", clientLeaseOwner("owner"), nil)
 	if e != nil || !n.ExpiresAt.After(l.ExpiresAt) {
 		t.Fatalf("renew: %v %v", n, e)
 	}
-	if _, e = c.renew("s", "", "other", nil); !errors.Is(e, ErrLeaseNotOwned) {
+	if _, e = c.renew("s", "", clientLeaseOwner("other"), nil); !errors.Is(e, ErrLeaseNotOwned) {
 		t.Fatal(e)
 	}
 	c.remove("s")

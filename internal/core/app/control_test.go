@@ -646,11 +646,11 @@ func TestControlPrivateDebugRecoveryCannotWriteThroughReplacementLease(t *testin
 	a, _, _ := instanceFixture(t)
 	agent := controlTestClient(t, a, "CL-agent", "agent")
 	v, _ := a.SessionControl(agent, "board")
-	lease, err := a.AcquireLease(WithControlProof(agent, controlProof(v)), "board", "debug-owner", LeaseTypeDebug)
+	terminal, ref, _ := a.manager.GetWithReference("board")
+	lease, err := a.acquireSessionLease(WithControlProof(agent, controlProof(v)), terminal, ref, "debug-owner", LeaseTypeDebug, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	terminal, _ := a.session("board")
 	run := &debugRun{app: a, terminal: terminal, reference: lease.sessionReference, owner: lease.Owner}
 	a.leases.mu.Lock()
 	r := a.leases.controls.entries[lease.sessionReference]
@@ -663,7 +663,7 @@ func TestControlPrivateDebugRecoveryCannotWriteThroughReplacementLease(t *testin
 	if err = run.write(context.Background(), []byte("recovery")); err != nil {
 		t.Fatal(err)
 	}
-	if err = a.ReleaseLease(WithLocalOperator(t.Context()), "board", lease.Owner); err != nil {
+	if err = a.releaseTaskLease(terminal, ref, lease.Owner); err != nil {
 		t.Fatal(err)
 	}
 	if err = run.write(context.Background(), []byte("late")); !errors.Is(err, ErrLeaseNotOwned) {

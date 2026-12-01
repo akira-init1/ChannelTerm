@@ -147,7 +147,8 @@ func simulatedDebugRun(t *testing.T) *debugRun {
 	r := &debugRun{principal: resultOwner{local: true}, app: a, terminal: terminal, owner: "internal-owner", id: "debug-simulated", token: "fixture", state: "stopped", client: client, changed: make(chan struct{}), finished: make(chan struct{}), expires: time.Now().Add(time.Minute), touched: true}
 	r.protocol = &terminalCommandProtocol{terminal: terminal, token: r.token}
 	a.debug.runs = map[string]*debugRun{r.id: r}
-	lease, e := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), r.owner, LeaseTypeDebug)
+	ref, _ := manager.Reference(terminal.ID())
+	lease, e := a.acquireSessionLease(WithLocalOperator(t.Context()), terminal, ref, r.owner, LeaseTypeDebug, nil)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -166,8 +167,8 @@ func TestDebugClientHeartbeatExpiryDetachesAndProbes(t *testing.T) {
 			terminal.emitOutput([]byte("\x1e\x1f" + string(m[1]) + string(m[2]) + "\x1f\x1e"))
 		}
 	}
-	if e := r.app.ReleaseLease(WithLocalOperator(t.Context()), terminal.ID(), r.owner); e == nil {
-		t.Fatal("managed lease released outside stop")
+	if e := r.app.ReleaseLease(WithLocalOperator(t.Context()), terminal.ID(), r.owner); !errors.Is(e, ErrLeaseNotOwned) {
+		t.Fatal("managed lease release outside stop:", e)
 	}
 	r.expires = time.Now().Add(-time.Second)
 	go r.monitor()
@@ -198,7 +199,8 @@ func TestDebugShellWriteCancellationClosesCapturedStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease, err := a.AcquireLease(WithLocalOperator(t.Context()), original.ID(), "fixture", LeaseTypeDebug)
+	ref, _ := manager.Reference(original.ID())
+	lease, err := a.acquireSessionLease(WithLocalOperator(t.Context()), original, ref, "fixture", LeaseTypeDebug, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

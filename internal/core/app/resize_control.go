@@ -184,7 +184,7 @@ func (a *Application) ResizeSession(ctx context.Context, identifier, owner strin
 		ctx = ExternalControl(ctx)
 	}
 	a.leases.mu.Lock()
-	err = a.checkControlLocked(ctx, terminal, control.reference, "")
+	err = a.checkControlLocked(ctx, terminal, control.reference, leaseOwner{})
 	a.leases.mu.Unlock()
 	if err != nil {
 		return err

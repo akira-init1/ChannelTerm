@@ -336,12 +336,12 @@ func (a *Application) ReportFileTransferEvent(ctx context.Context, identifier, o
 	if client := ClientIdentityFromContext(ctx); client.ID != "" {
 		actor = client.Kind
 	}
-	return a.reportTransferEvent(terminal, ref, owner, transferID, typ, actor, metadata, a.leaseMutationCheck(ctx, terminal, ref))
+	return a.reportTransferEvent(terminal, ref, clientLeaseOwner(owner), transferID, typ, actor, metadata, a.leaseMutationCheck(ctx, terminal, ref))
 }
 
 // A managed worker can report its final cleanup outcome after cancellation.
 // It retains the original stream, registration and private lease capability.
-func (a *Application) reportTransferEvent(terminal session.Session, ref, owner, transferID string, typ session.EventType, actor string, metadata map[string]any, check func() error) error {
+func (a *Application) reportTransferEvent(terminal session.Session, ref string, owner leaseOwner, transferID string, typ session.EventType, actor string, metadata map[string]any, check func() error) error {
 	switch typ {
 	case session.EventFileTransferStarted, session.EventFileTransferProgress, session.EventFileTransferCompleted, session.EventFileTransferFailed:
 	default:
@@ -438,7 +438,7 @@ func (a *Application) writeForClient(ctx context.Context, id, owner string, requ
 		return 0, err
 	}
 	defer finish()
-	return a.writeToRegistration(ctx, terminal, ref, strings.TrimSpace(id), owner, request)
+	return a.writeToRegistration(ctx, terminal, ref, strings.TrimSpace(id), clientLeaseOwner(owner), request)
 }
 
 // writeTarget establishes caller identity before resolving a terminal for a device
@@ -465,7 +465,7 @@ func (a *Application) writeTarget(ctx context.Context, id string) (context.Conte
 
 // writeToRegistration uses the captured stream through every short write.
 // checkControlLocked rechecks its registration after acquiring the write gate.
-func (a *Application) writeToRegistration(ctx context.Context, terminal session.Session, ref, display, owner string, request session.WriteRequest) (int, error) {
+func (a *Application) writeToRegistration(ctx context.Context, terminal session.Session, ref, display string, writer leaseOwner, request session.WriteRequest) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
@@ -477,9 +477,10 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 	}
 	request.Client = ClientIdentityFromContext(ctx)
 	request.Actor = clientActor(ctx, request.Actor)
-	return a.leases.write(terminal.ID(), owner, display, func() (int, error) {
+	owner := writer.token
+	return a.leases.write(terminal.ID(), writer, display, func() (int, error) {
 		a.leases.mu.Lock()
-		controlErr := a.checkControlLocked(ctx, terminal, ref, owner)
+		controlErr := a.checkControlLocked(ctx, terminal, ref, writer)
 		if controlErr == nil && controlExternal(ctx) && owner == "" {
 			r := a.leases.controls.entries[ref]
 			if ClientIdentityFromContext(ctx).Kind == "agent" && r.view.State != "active" {
@@ -497,7 +498,7 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 			return 0, controlErr
 		}
 		if owner != "" {
-			request.Client = a.leases.writeClient(terminal.ID(), owner)
+			request.Client = a.leases.writeClient(terminal.ID(), writer)
 		}
 		remaining := request.Data
 		written := 0
@@ -506,7 +507,7 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 				return written, err
 			}
 			a.leases.mu.Lock()
-			controlErr = a.checkControlLocked(ctx, terminal, ref, owner)
+			controlErr = a.checkControlLocked(ctx, terminal, ref, writer)
 			if controlErr == nil && owner == "" && controlExternal(ctx) {
 				if r := a.leases.controls.entries[ref]; r.credential != nil {
 					r.rawWriteAttempted = true
@@ -572,11 +573,12 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 	gate := a.leases.gate(terminal.ID())
 	gate.Lock()
 	defer gate.Unlock()
-	check := func() error { return a.checkControlLocked(ctx, terminal, reference, "") }
+	check := func() error { return a.checkControlLocked(ctx, terminal, reference, leaseOwner{}) }
 	draft, err := a.leases.prepareUnderGate(terminal.ID(), owner, typ, reference, ClientIdentityFromContext(ctx), check)
 	if err != nil {
 		return SessionLease{}, err
 	}
+	draft.taskOwned = client == nil
 	if typ == LeaseTypeFileTransfer {
 		// The Session gate excludes other writers throughout inspection and
 		// storage. No control scope or expiry timer exists for an unissued lease.
@@ -647,14 +649,14 @@ func (a *Application) RenewLease(ctx context.Context, identifier, owner string) 
 	if err != nil {
 		return SessionLease{}, err
 	}
-	return a.renewSessionLease(terminal.ID(), reference, owner, a.leaseMutationCheck(ctx, terminal, reference))
+	return a.renewSessionLease(terminal.ID(), reference, clientLeaseOwner(owner), a.leaseMutationCheck(ctx, terminal, reference))
 }
 
 // leaseMutationCheck runs under the lease lock. A client
 // cannot renew or release another instance's lease by presenting its owner token.
 func (a *Application) leaseMutationCheck(ctx context.Context, terminal session.Session, reference string) func() error {
 	return func() error {
-		if err := a.checkControlLocked(ctx, terminal, reference, ""); err != nil {
+		if err := a.checkControlLocked(ctx, terminal, reference, leaseOwner{}); err != nil {
 			return err
 		}
 		if lease, ok := a.leases.leases[terminal.ID()]; ok {
@@ -671,10 +673,10 @@ func (a *Application) leaseMutationCheck(ctx context.Context, terminal session.S
 
 // renewTaskLease extends an admitted worker's lease on its captured registration.
 func (a *Application) renewTaskLease(id, reference, owner string) (SessionLease, error) {
-	return a.renewSessionLease(id, reference, owner, nil)
+	return a.renewSessionLease(id, reference, taskLeaseOwner(owner), nil)
 }
 
-func (a *Application) renewSessionLease(id, reference, owner string, check func() error) (SessionLease, error) {
+func (a *Application) renewSessionLease(id, reference string, owner leaseOwner, check func() error) (SessionLease, error) {
 	lease, err := a.leases.renew(id, reference, owner, check)
 	if err == nil {
 		a.leases.mu.Lock()
@@ -695,21 +697,15 @@ func (a *Application) ReleaseLease(ctx context.Context, identifier, owner string
 	if err != nil {
 		return err
 	}
-	if a.bridges.owns(terminal.ID(), owner) {
-		return errors.New("managed RSP bridge lease must end through bridge close or verified restoration")
-	}
-	if a.debug.owns(terminal.ID(), owner) {
-		return errors.New("managed debug lease must end through StopDebug")
-	}
-	return a.releaseLease(terminal, reference, owner, a.leaseMutationCheck(ctx, terminal, reference))
+	return a.releaseLease(terminal, reference, clientLeaseOwner(owner), a.leaseMutationCheck(ctx, terminal, reference))
 }
 
 // releaseTaskLease lets a worker finish cleanup after its initiating request has ended.
 func (a *Application) releaseTaskLease(terminal session.Session, reference, owner string) error {
-	return a.releaseLease(terminal, reference, owner, nil)
+	return a.releaseLease(terminal, reference, taskLeaseOwner(owner), nil)
 }
 
-func (a *Application) releaseLease(terminal session.Session, reference, owner string, check func() error) error {
+func (a *Application) releaseLease(terminal session.Session, reference string, owner leaseOwner, check func() error) error {
 	// Keep successor output outside this lease's release cursor. Publication
 	// runs without the global lease lock and never waits for an observer.
 	gate := a.leases.gate(terminal.ID())
@@ -869,10 +865,10 @@ func (a *Application) FileTransferCheckpoint(ctx context.Context, identifier, ow
 	if err != nil {
 		return "", err
 	}
-	return a.transferCheckpoint(ctx, terminal, reference, owner)
+	return a.transferCheckpoint(ctx, terminal, reference, clientLeaseOwner(owner))
 }
 
-func (a *Application) transferCheckpoint(ctx context.Context, terminal session.Session, reference, owner string) (FileTransferControlAction, error) {
+func (a *Application) transferCheckpoint(ctx context.Context, terminal session.Session, reference string, owner leaseOwner) (FileTransferControlAction, error) {
 	target := transferLeaseTarget{sessionID: terminal.ID(), reference: reference, check: a.leaseMutationCheck(ctx, terminal, reference)}
 	action, err := a.leases.fileTransferCheckpoint(ctx, target, owner)
 	if err != nil {

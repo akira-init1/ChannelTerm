@@ -363,6 +363,12 @@ Application owns one exclusive lease per managed Session. Supported lease types 
 opaque owner capability and rejects a missing, released, expired, or replacement lease with
 `ErrLeaseNotOwned`.
 
+Application records whether it issued the lease to a client or to a Host-managed task.
+It checks that distinction together with the token under the lease lock. Client writes,
+renewal, release, progress reports and checkpoints require a client-issued lease. Worker
+cleanup stays bound to its task lease and original registration, including when a client
+subsequently chooses the same token.
+
 Acquire, renew and release require a declared writer. Credentialed requests present a live
 instance and current control proof. Renewal and release also check the lease initiator or
 its validated delegate under the write gate. A queued request that has been cancelled cannot

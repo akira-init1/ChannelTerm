@@ -51,7 +51,7 @@ func (s managedTransferSession) WriteContext(ctx context.Context, q session.Writ
 	done := make(chan struct{})
 	stop := context.AfterFunc(ctx, func() { _ = s.terminal.Close(); close(done) })
 	q.Actor = session.ActorSystem
-	n, err := s.app.writeToRegistration(ctx, s.terminal, s.ref, s.ref, s.owner, q)
+	n, err := s.app.writeToRegistration(ctx, s.terminal, s.ref, s.ref, taskLeaseOwner(s.owner), q)
 	if !stop() {
 		<-done
 		err = errors.Join(err, ctx.Err(), ErrFileTransferRecoveryUnconfirmed)
@@ -66,7 +66,7 @@ func (s managedTransferSession) FileTransferWireEncoding() FileTransferWireEncod
 
 // FileTransferCancellationCheckpoint honors existing attachment cancellation.
 func (s managedTransferSession) FileTransferCancellationCheckpoint(ctx context.Context) error {
-	action, err := s.app.transferCheckpoint(ctx, s.terminal, s.ref, s.owner)
+	action, err := s.app.transferCheckpoint(ctx, s.terminal, s.ref, taskLeaseOwner(s.owner))
 	if err != nil {
 		return err
 	}
@@ -99,10 +99,10 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 	r.update(func(s *TransferStatus) { s.SessionTransferID = lease.TransferID })
 	check := a.leaseMutationCheck(ctx, terminal, ref)
 	r.reportProgress = func(s TransferStatus) error {
-		return a.reportTransferEvent(terminal, ref, owner, lease.TransferID, session.EventFileTransferProgress, "system", map[string]any{"managed_transfer_id": s.ID, "current_file": s.CurrentFile, "transferred": s.CurrentBytes, "total": s.CurrentTotal, "files_verified": s.FilesVerified, "files_total": s.FilesTotal}, check)
+		return a.reportTransferEvent(terminal, ref, taskLeaseOwner(owner), lease.TransferID, session.EventFileTransferProgress, "system", map[string]any{"managed_transfer_id": s.ID, "current_file": s.CurrentFile, "transferred": s.CurrentBytes, "total": s.CurrentTotal, "files_verified": s.FilesVerified, "files_total": s.FilesTotal}, check)
 	}
 	worker, cancel := context.WithCancel(ctx)
-	defer a.bindControlCancellation(terminal.ID(), owner, func(error) { cancel() })()
+	defer a.bindControlCancellation(terminal.ID(), ref, owner, func(error) { cancel() })()
 	done := make(chan struct{})
 	stop := make(chan struct{})
 	go func() {
@@ -138,12 +138,12 @@ func (r *transferRun) withSerial(ctx context.Context, work func(context.Context,
 			typ = session.EventFileTransferFailed
 			metadata["error"] = err.Error()
 		}
-		reportErr := a.reportTransferEvent(terminal, ref, owner, lease.TransferID, typ, "system", metadata, nil)
-		a.controlRecovered(terminal.ID(), owner)
+		reportErr := a.reportTransferEvent(terminal, ref, taskLeaseOwner(owner), lease.TransferID, typ, "system", metadata, nil)
+		a.controlRecovered(terminal.ID(), ref, owner)
 		releaseErr := a.releaseTaskLease(terminal, ref, owner)
 		err = errors.Join(err, reportErr, releaseErr)
 	}()
-	if err := a.reportTransferEvent(terminal, ref, owner, lease.TransferID, session.EventFileTransferStarted, "system", map[string]any{"managed_transfer_id": r.snapshot().ID, "direction": q.Direction}, check); err != nil {
+	if err := a.reportTransferEvent(terminal, ref, taskLeaseOwner(owner), lease.TransferID, session.EventFileTransferStarted, "system", map[string]any{"managed_transfer_id": r.snapshot().ID, "direction": q.Direction}, check); err != nil {
 		return err
 	}
 	scoped := managedTransferSession{app: a, worker: worker, ref: q.SessionID, owner: owner, terminal: terminal}

@@ -133,16 +133,6 @@ type debugRun struct {
 	server                *debugProcess
 }
 
-func (c *debugCoordinator) owns(id, owner string) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	for _, r := range c.runs {
-		if r.terminal.ID() == id && r.owner == owner {
-			return true
-		}
-	}
-	return false
-}
 func (c *debugCoordinator) get(id, owner string) (*debugRun, error) {
 	c.mu.Lock()
 	r := c.runs[id]
@@ -332,7 +322,7 @@ func (r *debugRun) write(ctx context.Context, b []byte) error {
 	if recovering {
 		ctx = context.WithValue(ctx, controlRecoveryKey{}, true)
 	}
-	_, e := r.app.writeToRegistration(ctx, r.terminal, r.reference, r.reference, r.owner, session.WriteRequest{Actor: session.ActorSystem, Data: b})
+	_, e := r.app.writeToRegistration(ctx, r.terminal, r.reference, r.reference, taskLeaseOwner(r.owner), session.WriteRequest{Actor: session.ActorSystem, Data: b})
 	return e
 }
 

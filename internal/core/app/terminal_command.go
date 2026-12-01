@@ -124,7 +124,7 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 	}
 
 	executionCtx, cancelExecution := context.WithCancelCause(ctx)
-	defer a.bindControlCancellation(terminal.ID(), owner, cancelExecution)()
+	defer a.bindControlCancellation(terminal.ID(), reference, owner, cancelExecution)()
 	renewDone := make(chan struct{})
 	go a.renewTerminalCommandLease(executionCtx, cancelExecution, terminal.ID(), reference, owner, renewDone)
 	defer func() {
@@ -149,7 +149,7 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 
 	protocol := &terminalCommandProtocol{terminal: terminal, cursor: startCursor, token: token}
 	bootstrap := terminalCommandBootstrap(command, token)
-	if _, writeErr := a.writeToRegistration(executionCtx, terminal, reference, identifier, owner, session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap + "\n")}); writeErr != nil {
+	if _, writeErr := a.writeToRegistration(executionCtx, terminal, reference, identifier, taskLeaseOwner(owner), session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap + "\n")}); writeErr != nil {
 		a.publishTerminalCommandFailed(terminal, commandID, writeErr)
 		cancelExecution(writeErr)
 		return result, fmt.Errorf("start terminal command: %w", writeErr)
@@ -182,7 +182,7 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 	}
 	result.ExitCode = exitCode
 	result.OutputEnd = outputEnd
-	a.controlRecovered(terminal.ID(), owner)
+	a.controlRecovered(terminal.ID(), reference, owner)
 	terminal.PublishEvent(session.Event{
 		Type:  session.EventTerminalCommandCompleted,
 		Actor: string(session.ActorAgent),
@@ -314,11 +314,11 @@ func (a *Application) recoverTerminalCommand(terminal session.Session, reference
 	cancel(cause)
 	recoveryCtx, stopRecovery := context.WithTimeout(context.WithValue(context.Background(), controlRecoveryKey{}, true), terminalCommandRecoveryTimeout)
 	defer stopRecovery()
-	_, interruptErr := a.writeToRegistration(recoveryCtx, terminal, reference, reference, owner, session.WriteRequest{Actor: session.ActorSystem, Data: []byte{0x03}})
+	_, interruptErr := a.writeToRegistration(recoveryCtx, terminal, reference, reference, taskLeaseOwner(owner), session.WriteRequest{Actor: session.ActorSystem, Data: []byte{0x03}})
 	if interruptErr == nil {
 		exitCode, outputEnd, markerEnd, waitErr := protocol.waitEnd(recoveryCtx)
 		if waitErr == nil {
-			a.controlRecovered(terminal.ID(), owner)
+			a.controlRecovered(terminal.ID(), reference, owner)
 			result.ExitCode = exitCode
 			result.OutputEnd = outputEnd
 			a.publishTerminalCommandFailed(terminal, commandID, cause, outputEnd, markerEnd)

@@ -115,7 +115,7 @@ func TestTransferReportRejectsStaleRegistrationAndExpiredLease(t *testing.T) {
 	defer a.ReleaseLease(ctx, "board", "owner")
 	terminal, ref, _ := a.manager.GetWithReference("board")
 	metadata := map[string]any{"transferred": int64(5)}
-	if err := a.reportTransferEvent(terminal, ref+"-old", "owner", lease.TransferID, session.EventFileTransferProgress, "system", metadata, nil); !errors.Is(err, ErrLeaseNotOwned) {
+	if err := a.reportTransferEvent(terminal, ref+"-old", clientLeaseOwner("owner"), lease.TransferID, session.EventFileTransferProgress, "system", metadata, nil); !errors.Is(err, ErrLeaseNotOwned) {
 		t.Fatalf("report on old registration: %v", err)
 	}
 	// Delay the timer callback so wall-clock expiry alone must reject the report.
