@@ -17,14 +17,21 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 	const childPath = "CHANNELTERM_TEST_EXECUTION_CATALOG"
 	first := "CH-" + strings.Repeat("1", 32)
 	second := "CH-" + strings.Repeat("2", 32)
-	if path := os.Getenv(childPath); path != "" {
+	path := os.Getenv(childPath)
+	childMode := path != ""
+	if !childMode {
+		path = filepath.Join(t.TempDir(), "channels.json")
+	}
+	// Independent test runs may share the same machine-wide reservation namespace.
+	peer, address := "fixture-key:"+path, "fixture-address:"+path
+	if childMode {
 		owner, err := (ChannelCatalog{Path: path}).ClaimExecution(first, "ssh", "verified-peer")
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer owner()
 		var sshOwner SSHExecutionOwner
-		release, err := sshOwner.Acquire("verified-peer", "127.0.0.1:2222")
+		release, err := sshOwner.Acquire(peer, address)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -36,7 +43,7 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 		}
 		os.Exit(23) // Deliberately bypass normal release.
 	}
-	catalog := ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
+	catalog := ChannelCatalog{Path: path}
 	cache := t.TempDir()
 	t.Setenv("XDG_CACHE_HOME", cache)
 	t.Setenv("LOCALAPPDATA", cache)
@@ -75,9 +82,12 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 	defer unrelated()
 	// Host configuration is independent of the OS user's physical ownership namespace.
 	t.Setenv(HostConfigDirectoryEnv, t.TempDir())
+	otherCache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", otherCache)
+	t.Setenv("LOCALAPPDATA", otherCache)
 	var sshOwner SSHExecutionOwner
 	for _, target := range []struct{ key, address string }{
-		{"verified-peer", "127.0.0.2:2222"}, {"other-key", "127.0.0.1:2222"},
+		{peer, address + "-other"}, {peer + "-other", address},
 	} {
 		if release, err := sshOwner.Acquire(target.key, target.address); !errors.Is(err, ErrChannelOwned) {
 			if release != nil {
@@ -86,7 +96,7 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 			t.Fatalf("SSH peer alias admitted: %v", err)
 		}
 	}
-	otherRelease, err := sshOwner.Acquire("other-key", "127.0.0.2:2222")
+	otherRelease, err := sshOwner.Acquire(peer+"-other", address+"-other")
 	if err != nil {
 		t.Fatal("partial reservation blocked independent SSH peer", err)
 	}
@@ -105,7 +115,7 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 	if err := release(); err != nil {
 		t.Fatal(err)
 	}
-	release, err = sshOwner.Acquire("verified-peer", "127.0.0.1:2222")
+	release, err = sshOwner.Acquire(peer, address)
 	if err != nil {
 		t.Fatal("SSH peer unavailable after process exit", err)
 	}

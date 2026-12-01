@@ -1,12 +1,10 @@
 package config
 
 import (
+	"crypto/sha256"
 	"errors"
-	"os"
-	"path/filepath"
+	"fmt"
 	"sync"
-
-	"github.com/gofrs/flock"
 )
 
 // SSHExecutionOwner keeps independent connections of one local runtime under
@@ -18,8 +16,8 @@ type SSHExecutionOwner struct {
 }
 
 type sshClaim struct {
-	lock *flock.Flock
-	uses int
+	release func() error
+	uses    int
 }
 
 // Acquire reserves both the authenticated peer key and the actual network
@@ -28,14 +26,6 @@ type sshClaim struct {
 func (o *SSHExecutionOwner) Acquire(peerKey, address string) (func() error, error) {
 	if peerKey == "" || address == "" {
 		return nil, errors.New("missing SSH peer identity")
-	}
-	base, err := os.UserCacheDir()
-	if err != nil {
-		return nil, err
-	}
-	dir := filepath.Join(base, "channelterm", "execution-owners")
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return nil, err
 	}
 	keys := []string{"ssh-key:" + peerKey, "ssh-address:" + address}
 	o.mu.Lock()
@@ -48,11 +38,12 @@ func (o *SSHExecutionOwner) Acquire(peerKey, address string) (func() error, erro
 			claim.uses++
 			continue
 		}
-		lock, err := reserveExecutionKey(dir, key)
+		name := fmt.Sprintf("channelterm-ssh-%x", sha256.Sum256([]byte(key)))
+		release, err := reserveSSHExecution(name)
 		if err != nil {
 			return nil, errors.Join(err, o.releaseLocked(keys[:i]))
 		}
-		o.held[key] = &sshClaim{lock: lock, uses: 1}
+		o.held[key] = &sshClaim{release: release, uses: 1}
 	}
 	return sync.OnceValue(func() error {
 		o.mu.Lock()
@@ -67,7 +58,7 @@ func (o *SSHExecutionOwner) releaseLocked(keys []string) error {
 		claim := o.held[key]
 		claim.uses--
 		if claim.uses == 0 {
-			err = errors.Join(err, claim.lock.Close())
+			err = errors.Join(err, claim.release())
 			delete(o.held, key)
 		}
 	}
