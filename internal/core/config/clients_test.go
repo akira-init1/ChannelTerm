@@ -13,8 +13,8 @@ func TestClientCredentialsPersistWithoutSecretsAndRevoke(t *testing.T) {
 	if clients, err := store.List(); err != nil || len(clients) != 0 {
 		t.Fatalf("empty list: %v %v", clients, err)
 	}
-	if _, err := os.Stat(store.Path); !os.IsNotExist(err) {
-		t.Fatal("list created a file")
+	if entries, err := os.ReadDir(filepath.Dir(store.Path)); err != nil || len(entries) != 0 {
+		t.Fatal("reading an unused credential store changed its directory", entries, err)
 	}
 	first, token, err := store.Register("AI board debugger", "agent")
 	if err != nil {

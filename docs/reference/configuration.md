@@ -629,6 +629,11 @@ registration rather than silently changing provenance. These environment values 
 per-child handoff data, never command-line arguments or saved preferences. Ordinary CLI invocations
 need neither delegation variable. The Electron serial file helper performs this handoff in Main.
 
+Hosts sharing the credential store use the adjacent `.lock` file for both reads and updates.
+Authentication requests can read registrations concurrently. Rotation and revocation wait for
+readers to close the old file before replacing it. If publication fails, the Host returns
+an error and the operator must check the current issuance before treating it as retired.
+
 Revoking the registration's Host-wide write setting affects subsequent requests. An already accepted command, file transfer or debug operation can continue under that change alone. Later protocol calls in a multi-step operation must satisfy the new ceiling. Withdrawing a registration-specific `exec` permission cancels affected managed commands. A file grant withdrawal cancels affected transfers. Existing lease expiry and recovery rules still apply. Stdio/local process access remains
 trusted and unchanged. See the [upgrade workflow](../getting-started/http-authentication-migration.md).
 

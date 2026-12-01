@@ -265,6 +265,24 @@ func (s ClientStore) LoadOrCreateLocalClientToken() (string, error) {
 }
 
 func (s ClientStore) read() (clientFile, error) {
+	// Reading an unused store must not create a directory or a lock file.
+	if _, err := os.Stat(s.Path); errors.Is(err, os.ErrNotExist) {
+		return clientFile{Version: 1}, nil
+	} else if err != nil {
+		return clientFile{}, fmt.Errorf("stat client registrations: %w", err)
+	}
+	// Windows cannot replace an open destination. All Hosts sharing the
+	// store close their snapshot handles before a writer publishes a rotation.
+	lock := flock.New(s.Path+".lock", flock.SetFlag(os.O_RDONLY|os.O_CREATE))
+	if err := lock.RLock(); err != nil {
+		return clientFile{}, fmt.Errorf("lock client registrations for reading: %w", err)
+	}
+	defer lock.Unlock()
+	return s.readLocked()
+}
+
+// readLocked reads one snapshot under the caller's shared or exclusive lock.
+func (s ClientStore) readLocked() (clientFile, error) {
 	file := clientFile{Version: 1}
 	f, err := os.Open(s.Path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -316,7 +334,7 @@ func (s ClientStore) update(change func(*clientFile) error) error {
 		return fmt.Errorf("lock client registrations: %w", err)
 	}
 	defer lock.Unlock()
-	file, err := s.read()
+	file, err := s.readLocked()
 	if err != nil {
 		return err
 	}
