@@ -45,7 +45,8 @@ Do not use reboot mode in U-Boot, a foreground program, or with an unsubmitted h
 
 Only `status: "entered"` confirms the fresh prompt. `boot_started` means the observed window was
 missed; timeout, dropped output or write failure is not success. Do not automatically reboot again.
-Cancellation stops this operation without closing the shared Session; an already sent reboot can
+After a failed write with submitted bytes, reverify the device and open a fresh Session. Check the operation ID with `channelterm task interrupted` if the device outcome is unknown.
+Cancellation stops this operation on a healthy shared Session; an already sent reboot can
 still proceed. Normal U-Boot commands use raw terminal writes, not Bash-only `terminal_exec`.
 
 Set `diagnostics: "capture"` only when retaining raw terminal contents is intended. Completion
@@ -85,7 +86,7 @@ accepted. Reboot mode additionally requires an explicit command and confirmation
 its ready message does not invite a second manual reset.
 
 **Stop attempt** cancels only this request and sends no recovery keys. Closing its window also
-cancels the request without closing the shared Session. Cancellation cannot undo a submitted
+cancels the request while leaving a healthy shared Session available. Cancellation cannot undo a submitted
 reboot, and loss of the response can leave the outcome unknown. Inspect current board state before
 starting another explicit attempt. Only the fresh-prompt success message confirms entry. When
 available, **Save diagnostic archive…** downloads the retained evidence through the existing

@@ -339,7 +339,7 @@ The observer handles arbitrary bytes and cross-chunk markers, drains retained ba
 acting, sends the interrupt once, and requires a fresh exact prompt line after the countdown.
 Boot-start evidence takes precedence; overwritten output stops the operation. Cancellation and
 timeout stop further writes and release only this operation's lease, without recovery keys or
-closing a healthy shared Session. Already submitted device writes cannot be undone. These are
+closing a healthy shared Session. If a write fails after accepting bytes, the Host closes the original registration before releasing it. The operation preserves its byte count. When submitted input has no confirmed outcome, the Host keeps the interruption record. Already submitted device writes cannot be undone. These are
 Host observations, not guarantees about hardware scheduling or remote execution.
 
 `ExportDiagnostics` and `ReadDiagnostic` own immutable ZIP evidence in bounded Application memory.

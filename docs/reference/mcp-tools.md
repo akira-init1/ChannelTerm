@@ -798,7 +798,7 @@ HTTP tool discovery advertises `_meta["io.channelterm/uboot-http-cancellation"]:
 the original HTTP request cancels this operation, including legacy negotiated protocol versions.
 This capability is absent from stdio discovery. Clients must abort that original request;
 a separate cancellation notification alone is insufficient for legacy stateless HTTP calls.
-Cancellation is scoped to the request and preserves other requests and shared Sessions. This
+Cancellation is scoped to the request. Other requests and healthy shared Sessions remain available. This
 metadata adds no input/result fields and grants no additional write permission.
 Save the event cursor before starting the operation and ignore older readiness events. Completion
 events include the diagnostic ID when capture succeeded, allowing another client to retrieve it
@@ -809,7 +809,7 @@ Result fields: `operation_id`, full `session_id`, `status`, `output_start`, `out
 `countdown_cursor`, `prompt_cursor`, `countdown_matched`, `prompt_matched`, `bytes_written`, `elapsed_ms`, `dropped`, and optional
 `diagnostic_id` / `diagnostic_error`. Bytes written include the reboot bootstrap when used. Cursors
 count raw bytes; matched flags distinguish a real match at cursor zero from no match.
-Only `entered` is confirmed entry.
+Only `entered` is confirmed entry. A failed write that accepted bytes isolates the original Session. A serving Host keeps an interruption record for submitted input whose outcome it could not confirm.
 Failure statuses include `boot_started`, `timeout`, `cancelled`, `session_closed`, `output_lost`,
 `write_failed`, `input_pending`, `unsupported_shell`, `cleanup_failed`, and fallback `failed`.
 Failed calls carry partial results under `structuredContent.result` with `isError: true`.

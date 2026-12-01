@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -35,6 +36,7 @@ func (s *bootFailureSession) Write(r session.WriteRequest) (int, error) {
 func TestEnterUBootDroppedOutputAndPartialWrite(t *testing.T) {
 	for _, drop := range []bool{false, true} {
 		a, s := newSerialTestApplication(t)
+		a.interruptions.Directory = t.TempDir()
 		_, _ = a.manager.Remove(s.ID())
 		wrapped := &bootFailureSession{fakeConnectedSession: s, drop: drop, partial: !drop}
 		if err := a.manager.RegisterWithMetadata(wrapped, session.SessionMetadata{Transport: "serial"}); err != nil {
@@ -57,9 +59,58 @@ func TestEnterUBootDroppedOutputAndPartialWrite(t *testing.T) {
 		if result.Status != want || result.BytesWritten != bytes || result.Dropped != drop || result.DiagnosticID == "" {
 			t.Fatalf("result=%+v", result)
 		}
+		_, live := a.manager.Get(s.ID())
+		if live != drop {
+			t.Fatal("unexpected stream disposition", live, result)
+		}
+		checkBootRecord(t, a, result, !drop)
 		if _, active, _ := a.LeaseStatus(s.ID()); active {
 			t.Fatal("lease retained")
 		}
+	}
+}
+
+func TestBootStartupWriteErrorIsolatesOnlySubmittedInput(t *testing.T) {
+	for _, accepted := range []int{0, 3, MaxTerminalCommandBytes} {
+		t.Run(fmt.Sprint(accepted), func(t *testing.T) {
+			a, board := newSerialTestApplication(t)
+			a.interruptions.Directory = t.TempDir()
+			_, _ = a.manager.Remove(board.ID())
+			terminal := interruptedCommandWrite{board, accepted}
+			if err := a.manager.RegisterWithMetadata(terminal, session.SessionMetadata{Transport: "serial"}); err != nil {
+				t.Fatal(err)
+			}
+			other := newFakeConnectedSession("other")
+			if err := a.manager.Register(other); err != nil {
+				t.Fatal(err)
+			}
+			request := bootTestRequest()
+			request.Mode, request.RebootCommand = "reboot", "fixture"
+			result, err := a.EnterUBoot(WithLocalOperator(t.Context()), board.ID(), request)
+			if !errors.Is(err, io.ErrClosedPipe) || result.Status != "write_failed" || result.BytesWritten != len(board.writtenData()) || (result.BytesWritten == 0) != (accepted == 0) {
+				t.Fatal("missing original write evidence", result, err)
+			}
+			_, live := a.manager.Get(board.ID())
+			if live != (accepted == 0) || other.State() != session.StateOpen {
+				t.Fatal("unexpected stream disposition", live, other.State())
+			}
+			checkBootRecord(t, a, result, accepted > 0)
+		})
+	}
+}
+
+func checkBootRecord(t *testing.T, a *Application, result UBootResult, unknown bool) {
+	t.Helper()
+	rows, err := a.interruptions.List(t.Context())
+	if err != nil || result.RecordWarning != "" {
+		t.Fatal("boot interruption storage", result.RecordWarning, err)
+	}
+	if unknown {
+		if len(rows) != 1 || rows[0].ID != result.OperationID || rows[0].DeviceOutcome != "unknown" {
+			t.Fatal("missing unknown device outcome", rows)
+		}
+	} else if len(rows) != 0 {
+		t.Fatal("unexpected boot interruption record", rows)
 	}
 }
 

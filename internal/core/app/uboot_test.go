@@ -145,13 +145,15 @@ func TestEnterUBootRejectsBacklogAndFalsePrompt(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a, s := newSerialTestApplication(t)
 			request := bootTestRequest()
+			a.interruptions.Directory = t.TempDir()
 			request.Timeout = 150 * time.Millisecond
 			done := make(chan UBootResult, 1)
 			go func() { r, _ := a.EnterUBoot(WithLocalOperator(t.Context()), "SER-1", request); done <- r }()
 			waitBootReady(t, s)
 			s.emitOutput([]byte(tc.output))
 			r := <-done
-			if r.Status != tc.status || len(s.writtenData()) != tc.writes {
+			checkBootRecord(t, a, r, tc.writes > 0)
+			if s.State() != session.StateOpen || r.Status != tc.status || len(s.writtenData()) != tc.writes {
 				t.Fatalf("result=%+v writes=%q", r, s.writtenData())
 			}
 		})

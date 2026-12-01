@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -132,9 +133,19 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	if _, err = a.acquireSessionLease(ctx, t, reference, owner, LeaseTypeTerminal, nil); err != nil {
 		return result, err
 	}
-	var record taskRecord
+	var record *config.ActiveTaskRecord
+	var outcomeObserved bool
 	defer func() {
-		if recordErr := record.finish(); recordErr != nil {
+		if record == nil {
+			return
+		}
+		if result.BytesWritten > 0 && !outcomeObserved {
+			if record.Interrupt() != nil {
+				result.RecordWarning = "could not unlock the interrupted boot operation record"
+			}
+			return
+		}
+		if recordErr := taskRecord(record.Finish).finish(); recordErr != nil {
 			result.RecordWarning = recordErr.Error()
 		}
 	}()
@@ -189,7 +200,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 			return result, ErrTerminalCommandInputPending
 		}
 	}
-	record, err = beginTaskRecord(runCtx, a.interruptions, result.OperationID)
+	record, err = openTaskRecord(runCtx, a.interruptions, result.OperationID)
 	if err != nil {
 		return result, err
 	}
@@ -205,12 +216,22 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	startMarker := []byte("\x1e" + token + "\x1f")
 	unsupported := []byte("\x1e" + token + ":unsupported\x1f")
 	armed := r.Mode == "wait_reset"
-	if !armed {
-		bootstrap := "if [ -n \"$BASH_VERSION\" ];then " + bashDeleteCurrentHistoryEntry + ";printf '\\036%s\\037' " + quoteSplitTerminalCommandToken(token) + ";\"$BASH\" --noprofile --norc -c " + quoteTerminalCommand(r.RebootCommand) + ";else printf '\\036%s:unsupported\\037' " + quoteSplitTerminalCommandToken(token) + ";fi\n"
-		n, writeErr := a.writeToRegistration(runCtx, t, reference, identifier, taskLeaseOwner(owner), session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap)})
+	write := func(request session.WriteRequest) error {
+		n, writeErr := a.writeToRegistration(runCtx, t, reference, identifier, taskLeaseOwner(owner), request)
 		result.BytesWritten += n
 		if writeErr != nil {
 			result.Status = "write_failed"
+			if n > 0 {
+				// The input prefix can remain in a shell or bootloader line editor.
+				// Never hand this stream to another writer or guess a recovery key.
+				return errors.Join(writeErr, a.closeTaskRegistration(t.ID(), reference, "boot_write_failed"))
+			}
+		}
+		return writeErr
+	}
+	if !armed {
+		bootstrap := "if [ -n \"$BASH_VERSION\" ];then " + bashDeleteCurrentHistoryEntry + ";printf '\\036%s\\037' " + quoteSplitTerminalCommandToken(token) + ";\"$BASH\" --noprofile --norc -c " + quoteTerminalCommand(r.RebootCommand) + ";else printf '\\036%s:unsupported\\037' " + quoteSplitTerminalCommandToken(token) + ";fi\n"
+		if writeErr := write(session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap)}); writeErr != nil {
 			return result, writeErr
 		}
 	}
@@ -244,6 +265,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 		if !armed {
 			handshake = append(handshake, data...)
 			if bytes.Contains(handshake, unsupported) {
+				outcomeObserved = true
 				result.Status = "unsupported_shell"
 				return result, ErrTerminalCommandRequiresBash
 			}
@@ -269,18 +291,17 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 			continue
 		}
 		if matcher.booted {
+			outcomeObserved = true
 			result.Status = "boot_started"
 			return result, ErrUBootFailed
 		}
 		if matcher.countdown && matcher.prompt {
+			outcomeObserved = true
 			result.Status = "entered"
 			return result, nil
 		}
 		if matcher.countdown && !sent {
-			n, writeErr := a.writeToRegistration(runCtx, t, reference, identifier, taskLeaseOwner(owner), session.WriteRequest{Actor: session.ActorAgent, Data: r.Interrupt})
-			result.BytesWritten += n
-			if writeErr != nil {
-				result.Status = "write_failed"
+			if writeErr := write(session.WriteRequest{Actor: session.ActorAgent, Data: r.Interrupt}); writeErr != nil {
 				return result, writeErr
 			}
 			sent = true
