@@ -117,7 +117,7 @@ export class HostClient {
   private agentActivityRequest?: { id: string; controller: AbortController };
   private captures = new Map<string, AbortController>();
   private hostVersion?: string;
-  private controls = new Map<string, ControlSnapshot>();
+  private controls = new Map<string, ControlSnapshot & { reference: string }>();
   private client?: Client;
   private presence?: ClientPresence;
   private lifetime: HostInfo["lifetime"] = "unknown";
@@ -145,15 +145,18 @@ export class HostClient {
 
   private async events(
     sessionId: string,
+    reference: string,
     fresh = false,
   ): Promise<TransferEvents> {
-    const existing = this.eventReads.get(sessionId);
+    identifier(reference);
+    if (reference === sessionId) throw incompatible();
+    const existing = this.eventReads.get(reference);
     if (existing) {
       if (!fresh) return existing;
       await existing;
-      return this.events(sessionId, true);
+      return this.events(sessionId, reference, true);
     }
-    let events = this.transferEvents.get(sessionId);
+    let events = this.transferEvents.get(reference);
     if (!events) {
       if (this.transferEvents.size >= 64)
         throw new HostError(
@@ -161,7 +164,7 @@ export class HostClient {
           "Too many observed Sessions. Reconnect to reset observation.",
         );
       events = new TransferEvents(sessionId);
-      this.transferEvents.set(sessionId, events);
+      this.transferEvents.set(reference, events);
     }
     const state = events;
     const pending = (async () => {
@@ -172,7 +175,7 @@ export class HostClient {
           result = await this.call(
             "terminal_session_events",
             {
-              session_id: sessionId,
+              session_id: reference,
               cursor: state.cursor,
               max_events: 1024,
               timeout_ms: 1,
@@ -192,17 +195,32 @@ export class HostClient {
         "Session events are changing too quickly; output is held for safety.",
       );
     })();
-    this.eventReads.set(sessionId, pending);
+    this.eventReads.set(reference, pending);
     try {
       return await pending;
     } finally {
-      this.eventReads.delete(sessionId);
+      if (this.eventReads.get(reference) === pending)
+        this.eventReads.delete(reference);
     }
   }
 
-  async transfers(sessionId: string) {
+  private async transferSession(sessionId: string): Promise<SessionSummary> {
     identifier(sessionId);
-    const jobs = (await this.events(sessionId)).snapshots();
+    const entry = (await this.list()).find(
+      (row) => row.session_id === sessionId,
+    );
+    if (!entry)
+      throw new HostError("closed", "Transfer Session no longer exists.");
+    return entry;
+  }
+
+  async transfers(sessionId: string) {
+    // The transfer panel polls rows from the Session list. Reuse that registration
+    // when available so each progress poll does not re-list every Session.
+    const reference =
+      this.controls.get(sessionId)?.reference ??
+      (await this.transferSession(sessionId)).session_ref;
+    const jobs = (await this.events(sessionId, reference)).snapshots();
     return this.decorateTransfers(jobs);
   }
 
@@ -331,42 +349,58 @@ export class HostClient {
     sessionId: string,
     transferId: string,
   ): Promise<string> {
-    identifier(sessionId);
     identifier(transferId);
-    const jobs = await this.transfers(sessionId);
+    const { session_ref: reference, control } =
+      await this.transferSession(sessionId);
+    const jobs = (await this.events(sessionId, reference)).snapshots();
     if (!jobs.some((job) => job.id === transferId && !job.released))
       throw new HostError("closed", "Transfer is no longer active.");
-    const result = await this.call("terminal_begin_file_transfer_cancel", {
-      session_id: sessionId,
-    });
+    const result = await this.call(
+      "terminal_begin_file_transfer_cancel",
+      { session_id: reference },
+      undefined,
+      control,
+    );
     if (result.active !== true)
       throw new HostError("closed", "Transfer is no longer active.");
     const requestId = text(result.request_id);
     try {
-      if ((await this.events(sessionId, true)).activeTransferId !== transferId)
+      if (
+        (await this.events(sessionId, reference, true)).activeTransferId !==
+        transferId
+      )
         throw new HostError("closed", "Transfer changed before confirmation.");
     } catch (error) {
-      await this.resolveTransferCancel(sessionId, requestId, false).catch(
-        () => {},
-      );
+      await this.resolveTransferCancel(
+        reference,
+        requestId,
+        false,
+        control,
+      ).catch(() => {});
       throw error;
     }
     // The Host binds request_id to the exact lease, so late confirmation cannot cancel its replacement.
-    return text(result.request_id);
+    return requestId;
   }
 
   async resolveTransferCancel(
     sessionId: string,
     requestId: string,
     confirm: boolean,
+    control?: ControlSnapshot,
   ): Promise<void> {
     identifier(sessionId);
     identifier(requestId);
-    await this.call("terminal_resolve_file_transfer_cancel", {
-      session_id: sessionId,
-      request_id: requestId,
-      cancel: confirm,
-    });
+    await this.call(
+      "terminal_resolve_file_transfer_cancel",
+      {
+        session_id: sessionId,
+        request_id: requestId,
+        cancel: confirm,
+      },
+      undefined,
+      control,
+    );
   }
 
   readonly releases: HostReleases;
@@ -674,6 +708,13 @@ export class HostClient {
     }
   }
 
+  private attachmentControl(
+    active: ActiveAttachment,
+  ): ControlSnapshot | undefined {
+    const control = this.controls.get(active.sessionId);
+    return control?.reference === active.reference ? control : undefined;
+  }
+
   private resizeMetadata(sessionId: string): Record<string, unknown> {
     const control = this.controls.get(sessionId);
     return {
@@ -780,11 +821,11 @@ export class HostClient {
       throw new HostError("busy", "A control request is pending.");
     this.controlPending = true;
     const connection = this.connection;
+    const observed = this.controls.get(request.session_id);
     // Disable queued input immediately; only a fresh Host snapshot can enable it.
     if (request.action === "takeover") {
-      const old = this.controls.get(request.session_id);
-      if (old)
-        this.controls.set(request.session_id, { ...old, writable: false });
+      if (observed)
+        this.controls.set(request.session_id, { ...observed, writable: false });
       for (const active of this.attachments.values())
         if (active.sessionId === request.session_id) active.writeVersion++;
     }
@@ -806,7 +847,15 @@ export class HostClient {
       ) {
         const control = controlSnapshot(response.control);
         if (control.session_id !== request.session_id) throw incompatible();
-        this.controls.set(control.session_id, control);
+        if (
+          observed &&
+          this.controls.get(control.session_id)?.reference ===
+            observed.reference
+        )
+          this.controls.set(control.session_id, {
+            ...control,
+            reference: observed.reference,
+          });
         return { control };
       }
       const result = controlOutcome(response.result);
@@ -976,9 +1025,13 @@ export class HostClient {
     }
     this.controls.clear();
     for (const entry of entries)
-      if (entry.control) this.controls.set(entry.session_id, entry.control);
+      if (entry.control)
+        this.controls.set(entry.session_id, {
+          ...entry.control,
+          reference: entry.session_ref,
+        });
     for (const active of this.attachments.values()) {
-      const control = this.controls.get(active.sessionId);
+      const control = this.attachmentControl(active);
       if (control && !control.writable) active.writeVersion++;
     }
     return entries;
@@ -1645,7 +1698,7 @@ export class HostClient {
         try {
           return await this.call(
             name,
-            active.feed.parameters(kind),
+            active.feed.parameters(kind, active.reference),
             active.controller.signal,
           );
         } catch (error) {
@@ -1716,10 +1769,11 @@ export class HostClient {
           ? await this.call(
               "terminal_export_diagnostics",
               {
-                session_id: active!.sessionId,
+                session_id: active!.reference,
                 include_raw: request.includeRaw,
               },
               abort,
+              this.attachmentControl(active!),
             )
           : undefined;
       validate();
@@ -1759,7 +1813,7 @@ export class HostClient {
 
   /** Start at the current output tail, registering real background use without PTY size authority. */
   async captureOutput(id: string, signal: AbortSignal): Promise<OutputCapture> {
-    const sessionId = this.attachment(id).sessionId;
+    const { sessionId, reference } = this.attachment(id);
     if (this.captures.size >= 4)
       throw new HostError("busy", "Stop a recording before starting another.");
     const key = randomUUID();
@@ -1788,17 +1842,17 @@ export class HostClient {
       ) {
         await this.call(
           "terminal_session_detach",
-          { session_id: sessionId },
+          { session_id: reference },
           AbortSignal.timeout(500),
         ).catch(() => {});
       }
     };
     try {
-      await presence?.use(key, sessionId, "monitor");
+      await presence?.use(key, reference, "monitor");
       combined.throwIfAborted();
       const result = await this.call(
         "terminal_session_attach",
-        { session_id: sessionId },
+        { session_id: reference },
         combined,
       );
       if (result.attached !== true) throw incompatible();
@@ -1808,7 +1862,7 @@ export class HostClient {
       const tail = capturedOutput(
         await this.call(
           "terminal_read",
-          { session_id: sessionId, encoding: "base64", max_bytes: 1 },
+          { session_id: reference, encoding: "base64", max_bytes: 1 },
           combined,
         ),
       );
@@ -1829,7 +1883,7 @@ export class HostClient {
             const result = await this.call(
               "terminal_read",
               {
-                session_id: sessionId,
+                session_id: reference,
                 encoding: "base64",
                 max_bytes: 65536,
                 cursor,
@@ -1868,7 +1922,7 @@ export class HostClient {
       const result = await this.call(
         "terminal_read",
         {
-          session_id: active.sessionId,
+          session_id: active.reference,
           encoding: "base64",
           max_bytes: 65536,
           ...(active.cursor === undefined
@@ -1880,7 +1934,9 @@ export class HostClient {
       this.attachment(id);
       const chunk = capturedOutput(result, active.cursor);
       const initialRead = active.cursor === undefined;
-      const filtered = (await this.events(active.sessionId, true)).filter(
+      const filtered = (
+        await this.events(active.sessionId, active.reference, true)
+      ).filter(
         chunk.data,
         chunk.next,
         initialRead || chunk.dropped || active.replayUntil !== undefined,
@@ -1941,7 +1997,7 @@ export class HostClient {
         "Update the Host for cancellable U-Boot operations.",
       );
     const active = this.attachment(id),
-      control = this.controls.get(active.sessionId);
+      control = this.attachmentControl(active);
     const version = active.writeVersion;
     const captured = { ...request, bootStarted: [...request.bootStarted] };
     let consumed = false;
@@ -1961,7 +2017,7 @@ export class HostClient {
           if (
             this.attachment(id) !== active ||
             active.writeVersion !== version ||
-            this.controls.get(active.sessionId)?.version !== control?.version
+            this.attachmentControl(active)?.version !== control?.version
           )
             throw new HostError(
               "cancelled",
@@ -1997,7 +2053,9 @@ export class HostClient {
           const sessions = await this.list();
           validate();
           const session = sessions.find(
-            (row) => row.session_id === active.sessionId,
+            (row) =>
+              row.session_ref === active.reference &&
+              row.session_id === active.sessionId,
           );
           if (
             !session ||
@@ -2017,7 +2075,7 @@ export class HostClient {
               "busy",
               "Finish current input or managed work before U-Boot.",
             );
-          operation = await presence.operation(active.sessionId, false);
+          operation = await presence.operation(active.reference, false);
           validate();
           const source = operation.source;
           if (!source?.instanceId || !source.operationId)
@@ -2038,7 +2096,7 @@ export class HostClient {
           };
           const tail = await this.call(
             "terminal_session_events",
-            { session_id: active.sessionId, max_events: 1 },
+            { session_id: active.reference, max_events: 1 },
             combined,
           );
           if (
@@ -2059,7 +2117,7 @@ export class HostClient {
               try {
                 const page = await this.call(
                   "terminal_session_events",
-                  feed.parameters(),
+                  feed.parameters(active.reference),
                   observeSignal,
                 );
                 if (observeSignal.aborted) return;
@@ -2086,7 +2144,7 @@ export class HostClient {
           const response = await client.callTool(
             {
               name: "terminal_enter_uboot",
-              arguments: ubootArguments(active.sessionId, captured),
+              arguments: ubootArguments(active.reference, captured),
               _meta: meta,
             },
             undefined,
@@ -2138,7 +2196,7 @@ export class HostClient {
   /** Capture exact input and original attachment/control before native confirmation. */
   prepareDebugWrite(id: string, payload: DebugPayload) {
     const active = this.attachment(id);
-    const control = this.controls.get(active.sessionId);
+    const control = this.attachmentControl(active);
     const version = active.writeVersion;
     const encoded = debugBytes(payload, active.codec);
     let consumed = false;
@@ -2146,7 +2204,7 @@ export class HostClient {
       if (
         this.attachment(id) !== active ||
         active.writeVersion !== version ||
-        this.controls.get(active.sessionId)?.version !== control?.version
+        this.attachmentControl(active)?.version !== control?.version
       )
         throw new HostError(
           "cancelled",
@@ -2189,7 +2247,7 @@ export class HostClient {
     validate?: () => void,
   ): Promise<void> {
     const active = this.attachment(id);
-    const control = this.controls.get(active.sessionId);
+    const control = this.attachmentControl(active);
     if (control && !control.writable)
       throw new HostError(
         "busy",
@@ -2220,7 +2278,7 @@ export class HostClient {
         const result = await this.call(
           "terminal_write",
           {
-            session_id: active.sessionId,
+            session_id: active.reference,
             data: utf8 ?? encoded.toString("base64"),
             encoding: utf8 === undefined ? "base64" : "utf8",
             actor: "user",
@@ -2262,7 +2320,9 @@ export class HostClient {
     // Ordinary terminal_write currently returns tool_error for contention. Query
     // authoritative structured state instead of parsing human-readable error text.
     const entry = (await this.list()).find(
-      (entry) => entry.session_id === active.sessionId,
+      (entry) =>
+        entry.session_ref === active.reference &&
+        entry.session_id === active.sessionId,
     );
     if (!entry || entry.state !== "open")
       return new HostError(

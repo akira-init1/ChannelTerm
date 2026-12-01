@@ -40,8 +40,8 @@ function events(next: number, count = 1, dropped = false) {
 
 test("activity observations keep independent cursors and strip write payloads and private metadata", () => {
   const feed = new ActivityFeed("session");
-  assert.deepEqual(feed.parameters("activity"), {
-    session_id: "session",
+  assert.deepEqual(feed.parameters("activity", "SER-1"), {
+    session_id: "SER-1",
     max_events: 32,
   });
   const initial = feed.apply(activity(8), events(40));
@@ -50,8 +50,8 @@ test("activity observations keep independent cursors and strip write payloads an
   assert.equal(initial.rows[0]!.timestamp, "2026-10-25T03:00:00.000Z");
   assert.equal(initial.rows.find((row) => row.bytes !== undefined)!.bytes, 13);
   assert.doesNotMatch(JSON.stringify(initial), /private-|cHJpdmF0ZS1pbnB1dA/);
-  assert.deepEqual(feed.parameters("events"), {
-    session_id: "session",
+  assert.deepEqual(feed.parameters("events", "SER-1"), {
+    session_id: "SER-1",
     max_events: 32,
     cursor: 40,
     timeout_ms: 1,

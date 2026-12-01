@@ -293,7 +293,7 @@ test("U-Boot readiness is fenced by fresh cursor, Session, authenticated instanc
   assert.throws(() =>
     feed.apply({ events: [ready(14)], next: 15, dropped: false }),
   );
-  assert.equal(feed.parameters().cursor, 14);
+  assert.equal(feed.parameters("SER-1").cursor, 14);
 });
 
 test("U-Boot rejects dropped, oversized and malformed pages atomically instead of inviting reset", () => {
@@ -314,7 +314,7 @@ test("U-Boot rejects dropped, oversized and malformed pages atomically instead o
     },
   ]) {
     assert.throws(() => feed.apply(page));
-    assert.equal(feed.parameters().cursor, 10);
+    assert.equal(feed.parameters("SER-1").cursor, 10);
   }
   const end = ready(10);
   end.metadata.status = "input_pending";

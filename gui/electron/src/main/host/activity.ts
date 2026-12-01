@@ -40,10 +40,13 @@ export class ActivityFeed {
   private truncated = false;
   constructor(private readonly sessionId: string) {}
 
-  parameters(kind: "activity" | "events"): Record<string, unknown> {
+  parameters(
+    kind: "activity" | "events",
+    reference: string,
+  ): Record<string, unknown> {
     const cursor = kind === "activity" ? this.activityCursor : this.eventCursor;
     return {
-      session_id: this.sessionId,
+      session_id: reference,
       max_events: pageSize,
       ...(cursor === undefined ? {} : { cursor, timeout_ms: 1 }),
     };

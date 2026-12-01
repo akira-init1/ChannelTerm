@@ -136,9 +136,9 @@ export class UBootEventFeed {
     reference(useId, "CU");
   }
 
-  parameters(): Record<string, unknown> {
+  parameters(reference: string): Record<string, unknown> {
     return {
-      session_id: this.sessionId,
+      session_id: reference,
       cursor: this.cursor,
       max_events: 32,
       timeout_ms: 500,

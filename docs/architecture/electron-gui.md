@@ -141,6 +141,10 @@ closing the last tab returns to the welcome workspace and leaves the window and 
 open. The welcome workspace scrolls within the terminal area. See [welcome shortcuts and recent
 connections](../reference/gui-menus.md#recent-and-saved-connections). Background terminals retain
 their xterm buffers and cursors; selection changes do not detach them.
+Main addresses tab input, output, activity, diagnostics and U-Boot work by the registration
+reference captured at attach. A recording owns a separate monitor and cursor on that same
+registration and can outlive its tab. Reopening a Session with the same ID requires a new
+attachment. Its transfer events and output boundaries start with independent cursors.
 
 Serial creation includes common baud-rate presets and a Custom option for integer rates
 from 1 to 4,000,000. The default

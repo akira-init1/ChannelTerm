@@ -381,6 +381,23 @@ func run() error {
 			writeOutput([]byte(command.Data))
 		case "close":
 			actionErr = core.Close()
+		case "register-successor":
+			// Reuse the public ID with a fresh stream after the test closes the original registration.
+			local, peer := net.Pipe()
+			replacement, err := echoSession(core.ID(), local)
+			if err == nil {
+				err = manager.RegisterWithMetadata(replacement, session.SessionMetadata{Transport: "serial", Endpoint: "in-memory", Label: "Successor"})
+			}
+			if err != nil {
+				_ = local.Close()
+				_ = peer.Close()
+				actionErr = err
+				break
+			}
+			go func() {
+				defer peer.Close()
+				_, _ = io.Copy(peer, peer)
+			}()
 		case "stop":
 			return nil
 		default:

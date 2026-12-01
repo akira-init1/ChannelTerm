@@ -44,6 +44,52 @@ test("explicit shared close binds to this client's attachment and closes for obs
   }
 });
 
+test("a reused Session ID starts fresh tab, event and recording cursors", async () => {
+  const fixture = await startFixture();
+  const client = new HostClient(fixture.endpoint, fixture.token);
+  try {
+    await client.connect();
+    const original = (await client.list())[0]!;
+    const tab = await client.attach(original.session_id);
+    const second = await client.attach(original.session_id);
+    const capture = await client.captureOutput(
+      second.id,
+      new AbortController().signal,
+    );
+    assert.equal(capture.sessionId, original.session_id);
+    await client.detach(second.id);
+    await client.write(tab.id, "original\r");
+    assert.equal(
+      Buffer.from((await capture.read())!.data).toString(),
+      "original\r",
+    );
+    await client.read(tab.id);
+    await client.activity(tab.id);
+    await fixture.command("transfer-start");
+    assert.equal((await client.transfers(original.session_id)).length, 1);
+    await client.closeSession(tab.id);
+    await fixture.command("register-successor");
+    const successor = (await client.list())[0]!;
+    assert.equal(successor.session_id, original.session_id);
+    assert.notEqual(successor.session_ref, original.session_ref);
+    const fresh = await client.attach(successor.session_id);
+    await client.write(fresh.id, "successor");
+    await assert.rejects(client.read(tab.id), { code: "closed" });
+    await assert.rejects(client.write(tab.id, "stale"), { code: "closed" });
+    await assert.rejects(client.activity(tab.id));
+    await assert.rejects(capture.read());
+    await capture.close();
+    assert.deepEqual(await client.transfers(successor.session_id), []);
+    assert.equal(
+      Buffer.from((await client.read(fresh.id)).data).toString(),
+      "successor",
+    );
+  } finally {
+    await client.disconnect();
+    await fixture.stop();
+  }
+});
+
 test("shared close reports structured refusal and uncertain delivery without retry or secret disclosure", async () => {
   const fixture = await startFixture();
   const client = new HostClient(fixture.endpoint, fixture.token);
