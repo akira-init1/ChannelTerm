@@ -115,7 +115,7 @@ HTTP-MCP-Session-Host. Die Startmeldung enthält die Referenz und die ID der Ses
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-Damit ein HTTP-Agent die Ausgabe dieses temporären Terminals lesen kann, erteilen Sie ihm Lesezugriff für die aktuelle Registrierung. Wiederholen Sie dies nach dem erneuten Verbinden. [Temporären Lesezugriff erteilen](docs/reference/cli.md#temporary-session-read-access).
+Damit ein HTTP-Agent die Ausgabe dieses temporären Terminals lesen kann, erteilen Sie ihm Lesezugriff für die aktuelle Registrierung. Wiederholen Sie dies nach dem erneuten Verbinden. Für Eingaben müssen Sie außerdem Schreibzugriffe für diesen Agenten aktivieren und ihm Schreibrechte für diese Registrierung erteilen. [Zugriff auf das temporäre Terminal erteilen](docs/reference/cli.md#temporary-session-terminal-access).
 
 Für diesen schnellen Ablauf ist kein separates MCP-Server-Terminal nötig. Solange die Verbindung
 offen bleibt, kann ein konfigurierter HTTP-MCP-Client `http://127.0.0.1:37099/mcp` verwenden und

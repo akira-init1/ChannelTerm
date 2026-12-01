@@ -42,17 +42,18 @@ type BridgeStartRequest struct {
 // AutoKeepalive reflects recent control evidence. MaxExpiresAt is the absolute
 // lifetime bound, independent of manual or automatic management renewal.
 type BridgeStatus struct {
-	RecordWarning string    `json:"record_warning,omitempty"`
-	BridgeID      string    `json:"bridge_id"`
-	SessionID     string    `json:"session_id"`
-	State         string    `json:"state"`
-	Address       string    `json:"address"`
-	ExpiresAt     time.Time `json:"expires_at"`
-	MaxExpiresAt  time.Time `json:"max_expires_at"`
-	AutoKeepalive bool      `json:"auto_keepalive"`
-	TargetState   string    `json:"target_state"`
-	Warning       string    `json:"warning,omitempty"`
-	Error         string    `json:"error,omitempty"`
+	Control       ControlProof `json:"control"` // Fences follow-up calls to the admitted Session operation.
+	RecordWarning string       `json:"record_warning,omitempty"`
+	BridgeID      string       `json:"bridge_id"`
+	SessionID     string       `json:"session_id"`
+	State         string       `json:"state"`
+	Address       string       `json:"address"`
+	ExpiresAt     time.Time    `json:"expires_at"`
+	MaxExpiresAt  time.Time    `json:"max_expires_at"`
+	AutoKeepalive bool         `json:"auto_keepalive"`
+	TargetState   string       `json:"target_state"`
+	Warning       string       `json:"warning,omitempty"`
+	Error         string       `json:"error,omitempty"`
 }
 
 // BridgeStartResult includes secret connection material only in the authorized
@@ -249,7 +250,7 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 	workerCtx, cancel := context.WithCancelCause(context.Background())
 	r := &bridgeRun{principal: source.owner, connection: source.connection, updated: time.Now(), clientIdentity: ClientIdentityFromContext(ctx), app: a, terminal: terminal, request: q, interruption: record, id: "RSP-" + id, owner: owner, endpoint: endpoint, cancel: cancel, workerDone: make(chan struct{}), finished: make(chan struct{})}
 	now := time.Now()
-	r.status = BridgeStatus{BridgeID: r.id, SessionID: terminal.ID(), State: "listening", Address: endpoint.Connection().Address, ExpiresAt: now.Add(debugClientTTL), MaxExpiresAt: now.Add(bridgeMaxLifetime), TargetState: "unverified", Warning: bridgeReadinessWarning}
+	r.status = BridgeStatus{Control: lease.Control, BridgeID: r.id, SessionID: terminal.ID(), State: "listening", Address: endpoint.Connection().Address, ExpiresAt: now.Add(debugClientTTL), MaxExpiresAt: now.Add(bridgeMaxLifetime), TargetState: "unverified", Warning: bridgeReadinessWarning}
 	r.reference = reference
 	cursor := sessionOutputCursor(terminal)
 	r.op.Lock()

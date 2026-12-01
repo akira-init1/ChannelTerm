@@ -23,7 +23,7 @@ test("Host identity operations issue once and isolate two installations of the s
       clients.push(client);
       await client.connect();
       assert.deepEqual(await client.list(), []);
-      await fixture.allowSessionRead(board, issued.identity.agent_id);
+      await fixture.grantSessionAccess(board, "read", issued.identity.agent_id);
       await assert.rejects(client.manageAgent({ action: "list" }));
     }
     const listed = await admin.manageAgent({ action: "list" });

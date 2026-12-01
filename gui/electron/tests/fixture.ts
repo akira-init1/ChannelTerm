@@ -62,18 +62,20 @@ export async function startFixture(options: { idle?: boolean } = {}) {
     sshPort: Number(ready.ssh_port),
     knownHosts: ready.known_hosts!,
     process,
-    async allowSessionRead(
+    async grantSessionAccess(
       row: { session_id: string; registration_generation?: string },
-      reader?: string,
+      operation: "read" | "write",
+      clientId?: string,
     ) {
       if (!row.registration_generation)
         throw new Error("Missing fixture registration generation");
       await this.command(
-        "allow-session-read",
+        "grant-session-access",
         JSON.stringify({
           id: row.session_id,
           generation: row.registration_generation,
-          reader,
+          operation,
+          clientId,
         }),
       );
     },

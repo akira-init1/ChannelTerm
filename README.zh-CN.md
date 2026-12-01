@@ -108,7 +108,7 @@ channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-要让 HTTP Agent 读取这个临时终端的输出，请为当前登记授予读取权限。重新连接后需要再次授权。[授予临时读取权限](docs/reference/cli.md#temporary-session-read-access).
+要让 HTTP Agent 读取这个临时终端的输出，请为当前登记授予读取权限。重新连接后需要再次授权。若要允许输入，还需启用该 Agent 的写入权限，并为当前登记授予写权。[设置临时终端权限](docs/reference/cli.md#temporary-session-terminal-access).
 
 快速使用时不需要另外打开一个终端运行 MCP 服务器。只要这个附件保持运行，已配置的 HTTP MCP
 客户端就能通过 `http://127.0.0.1:37099/mcp` 操作同一个 `SER-1`。创建临时 Host 的附件退出后，

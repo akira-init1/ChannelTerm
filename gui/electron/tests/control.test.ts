@@ -249,8 +249,13 @@ test("authenticated agent waits for the operator, then a protected port rejects 
     assert.equal((await human.openConnection(serial)).sessionId, s.sessionId);
     const other = await human.openConnection({ ...serial, port: "COM9" });
     for (const row of await human.list()) {
-      if (row.session_id === s.sessionId || row.session_id === other.sessionId)
-        await f.allowSessionRead(row);
+      if (
+        row.session_id === s.sessionId ||
+        row.session_id === other.sessionId
+      ) {
+        await f.grantSessionAccess(row, "read");
+        await f.grantSessionAccess(row, "write");
+      }
     }
     const target = { session_id: s.sessionId };
     const status = async () =>
@@ -375,7 +380,7 @@ test("authenticated agent waits for the operator, then a protected port rejects 
       (row) => row.session_id === reopened.sessionId,
     );
     assert.ok(successor);
-    await f.allowSessionRead(successor);
+    await f.grantSessionAccess(successor, "read");
     assert.equal(
       (await call("terminal_read", { session_id: reopened.sessionId })).isError,
       true,

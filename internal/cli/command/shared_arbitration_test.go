@@ -29,6 +29,7 @@ func TestSharedArbitrationAcrossCLIAndMCP(t *testing.T) {
 			host := newAttachTestHost(t)
 			defer host.close()
 			otherDevice := registerArbitrationSession(t, host.manager, "other")
+			grantTestSessionAccess(t, host.application, "other", "CL-abcdef0123456789abcdef0123456789", "fixture-attach-agent", "write")
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			cli, err := adapter.open(ctx, host.server.URL, "board")
@@ -120,7 +121,6 @@ func TestSharedArbitrationAcrossCLIAndMCP(t *testing.T) {
 			call("terminal_write_leased", map[string]any{"session_id": "board", "owner": "agent", "data": "agent-owned"}, nil)
 			call("terminal_release_lease", leaseArgs, nil)
 			assertSharedLease(t, ctx, attached.client, agent, "")
-			agent.endControls(ctx)
 			if _, err := cli.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("cli-normal\n")}); err != nil {
 				t.Fatal(err)
 			}

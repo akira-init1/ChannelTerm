@@ -933,7 +933,7 @@ func newAttachTestHostWithLifetime(t *testing.T, temporary bool) *attachTestHost
 	}
 	const agentID = "CL-abcdef0123456789abcdef0123456789"
 	const agentToken = "fixture-attach-agent"
-	grantTestSessionRead(t, application, "board", agentID, agentToken)
+	grantTestSessionAccess(t, application, "board", agentID, agentToken, "read", "write")
 	registry, err := newMCPRegistryForApplication(application)
 	if err != nil {
 		t.Fatalf("newMCPRegistry() error = %v", err)
@@ -966,12 +966,14 @@ func testManagementContext(t *testing.T) context.Context {
 	return app.WithClientAccess(app.WithClientIdentity(t.Context(), session.ClientIdentity{ID: "fixture-operator", Kind: "user"}), app.ClientAccess{Manage: true})
 }
 
-func grantTestSessionRead(t *testing.T, application *app.Application, sessionID, clientID, token string) {
+func grantTestSessionAccess(t *testing.T, application *app.Application, sessionID, clientID, token string, operations ...string) {
 	t.Helper()
 	for _, info := range application.ListSessions() {
 		if info.ID == sessionID {
-			if err := application.SetTemporaryReader(testManagementContext(t), sessionID, info.Generation, clientID, config.CredentialGenerationTag(token)); err != nil {
-				t.Fatal(err)
+			for _, op := range operations {
+				if err := application.SetTemporaryTerminalAccess(testManagementContext(t), sessionID, info.Generation, op, clientID, config.CredentialGenerationTag(token)); err != nil {
+					t.Fatal(err)
+				}
 			}
 			return
 		}

@@ -42,7 +42,7 @@ func terminalOutputSchema(name string) (jsonSchema, bool) {
 	case "terminal_control":
 		schema = objectSchema(map[string]jsonSchema{
 			"action":  stringSchema(),
-			"proof":   objectSchema(map[string]jsonSchema{"version": stringSchema(), "operation_id": stringSchema()}, "version"),
+			"proof":   controlProofSchema(),
 			"control": objectSchema(map[string]jsonSchema{"session_id": stringSchema(), "version": stringSchema(), "operation_id": stringSchema(), "state": stringSchema(), "client": clientIdentitySchema(), "ai_paused": booleanSchema(), "writable": booleanSchema(), "expires_at": stringSchema()}, "session_id", "version", "state", "ai_paused"),
 			"result":  objectSchema(map[string]jsonSchema{"session_id": stringSchema(), "version": stringSchema(), "operation_id": stringSchema(), "status": stringSchema(), "reason": stringSchema(), "recovery": stringSchema(), "requested_by": clientIdentitySchema(), "retry_allowed": booleanSchema()}, "session_id", "version", "status", "reason", "recovery", "retry_allowed"),
 		}, "action")
@@ -329,7 +329,7 @@ func fileTransferResultSchema() jsonSchema {
 func leaseSchema() jsonSchema {
 	return objectSchema(map[string]jsonSchema{
 		"checkpoint_target": objectSchema(map[string]jsonSchema{"registration": stringSchema(), "channel_id": stringSchema()}, "registration"),
-		"control":           objectSchema(map[string]jsonSchema{"version": stringSchema(), "operation_id": stringSchema()}, "version"),
+		"control":           controlProofSchema(),
 		"client":            clientIdentitySchema(),
 		"session_id":        stringSchema(),
 		"type":              leaseTypeSchema(),
@@ -366,9 +366,13 @@ func numberSchema() jsonSchema { return jsonSchema{Type: "number"} }
 
 func booleanSchema() jsonSchema { return jsonSchema{Type: "boolean"} }
 
+func controlProofSchema() jsonSchema {
+	return objectSchema(map[string]jsonSchema{"version": stringSchema(), "operation_id": stringSchema()}, "version")
+}
+
 func debugStatusSchema() jsonSchema {
 	return objectSchema(map[string]jsonSchema{
-		"debug_id": stringSchema(), "session_id": stringSchema(),
+		"debug_id": stringSchema(), "session_id": stringSchema(), "control": controlProofSchema(),
 		"state": stringSchema("starting", "stopped", "running", "exited", "recovering", "closed", "failed"),
 		"next":  integerSchema(), "expires_at": stringSchema(), "error": stringSchema(), "record_warning": stringSchema(),
 	}, "debug_id", "session_id", "state", "next", "expires_at")
@@ -376,7 +380,7 @@ func debugStatusSchema() jsonSchema {
 
 func bridgeStatusSchema() jsonSchema {
 	return objectSchema(map[string]jsonSchema{
-		"bridge_id": stringSchema(), "session_id": stringSchema(), "address": stringSchema(),
+		"bridge_id": stringSchema(), "session_id": stringSchema(), "address": stringSchema(), "control": controlProofSchema(),
 		"state":      stringSchema("listening", "connected", "disconnected", "recovering", "restored", "closed", "failed"),
 		"expires_at": stringSchema(), "target_state": stringSchema("unverified", "shell_verified"),
 		"warning": stringSchema(), "error": stringSchema(), "record_warning": stringSchema(),

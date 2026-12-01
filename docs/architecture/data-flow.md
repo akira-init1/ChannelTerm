@@ -75,7 +75,9 @@ flowchart TB
     mcp["MCP JSON input"] --> decode["Size preflight, then decode"]
     controller --> application["Application.WriteSession"]
     decode --> application
-    application --> writer["Session serialized Write loop"]
+    application --> admission["Capture the Agent write grant for this registration"]
+    admission --> gate["Session gate rechecks grant, control and lease"]
+    gate --> writer["Session serialized Write loop"]
     writer --> activity["Activity Buffer"]
     writer --> channel["Channel.Write"]
     channel --> device["Serial device"]

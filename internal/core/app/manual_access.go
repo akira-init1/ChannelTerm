@@ -23,9 +23,9 @@ type connectionAccess struct {
 	calls   map[*protectedCall]config.ManualConnection
 	// bindings retains each verified target until its final independent use
 	// releases the OS claim. Both terminal and file policy use this identity.
-	bindings        map[string]channelBinding
-	terminalReload  sync.Mutex                    // serializes terminal rule reads and publication
-	terminalReaders map[string]terminalReadPolicy // a bound reference starts with an empty policy
+	bindings         map[string]channelBinding
+	terminalReload   sync.Mutex                // serializes terminal rule reads and publication
+	terminalPolicies map[string]terminalPolicy // a bound reference starts with an empty policy
 }
 
 type channelBinding struct {

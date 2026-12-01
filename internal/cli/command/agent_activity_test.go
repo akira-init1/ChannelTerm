@@ -79,8 +79,8 @@ func TestAgentActivityThroughHostAndCLI(t *testing.T) {
 	if err := application.ReloadChannelTerminalAccess(human, saved.ID); err != nil {
 		t.Fatal(err)
 	}
-	grantTestSessionRead(t, application, "other-board", a.ID, aToken)
-	grantTestSessionRead(t, application, "other-board", b.ID, bToken)
+	grantTestSessionAccess(t, application, "other-board", a.ID, aToken, "read")
+	grantTestSessionAccess(t, application, "other-board", b.ID, bToken, "read")
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

@@ -600,16 +600,16 @@ func TestGDBLocalRetiredCredentialDetachesInferior(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	control, err := f.app.BeginControl(ctx, f.terminal.ID(), app.ControlProof{Version: idle.Version})
-	if err != nil {
-		t.Fatal(err)
+	if _, err := f.app.BeginControl(ctx, f.terminal.ID(), app.ControlProof{Version: idle.Version}); !errors.Is(err, app.ErrTerminalWriteGrantRequired) {
+		t.Fatal("debug fixture unexpectedly received a raw terminal grant", err)
 	}
-	ctx = app.WithControlProof(ctx, app.ControlProof{Version: control.Version, OperationID: control.OperationID})
+	ctx = app.WithControlProof(ctx, app.ControlProof{Version: idle.Version})
 	status, err := f.app.StartDebug(ctx, app.DebugStartRequest{SessionID: f.terminal.ID(), Owner: f.owner, RequestID: "start", ELF: f.elf, PID: inferior.Process.Pid})
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.id = status.DebugID
+	ctx = app.WithControlProof(ctx, status.Control)
 	t.Cleanup(func() {
 		grace, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()

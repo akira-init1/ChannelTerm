@@ -116,7 +116,7 @@ Host de Session MCP HTTP local temporaire. Le message de démarrage indique la r
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-Pour qu’un agent HTTP puisse lire la sortie de ce terminal temporaire, autorisez la lecture pour l’enregistrement en cours. Renouvelez cette autorisation après chaque reconnexion. [Autoriser la lecture temporaire](docs/reference/cli.md#temporary-session-read-access).
+Pour qu’un agent HTTP puisse lire la sortie de ce terminal temporaire, autorisez la lecture pour l’enregistrement en cours. Renouvelez cette autorisation après chaque reconnexion. Pour autoriser la saisie, activez aussi l’écriture pour cet agent et accordez-lui le droit d’écriture sur cet enregistrement. [Gérer les droits sur le terminal temporaire](docs/reference/cli.md#temporary-session-terminal-access).
 
 Aucun terminal distinct n’est nécessaire pour le serveur MCP dans ce parcours rapide. Tant que
 l’attachement reste ouvert, un client MCP HTTP configuré peut utiliser

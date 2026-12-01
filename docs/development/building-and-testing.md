@@ -231,7 +231,7 @@ test credentials. Keep the board and both registrations live during the concurre
 Record which ownership, authorization and data-transfer checks ran. For file verification,
 use a unique test directory, check the bytes in both directions for each tested protocol,
 and confirm cleanup. See the [Channel commands](../reference/cli.md#saved-channels) and
-[terminal read permissions](../reference/configuration.md#saved-channel-terminal-read-permissions).
+[terminal read permissions](../reference/configuration.md#saved-channel-terminal-permissions).
 
 ## Local OpenSSH integration tests
 

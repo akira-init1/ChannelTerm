@@ -39,13 +39,14 @@ type DebugStartRequest struct {
 // Closed means the shell probe succeeded and its lease was released; failed
 // means the Session was closed and must be reopened explicitly.
 type DebugStatus struct {
-	RecordWarning string    `json:"record_warning,omitempty"`
-	DebugID       string    `json:"debug_id"`
-	SessionID     string    `json:"session_id"`
-	State         string    `json:"state"`
-	Next          uint64    `json:"next"`
-	ExpiresAt     time.Time `json:"expires_at"`
-	Error         string    `json:"error,omitempty"`
+	Control       ControlProof `json:"control"` // Fences follow-up calls to the admitted Session operation.
+	RecordWarning string       `json:"record_warning,omitempty"`
+	DebugID       string       `json:"debug_id"`
+	SessionID     string       `json:"session_id"`
+	State         string       `json:"state"`
+	Next          uint64       `json:"next"`
+	ExpiresAt     time.Time    `json:"expires_at"`
+	Error         string       `json:"error,omitempty"`
 }
 
 // DebugCommandRequest selects one supported MI action. RequestID makes retrying
@@ -94,7 +95,8 @@ type debugRun struct {
 	gdbPath       string // resolved on the Host before acquiring the device lease
 	gdbserverPath string
 	interruption  taskRecord
-	recordWarning string // guarded by mu
+	recordWarning string       // guarded by mu
+	control       ControlProof // captured at lease acquisition, guarded by mu
 	credential    *credentialUse
 	retirement    <-chan struct{}
 	// controlRecovery permits only this run's relay while stop holds op.
@@ -237,12 +239,15 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 		close(r.finished)
 		return r.status(), e
 	}
-	_, e = a.acquireSessionLease(ctx, terminal, reference, r.owner, LeaseTypeDebug, nil)
+	lease, e := a.acquireSessionLease(ctx, terminal, reference, r.owner, LeaseTypeDebug, nil)
 	if e != nil {
 		r.transition("failed", e)
 		close(r.finished)
 		return r.status(), e
 	}
+	r.mu.Lock()
+	r.control = lease.Control
+	r.mu.Unlock()
 	e = checkDebugPendingInput(terminal)
 	if e == nil && issuer != nil {
 		// The monitor needs its own cancellation signal after the starting
@@ -270,7 +275,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 }
 func (r *debugRun) status() DebugStatus { r.mu.Lock(); defer r.mu.Unlock(); return r.statusLocked() }
 func (r *debugRun) statusLocked() DebugStatus {
-	s := DebugStatus{RecordWarning: r.recordWarning, DebugID: r.id, SessionID: r.terminal.ID(), State: r.state, Next: r.next, ExpiresAt: r.expires}
+	s := DebugStatus{Control: r.control, RecordWarning: r.recordWarning, DebugID: r.id, SessionID: r.terminal.ID(), State: r.state, Next: r.next, ExpiresAt: r.expires}
 	if r.err != nil {
 		s.Error = r.err.Error()
 	}

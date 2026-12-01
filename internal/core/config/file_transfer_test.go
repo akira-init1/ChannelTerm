@@ -126,7 +126,7 @@ func TestTerminalReadGrantConfiguration(t *testing.T) {
 		}
 	}
 	for _, read := range []map[string]string{{agent: strings.ToUpper(tag)}, {agent: ""}, {strings.ToLower(agent): tag}} {
-		if err := (TerminalAccessRule{Read: read}).ValidateReaders(); err == nil {
+		if err := (TerminalAccessRule{Read: read}).ValidateGrants(); err == nil {
 			t.Fatal("accepted a malformed issuance or client ID")
 		}
 	}

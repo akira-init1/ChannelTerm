@@ -19,7 +19,7 @@ func TestInterruptedTaskWaitDeadlineAndEarlyReturn(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a, _, _ := instanceFixture(t)
 				user := controlTestClient(t, a, "CL-operator", "user")
-				agent := controlTestClient(t, a, "CL-agent", "agent")
+				agent := controlTestWriter(t, a, "board")
 				idle, _ := a.SessionControl(user, "board")
 				active, e := a.BeginControl(agent, "board", controlProof(idle))
 				if e != nil {
@@ -135,7 +135,7 @@ func TestGuardedManualPolicyStopsOnlyRegistrationsOnConfirmedEndpoint(t *testing
 		t.Fatal(err)
 	}
 	user := controlTestClient(t, a, "CL-operator", "user")
-	agent := controlTestClient(t, a, "CL-worker", "agent")
+	agent := controlTestClient(t, a, fixtureWriterID, "agent")
 	for _, tc := range []struct{ id, endpoint string }{
 		{"selected", "dev@board:22"}, {"sibling", "dev@board:22"}, {"unrelated", "dev@other:22"},
 	} {
@@ -149,6 +149,7 @@ func TestGuardedManualPolicyStopsOnlyRegistrationsOnConfirmedEndpoint(t *testing
 			t.Fatal(tc, err)
 		}
 		if tc.id != "selected" {
+			grantFixtureWriter(t, a, agent, tc.id)
 			idle, err := a.SessionControl(agent, tc.id)
 			if err != nil {
 				t.Fatal(err)

@@ -110,7 +110,7 @@ MCP Session Host automatically. Look for the Session reference and ID in the sta
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-To share this temporary terminal's output with an HTTP Agent, grant it read access for the current registration. Repeat after reconnecting. [Grant temporary read access](docs/reference/cli.md#temporary-session-read-access).
+To share this temporary terminal's output with an HTTP Agent, grant it read access for the current registration. Repeat after reconnecting. To send input, also enable writes for that Agent and grant write access on this registration. [Grant temporary terminal access](docs/reference/cli.md#temporary-session-terminal-access).
 
 No separate MCP-server terminal is required for this quick path. While the attachment remains open,
 a configured HTTP MCP client can use `http://127.0.0.1:37099/mcp` and operate the same `SER-1`.

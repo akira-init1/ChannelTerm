@@ -116,8 +116,9 @@ Application. See [Application](../modules/application.md) for lease and recovery
 Shared CLI attachment and SSH foreground input use `mcpAttachSession` and its
 `sshOwnerAttachment` wrapper to call those Host tools. These are client adapters, not owners of
 the Core Session or arbitration state. Their local owner token, transfer ID, and output cursors
-do not authorize writes independently; the Host validates each request. Output remains readable
-while a valid lease is held. File-transfer lease expiry closes the original Session locally,
+identify the attachment's work. For an HTTP Agent, Application checks the Host write ceiling,
+the raw-write grant on the original registration, control and any required lease. An authorized
+reader can still observe output while another client holds a lease. File-transfer lease expiry closes the original Session locally,
 so another client cannot restore access by reconnecting to the same Host entry.
 
 Multiple Applications are not inherently competing writers. The SSH command uses one Application

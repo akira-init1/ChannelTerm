@@ -45,16 +45,16 @@ invalidates the old token and issues a replacement once. Update the Agent settin
 `agent revoke ID` disables HTTP access without deleting the identity. `agent remove ID` deletes it.
 Removing an entry in the Agent's own configuration affects only local setup.
 After upgrading, existing HTTP Agent credentials need individual terminal read
-permission for each saved Channel or temporary registration. Verify the live
+permission for each saved Channel or temporary registration. Raw terminal input also requires a separate write permission on that target, including for credentials previously enabled for writing. Verify the live
 Session and grant the intended credential before using the Agent to observe it.
-[Temporary Session read access](../reference/cli.md#temporary-session-read-access).
+[Temporary Session read access](../reference/cli.md#temporary-session-terminal-access).
 
 When retiring a credential, save its public `retired_generation` and enforce it on
 each running Host that used the shared store. Check each runtime acknowledgment
 and the affected tasks' final status. [Retirement workflow](../reference/cli.md#enforce-a-retired-credential-on-running-hosts).
 
 New Agent identities have writes disabled. Use
-**AI Integration > Agent identities > Agent permissions** or `clients grant ID` to allow device writes. Existing control scopes and Lease requirements still apply.
+**AI Integration > Agent identities > Agent permissions** or `clients grant ID` to enable the Host write setting. Publish the intended terminal write grant separately. Existing control scopes and Lease requirements still apply.
 
 Run `channelterm agent access` to choose an Agent and confirm a permission change from the CLI.
 For example, use `channelterm agent access Codex --write` to grant a uniquely named Codex Agent

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -14,24 +15,83 @@ func terminalAdministrator(ctx context.Context) bool {
 	return localOperator(ctx) || client.Kind == "user" && client.ParentInstanceID == "" && CheckClientAccess(ctx, ClientManage) == nil
 }
 
-type terminalReadPolicy struct {
-	readers   map[string]string // immutable identity/issuance pairs for this publication
-	temporary context.Context   // non-nil for the lifetime of an unbound registration
+// ErrTerminalWriteGrantRequired means the original registration lacks a current
+// raw-write permission for this credential issuance.
+var ErrTerminalWriteGrantRequired = fmt.Errorf("%w: terminal write permission required on this registration", ErrClientPermissionDenied)
+
+// Each continuously authorized issuance has one lifetime on this registration.
+type terminalWriter struct {
+	issuance string
+	lifetime context.Context
+	revoke   context.CancelFunc
+}
+
+type terminalWriterKey struct{}
+
+func requestTerminalWriter(ctx context.Context) *terminalWriter {
+	writer, _ := ctx.Value(terminalWriterKey{}).(*terminalWriter)
+	return writer
+}
+
+func (w *terminalWriter) revoked() bool { return w != nil && w.lifetime.Err() != nil }
+
+// writeTarget already authenticated the principal. A human delegate still has
+// to prove its parent's live use and exact target at the Session write gate.
+func (a *Application) admitRawWriter(ctx context.Context, ref string) (context.Context, error) {
+	if localOperator(ctx) || CheckClientAccess(ctx, ClientManage) == nil {
+		return ctx, nil
+	}
+	client := ClientIdentityFromContext(ctx)
+	a.access.mu.Lock()
+	writer := a.access.terminalPolicies[ref].writers[client.ID]
+	a.access.mu.Unlock()
+	if writer == nil || writer.issuance != credentialGeneration(ctx) || writer.revoked() {
+		return nil, ErrTerminalWriteGrantRequired
+	}
+	return context.WithValue(ctx, terminalWriterKey{}, writer), nil
+}
+
+type terminalPolicy struct {
+	rule      config.TerminalAccessRule
+	writers   map[string]*terminalWriter
+	temporary context.Context // non-nil for the lifetime of an unbound registration
 }
 
 // Registration references are unique within a Host. Recording even an empty
 // permission set makes binding a fence for waits admitted on the temporary Session.
-func (p *connectionAccess) publishTerminalReadersLocked(ref string, policy terminalReadPolicy) {
-	if p.terminalReaders == nil {
-		p.terminalReaders = make(map[string]terminalReadPolicy)
+func (p *connectionAccess) publishTerminalPolicyLocked(ref string, rule config.TerminalAccessRule, temporary context.Context) {
+	if p.terminalPolicies == nil {
+		p.terminalPolicies = make(map[string]terminalPolicy)
 	}
-	p.terminalReaders[ref] = policy
+	old := p.terminalPolicies[ref]
+	policy := terminalPolicy{rule: rule, temporary: temporary, writers: make(map[string]*terminalWriter, len(rule.Write))}
+	for id, writer := range old.writers {
+		if temporary == old.temporary && rule.Write[id] == writer.issuance {
+			policy.writers[id] = writer
+		} else {
+			// Cancellation marks the grant immediately. Cleanup callbacks run
+			// outside this lock and can affect only their original registration.
+			writer.revoke()
+		}
+	}
+	for id, issuance := range rule.Write {
+		if policy.writers[id] != nil {
+			continue
+		}
+		parent := temporary
+		if parent == nil {
+			parent = context.Background()
+		}
+		lifetime, revoke := context.WithCancel(parent)
+		policy.writers[id] = &terminalWriter{issuance: issuance, lifetime: lifetime, revoke: revoke}
+	}
+	p.terminalPolicies[ref] = policy
 	for call := range p.calls {
 		if call.readRef != ref || policy.temporary != nil && call.readerID == "" {
 			// Local stdio observation of an unbound Session has its own admission.
 			continue
 		}
-		if call.issuance == "" || policy.readers[call.readerID] != call.issuance {
+		if call.issuance == "" || policy.rule.Read[call.readerID] != call.issuance {
 			call.revoked = ErrClientPermissionDenied
 			call.cancel(call.revoked)
 		}
@@ -54,13 +114,13 @@ func (a *Application) checkTerminalReadPolicyLocked(ctx context.Context, ref str
 	if terminalAdministrator(ctx) {
 		return nil
 	}
-	policy, published := a.access.terminalReaders[ref]
+	policy, published := a.access.terminalPolicies[ref]
 	client := ClientIdentityFromContext(ctx)
 	if client.ID == "" && (!published || policy.temporary != nil) && CheckClientAccess(ctx, ClientRead) == nil {
 		return nil // explicitly declared local stdio observer
 	}
 	tag := credentialGeneration(ctx)
-	if tag == "" || policy.readers[client.ID] != tag || policy.temporary != nil && policy.temporary.Err() != nil {
+	if tag == "" || policy.rule.Read[client.ID] != tag || policy.temporary != nil && policy.temporary.Err() != nil {
 		return ErrClientPermissionDenied
 	}
 	return nil
@@ -77,20 +137,19 @@ func (a *Application) guardTerminalObservation(ctx context.Context, id, ref stri
 	}
 	call := &protectedCall{readRef: ref, readerID: ClientIdentityFromContext(ctx).ID, issuance: credentialGeneration(ctx), manual: manualClient(ctx)}
 	if call.readerID != "" {
-		call.temporary = a.access.terminalReaders[ref].temporary
+		call.temporary = a.access.terminalPolicies[ref].temporary
 	}
 	return a.trackAccessLocked(ctx, key, call)
 }
 
-// SetTemporaryReader grants one credential issuance terminal observation on the
-// operator-confirmed temporary registration. An empty issuance withdraws the
-// named reader immediately, even when its credential has already been retired.
-func (a *Application) SetTemporaryReader(ctx context.Context, id, generation, reader, issuance string) error {
+// SetTemporaryTerminalAccess publishes one read or write grant on an operator-confirmed
+// registration. An empty issuance withdraws the permission for that identity.
+func (a *Application) SetTemporaryTerminalAccess(ctx context.Context, id, generation, operation, clientID, issuance string) error {
 	if err := CheckHostManagement(ctx); err != nil {
 		return err
 	}
-	if !config.ValidClientID(reader) {
-		return errors.New("invalid reader identity")
+	if !config.ValidClientID(clientID) || (operation != "read" && operation != "write") {
+		return errors.New("invalid terminal permission or credential ID")
 	}
 	p := &a.access
 	p.mu.Lock()
@@ -99,21 +158,27 @@ func (a *Application) SetTemporaryReader(ctx context.Context, id, generation, re
 	if lifetime == nil {
 		return session.ErrResourceBindingConflict
 	}
-	previous := p.terminalReaders[ref]
-	readers := maps.Clone(previous.readers)
+	previous := p.terminalPolicies[ref]
+	rule := previous.rule
+	selected := &rule.Read
+	if operation == "write" {
+		selected = &rule.Write
+	}
+	grants := maps.Clone(*selected)
 	if issuance == "" {
-		if _, found := readers[reader]; !found {
+		if _, found := grants[clientID]; !found {
 			return nil
 		}
-		delete(readers, reader)
+		delete(grants, clientID)
 	} else {
-		if readers == nil {
-			readers = make(map[string]string)
+		if grants == nil {
+			grants = make(map[string]string)
 		}
-		readers[reader] = issuance
-		if err := (config.TerminalAccessRule{Read: readers}).ValidateReaders(); err != nil {
-			return err
-		}
+		grants[clientID] = issuance
+	}
+	*selected = grants
+	if err := rule.ValidateGrants(); err != nil {
+		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
@@ -126,13 +191,13 @@ func (a *Application) SetTemporaryReader(ctx context.Context, id, generation, re
 		context.AfterFunc(lifetime, func() {
 			p.mu.Lock()
 			defer p.mu.Unlock()
-			if p.terminalReaders[ref].temporary == lifetime {
-				p.publishTerminalReadersLocked(ref, terminalReadPolicy{})
-				delete(p.terminalReaders, ref)
+			if p.terminalPolicies[ref].temporary == lifetime {
+				p.publishTerminalPolicyLocked(ref, config.TerminalAccessRule{}, nil)
+				delete(p.terminalPolicies, ref)
 			}
 		})
 	}
-	p.publishTerminalReadersLocked(ref, terminalReadPolicy{readers: readers, temporary: lifetime})
+	p.publishTerminalPolicyLocked(ref, rule, lifetime)
 	return nil
 }
 
@@ -172,9 +237,9 @@ func (a *Application) ResolveChannelRead(ctx context.Context, id, nickname strin
 	return ref, generation, nil
 }
 
-// ReloadChannelTerminalAccess publishes one saved Channel's terminal read
-// permissions on its executing Host. Removal fences new reads and cancels
-// affected waits before returning. File permissions and leases are independent.
+// ReloadChannelTerminalAccess publishes one saved Channel's terminal
+// permissions on its executing Host. Removal fences admission immediately and
+// schedules cleanup of affected writers. File protocol grants remain independent.
 func (a *Application) ReloadChannelTerminalAccess(ctx context.Context, id string) error {
 	if err := CheckHostManagement(ctx); err != nil {
 		return err
@@ -205,9 +270,9 @@ func (a *Application) ReloadChannelTerminalAccess(ctx context.Context, id string
 			return err
 		}
 		if !rule.MatchesTarget(saved) || !rule.MatchesTarget(binding.channel) {
-			return errors.New("terminal read permissions differ from the saved or verified target")
+			return errors.New("terminal permissions differ from the saved or verified target")
 		}
-		if err := rule.ValidateReaders(); err != nil {
+		if err := rule.ValidateGrants(); err != nil {
 			return err
 		}
 	}
@@ -216,13 +281,16 @@ func (a *Application) ReloadChannelTerminalAccess(ctx context.Context, id string
 	if p.bindings[id] != binding {
 		return ErrChannelNotOwned
 	}
-	if len(rule.Read) != 0 {
+	if len(rule.Read) != 0 || len(rule.Write) != 0 {
 		generation, resource := a.manager.RegistrationIdentity(binding.sessionID, binding.reference)
 		if generation != binding.generation || resource != id {
 			// During final cleanup the owner can still withdraw a subset of
 			// existing archive readers. Only a live, verified registration
 			// may receive a new or rotated credential.
-			current := p.terminalReaders[binding.reference].readers
+			if len(rule.Write) != 0 {
+				return ErrChannelNotOwned
+			}
+			current := p.terminalPolicies[binding.reference].rule.Read
 			for reader, tag := range rule.Read {
 				if current[reader] != tag {
 					return ErrChannelNotOwned
@@ -233,6 +301,6 @@ func (a *Application) ReloadChannelTerminalAccess(ctx context.Context, id string
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	p.publishTerminalReadersLocked(binding.reference, terminalReadPolicy{readers: rule.Read})
+	p.publishTerminalPolicyLocked(binding.reference, rule, nil)
 	return nil
 }

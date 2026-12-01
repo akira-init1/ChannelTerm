@@ -136,7 +136,7 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 		t.Fatal("ungranted temporary registration visible", initial)
 	}
 	for _, info := range manager.ListInfo() {
-		args := []string{"agent", "session-read", "--endpoint", endpoint, "grant", info.ID, info.Generation, identity.ID, config.CredentialGenerationTag(agent)}
+		args := []string{"agent", "session-access", "--endpoint", endpoint, "read", "grant", info.ID, info.Generation, identity.ID, config.CredentialGenerationTag(agent)}
 		t.Setenv(httpAuthTokenEnvVar, agent)
 		if err := Run(ctx, args, nil, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "403") {
 			t.Fatal("agent changed temporary permission", err)
@@ -157,11 +157,11 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	}
 	serialRef, _ := manager.Reference("live-serial")
 	serialGen, _ := manager.RegistrationIdentity("live-serial", serialRef)
-	readArgs := []string{"agent", "session-read", "--endpoint", endpoint, "revoke", "live-serial", serialGen, identity.ID}
+	readArgs := []string{"agent", "session-access", "--endpoint", endpoint, "read", "revoke", "live-serial", serialGen, identity.ID}
 	if err := Run(ctx, readArgs, nil, io.Discard, io.Discard); err != nil || len(list()) != 1 {
 		t.Fatal("temporary withdrawal on the existing client", err)
 	}
-	readArgs[4] = "grant"
+	readArgs[5] = "grant"
 	if err := Run(ctx, append(readArgs, config.CredentialGenerationTag(agent)), nil, io.Discard, io.Discard); err != nil {
 		t.Fatal(err)
 	}

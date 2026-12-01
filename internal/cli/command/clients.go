@@ -18,7 +18,7 @@ func runClients(args []string, output io.Writer) error {
 		fmt.Fprintln(output, "Usage: channelterm clients <add|list|grant-ref|grant|revoke|remove> [options]")
 		fmt.Fprintln(output, "  add --name NAME --kind user|agent --credential-file NEW_FILE")
 		fmt.Fprintln(output, "  list                  List public client registrations and grants as JSON")
-		fmt.Fprintln(output, "  grant-ref CLIENT_ID   Print the issuance reference for terminal read and file permissions")
+		fmt.Fprintln(output, "  grant-ref CLIENT_ID   Print the issuance reference for terminal and file permissions")
 		fmt.Fprintln(output, "  grant CLIENT_ID       Enable write admission for this credential, subject to resource permissions and control")
 		fmt.Fprintln(output, "  revoke CLIENT_ID      Disable write admission on subsequent requests")
 		fmt.Fprintln(output, "  New Agents start with write admission disabled. Manage the same setting in AI Integration > Agent identities > Agent permissions.")

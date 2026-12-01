@@ -112,6 +112,7 @@ func TestAgentAccessUpdatesLiveHostPermission(t *testing.T) {
 	host := newAttachTestHost(t)
 	defer host.close()
 	mux := http.NewServeMux()
+	mux.Handle(guiapi.SessionAccessPath, guiapi.SessionAccessHandler(host.application, store))
 	credentials := app.NewHostCredentials(store)
 	mux.Handle(guiapi.AgentsPath, guiapi.AgentHandler(credentials))
 	mux.Handle("/mcp", host.server.Config.Handler)
@@ -165,6 +166,23 @@ func TestAgentAccessUpdatesLiveHostPermission(t *testing.T) {
 	if err := access("--write"); err != nil {
 		t.Fatal(err)
 	}
+	checkWrite(true) // A Host-wide ceiling alone cannot authorize this Session.
+	generation := host.application.ListSessions()[0].Generation
+	resourceAccess := func(action string) {
+		t.Helper()
+		args := []string{"agent", "session-access", "--endpoint", endpoint, "write", action, "board", generation, agent.ID}
+		if action == "grant" {
+			args = append(args, config.CredentialGenerationTag(token))
+		}
+		if err := Run(ctx, args, nil, io.Discard, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resourceAccess("grant")
+	checkWrite(false)
+	resourceAccess("revoke")
+	checkWrite(true)
+	resourceAccess("grant")
 	checkWrite(false)
 	snapshot, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list"})
 	if err != nil || snapshot.Agents == nil || len(snapshot.Agents) != 2 ||

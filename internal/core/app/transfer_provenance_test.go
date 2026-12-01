@@ -59,7 +59,7 @@ func TestTransferSummaryManagementProjectionDoesNotGrantPrivateStatus(t *testing
 
 func TestTransferReporterKeepsLeaseInitiatorAcrossRequests(t *testing.T) {
 	a, _, _ := instanceFixture(t)
-	ctx := controlTestClient(t, a, "CL-original", "agent")
+	ctx := controlTestWriter(t, a, "board")
 	origin := ClientIdentityFromContext(ctx)
 	idle, err := a.SessionControl(ctx, "board")
 	if err != nil {

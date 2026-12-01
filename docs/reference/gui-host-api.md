@@ -113,15 +113,15 @@ Optional `progress` has `bytes`, known positive `total_bytes`, and an optional `
 separate from call status. Each use has `agent_id`, `session_id`, optional saved `channel_id`, and
 `last_active_at`. See the [Application lifecycle](../modules/application.md#agent-activity-monitor).
 
-## Temporary Session read access
+## Temporary Session terminal access
 
-`POST /gui/v1/sessions/read-access` accepts a human management credential on
-the executing HTTP Host. Send `action` (`grant` or `revoke`), `session_id`,
+`POST /gui/v1/sessions/terminal-access` accepts a human management credential on
+the executing HTTP Host. Send `operation` (`read` or `write`), `action` (`grant` or `revoke`), `session_id`,
 `registration_generation` and `client_id`. A grant also requires the current
 non-bearer `credential_generation`. Omit that field when revoking.
-HTTP 204 confirms this Host applied the change. HTTP 409 indicates a stale
+HTTP 204 confirms this Host published the change. A revoked writer may still be cleaning up. HTTP 409 indicates a stale
 credential reference or unavailable temporary registration. An Agent or
-browser origin receives 403. [CLI workflow](cli.md#temporary-session-read-access).
+browser origin receives 403. [CLI workflow](cli.md#temporary-session-terminal-access).
 
 ## Saved Channel binding
 
@@ -130,7 +130,7 @@ non-delegated human manager on the standalone Host. It reads `terminal_access`
 from the Host's own configuration. HTTP 204 confirms publication on the current
 binding, 409 reports an ownership conflict and 422 indicates a rejected candidate.
 It rejects browser origins, extra fields, query parameters and non-POST requests.
-See [terminal read permissions](configuration.md#saved-channel-terminal-read-permissions).
+See [terminal permissions](configuration.md#saved-channel-terminal-permissions).
 
 On a standalone HTTP Host, a human management client can POST
 `{"channel_id":"CH-…","session_id":"…","registration_generation":"…"}` to `/gui/v1/channels/bind`

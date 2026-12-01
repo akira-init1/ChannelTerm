@@ -85,11 +85,12 @@ func (p ChannelTarget) MatchesTarget(c SavedChannel) bool {
 		(c.Backend == "serial" || c.Backend == "ssh" && p.SSHHostKey != "")
 }
 
-// TerminalAccessRule permits specific credential issuances to observe a saved
-// Channel's terminal. The map keys are Agent IDs and the values are grant references.
+// TerminalAccessRule grants independent terminal operations on a saved target.
+// Keys are credential IDs and values identify their exact issuance.
 type TerminalAccessRule struct {
 	ChannelTarget
-	Read map[string]string `toml:"read,omitempty"`
+	Read  map[string]string `toml:"read,omitempty"`
+	Write map[string]string `toml:"write,omitempty"`
 }
 
 // ValidClientID reports whether id is a canonical public credential ID.
@@ -98,14 +99,21 @@ func ValidClientID(id string) bool {
 	return err == nil && len(raw) == 16 && id == "CL-"+hex.EncodeToString(raw)
 }
 
-// ValidateReaders checks the bounded set of exact identity and issuance pairs.
-func (r TerminalAccessRule) ValidateReaders() error {
-	if len(r.Read) > 128 {
-		return errors.New("too many terminal read grants for one Channel")
+// ValidateGrants checks each operation's bounded set of identity and issuance pairs.
+func (r TerminalAccessRule) ValidateGrants() error {
+	if err := validateTerminalGrants(r.Read); err != nil {
+		return err
 	}
-	for id, tag := range r.Read {
+	return validateTerminalGrants(r.Write)
+}
+
+func validateTerminalGrants(grants map[string]string) error {
+	if len(grants) > 128 {
+		return errors.New("too many terminal grants for one Channel")
+	}
+	for id, tag := range grants {
 		if !ValidClientID(id) || !ValidCredentialGeneration(tag) {
-			return errors.New("terminal read grants require an Agent ID and its credential generation")
+			return errors.New("terminal grants require an Agent ID and its credential generation")
 		}
 	}
 	return nil

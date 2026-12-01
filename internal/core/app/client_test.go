@@ -338,7 +338,7 @@ func TestClientProvenanceRetainedDuringDetachedLeaseCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := controlTestClient(t, application, "CL-example", "agent")
+	ctx := controlTestWriter(t, application, "board")
 	client := ClientIdentityFromContext(ctx)
 	idle, err := application.SessionControl(ctx, "board")
 	if err != nil {

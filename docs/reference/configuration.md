@@ -55,7 +55,7 @@ participating processes. A successor authenticates the peer and obtains fresh ow
 A successful file-policy reload confirms publication on the addressed Host. Revoking a
 credential globally requires confirmation from all affected Hosts before reporting completion.
 
-## Saved Channel terminal read permissions
+## Saved Channel terminal permissions
 
 An Agent needs an explicit terminal read permission to inspect a bound Channel's
 live registration, output, activity, events or diagnostic archive. Get the current
@@ -66,11 +66,12 @@ example IDs, endpoint and reference with the operator-verified values.
 [terminal_access."CH-0123456789abcdef0123456789abcdef"]
 endpoint = "/dev/ttyUSB0"
 read = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
+# Enable raw input only for an intended writer with Host writes enabled.
+# write = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
 ```
 
 For SSH, set `endpoint` to the saved `USER@HOST` and include the exact saved
-`ssh_port` and verified `ssh_host_key`. Up to 128 credential references may read a
-Channel. After verifying and binding the registration, publish with
+`ssh_port` and verified `ssh_host_key`. Each Channel accepts up to 128 readers and 128 writers. After verifying and binding the registration, publish with
 `channelterm channel reload-terminal CHANNEL_ID` on its executing Host.
 Repeat publication after each new binding. Removing a reader or the entire rule
 and publishing again cancels that reader's pending observations. A failed
@@ -78,17 +79,21 @@ publication leaves the current permission in force. Credential rotation requires
 a fresh entry. Human management and local operator access remain available.
 While the original registration is closing and its owner still holds the
 resource for cleanup, the owner can withdraw individual archive readers.
-Adding readers requires a verified open registration.
+Adding readers or publishing write permissions requires a verified open registration.
 
-Discovery, file access and terminal read have independent permissions.
+Discovery, file operations, terminal read and terminal write have independent permissions.
+Raw input, a client-issued lease and a standalone Agent control scope require `write`
+for the exact credential issuance and registration. Raw input can execute shell commands.
+Removing that writer and publishing again fences queued writes, cancels affected scopes and leases,
+and preserves partial effects. An untouched terminal lease can release the stream. If a partial
+command may remain, the Host closes the affected registration. A new grant requires fresh admission.
 Terminal read includes attachment events and requires no Host write grant.
 For an unbound Session, the executing Host keeps each Agent's temporary read
-permission in memory. Closing the Session, binding it to a saved Channel, or
-stopping the Host ends that permission. A credential upgrade or a Host-wide
-write setting grants no terminal history. A local operator can inspect the
+and write permissions in memory. Closing the Session, binding it to a saved Channel,
+or stopping the Host ends both permissions. A local operator can inspect the
 terminal. An explicit stdio observer can inspect unbound Sessions subject to the manual-only policy.
 Device commands and debugging have separate admission checks and can produce
-their own output. [Grant temporary Session reads](cli.md#temporary-session-read-access).
+their own output. [Grant temporary Session access](cli.md#temporary-session-terminal-access).
 
 ## Device task interruption records
 

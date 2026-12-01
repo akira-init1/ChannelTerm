@@ -258,7 +258,7 @@ func TestLeaseCoordinatorRejectsStaleOwnerWriteAfterExpiry(t *testing.T) {
 	}
 	time.Sleep(2 * leaseTTL)
 	called := false
-	if _, err := coordinator.write("session-1", clientLeaseOwner("expired-owner"), "SER-1", func() (int, error) {
+	if _, err := coordinator.write(t.Context(), "session-1", clientLeaseOwner("expired-owner"), "SER-1", func() (int, error) {
 		called = true
 		return 1, nil
 	}); !errors.Is(err, ErrLeaseNotOwned) {

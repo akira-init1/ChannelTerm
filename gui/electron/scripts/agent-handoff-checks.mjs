@@ -183,7 +183,7 @@ export async function checkAgentHandoff(
       await agent.connect();
       assert.deepEqual(await agent.list(), []);
       const [board] = await observer.list();
-      await fixture.allowSessionRead(board, identity.agent_id);
+      await fixture.grantSessionAccess(board, "read", identity.agent_id);
       assert.deepEqual(
         (await agent.list()).map((entry) => entry.session_id),
         [board.session_id],

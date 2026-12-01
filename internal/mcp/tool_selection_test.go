@@ -34,7 +34,7 @@ func TestToolSelectionBoundaries(t *testing.T) {
 	assertDescriptionContains(t, tools, "terminal_wait_file_transfer", "transfer_id", "completes", "cancelled", "fails", "lease has been released", "instead of terminal_wait")
 	assertDescriptionContains(t, tools, "terminal_close", "every attached client", "terminal_session_detach", "without closing")
 	assertDescriptionContains(t, tools, "terminal_session_detach", "one client detachment", "other clients", "terminal_close", "everyone")
-	assertDescriptionContains(t, tools, "terminal_write_leased", "active Session lease", "managed multi-step operation", "terminal_write")
+	assertDescriptionContains(t, tools, "terminal_write_leased", "active Session lease", "issued to this client", "terminal write grant", "terminal_write")
 
 	assertInputBoundary(t, tools, "terminal_exec", []string{"command"}, []string{"data", "owner"}, []string{"command"}, nil)
 	assertInputBoundary(t, tools, "terminal_write", []string{"data"}, []string{"command", "owner"}, []string{"data"}, nil)

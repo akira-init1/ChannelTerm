@@ -114,7 +114,7 @@ channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-HTTP Agent にこの一時端末の出力を共有するには、現在の登録に対する読み取り権限を付与します。再接続後は改めて付与してください。[一時端末の読み取りを許可する](docs/reference/cli.md#temporary-session-read-access).
+HTTP Agent にこの一時端末の出力を共有するには、現在の登録に対する読み取り権限を付与します。再接続後は改めて付与してください。入力も許可する場合は、Agent の書き込みを有効にし、この登録に書き込み権限を付与してください。 [一時端末の権限を設定する](docs/reference/cli.md#temporary-session-terminal-access).
 
 このクイックパスでは、MCP サーバー用の別端末は不要です。アタッチメントが動作している間、設定済み
 HTTP MCP クライアントは `http://127.0.0.1:37099/mcp` を使用して同じ `SER-1` を操作できます。

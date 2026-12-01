@@ -50,7 +50,6 @@ type instanceMCPClient struct {
 func newInstanceMCPClient(ctx context.Context, remote *protocol.ClientSession, endpoint string) (*instanceMCPClient, error) {
 	c := &instanceMCPClient{ClientSession: remote, stop: make(chan struct{}), done: make(chan struct{}), monitors: make(map[string]string)}
 	c.controls.targets = make(map[string]string)
-	c.controls.scopes = make(map[string]app.ControlProof)
 	c.controls.leases = make(map[string]app.ControlProof)
 	// The CLI relies on instance attribution and on agent raw writes ending
 	// the operation. Check both contracts before creating remote state.
@@ -107,9 +106,6 @@ func (c *instanceMCPClient) renew() {
 		case <-ticker.C:
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			err := callMCPTool(ctx, c.ClientSession, "client_instance", map[string]any{"action": "renew", "credential": c.proof}, nil)
-			if err == nil {
-				err = c.renewControls(ctx)
-			}
 			cancel()
 			if err != nil {
 				c.mu.Lock()
@@ -139,23 +135,28 @@ func (c *instanceMCPClient) CallTool(ctx context.Context, params *protocol.CallT
 		return nil, controlErr
 	}
 	result, err := c.ClientSession.CallTool(ctx, &q)
-	if c.controls.kind == "agent" && err == nil && !result.IsError &&
-		(q.Name == "debug_stop" || q.Name == "debug_bridge_close" || q.Name == "debug_bridge_restore") {
+	if err == nil && !result.IsError &&
+		(q.Name == "debug_stop" || q.Name == "debug_bridge_close" || q.Name == "debug_bridge_restore" || q.Name == "terminal_release_lease") {
 		c.controls.mu.Lock()
-		delete(c.controls.scopes, target)
-		delete(c.controls.leases, target)
+		if used, ok := q.Meta["io.channelterm/control"].(app.ControlProof); ok && c.controls.leases[target] == used {
+			delete(c.controls.leases, target)
+		}
 		c.controls.mu.Unlock()
 	}
 	if (q.Name == "debug_start" || q.Name == "debug_bridge_start") && err == nil && !result.IsError {
 		encoded, _ := json.Marshal(result.StructuredContent)
 		var r struct {
 			Status struct {
-				DebugID  string `json:"debug_id"`
-				BridgeID string `json:"bridge_id"`
+				Control  app.ControlProof `json:"control"`
+				DebugID  string           `json:"debug_id"`
+				BridgeID string           `json:"bridge_id"`
 			} `json:"status"`
 		}
 		_ = json.Unmarshal(encoded, &r)
 		c.controls.mu.Lock()
+		if r.Status.Control.Version != "" {
+			c.controls.leases[target] = r.Status.Control
+		}
 		if r.Status.DebugID != "" {
 			c.controls.targets[r.Status.DebugID] = target
 		}
@@ -163,7 +164,6 @@ func (c *instanceMCPClient) CallTool(ctx context.Context, params *protocol.CallT
 			c.controls.targets[r.Status.BridgeID] = target
 		}
 		c.controls.mu.Unlock()
-
 	}
 	if q.Name == "terminal_acquire_lease" && err == nil && !result.IsError {
 		encoded, _ := json.Marshal(result.StructuredContent)
@@ -176,16 +176,6 @@ func (c *instanceMCPClient) CallTool(ctx context.Context, params *protocol.CallT
 			c.controls.leases[target] = lease.Control
 			c.controls.mu.Unlock()
 		}
-	}
-	if q.Name == "terminal_release_lease" && err == nil && !result.IsError {
-		c.controls.mu.Lock()
-		delete(c.controls.leases, target)
-		c.controls.mu.Unlock()
-	}
-	if q.Name == "terminal_acquire_lease" && (err != nil || result.IsError) {
-		c.controls.mu.Lock()
-		delete(c.controls.leases, target)
-		c.controls.mu.Unlock()
 	}
 	if err != nil || result.IsError {
 		return result, err
@@ -229,7 +219,6 @@ func (c *instanceMCPClient) finish() error {
 		close(c.stop)
 		<-c.done
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		c.endControls(ctx)
 		_ = callMCPTool(ctx, c.ClientSession, "client_instance", map[string]any{"action": "end", "credential": c.proof}, nil)
 		cancel()
 		err = c.ClientSession.Close()

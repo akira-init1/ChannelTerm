@@ -9,14 +9,13 @@ import (
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// commandControls pins multi-call scopes to this invocation. A revoked scope is
-// never refreshed or restarted automatically; each new invocation is explicit work.
+// capturedInputControlKey binds queued foreground input to its original control proof.
 type capturedInputControlKey struct{}
 
+// commandControls keeps the exact proofs returned by lease and debugger admission.
 type commandControls struct {
 	mu      sync.Mutex
 	kind    string
-	scopes  map[string]app.ControlProof
 	leases  map[string]app.ControlProof
 	targets map[string]string
 }
@@ -80,9 +79,6 @@ func (c *instanceMCPClient) controlMetadata(ctx context.Context, q *protocol.Cal
 	defer c.controls.mu.Unlock()
 	p, ok := c.controls.leases[args.SessionID]
 	if !ok {
-		p, ok = c.controls.scopes[args.SessionID]
-	}
-	if !ok {
 		var result struct {
 			Control app.ControlStatus `json:"control"`
 		}
@@ -90,45 +86,18 @@ func (c *instanceMCPClient) controlMetadata(ctx context.Context, q *protocol.Cal
 			return "", err
 		}
 		p = app.ControlProof{Version: result.Control.Version, OperationID: result.Control.OperationID}
-		if q.Name == "terminal_write" && c.controls.kind == "agent" || q.Name == "debug_start" || q.Name == "debug_bridge_start" {
+		if q.Name == "terminal_write" && c.controls.kind == "agent" {
 			if err = c.controlCall(ctx, map[string]any{"action": "begin", "session_id": args.SessionID, "version": p.Version, "operation_id": p.OperationID}, &result); err != nil {
 				return "", err
 			}
 			p = app.ControlProof{Version: result.Control.Version, OperationID: result.Control.OperationID}
-			if q.Name != "terminal_write" {
-				c.controls.scopes[args.SessionID] = p
-			}
 		}
-	}
-	if q.Name == "terminal_acquire_lease" || q.Name == "debug_start" || q.Name == "debug_bridge_start" {
-		c.controls.leases[args.SessionID] = p
 	}
 	if q.Meta == nil {
 		q.Meta = protocol.Meta{}
 	}
 	q.Meta["io.channelterm/control"] = p
 	return args.SessionID, nil
-}
-
-func (c *instanceMCPClient) renewControls(ctx context.Context) error {
-	c.controls.mu.Lock()
-	defer c.controls.mu.Unlock()
-	for id, p := range c.controls.scopes {
-		if err := c.controlCall(ctx, map[string]any{"action": "renew", "session_id": id, "version": p.Version, "operation_id": p.OperationID}, nil); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (c *instanceMCPClient) endControls(ctx context.Context) {
-	c.controls.mu.Lock()
-	defer c.controls.mu.Unlock()
-	for id, p := range c.controls.scopes {
-		if c.controlCall(ctx, map[string]any{"action": "end", "session_id": id, "version": p.Version, "operation_id": p.OperationID}, nil) == nil {
-			delete(c.controls.scopes, id)
-		}
-	}
 }
 
 // captureControlInput pins queued foreground input before it waits behind I/O.

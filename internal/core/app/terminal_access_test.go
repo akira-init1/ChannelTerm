@@ -3,13 +3,299 @@ package app
 import (
 	"context"
 	"errors"
+	"net"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/channel"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
+
+func TestQueuedRawWriterCannotUseRepublishedGrant(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, _, _ := instanceFixture(t)
+		agent := controlTestClient(t, a, fixtureWriterID, "agent")
+		ref, _ := a.manager.Reference("board")
+		generation, _ := a.manager.RegistrationIdentity("board", ref)
+		set := func(operation, tag string) {
+			t.Helper()
+			if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), "board", generation, operation, fixtureWriterID, tag); err != nil {
+				t.Fatal(err)
+			}
+		}
+		idle, err := a.SessionControl(agent, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tag := credentialGeneration(agent)
+		set("read", tag)
+		if _, err := a.BeginControl(agent, ref, controlProof(idle)); !errors.Is(err, ErrClientPermissionDenied) {
+			t.Fatal("read-only grant reserved control", err)
+		}
+		set("write", tag)
+		active, err := a.BeginControl(agent, ref, controlProof(idle))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := WithControlProof(agent, controlProof(active))
+		write := func() error {
+			_, err := a.WriteSession(ctx, ref, session.WriteRequest{Actor: session.ActorAgent, Data: []byte("fixture")})
+			return err
+		}
+		gate := a.leases.gate("board")
+		gate.Lock()
+		writes := make(chan error, 1)
+		leases := make(chan error, 1)
+		go func() { writes <- write() }()
+		go func() { _, err := a.AcquireLease(ctx, ref, "queued", LeaseTypeTerminal); leases <- err }()
+		synctest.Wait()
+		set("write", "")
+		set("write", tag)
+		// Both old admissions must exit while an unrelated holder still has
+		// the gate. Republishing the same tag cannot authorize either one.
+		synctest.Wait()
+		completedWhileLocked := len(writes) == 1 && len(leases) == 1
+		gate.Unlock()
+		if !completedWhileLocked {
+			t.Fatal("revoked admission still waiting for the gate")
+		}
+		for _, ch := range []chan error{writes, leases} {
+			if err := <-ch; !errors.Is(err, ErrClientPermissionDenied) {
+				t.Fatal("stale admission", err)
+			}
+		}
+		idle, err = a.SessionControl(agent, ref)
+		if err != nil || idle.State != "idle" {
+			t.Fatal("unused scope survived withdrawal", idle, err)
+		}
+		active, err = a.BeginControl(agent, ref, controlProof(idle))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx = WithControlProof(agent, controlProof(active))
+		if err := write(); err != nil {
+			t.Fatal("new admission", err)
+		}
+	})
+}
+
+func TestWriterWithdrawalRetiresOnlyItsOriginalLease(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, _, _ := instanceFixture(t)
+		writer := controlTestWriter(t, a, "board")
+		grantFixtureWriter(t, a, writer, "other")
+		acquire := func(target string) SessionLease {
+			t.Helper()
+			idle, err := a.SessionControl(writer, target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			lease, err := a.AcquireLease(WithControlProof(writer, controlProof(idle)), target, "same-token", LeaseTypeTerminal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return lease
+		}
+		original := acquire("board")
+		other := acquire("other")
+		generation, _ := a.manager.RegistrationIdentity("board", original.sessionReference)
+		if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), "board", generation, "write", fixtureWriterID, ""); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if _, active, err := a.LeaseStatus("board"); active || err != nil {
+			t.Fatal("untouched original did not retire cleanly", active, err)
+		}
+		if _, err := a.RenewLease(WithControlProof(writer, other.Control), "other", other.Owner); err != nil {
+			t.Fatal("unrelated grant withdrawn", err)
+		}
+		grantFixtureWriter(t, a, writer, "board")
+		next := acquire("board")
+		a.leases.revokeClientLease(&original)
+		if _, err := a.RenewLease(WithControlProof(writer, next.Control), "board", next.Owner); err != nil {
+			t.Fatal("old cancellation retired new lease", err)
+		}
+	})
+}
+
+// Accept a prefix and publish withdrawal before the Session can submit the rest.
+type withdrawingChannel struct {
+	channel.Channel
+	accepted []byte
+	withdraw func()
+}
+
+func (c *withdrawingChannel) Write(p []byte) (int, error) {
+	if len(c.accepted) == 0 {
+		c.accepted = append(c.accepted, p[0])
+		c.withdraw()
+		return 1, nil
+	}
+	c.accepted = append(c.accepted, p...)
+	return len(p), nil
+}
+
+func TestWriterWithdrawalStopsPhysicalShortWrite(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	local, peer := net.Pipe()
+	defer peer.Close()
+	stream, err := channel.NewStream(local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	physical := &withdrawingChannel{Channel: stream}
+	terminal, err := session.New("short", physical)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.Register(terminal); err != nil {
+		t.Fatal(err)
+	}
+	writer := controlTestWriter(t, a, terminal.ID())
+	ref, _ := a.manager.Reference(terminal.ID())
+	generation, _ := a.manager.RegistrationIdentity(terminal.ID(), ref)
+	physical.withdraw = func() {
+		if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), terminal.ID(), generation, "write", fixtureWriterID, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	idle, err := a.SessionControl(writer, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := a.BeginOperationControl(writer, ref, controlProof(idle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := a.WriteSession(WithControlProof(writer, controlProof(active)), ref, session.WriteRequest{Actor: session.ActorAgent, Data: []byte("abc")})
+	if !errors.Is(err, ErrClientPermissionDenied) || n != 1 || string(physical.accepted) != "a" {
+		t.Fatalf("accepted %q, reported %d bytes, error %v", physical.accepted, n, err)
+	}
+}
+
+func TestWriterWithdrawalInterruptsBlockedSingleWrite(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	terminal := newBlockingWriteSession("blocked")
+	if err := a.manager.Register(terminal); err != nil {
+		t.Fatal(err)
+	}
+	writer := controlTestWriter(t, a, terminal.ID())
+	ref, _ := a.manager.Reference(terminal.ID())
+	generation, _ := a.manager.RegistrationIdentity(terminal.ID(), ref)
+	idle, err := a.SessionControl(writer, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := a.BeginOperationControl(writer, ref, controlProof(idle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.WriteSession(WithControlProof(writer, controlProof(active)), ref, session.WriteRequest{Actor: session.ActorAgent, Data: []byte("fixture")})
+		done <- err
+	}()
+	select {
+	case <-terminal.writeStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("write did not reach original transport")
+	}
+	if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), terminal.ID(), generation, "write", fixtureWriterID, ""); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrClientPermissionDenied) || !errors.Is(err, session.ErrNotOpen) {
+			t.Fatal("lost withdrawal or transport error", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("revoked scope left its transport write blocked")
+	}
+}
+
+func TestSavedChannelWriteRequiresPublicationForVerifiedTarget(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	root := t.TempDir()
+	a.catalog = config.ChannelCatalog{Path: filepath.Join(root, "channels.json")}
+	a.configPath = filepath.Join(root, "config.toml")
+	s := newFakeConnectedSession("saved-stream")
+	if err := a.manager.RegisterWithMetadata(s, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	human := transferOperator(t.Context())
+	saved, err := a.catalog.Create(human, "workbench", "serial", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := a.manager.Reference(s.ID())
+	generation, _ := a.manager.RegistrationIdentity(s.ID(), ref)
+	writer := controlTestWriter(t, a, s.ID())
+	if err := a.BindSavedChannel(human, saved.ID, s.ID(), generation); err != nil {
+		t.Fatal(err)
+	}
+	tag := credentialGeneration(writer)
+	rule := config.TerminalAccessRule{ChannelTarget: config.ChannelTarget{Endpoint: saved.Endpoint}, Write: map[string]string{fixtureWriterID: tag}}
+	save := func(rule config.TerminalAccessRule) {
+		t.Helper()
+		if err := config.Save(a.configPath, config.File{TerminalAccess: map[string]config.TerminalAccessRule{saved.ID: rule}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(rule)
+	idle, err := a.SessionControl(writer, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.BeginControl(writer, ref, controlProof(idle)); !errors.Is(err, ErrTerminalWriteGrantRequired) {
+		t.Fatal("binding retained the temporary grant or implicitly loaded the file", err)
+	}
+	if err := a.ReloadChannelTerminalAccess(human, saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	owner, _ := resultOwnerFromContext(writer)
+	info := a.channelInfo(writer, saved, ref, nil, owner)
+	if len(info.Permissions) != 2 || info.Permissions[1] != "terminal.write" || info.Availability != "terminal_granted" {
+		t.Fatal("wrong effective permissions for write-only grant", info)
+	}
+	bad := rule
+	bad.Endpoint = "other"
+	save(bad)
+	if err := a.ReloadChannelTerminalAccess(human, saved.ID); err == nil {
+		t.Fatal("published a changed target")
+	}
+	if _, err := a.ReadSession(writer, ref, nil, 1); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatal("write grant allowed reading", err)
+	}
+	if _, err := a.BeginControl(WithCredentialGeneration(writer, config.CredentialGenerationTag("rotated")), ref, controlProof(idle)); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatal("other issuance used the grant", err)
+	}
+	active, err := a.BeginControl(writer, ref, controlProof(idle))
+	if err != nil {
+		t.Fatal("failed publication removed valid grant", err)
+	}
+	ctx := WithControlProof(writer, controlProof(active))
+	if n, err := a.WriteSession(ctx, ref, session.WriteRequest{Actor: session.ActorAgent, Data: []byte("partial")}); err != nil || n != 7 {
+		t.Fatal("admitted write", n, err)
+	}
+	rule.Write = nil
+	save(rule)
+	if err := a.ReloadChannelTerminalAccess(human, saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for s.State() != session.StateClosed {
+		if time.Now().After(deadline) {
+			t.Fatal("partially written stream remained open")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if _, ok := a.manager.Get("other"); !ok {
+		t.Fatal("resource withdrawal closed an unrelated registration")
+	}
+}
 
 func TestChannelTerminalAccessFencesReadsAndRetainedArchives(t *testing.T) {
 	root := t.TempDir()
@@ -58,7 +344,7 @@ func TestChannelTerminalAccessFencesReadsAndRetainedArchives(t *testing.T) {
 	a.diagnostics.entries = []diagnosticEntry{{owner: owner, reference: info.Metadata.Reference, connection: a.connectionFor(info.ID),
 		info: DiagnosticArchive{ID: "archive", ExpiresAt: time.Now().Add(time.Hour)}, data: []byte("contents")}}
 	key := a.connectionFor(info.ID)
-	if err := a.SetTemporaryReader(human, info.ID, info.Generation, id, tag); err != nil {
+	if err := a.SetTemporaryTerminalAccess(human, info.ID, info.Generation, "read", id, tag); err != nil {
 		t.Fatal(err)
 	}
 	prebind, finish, err := a.guardTerminalObservation(reader, info.ID, info.Metadata.Reference, key)
@@ -192,7 +478,7 @@ func grantFixtureRead(t *testing.T, a *Application, ctx context.Context, session
 	if !ok || gen == "" {
 		t.Fatal("fixture registration missing", sessionID)
 	}
-	if err := a.SetTemporaryReader(transferOperator(t.Context()), sessionID, gen, client.ID, tag); err != nil {
+	if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), sessionID, gen, "read", client.ID, tag); err != nil {
 		t.Fatal(err)
 	}
 	return ctx
@@ -212,7 +498,7 @@ func TestTemporaryReaderWithdrawalAndDisconnectFenceDelivery(t *testing.T) {
 	}
 	reader, other := identity(id, tag), identity(otherID, otherTag)
 	for _, ctx := range []context.Context{reader, other, t.Context()} {
-		if err := a.SetTemporaryReader(ctx, "board", generation, id, tag); !errors.Is(err, ErrClientPermissionDenied) {
+		if err := a.SetTemporaryTerminalAccess(ctx, "board", generation, "read", id, tag); !errors.Is(err, ErrClientPermissionDenied) {
 			t.Fatal("non-manager changed temporary permission", err)
 		}
 	}
@@ -220,7 +506,7 @@ func TestTemporaryReaderWithdrawalAndDisconnectFenceDelivery(t *testing.T) {
 		t.Fatal("missing default denial", err)
 	}
 	for identifier, issuance := range map[string]string{id: tag, otherID: otherTag} {
-		if err := a.SetTemporaryReader(human, "board", generation, identifier, issuance); err != nil {
+		if err := a.SetTemporaryTerminalAccess(human, "board", generation, "read", identifier, issuance); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -238,13 +524,13 @@ func TestTemporaryReaderWithdrawalAndDisconnectFenceDelivery(t *testing.T) {
 	active, finish := guard(reader)
 	retained, finishOther := guard(other)
 	stdio, finishStdio := guard(WithStdioObserver(t.Context()))
-	if err := a.SetTemporaryReader(human, "board", generation, id, ""); err != nil {
+	if err := a.SetTemporaryTerminalAccess(human, "board", generation, "read", id, ""); err != nil {
 		t.Fatal(err)
 	}
 	if !errors.Is(context.Cause(active), ErrClientPermissionDenied) || retained.Err() != nil || stdio.Err() != nil {
 		t.Fatal("withdrawal did not isolate affected observations")
 	}
-	if err := a.SetTemporaryReader(human, "board", generation, id, tag); err != nil || !errors.Is(finish(), ErrClientPermissionDenied) {
+	if err := a.SetTemporaryTerminalAccess(human, "board", generation, "read", id, tag); err != nil || !errors.Is(finish(), ErrClientPermissionDenied) {
 		t.Fatal("regrant released revoked observation", err)
 	}
 	if err := finishStdio(); err != nil {
@@ -264,7 +550,7 @@ func TestTemporaryReaderWithdrawalAndDisconnectFenceDelivery(t *testing.T) {
 	if err := a.manager.Register(next); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.SetTemporaryReader(human, "board", generation, id, tag); !errors.Is(err, session.ErrResourceBindingConflict) {
+	if err := a.SetTemporaryTerminalAccess(human, "board", generation, "read", id, tag); !errors.Is(err, session.ErrResourceBindingConflict) {
 		t.Fatal("successor accepted stale publication", err)
 	}
 	if _, err := a.ReadSession(other, "board", nil, 1); !errors.Is(err, ErrClientPermissionDenied) {

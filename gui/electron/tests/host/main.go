@@ -272,21 +272,21 @@ func run() error {
 		var actionErr error
 		data := ""
 		switch command.Action {
-		case "allow-session-read":
-			var target struct{ ID, Generation, Reader string }
+		case "grant-session-access":
+			var target struct{ ID, Generation, Operation, ClientID string }
 			if actionErr = json.Unmarshal([]byte(command.Data), &target); actionErr != nil {
 				break
 			}
 			var issuance string
-			if target.Reader == "" && os.Getenv("CHANNELTERM_FIXTURE_AGENT") != "" {
-				target.Reader = fixtureAgentID
+			if target.ClientID == "" && os.Getenv("CHANNELTERM_FIXTURE_AGENT") != "" {
+				target.ClientID = fixtureAgentID
 				issuance = config.CredentialGenerationTag(os.Getenv("CHANNELTERM_FIXTURE_AGENT"))
 			} else {
-				issuance, actionErr = store.GrantReference(target.Reader)
+				issuance, actionErr = store.GrantReference(target.ClientID)
 			}
 			if actionErr == nil {
 				human := app.WithClientIdentity(operator, session.ClientIdentity{ID: "CL-fixture", Kind: "user"})
-				actionErr = application.SetTemporaryReader(app.WithClientAccess(human, app.ClientAccess{Manage: true}), target.ID, target.Generation, target.Reader, issuance)
+				actionErr = application.SetTemporaryTerminalAccess(app.WithClientAccess(human, app.ClientAccess{Manage: true}), target.ID, target.Generation, target.Operation, target.ClientID, issuance)
 			}
 		case "save-channel":
 			var saved config.SavedChannel

@@ -8,13 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
 func controlTestClient(t *testing.T, a *Application, id, kind string) context.Context {
 	t.Helper()
 	ctx := WithClientAccess(WithClientIdentity(context.Background(), session.ClientIdentity{ID: id, Kind: kind, Name: id}), ClientAccess{Write: true, Manage: true})
-	ctx = WithCredentialGeneration(ctx, "control-test-issuance")
+	ctx = WithCredentialGeneration(ctx, config.CredentialGenerationTag("control-test-issuance"))
 	_, proof, err := a.RegisterClientInstance(ctx, InstanceRegistration{Name: id, Entry: "test"})
 	if err != nil {
 		t.Fatal(err)
@@ -24,6 +25,24 @@ func controlTestClient(t *testing.T, a *Application, id, kind string) context.Co
 		t.Fatal(err)
 	}
 	return ExternalControl(ctx)
+}
+
+const fixtureWriterID = "CL-00000000000000000000000000000001"
+
+func grantFixtureWriter(t *testing.T, a *Application, ctx context.Context, target string) {
+	t.Helper()
+	ref, _ := a.manager.Reference(target)
+	generation, _ := a.manager.RegistrationIdentity(target, ref)
+	if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), target, generation, "write", ClientIdentityFromContext(ctx).ID, credentialGeneration(ctx)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func controlTestWriter(t *testing.T, a *Application, target string) context.Context {
+	t.Helper()
+	ctx := controlTestClient(t, a, fixtureWriterID, "agent")
+	grantFixtureWriter(t, a, ctx, target)
+	return ctx
 }
 
 func controlProof(v ControlStatus) ControlProof {
@@ -168,7 +187,7 @@ func TestSessionWriteRequiresPrincipalEvenWithLease(t *testing.T) {
 func TestControlRequiresVersionAndExplicitAgentScope(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	user := controlTestClient(t, a, "CL-human", "user")
-	agent := controlTestClient(t, a, "CL-agent", "agent")
+	agent := controlTestWriter(t, a, "board")
 	v, err := a.SessionControl(user, "board")
 	if err != nil {
 		t.Fatal(err)
@@ -205,7 +224,7 @@ func TestControlRequiresVersionAndExplicitAgentScope(t *testing.T) {
 func TestAgentOperationHandsControlBackBeforeNextWrite(t *testing.T) {
 	for _, leased := range []bool{false, true} {
 		a, _, _ := instanceFixture(t)
-		agent := controlTestClient(t, a, "CL-agent", "agent")
+		agent := controlTestWriter(t, a, "board")
 		human := controlTestClient(t, a, "CL-human", "user")
 		idle, _ := a.SessionControl(agent, "board")
 		active, err := a.BeginOperationControl(agent, "board", controlProof(idle))
@@ -245,7 +264,7 @@ func TestControlTakeoverPinsHumanAndRequiresExplicitAllow(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	user := controlTestClient(t, a, "CL-human", "user")
 	other := controlTestClient(t, a, "CL-human", "user")
-	agent := controlTestClient(t, a, "CL-agent", "agent")
+	agent := controlTestWriter(t, a, "board")
 	v, _ := a.SessionControl(user, "board")
 	active, err := a.BeginControl(agent, "board", controlProof(v))
 	if err != nil {
@@ -296,7 +315,6 @@ func TestControlTakeoverPinsHumanAndRequiresExplicitAllow(t *testing.T) {
 func TestTakeoverCancelsOnlySSHWorkersPresentAtFence(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	user := controlTestClient(t, a, "CL-human", "user")
-	agent := controlTestClient(t, a, "CL-agent", "agent")
 	const id = "ssh-board"
 	register := func(endpoint string) {
 		stream := newFakeConnectedSession(id)
@@ -310,6 +328,7 @@ func TestTakeoverCancelsOnlySSHWorkersPresentAtFence(t *testing.T) {
 	const original = "fixture@original.invalid:22"
 	const replacement = "fixture@replacement.invalid:22"
 	register(original)
+	agent := controlTestWriter(t, a, id)
 	ref, _ := a.manager.Reference(id)
 	idle, err := a.SessionControl(user, ref)
 	if err != nil {
@@ -357,7 +376,7 @@ func TestTakeoverCancelsOnlySSHWorkersPresentAtFence(t *testing.T) {
 func TestControlUnknownRawRecoveryClosesOnlyCapturedSession(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	user := controlTestClient(t, a, "CL-human", "user")
-	agent := controlTestClient(t, a, "CL-agent", "agent")
+	agent := controlTestWriter(t, a, "board")
 	v, _ := a.SessionControl(agent, "board")
 	active, err := a.BeginControl(agent, "board", controlProof(v))
 	if err != nil {
@@ -480,7 +499,7 @@ func TestTakeoverAfterCompletedManagedCommandKeepsSessionOpen(t *testing.T) {
 
 func TestControlExpiryClosesEvenUntouchedScopeAndCannotRenew(t *testing.T) {
 	a, _, _ := instanceFixture(t)
-	agent := controlTestClient(t, a, "CL-agent", "agent")
+	agent := controlTestWriter(t, a, "board")
 	v, _ := a.SessionControl(agent, "board")
 	active, err := a.BeginControl(agent, "board", controlProof(v))
 	if err != nil {

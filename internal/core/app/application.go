@@ -433,12 +433,30 @@ func (a *Application) writeForClient(ctx context.Context, id, owner string, requ
 	if err != nil {
 		return 0, err
 	}
+	ctx, err = a.admitRawWriter(ctx, ref)
+	if err != nil {
+		return 0, err
+	}
 	ctx, finish, err := a.beginHostWork(ctx, ref)
 	if err != nil {
 		return 0, err
 	}
 	defer finish()
-	return a.writeToRegistration(ctx, terminal, ref, strings.TrimSpace(id), clientLeaseOwner(owner), request)
+	grant := requestTerminalWriter(ctx)
+	request.BeforeWrite = func() error {
+		if grant.revoked() {
+			return ErrClientPermissionDenied
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return CheckClientAccess(ctx, ClientWrite)
+	}
+	written, err := a.writeToRegistration(ctx, terminal, ref, strings.TrimSpace(id), clientLeaseOwner(owner), request)
+	if grant.revoked() {
+		return written, errors.Join(ErrClientPermissionDenied, err)
+	}
+	return written, err
 }
 
 // writeTarget establishes caller identity before resolving a terminal for a device
@@ -478,12 +496,12 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 	request.Client = ClientIdentityFromContext(ctx)
 	request.Actor = clientActor(ctx, request.Actor)
 	owner := writer.token
-	return a.leases.write(terminal.ID(), writer, display, func() (int, error) {
+	return a.leases.write(ctx, terminal.ID(), writer, display, func() (int, error) {
 		a.leases.mu.Lock()
 		controlErr := a.checkControlLocked(ctx, terminal, ref, writer)
 		if controlErr == nil && controlExternal(ctx) && owner == "" {
 			r := a.leases.controls.entries[ref]
-			if ClientIdentityFromContext(ctx).Kind == "agent" && r.view.State != "active" {
+			if ClientIdentityFromContext(ctx).Kind == "agent" && (r.view.State != "active" || r.lifetime == managedScope) {
 				controlErr = ErrControlRequired
 			}
 		}
@@ -509,12 +527,13 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 			a.leases.mu.Lock()
 			controlErr = a.checkControlLocked(ctx, terminal, ref, writer)
 			if controlErr == nil && owner == "" && controlExternal(ctx) {
-				if r := a.leases.controls.entries[ref]; r.credential != nil {
+				r := a.leases.controls.entries[ref]
+				if r.credential != nil || r.writer != nil {
 					r.rawWriteAttempted = true
 				}
 			}
 			if controlErr == nil && owner != "" {
-				if lease := a.leases.leases[terminal.ID()]; lease.credential != nil && !lease.writeAttempted {
+				if lease := a.leases.leases[terminal.ID()]; (lease.credential != nil || lease.writer != nil) && !lease.writeAttempted {
 					lease.writeAttempted = true
 					a.leases.leases[terminal.ID()] = lease
 				}
@@ -523,7 +542,8 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 			if controlErr != nil {
 				return written, controlErr
 			}
-			n, err := terminal.Write(session.WriteRequest{Actor: request.Actor, Client: request.Client, Data: remaining})
+			request.Data = remaining
+			n, err := terminal.Write(request)
 			written += n
 			if err != nil {
 				return written, err
@@ -539,7 +559,7 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 			a.leases.mu.Lock()
 			r := a.leases.controls.entries[ref]
 			p, _ := ctx.Value(controlProofKey{}).(ControlProof)
-			if r != nil && r.lifetime == singleOperationScope && r.view.State == "active" && r.view.Version == p.Version && r.view.OperationID == p.OperationID && (r.credential == nil || !r.credential.accessDenied()) {
+			if r != nil && r.lifetime == singleOperationScope && r.view.State == "active" && r.view.Version == p.Version && r.view.OperationID == p.OperationID && (r.credential == nil || !r.credential.accessDenied()) && !r.writer.revoked() {
 				finishControlLocked(r)
 			}
 			a.leases.mu.Unlock()
@@ -557,6 +577,10 @@ func (a *Application) AcquireLease(ctx context.Context, identifier, owner string
 	if err != nil {
 		return SessionLease{}, err
 	}
+	ctx, err = a.admitRawWriter(ctx, reference)
+	if err != nil {
+		return SessionLease{}, err
+	}
 	return a.acquireSessionLease(ctx, terminal, reference, owner, typ, &clientLeaseResources{a.interruptions, requestCredentialUse(ctx)})
 }
 
@@ -571,7 +595,9 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 	// Publish the acquisition and its output cursor before a competing writer
 	// or normal release can use this Session gate.
 	gate := a.leases.gate(terminal.ID())
-	gate.Lock()
+	if err := gate.lockForWrite(ctx); err != nil {
+		return SessionLease{}, err
+	}
 	defer gate.Unlock()
 	check := func() error { return a.checkControlLocked(ctx, terminal, reference, leaseOwner{}) }
 	draft, err := a.leases.prepareUnderGate(terminal.ID(), owner, typ, reference, ClientIdentityFromContext(ctx), check)
@@ -603,6 +629,10 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 			if err := a.leases.bindCredentialLocked(lease, client.issuer); err != nil {
 				return err
 			}
+		}
+		if grant := requestTerminalWriter(ctx); client != nil && grant != nil {
+			lease.writer = &leaseWriter{grant: grant}
+			lease.writer.stop = context.AfterFunc(grant.lifetime, func() { a.leases.revokeClientLease(lease) })
 		}
 		if controlExternal(ctx) {
 			r := a.leases.controls.entries[reference]
@@ -636,7 +666,7 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 	if client != nil && typ == LeaseTypeFileTransfer {
 		lease.CheckpointTarget = a.fileCheckpointTarget(ctx, terminal.ID(), reference)
 	}
-	if lease.credential != nil && lease.credential.accessDenied() {
+	if lease.authorityRevoked() {
 		return SessionLease{}, ErrClientPermissionDenied
 	}
 	return lease, nil
@@ -660,7 +690,7 @@ func (a *Application) leaseMutationCheck(ctx context.Context, terminal session.S
 			return err
 		}
 		if lease, ok := a.leases.leases[terminal.ID()]; ok {
-			if lease.credential != nil && lease.credential.accessDenied() {
+			if lease.authorityRevoked() {
 				return ErrClientPermissionDenied
 			}
 			if controlExternal(ctx) && !sameController(ClientIdentityFromContext(ctx), lease.Client) {

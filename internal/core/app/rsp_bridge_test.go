@@ -83,7 +83,7 @@ func TestBridgeManagementRequiresOriginalWriterAndPreservesRetainedOutcome(t *te
 	if err := a.manager.RegisterWithMetadata(blocked, session.SessionMetadata{Transport: "serial", Endpoint: "TEST-NO-HARDWARE"}); err != nil {
 		t.Fatal(err)
 	}
-	agent := controlTestClient(t, a, "fixture-manager", "agent")
+	agent := controlTestWriter(t, a, target.ID())
 	idle, err := a.SessionControl(agent, target.ID())
 	if err != nil {
 		t.Fatal(err)

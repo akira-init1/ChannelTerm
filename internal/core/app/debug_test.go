@@ -42,7 +42,7 @@ func TestDebugLeaseExpiryFailsClosedWithoutActiveWrite(t *testing.T) {
 		t.Fatal("debug expiry did not require Session close")
 	}
 	wrote := false
-	if _, e := c.write("s", clientLeaseOwner(""), "s", func() (int, error) { wrote = true; return 1, nil }); !errors.Is(e, ErrSessionBusy) || wrote {
+	if _, e := c.write(t.Context(), "s", clientLeaseOwner(""), "s", func() (int, error) { wrote = true; return 1, nil }); !errors.Is(e, ErrSessionBusy) || wrote {
 		t.Fatalf("write reopened after expiry: %v", e)
 	}
 	if _, e := c.acquire("s", "new", LeaseTypeTerminal); !errors.Is(e, ErrSessionBusy) {
@@ -104,7 +104,7 @@ func TestDebugOwnerAndLostEventCursor(t *testing.T) {
 
 func TestManagedDebugCallsRecheckWriterBeforeCommandRetryOrStop(t *testing.T) {
 	a, target := bridgeFixture(t)
-	agent := controlTestClient(t, a, "fixture-debugger", "agent")
+	agent := controlTestWriter(t, a, target.ID())
 	idle, err := a.SessionControl(agent, target.ID())
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestManagedDebugCallsRecheckWriterBeforeCommandRetryOrStop(t *testing.T) {
 		{WithLocalOperator(t.Context()), ErrClientPermissionDenied},
 		{WithCredentialGeneration(writer, "new-issuance"), ErrClientPermissionDenied},
 		{WithClientAccess(writer, ClientAccess{}), ErrDevicePermissionDenied},
-		{controlTestClient(t, a, "fixture-debugger", "agent"), ErrClientInstance},
+		{controlTestClient(t, a, fixtureWriterID, "agent"), ErrClientInstance},
 		{WithControlProof(writer, controlProof(idle)), ErrControlStale},
 	} {
 		if got, err := a.DebugCommand(tc.ctx, q); !errors.Is(err, tc.want) || got.Class != "" {

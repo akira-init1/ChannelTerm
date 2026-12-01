@@ -530,7 +530,10 @@ func TestTwoAgentIdentitiesShareHTTPHostAndIsolateRevocation(t *testing.T) {
 			t.Fatal(err)
 		}
 		ids[i] = id.ID
-		grantTestSessionRead(t, host.application, "board", id.ID, token)
+		grantTestSessionAccess(t, host.application, "board", id.ID, token, "read", "write")
+		if i == 1 {
+			grantTestSessionAccess(t, host.application, "second", id.ID, token, "write")
+		}
 		if err := store.SetWriteAllowed(id.ID, true); err != nil {
 			t.Fatal(err)
 		}

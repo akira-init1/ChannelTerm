@@ -81,11 +81,11 @@ This contacts the running standalone HTTP Host with its human management credent
 `--endpoint MCP_URL` uses the selected Host and requires its explicit credential. The configured
 serial endpoint or SSH login, host, port and presented host key must match. The binding ends with the registration.
 Discovery can then report the active connection. Binding supplies no terminal or file grant.
-To authorize an Agent to read the bound terminal, configure its credential issuance and run
+To authorize terminal reads or raw writes, configure the credential issuance for each operation and run
 `channelterm channel reload-terminal CHANNEL_ID [--endpoint MCP_URL]` on the executing Host.
-Use the same command after removing a reader. A successful reply confirms publication and
-cancellation requests for affected reads. A different Host or a replaced binding rejects the request.
-See [terminal read permissions](configuration.md#saved-channel-terminal-read-permissions).
+Use the same command after withdrawing access. A successful reply confirms publication and
+cancellation requests for affected operations. A different Host or a replaced binding rejects the request.
+See [terminal permissions](configuration.md#saved-channel-terminal-permissions).
 If another local Host sharing the catalog already holds that Channel or its verified backend
 identity, binding fails. Finish the original work and verify the successor's registration
 before binding on the other Host.
@@ -334,7 +334,7 @@ management list. Accepted work can continue, and resuming Agent operations
 after human takeover requires separate confirmation. The GUI and CLI use the same saved grant. `agent revoke ID`
 disables the credential itself.
 
-### Temporary Session read access
+### Temporary Session terminal access
 
 On the executing Host, use the human management credential to inspect
 `channelterm list --json`. Verify the endpoint, then copy the full Session ID
@@ -342,13 +342,17 @@ and registration generation from the same row. Obtain the intended credential
 issuance with `channelterm clients grant-ref AGENT_ID` in its Host account.
 
 ```text
-channelterm agent session-read grant SESSION_ID REGISTRATION_GENERATION AGENT_ID GRANT_REFERENCE
-channelterm agent session-read revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID
+channelterm agent session-access read grant SESSION_ID REGISTRATION_GENERATION AGENT_ID GRANT_REFERENCE
+channelterm agent session-access write grant SESSION_ID REGISTRATION_GENERATION AGENT_ID GRANT_REFERENCE
+channelterm agent session-access write revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID
 ```
 
-For a different HTTP endpoint, put `--endpoint MCP_URL` before `grant` or
-`revoke`. The Agent can then list this Session and read output, activity and
-events. Revocation also fences pending reads. Reconnect, Host restart, and
+Choose `read` to expose the Session and its output, activity and events. Choose `write`
+to permit raw input, client leases and standalone control on this registration for an Agent
+whose Host write setting is enabled. Grant each independently. Use `revoke` with the
+same operation and omit the issuance reference. This replaces `agent session-read`.
+For another HTTP Host, put `--endpoint MCP_URL` before `read` or `write`. Revocation fences
+pending observations or writes and schedules cleanup of affected work. Reconnect, Host restart, and
 binding to a saved Channel end the temporary grant. Export any needed
 diagnostic evidence while the read grant is active. After binding, use
 the saved Channel's `reload-terminal` command.

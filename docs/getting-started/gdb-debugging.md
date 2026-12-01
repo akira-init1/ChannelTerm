@@ -84,6 +84,9 @@ Call `debug_command` to insert a breakpoint, then continue:
 {"debug_id":"DBG-example","owner":"EXAMPLE-ONLY-REPLACE-WITH-RANDOM-OWNER","request_id":"continue-1","action":"continue"}
 ```
 
+For a managed debugger or RSP bridge, use the control proof returned in `status.control`
+by its start operation for subsequent calls. The Host acquires control for that task.
+
 After GDB accepts an execution command with `^running`, the Host waits for GDB to process a local
 query before returning the original response. This gives GDB time to dispatch the resume before
 a caller requests takeover. Wait for a subsequent `*stopped` event before inspecting values.

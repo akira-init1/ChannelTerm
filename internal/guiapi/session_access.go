@@ -11,12 +11,13 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
-// SessionReadPath manages terminal observation on one temporary registration.
-const SessionReadPath = "/gui/v1/sessions/read-access"
+// SessionAccessPath manages terminal permissions on one temporary registration.
+const SessionAccessPath = "/gui/v1/sessions/terminal-access"
 
-// SessionReadRequest identifies the confirmed registration and credential. A
+// SessionAccessRequest identifies the confirmed registration and credential. A
 // grant requires the non-bearer reference, so rotation invalidates a delayed grant.
-type SessionReadRequest struct {
+type SessionAccessRequest struct {
+	Operation  string `json:"operation"`
 	Action     string `json:"action"`
 	SessionID  string `json:"session_id"`
 	Generation string `json:"registration_generation"`
@@ -24,9 +25,9 @@ type SessionReadRequest struct {
 	Issuance   string `json:"credential_generation,omitempty"`
 }
 
-// SessionReadHandler accepts authenticated human administration on the Host
+// SessionAccessHandler accepts authenticated human administration on the Host
 // that owns the live registration, including a foreground terminal Host.
-func SessionReadHandler(application *app.Application, store config.ClientStore) http.Handler {
+func SessionAccessHandler(application *app.Application, store config.ClientStore) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if len(r.Header.Values("Origin")) != 0 || app.CheckHostManagement(r.Context()) != nil {
@@ -38,11 +39,11 @@ func SessionReadHandler(application *app.Application, store config.ClientStore) 
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		var q SessionReadRequest
+		var q SessionAccessRequest
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
 		d.DisallowUnknownFields()
 		if r.URL.RawQuery != "" || d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF ||
-			q.SessionID == "" || q.Generation == "" || q.ClientID == "" ||
+			(q.Operation != "read" && q.Operation != "write") || q.SessionID == "" || q.Generation == "" || q.ClientID == "" ||
 			!(q.Action == "grant" && q.Issuance != "" || q.Action == "revoke" && q.Issuance == "") {
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -54,7 +55,7 @@ func SessionReadHandler(application *app.Application, store config.ClientStore) 
 				return
 			}
 		}
-		err := application.SetTemporaryReader(r.Context(), q.SessionID, q.Generation, q.ClientID, q.Issuance)
+		err := application.SetTemporaryTerminalAccess(r.Context(), q.SessionID, q.Generation, q.Operation, q.ClientID, q.Issuance)
 		switch {
 		case errors.Is(err, session.ErrResourceBindingConflict):
 			w.WriteHeader(http.StatusConflict)

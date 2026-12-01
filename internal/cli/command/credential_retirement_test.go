@@ -51,7 +51,7 @@ func TestRetirementInterruptsConnectedMCPWait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	grantTestSessionRead(t, host.application, "waiting", client.ID, token)
+	grantTestSessionAccess(t, host.application, "waiting", client.ID, token, "read")
 	authority := app.NewHostCredentials(store)
 	mux := http.NewServeMux()
 	mux.Handle(guiapi.AgentsPath, guiapi.AgentHandler(authority))
@@ -118,7 +118,7 @@ func TestRotationReleasesStandaloneControlAcrossMCPRequests(t *testing.T) {
 	if err := store.SetWriteAllowed(agent.ID, true); err != nil {
 		t.Fatal(err)
 	}
-	grantTestSessionRead(t, host.application, "board", agent.ID, token)
+	grantTestSessionAccess(t, host.application, "board", agent.ID, token, "read", "write")
 	creds := app.NewHostCredentials(store)
 	mux := http.NewServeMux()
 	mux.Handle(guiapi.AgentsPath, guiapi.AgentHandler(creds))

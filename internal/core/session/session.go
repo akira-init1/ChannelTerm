@@ -83,6 +83,10 @@ type WriteRequest struct {
 	Client ClientIdentity
 	Actor  Actor
 	Data   []byte
+	// BeforeWrite checks whether this payload may continue, including after a
+	// short Channel write. It runs under write serialization and must not block
+	// or call back into the Session. A failure preserves the confirmed prefix.
+	BeforeWrite func() error `json:"-"`
 }
 
 // SessionState describes the lifecycle stage of a Session.
@@ -444,6 +448,12 @@ func (s *Core) Write(request WriteRequest) (int, error) {
 
 	written := 0
 	for len(p) > 0 {
+		if request.BeforeWrite != nil {
+			if err := request.BeforeWrite(); err != nil {
+				s.recordWriteActivity(timestamp, request, written)
+				return written, err
+			}
+		}
 		n, err := s.channel.Write(p)
 		if n > len(p) {
 			n = len(p)

@@ -93,7 +93,7 @@ then `channelterm init --mcp-show --agent-id ID private` to print a template wit
 
 HTTP Agents also need an explicit terminal read permission to list a live
 Session and inspect its output. For an unbound registration, grant it on the
-executing Host. [Temporary Session read access](../reference/cli.md#temporary-session-read-access).
+executing Host. [Temporary Session read access](../reference/cli.md#temporary-session-terminal-access).
 
 New Agent identities are read-only. In **AI Integration > Agent identities**, open **Agent
 permissions**, check the Host and identity, select **Device operations**, and confirm the grant.

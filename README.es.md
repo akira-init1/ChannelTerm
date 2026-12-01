@@ -115,7 +115,7 @@ local y temporal. La salida de inicio indica la referencia y el ID de la Session
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-Para que un agente HTTP pueda leer la salida de este terminal temporal, conceda acceso de lectura al registro actual. Repita este paso al volver a conectar. [Conceder acceso de lectura temporal](docs/reference/cli.md#temporary-session-read-access).
+Para que un agente HTTP pueda leer la salida de este terminal temporal, conceda acceso de lectura al registro actual. Repita este paso al volver a conectar. Para que también pueda enviar datos, habilite la escritura para el agente y concédale permiso de escritura en este registro. [Conceder acceso al terminal temporal](docs/reference/cli.md#temporary-session-terminal-access).
 
 Esta ruta rápida no requiere otro terminal para el servidor MCP. Mientras el attachment permanezca
 abierto, un cliente MCP HTTP configurado puede usar `http://127.0.0.1:37099/mcp` y operar la misma

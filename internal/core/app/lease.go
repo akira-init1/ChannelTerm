@@ -84,6 +84,7 @@ type SessionLease struct {
 	// record their enclosing task independently of any subordinate Session lease.
 	fileRecord *config.ActiveTaskRecord
 	credential *credentialUse
+	writer     *leaseWriter
 	// Set under the lease lock before attempting client-owned device I/O.
 	// A retired terminal writer may have left a partial shell input line.
 	writeAttempted bool
@@ -106,6 +107,17 @@ type SessionLease struct {
 	// sessionReference binds delayed expiry and recovery to one Manager
 	// registration. References are never reused, unlike caller-supplied IDs.
 	sessionReference string
+}
+
+// One watch belongs to one issued lease, even if its successor uses the
+// same credential and continuous grant.
+type leaseWriter struct {
+	grant *terminalWriter
+	stop  func() bool
+}
+
+func (lease SessionLease) authorityRevoked() bool {
+	return lease.writer != nil && lease.writer.grant.revoked() || lease.credential != nil && lease.credential.accessDenied()
 }
 
 func (lease SessionLease) heldBy(owner leaseOwner) bool {
@@ -179,7 +191,7 @@ type leaseCoordinator struct {
 	mu            sync.Mutex
 	leases        map[string]SessionLease
 	timers        map[string]*time.Timer
-	gates         map[string]*sync.Mutex
+	gates         map[string]sessionWriteGate
 	fileTransfers map[string]*fileTransferControl
 	activeWrites  map[string]int
 	recovering    map[string]SessionLease
@@ -195,7 +207,7 @@ func newLeaseCoordinatorWithTTL(ttl time.Duration) *leaseCoordinator {
 	return &leaseCoordinator{
 		leases:        make(map[string]SessionLease),
 		timers:        make(map[string]*time.Timer),
-		gates:         make(map[string]*sync.Mutex),
+		gates:         make(map[string]sessionWriteGate),
 		fileTransfers: make(map[string]*fileTransferControl),
 		activeWrites:  make(map[string]int),
 		recovering:    make(map[string]SessionLease),
@@ -284,7 +296,7 @@ func (c *leaseCoordinator) bindCredentialLocked(issued *SessionLease, issuer *cr
 func (c *leaseCoordinator) revokeClientLease(issued *SessionLease) {
 	c.mu.Lock()
 	active, ok := c.leases[issued.SessionID]
-	if !ok || active.credential != issued.credential {
+	if !ok || active.credential != issued.credential || active.writer != issued.writer {
 		c.mu.Unlock()
 		return
 	}
@@ -295,6 +307,9 @@ func (c *leaseCoordinator) revokeClientLease(issued *SessionLease) {
 }
 
 func (lease SessionLease) finishCredential() {
+	if lease.writer != nil {
+		lease.writer.stop()
+	}
 	if lease.credential != nil {
 		lease.credential.finish()
 	}
@@ -427,7 +442,7 @@ func (c *leaseCoordinator) expire(scheduled SessionLease) {
 // wait for the Session gate: an in-flight Channel write may be permanently
 // blocked, in which case Application closes the Session to release it.
 func (c *leaseCoordinator) expireLocked(sessionID string) (SessionLease, bool) {
-	if use := c.leases[sessionID].credential; use != nil && use.accessDenied() {
+	if c.leases[sessionID].authorityRevoked() {
 		return c.endLocked(sessionID, "revoked")
 	}
 	return c.endLocked(sessionID, "expired")
@@ -739,10 +754,12 @@ func (c *leaseCoordinator) status(sessionID string) (SessionLease, bool) {
 	return lease, ok
 }
 
-func (c *leaseCoordinator) write(sessionID string, owner leaseOwner, displayID string, operation func() (int, error)) (int, error) {
+func (c *leaseCoordinator) write(ctx context.Context, sessionID string, owner leaseOwner, displayID string, operation func() (int, error)) (int, error) {
 	requireLease := owner.task || strings.TrimSpace(owner.token) != ""
 	gate := c.gate(sessionID)
-	gate.Lock()
+	if err := gate.lockForWrite(ctx); err != nil {
+		return 0, err
+	}
 	defer gate.Unlock()
 	c.mu.Lock()
 	if _, recovering := c.recovering[sessionID]; recovering {
@@ -852,15 +869,50 @@ func (c *leaseCoordinator) removeRegistrationLocked(sessionID, reference string)
 	return active
 }
 
+// sessionWriteGate serializes complete writes. A queued admission can withdraw
+// without acquiring the gate or interrupting the unrelated writer holding it.
+type sessionWriteGate chan struct{}
+
+// Lock waits for exclusive access during lifecycle bookkeeping.
+func (g sessionWriteGate) Lock() { g <- struct{}{} }
+
+// TryLock attempts admission for operations that report contention immediately.
+func (g sessionWriteGate) TryLock() bool {
+	select {
+	case g <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+// Unlock releases the current holder.
+func (g sessionWriteGate) Unlock() { <-g }
+
+func (g sessionWriteGate) lockForWrite(ctx context.Context) error {
+	var revoked <-chan struct{}
+	if writer := requestTerminalWriter(ctx); writer != nil {
+		revoked = writer.lifetime.Done()
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-revoked:
+		return ErrClientPermissionDenied
+	case g <- struct{}{}:
+		return nil // callers revalidate under the lease lock
+	}
+}
+
 // gate returns a stable per-Session operation gate. Holding it over a complete
 // Application write makes acquiring a lease atomic with respect to the final
 // pre-lease writer without serializing unrelated Sessions.
-func (c *leaseCoordinator) gate(sessionID string) *sync.Mutex {
+func (c *leaseCoordinator) gate(sessionID string) sessionWriteGate {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	gate := c.gates[sessionID]
 	if gate == nil {
-		gate = &sync.Mutex{}
+		gate = make(sessionWriteGate, 1)
 		c.gates[sessionID] = gate
 	}
 	return gate

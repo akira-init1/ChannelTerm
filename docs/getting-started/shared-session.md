@@ -18,13 +18,13 @@ read grant on the Host that holds the connection. The Agent can call
 `registration_generation` from the response to `terminal_wait`. After a
 reconnection, take a fresh snapshot to start observing the new registration.
 After withdrawing the grant, publish the change on that same Host.
-[Configure terminal read permissions](../reference/configuration.md#saved-channel-terminal-read-permissions).
+[Configure terminal read permissions](../reference/configuration.md#saved-channel-terminal-permissions).
 
 To let an HTTP Agent inspect a terminal before saving it, grant read permission
 for its current registration. Select the Session as the human operator, then run
-`channelterm agent session-read grant` with that Session's ID and generation
+`channelterm agent session-access read grant` with that Session's ID and generation
 and the Agent's ID and credential reference. Repeat after a reconnect.
-[Temporary Session read access](../reference/cli.md#temporary-session-read-access).
+[Temporary Session read access](../reference/cli.md#temporary-session-terminal-access).
 
 ## Choose what stays open after you leave
 

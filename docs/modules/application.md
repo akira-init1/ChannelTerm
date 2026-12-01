@@ -363,6 +363,12 @@ Application owns one exclusive lease per managed Session. Supported lease types 
 opaque owner capability and rejects a missing, released, expired, or replacement lease with
 `ErrLeaseNotOwned`.
 
+The Host binds standalone Agent control and client lease acquisition to the current resource's
+raw-write grant and credential issuance. Repeated publication of an unchanged grant preserves it.
+Withdrawal cancels queued admissions and retires the original scope or lease. Regranting the same
+issuance creates a new lifetime. Task-owned protocol traffic retains its operation-specific
+authorization. Managed debugging returns its captured control proof with the start status.
+
 Application records whether it issued the lease to a client or to a Host-managed task.
 It checks that distinction together with the token under the lease lock. Client writes,
 renewal, release, progress reports and checkpoints require a client-issued lease. Worker

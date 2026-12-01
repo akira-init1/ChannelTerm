@@ -65,7 +65,10 @@ It checks cancellation again before publication and closes a rejected candidate 
 The Session owns only its terminal channel and the associated use of the SSH connection.
 
 Writes use a separate mutex across the complete short-write retry loop. Concurrent callers therefore
-cannot interleave their payload bytes. `Close` does not wait for that write mutex; closing the
+cannot interleave their payload bytes. Before each Channel write, Session runs the caller's optional
+continuation check. Application uses this to stop a raw write when its grant is withdrawn. If the
+check fails after a short write, Session records and returns the number of bytes already accepted.
+`Close` does not wait for that write mutex; closing the
 Channel is responsible for releasing an in-progress blocking write and avoids a lock cycle.
 
 This serialization protects byte-level write boundaries only. Session does not infer writer intent

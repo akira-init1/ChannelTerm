@@ -63,7 +63,7 @@ For bind, take session_id and registration_generation from list --json on the Ho
 		}
 		switch status {
 		case http.StatusNoContent:
-			_, err := fmt.Fprintf(output, "Executing Host published terminal read permissions for %s.\n", args[1])
+			_, err := fmt.Fprintf(output, "Executing Host published terminal permissions for %s.\n", args[1])
 			return err
 		case http.StatusConflict:
 			return errors.New("this Host does not own the requested Channel registration")

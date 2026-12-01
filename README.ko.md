@@ -114,7 +114,7 @@ Session 참조와 ID를 확인할 수 있습니다.
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-HTTP Agent가 이 임시 터미널의 출력을 읽으려면 현재 등록에 읽기 권한을 부여하세요. 다시 연결하면 권한을 새로 부여해야 합니다. [임시 읽기 권한 부여](docs/reference/cli.md#temporary-session-read-access).
+HTTP Agent가 이 임시 터미널의 출력을 읽으려면 현재 등록에 읽기 권한을 부여하세요. 다시 연결하면 권한을 새로 부여해야 합니다. 입력도 허용하려면 Agent의 쓰기를 활성화하고 해당 등록에 쓰기 권한을 부여하세요. [임시 터미널 접근 권한 부여](docs/reference/cli.md#temporary-session-terminal-access).
 
 이 빠른 경로에는 MCP 서버용 별도 터미널이 필요하지 않습니다. 연결이 유지되는 동안 설정된 HTTP MCP
 클라이언트는 `http://127.0.0.1:37099/mcp`를 사용하여 같은 `SER-1`을 조작할 수 있습니다. 생성한

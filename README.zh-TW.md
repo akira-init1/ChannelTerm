@@ -108,7 +108,7 @@ channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-若要讓 HTTP Agent 讀取此臨時終端的輸出，請為本次登錄授予讀取權限。重新連線後需再次授權。[授予臨時讀取權限](docs/reference/cli.md#temporary-session-read-access).
+若要讓 HTTP Agent 讀取此臨時終端的輸出，請為本次登錄授予讀取權限。重新連線後需再次授權。若要允許輸入，還需啟用該 Agent 的寫入權限，並為目前的登錄授予寫入權限。[設定臨時終端權限](docs/reference/cli.md#temporary-session-terminal-access).
 
 快速使用時不必另外開一個終端機執行 MCP 伺服器。只要此附件保持執行，已設定的 HTTP MCP 用戶端
 即可透過 `http://127.0.0.1:37099/mcp` 操作同一個 `SER-1`。建立暫時 Host 的附件離開後，該 Host

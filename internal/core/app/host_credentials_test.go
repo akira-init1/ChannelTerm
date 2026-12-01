@@ -41,7 +41,7 @@ func TestRetirementFencesCopiedTerminalOutputAndPreservesOtherReaders(t *testing
 		}
 		ref, _ := manager.Reference("board")
 		gen, _ := manager.RegistrationIdentity("board", ref)
-		if err := a.SetTemporaryReader(transferOperator(t.Context()), "board", gen, agent.ID, config.CredentialGenerationTag(token)); err != nil {
+		if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), "board", gen, "read", agent.ID, config.CredentialGenerationTag(token)); err != nil {
 			t.Fatal(err)
 		}
 		return agent.ID, ctx, finish
@@ -172,6 +172,7 @@ func credentialTestWriter(t *testing.T, a *Application, target string) (*HostCre
 		t.Fatal(err)
 	}
 	ctx = ExternalControl(ctx)
+	grantFixtureWriter(t, a, ctx, target)
 	idle, err := a.SessionControl(ctx, target)
 	if err != nil {
 		t.Fatal(err)

@@ -38,7 +38,7 @@ by opening a port. Check ownership/permissions before retrying; ChannelTerm does
 
 Each row includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), `capabilities`, `permissions`, `state` and `availability`. Backend capabilities include `terminal.read`, `terminal.write` and the supported `file.<protocol>.<direction>` operations. Serial uses `serial`; SSH uses `scp` and `sftp`. `send` means upload to the device and `receive` means download to the Host. These describe backend support. They do not authorize an operation.
 
-`permissions` starts with `channel.discover`. A verified open binding can also report the exact protocol and direction independently granted to this credential issuance on this registration. For example, `file.sftp.send` only covers SFTP uploads. The Host withholds file permissions when the service is disabled, the credential lacks write access, or an operator has blocked Agent operations on that endpoint. An unbound resource reports `unbound` and `no_bound_session`. A bound resource reports `connected`. Its availability is `file_granted` when a file permission is effective, `terminal_granted` when only terminal read is explicitly granted, and `discovery_only` otherwise. `terminal.read` permits inspection of the bound terminal. Starting a task still requires a fresh control proof and admission. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted.
+`permissions` starts with `channel.discover`. A verified open binding can also report the exact protocol and direction independently granted to this credential issuance on this registration. For example, `file.sftp.send` only covers SFTP uploads. The Host withholds file permissions when the service is disabled, the credential lacks write access, or an operator has blocked Agent operations on that endpoint. An unbound resource reports `unbound` and `no_bound_session`. A bound resource reports `connected`. Its availability is `file_granted` when a file permission is effective, `terminal_granted` when a terminal permission is effective without a file grant, and `discovery_only` otherwise. `terminal.read` permits inspection of the bound terminal. `terminal.write` permits raw input when the Host write ceiling and live control checks also allow it. Starting a task still requires a fresh control proof and admission. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted.
 
 The SSH host key fingerprint stays in the operator's catalog. Agent discovery does not expose it.
 
@@ -489,7 +489,7 @@ call it only after user approval or a decision action of `connect`.
 
 ## `terminal_list_sessions`
 
-The Host filters all Agent-visible registrations by terminal read permission. Discovery and file grants alone do not expose live Session metadata. An operation-scoped or delegated caller cannot enumerate the Host. See [saved Channel terminal read permissions](configuration.md#saved-channel-terminal-read-permissions) and [temporary Session read access](cli.md#temporary-session-read-access).
+The Host filters all Agent-visible registrations by terminal read permission. Discovery and file grants alone do not expose live Session metadata. An operation-scoped or delegated caller cannot enumerate the Host. See [saved Channel terminal read permissions](configuration.md#saved-channel-terminal-permissions) and [temporary Session read access](cli.md#temporary-session-terminal-access).
 
 Purpose: list the host Manager's current Session snapshot.
 
@@ -933,7 +933,7 @@ Purpose: write an explicitly encoded payload to an active Session without adding
 - Required input: `session_id`, `data`.
 - Optional input: `encoding` (`utf8`, `hex`, or `base64`; default `utf8`) and `actor` (`user`,
   `agent`, or `system`; default `agent`).
-- Result: `bytes_written`.
+- Result: `bytes_written`. If the write fails after the Channel accepts a prefix, the error reports that count in `result.bytes_written`. The count measures submitted bytes. Inspect the target before sending further input.
 
 ```json
 {"session_id":"SER-1","data":"status\r","encoding":"utf8","actor":"agent"}
@@ -990,6 +990,12 @@ after acquire or its latest successful renewal.
 Authenticated calls to acquire, renew or release a lease need write access, a live client
 instance and the current Session control proof. Renewal and release require the initiating
 instance or its authorized delegate as well as the owner capability.
+
+For an Agent, standalone control and client lease acquisition require the registration's
+terminal write permission in addition to the Host write setting. `terminal_write` and
+`terminal_write_leased` recheck the grant before each device write. A later grant cannot
+revive already withdrawn work. Managed debugger and bridge start responses include
+`status.control` for follow-up calls.
 
 The generic lease tools operate on client-issued leases. Host-managed transfers, commands
 and debuggers retain their own leases. Use each operation's controls to manage its work.
@@ -1087,7 +1093,7 @@ Purpose: write through an active lease without changing the stable `terminal_wri
 
 - Required input: `session_id`, `owner`, and `data`.
 - Optional input: `encoding` and `actor`, with the same semantics as `terminal_write`.
-- Result: `bytes_written`.
+- Result: `bytes_written`. If the write fails after the Channel accepts a prefix, the error reports that count in `result.bytes_written`. The count measures submitted bytes. Inspect the target before sending further input.
 
 The owner must exactly match the active lease for this Session. The same 1 MiB decoded-payload limit
 and encoding validation as `terminal_write` apply. This tool exists for multi-step operations such
@@ -1143,6 +1149,9 @@ Debug IDs alone do not authorize access. The internal lease owner is distinct an
 Existing HTTP bearer authentication and loopback defaults remain unchanged. `debug_start`,
 `debug_command`, and `debug_stop` are destructive, open-world, and idempotent-with-identical-request
 operations. `debug_events` changes the client heartbeat and therefore is not annotated read-only.
+
+For `debug_start` and `debug_bridge_start`, send the current control version. An authenticated
+instance receives its task's control proof in `status.control`. Send that proof on subsequent calls.
 
 A start retry requires current control of the original live Session registration, the same
 credential issuance and delegation, and the original arguments and owner. A reconnect or

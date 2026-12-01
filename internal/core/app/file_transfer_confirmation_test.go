@@ -50,7 +50,7 @@ func TestRestartedHostRejectsPriorFileTransferAndConfirmationIDs(t *testing.T) {
 func TestFileTransferConfirmationRequiresCurrentManagementAndOriginalRegistration(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	operator := WithLocalOperator(t.Context())
-	writer := controlTestClient(t, a, "writer", "agent")
+	writer := controlTestWriter(t, a, "board")
 	human := controlTestClient(t, a, "operator", "user")
 	idle, err := a.SessionControl(writer, "board")
 	if err != nil {

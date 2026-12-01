@@ -197,7 +197,8 @@ export async function checkDirectory(environment) {
       (row) => row.endpoint === "COM8",
     );
     assert.ok(registration?.registration_generation);
-    await local.allowSessionRead(registration);
+    await local.grantSessionAccess(registration, "read");
+    await local.grantSessionAccess(registration, "write");
     await agent.connect(
       new StreamableHTTPClientTransport(new URL(local.endpoint), {
         requestInit: {

@@ -1,4 +1,4 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { _electron as electron, expect } from "@playwright/test";
@@ -147,7 +147,7 @@ try {
   );
   assert.ok(registration?.registration_generation);
   for (const { identity } of [first, second]) {
-    await fixture.allowSessionRead(registration, identity.agent_id);
+    await fixture.grantSessionAccess(registration, "read", identity.agent_id);
   }
   const list = await first.client.callTool({
     name: "terminal_list_sessions",

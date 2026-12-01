@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -378,6 +379,8 @@ func TestClientInstanceBoundsAndConcurrentCleanup(t *testing.T) {
 
 func TestClientInstanceOfflineLeaseAndHostRestart(t *testing.T) {
 	a, ctx, now := instanceFixture(t)
+	ctx = WithCredentialGeneration(WithClientIdentity(ctx, session.ClientIdentity{ID: fixtureWriterID, Kind: "agent"}), config.CredentialGenerationTag("offline-lease-test"))
+	grantFixtureWriter(t, a, ctx, "board")
 	_, proof := registerInstance(t, a, ctx)
 	bound, err := a.BindClientInstance(WithInstanceProof(ctx, proof), "mcp")
 	if err != nil {

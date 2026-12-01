@@ -433,6 +433,43 @@ func TestTerminalToolsReadWriteAndCloseSession(t *testing.T) {
 	}
 }
 
+type shortFailedWriteSession struct{ *fakeSession }
+
+func (s shortFailedWriteSession) Write(req session.WriteRequest) (int, error) {
+	req.Data = req.Data[:1]
+	n, err := s.fakeSession.Write(req)
+	return n, errors.Join(err, io.ErrUnexpectedEOF)
+}
+
+func TestRawWritesReportConfirmedPrefixOnFailure(t *testing.T) {
+	manager := session.NewManager()
+	defer manager.Close()
+	s := shortFailedWriteSession{newFakeSession("board")}
+	if err := s.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Register(s); err != nil {
+		t.Fatal(err)
+	}
+	tools := newTestTools(t, manager, config.File{}, nil)
+	for _, name := range []string{"terminal_write", "terminal_write_leased"} {
+		input := `{"session_id":"board","data":"abc"}`
+		if name == "terminal_write_leased" {
+			if _, err := callTool(tools, "terminal_acquire_lease", t.Context(), `{"session_id":"board","owner":"fixture","type":"terminal"}`); err != nil {
+				t.Fatal(err)
+			}
+			input = `{"session_id":"board","owner":"fixture","data":"abc"}`
+		}
+		result, err := callTool(tools, name, t.Context(), input)
+		if !errors.Is(err, io.ErrUnexpectedEOF) || result["bytes_written"] != 1 || !strings.Contains(err.Error(), "confirmed byte count 1") {
+			t.Fatal(name, result, err)
+		}
+	}
+	if got := string(s.writtenData()); got != "aa" {
+		t.Fatal("unexpected replay or incorrect prefix", got)
+	}
+}
+
 func TestTerminalWriteDecodesEncodingsBeforeWriting(t *testing.T) {
 	manager := session.NewManager()
 	terminal := newFakeSession("session-1")

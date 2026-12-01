@@ -94,6 +94,8 @@ type sessionControl struct {
 	reference         string
 	lifetime          scopeLifetime
 	touched           bool
+	writer            *terminalWriter // grant retained for the entire raw control scope
+	stopWriter        func() bool
 	rawWriteAttempted bool           // caller-controlled bytes admitted under this scope
 	credential        *credentialUse // independent of the HTTP request that began control
 	recovered         bool
@@ -331,11 +333,14 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	if owner != "" && !writer.task && controlExternal(ctx) && !sameController(ClientIdentityFromContext(ctx), lease.Client) {
 		return ErrLeaseNotOwned
 	}
-	if owner != "" && lease.credential != nil && lease.credential.accessDenied() {
+	if requestTerminalWriter(ctx).revoked() || (owner != "" && lease.authorityRevoked()) {
 		return ErrClientPermissionDenied
 	}
 	if recovery, _ := ctx.Value(controlRecoveryKey{}).(bool); recovery && owner != "" {
 		return nil
+	}
+	if r.writer.revoked() {
+		return ErrClientPermissionDenied
 	}
 	if scope := r.credential; scope != nil {
 		if scope.accessDenied() {
@@ -467,10 +472,19 @@ func (a *Application) BeginOperationControl(ctx context.Context, id string, expe
 }
 
 func (a *Application) beginControl(ctx context.Context, id string, expected ControlProof, lifetime scopeLifetime) (ControlStatus, error) {
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return ControlStatus{}, err
+	}
 	ctx = WithControlProof(ExternalControl(ctx), expected)
 	t, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return ControlStatus{}, err
+	}
+	if lifetime != managedScope {
+		ctx, err = a.admitRawWriter(ctx, ref)
+		if err != nil {
+			return ControlStatus{}, err
+		}
 	}
 	gate := a.leases.gate(t.ID())
 	if !gate.TryLock() {
@@ -499,6 +513,11 @@ func (a *Application) beginControl(ctx context.Context, id string, expected Cont
 			return ControlStatus{}, err
 		}
 		r.credential = use
+	}
+	if grant := requestTerminalWriter(ctx); grant != nil {
+		version := r.view.Version
+		r.writer = grant
+		r.stopWriter = context.AfterFunc(grant.lifetime, func() { a.retireClientControl(r, version) })
 	}
 	a.startControlLocked(r, ClientIdentityFromContext(ctx), lifetime)
 	return r.view, nil
@@ -617,6 +636,11 @@ func finishControlLocked(r *sessionControl) {
 }
 
 func (r *sessionControl) finishCredential() {
+	if r.stopWriter != nil {
+		r.stopWriter()
+		r.stopWriter = nil
+		r.writer = nil
+	}
 	if r.credential != nil {
 		r.credential.finish()
 		r.credential = nil
@@ -813,7 +837,7 @@ func (a *Application) expireControl(r *sessionControl, version, operation string
 	}
 	// Retirement is already authoritative even if its callback is queued.
 	// Applying the TTL recovery here would close an otherwise untouched stream.
-	if r.credential != nil && r.credential.accessDenied() {
+	if r.writer.revoked() || (r.credential != nil && r.credential.accessDenied()) {
 		a.leases.mu.Unlock()
 		a.retireClientControl(r, version)
 		return

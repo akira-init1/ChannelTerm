@@ -1062,7 +1062,7 @@ func (*writeTool) Name() string { return "terminal_write" }
 
 // Description explains that the Tool sends lossless byte input to an active terminal session.
 func (*writeTool) Description() string {
-	return "Write raw UTF-8, hexadecimal, or base64 bytes for keys or interactive programs; shell lines follow target history, so use terminal_exec at an idle Bash prompt. Use this for authorized commands at a verified idle U-Boot prompt; use terminal_enter_uboot for countdown interruption. Do not send an empty Enter merely to probe U-Boot: it may repeat the previous command. For Host-root files use file_transfer; otherwise use CLI channelterm file send/receive with --session and the owning --endpoint, then terminal_wait_file_transfer. Do not construct Base64/heredoc uploads with this tool. Run the CLI where the local file and Host are accessible; if unavailable, report the limitation."
+	return "Write raw UTF-8, hexadecimal, or base64 bytes for raw keys and interactive programs. Agents need terminal write permission on this registration; shell lines follow target history, so use terminal_exec at an idle Bash prompt. Use this for authorized commands at a verified idle U-Boot prompt; use terminal_enter_uboot for countdown interruption. Do not send an empty Enter merely to probe U-Boot: it may repeat the previous command. For Host-root files use file_transfer; otherwise use CLI channelterm file send/receive with --session and the owning --endpoint, then terminal_wait_file_transfer. Do not construct Base64/heredoc uploads with this tool. Run the CLI where the local file and Host are accessible; if unavailable, report the limitation."
 }
 
 // InputSchema describes the session ID and text payload required for a write.
@@ -1102,11 +1102,7 @@ func (t *writeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resul
 		return nil, fmt.Errorf("%w: %q", session.ErrInvalidActor, actor)
 	}
 	n, err := t.application.WriteSession(ctx, args.SessionID, session.WriteRequest{Actor: actor, Data: payload})
-	observeInputBytes(ctx, n)
-	if err != nil {
-		return nil, fmt.Errorf("write session %q: %w", args.SessionID, err)
-	}
-	return tool.Result{"bytes_written": len(payload)}, nil
+	return rawWriteResult(ctx, args.SessionID, n, err)
 }
 
 // writeLeasedTool writes through a caller-owned lease without extending the
@@ -1118,7 +1114,7 @@ func (*writeLeasedTool) Name() string { return "terminal_write_leased" }
 
 // Description explains that the Tool is only for an active exclusive lease.
 func (*writeLeasedTool) Description() string {
-	return "Write raw bytes through an active Session lease owned by a managed multi-step operation; normal terminal input must use terminal_write."
+	return "Write raw bytes under an active Session lease issued to this client and its current terminal write grant on its original registration. Use terminal_write for unleased input."
 }
 
 // InputSchema describes the normal write payload plus its lease owner capability.
@@ -1150,11 +1146,20 @@ func (t *writeLeasedTool) Call(ctx context.Context, input json.RawMessage) (tool
 		return nil, fmt.Errorf("%w: %q", session.ErrInvalidActor, actor)
 	}
 	n, err := t.application.WriteSessionWithLease(ctx, args.SessionID, args.Owner, session.WriteRequest{Actor: actor, Data: payload})
+	return rawWriteResult(ctx, args.SessionID, n, err)
+}
+
+// A failed call can still have submitted input. Report the confirmed count so
+// callers can inspect the target before deciding whether new input is safe.
+func rawWriteResult(ctx context.Context, sessionID string, n int, err error) (tool.Result, error) {
 	observeInputBytes(ctx, n)
 	if err != nil {
-		return nil, fmt.Errorf("write leased session %q: %w", args.SessionID, err)
+		if n == 0 {
+			return nil, fmt.Errorf("write session %q: %w", sessionID, err)
+		}
+		return tool.Result{"bytes_written": n}, fmt.Errorf("write session %q: confirmed byte count %d before failure: %w", sessionID, n, err)
 	}
-	return tool.Result{"bytes_written": len(payload)}, nil
+	return tool.Result{"bytes_written": n}, nil
 }
 
 // acquireLeaseTool creates an exclusive application-level Session lease.
