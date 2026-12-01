@@ -61,6 +61,13 @@ requests. Channel-specific read and file permissions are granted separately
 to a credential issuance. The registration setting survives credential rotation. Revoking the Bearer Token
 disables authentication even if a write grant remains recorded.
 
+Successful `rotate`, `revoke`, and `remove` responses include `registration_change`.
+`agent_id` identifies the changed registration. When the transaction retired an
+active credential, `retired_generation` is its public grant reference. If the
+identity was already revoked, `retired_generation` is an empty string. For example,
+a second revoke can return `{"registration_change":{"agent_id":"CL-0123456789abcdef0123456789abcdef","retired_generation":""}}`.
+An absent `registration_change` supplies no retirement evidence.
+
 Credential management updates the selected registration store. Hosts using the store
 check it on each new authenticated request. Its response gives no acknowledgment from
 other executing Hosts about work already admitted. Publish a saved Channel's terminal

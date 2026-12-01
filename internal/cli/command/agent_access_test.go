@@ -27,7 +27,7 @@ func TestAgentAccessUsesExactSelectors(t *testing.T) {
 	codex, token := addAccessTestAgent(t, store, "Codex")
 	duplicate, _ := addAccessTestAgent(t, store, "Codex")
 	other, _ := addAccessTestAgent(t, store, "Board agent")
-	if err := store.RevokeAgent(duplicate.ID); err != nil {
+	if _, err := store.RevokeAgent(duplicate.ID); err != nil {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {

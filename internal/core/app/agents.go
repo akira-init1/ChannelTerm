@@ -17,9 +17,18 @@ type AgentRequest struct {
 
 // AgentResult carries a one-time secret only for successful issuance.
 type AgentResult struct {
-	Agents   []config.AgentPermission `json:"agents,omitzero"`
-	Identity *config.AgentIdentity    `json:"identity,omitempty"`
-	Token    string                   `json:"credential,omitempty"`
+	Agents             []config.AgentPermission `json:"agents,omitzero"`
+	Identity           *config.AgentIdentity    `json:"identity,omitempty"`
+	Token              string                   `json:"credential,omitempty"`
+	RegistrationChange *AgentRegistrationChange `json:"registration_change,omitempty"`
+}
+
+// AgentRegistrationChange identifies the credential retired by one committed
+// store update. An empty generation means the registration was already revoked.
+// This result only describes the store transaction. Executing Hosts own cleanup.
+type AgentRegistrationChange struct {
+	AgentID           string `json:"agent_id"`
+	RetiredGeneration string `json:"retired_generation"`
 }
 
 // ManageAgent checks the caller before reading or changing the Host registration
@@ -35,6 +44,7 @@ func ManageAgent(ctx context.Context, store config.ClientStore, q AgentRequest) 
 		return AgentResult{}, err
 	}
 	var result AgentResult
+	var retired string
 	switch q.Action {
 	case "list":
 		if q.ID != "" || q.Product != "" || q.Name != "" {
@@ -66,13 +76,16 @@ func ManageAgent(ctx context.Context, store config.ClientStore, q AgentRequest) 
 	case "rename":
 		err = store.RenameAgent(q.ID, q.Name)
 	case "rotate":
-		result.Token, err = store.RotateAgent(q.ID)
+		result.Token, retired, err = store.RotateAgent(q.ID)
 	case "revoke":
-		err = store.RevokeAgent(q.ID)
+		retired, err = store.RevokeAgent(q.ID)
 	case "remove":
-		err = store.RemoveAgent(q.ID)
+		retired, err = store.RemoveAgent(q.ID)
 	default:
 		err = errors.New("unknown agent operation")
+	}
+	if err == nil && (q.Action == "rotate" || q.Action == "revoke" || q.Action == "remove") {
+		result.RegistrationChange = &AgentRegistrationChange{AgentID: q.ID, RetiredGeneration: retired}
 	}
 	return result, err
 }

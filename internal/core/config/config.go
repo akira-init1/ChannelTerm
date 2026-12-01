@@ -8,7 +8,6 @@
 package config
 
 import (
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"strings"
@@ -93,8 +92,8 @@ type TerminalAccessRule struct {
 	Read map[string]string `toml:"read,omitempty"`
 }
 
-// ValidTerminalReaderID reports whether id is a canonical public credential ID.
-func ValidTerminalReaderID(id string) bool {
+// ValidClientID reports whether id is a canonical public credential ID.
+func ValidClientID(id string) bool {
 	raw, err := hex.DecodeString(strings.TrimPrefix(id, "CL-"))
 	return err == nil && len(raw) == 16 && id == "CL-"+hex.EncodeToString(raw)
 }
@@ -105,9 +104,7 @@ func (r TerminalAccessRule) ValidateReaders() error {
 		return errors.New("too many terminal read grants for one Channel")
 	}
 	for id, tag := range r.Read {
-		rawTag, tagErr := hex.DecodeString(tag)
-		if !ValidTerminalReaderID(id) ||
-			tagErr != nil || len(rawTag) != sha256.Size || tag != hex.EncodeToString(rawTag) {
+		if !ValidClientID(id) || !ValidCredentialGeneration(tag) {
 			return errors.New("terminal read grants require an Agent ID and its credential generation")
 		}
 	}

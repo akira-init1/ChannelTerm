@@ -569,6 +569,9 @@ The Host checks the applicable resource permissions, control and lease at admiss
 `clients revoke CLIENT_ID` disables write admission for subsequent requests.
 Publish terminal or file permission changes on the executing Host to withdraw those
 permissions from already admitted uses.
+To find resource grants naming a retired credential, compare their reference with
+`registration_change.retired_generation` from the identity management operation.
+The store format and existing grants are unchanged by the reporting mechanism.
 The public list includes `write_allowed`. A `user` registration is a management
 credential created only through trusted local administration. Never issue it to an AI
 client to bypass grants. No caller-provided actor label can select these permissions.

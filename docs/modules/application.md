@@ -996,3 +996,8 @@ See [the protocol](../reference/mcp-tools.md#session-control).
 The local CLI declares the operating account as the operator. The HTTP adapter binds a verified human identity and management grant. `ManageAgent` checks that authority before reading or changing the registration store. The same account-level check protects the Agent activity snapshot and file-grant reload. Reload requires an authenticated human even for a local invocation. Terminal instances, delegates, and operation proofs have no account-management authority.
 
 The use case manages public identity metadata, each credential's write admission setting and one-time credential issuance. CLI and GUI management lists read one snapshot of identities and write settings. Activity views use its public identity fields. Both management clients update the same registration store. The executing Host publishes resource permissions separately. Local product discovery and client configuration belong to the initialization adapter. See [Agent identities](../reference/gui-host-api.md#agent-identities).
+
+Credential rotation, revocation and removal capture the old grant reference inside
+the locked store transaction. Two Hosts racing to rotate an identity each report
+the generation they actually retired. Publication failure produces no retirement
+confirmation. Resource cancellation and cleanup are tracked by their executing Host.

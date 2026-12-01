@@ -149,7 +149,7 @@ func TestRotatedCredentialCannotReadRetainedTransfer(t *testing.T) {
 	// A missing source completes admission and produces a private preflight error.
 	q := TransferRequest{RequestID: "same", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"missing"}, Destination: "/out"}
 	first := managedWait(t, a, original, q)
-	secondToken, err := store.RotateAgent(agent.ID)
+	secondToken, _, err := store.RotateAgent(agent.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

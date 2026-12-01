@@ -271,7 +271,7 @@ func TestChannelCatalogDiscoveryThroughAuthenticatedHost(t *testing.T) {
 	cli("hide-from", saved.ID, agent.ID)
 	list("")
 	cli("show-to", saved.ID, agent.ID)
-	rotated, err := store.RotateAgent(agent.ID)
+	rotated, _, err := store.RotateAgent(agent.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

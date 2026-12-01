@@ -28,6 +28,7 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 		fmt.Fprintln(output, "  rename --name NAME AGENT_ID")
 		fmt.Fprintln(output, "  rotate --credential-file NEW_FILE AGENT_ID")
 		fmt.Fprintln(output, "  list | info AGENT_ID | revoke AGENT_ID | remove AGENT_ID")
+		fmt.Fprintln(output, "  rotate/revoke/remove report the registration change and any retired credential generation.")
 		fmt.Fprintln(output, "  access [AGENT_NAME_OR_ID (--write | --read-only)]")
 		fmt.Fprintln(output, "  session-read [--endpoint MCP_URL] grant|revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID [GRANT_REFERENCE]")
 		fmt.Fprintln(output, "  activity [--agent ID] [--channel ID] [--session ID] [--status STATUS] [--json] [--watch]")
@@ -88,22 +89,28 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 	}
 	result, err := manageAgent(ctx, *endpoint, q)
 	if file != nil {
-		if err == nil {
-			_, err = io.WriteString(file, result.Token+"\n")
+		if err != nil && result.Token == "" {
+			return errors.Join(err, file.Close(), os.Remove(destination))
 		}
-		if err == nil {
-			err = file.Sync()
+		// Rotation is irreversible at the Host. Deliver its verified secret
+		// even if separate public retirement metadata could not be verified.
+		_, deliveryErr := io.WriteString(file, result.Token+"\n")
+		if deliveryErr == nil {
+			deliveryErr = file.Sync()
 		}
-		err = errors.Join(err, file.Close())
-		if err != nil {
+		deliveryErr = errors.Join(deliveryErr, file.Close())
+		if deliveryErr != nil {
 			if result.Identity != nil && q.Action == "add" {
 				_, cleanup := manageAgent(ctx, *endpoint, app.AgentRequest{Action: "remove", ID: result.Identity.ID})
 				if cleanup != nil {
 					fmt.Fprintf(output, "Credential delivery failed. Inspect Agent %s before retrying.\n", result.Identity.ID)
-					err = errors.Join(err, cleanup)
+					deliveryErr = errors.Join(deliveryErr, cleanup)
 				}
 			}
-			return errors.Join(err, os.Remove(destination))
+			return errors.Join(err, deliveryErr, os.Remove(destination))
+		}
+		if err != nil {
+			return fmt.Errorf("new credential saved to the requested private file: %w", err)
 		}
 	}
 	if err != nil {
@@ -151,11 +158,17 @@ func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.
 	if resp.StatusCode != 200 {
 		return app.AgentResult{}, fmt.Errorf("Host agent management: HTTP %d", resp.StatusCode)
 	}
-	var result app.AgentResult
+	// Decode the receipt separately. A malformed public field must not hide
+	// the one-time replacement secret after the Host has retired the old one.
+	var wire struct {
+		app.AgentResult
+		Change json.RawMessage `json:"registration_change"`
+	}
 	data, err = io.ReadAll(io.LimitReader(resp.Body, 131073))
-	if err != nil || len(data) > 131072 || json.Unmarshal(data, &result) != nil {
+	if err != nil || len(data) > 131072 || json.Unmarshal(data, &wire) != nil {
 		return app.AgentResult{}, errors.New("invalid Host agent management response")
 	}
+	result := wire.AgentResult
 	if q.Action == "add" || q.Action == "rotate" {
 		decoded, err := hex.DecodeString(result.Token)
 		if err != nil || len(decoded) != 32 {
@@ -179,6 +192,17 @@ func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.
 			}
 			seen[row.ID] = true
 		}
+	}
+	if q.Action == "rotate" || q.Action == "revoke" || q.Action == "remove" {
+		var change struct {
+			ID      string  `json:"agent_id"`
+			Retired *string `json:"retired_generation"`
+		}
+		if json.Unmarshal(wire.Change, &change) != nil || change.ID != q.ID || !config.ValidClientID(change.ID) ||
+			change.Retired == nil || (*change.Retired != "" && !config.ValidCredentialGeneration(*change.Retired)) {
+			return app.AgentResult{Token: result.Token}, errors.New("invalid Host credential retirement response")
+		}
+		result.RegistrationChange = &app.AgentRegistrationChange{AgentID: change.ID, RetiredGeneration: *change.Retired}
 	}
 	return result, nil
 }

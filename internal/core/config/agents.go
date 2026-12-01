@@ -165,32 +165,54 @@ func (s ClientStore) RenameAgent(id, name string) error {
 	return s.changeAgent(id, func(c *clientCredential) { c.Name = name })
 }
 
-// RotateAgent replaces one digest atomically, including after revocation.
-func (s ClientStore) RotateAgent(id string) (string, error) {
+// RotateAgent issues a replacement and returns the public generation retired
+// by the same transaction. Rotation of a revoked identity retires no generation.
+func (s ClientStore) RotateAgent(id string) (token, retired string, err error) {
 	token, digest, err := newCredential("agent")
+	if err != nil {
+		return "", "", err
+	}
+	retired, err = s.replaceAgentDigest(id, digest)
+	if err != nil {
+		return "", "", err
+	}
+	return token, retired, nil
+}
+
+// RevokeAgent disables authentication and returns the generation actually
+// retired. Repeating the action on a revoked identity returns an empty reference.
+func (s ClientStore) RevokeAgent(id string) (string, error) {
+	return s.replaceAgentDigest(id, "")
+}
+
+func (s ClientStore) replaceAgentDigest(id, digest string) (string, error) {
+	var retired string
+	err := s.changeAgent(id, func(c *clientCredential) {
+		retired = c.grantReference()
+		c.Digest = digest
+	})
 	if err != nil {
 		return "", err
 	}
-	if err := s.changeAgent(id, func(c *clientCredential) { c.Digest = digest }); err != nil {
-		return "", err
-	}
-	return token, nil
+	return retired, nil
 }
 
-// RevokeAgent rejects subsequent requests while retaining identity metadata.
-func (s ClientStore) RevokeAgent(id string) error {
-	return s.changeAgent(id, func(c *clientCredential) { c.Digest = "" })
-}
-
-// RemoveAgent deletes only a registered Agent and its current credential.
-func (s ClientStore) RemoveAgent(id string) error {
-	return s.update(func(file *clientFile) error {
+// RemoveAgent deletes the registration and returns its last active generation,
+// if any. A failed persistence operation returns no retirement confirmation.
+func (s ClientStore) RemoveAgent(id string) (string, error) {
+	var retired string
+	err := s.update(func(file *clientFile) error {
 		for i, c := range file.Clients {
 			if c.ID == id && c.AgentType != "" {
+				retired = c.grantReference()
 				file.Clients = append(file.Clients[:i], file.Clients[i+1:]...)
 				return nil
 			}
 		}
 		return ErrAgentNotFound
 	})
+	if err != nil {
+		return "", err
+	}
+	return retired, nil
 }

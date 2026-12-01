@@ -117,6 +117,96 @@ func TestAgentManagementCLIAndHTTPShareOnlyPublicIdentity(t *testing.T) {
 	}
 }
 
+func TestCredentialChangeIdentifiesRetirementAcrossHostsSharingAStore(t *testing.T) {
+	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())
+	store, err := config.DefaultClientStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	operator, err := store.LoadOrCreateLocalClientToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(httpAuthTokenEnvVar, operator)
+	first := httptest.NewServer(requireClientToken(store, guiapi.AgentHandler(store)))
+	defer first.Close()
+	secondStore := config.ClientStore{Path: store.Path}
+	second := httptest.NewServer(requireClientToken(secondStore, guiapi.AgentHandler(secondStore)))
+	defer second.Close()
+	agent, original, err := store.AddAgent("private", "Retirement test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotate := func(endpoint string) (string, *app.AgentRegistrationChange) {
+		t.Helper()
+		r, err := manageAgent(t.Context(), endpoint, app.AgentRequest{Action: "rotate", ID: agent.ID})
+		if err != nil || r.Token == "" {
+			t.Fatal("rotation failed", err)
+		}
+		return r.Token, r.RegistrationChange
+	}
+	check := func(change *app.AgentRegistrationChange, retired string) {
+		t.Helper()
+		if change == nil || change.AgentID != agent.ID || change.RetiredGeneration != retired {
+			t.Fatal("registration update did not identify the expected retirement")
+		}
+	}
+	replacement, rotated := rotate(first.URL)
+	check(rotated, config.CredentialGenerationTag(original))
+	var out bytes.Buffer
+	err = runAgent(t.Context(), []string{"revoke", "--endpoint", second.URL, agent.ID}, nil, &out)
+	var revoked app.AgentResult
+	if err != nil || json.Unmarshal(out.Bytes(), &revoked) != nil || strings.Contains(out.String(), replacement) {
+		t.Fatal("invalid public CLI retirement response", err)
+	}
+	check(revoked.RegistrationChange, config.CredentialGenerationTag(replacement))
+	reissued, alreadyRevoked := rotate("")
+	check(alreadyRevoked, "")
+	removed, err := manageAgent(t.Context(), first.URL, app.AgentRequest{Action: "remove", ID: agent.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(removed.RegistrationChange, config.CredentialGenerationTag(reissued))
+}
+
+func TestRotationPreservesPrivateDeliveryWhenRetirementCannotBeConfirmed(t *testing.T) {
+	t.Setenv(httpAuthTokenEnvVar, "fixture-management")
+	id := "CL-0123456789abcdef0123456789abcdef"
+	secret := strings.Repeat("23", 32)
+	for _, tc := range []struct {
+		name   string
+		change any
+	}{
+		{"missing", nil},
+		{"malformed object", []string{"invalid"}},
+		{"missing generation", map[string]string{"agent_id": id}},
+		{"null generation", map[string]any{"agent_id": id, "retired_generation": nil}},
+		{"other identity", &app.AgentRegistrationChange{AgentID: "CL-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+		{"bad reference", &app.AgentRegistrationChange{AgentID: id, RetiredGeneration: "invalid"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				result := map[string]any{"credential": secret}
+				if tc.change != nil {
+					result["registration_change"] = tc.change
+				}
+				_ = json.NewEncoder(w).Encode(result)
+			}))
+			defer host.Close()
+			var output bytes.Buffer
+			path := filepath.Join(t.TempDir(), "new-credential")
+			err := runAgent(t.Context(), []string{"rotate", "--endpoint", host.URL, "--credential-file", path, id}, nil, &output)
+			if err == nil || !strings.Contains(err.Error(), "new credential saved") || strings.Contains(err.Error(), secret) || output.Len() != 0 {
+				t.Fatal("unconfirmed rotation did not report private delivery safely")
+			}
+			delivered, err := os.ReadFile(path)
+			if err != nil || string(delivered) != secret+"\n" {
+				t.Fatal("verified one-time credential lost", err)
+			}
+		})
+	}
+}
+
 func TestUpgradeRejectsOldManagementCredentialAcrossHost(t *testing.T) {
 	previous := strings.Repeat("ab", 32)
 	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
@@ -506,7 +596,7 @@ func TestTwoAgentIdentitiesShareHTTPHostAndIsolateRevocation(t *testing.T) {
 	if err != nil || !bytes.Contains(data, []byte(ids[0])) || !bytes.Contains(data, []byte(ids[1])) {
 		t.Fatal("missing identity attribution", err)
 	}
-	if err := store.RevokeAgent(ids[0]); err != nil {
+	if _, err := store.RevokeAgent(ids[0]); err != nil {
 		t.Fatal(err)
 	}
 	if result, err := call(ctx, 0, "terminal_read_activity", "board"); err == nil && !result.IsError {

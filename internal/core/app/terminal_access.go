@@ -89,7 +89,7 @@ func (a *Application) SetTemporaryReader(ctx context.Context, id, generation, re
 	if err := CheckHostManagement(ctx); err != nil {
 		return err
 	}
-	if !config.ValidTerminalReaderID(reader) {
+	if !config.ValidClientID(reader) {
 		return errors.New("invalid reader identity")
 	}
 	p := &a.access

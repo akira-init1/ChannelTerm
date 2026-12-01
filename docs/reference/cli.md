@@ -277,7 +277,14 @@ pass `--endpoint MCP_URL` before the positional ID and provide its management cr
 `CHANNELTERM_HTTP_AUTH_TOKEN`. Use HTTPS or a loopback tunnel. Ordinary Agent credentials cannot
 administer identities. See [Agent setup](../getting-started/http-authentication-migration.md).
 
-A credential change confirms the registration store update. For running file tasks,
+A successful rotation, revocation or removal reports the affected `agent_id`
+in `registration_change`. When `retired_generation` is nonempty, match it against
+the grant reference in resource permissions to identify rules for the old
+credential. The reference is safe to record and cannot sign in. Upgrade the Host
+and CLI together. If a remote rotation returns a valid new credential with
+missing or invalid retirement evidence, the CLI saves the credential to the
+requested private file and reports an error. Inspect the registration before retrying.
+For running file tasks,
 withdraw the applicable file permissions on each owner and check task status. A
 single Host's response covers only its own publication.
 

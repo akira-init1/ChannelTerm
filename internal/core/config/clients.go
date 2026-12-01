@@ -112,11 +112,21 @@ func (s ClientStore) GrantReference(clientID string) (string, error) {
 		return "", err
 	}
 	for _, c := range file.Clients {
-		if c.ID == clientID && c.Digest != "" && (c.Kind == "user" || c.AgentType != "") {
-			return credentialTagFromDigest(c.Digest), nil
+		if c.ID == clientID {
+			if ref := c.grantReference(); ref != "" {
+				return ref, nil
+			}
+			break
 		}
 	}
 	return "", errors.New("active client credential not found")
+}
+
+func (c clientCredential) grantReference() string {
+	if c.Digest == "" || c.Kind != "user" && c.AgentType == "" {
+		return ""
+	}
+	return credentialTagFromDigest(c.Digest)
 }
 
 // CredentialGenerationTag binds a verified bearer to its issuance for resource
@@ -124,6 +134,12 @@ func (s ClientStore) GrantReference(clientID string) (string, error) {
 func CredentialGenerationTag(token string) string {
 	digest := sha256.Sum256([]byte(token))
 	return credentialTagFromDigest(hex.EncodeToString(digest[:]))
+}
+
+// ValidCredentialGeneration checks the canonical encoding of a non-bearer grant reference.
+func ValidCredentialGeneration(tag string) bool {
+	raw, err := hex.DecodeString(tag)
+	return err == nil && len(raw) == sha256.Size && tag == hex.EncodeToString(raw)
 }
 
 func credentialTagFromDigest(digest string) string {
