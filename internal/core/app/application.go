@@ -532,7 +532,7 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 				}
 			}
 			if controlErr == nil && owner != "" {
-				if lease := a.leases.leases[terminal.ID()]; (lease.credential != nil || lease.writer != nil || requestTerminalGrant(ctx) != nil) && !lease.writeAttempted {
+				if lease := a.leases.leases[terminal.ID()]; (lease.credential != nil || lease.writer != nil || len(terminalTaskFrom(ctx)) > 0) && !lease.writeAttempted {
 					lease.writeAttempted = true
 					a.leases.leases[terminal.ID()] = lease
 				}

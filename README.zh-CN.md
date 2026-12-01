@@ -13,7 +13,7 @@ ChannelTerm 让你和 AI 客户端共享真实的串口或 SSH 终端：读取�
 > 本文是简体中文入口。行为、参数和兼容性以英文 [README](README.md)、当前源码及
 > `channelterm --help` 为准。
 
-对于短暂的启动窗口，可由 Host 打断 U-Boot 并确认提示符。排查失败时可导出诊断 ZIP，按需包含原始字节。[U-Boot 与诊断操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
+对于短暂的启动窗口，可由 Host 打断 U-Boot 并确认提示符。排查失败时可导出诊断 ZIP，按需包含原始字节。Agent 需要当前串口登记上的 `uboot` 授权。 [U-Boot 与诊断操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
 
 所有 Session 现在默认采用经过身份验证的操作控制。新版 CLI/Electron 自动适配；旧写入客户端和无身份 stdio 需要迁移。人工接管先撤销旧操作的写入，再执行恢复，并持续暂停 AI，直到明确允许。无法确认恢复时可能关闭 Session；不重放被打断的输入。参见[迁移指南](docs/getting-started/http-authentication-migration.md#default-controlled-sessions)。
 

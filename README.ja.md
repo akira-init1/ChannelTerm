@@ -13,7 +13,7 @@ GDB を使えば、AI にブレークポイント設定、Linux プログラム�
 > この文書は日本語版の入口です。動作、オプション、互換性については、英語版
 > [README](README.md)、現在のソースコード、および `channelterm --help` が基準です。
 
-短い起動待ち時間でも、Host が U-Boot を中断し、プロンプトを確認できます。障害調査用の診断 ZIP を出力でき、生バイトの収録は任意です。[U-Boot と診断の手順](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
+短い起動待ち時間でも、Host が U-Boot を中断し、プロンプトを確認できます。障害調査用の診断 ZIP を出力でき、生バイトの収録は任意です。Agent には現在のシリアル接続に対する `uboot` 権限が必要です。 [U-Boot と診断の手順](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
 
 すべての Session は認証済み操作制御を標準で使用します。新版 CLI/Electron は自動対応しますが、旧書き込みクライアントと未認証 stdio は移行が必要です。人間による引き継ぎは旧操作の書き込みを失効させてから復旧し、明示的に許可するまで AI を停止します。復旧を確認できない場合は Session を閉じます。中断した入力は再送しません。[移行ガイド](docs/getting-started/http-authentication-migration.md#default-controlled-sessions)を参照してください。
 

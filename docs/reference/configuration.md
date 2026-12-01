@@ -68,6 +68,8 @@ endpoint = "/dev/ttyUSB0"
 read = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
 # Enable raw input only for an intended writer with Host writes enabled.
 # write = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
+# On serial registrations, grant managed boot entry independently.
+# uboot = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
 # Grant the managed terminal_exec operation independently.
 # exec = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
 ```
@@ -90,6 +92,7 @@ Removing that writer and publishing again fences queued writes, cancels affected
 and preserves partial effects. An untouched terminal lease can release the stream. If a partial
 command may remain, the Host closes the affected registration. A new grant requires fresh admission.
 A managed command requires its own `exec` grant and Host write access. Withdrawing it cancels affected commands. The Host allows bounded cleanup and isolates the original stream if device I/O stalls.
+Managed boot entry requires `uboot` on the serial registration and Host write access. Reboot mode additionally requires `exec` because the caller supplies a shell command. Diagnostic capture additionally requires `read`. The executing Host cancels the task when any required grant is withdrawn. Republishing a grant admits only new tasks.
 Terminal read includes attachment events and requires no Host write grant.
 For an unbound Session, the executing Host keeps each Agent's temporary terminal
 permissions in memory. Closing the Session, binding it to a saved Channel,

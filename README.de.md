@@ -14,7 +14,7 @@ Mit GDB kann die KI Haltepunkte setzen, Linux-Programme schrittweise ausführen 
 > sind das englische [README](README.md), der aktuelle Quellcode und `channelterm --help`
 > maßgeblich.
 
-Bei kurzen Boot-Zeitfenstern kann der Host U-Boot unterbrechen und die Eingabeaufforderung prüfen. Exportieren Sie zur Fehleranalyse ein Diagnose-ZIP, optional mit Rohbytes. [U-Boot und Diagnose](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
+Bei kurzen Boot-Zeitfenstern kann der Host U-Boot unterbrechen und die Eingabeaufforderung prüfen. Exportieren Sie zur Fehleranalyse ein Diagnose-ZIP, optional mit Rohbytes. Agenten benötigen für die serielle Registrierung die Berechtigung `uboot`. [U-Boot und Diagnose](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
 Alle Sessions verwenden jetzt authentifizierte Operationskontrolle. Aktuelle CLI/Electron-Clients passen sich automatisch an; ältere Schreibclients und nicht registriertes stdio müssen migriert werden. Eine menschliche Übernahme sperrt alte Operationen vor der Wiederherstellung und pausiert die KI bis zur ausdrücklichen Freigabe. Unbestätigte Wiederherstellung kann die Session schließen; unterbrochene Eingaben werden nie erneut gesendet. Siehe [Migrationsanleitung](docs/getting-started/http-authentication-migration.md#default-controlled-sessions).
 

@@ -13,7 +13,7 @@ ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：�
 > 本文是繁體中文入口。行為、參數與相容性以英文 [README](README.md)、目前原始碼及
 > `channelterm --help` 為準。
 
-對於短暫的啟動視窗，可由 Host 中斷 U-Boot 並確認提示符。排查失敗時可匯出診斷 ZIP，按需包含原始位元組。[U-Boot 與診斷操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
+對於短暫的啟動視窗，可由 Host 中斷 U-Boot 並確認提示符。排查失敗時可匯出診斷 ZIP，按需包含原始位元組。Agent 需要目前序列埠登錄上的 `uboot` 授權。 [U-Boot 與診斷操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
 
 所有 Session 現在預設採用經過身分驗證的操作控制。新版 CLI/Electron 自動配合；舊寫入客戶端與無身分 stdio 需要遷移。人工接管先撤銷舊操作的寫入，再執行恢復，並持續暫停 AI，直到明確允許。無法確認恢復時可能關閉 Session；不重播被中斷的輸入。請參閱[遷移指南](docs/getting-started/http-authentication-migration.md#default-controlled-sessions)。
 

@@ -18,7 +18,7 @@ func (*enterUBootTool) Name() string { return "terminal_enter_uboot" }
 
 // Description explains evidence-based preparation, write effects, and confirmation.
 func (*enterUBootTool) Description() string {
-	return "Interrupt one U-Boot countdown on an existing serial Session and confirm entry using Host-side raw-byte matching. No skill installation is required.\n\n" +
+	return "Interrupt one U-Boot countdown on an existing serial Session and confirm entry using Host-side raw-byte matching. An Agent needs this registration's uboot grant. Reboot mode also requires exec, and diagnostic capture requires read.\n\n" +
 		"Select: use terminal_list_sessions if the intended Session is unknown. If current evidence already establishes an idle U-Boot prompt, use terminal_write for authorized commands, not this entry tool or Bash-only terminal_exec. An old buffered prompt alone does not establish current state.\n\n" +
 		"Prepare: inspect boot output with terminal_read (hex/base64 for non-UTF-8 bytes), supplied firmware configuration, or settings verified for this board and firmware. Select the literal markers and exact interrupt bytes from that evidence. An explicit any-key prompt permits a space; a generic countdown does not identify the required key or string. If a required setting is unknown, ask the user only for that missing detail before calling; reuse known answers. Do not guess or cycle through keys. The tool does not discover settings or ask questions during execution.\n\n" +
 		"Run: stay within the user's authorized hardware action; an explicit request to enter U-Boot need not be reconfirmed. Choose wait_reset for manual reset, or reboot only from a verified idle Bash prompt with an explicit command. Before calling, save the terminal_session_events cursor; in another request observe the matching OPERATION_STATE ready event before manual reset. Prepare before resetting rather than relying on model round trips during the countdown. The Host manages its lease and sends the interrupt at most once.\n\n" +
@@ -81,6 +81,8 @@ func (t *enterUBootTool) Call(ctx context.Context, input json.RawMessage) (tool.
 		switch {
 		case errors.Is(err, app.ErrInvalidUBootRequest):
 			code = "invalid_input"
+		case errors.Is(err, app.ErrClientPermissionDenied):
+			code = "permission_denied"
 		case errors.Is(err, app.ErrSessionBusy):
 			code = "session_busy"
 		case errors.Is(err, app.ErrSessionNotFound):

@@ -534,6 +534,8 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	}
 	message := err.Error()
 	switch {
+	case errors.Is(err, app.ErrTerminalBootGrantRequired):
+		message += ". Ask the operator to verify boot operation access on this serial registration."
 	case errors.Is(err, app.ErrTerminalExecGrantRequired):
 		message += ". Ask the operator to publish managed command permission for this credential on the executing Host."
 	case errors.Is(err, app.ErrTerminalWriteGrantRequired):
@@ -542,6 +544,8 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 		message += ". Ask the Host operator to open AI Integration > Agent identities > Agent permissions, or run channelterm clients grant <CLIENT_ID> on the target Host. Wait for confirmation before issuing a new request."
 	case errors.Is(err, app.ErrClientPermissionDenied):
 		switch name {
+		case "terminal_enter_uboot":
+			message += ". Verify boot operation permission, command permission for reboot mode, and terminal read permission for capture."
 		case "terminal_write", "terminal_write_leased", "terminal_acquire_lease", "terminal_renew_lease", "terminal_release_lease":
 			message += ". Ask the operator to verify terminal write permission for this credential and registration on the executing Host."
 		case "terminal_read", "terminal_wait", "terminal_read_activity", "terminal_wait_activity", "terminal_session_events", "terminal_session_attach", "terminal_session_detach", "terminal_wait_file_transfer", "terminal_read_diagnostic":

@@ -93,6 +93,8 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 	protocols := []string{"serial"}
 	if saved.Backend == "ssh" {
 		protocols = []string{"scp", "sftp"}
+	} else if saved.Backend == "serial" {
+		info.Capabilities = append(info.Capabilities, "terminal.uboot")
 	}
 	for _, protocol := range protocols {
 		info.Capabilities = append(info.Capabilities, "file."+protocol+".receive", "file."+protocol+".send")
@@ -107,11 +109,16 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 	}
 	a.access.mu.Lock()
 	canRead := owner.credential != "" && a.access.terminalPolicies[ref].rule.Read[owner.clientID] == owner.credential
-	writer := a.access.terminalPolicies[ref].writers[owner.clientID]
-	canWrite := writer != nil && writer.issuance == owner.credential && writer.lifetime.Err() == nil && CheckClientAccess(ctx, ClientWrite) == nil
-	command := a.access.terminalPolicies[ref].commands[owner.clientID]
-	canExec := command != nil && command.issuance == owner.credential && !command.revoked() && CheckClientAccess(ctx, ClientWrite) == nil
+	policy := a.access.terminalPolicies[ref]
+	writeAllowed := CheckClientAccess(ctx, ClientWrite) == nil
+	canWrite := writeAllowed && policy.grant(owner.clientID, owner.credential, rawTerminalInput) != nil
+	canExec := writeAllowed && policy.grant(owner.clientID, owner.credential, managedTerminalCommand) != nil
+	canBoot := writeAllowed && saved.Backend == "serial" && policy.grant(owner.clientID, owner.credential, bootEntry) != nil
 	a.access.mu.Unlock()
+	if canBoot {
+		info.Permissions = append(info.Permissions, "terminal.uboot")
+		info.Availability = "terminal_granted"
+	}
 	if canExec {
 		info.Permissions = append(info.Permissions, "terminal.exec")
 		info.Availability = "terminal_granted"

@@ -13,7 +13,7 @@ Avec GDB, l’IA peut poser des points d’arrêt, parcourir un programme Linux 
 > Ce document est la page d’entrée en français. Le [README anglais](README.md), le code source
 > actuel et `channelterm --help` font autorité pour le comportement, les options et la compatibilité.
 
-Pour les courtes fenêtres de démarrage, le Host peut interrompre U-Boot et vérifier l’invite. Exportez un ZIP de diagnostic, avec les octets bruts en option, pour analyser les échecs. [Procédure U-Boot et diagnostic](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
+Pour les courtes fenêtres de démarrage, le Host peut interrompre U-Boot et vérifier l’invite. Exportez un ZIP de diagnostic, avec les octets bruts en option, pour analyser les échecs. Les agents doivent disposer du droit `uboot` sur la connexion série enregistrée. [Procédure U-Boot et diagnostic](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
 Toutes les Sessions utilisent désormais un contrôle des opérations authentifié. Les clients CLI/Electron actuels s’adaptent automatiquement ; les anciens clients en écriture et stdio non enregistré doivent migrer. La reprise humaine bloque les anciennes opérations avant la restauration et suspend l’IA jusqu’à une autorisation explicite. Une restauration non confirmée peut fermer la Session ; les entrées interrompues ne sont jamais rejouées. Voir le [guide de migration](docs/getting-started/http-authentication-migration.md#default-controlled-sessions).
 

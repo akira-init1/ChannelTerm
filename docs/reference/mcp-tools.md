@@ -759,6 +759,7 @@ These are additive metadata fields; the tools and result schemas are unchanged. 
 ## `terminal_enter_uboot`
 
 Purpose: interrupt one serial boot countdown in the Host and confirm a fresh U-Boot prompt.
+An Agent needs Host write access and `uboot` permission on the current serial registration. `reboot` also requires `exec`, and `diagnostics: capture` requires `read`. Losing any required grant cancels that task.
 This is a write-capable, non-idempotent operation that can reboot the target. It uses the existing
 terminal lease and refuses competing managed operations. Stay within explicit user authorization;
 an existing request to enter U-Boot need not be reconfirmed, but does not authorize repeated resets.

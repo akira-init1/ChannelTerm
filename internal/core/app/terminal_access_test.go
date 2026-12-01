@@ -294,11 +294,21 @@ func TestCommandGrantWithdrawalAllowsVerifiedCleanup(t *testing.T) {
 	}
 }
 
-func TestCommandGrantWithdrawalReleasesBlockedWrite(t *testing.T) {
+func TestManagedGrantWithdrawalReleasesBlockedWrite(t *testing.T) {
+	for _, boot := range []bool{false, true} {
+		name := "command"
+		if boot {
+			name = "boot"
+		}
+		t.Run(name, func(t *testing.T) { checkBlockedTaskWithdrawal(t, boot) })
+	}
+}
+
+func checkBlockedTaskWithdrawal(t *testing.T, boot bool) {
 	synctest.Test(t, func(t *testing.T) {
 		a, _, _ := instanceFixture(t)
 		board := newBlockingWriteSession("command-board")
-		if err := a.manager.Register(board); err != nil {
+		if err := a.manager.RegisterWithMetadata(board, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
 			t.Fatal(err)
 		}
 		writer := controlTestWriter(t, a, board.ID())
@@ -319,8 +329,23 @@ func TestCommandGrantWithdrawalReleasesBlockedWrite(t *testing.T) {
 			}
 		}
 		set(credentialGeneration(writer))
+		if boot {
+			if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), board.ID(), generation, "uboot", fixtureWriterID, credentialGeneration(writer)); err != nil {
+				t.Fatal(err)
+			}
+		}
 		done := make(chan error, 1)
-		go func() { _, err := a.ExecuteTerminalCommand(ctx, ref, "pwd"); done <- err }()
+		go func() {
+			if boot {
+				request := bootTestRequest()
+				request.Mode, request.RebootCommand = "reboot", "fixture"
+				_, err := a.EnterUBoot(ctx, ref, request)
+				done <- err
+				return
+			}
+			_, err := a.ExecuteTerminalCommand(ctx, ref, "pwd")
+			done <- err
+		}()
 		select {
 		case <-board.writeStarted:
 		case err := <-done:
@@ -342,6 +367,96 @@ func TestCommandGrantWithdrawalReleasesBlockedWrite(t *testing.T) {
 			t.Fatal("isolated another registration")
 		}
 	})
+}
+
+func TestRevokingRequiredBootPermissionCancelsOriginalTask(t *testing.T) {
+	for _, effect := range []terminalEffect{bootEntry, managedTerminalCommand, terminalObservation} {
+		t.Run(string(effect), func(t *testing.T) {
+			a, board := newSerialTestApplication(t)
+			ctx := controlTestClient(t, a, fixtureWriterID, "agent")
+			ref, _ := a.manager.Reference(board.ID())
+			generation, _ := a.manager.RegistrationIdentity(board.ID(), ref)
+			set := func(operation terminalEffect, issuance string) {
+				t.Helper()
+				if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), board.ID(), generation, string(operation), fixtureWriterID, issuance); err != nil {
+					t.Fatal(err)
+				}
+			}
+			request := bootTestRequest()
+			tag := credentialGeneration(ctx)
+			set(bootEntry, tag)
+			switch effect {
+			case managedTerminalCommand:
+				set(effect, tag)
+				request.Mode, request.RebootCommand = "reboot", "fixture"
+			case terminalObservation:
+				set(effect, tag)
+				request.Capture = true
+			}
+			idle, err := a.SessionControl(ctx, ref)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var result UBootResult
+			done := make(chan error, 1)
+			go func() {
+				var runErr error
+				result, runErr = a.EnterUBoot(WithControlProof(ctx, controlProof(idle)), ref, request)
+				done <- runErr
+			}()
+			waitBootReady(t, board)
+			set(effect, "")
+			set(effect, tag)
+			select {
+			case err := <-done:
+				if !errors.Is(err, effect.denied()) || result.DiagnosticID != "" || board.State() != session.StateOpen {
+					t.Fatal("withdrawn boot task", result, err, board.State())
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("revocation did not cancel the original task")
+			}
+		})
+	}
+}
+
+type withdrawingBootCapture struct {
+	*fakeConnectedSession
+	withdraw func()
+}
+
+func (s *withdrawingBootCapture) ReadRecentActivity(limit int) (session.ActivityChunk, error) {
+	chunk, err := s.fakeConnectedSession.ReadRecentActivity(limit)
+	s.withdraw()
+	return chunk, err
+}
+
+func TestBootCaptureWithdrawalDuringEncodingPreventsPublication(t *testing.T) {
+	a, board := newSerialTestApplication(t)
+	ctx := controlTestClient(t, a, fixtureWriterID, "agent")
+	ref, _ := a.manager.Reference(board.ID())
+	generation, _ := a.manager.RegistrationIdentity(board.ID(), ref)
+	set := func(op, tag string) {
+		t.Helper()
+		if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), board.ID(), generation, op, fixtureWriterID, tag); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tag := credentialGeneration(ctx)
+	set("uboot", tag)
+	set("read", tag)
+	work, finish, err := a.guardTerminalTask(ctx, board.ID(), ref, "fixture-owner", bootEntry, terminalObservation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finish(&err)
+	stream := &withdrawingBootCapture{board, func() {
+		set("read", "")
+		set("read", tag)
+	}}
+	archive, err := a.exportBootDiagnostics(context.WithoutCancel(work), stream, operationSource{}, &diagnosticCapture{}, UBootResult{})
+	if !errors.Is(err, ErrClientPermissionDenied) || archive.ID != "" || len(a.diagnostics.entries) != 0 {
+		t.Fatal("old capture published after regrant", archive, err)
+	}
 }
 
 func TestSavedChannelWriteRequiresPublicationForVerifiedTarget(t *testing.T) {

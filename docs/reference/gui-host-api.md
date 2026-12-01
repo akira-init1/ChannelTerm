@@ -116,7 +116,7 @@ separate from call status. Each use has `agent_id`, `session_id`, optional saved
 ## Temporary Session terminal access
 
 `POST /gui/v1/sessions/terminal-access` accepts a human management credential on
-the executing HTTP Host. Send `operation` (`read`, `write` or `exec`), `action` (`grant` or `revoke`), `session_id`,
+the executing HTTP Host. Send `operation` (`read`, `write`, `exec` or serial-only `uboot`), `action` (`grant` or `revoke`), `session_id`,
 `registration_generation` and `client_id`. A grant also requires the current
 non-bearer `credential_generation`. Omit that field when revoking.
 HTTP 204 confirms this Host published the change. An affected write or managed command may still be cleaning up. HTTP 409 indicates a stale

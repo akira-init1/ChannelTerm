@@ -129,6 +129,19 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 		return result, err
 	}
 	owner := "uboot-" + ownerToken
+	effects := []terminalEffect{bootEntry}
+	if r.Mode == "reboot" {
+		// The caller supplies shell input for this mode.
+		effects = append(effects, managedTerminalCommand)
+	}
+	if r.Capture {
+		effects = append(effects, terminalObservation)
+	}
+	ctx, finishAccess, err := a.guardTerminalTask(ctx, t.ID(), reference, owner, effects...)
+	if err != nil {
+		return result, err
+	}
+	defer finishAccess(&err)
 	ctx = context.WithValue(ctx, controlKindKey{}, "uboot")
 	if _, err = a.acquireSessionLease(ctx, t, reference, owner, LeaseTypeTerminal, nil); err != nil {
 		return result, err
@@ -171,8 +184,8 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 			}
 		}
 		result.ElapsedMS = time.Since(started).Milliseconds()
-		if capture != nil {
-			archive, captureErr := a.exportBootDiagnostics(t, source, capture, result)
+		if capture != nil && terminalTaskFrom(runCtx).denied() == nil {
+			archive, captureErr := a.exportBootDiagnostics(context.WithoutCancel(runCtx), t, source, capture, result)
 			if captureErr != nil {
 				result.DiagnosticError = "diagnostic archive unavailable"
 			} else {
@@ -251,6 +264,10 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 			result.Status = bootErrorStatus(readErr)
 			return result, readErr
 		}
+		if denied := terminalTaskFrom(runCtx).denied(); denied != nil {
+			result.Status = "cancelled"
+			return result, denied
+		}
 		cursor = chunk.Next
 		result.OutputEnd = uint64(cursor)
 		if capture != nil {
@@ -313,7 +330,7 @@ func bootErrorStatus(err error) string {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
-	case errors.Is(err, context.Canceled):
+	case errors.Is(err, context.Canceled), errors.Is(err, ErrClientPermissionDenied):
 		return "cancelled"
 	case errors.Is(err, session.ErrNotOpen), errors.Is(err, io.EOF):
 		return "session_closed"
@@ -365,12 +382,15 @@ func (m *bootMatcher) feed(data []byte, start uint64) {
 	}
 }
 
-func (a *Application) exportBootDiagnostics(t session.Session, source operationSource, c *diagnosticCapture, result UBootResult) (DiagnosticArchive, error) {
+func (a *Application) exportBootDiagnostics(ctx context.Context, t session.Session, source operationSource, c *diagnosticCapture, result UBootResult) (DiagnosticArchive, error) {
 	a.diagnostics.mu.Lock()
 	defer a.diagnostics.mu.Unlock()
+	if denied := terminalTaskFrom(ctx).denied(); denied != nil {
+		return DiagnosticArchive{}, denied
+	}
 	var failures []map[string]any
 	if result.Status != "entered" {
 		failures = []map[string]any{{"operation_id": result.OperationID, "tool": "terminal_enter_uboot", "code": result.Status, "output_cursor": result.OutputEnd}}
 	}
-	return a.buildDiagnosticLocked(context.Background(), t, source, c, true, "operation", &result, failures)
+	return a.buildDiagnosticLocked(ctx, t, source, c, true, "operation", &result, failures)
 }

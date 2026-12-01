@@ -333,6 +333,9 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	if owner != "" && !writer.task && controlExternal(ctx) && !sameController(ClientIdentityFromContext(ctx), lease.Client) {
 		return ErrLeaseNotOwned
 	}
+	if denied := terminalTaskFrom(ctx).denied(); denied != nil {
+		return denied
+	}
 	if requestTerminalGrant(ctx).revoked() || (owner != "" && lease.authorityRevoked()) {
 		return ErrClientPermissionDenied
 	}

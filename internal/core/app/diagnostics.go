@@ -308,6 +308,18 @@ func (a *Application) buildDiagnosticLocked(ctx context.Context, t session.Sessi
 	}
 	sum := sha256.Sum256(archive.Bytes())
 	meta := DiagnosticArchive{ID: "DIAG-" + token, Size: archive.Len(), SHA256: hex.EncodeToString(sum[:]), ExpiresAt: time.Now().UTC().Add(diagnosticTTL)}
+	if task := terminalTaskFrom(ctx); len(task) > 0 {
+		// Raw capture can finish encoding after withdrawal. Serialize only
+		// publication with the policy update, leaving ZIP creation outside.
+		a.access.mu.Lock()
+		defer a.access.mu.Unlock()
+		if err := task.denied(); err != nil {
+			return DiagnosticArchive{}, err
+		}
+		if err := CheckClientAccess(ctx, ClientRead); err != nil {
+			return DiagnosticArchive{}, err
+		}
+	}
 	a.diagnostics.prune(time.Now())
 	if len(a.diagnostics.entries) >= diagnosticCountLimit {
 		a.diagnostics.entries = append([]diagnosticEntry(nil), a.diagnostics.entries[1:]...)

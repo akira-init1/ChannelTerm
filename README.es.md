@@ -14,7 +14,7 @@ Con GDB, la IA puede establecer puntos de interrupción, recorrer programas Linu
 > fuente actual y `channelterm --help` son la referencia para el comportamiento, las opciones y la
 > compatibilidad.
 
-Para ventanas de arranque cortas, el Host puede interrumpir U-Boot y verificar el prompt. Exporte un ZIP de diagnóstico con bytes sin procesar opcionales para investigar fallos. [Flujo de U-Boot y diagnóstico](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
+Para ventanas de arranque cortas, el Host puede interrumpir U-Boot y verificar el prompt. Exporte un ZIP de diagnóstico con bytes sin procesar opcionales para investigar fallos. Los agentes necesitan el permiso `uboot` en el registro serie. [Flujo de U-Boot y diagnóstico](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
 Todas las Sessions usan ahora control de operaciones autenticado. Los clientes CLI/Electron actuales se adaptan automáticamente; los escritores antiguos y stdio sin registro deben migrar. La toma de control humana bloquea las operaciones antiguas antes de la recuperación y pausa la IA hasta una autorización explícita. Una recuperación no confirmada puede cerrar la Session; nunca se reenvían las entradas interrumpidas. Consulte la [guía de migración](docs/getting-started/http-authentication-migration.md#default-controlled-sessions).
 

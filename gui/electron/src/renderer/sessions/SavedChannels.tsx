@@ -81,7 +81,9 @@ export function SavedChannels({
                 </small>
                 {row.terminalPermissions.map((operation) => (
                   <small key={operation}>
-                    {t(`activityMonitor.tool.terminal_${operation}`)}
+                    {t(
+                      `activityMonitor.tool.terminal_${operation === "uboot" ? "enter_uboot" : operation}`,
+                    )}
                   </small>
                 ))}
                 {row.filePermissions.map(({ protocol, direction }) => (

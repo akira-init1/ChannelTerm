@@ -329,7 +329,7 @@ and require a known idle POSIX prompt. This adds no Session, Transport, or files
 
 ### U-Boot entry and diagnostic evidence
 
-`EnterUBoot` is a serial-only application operation using the existing terminal lease. It validates
+`EnterUBoot` captures the required permissions for the current credential issuance and serial registration in one snapshot. An Agent needs `uboot`, with `exec` for a caller-supplied reboot command and `read` for raw diagnostic capture. Each required grant can cancel the task. Write admission rechecks these lifetimes before submitting additional bytes. The operation uses the existing terminal lease. It validates
 bounded literal patterns and interrupt bytes before acquiring ownership, arms a fresh raw-output
 cursor, and publishes `OPERATION_STATE` readiness. Reboot mode requires a caller-verified idle Bash
 prompt. Its separate history-cleaned bootstrap keeps echo unchanged and does not wait for a Bash

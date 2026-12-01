@@ -64,6 +64,10 @@ export function savedChannelSummaries(value: unknown): SavedChannelSummary[] {
           terminalPermissions.push("write");
           continue;
         }
+        if (permission === "terminal.uboot" && backend === "serial") {
+          terminalPermissions.push("uboot");
+          continue;
+        }
         if (permission === "terminal.exec") {
           terminalPermissions.push("exec");
           continue;

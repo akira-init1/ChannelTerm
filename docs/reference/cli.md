@@ -347,6 +347,7 @@ channelterm agent session-access write grant SESSION_ID REGISTRATION_GENERATION 
 channelterm agent session-access write revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID
 ```
 
+Choose `uboot` to authorize managed boot entry on an open serial registration. Grant `exec` separately for reboot mode and `read` for diagnostic capture.
 Choose `exec` to permit a managed command on the verified registration. Choose `read` to expose the Session and its output, activity and events. Choose `write`
 to permit raw input, client leases and standalone control on this registration for an Agent
 whose Host write setting is enabled. Grant each independently. Use `revoke` with the

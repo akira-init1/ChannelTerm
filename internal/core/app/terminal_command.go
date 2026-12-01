@@ -83,10 +83,6 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 	if err != nil {
 		return TerminalCommandResult{}, err
 	}
-	ctx, err = a.admitTerminalEffect(ctx, source.metadata.Reference, managedTerminalCommand)
-	if err != nil {
-		return TerminalCommandResult{}, err
-	}
 	ctx, finish, err := a.beginHostWork(ctx, source.metadata.Reference)
 	if err != nil {
 		return TerminalCommandResult{}, err
@@ -102,27 +98,11 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		return TerminalCommandResult{}, err
 	}
 	owner := "terminal-command-" + ownerToken
-	if grant := requestTerminalGrant(ctx); grant != nil {
-		commandCtx, cancel := context.WithCancelCause(ctx)
-		done := make(chan struct{})
-		stop := context.AfterFunc(grant.lifetime, func() {
-			cancel(ErrTerminalExecGrantRequired)
-			select {
-			case <-done:
-			case <-time.After(terminalCommandRecoveryTimeout):
-				a.isolateRevokedCommand(terminal.ID(), reference, owner)
-			}
-		})
-		defer func() {
-			close(done)
-			stop()
-			cancel(nil)
-			if err != nil && grant.revoked() && !errors.Is(err, ErrTerminalExecGrantRequired) {
-				err = errors.Join(err, ErrTerminalExecGrantRequired)
-			}
-		}()
-		ctx = commandCtx
+	ctx, finishAccess, err := a.guardTerminalTask(ctx, terminal.ID(), reference, owner, managedTerminalCommand)
+	if err != nil {
+		return TerminalCommandResult{}, err
 	}
+	defer finishAccess(&err)
 	_, err = a.acquireSessionLease(ctx, terminal, reference, owner, LeaseTypeTerminal, nil)
 	if err != nil {
 		return TerminalCommandResult{}, err
@@ -247,23 +227,6 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 	}
 	released = true
 	return result, nil
-}
-
-// A blocked Channel write may outlive context cancellation. Claim only the
-// original task's stream, under the same lock as lease replacement, then close
-// outside that lock. A successor on the same registration owns a different lease.
-func (a *Application) isolateRevokedCommand(id, ref, owner string) {
-	a.leases.mu.Lock()
-	lease := a.leases.leases[id]
-	if lease.sessionReference != ref || !lease.heldBy(taskLeaseOwner(owner)) || !lease.writeAttempted {
-		a.leases.mu.Unlock()
-		return
-	}
-	terminal, claimed := a.manager.TakeRegistrationForClose(id, ref)
-	a.leases.mu.Unlock()
-	if claimed {
-		_ = a.manager.CloseRemoved(terminal, ref, "permission_revoked")
-	}
 }
 
 func terminalCommandExecutionError(ctx context.Context, fallback error) error {

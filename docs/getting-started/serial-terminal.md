@@ -8,6 +8,8 @@ markers. `terminal_enter_uboot` watches raw bytes inside the Host, avoiding mode
 short countdown window. Its [contract](../reference/mcp-tools.md#terminal_enter_uboot) includes
 board-dependent arguments and limits.
 
+For an Agent, the executing Host must publish `uboot` for this serial registration. Reboot mode also needs `exec` and raw diagnostic capture needs `read`. See [terminal permissions](../reference/configuration.md#saved-channel-terminal-permissions).
+
 Prepare these settings before resetting the board. Read retained output with `terminal_read`
 (hex/base64 if it is not valid UTF-8), or reuse settings verified for the same board and firmware.
 The caller or AI client selects the arguments; the tool does not discover them or pause to ask

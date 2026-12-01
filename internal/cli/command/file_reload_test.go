@@ -151,6 +151,21 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 		if err := Run(ctx, args, nil, io.Discard, io.Discard); err != nil {
 			t.Fatal(err)
 		}
+		args[4] = "uboot"
+		err := Run(ctx, args, nil, io.Discard, io.Discard)
+		if info.Metadata.Transport == "ssh" {
+			if err == nil {
+				t.Fatal("accepted boot permission on SSH")
+			}
+		} else {
+			if err != nil {
+				t.Fatal("grant temporary serial boot permission", err)
+			}
+			args[5] = "revoke"
+			if err := Run(ctx, args[:len(args)-1], nil, io.Discard, io.Discard); err != nil {
+				t.Fatal("withdraw temporary serial boot permission", err)
+			}
+		}
 	}
 	before := list()
 	if len(before) != 2 {
@@ -428,17 +443,48 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 		t.Fatal("command-only Agent received terminal history")
 	}
 	control("status", app.ControlProof{}, false)
-	status := call("terminal_control", map[string]any{"session_id": replacement.ID(), "action": "status"}, app.ControlProof{}, true)
-	var current struct{ Control app.ControlProof }
-	if err := decodeMCPContent("terminal_control", status.StructuredContent, &current); err != nil || current.Control.Version == "" {
-		t.Fatal("missing Session control proof", err)
+	sessionProof := func() app.ControlProof {
+		t.Helper()
+		status := call("terminal_control", map[string]any{"session_id": replacement.ID(), "action": "status"}, app.ControlProof{}, true)
+		var current struct{ Control app.ControlProof }
+		if err := decodeMCPContent("terminal_control", status.StructuredContent, &current); err != nil || current.Control.Version == "" {
+			t.Fatal("missing Session control proof", err)
+		}
+		return current.Control
 	}
-	completed := call("terminal_exec", map[string]any{"session_id": replacement.ID(), "command": "pwd", "timeout_ms": 3000}, current.Control, true)
+	completed := call("terminal_exec", map[string]any{"session_id": replacement.ID(), "command": "pwd", "timeout_ms": 3000}, sessionProof(), true)
 	var outcome struct {
 		ExitCode *int `json:"exit_code"`
 	}
 	if err := decodeMCPContent("terminal_exec", completed.StructuredContent, &outcome); err != nil || outcome.ExitCode == nil || *outcome.ExitCode != 7 {
 		t.Fatal("missing command completion", outcome, err)
+	}
+	boot := map[string]any{"session_id": replacement.ID(), "mode": "wait_reset", "countdown_pattern": "fixture countdown", "prompt_pattern": "fixture prompt", "boot_started_patterns": []string{"fixture started"}, "interrupt_data_hex": "20", "timeout_ms": 30}
+	bootCode := func() string {
+		t.Helper()
+		reply := call("terminal_enter_uboot", boot, sessionProof(), false)
+		var body struct{ Error struct{ Code string } }
+		if err := decodeMCPContent("terminal_enter_uboot", reply.StructuredContent, &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.Error.Code
+	}
+	if code := bootCode(); code != "permission_denied" {
+		t.Fatal("managed command grant allowed boot observation", code)
+	}
+	terminalRule.UBoot, terminalRule.Exec = terminalRule.Exec, nil
+	savePermissions()
+	if code := bootCode(); code != "timeout" {
+		t.Fatal("boot-only registration could not wait for a reset", code)
+	}
+	boot["diagnostics"] = "capture"
+	if code := bootCode(); code != "permission_denied" {
+		t.Fatal("boot-only registration captured raw history", code)
+	}
+	delete(boot, "diagnostics")
+	boot["mode"], boot["reboot_command"] = "reboot", "fixture"
+	if code := bootCode(); code != "permission_denied" {
+		t.Fatal("boot-only registration submitted a command", code)
 	}
 	if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: "relative"}}); err != nil {
 		t.Fatal(err)

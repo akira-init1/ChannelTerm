@@ -105,6 +105,17 @@ test("saved Channel IPC limits response fields and rejects malformed identities,
       },
     ],
   });
+  const [serial] = savedChannelSummaries({
+    channels: [
+      {
+        ...row,
+        backend: "serial",
+        state: "connected",
+        permissions: ["channel.discover", "terminal.uboot"],
+      },
+    ],
+  });
+  assert.deepEqual(serial?.terminalPermissions, ["uboot"]);
   assert.ok(connected);
   assert.deepEqual(connected.terminalPermissions, ["read", "exec", "write"]);
   assert.deepEqual(connected.filePermissions, [
@@ -131,6 +142,13 @@ test("saved Channel IPC limits response fields and rejects malformed identities,
     [{ ...row, permissions: ["channel.discover", "file.sftp.send"] }],
     [{ ...row, permissions: ["channel.discover", "terminal.read"] }],
     [{ ...row, permissions: ["channel.discover", "terminal.exec"] }],
+    [
+      {
+        ...row,
+        state: "connected",
+        permissions: ["channel.discover", "terminal.uboot"],
+      },
+    ],
     [
       {
         ...row,

@@ -23,6 +23,10 @@ var ErrTerminalWriteGrantRequired = fmt.Errorf("%w: terminal write permission re
 // on the selected registration.
 var ErrTerminalExecGrantRequired = fmt.Errorf("%w: managed command permission required on this registration", ErrClientPermissionDenied)
 
+// ErrTerminalBootGrantRequired means the credential cannot initiate a managed
+// boot operation on this serial registration.
+var ErrTerminalBootGrantRequired = fmt.Errorf("%w: boot operation permission required on this registration", ErrClientPermissionDenied)
+
 // Each continuously authorized issuance has one lifetime on this registration.
 type terminalGrant struct {
 	issuance string
@@ -42,38 +46,46 @@ func (w *terminalGrant) revoked() bool { return w != nil && w.lifetime.Err() != 
 // writeTarget already authenticated the principal. A human delegate still has
 // to prove its parent's live use and exact target at the Session write gate.
 func (a *Application) admitRawWriter(ctx context.Context, ref string) (context.Context, error) {
-	return a.admitTerminalEffect(ctx, ref, rawTerminalInput)
-}
-
-type terminalEffect int
-
-const (
-	rawTerminalInput terminalEffect = iota + 1
-	managedTerminalCommand
-)
-
-func (a *Application) admitTerminalEffect(ctx context.Context, ref string, effect terminalEffect) (context.Context, error) {
-	if effect != rawTerminalInput && effect != managedTerminalCommand {
-		return nil, ErrClientPermissionDenied
-	}
 	if localOperator(ctx) || CheckClientAccess(ctx, ClientManage) == nil {
 		return ctx, nil
 	}
-	client := ClientIdentityFromContext(ctx)
 	a.access.mu.Lock()
-	policy := a.access.terminalPolicies[ref]
-	grant := policy.writers[client.ID]
-	denied := ErrTerminalWriteGrantRequired
-	if effect == managedTerminalCommand {
-		grant = policy.commands[client.ID]
-		denied = ErrTerminalExecGrantRequired
-	}
+	grant := a.access.terminalPolicies[ref].grant(ClientIdentityFromContext(ctx).ID, credentialGeneration(ctx), rawTerminalInput)
 	a.access.mu.Unlock()
-	original := requestTerminalGrant(ctx)
-	if grant == nil || grant.issuance != credentialGeneration(ctx) || grant.revoked() || original != nil && original != grant {
-		return nil, denied
+	if prior := requestTerminalGrant(ctx); grant == nil || (prior != nil && grant != prior) {
+		return nil, ErrTerminalWriteGrantRequired
 	}
 	return context.WithValue(ctx, terminalGrantKey{}, grant), nil
+}
+
+type terminalEffect string
+
+const (
+	terminalObservation    terminalEffect = "read"
+	rawTerminalInput       terminalEffect = "write"
+	managedTerminalCommand terminalEffect = "exec"
+	bootEntry              terminalEffect = "uboot"
+)
+
+func (effect terminalEffect) denied() error {
+	switch effect {
+	case rawTerminalInput:
+		return ErrTerminalWriteGrantRequired
+	case managedTerminalCommand:
+		return ErrTerminalExecGrantRequired
+	case bootEntry:
+		return ErrTerminalBootGrantRequired
+	default:
+		return ErrClientPermissionDenied
+	}
+}
+
+func (p terminalPolicy) grant(client, issuance string, effect terminalEffect) *terminalGrant {
+	grant := p.grants[effect][client]
+	if issuance == "" || grant == nil || grant.issuance != issuance || grant.revoked() {
+		return nil
+	}
+	return grant
 }
 
 // ResolveChannelWriter captures the verified registration and the continuous
@@ -101,8 +113,7 @@ func (a *Application) ResolveChannelWriter(ctx context.Context, id, nickname str
 
 type terminalPolicy struct {
 	rule      config.TerminalAccessRule
-	writers   map[string]*terminalGrant
-	commands  map[string]*terminalGrant
+	grants    map[terminalEffect]map[string]*terminalGrant
 	temporary context.Context // non-nil for the lifetime of an unbound registration
 }
 
@@ -114,8 +125,12 @@ func (p *connectionAccess) publishTerminalPolicyLocked(ref string, rule config.T
 	}
 	old := p.terminalPolicies[ref]
 	policy := terminalPolicy{rule: rule, temporary: temporary,
-		writers:  publishTerminalGrants(old.writers, rule.Write, old.temporary, temporary),
-		commands: publishTerminalGrants(old.commands, rule.Exec, old.temporary, temporary),
+		grants: map[terminalEffect]map[string]*terminalGrant{
+			terminalObservation:    publishTerminalGrants(old.grants[terminalObservation], rule.Read, old.temporary, temporary),
+			rawTerminalInput:       publishTerminalGrants(old.grants[rawTerminalInput], rule.Write, old.temporary, temporary),
+			managedTerminalCommand: publishTerminalGrants(old.grants[managedTerminalCommand], rule.Exec, old.temporary, temporary),
+			bootEntry:              publishTerminalGrants(old.grants[bootEntry], rule.UBoot, old.temporary, temporary),
+		},
 	}
 	p.terminalPolicies[ref] = policy
 	for call := range p.calls {
@@ -133,6 +148,9 @@ func (p *connectionAccess) publishTerminalPolicyLocked(ref string, rule config.T
 // Keep a grant's identity across an uninterrupted publication. Cancellation only
 // signals users of that operation on this registration.
 func publishTerminalGrants(old map[string]*terminalGrant, allowed map[string]string, before, temporary context.Context) map[string]*terminalGrant {
+	if len(old) == 0 && len(allowed) == 0 {
+		return nil
+	}
 	grants := make(map[string]*terminalGrant, len(allowed))
 	for id, writer := range old {
 		if temporary == before && allowed[id] == writer.issuance {
@@ -225,6 +243,11 @@ func (a *Application) SetTemporaryTerminalAccess(ctx context.Context, id, genera
 		selected = &rule.Write
 	case "exec":
 		selected = &rule.Exec
+	case "uboot":
+		if issuance != "" && a.connectionFor(ref).Transport != "serial" {
+			return errors.New("boot access requires a serial registration")
+		}
+		selected = &rule.UBoot
 	}
 	grants := maps.Clone(*selected)
 	if issuance == "" {
@@ -331,6 +354,9 @@ func (a *Application) ReloadChannelTerminalAccess(ctx context.Context, id string
 		if err != nil {
 			return err
 		}
+		if len(rule.UBoot) > 0 && saved.Backend != "serial" {
+			return errors.New("boot access requires a serial Channel")
+		}
 		if !rule.MatchesTarget(saved) || !rule.MatchesTarget(binding.channel) {
 			return errors.New("terminal permissions differ from the saved or verified target")
 		}
@@ -343,13 +369,13 @@ func (a *Application) ReloadChannelTerminalAccess(ctx context.Context, id string
 	if p.bindings[id] != binding {
 		return ErrChannelNotOwned
 	}
-	if len(rule.Read) != 0 || len(rule.Write) != 0 || len(rule.Exec) != 0 {
+	if len(rule.Read) != 0 || len(rule.Write) != 0 || len(rule.Exec) != 0 || len(rule.UBoot) != 0 {
 		generation, resource := a.manager.RegistrationIdentity(binding.sessionID, binding.reference)
 		if generation != binding.generation || resource != id {
 			// During final cleanup the owner can still withdraw a subset of
 			// existing archive readers. Only a live, verified registration
 			// may receive a new or rotated credential.
-			if len(rule.Write) != 0 || len(rule.Exec) != 0 {
+			if len(rule.Write) != 0 || len(rule.Exec) != 0 || len(rule.UBoot) != 0 {
 				return ErrChannelNotOwned
 			}
 			current := p.terminalPolicies[binding.reference].rule.Read
