@@ -733,8 +733,13 @@ New executions have new transfer IDs even when the checkpoint ID remains the sam
 without these fields have unknown original provenance; missing event history is not reconstructed.
 
 `terminal_session_attach` and `terminal_session_detach` record one client's arrival or departure
-on the Session event stream. Send only `session_id`. Remove the former `actor` argument from
-existing calls. The Host checks observer access to the original registration and derives the event
+on the Session event stream. Attach accepts exactly one of `session_id`, `channel_id` or
+`channel`. A saved selector requires an authorized live binding. A nickname also requires
+discovery access. Pass `registration_generation` with a saved selector to reject a changed
+binding. The receipt contains `attached`, `session_id` and `session_ref`, plus
+`registration_generation` for a saved selector. Use that `session_ref` as the `session_id`
+on subsequent calls, including detach. Detach returns `detached` and both Session identifiers.
+The Host checks observer access to the original registration and derives the event
 actor from the authenticated client. An unidentified stdio observer is recorded as `unknown`.
 Other clients keep their attachments and any current writer retains its lease.
 

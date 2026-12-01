@@ -499,6 +499,8 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	code := "tool_error"
 	var classified interface{ ErrorCode() string }
 	switch {
+	case name == "terminal_session_attach" && errors.Is(err, app.ErrSessionNotFound):
+		code = "session_not_found"
 	case errors.Is(err, app.ErrManualOnly):
 		code = "manual_only"
 	case errors.Is(err, app.ErrHostDraining):

@@ -277,6 +277,35 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := catalog.SetVisibility(ctx, store, saved.ID, identity.ID, true); err != nil {
 		t.Fatal(err)
 	}
+	// A nickname can look like a native endpoint. Explicit selection always goes
+	// through the bound Channel and checks this credential's published grants.
+	if err := catalog.Rename(ctx, saved.ID, "COM8", ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(httpAuthTokenEnvVar, agent)
+	runSavedAttach := func(flag, value string) error {
+		return Run(ctx, []string{"attach", flag, value, "--endpoint", endpoint}, strings.NewReader("\x1dq"), io.Discard, io.Discard)
+	}
+	if err := runSavedAttach("--channel", saved.Name); err == nil {
+		t.Fatal("retired nickname still attached")
+	}
+	if err := runSavedAttach("--channel", "COM8"); err != nil {
+		t.Fatal("native-looking saved nickname", err)
+	}
+	view, err := attachMCPTarget(ctx, endpoint, "channel", "COM8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer view.Close()
+	if err := catalog.Rename(ctx, saved.ID, saved.Name, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := view.ReadRecent(ctx, 1); err != nil {
+		t.Fatal("rename invalidated an established attachment", err)
+	}
+	if err := runSavedAttach("--channel-id", saved.ID); err != nil {
+		t.Fatal("attach by saved ID", err)
+	}
 	activity, err := streamRead("terminal_read_activity", map[string]any{"channel": saved.Name})
 	if err != nil || activity["registration_generation"] != gen {
 		t.Fatal("activity from saved registration", activity, err)
@@ -468,6 +497,12 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if _, err := streamRead("terminal_wait", map[string]any{"channel": saved.Name, "registration_generation": gen, "cursor": 0, "timeout_ms": 100}); err == nil || !strings.Contains(err.Error(), "registration changed") {
 		t.Fatal("cursor from a replaced Session was not rejected", err)
 	}
+	if _, err := view.ReadRecent(ctx, 1); err == nil {
+		t.Fatal("saved attachment followed a replacement Session")
+	}
+	if _, err := streamRead("terminal_session_attach", map[string]any{"channel": saved.Name, "registration_generation": gen}); err == nil {
+		t.Fatal("attach accepted a stale registration generation")
+	}
 	fresh, err := streamRead("terminal_read", map[string]any{"channel": saved.Name})
 	if err != nil || fresh["registration_generation"] == nil || fresh["registration_generation"] == gen {
 		t.Fatal("new snapshot lacks a fresh generation", fresh, err)
@@ -532,6 +567,10 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	}
 	if _, err := streamRead("terminal_read", map[string]any{"channel": saved.Name}); err == nil {
 		t.Fatal("discoverable nickname bypassed withdrawal")
+	}
+	t.Setenv(httpAuthTokenEnvVar, agent)
+	if err := runSavedAttach("--channel", saved.Name); err == nil {
+		t.Fatal("discovery alone authorized a new attachment")
 	}
 	if err := reload(operator); err == nil || !strings.Contains(err.Error(), "validate") {
 		t.Fatalf("invalid candidate: %v", err)

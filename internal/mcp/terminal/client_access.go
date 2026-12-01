@@ -44,7 +44,7 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		}
 		_ = json.Unmarshal(input, &target)
 		callTarget := target.SessionID
-		if channelStream(t.Name()) || channelWrite(t.Name()) {
+		if channelRead(t.Name()) || channelWrite(t.Name()) {
 			selected, err := t.selectTerminal(ctx, input)
 			if err != nil {
 				return nil, err

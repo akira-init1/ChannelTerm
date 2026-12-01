@@ -101,11 +101,17 @@ func (s *mcpAttachSession) usesTemporaryHost() bool { return s.temporaryHost }
 // newMCPAttachSession connects to an MCP HTTP host and verifies that id is
 // currently registered there. endpoint must be the complete Streamable HTTP
 // MCP endpoint, such as http://127.0.0.1:37099/mcp.
-func newMCPAttachSession(ctx context.Context, endpoint, id string) (_ attachSession, err error) {
+func newMCPAttachSession(ctx context.Context, endpoint, id string) (attachSession, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil, ErrAttachSessionIDRequired
 	}
+	return attachMCPTarget(ctx, endpoint, "session_id", id)
+}
+
+// attachMCPTarget resolves a selector once at the executing Host. Later calls use
+// the live reference from its attachment receipt, including after a rename.
+func attachMCPTarget(ctx context.Context, endpoint, field, value string) (_ attachSession, err error) {
 	endpoint = strings.TrimSpace(endpoint)
 	if endpoint == "" {
 		return nil, errors.New("MCP endpoint is required")
@@ -120,15 +126,46 @@ func newMCPAttachSession(ctx context.Context, endpoint, id string) (_ attachSess
 		}
 	}()
 
-	attached := &mcpAttachSession{endpoint: endpoint, client: remote, temporaryHost: temporaryHost}
-	if err := attached.verify(ctx, id); err != nil {
+	const name = "terminal_session_attach"
+	result, err := requestMCPTool(ctx, remote, name, map[string]any{field: value})
+	if err != nil {
+		if result != nil && result.IsError {
+			var failure struct {
+				Error struct{ Code string }
+			}
+			if decodeMCPContent(name, result.StructuredContent, &failure) == nil && failure.Error.Code == "session_not_found" {
+				return nil, fmt.Errorf("%w: %q", ErrAttachedSessionNotFound, value)
+			}
+		}
 		return nil, err
 	}
-	if err := attached.call(ctx, "terminal_session_attach", map[string]any{"session_id": attached.reference}, nil); err != nil {
+	receipt, err := decodeAttachmentReceipt(name, result.StructuredContent)
+	if err != nil {
 		return nil, err
 	}
-	attached.attached = true
-	return attached, nil
+	return &mcpAttachSession{endpoint: endpoint, client: remote, temporaryHost: temporaryHost, id: receipt.ID, reference: receipt.Reference, attached: true}, nil
+}
+
+type attachmentReceipt struct {
+	ID        string `json:"session_id"`
+	Reference string `json:"session_ref"`
+	Attached  bool   `json:"attached"`
+	Detached  bool   `json:"detached"`
+}
+
+// The registration reference identifies the target of both the monitor and
+// subsequent terminal calls. Never substitute the caller's mutable selector.
+func decodeAttachmentReceipt(name string, content any) (attachmentReceipt, error) {
+	var receipt attachmentReceipt
+	if err := decodeMCPContent(name, content, &receipt); err != nil {
+		return attachmentReceipt{}, err
+	}
+	attach := name == "terminal_session_attach"
+	if receipt.ID == "" || receipt.Reference == "" || receipt.Reference == receipt.ID ||
+		receipt.Attached != attach || receipt.Detached == attach {
+		return attachmentReceipt{}, errors.New("Host returned an incomplete attachment receipt")
+	}
+	return receipt, nil
 }
 
 // runAttach is the unified user terminal entry point. A Session ID or short
@@ -427,7 +464,20 @@ func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader
 		return ErrAttachSessionIDRequired
 	}
 	target := args[0]
-	if strings.HasPrefix(target, "-") {
+	var selector string
+	if target == "--channel" || target == "--channel-id" {
+		if len(args) < 2 || strings.TrimSpace(args[1]) == "" {
+			return fmt.Errorf("%s requires a saved Channel target", target)
+		}
+		selector = "channel"
+		if target == "--channel-id" {
+			selector = "channel_id"
+			if !config.ValidChannelID(args[1]) {
+				return errors.New("--channel-id requires a valid saved Channel ID")
+			}
+		}
+		target, args = args[1], args[2:]
+	} else if strings.HasPrefix(target, "-") {
 		if len(args) != 1 || (target != "--help" && target != "-h") {
 			return errors.New("attach requires the target or Session before options; see channelterm attach --help")
 		}
@@ -467,7 +517,7 @@ func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader
 		return err
 	}
 	display := attachmentDisplay{codec: *codec, highlight: *highlightEnabled, statusBar: presentationOptions.statusBar, description: presentationOptions.description}
-	if classifyAttachDestination(target) == attachSerialDestination {
+	if selector == "" && classifyAttachDestination(target) == attachSerialDestination {
 		serialArgs := stripAttachControlFlags(args)
 		if *private {
 			serialArgs = append(serialArgs, fmt.Sprintf("--highlight=%t", *highlightEnabled))
@@ -488,13 +538,18 @@ func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader
 		if _, err := fmt.Fprintf(output, "Shared Session %s: %s (%s)\r\n", state, opened.Reference, opened.ID); err != nil {
 			return err
 		}
-		return runAttachedSession(ctx, *endpoint, opened.ID, display, input, output, newAttach, interrupts, nil)
+		return runAttachedSession(ctx, *endpoint, opened.Reference, display, input, output, newAttach, interrupts, nil)
 	}
 	if *private {
 		return errors.New("--private requires a serial target such as COM8 or /dev/ttyUSB0")
 	}
 	if hasAttachSerialOption(flags) {
 		return errors.New("serial options require a serial target such as COM8 or /dev/ttyUSB0")
+	}
+	if selector != "" {
+		newAttach = func(ctx context.Context, endpoint, value string) (attachSession, error) {
+			return attachMCPTarget(ctx, endpoint, selector, value)
+		}
 	}
 	return runAttachedSession(ctx, *endpoint, target, display, input, output, newAttach, interrupts, nil)
 }
@@ -538,7 +593,9 @@ func defineAttachSerialFlags(flags *flag.FlagSet) {
 // internal MCP protocol as a separate action users must learn.
 func writeAttachTargetUsage(output io.Writer) {
 	fmt.Fprintln(output, "Usage: channelterm attach TARGET_OR_SESSION [options]")
+	fmt.Fprintln(output, "       channelterm attach (--channel NAME | --channel-id ID) [options]")
 	fmt.Fprintln(output)
+	fmt.Fprintln(output, "Saved Channel selectors join an authorized, already bound Session on the selected Host.")
 	fmt.Fprintln(output, "attach COM8 or attach /dev/ttyUSB0 creates or joins a shared local Session Host connection.")
 	fmt.Fprintln(output, "attach SER-1 or a full session_id joins an existing shared Session.")
 	fmt.Fprintln(output, "--private (or --no-mcp) opens a local connection that MCP and other users cannot join.")
@@ -835,32 +892,6 @@ func ensureMCPHost(ctx context.Context, endpoint string) (*autoStartedMCPHost, e
 			}
 		}
 	}
-}
-
-// verify rejects a misspelled or already-closed Session before changing local
-// console mode. The lookup runs in the MCP host, where the Manager owns the
-// authoritative Session map.
-func (s *mcpAttachSession) verify(ctx context.Context, identifier string) error {
-	var listed struct {
-		Sessions []struct {
-			ID        string `json:"session_id"`
-			Reference string `json:"session_ref"`
-		} `json:"sessions"`
-	}
-	if err := s.call(ctx, "terminal_list_sessions", map[string]any{}, &listed); err != nil {
-		return err
-	}
-	for _, candidate := range listed.Sessions {
-		if candidate.ID == identifier || candidate.Reference == identifier {
-			if candidate.Reference == "" || candidate.ID == "" {
-				return errors.New("Host returned an incomplete Session registration")
-			}
-			s.reference = candidate.Reference
-			s.id = candidate.ID
-			return nil
-		}
-	}
-	return fmt.Errorf("%w: %q", ErrAttachedSessionNotFound, identifier)
 }
 
 // ReadRecent snapshots the latest retained output and yields the cursor for

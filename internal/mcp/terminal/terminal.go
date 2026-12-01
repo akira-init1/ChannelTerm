@@ -905,7 +905,7 @@ func (*attachSessionTool) Name() string { return "terminal_session_attach" }
 
 // Description explains that this marks an adapter attachment only.
 func (*attachSessionTool) Description() string {
-	return "Record one client attachment on the Session event stream without acquiring a lease or writing terminal bytes."
+	return "Attach to an active Session by ID, reference, saved Channel ID or visible nickname. Returns its exact live reference for subsequent calls. Requires terminal read permission."
 }
 
 // InputSchema identifies the Session. The Host supplies event provenance.
@@ -921,10 +921,11 @@ func (t *attachSessionTool) Call(ctx context.Context, input json.RawMessage) (to
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	if err := t.application.AttachSession(ctx, args.SessionID); err != nil {
+	id, ref, err := t.application.AttachSession(ctx, args.SessionID)
+	if err != nil {
 		return nil, err
 	}
-	return tool.Result{"attached": true}, nil
+	return tool.Result{"attached": true, "session_id": id, "session_ref": ref}, nil
 }
 
 // detachSessionTool records one CLI detachment without closing the Session.
@@ -947,10 +948,11 @@ func (t *detachSessionTool) Call(ctx context.Context, input json.RawMessage) (to
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	if err := t.application.DetachSession(ctx, args.SessionID); err != nil {
+	id, ref, err := t.application.DetachSession(ctx, args.SessionID)
+	if err != nil {
 		return nil, err
 	}
-	return tool.Result{"detached": true}, nil
+	return tool.Result{"detached": true, "session_id": id, "session_ref": ref}, nil
 }
 
 // reportFileTransferTool is the CLI-to-host bridge for file-transfer events.

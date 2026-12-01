@@ -98,6 +98,10 @@ channelterm attach SER-1
 channelterm attach 0123456789abcdef0123456789abcdef
 ```
 
+If the operator has already bound a saved Channel, run `channelterm attach --channel board-console`
+using its visible nickname. For another Host, add `--endpoint URL`. The Host checks terminal read
+access at attach time and while the view is in use.
+
 Each reader owns its own output and activity cursors. One Client reading output does not consume it
 for another Client. Session writes are serialized as complete payloads, including retries after
 short Transport writes, so concurrent payload bytes do not interleave.

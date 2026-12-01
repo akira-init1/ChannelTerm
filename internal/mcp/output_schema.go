@@ -137,9 +137,10 @@ func terminalOutputSchema(name string) (jsonSchema, bool) {
 		schema = fileTransferResultSchema()
 		schema.Properties["registration_generation"] = stringSchema()
 	case "terminal_session_attach":
-		schema = objectSchema(map[string]jsonSchema{"attached": booleanSchema()}, "attached")
+		schema = objectSchema(map[string]jsonSchema{"attached": booleanSchema(), "session_id": stringSchema(), "session_ref": stringSchema()}, "attached", "session_id", "session_ref")
+		schema.Properties["registration_generation"] = stringSchema()
 	case "terminal_session_detach":
-		schema = objectSchema(map[string]jsonSchema{"detached": booleanSchema()}, "detached")
+		schema = objectSchema(map[string]jsonSchema{"detached": booleanSchema(), "session_id": stringSchema(), "session_ref": stringSchema()}, "detached", "session_id", "session_ref")
 	case "terminal_report_file_transfer":
 		schema = objectSchema(map[string]jsonSchema{"published": booleanSchema()}, "published")
 	case "terminal_exec":

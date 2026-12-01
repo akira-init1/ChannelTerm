@@ -784,6 +784,7 @@ privacy flag, to a local private serial target.
 
 ```text
 channelterm attach TARGET_OR_SESSION [options]
+channelterm attach (--channel NAME | --channel-id ID) [options]
 ```
 
 `TARGET` is reserved as the transport-neutral destination position. Native serial targets can be
@@ -798,6 +799,8 @@ The normal target-first forms are:
 - `attach /dev/ttyUSB0`: the equivalent native-target form on Linux.
 - `attach SER-1`: attach to an existing Session by short reference.
 - `attach <session_id>`: attach by opaque ID.
+- `attach --channel board-console`: join the bound Session by its exact saved nickname. An Agent needs nickname visibility and terminal read access.
+- `attach --channel-id CH-0123456789abcdef0123456789abcdef`: join by immutable ID using terminal read access. Both saved selectors require a running Host and a verified live binding. They never open a device or start a Host.
 - `attach COM8 --private`: open a private local connection without MCP.
 
 A shared CLI view uses the registration captured when it attaches. If the Host opens a new

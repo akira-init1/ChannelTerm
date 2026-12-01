@@ -631,7 +631,9 @@ func TestChannelTerminalAccessFencesReadsAndRetainedArchives(t *testing.T) {
 		_, raw := a.ReadSession(ctx, info.ID, nil, 1)
 		_, activity := a.ReadSessionActivity(ctx, info.Metadata.Reference, nil, 1)
 		_, events := a.ReadSessionEvents(ctx, info.ID, nil, 1)
-		for _, err := range []error{raw, activity, events, a.AttachSession(ctx, info.ID), a.DetachSession(ctx, info.Metadata.Reference)} {
+		_, _, attach := a.AttachSession(ctx, info.ID)
+		_, _, detach := a.DetachSession(ctx, info.Metadata.Reference)
+		for _, err := range []error{raw, activity, events, attach, detach} {
 			if !errors.Is(err, want) {
 				t.Fatalf("observation returned %v, want %v", err, want)
 			}

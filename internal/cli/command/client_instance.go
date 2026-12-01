@@ -183,24 +183,23 @@ func (c *instanceMCPClient) CallTool(ctx context.Context, params *protocol.CallT
 	// Attachment monitoring is explicit and ends on detach, including during a
 	// long interactive pause. Short list queries do not register Session uses.
 	if params.Name == "terminal_session_attach" || params.Name == "terminal_session_detach" {
-		encoded, _ := json.Marshal(params.Arguments)
-		var args struct {
-			SessionID string `json:"session_id"`
+		receipt, receiptErr := decodeAttachmentReceipt(q.Name, result.StructuredContent)
+		if receiptErr != nil {
+			return nil, receiptErr
 		}
-		_ = json.Unmarshal(encoded, &args)
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		if params.Name == "terminal_session_attach" {
 			var use struct {
 				Use app.InstanceUse `json:"use"`
 			}
-			err = callMCPTool(ctx, c.ClientSession, "client_instance", map[string]any{"action": "use", "credential": c.proof, "key": "attach:" + args.SessionID, "session_id": args.SessionID, "kind": "monitor"}, &use)
+			err = callMCPTool(ctx, c.ClientSession, "client_instance", map[string]any{"action": "use", "credential": c.proof, "key": "attach:" + receipt.Reference, "session_id": receipt.Reference, "kind": "monitor"}, &use)
 			if err == nil {
-				c.monitors[args.SessionID] = use.Use.ID
+				c.monitors[receipt.Reference] = use.Use.ID
 			}
-		} else if id := c.monitors[args.SessionID]; id != "" {
+		} else if id := c.monitors[receipt.Reference]; id != "" {
 			err = callMCPTool(ctx, c.ClientSession, "client_instance", map[string]any{"action": "unuse", "credential": c.proof, "use_id": id}, nil)
-			delete(c.monitors, args.SessionID)
+			delete(c.monitors, receipt.Reference)
 		}
 	}
 	return result, err

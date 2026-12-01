@@ -288,10 +288,10 @@ func TestSSHRealAuthenticationTrustAndSharedLifecycle(t *testing.T) {
 			if opened.Reference == "" || opened.Reference != application.ListSessions()[0].Metadata.Reference {
 				t.Fatal("SSH creation did not identify the original registration")
 			}
-			if err := application.AttachSession(app.WithLocalOperator(t.Context()), opened.ID); err != nil {
+			if _, _, err := application.AttachSession(app.WithLocalOperator(t.Context()), opened.ID); err != nil {
 				t.Fatal(err)
 			}
-			if err := application.DetachSession(app.WithLocalOperator(t.Context()), opened.ID); err != nil {
+			if _, _, err := application.DetachSession(app.WithLocalOperator(t.Context()), opened.ID); err != nil {
 				t.Fatal(err)
 			}
 			live, ok := manager.Get(opened.ID)

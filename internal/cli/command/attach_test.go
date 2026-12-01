@@ -1359,3 +1359,34 @@ func TestAttachRequiresTargetBeforeOptions(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedAttachRejectsInvalidTargetAndSerialOptions(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--channel"}, "requires a saved Channel"},
+		{[]string{"--channel-id", "COM8"}, "valid saved Channel ID"},
+		{[]string{"--channel", "COM8", "--baud", "9600"}, "serial options require"},
+		{[]string{"--channel", "COM8", "--private"}, "--private requires"},
+		{[]string{"--channel", "-fixture", "--no-mcp"}, "--private requires"},
+	} {
+		err := runAttach(t.Context(), tc.args, strings.NewReader(""), io.Discard, nil)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("args=%q err=%v, want %q", tc.args, err, tc.want)
+		}
+	}
+}
+
+func TestAttachmentReceiptRequiresConfirmedActionAndDistinctReference(t *testing.T) {
+	for _, receipt := range []map[string]any{
+		{"attached": true, "session_id": "board"},
+		{"attached": true, "session_id": "board", "session_ref": "board"},
+		{"attached": true, "detached": true, "session_id": "board", "session_ref": "SER-1"},
+		{"detached": true, "session_id": "board", "session_ref": "SER-1"},
+	} {
+		if _, err := decodeAttachmentReceipt("terminal_session_attach", receipt); err == nil {
+			t.Fatalf("accepted invalid attach receipt %v", receipt)
+		}
+	}
+}

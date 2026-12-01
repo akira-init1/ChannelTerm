@@ -10,11 +10,11 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 )
 
-// Output, activity and lifecycle streams each use a cursor scoped to one
-// registration. The MCP wait aliases share these same registry tools.
-func channelStream(name string) bool {
+// Saved Channel reads and attachments resolve to one authorized registration.
+// Wait aliases share the corresponding stream tool.
+func channelRead(name string) bool {
 	switch name {
-	case "terminal_read", "terminal_read_activity", "terminal_session_events", "terminal_wait_file_transfer":
+	case "terminal_read", "terminal_read_activity", "terminal_session_events", "terminal_wait_file_transfer", "terminal_session_attach":
 		return true
 	default:
 		return false
@@ -32,12 +32,12 @@ func channelWrite(name string) bool {
 
 func (t authorizedTool) InputSchema() tool.InputSchema {
 	schema := t.Tool.InputSchema()
-	if channelStream(t.Name()) || channelWrite(t.Name()) {
+	if channelRead(t.Name()) || channelWrite(t.Name()) {
 		schema.Required = slices.DeleteFunc(slices.Clone(schema.Required), func(key string) bool { return key == "session_id" })
 		schema.Properties["channel"] = tool.InputProperty{Type: "string", Description: "Exact visible saved Channel nickname."}
 		schema.Properties["channel_id"] = tool.InputProperty{Type: "string", Description: "Immutable saved Channel ID."}
-		if channelStream(t.Name()) {
-			schema.Properties["registration_generation"] = tool.InputProperty{Type: "string", Description: "Generation from the saved Channel snapshot. Required with a Channel cursor."}
+		if channelRead(t.Name()) {
+			schema.Properties["registration_generation"] = tool.InputProperty{Type: "string", Description: "Expected live registration for a saved Channel. Required when supplying a cursor."}
 		}
 		schema.OneOf = []tool.InputSchema{{Required: []string{"channel"}}, {Required: []string{"channel_id"}}, {Required: []string{"session_id"}}}
 	}
@@ -72,7 +72,7 @@ func (t authorizedTool) selectTerminal(ctx context.Context, raw json.RawMessage)
 	}
 	expected, hasGeneration := fields["registration_generation"]
 	delete(fields, selector)
-	if channelStream(t.Name()) {
+	if channelRead(t.Name()) {
 		delete(fields, "registration_generation")
 	}
 	properties := t.Tool.InputSchema().Properties
@@ -104,7 +104,7 @@ func (t authorizedTool) selectTerminal(ctx context.Context, raw json.RawMessage)
 	}
 	selected := terminalTarget{ctx: ctx}
 	var err error
-	if channelStream(t.Name()) {
+	if channelRead(t.Name()) {
 		selected.reference, selected.generation, err = t.application.ResolveChannelRead(ctx, id, nickname)
 	} else {
 		selected.ctx, selected.reference, err = t.application.ResolveChannelWriter(ctx, id, nickname)
@@ -113,7 +113,7 @@ func (t authorizedTool) selectTerminal(ctx context.Context, raw json.RawMessage)
 		return terminalTarget{}, err
 	}
 	if hasGeneration && selected.generation != prior {
-		return terminalTarget{}, codedTerminalError{"stale_registration", errors.New("terminal registration changed; take a new snapshot before waiting")}
+		return terminalTarget{}, codedTerminalError{"stale_registration", errors.New("terminal registration changed; select the current registration again")}
 	}
 	fields["session_id"], err = json.Marshal(selected.reference)
 	if err != nil {

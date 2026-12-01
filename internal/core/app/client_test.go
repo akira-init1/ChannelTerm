@@ -121,8 +121,8 @@ func TestTerminalHistoryChecksPrincipalAndManualPolicyAtApplication(t *testing.T
 	agent := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "reader", Kind: "agent"}), ClientAccess{})
 	agent = grantFixtureRead(t, a, agent, "board")
 	reads := map[string]func(context.Context, string) error{
-		"attach": a.AttachSession,
-		"detach": a.DetachSession,
+		"attach": func(ctx context.Context, id string) error { _, _, err := a.AttachSession(ctx, id); return err },
+		"detach": func(ctx context.Context, id string) error { _, _, err := a.DetachSession(ctx, id); return err },
 		"output": func(ctx context.Context, id string) error { _, err := a.ReadSession(ctx, id, nil, 1); return err },
 		"activity": func(ctx context.Context, id string) error {
 			_, err := a.ReadSessionActivity(ctx, id, nil, 1)
@@ -168,10 +168,10 @@ func TestAttachmentEventsDeriveActorFromAdmittedCaller(t *testing.T) {
 		{operator, "user"},
 		{WithStdioObserver(t.Context()), "unknown"},
 	} {
-		if err := a.AttachSession(tc.ctx, "board"); err != nil {
+		if _, _, err := a.AttachSession(tc.ctx, "board"); err != nil {
 			t.Fatal(err)
 		}
-		if err := a.DetachSession(tc.ctx, "board"); err != nil {
+		if _, _, err := a.DetachSession(tc.ctx, "board"); err != nil {
 			t.Fatal(err)
 		}
 		events, err := a.ReadSessionEvents(operator, "board", nil, 2)
@@ -189,7 +189,7 @@ func TestAttachmentEventsDeriveActorFromAdmittedCaller(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.DetachSession(t.Context(), "board"); !errors.Is(err, ErrControlRequired) {
+	if _, _, err := a.DetachSession(t.Context(), "board"); !errors.Is(err, ErrControlRequired) {
 		t.Fatal("undeclared caller", err)
 	}
 	after, err := a.ReadSessionEvents(operator, "board", nil, 1)
@@ -216,7 +216,9 @@ func TestTerminalObservationRequiresCurrentInstanceAtAdmission(t *testing.T) {
 		_, raw := a.ReadSession(ctx, "board", nil, 1)
 		_, activity := a.ReadSessionActivity(ctx, "board", nil, 1)
 		_, events := a.ReadSessionEvents(ctx, "board", nil, 1)
-		for _, err := range []error{raw, activity, events, a.AttachSession(ctx, "board"), a.DetachSession(ctx, "board")} {
+		_, _, attach := a.AttachSession(ctx, "board")
+		_, _, detach := a.DetachSession(ctx, "board")
+		for _, err := range []error{raw, activity, events, attach, detach} {
 			if !errors.Is(err, want) {
 				t.Fatalf("observer admission = %v, want %v", err, want)
 			}
@@ -273,8 +275,8 @@ func TestGuardedReadRejectsReplacementWithSameID(t *testing.T) {
 	if _, err := a.ReadSessionEvents(ctx, "board", nil, 8); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatal("original read crossed registrations", err)
 	}
-	for _, publish := range []func(context.Context, string) error{a.AttachSession, a.DetachSession} {
-		if err := publish(ctx, "board"); !errors.Is(err, ErrSessionNotFound) {
+	for _, publish := range []func(context.Context, string) (string, string, error){a.AttachSession, a.DetachSession} {
+		if _, _, err := publish(ctx, "board"); !errors.Is(err, ErrSessionNotFound) {
 			t.Fatal("attachment event crossed registrations", err)
 		}
 	}

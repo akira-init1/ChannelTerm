@@ -287,21 +287,21 @@ func readSessionStream[C, R any](ctx context.Context, a *Application, identifier
 
 // AttachSession records one adapter attachment to an active Session. It does
 // not acquire writer ownership or alter Session lifecycle; it only publishes
-// observer-visible metadata on the separate Session event stream.
-func (a *Application) AttachSession(ctx context.Context, identifier string) error {
+// observer-visible metadata. The returned ID and reference identify that exact registration.
+func (a *Application) AttachSession(ctx context.Context, identifier string) (id, reference string, err error) {
 	return a.recordAttachment(ctx, identifier, session.EventSessionAttached)
 }
 
 // DetachSession records one adapter detachment from an active Session. It does
-// not close the shared Session or affect any other attachment.
-func (a *Application) DetachSession(ctx context.Context, identifier string) error {
+// not close the shared Session or affect any other attachment. It returns the recorded target.
+func (a *Application) DetachSession(ctx context.Context, identifier string) (id, reference string, err error) {
 	return a.recordAttachment(ctx, identifier, session.EventSessionDetached)
 }
 
-func (a *Application) recordAttachment(ctx context.Context, identifier string, kind session.EventType) error {
+func (a *Application) recordAttachment(ctx context.Context, identifier string, kind session.EventType) (id, reference string, err error) {
 	terminal, ref, key, err := a.observerTarget(ctx, identifier)
 	if err != nil {
-		return err
+		return "", "", err
 	}
 	client := ClientIdentityFromContext(ctx)
 	actor := client.Kind
@@ -315,14 +315,14 @@ func (a *Application) recordAttachment(ctx context.Context, identifier string, k
 	a.access.mu.Lock()
 	defer a.access.mu.Unlock()
 	if err := a.checkTerminalObservationLocked(ctx, terminal.ID(), ref, key); err != nil {
-		return err
+		return "", "", err
 	}
 	if err := context.Cause(ctx); err != nil {
-		return err
+		return "", "", err
 	}
 	a.observeAgentRegistration(ctx, terminal.ID(), ref)
 	terminal.PublishEvent(session.Event{Type: kind, Actor: actor, Client: client})
-	return nil
+	return terminal.ID(), ref, nil
 }
 
 // ReportFileTransferEvent records a transition for the active writer's file

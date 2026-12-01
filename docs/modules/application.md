@@ -478,7 +478,9 @@ reported successful only when byte count and digest match.
 `AttachSession`, `DetachSession`, and authorized `ReportFileTransferEvent` calls publish the
 corresponding state changes on the independent event stream. Readers, cursors, raw output, Channel,
 and Session internals are unaffected. Attachment events require observer access to the same
-registration as history reads. Application derives their actor from the admitted principal.
+registration as history reads. Application derives their actor from the admitted principal and
+returns the ID and reference of the registration that received the event. Clients use this
+reference to register their monitor and to address subsequent reads and detach.
 At admission, a supplied instance proof must still match its credential issuance,
 live instance and any selected operation use. This applies to output, activity,
 events and both attachment actions, including direct Application calls.
