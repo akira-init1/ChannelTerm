@@ -176,7 +176,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	}
 	saveChannelPolicy := func(allow ...config.FilePermission) {
 		t.Helper()
-		policy := config.ChannelFilePolicy{Endpoint: saved.Endpoint, SSHPort: cfg.Port, SSHHostKey: peer.hostFingerprint, Allow: allow}
+		policy := config.ChannelFilePolicy{ChannelTarget: config.ChannelTarget{Endpoint: saved.Endpoint, SSHPort: cfg.Port, SSHHostKey: peer.hostFingerprint}, Allow: allow}
 		if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: root, ChannelGrants: map[string]config.ChannelFilePolicy{saved.ID: policy}}}); err != nil {
 			t.Fatal(err)
 		}

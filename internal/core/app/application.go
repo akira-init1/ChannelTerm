@@ -265,7 +265,7 @@ func readSessionStream[C, R any](ctx context.Context, a *Application, identifier
 	if err != nil {
 		return zero, err
 	}
-	readCtx, finish, err := a.guardConnection(ctx, endpoint)
+	readCtx, finish, err := a.guardTerminalObservation(ctx, terminal.ID(), ref, endpoint)
 	if err != nil {
 		return zero, err
 	}
@@ -309,12 +309,10 @@ func (a *Application) recordAttachment(ctx context.Context, identifier string, k
 	}
 	// Event publication only appends to the Session buffer. Serialize it with a
 	// policy change so a revoked observer cannot add a late attachment event.
-	if !manualClient(ctx) {
-		a.access.mu.Lock()
-		defer a.access.mu.Unlock()
-		if a.access.blocked[key] {
-			return ErrManualOnly
-		}
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	if err := a.checkTerminalObservationLocked(ctx, terminal.ID(), ref, key); err != nil {
+		return err
 	}
 	if err := context.Cause(ctx); err != nil {
 		return err

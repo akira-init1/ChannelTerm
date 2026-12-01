@@ -18,6 +18,7 @@ test("saved Channel discovery projects only metadata visible to the current cred
       name: "Bench",
       backend: "serial",
       state: "unbound",
+      terminalRead: false,
       filePermissions: [],
     };
     assert.deepEqual(await user.savedChannels(), [row]);
@@ -93,11 +94,17 @@ test("saved Channel IPC limits response fields and rejects malformed identities,
           "file.scp.send",
           "file.scp.receive",
         ],
-        permissions: ["channel.discover", "file.sftp.send", "file.scp.receive"],
+        permissions: [
+          "channel.discover",
+          "terminal.read",
+          "file.sftp.send",
+          "file.scp.receive",
+        ],
       },
     ],
   });
   assert.ok(connected);
+  assert.equal(connected.terminalRead, true);
   assert.deepEqual(connected.filePermissions, [
     { protocol: "sftp", direction: "send" },
     { protocol: "scp", direction: "receive" },
@@ -110,6 +117,7 @@ test("saved Channel IPC limits response fields and rejects malformed identities,
         backend: "ssh",
         name: row.name,
         state: "unbound",
+        terminalRead: false,
         filePermissions: [],
       },
     ],
@@ -119,6 +127,7 @@ test("saved Channel IPC limits response fields and rejects malformed identities,
     [row, row],
     [{ ...row, permissions: [] }],
     [{ ...row, permissions: ["channel.discover", "file.sftp.send"] }],
+    [{ ...row, permissions: ["channel.discover", "terminal.read"] }],
     [
       {
         ...row,

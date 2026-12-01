@@ -450,6 +450,12 @@ registration as history reads. Application derives their actor from the admitted
 At admission, a supplied instance proof must still match its credential issuance,
 live instance and any selected operation use. This applies to output, activity,
 events and both attachment actions, including direct Application calls.
+Binding a saved Channel fences pending external history reads and starts with an
+empty terminal read permission set. Application publishes terminal and file
+rules against the same owner and registration. Withdrawing terminal read
+interrupts affected waits, including delivery of buffered results after a later
+regrant. Diagnostic snapshots and reads of archives from a bound registration
+require its read permission. A file task uses its independent file grant.
 An explicit local operator is recorded as `user` and an unidentified stdio observer as `unknown`.
 See [Session](session.md).
 

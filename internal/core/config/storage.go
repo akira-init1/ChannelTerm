@@ -82,26 +82,45 @@ func Load(path string) (File, error) {
 // Other sections may evolve independently. Unknown fields within the grant
 // are errors so a misspelled setting cannot silently replace a live policy.
 func LoadFileTransfer(path string) (FileTransfer, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return FileTransfer{}, err
-	}
-	defer f.Close()
 	var candidate struct {
 		Grant FileTransfer `toml:"file_transfer"`
 	}
-	err = toml.NewDecoder(f).DisallowUnknownFields().Decode(&candidate)
-	var unknown *toml.StrictMissingError
-	if errors.As(err, &unknown) {
-		for _, field := range unknown.Errors {
-			if key := field.Key(); len(key) > 0 && strings.EqualFold(key[0], "file_transfer") {
-				return FileTransfer{}, errors.New("unknown file_transfer configuration field")
-			}
-		}
-	} else if err != nil {
+	if err := loadGrantSection(path, "file_transfer", &candidate); err != nil {
 		return FileTransfer{}, err
 	}
 	return candidate.Grant, nil
+}
+
+// LoadTerminalAccess reads only the durable terminal grant section for an
+// explicit owner publication. Unknown fields in this section reject the change.
+func LoadTerminalAccess(path string) (map[string]TerminalAccessRule, error) {
+	var candidate struct {
+		Grants map[string]TerminalAccessRule `toml:"terminal_access"`
+	}
+	if err := loadGrantSection(path, "terminal_access", &candidate); err != nil {
+		return nil, err
+	}
+	return candidate.Grants, nil
+}
+
+func loadGrantSection(path, section string, candidate any) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	err = toml.NewDecoder(f).DisallowUnknownFields().Decode(candidate)
+	var unknown *toml.StrictMissingError
+	if errors.As(err, &unknown) {
+		for _, field := range unknown.Errors {
+			if key := field.Key(); len(key) > 0 && strings.EqualFold(key[0], section) {
+				return fmt.Errorf("unknown %s configuration field", section)
+			}
+		}
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 // LoadOrCreate loads a TOML configuration file, creating the minimal template

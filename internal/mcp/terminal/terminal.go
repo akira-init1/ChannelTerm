@@ -522,7 +522,7 @@ func (*listSessionsTool) Name() string { return "terminal_list_sessions" }
 
 // Description explains that the Tool reports active Session metadata.
 func (*listSessionsTool) Description() string {
-	return "List active terminal sessions with display metadata and lifecycle states."
+	return "List visible terminal registrations with display metadata and lifecycle states. A bound saved Channel requires terminal read access."
 }
 
 // InputSchema describes the empty object accepted by this Tool.
@@ -533,12 +533,12 @@ func (t *listSessionsTool) Call(ctx context.Context, _ json.RawMessage) (tool.Re
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	sessions := t.application.ListSessions()
+	sessions, err := t.application.VisibleSessions(ctx)
+	if err != nil {
+		return nil, err
+	}
 	result := make([]sessionSummary, 0, len(sessions))
 	for _, info := range sessions {
-		if !t.application.SessionVisible(ctx, info.ID) {
-			continue
-		}
 		summary := sessionSummary{
 			ID:         info.ID,
 			Generation: info.Generation,
@@ -548,10 +548,10 @@ func (t *listSessionsTool) Call(ctx context.Context, _ json.RawMessage) (tool.Re
 			Label:      info.Metadata.Label,
 			State:      info.State.String(),
 		}
-		if lease, active, err := t.application.LeaseStatus(info.ID); err == nil && active {
+		if lease, active, err := t.application.LeaseStatus(info.Metadata.Reference); err == nil && active {
 			summary.Lease = &leaseSummary{Type: string(lease.Type), TransferID: lease.TransferID, CreatedAt: lease.CreatedAt.Format(time.RFC3339Nano), ExpiresAt: lease.ExpiresAt.Format(time.RFC3339Nano), State: lease.State}
 		}
-		if control, err := t.application.SessionControl(ctx, info.ID); err == nil {
+		if control, err := t.application.SessionControl(ctx, info.Metadata.Reference); err == nil {
 			summary.Control = &control
 		}
 		result = append(result, summary)

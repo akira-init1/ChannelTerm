@@ -38,7 +38,7 @@ by opening a port. Check ownership/permissions before retrying; ChannelTerm does
 
 Each row includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), `capabilities`, `permissions`, `state` and `availability`. Backend capabilities include `terminal.read`, `terminal.write` and the supported `file.<protocol>.<direction>` operations. Serial uses `serial`; SSH uses `scp` and `sftp`. `send` means upload to the device and `receive` means download to the Host. These describe backend support. They do not authorize an operation.
 
-`permissions` starts with `channel.discover`. A verified open binding can also report the exact protocol and direction independently granted to this credential issuance on this registration. For example, `file.sftp.send` only covers SFTP uploads. The Host withholds file permissions when the service is disabled, the credential lacks write access, or an operator has blocked Agent operations on that endpoint. An unbound resource reports `unbound` and `no_bound_session`. A bound resource reports `connected` and either `discovery_only` or `file_granted`. The latter indicates a published permission, not a reservation. Starting a task still requires a fresh control proof and admission. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted.
+`permissions` starts with `channel.discover`. A verified open binding can also report the exact protocol and direction independently granted to this credential issuance on this registration. For example, `file.sftp.send` only covers SFTP uploads. The Host withholds file permissions when the service is disabled, the credential lacks write access, or an operator has blocked Agent operations on that endpoint. An unbound resource reports `unbound` and `no_bound_session`. A bound resource reports `connected`. Its availability is `file_granted` when a file permission is effective, `terminal_granted` when only terminal read is explicitly granted, and `discovery_only` otherwise. `terminal.read` permits inspection of the bound terminal. Starting a task still requires a fresh control proof and admission. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted.
 
 The SSH host key fingerprint stays in the operator's catalog. Agent discovery does not expose it.
 
@@ -488,6 +488,8 @@ Safety: this tool can open real hardware and `wake` can transmit data. For a dis
 call it only after user approval or a decision action of `connect`.
 
 ## `terminal_list_sessions`
+
+The Host filters bound registrations by terminal read permission. Discovery and file grants alone do not expose their live Session metadata. An operation-scoped or delegated caller cannot enumerate the Host. See [saved Channel terminal read permissions](configuration.md#saved-channel-terminal-read-permissions).
 
 Purpose: list the host Manager's current Session snapshot.
 

@@ -101,12 +101,22 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 		return info
 	}
 	info.State, info.Availability = "connected", "discovery_only"
+	key := a.connectionFor(ref)
+	if a.checkConnectionAccess(ctx, key) != nil {
+		return info
+	}
+	a.access.mu.Lock()
+	canRead := owner.credential != "" && a.access.terminalReaders[ref][owner.clientID] == owner.credential
+	a.access.mu.Unlock()
+	if canRead {
+		info.Permissions = append(info.Permissions, "terminal.read")
+		info.Availability = "terminal_granted"
+	}
 	permissions := grant.permissionsFor(owner)
 	if len(permissions) == 0 {
 		return info
 	}
-	key := a.connectionFor(ref)
-	if a.checkConnectionAccess(ctx, key) == nil && a.checkTransferPause(ctx, key, ref) == nil {
+	if a.checkTransferPause(ctx, key, ref) == nil {
 		info.Permissions = append(info.Permissions, permissions...)
 		info.Availability = "file_granted"
 	}
@@ -166,23 +176,38 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 	}
 	cleanup := func() error {
 		return a.releaseChannelExecution(reference, connection, func() error {
-			a.transfers.mu.Lock()
-			delete(a.transfers.bindings, saved.ID)
-			a.transfers.mu.Unlock()
+			a.access.mu.Lock()
+			a.access.publishTerminalReadersLocked(reference, nil)
+			delete(a.access.terminalReaders, reference)
+			delete(a.access.bindings, saved.ID)
+			a.access.mu.Unlock()
 			return release()
 		})
 	}
-	// Publish both parts of the binding before a reload can target this
-	// registration. Manager calls cleanup outside its own lock.
-	a.transfers.mu.Lock()
-	defer a.transfers.mu.Unlock()
-	if err := a.manager.BindResource(sessionID, generation, saved.ID, cleanup); err != nil {
+	binding := channelBinding{channel: saved, reference: reference, sessionID: sessionID, generation: generation}
+	if err := a.installChannelBinding(binding, cleanup); err != nil {
 		return errors.Join(err, release())
 	}
-	if a.transfers.bindings == nil {
-		a.transfers.bindings = make(map[string]boundFileTarget)
+	return nil
+}
+
+// ErrChannelNotOwned means the addressed Host cannot acknowledge publication on
+// the requested Channel because it no longer holds the verified registration.
+var ErrChannelNotOwned = errors.New("Host does not own this Channel registration")
+
+// Publish the registration and its initial empty grants under the same policy
+// lock. Manager invokes cleanup outside its lock. Failed claims stay with the caller.
+func (a *Application) installChannelBinding(binding channelBinding, cleanup func() error) error {
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	if err := a.manager.BindResource(binding.sessionID, binding.generation, binding.channel.ID, cleanup); err != nil {
+		return err
 	}
-	a.transfers.bindings[saved.ID] = boundFileTarget{channel: saved, reference: reference, sessionID: sessionID, generation: generation}
+	if a.access.bindings == nil {
+		a.access.bindings = make(map[string]channelBinding)
+	}
+	a.access.bindings[binding.channel.ID] = binding
+	a.access.publishTerminalReadersLocked(binding.reference, nil)
 	return nil
 }
 

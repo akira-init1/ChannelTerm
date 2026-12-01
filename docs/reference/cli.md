@@ -81,6 +81,11 @@ This contacts the running standalone HTTP Host with its human management credent
 `--endpoint MCP_URL` uses the selected Host and requires its explicit credential. The configured
 serial endpoint or SSH login, host, port and presented host key must match. The binding ends with the registration.
 Discovery can then report the active connection. Binding supplies no terminal or file grant.
+To authorize an Agent to read the bound terminal, configure its credential issuance and run
+`channelterm channel reload-terminal CHANNEL_ID [--endpoint MCP_URL]` on the executing Host.
+Use the same command after removing a reader. A successful reply confirms publication and
+cancellation requests for affected reads. A different Host or a replaced binding rejects the request.
+See [terminal read permissions](configuration.md#saved-channel-terminal-read-permissions).
 If another local Host sharing the catalog already holds that Channel or its verified backend
 identity, binding fails. Finish the original work and verify the successor's registration
 before binding on the other Host.

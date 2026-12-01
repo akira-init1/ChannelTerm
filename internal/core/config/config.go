@@ -8,6 +8,11 @@
 package config
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"strings"
+
 	"github.com/akira-init1/ChannelTerm/internal/core/connectionpolicy"
 )
 
@@ -33,6 +38,8 @@ type File struct {
 	Connection   Connection         `toml:"connection"`
 	Preferences  Preferences        `toml:"preferences,omitempty"`
 	FileTransfer FileTransfer       `toml:"file_transfer,omitempty"`
+	// TerminalAccess defines observation permissions keyed by saved Channel ID.
+	TerminalAccess map[string]TerminalAccessRule `toml:"terminal_access,omitempty"`
 }
 
 // Host configures only persistent Host idleness. Empty values select the launch
@@ -62,16 +69,44 @@ type FileTransfer struct {
 // of the catalog. Renaming the Channel preserves the rule. Changing the target
 // requires reviewing and publishing new permissions on the executing Host.
 type ChannelFilePolicy struct {
-	Endpoint   string           `toml:"endpoint"`
-	SSHPort    int              `toml:"ssh_port,omitempty"`
-	SSHHostKey string           `toml:"ssh_host_key,omitempty"`
-	Allow      []FilePermission `toml:"allow"`
+	ChannelTarget
+	Allow []FilePermission `toml:"allow"`
+}
+
+// ChannelTarget pins an authorization rule to the approved connection definition.
+type ChannelTarget struct {
+	Endpoint   string `toml:"endpoint"`
+	SSHPort    int    `toml:"ssh_port,omitempty"`
+	SSHHostKey string `toml:"ssh_host_key,omitempty"`
 }
 
 // MatchesTarget checks the saved definition or the snapshot verified at binding.
-func (p ChannelFilePolicy) MatchesTarget(c SavedChannel) bool {
+func (p ChannelTarget) MatchesTarget(c SavedChannel) bool {
 	return p.Endpoint == c.Endpoint && p.SSHPort == c.SSHPort && p.SSHHostKey == c.SSHHostKey &&
 		(c.Backend == "serial" || c.Backend == "ssh" && p.SSHHostKey != "")
+}
+
+// TerminalAccessRule permits specific credential issuances to observe a saved
+// Channel's terminal. The map keys are Agent IDs and the values are grant references.
+type TerminalAccessRule struct {
+	ChannelTarget
+	Read map[string]string `toml:"read,omitempty"`
+}
+
+// ValidateReaders checks the bounded set of exact identity and issuance pairs.
+func (r TerminalAccessRule) ValidateReaders() error {
+	if len(r.Read) > 128 {
+		return errors.New("too many terminal read grants for one Channel")
+	}
+	for id, tag := range r.Read {
+		rawID, err := hex.DecodeString(strings.TrimPrefix(id, "CL-"))
+		rawTag, tagErr := hex.DecodeString(tag)
+		if err != nil || len(rawID) != 16 || id != "CL-"+hex.EncodeToString(rawID) ||
+			tagErr != nil || len(rawTag) != sha256.Size || tag != hex.EncodeToString(rawTag) {
+			return errors.New("terminal read grants require an Agent ID and its credential generation")
+		}
+	}
+	return nil
 }
 
 // LiveFilePolicy pairs the opaque Session ID used as its table key with the

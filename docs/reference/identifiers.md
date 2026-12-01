@@ -5,8 +5,9 @@ interchangeable.
 
 U-Boot `operation_id` values (`BOOT-...`) correlate a single call with readiness/completion events.
 Diagnostic `diagnostic_id` values (`DIAG-...`) identify an immutable archive in its owning Host,
-valid only until expiry, eviction, or Host exit. Downloads check the originating principal even
-when another observer has seen the ID. Neither is a Session identifier or filesystem
+valid only until expiry, eviction, or Host exit. Downloads check the originating principal and
+its current observation permission on the original bound registration. A successor binding
+cannot authorize an older archive. Neither is a Session identifier or filesystem
 path. Diagnostic download offsets count ZIP bytes; they are unrelated to output, activity, and
 event cursors. See [diagnostic tools](mcp-tools.md#terminal_export_diagnostics).
 

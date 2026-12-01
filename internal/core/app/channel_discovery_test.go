@@ -24,7 +24,7 @@ func TestPersistentChannelFileGrantRequiresPublicationOnCurrentOwner(t *testing.
 		t.Fatal(err)
 	}
 	permission := config.FilePermission{ClientID: "CL-fixture", CredentialGeneration: config.CredentialGenerationTag("fixture"), Protocol: "serial", Direction: "send"}
-	policy := config.ChannelFilePolicy{Endpoint: saved.Endpoint, Allow: []config.FilePermission{permission}}
+	policy := config.ChannelFilePolicy{ChannelTarget: config.ChannelTarget{Endpoint: saved.Endpoint}, Allow: []config.FilePermission{permission}}
 	file := config.File{FileTransfer: config.FileTransfer{Root: dir, ChannelGrants: map[string]config.ChannelFilePolicy{saved.ID: policy}}}
 	write := func() {
 		t.Helper()
@@ -157,24 +157,24 @@ func TestPersistentChannelFileGrantRequiresPublicationOnCurrentOwner(t *testing.
 
 func TestQueuedChannelFilePublicationCannotRevokeSuccessorOrOtherChannel(t *testing.T) {
 	root := t.TempDir()
-	original := boundFileTarget{channel: config.SavedChannel{ID: "bench"}, reference: "SER-1", sessionID: "same", generation: "old"}
+	original := channelBinding{channel: config.SavedChannel{ID: "bench"}, reference: "SER-1", sessionID: "same", generation: "old"}
 	successor := original
 	successor.reference, successor.generation = "SER-2", "new"
-	other := boundFileTarget{channel: config.SavedChannel{ID: "meter"}, reference: "SER-3", sessionID: "other", generation: "other"}
+	other := channelBinding{channel: config.SavedChannel{ID: "meter"}, reference: "SER-3", sessionID: "other", generation: "other"}
 	allow := config.FilePermission{ClientID: "CL-fixture", CredentialGeneration: config.CredentialGenerationTag("fixture"), Protocol: "serial", Direction: "send"}
-	c := transferCoordinator{
-		settings: config.FileTransfer{Root: root},
-		bindings: map[string]boundFileTarget{"bench": successor, "meter": other},
-		live:     map[string]fileGrant{"SER-2": {allow: true}, "SER-3": {allow: true}},
-	}
+	a := &Application{}
+	a.access.bindings = map[string]channelBinding{"bench": successor, "meter": other}
+	c := &a.transfers
+	c.settings.Root = root
+	c.live = map[string]fileGrant{"SER-2": {allow: true}, "SER-3": {allow: true}}
 	observed := c.live
-	if err := c.publishChannelFileGrant(t.Context(), original, root, nil); !errors.Is(err, ErrChannelNotOwned) {
+	if err := a.publishChannelFileGrant(t.Context(), original, root, nil); !errors.Is(err, ErrChannelNotOwned) {
 		t.Fatal("accepted a publication prepared before handover", err)
 	}
 	if !c.live["SER-2"][allow] || !c.live["SER-3"][allow] {
 		t.Fatal("stale revocation changed published permissions")
 	}
-	if err := c.publishChannelFileGrant(t.Context(), successor, root, nil); err != nil {
+	if err := a.publishChannelFileGrant(t.Context(), successor, root, nil); err != nil {
 		t.Fatal(err)
 	}
 	if c.live["SER-2"][allow] || !c.live["SER-3"][allow] || !observed["SER-2"][allow] {

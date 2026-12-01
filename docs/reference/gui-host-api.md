@@ -92,6 +92,13 @@ separate from call status. Each use has `agent_id`, `session_id`, optional saved
 
 ## Saved Channel binding
 
+`POST /gui/v1/channels/terminal-access` takes `{"channel_id":"CH-..."}` from a
+non-delegated human manager on the standalone Host. It reads `terminal_access`
+from the Host's own configuration. HTTP 204 confirms publication on the current
+binding, 409 reports an ownership conflict and 422 indicates a rejected candidate.
+It rejects browser origins, extra fields, query parameters and non-POST requests.
+See [terminal read permissions](configuration.md#saved-channel-terminal-read-permissions).
+
 On a standalone HTTP Host, a human management client can POST
 `{"channel_id":"CH-…","session_id":"…","registration_generation":"…"}` to `/gui/v1/channels/bind`
 after verifying the device. Copy the generation and Session ID from the same

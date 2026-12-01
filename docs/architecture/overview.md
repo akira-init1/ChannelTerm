@@ -21,7 +21,9 @@ flowchart TB
 
 Saved Channels are durable resource definitions managed by the local account. Application checks
 operator-confirmed bindings against the saved endpoint and live registration. Manager holds the
-resource ID for the lifetime of that registration. Discovery projects its state for authorized
+resource ID for the lifetime of that registration. Application keeps the verified binding
+through the final dependent use and publishes terminal and file permissions on its owner.
+Discovery projects its state for authorized
 callers. [Catalog persistence](../reference/configuration.md#saved-channel-catalog).
 
 The Transport-to-Channel arrows show connection establishment and ownership transfer. Once open,

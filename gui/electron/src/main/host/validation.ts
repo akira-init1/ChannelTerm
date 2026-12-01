@@ -45,15 +45,20 @@ export function savedChannelSummaries(value: unknown): SavedChannelSummary[] {
       (backend !== "ssh" && backend !== "serial") ||
       (state !== "connected" && state !== "unbound") ||
       !Array.isArray(permissions) ||
-      permissions.length > 5 ||
+      permissions.length > 6 ||
       !permissions.includes("channel.discover") ||
       new Set(permissions).size !== permissions.length
     )
       throw incompatible();
     seen.add(id);
     const filePermissions: SavedChannelSummary["filePermissions"] = [];
+    let terminalRead = false;
     for (const permission of permissions) {
       if (permission === "channel.discover") continue;
+      if (state === "connected" && permission === "terminal.read") {
+        terminalRead = true;
+        continue;
+      }
       if (typeof permission !== "string" || permission.length > 19)
         throw incompatible();
       const parts = permission.split(".");
@@ -69,7 +74,7 @@ export function savedChannelSummaries(value: unknown): SavedChannelSummary[] {
         throw incompatible();
       filePermissions.push({ protocol, direction });
     }
-    return { id, name, backend, state, filePermissions };
+    return { id, name, backend, state, terminalRead, filePermissions };
   });
 }
 

@@ -11,6 +11,12 @@ Endpoint -> Serial or SSH Transport -> Channel -> Session -> Client / Attachment
 
 To keep a nickname for a serial port or SSH login across restarts, create a saved Channel and give the intended Agent discovery access. Use the existing Session commands when opening or sharing the terminal. [Save and inspect a Channel](../reference/cli.md#saved-channels).
 
+To let an Agent inspect output from a bound saved Channel, publish its terminal
+read grant on the Host that holds the connection. The Agent can then find the
+registration with `terminal_list_sessions` and read output with `terminal_read`.
+After withdrawing the grant, publish the change on that same Host.
+[Configure terminal read permissions](../reference/configuration.md#saved-channel-terminal-read-permissions).
+
 ## Choose what stays open after you leave
 
 Start one of these commands in a separate terminal **before** opening the connection. Keep that

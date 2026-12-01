@@ -55,6 +55,37 @@ participating processes. A successor authenticates the peer and obtains fresh ow
 A successful file-policy reload confirms publication on the addressed Host. Revoking a
 credential globally requires confirmation from all affected Hosts before reporting completion.
 
+## Saved Channel terminal read permissions
+
+An Agent needs an explicit terminal read permission to inspect a bound Channel's
+live registration, output, activity, events or diagnostic archive. Get the current
+credential reference with `channelterm clients grant-ref AGENT_ID`. Replace the
+example IDs, endpoint and reference with the operator-verified values.
+
+```toml
+[terminal_access."CH-0123456789abcdef0123456789abcdef"]
+endpoint = "/dev/ttyUSB0"
+read = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
+```
+
+For SSH, set `endpoint` to the saved `USER@HOST` and include the exact saved
+`ssh_port` and verified `ssh_host_key`. Up to 128 credential references may read a
+Channel. After verifying and binding the registration, publish with
+`channelterm channel reload-terminal CHANNEL_ID` on its executing Host.
+Repeat publication after each new binding. Removing a reader or the entire rule
+and publishing again cancels that reader's pending observations. A failed
+publication leaves the current permission in force. Credential rotation requires
+a fresh entry. Human management and local operator access remain available.
+While the original registration is closing and its owner still holds the
+resource for cleanup, the owner can withdraw individual archive readers.
+Adding readers requires a verified open registration.
+
+Discovery, file access and terminal read have independent permissions.
+Terminal read includes attachment events and requires no Host write grant.
+The rule applies when a registration is bound. Temporary Sessions still use
+the Host's observation and manual-only policies. Device commands and debugging
+have separate admission checks and can produce their own output.
+
 ## Device task interruption records
 
 A standalone Host records managed transfers, client-executed Session file leases, terminal commands,

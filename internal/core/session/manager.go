@@ -69,7 +69,8 @@ type registeredSession struct {
 	generation  string // random per registration, including after a Manager restart
 	independent bool
 	reuseKey    string
-	resourceID  string // Host-assigned runtime binding, scoped to this registration
+	resourceID  string        // Host-assigned runtime binding, scoped to this registration
+	bound       chan struct{} // closes exactly once when resourceID is assigned
 	session     Session
 	metadata    SessionMetadata
 }
@@ -102,6 +103,7 @@ func (m *Manager) BindResource(id, generation, resourceID string, cleanup func()
 		}
 	}
 	entry.resourceID = resourceID
+	close(entry.bound)
 	if cleanup != nil {
 		if m.resourceCleanup == nil {
 			m.resourceCleanup = make(map[string]func() error)
@@ -134,6 +136,20 @@ func (m *Manager) BoundResourceID(id, reference string) string {
 		return ""
 	}
 	return entry.resourceID
+}
+
+// BindingSignal returns a notification for this exact registration, or nil if
+// it no longer exists. Closure records that the registration was ever bound.
+// A retained result can observe that fact after removal without retaining the
+// Session or granting access to a successor.
+func (m *Manager) BindingSignal(id, reference string) <-chan struct{} {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	entry, ok := m.sessions[id]
+	if !ok || entry.metadata.Reference != reference {
+		return nil
+	}
+	return entry.bound
 }
 
 // ActiveResourceBindings maps saved resource IDs to their exact open registration
@@ -232,7 +248,7 @@ func (m *Manager) RegisterWithMetadata(s Session, metadata SessionMetadata) erro
 		return err
 	}
 	metadata.Reference = m.nextReferenceLocked(metadata.Transport)
-	m.sessions[s.ID()] = registeredSession{generation: rand.Text(), session: s, metadata: metadata, reuseKey: metadata.Endpoint}
+	m.sessions[s.ID()] = registeredSession{generation: rand.Text(), session: s, metadata: metadata, reuseKey: metadata.Endpoint, bound: make(chan struct{})}
 	m.mu.Unlock()
 	m.publishSessionCreated(s, metadata)
 	m.watchLifecycle(s, metadata.Reference)
@@ -329,7 +345,7 @@ func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, 
 			err = ctx.Err()
 		} else if err = m.checkSessionIDLocked(candidate.ID()); err == nil {
 			metadata.Reference = m.nextReferenceLocked(metadata.Transport)
-			entry := registeredSession{generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
+			entry := registeredSession{generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey, bound: make(chan struct{})}
 			m.sessions[candidate.ID()] = entry
 			info = entry.info()
 			if publish != nil {

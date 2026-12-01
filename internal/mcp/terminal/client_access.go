@@ -46,7 +46,14 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 			callTarget = t.application.OperationSessionReference(target.BridgeID)
 		}
 		var finish func() error
-		ctx, finish, err = t.application.GuardSessionCall(ctx, callTarget)
+		guard := t.application.GuardSessionCall
+		if callTarget != "" {
+			switch t.Name() {
+			case "terminal_read", "terminal_read_activity", "terminal_session_events", "terminal_session_attach", "terminal_session_detach", "terminal_wait_file_transfer", "terminal_export_diagnostics":
+				guard = t.application.GuardTerminalReadCall
+			}
+		}
+		ctx, finish, err = guard(ctx, callTarget)
 		if err != nil {
 			return nil, err
 		}

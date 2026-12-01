@@ -49,11 +49,12 @@ type DiagnosticArchive struct {
 }
 
 type diagnosticEntry struct {
-	owner      resultOwner
-	reference  string
-	connection config.ManualConnection
-	info       DiagnosticArchive
-	data       []byte
+	owner         resultOwner
+	reference     string
+	connection    config.ManualConnection
+	bindingSignal <-chan struct{}
+	info          DiagnosticArchive
+	data          []byte
 }
 
 // diagnosticStore bounds both concurrent archive construction and retained
@@ -102,7 +103,7 @@ func (a *Application) ExportDiagnostics(ctx context.Context, identifier string, 
 	if err != nil {
 		return DiagnosticArchive{}, err
 	}
-	ctx, finish, err := a.guardConnection(ctx, source.connection)
+	ctx, finish, err := a.guardTerminalObservation(ctx, t.ID(), source.metadata.Reference, source.connection)
 	if err != nil {
 		return DiagnosticArchive{}, err
 	}
@@ -152,19 +153,26 @@ func (a *Application) ReadDiagnostic(ctx context.Context, id string, offset, lim
 	if offset < 0 || limit < 1 || limit > diagnosticReadLimit {
 		return DiagnosticChunk{}, errors.New("diagnostic offset must be nonnegative and max_bytes must be 1..65536")
 	}
+	scope, err := a.retainedRegistrationScope(ctx)
+	if err != nil || owner.delegation != "" && scope == "" {
+		return DiagnosticChunk{}, ErrDiagnosticNotFound
+	}
 	a.diagnostics.mu.Lock()
 	defer a.diagnostics.mu.Unlock()
 	a.diagnostics.prune(time.Now())
 	for _, e := range a.diagnostics.entries {
-		if e.info.ID != id || e.owner != owner {
+		if e.info.ID != id || e.owner != owner || scope != "" && scope != e.reference {
 			continue
 		}
-		if owner.delegation != "" {
-			if ref, err := a.instanceTargetReference(ctx); err != nil || ref != e.reference {
-				return DiagnosticChunk{}, ErrDiagnosticNotFound
-			}
+		a.access.mu.Lock()
+		defer a.access.mu.Unlock()
+		wasBound := false
+		select {
+		case <-e.bindingSignal:
+			wasBound = true
+		default:
 		}
-		if err := a.checkConnectionAccess(ctx, e.connection); err != nil {
+		if err := a.checkTerminalReadPolicyLocked(ctx, e.reference, e.connection, wasBound); err != nil {
 			return DiagnosticChunk{}, err
 		}
 		if offset > len(e.data) {
@@ -313,6 +321,7 @@ func (a *Application) buildDiagnosticLocked(ctx context.Context, t session.Sessi
 	}
 	a.diagnostics.entries = append(a.diagnostics.entries, diagnosticEntry{
 		owner: source.owner, reference: source.metadata.Reference, connection: source.connection, info: meta, data: archive.Bytes(),
+		bindingSignal: source.bindingSignal,
 	})
 	return meta, nil
 }

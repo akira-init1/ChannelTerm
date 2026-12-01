@@ -53,7 +53,11 @@ func (a *Application) checkHostInventoryRead(ctx context.Context) error {
 		return ErrClientPermissionDenied
 	}
 	if client.InstanceID != "" || ctx.Value(instanceProofKey{}) != nil {
-		return a.validateControlIdentity(ctx, "")
+		scope, err := a.verifiedInstanceTarget(ctx)
+		if err == nil && scope != "" {
+			return ErrClientPermissionDenied
+		}
+		return err
 	}
 	return nil
 }

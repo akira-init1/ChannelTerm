@@ -79,14 +79,16 @@ export function SavedChannels({
                       : "catalog.unbound",
                   )}
                 </small>
-                {row.filePermissions.length ? (
-                  row.filePermissions.map(({ protocol, direction }) => (
-                    <small key={protocol + direction}>
-                      {protocol.toUpperCase()} ·{" "}
-                      {t(direction === "send" ? "file.send" : "file.receive")}
-                    </small>
-                  ))
-                ) : (
+                {row.terminalRead && (
+                  <small>{t("activityMonitor.tool.terminal_read")}</small>
+                )}
+                {row.filePermissions.map(({ protocol, direction }) => (
+                  <small key={protocol + direction}>
+                    {protocol.toUpperCase()} ·{" "}
+                    {t(direction === "send" ? "file.send" : "file.receive")}
+                  </small>
+                ))}
+                {!row.terminalRead && !row.filePermissions.length && (
                   <small>{t("catalog.discoveryOnly")}</small>
                 )}
                 <code>{row.id}</code>

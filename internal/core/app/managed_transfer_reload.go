@@ -28,9 +28,9 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	}
 	// A takeover during configuration I/O requires a new publication. Only
 	// bindings already present when this reload began can receive its rules.
-	c.mu.Lock()
-	observed := maps.Clone(c.bindings)
-	c.mu.Unlock()
+	a.access.mu.Lock()
+	observed := maps.Clone(a.access.bindings)
+	a.access.mu.Unlock()
 	candidate, err := config.LoadFileTransfer(a.configPath)
 	if err != nil {
 		return fmt.Errorf("read file transfer configuration: %w", err)
@@ -75,7 +75,11 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for id, binding := range c.bindings {
+	// File admission takes the transfer lock before checking resource access.
+	// Use the same order and hold both through publication.
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	for id, binding := range a.access.bindings {
 		allowed, configured := channels[id]
 		if !configured || observed[id] != binding {
 			continue
@@ -99,10 +103,6 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	return nil
 }
 
-// ErrChannelNotOwned means the addressed Host cannot acknowledge publication on
-// the requested Channel because it no longer holds the verified registration.
-var ErrChannelNotOwned = errors.New("Host does not own this Channel registration")
-
 // ReloadChannelFileGrant publishes one durable file rule on its current owner.
 // Removing the rule withdraws the published file permissions for that binding.
 // Host settings and permissions on other resources keep their current values.
@@ -114,9 +114,9 @@ func (a *Application) ReloadChannelFileGrant(ctx context.Context, id string) err
 		return errors.New("invalid persistent Channel ID")
 	}
 	c := &a.transfers
-	c.mu.Lock()
-	binding, ok := c.bindings[id]
-	c.mu.Unlock()
+	a.access.mu.Lock()
+	binding, ok := a.access.bindings[id]
+	a.access.mu.Unlock()
 	if !ok {
 		return ErrChannelNotOwned
 	}
@@ -146,15 +146,18 @@ func (a *Application) ReloadChannelFileGrant(ctx context.Context, id string) err
 			return err
 		}
 	}
-	return c.publishChannelFileGrant(ctx, binding, candidate.Root, allowed)
+	return a.publishChannelFileGrant(ctx, binding, candidate.Root, allowed)
 }
 
 // Configuration I/O ran without the admission lock. Only the registration
 // captured before that work may receive its result.
-func (c *transferCoordinator) publishChannelFileGrant(ctx context.Context, binding boundFileTarget, root string, allowed fileGrant) error {
+func (a *Application) publishChannelFileGrant(ctx context.Context, binding channelBinding, root string, allowed fileGrant) error {
+	c := &a.transfers
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.closed || c.bindings[binding.channel.ID] != binding {
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	if c.closed || a.access.bindings[binding.channel.ID] != binding {
 		return ErrChannelNotOwned
 	}
 	if err := ctx.Err(); err != nil {

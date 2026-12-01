@@ -63,6 +63,42 @@ func TestLoadFileTransferIsScopedAndStrict(t *testing.T) {
 	}
 }
 
+func TestTerminalReadGrantConfiguration(t *testing.T) {
+	const channel = "CH-0123456789abcdef0123456789abcdef"
+	const agent = "CL-0123456789abcdef0123456789abcdef"
+	tag := CredentialGenerationTag("fixture")
+	path := filepath.Join(t.TempDir(), "config.toml")
+	rule := "[terminal_access.'" + channel + "']\nendpoint='/dev/ttyUSB0'\nread={'" + agent + "'='" + tag + "'}\n"
+	write := func(value string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(rule)
+	if err := Update(path, func(f *File) error {
+		f.Host.IdleExitTimeout = "5m"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	grants, err := LoadTerminalAccess(path)
+	if err != nil || grants[channel].Endpoint != "/dev/ttyUSB0" || grants[channel].Read[agent] != tag {
+		t.Fatal("unrelated update changed the durable rule", err)
+	}
+	for _, suffix := range []string{"typo=true", "ssh_port='abc'", "[broken"} {
+		write(rule + suffix)
+		if candidate, err := LoadTerminalAccess(path); err == nil || candidate != nil {
+			t.Fatal("invalid document exposed a partial candidate", suffix)
+		}
+	}
+	for _, read := range []map[string]string{{agent: strings.ToUpper(tag)}, {agent: ""}, {strings.ToLower(agent): tag}} {
+		if err := (TerminalAccessRule{Read: read}).ValidateReaders(); err == nil {
+			t.Fatal("accepted a malformed issuance or client ID")
+		}
+	}
+}
+
 func TestLegacyLiveFileGrantsRequireExplicitReplacement(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	const original = "# operator note\n[file_transfer.live_sessions]\nboard = ['CL-example']\n"

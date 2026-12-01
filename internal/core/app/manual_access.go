@@ -21,10 +21,25 @@ type connectionAccess struct {
 	update  sync.Mutex
 	blocked map[config.ManualConnection]bool
 	calls   map[*protectedCall]config.ManualConnection
+	// bindings retains each verified target until its final independent use
+	// releases the OS claim. Both terminal and file policy use this identity.
+	bindings        map[string]channelBinding
+	terminalReload  sync.Mutex                   // serializes terminal rule reads and publication
+	terminalReaders map[string]map[string]string // reference to immutable read grants; a bound reference starts empty
+}
+
+type channelBinding struct {
+	channel    config.SavedChannel
+	reference  string
+	sessionID  string
+	generation string
 }
 type protectedCall struct {
-	cancel  context.CancelCauseFunc
-	revoked bool // guarded by connectionAccess.mu, including after a later allow
+	cancel             context.CancelCauseFunc
+	revoked            error  // guarded by connectionAccess.mu, including after a later allow
+	readRef            string // set only for observations of terminal data
+	readerID, issuance string
+	manual             bool
 }
 type guardedRegistrationKey struct{}
 type guardedRegistration struct {
@@ -103,9 +118,23 @@ func (a *Application) checkConnectionAccess(ctx context.Context, key config.Manu
 	return nil
 }
 
-// SessionVisible applies the Host policy before returning inventory metadata.
-func (a *Application) SessionVisible(ctx context.Context, id string) bool {
-	return a.checkConnectionAccess(ctx, a.connectionFor(id)) == nil
+// VisibleSessions returns the inventory an observer can inspect. Each row is
+// checked against its original registration before exposing connection metadata.
+func (a *Application) VisibleSessions(ctx context.Context) ([]session.SessionInfo, error) {
+	if err := a.checkHostInventoryRead(ctx); err != nil {
+		return nil, err
+	}
+	listed := a.ListSessions()
+	visible := listed[:0]
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	for _, row := range listed {
+		ref := row.Metadata.Reference
+		if a.checkTerminalObservationLocked(ctx, row.ID, ref, a.connectionFor(ref)) == nil {
+			visible = append(visible, row)
+		}
+	}
+	return visible, ctx.Err()
 }
 
 // GuardSessionCall registers a cancellable external call. Its completion check
@@ -131,10 +160,14 @@ func (a *Application) guardConnection(ctx context.Context, key config.ManualConn
 	if a.access.blocked[key] {
 		return nil, nil, ErrManualOnly
 	}
+	return a.trackAccessLocked(ctx, key, &protectedCall{})
+}
+
+func (a *Application) trackAccessLocked(ctx context.Context, key config.ManualConnection, call *protectedCall) (context.Context, func() error, error) {
 	// Each caller owns its cancellation registration. An independent worker
 	// may keep request values after the originating request has finished.
 	child, cancel := context.WithCancelCause(ctx)
-	call := &protectedCall{cancel: cancel}
+	call.cancel = cancel
 	if a.access.calls == nil {
 		a.access.calls = make(map[*protectedCall]config.ManualConnection)
 	}
@@ -145,12 +178,12 @@ func (a *Application) guardConnection(ctx context.Context, key config.ManualConn
 		delete(a.access.calls, call)
 		// Ordinary request cancellation can precede revocation. Remember
 		// the policy independently of the context's first cancellation cause.
-		denied := call.revoked || errors.Is(context.Cause(child), ErrManualOnly)
-		cancel(nil)
-		if denied {
-			return ErrManualOnly
+		denied := call.revoked
+		if denied == nil && errors.Is(context.Cause(child), ErrManualOnly) {
+			denied = ErrManualOnly
 		}
-		return nil
+		cancel(nil)
+		return denied
 	}, nil
 }
 
@@ -302,8 +335,8 @@ func (a *Application) applyConnectionPolicy(key config.ManualConnection, enabled
 	if enabled {
 		a.access.blocked[key] = true
 		for call, target := range a.access.calls {
-			if target == key {
-				call.revoked = true
+			if target == key && !call.manual {
+				call.revoked = ErrManualOnly
 				call.cancel(ErrManualOnly)
 			}
 		}

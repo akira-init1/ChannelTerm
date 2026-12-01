@@ -160,6 +160,14 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := reload(operator, "--channel-id", saved.ID); err == nil || !strings.Contains(err.Error(), "does not own") {
 		t.Fatal("unbound Host acknowledged Channel publication", err)
 	}
+	publishTerminal := func(token string) error {
+		t.Helper()
+		t.Setenv(httpAuthTokenEnvVar, token)
+		return Run(ctx, []string{"channel", "reload-terminal", saved.ID, "--endpoint", endpoint}, nil, io.Discard, io.Discard)
+	}
+	if err := publishTerminal(operator); err == nil || !strings.Contains(err.Error(), "does not own") {
+		t.Fatal("terminal publication confirmed by a non-owner", err)
+	}
 	human := app.WithClientAccess(app.WithClientIdentity(ctx, session.ClientIdentity{ID: "operator", Kind: "user"}), app.ClientAccess{Manage: true})
 	for _, info := range manager.ListInfo() {
 		if info.Metadata.Transport == "serial" {
@@ -171,11 +179,67 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := reload(operator, "--channel-id", saved.ID); err != nil {
 		t.Fatal("executing Host rejected publication", err)
 	}
+	read := func() error {
+		var result map[string]any
+		return callMCPTool(ctx, peer, "terminal_read", map[string]any{"session_id": "live-serial"}, &result)
+	}
+	if err := read(); err == nil || len(list()) != 1 {
+		t.Fatal("ungranted bound terminal visible to an Agent", err)
+	}
+	terminalRule := config.TerminalAccessRule{ChannelTarget: config.ChannelTarget{Endpoint: saved.Endpoint}, Read: map[string]string{identity.ID: config.CredentialGenerationTag(agent)}}
+	if err := config.Save(path, config.File{TerminalAccess: map[string]config.TerminalAccessRule{saved.ID: terminalRule}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishTerminal(agent); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatal("Agent published its own terminal permission", err)
+	}
+	if err := store.SetWriteAllowed(identity.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishTerminal(operator); err != nil {
+		t.Fatal(err)
+	}
+	if err := read(); err != nil || len(list()) != 2 {
+		t.Fatal("read-only Agent could not observe the published Channel", err)
+	}
 	if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: "relative"}}); err != nil {
 		t.Fatal(err)
 	}
+	if err := publishTerminal(operator); err != nil {
+		t.Fatal(err)
+	}
+	if err := read(); err == nil || len(list()) != 1 {
+		t.Fatal("existing MCP client retained the withdrawn observation", err)
+	}
 	if err := reload(operator); err == nil || !strings.Contains(err.Error(), "validate") {
 		t.Fatalf("invalid candidate: %v", err)
+	}
+}
+
+func TestChannelTerminalPublicationRejectsInvalidRequestsBeforeDispatch(t *testing.T) {
+	handler := guiapi.NewHandler(nil)
+	human := app.WithClientAccess(app.WithClientIdentity(t.Context(), session.ClientIdentity{ID: "operator", Kind: "user"}), app.ClientAccess{Manage: true})
+	const valid = `{"channel_id":"CH-0123456789abcdef0123456789abcdef"}`
+	for _, tc := range []struct {
+		method, query, body, origin string
+		status                      int
+	}{
+		{"GET", "", "", "", 405},
+		{"POST", "?channel_id=other", valid, "", 400},
+		{"POST", "", `{"channel_id":"alias"}`, "", 400},
+		{"POST", "", valid + "{}", "", 400},
+		{"POST", "", `{"channel_id":"CH-0123456789abcdef0123456789abcdef","read":{}}`, "", 400},
+		{"POST", "", valid, "https://example.invalid", 403},
+	} {
+		req := httptest.NewRequest(tc.method, guiapi.ChannelTerminalAccessPath+tc.query, bytes.NewBufferString(tc.body)).WithContext(human)
+		if tc.origin != "" {
+			req.Header.Set("Origin", tc.origin)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		if response.Code != tc.status {
+			t.Errorf("%+v: HTTP %d", tc, response.Code)
+		}
 	}
 }
 

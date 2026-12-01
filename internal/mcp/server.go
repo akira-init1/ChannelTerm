@@ -334,7 +334,7 @@ func newAdapter(registry *tool.Registry) (*adapter, error) {
 		return nil, err
 	}
 	exposed := []exposedTool{
-		{name: "terminal_list_sessions", target: list.Name(), description: "List active terminal sessions and their lifecycle states.", schema: list.InputSchema()},
+		{name: "terminal_list_sessions", target: list.Name(), description: list.Description(), schema: list.InputSchema()},
 		{name: "terminal_read", target: read.Name(), description: read.Description(), schema: read.InputSchema()},
 		{name: "terminal_read_activity", target: readActivity.Name(), description: readActivity.Description(), schema: readActivity.InputSchema()},
 		{name: "terminal_session_events", target: readEvents.Name(), description: readEvents.Description(), schema: readEvents.InputSchema()},

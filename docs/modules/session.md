@@ -9,7 +9,10 @@ the Session ID, short reference and generation from that registration. A caller 
 a saved Channel supplies the observed generation. The Manager checks it while publishing
 the binding, so reusing a Session ID or short reference cannot transfer a confirmation.
 After removal, the Manager retains the Host's binding cleanup until the original stream
-closes successfully. It invokes cleanup outside the registration lock.
+closes successfully. It invokes cleanup outside the registration lock. An operation
+can retain the original registration's binding notification alongside a diagnostic
+archive. If that registration was ever bound, the Host checks its terminal read
+permission even when the archive is produced after the registration closes.
 
 Application operations can publish the generic `OPERATION_STATE` event with an operation ID,
 kind, status, and output cursor. Session stores it without interpreting bootloader protocols.
