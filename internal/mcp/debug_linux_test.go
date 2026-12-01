@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -535,6 +536,83 @@ func TestGDBLocalHostShutdownDetachesInferior(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.records.Directory, f.id+".pending")); !os.IsNotExist(err) {
 		t.Fatalf("interruption marker after debugger cleanup: %v", err)
 	}
+}
+
+func TestGDBLocalRetiredCredentialDetachesInferior(t *testing.T) {
+	f := newDebugFixture(t)
+	inferior := f.startAttachInferior(t, nil)
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+	identity, token, err := store.AddAgent("fixture", "Debugger")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetWriteAllowed(identity.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	host := app.NewHostCredentials(store)
+	ctx, release, err := host.Authenticate(t.Context(), token)
+	if err != nil || ctx == nil {
+		t.Fatal("authentication", err)
+	}
+	defer release()
+	_, proof, err := f.app.RegisterClientInstance(ctx, app.InstanceRegistration{Name: "fixture", Entry: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, err = f.app.BindClientInstance(app.WithInstanceProof(ctx, proof), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx = app.ExternalControl(ctx)
+	idle, err := f.app.SessionControl(ctx, f.terminal.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	control, err := f.app.BeginControl(ctx, f.terminal.ID(), app.ControlProof{Version: idle.Version})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx = app.WithControlProof(ctx, app.ControlProof{Version: control.Version, OperationID: control.OperationID})
+	status, err := f.app.StartDebug(ctx, app.DebugStartRequest{SessionID: f.terminal.ID(), Owner: f.owner, RequestID: "start", ELF: f.elf, PID: inferior.Process.Pid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.id = status.DebugID
+	t.Cleanup(func() {
+		grace, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_ = f.app.Shutdown(grace)
+	})
+	cmd := app.DebugCommandRequest{DebugID: f.id, Owner: f.owner, RequestID: "run", Action: "continue"}
+	if _, err := f.app.DebugCommand(ctx, cmd); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	admin := testControlContext(t.Context())
+	change, err := host.ManageAgent(admin, app.AgentRequest{Action: "rotate", ID: identity.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.app.DebugCommand(context.WithoutCancel(ctx), cmd); !errors.Is(err, app.ErrClientPermissionDenied) {
+		t.Fatal("retired command retry", err)
+	}
+	q := app.AgentRequest{Action: "enforce_retirement", Generation: change.RegistrationChange.RetiredGeneration}
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		reply, err := host.ManageAgent(admin, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if reply.HostRetirement.PendingUses == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("debugger did not complete retirement")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	waitInferiorDetached(t, inferior)
+	f.assertShell(t)
 }
 
 func TestGDBLocalRejectsUnsafeAttachAndMismatchedELF(t *testing.T) {

@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net"
 	"os"
 	"os/exec"
@@ -180,6 +181,50 @@ func TestDebugClientHeartbeatExpiryDetachesAndProbes(t *testing.T) {
 	}
 	if terminal.closed {
 		t.Fatal("successful simulated recovery closed Session")
+	}
+}
+
+func TestDebugShellWriteCancellationClosesCapturedStream(t *testing.T) {
+	manager := session.NewManager()
+	defer manager.Close()
+	original := newBlockingWriteSession("original")
+	if err := original.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Register(original); err != nil {
+		t.Fatal(err)
+	}
+	a, err := New(Dependencies{Manager: manager})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := a.AcquireLease(WithLocalOperator(t.Context()), original.ID(), "fixture", LeaseTypeDebug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &debugRun{app: a, terminal: original, reference: lease.sessionReference, owner: lease.Owner}
+	alreadyDone, stop := context.WithCancel(t.Context())
+	stop()
+	if err := r.writeShellCommand(alreadyDone, "fixture\n"); !errors.Is(err, context.Canceled) || r.touched || original.State() != session.StateOpen {
+		t.Fatal("rejected setup touched the terminal", err)
+	}
+	ctx, cancel := context.WithCancelCause(t.Context())
+	defer cancel(nil)
+	done := make(chan error, 1)
+	go func() { done <- r.writeShellCommand(ctx, "fixture\n") }()
+	select {
+	case <-original.writeStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("setup write did not reach the stream")
+	}
+	cancel(ErrClientPermissionDenied)
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrClientPermissionDenied) || original.State() != session.StateClosed {
+			t.Fatal("cancelled write returned before closing its stream", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("revoked write remained blocked")
 	}
 }
 

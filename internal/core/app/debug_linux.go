@@ -189,8 +189,7 @@ func (r *debugRun) start(ctx context.Context) error {
 	if len(bootstrap)+1 > 4095 {
 		return errors.New("debug bootstrap exceeds Linux canonical input limit; shorten paths or arguments")
 	}
-	r.touched = true
-	if e = r.write(ctx, []byte(bootstrap+"\n")); e != nil {
+	if e = r.writeShellCommand(ctx, bootstrap+"\n"); e != nil {
 		return e
 	}
 	cursor, e := r.protocol.waitStart(ctx)
@@ -200,7 +199,11 @@ func (r *debugRun) start(ctx context.Context) error {
 	if e = r.openServer(ctx); e != nil {
 		return e
 	}
-	bridgeCtx, cancel := context.WithCancel(context.Background())
+	relay := context.Background()
+	if r.credential != nil {
+		relay = context.WithValue(relay, credentialUseKey{}, r.credential)
+	}
+	bridgeCtx, cancel := context.WithCancel(relay)
 	r.bridgeCancel = cancel
 	r.bridgeDone = make(chan struct{})
 	r.bridgeStarted = true
@@ -481,11 +484,32 @@ func (r *debugRun) probeShell(ctx context.Context) error {
 	}
 	p := &terminalCommandProtocol{terminal: r.terminal, cursor: sessionOutputCursor(r.terminal), token: token}
 	command := debugShellProbeCommand(token)
-	if e = r.write(ctx, []byte(command)); e != nil {
+	if e = r.writeShellCommand(ctx, command); e != nil {
 		return e
 	}
 	_, e = p.waitStart(ctx)
 	return e
+}
+
+// A blocked transport write may ignore the setup or recovery deadline. Once
+// the bootstrap or probe is in flight its effects are uncertain, so close
+// only the captured stream and join that close before reporting cancellation.
+func (r *debugRun) writeShellCommand(ctx context.Context, command string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	r.touched = true
+	closed := make(chan struct{})
+	interrupt := context.AfterFunc(ctx, func() {
+		_ = r.terminal.Close()
+		close(closed)
+	})
+	err := r.write(ctx, []byte(command))
+	if !interrupt() {
+		<-closed
+		return context.Cause(ctx)
+	}
+	return err
 }
 
 // debugShellProbeCommand proves shell readiness without retaining its own

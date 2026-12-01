@@ -96,6 +96,10 @@ Poll events or issue `action: "renew"` at least every 30 seconds, including whil
 running. A client heartbeat expires after 60 seconds; the Host then attempts bounded detach and
 shell restoration. A tool timeout does not authorize resubmitting a mutation with a different ID.
 
+When an executing Host enforces retirement of an HTTP Agent's credential, it
+also attempts to detach any managed GDB operation started with that credential.
+An ordinary disconnect of the starting HTTP client leaves the operation running.
+
 ## Detach, terminate, and recover
 
 Call `debug_stop` with the same owner and debug ID. The default detaches and leaves the process

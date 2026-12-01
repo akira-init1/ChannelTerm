@@ -95,6 +95,8 @@ type debugRun struct {
 	gdbserverPath string
 	interruption  taskRecord
 	recordWarning string // guarded by mu
+	credential    *credentialUse
+	retirement    <-chan struct{}
 	// controlRecovery permits only this run's relay while stop holds op.
 	controlRecovery       bool
 	updated               time.Time
@@ -164,6 +166,14 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 	ctx, terminal, source, e := a.operationTarget(ctx, request.SessionID)
 	if e != nil {
 		return DebugStatus{}, e
+	}
+	issuer := requestCredentialUse(ctx)
+	if issuer != nil {
+		defer func() {
+			if issuer.accessDenied() {
+				status, err = DebugStatus{}, ErrClientPermissionDenied
+			}
+		}()
 	}
 	ctx, finish, idleErr := a.beginHostWork(ctx, source.metadata.Reference)
 	if idleErr != nil {
@@ -244,6 +254,16 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 		return r.status(), e
 	}
 	e = checkDebugPendingInput(terminal)
+	if e == nil && issuer != nil {
+		// The monitor needs its own cancellation signal after the starting
+		// request ends. A private relay must stay available for bounded detach.
+		lifetime, retire := context.WithCancelCause(context.Background())
+		r.credential, e = issuer.retain(retire)
+		r.retirement = lifetime.Done()
+		if e != nil {
+			retire(e)
+		}
+	}
 	if e == nil {
 		r.interruption, e = beginTaskRecord(ctx, a.interruptions, r.id)
 	}
@@ -322,6 +342,15 @@ func (r *debugRun) monitor() {
 	lastRenew := time.Now()
 	for {
 		select {
+		case <-r.retirement:
+			r.op.Lock()
+			select {
+			case <-r.finished:
+			default:
+				_ = r.stop(false)
+			}
+			r.op.Unlock()
+			return
 		case <-r.finished:
 			return
 		case <-ticker.C:
@@ -655,5 +684,8 @@ func (r *debugRun) cleanup() {
 		r.mu.Lock()
 		r.recordWarning = err.Error()
 		r.mu.Unlock()
+	}
+	if r.credential != nil {
+		r.credential.finish()
 	}
 }

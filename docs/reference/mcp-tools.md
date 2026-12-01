@@ -1134,6 +1134,11 @@ A start retry requires current control of the original live Session registration
 credential issuance and delegation, and the original arguments and owner. A reconnect or
 credential rotation requires fresh authorization for a new operation.
 
+When the executing Host enforces retirement of the starting HTTP Agent credential,
+it attempts to detach the managed debugger and verify shell recovery. If recovery
+fails it closes the original Session registration. Pending-use counts include
+the operation until its cleanup ends.
+
 | Tool | Required additional parameters | Optional parameters | Successful result |
 | --- | --- | --- | --- |
 | `debug_start` | `session_id`, `request_id`, `elf` | `args` string array, `pid` | `status` |
