@@ -773,7 +773,21 @@ func (c *leaseCoordinator) write(sessionID, owner, displayID string, operation f
 // removeRegistration releases only the original registration's exclusion.
 // A completed confirmation can outlive its lease while an attachment reads it.
 func (c *leaseCoordinator) removeRegistration(sessionID, reference string) error {
-	gate := c.gate(sessionID)
+	// Publication rechecks the registration while holding mu. Once removal has
+	// won, an unissued lease can only roll back its own preparation. Waiting
+	// for its journal here would delay closure without retiring any resource.
+	c.mu.Lock()
+	active, live := c.leases[sessionID]
+	recovering, expired := c.recovering[sessionID]
+	file := c.fileTransfers[sessionID]
+	ownsState := live && active.sessionReference == reference ||
+		expired && recovering.sessionReference == reference ||
+		file != nil && file.reference == reference
+	gate := c.gates[sessionID]
+	c.mu.Unlock()
+	if !ownsState {
+		return nil
+	}
 	gate.Lock()
 	defer gate.Unlock()
 	c.mu.Lock()

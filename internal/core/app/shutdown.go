@@ -32,7 +32,8 @@ func (a *Application) Shutdown(grace context.Context) error {
 		if graceErr != nil {
 			workerErr = <-cleanup
 		}
-		a.shutdownErr = errors.Join(graceErr, workerErr, sessionErr, a.interruptClientLeases())
+		a.waitLeaseOperations()
+		a.shutdownErr = errors.Join(graceErr, workerErr, sessionErr)
 	})
 	return a.shutdownErr
 }

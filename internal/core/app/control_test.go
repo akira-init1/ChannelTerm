@@ -337,7 +337,7 @@ func TestTakeoverCancelsOnlySSHWorkersPresentAtFence(t *testing.T) {
 	a.leases.mu.Lock()
 	a.leases.controls.entries[id].cancel = func(error) {
 		// Reconnect before worker cleanup, including new work on the old login.
-		stream, ok := a.manager.RemoveRegistration(id, ref)
+		stream, ok := a.manager.Remove(ref)
 		if !ok {
 			t.Fatal("original registration disappeared")
 		}

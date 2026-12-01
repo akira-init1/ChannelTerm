@@ -101,6 +101,11 @@ func TestSavedPolicyPrecedesSessionPublicationAndSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := a.Shutdown(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	manager = session.NewManager()
+	defer manager.Close()
 	restarted, err := New(Dependencies{Manager: manager, ConfigPath: path, ManualOnly: file.ManualOnly})
 	if err != nil {
 		t.Fatal(err)

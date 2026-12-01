@@ -26,14 +26,16 @@ type Manager struct {
 	mu       sync.RWMutex
 	sessions map[string]registeredSession
 	// A removed registration can still own I/O until CloseRemoved finishes.
-	resourceCleanup map[string]func() error
-	nextReferences  map[string]uint64
-	openings        map[string]*endpointOpening
-	closeDone       chan struct{} // non-nil once shutdown has taken ownership
-	closeErr        error         // published by closing closeDone
-	openingDone     sync.WaitGroup
-	openingContext  context.Context
-	cancelOpenings  context.CancelFunc
+	resourceCleanup      map[string]func() error
+	finalizeRegistration func(id, reference string) error
+	closing              map[string]*registrationClose
+	nextReferences       map[string]uint64
+	openings             map[string]*endpointOpening
+	closeDone            chan struct{} // non-nil once shutdown has taken ownership
+	closeErr             error         // published by closing closeDone
+	openingDone          sync.WaitGroup
+	openingContext       context.Context
+	cancelOpenings       context.CancelFunc
 }
 
 // SessionMetadata describes fixed, display-oriented information for a Session.
@@ -400,7 +402,7 @@ func (m *Manager) publishSessionCreated(terminal Session, metadata SessionMetada
 }
 
 // watchLifecycle removes and closes a registered Core after an asynchronous
-// terminal transition. The instance check prevents a delayed notification from
+// terminal transition. The reference check prevents a delayed notification from
 // removing a newer Session that happens to reuse the same caller-provided ID.
 func (m *Manager) watchLifecycle(terminal Session, ref string) {
 	observed, ok := terminal.(managedLifecycleSession)
@@ -409,29 +411,12 @@ func (m *Manager) watchLifecycle(terminal Session, ref string) {
 	}
 	go func() {
 		<-observed.managerLifecycleDone()
-		if observed.managerShouldReap() && m.removeExact(terminal) {
-			_ = m.CloseRemoved(terminal, ref, "channel_read_failed")
+		if observed.managerShouldReap() {
+			if removed, ok := m.TakeRegistrationForClose(terminal.ID(), ref); ok {
+				_ = m.CloseRemoved(removed, ref, "channel_read_failed")
+			}
 		}
 	}()
-}
-
-// removeExact transfers ownership only when terminal is still the registered
-// instance. Session implementations are interface values and may not be
-// comparable, so identity is checked through the lifecycle signal channel.
-func (m *Manager) removeExact(terminal Session) bool {
-	observed, ok := terminal.(managedLifecycleSession)
-	if !ok {
-		return false
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	registered, exists := m.sessions[terminal.ID()]
-	current, currentOK := registered.session.(managedLifecycleSession)
-	if !exists || !currentOK || current.managerLifecycleDone() != observed.managerLifecycleDone() {
-		return false
-	}
-	m.removeEntryLocked(terminal.ID(), registered)
-	return true
 }
 
 // Get returns the Session registered under identifier and whether it exists.
@@ -541,15 +526,20 @@ func (m *Manager) RemoveWithReference(identifier string) (Session, string, bool)
 	return registered.session, registered.metadata.Reference, ok
 }
 
-// RemoveRegistration transfers ownership only if both immutable identifiers match.
-// A delayed confirmation cannot remove a later registration of the same ID.
-func (m *Manager) RemoveRegistration(id, reference string) (Session, bool) {
+// TakeRegistrationForClose fences the exact registration and transfers its
+// stream to the closer. The caller must finish through CloseRemoved so a
+// concurrent Manager shutdown can join this cleanup and report its result.
+func (m *Manager) TakeRegistrationForClose(id, reference string) (Session, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	entry, ok := m.sessions[id]
-	if !ok || entry.metadata.Reference != reference {
+	if m.closeDone != nil || !ok || entry.metadata.Reference != reference {
 		return nil, false
 	}
+	if m.closing == nil {
+		m.closing = make(map[string]*registrationClose)
+	}
+	m.closing[reference] = &registrationClose{done: make(chan struct{})}
 	m.removeEntryLocked(id, entry)
 	return entry.session, true
 }
@@ -557,8 +547,8 @@ func (m *Manager) RemoveRegistration(id, reference string) (Session, bool) {
 // Close closes every registered Session and removes it from Manager.
 //
 // Close prevents new registrations, waits for in-progress connection attempts,
-// then snapshots the final registrations before cleanup. It does not hold the
-// Manager lock while a Session blocks during resource release. Concurrent and
+// then closes the final registrations and joins previously claimed closes.
+// Resource release runs outside the Manager lock. Concurrent and
 // repeated calls wait for the same cleanup and return its result.
 func (m *Manager) Close() error {
 	m.mu.Lock()
@@ -568,6 +558,10 @@ func (m *Manager) Close() error {
 		return m.closeErr
 	}
 	m.closeDone = make(chan struct{})
+	pending := make([]*registrationClose, 0, len(m.closing))
+	for _, job := range m.closing {
+		pending = append(pending, job)
+	}
 	m.cancelOpenings()
 	m.mu.Unlock()
 	m.openingDone.Wait()
@@ -580,6 +574,12 @@ func (m *Manager) Close() error {
 	for _, registered := range sessions {
 		if err := m.CloseRemoved(registered.session, registered.metadata.Reference, "host_shutdown"); err != nil {
 			errs = append(errs, err)
+		}
+	}
+	for _, job := range pending {
+		<-job.done
+		if job.err != nil {
+			errs = append(errs, job.err)
 		}
 	}
 	m.closeErr = errors.Join(errs...)

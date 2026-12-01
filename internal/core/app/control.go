@@ -990,11 +990,11 @@ func (a *Application) CloseSession(ctx context.Context, id string) (session.Sess
 		a.leases.mu.Unlock()
 		return session.SessionInfo{}, ErrControlStale
 	}
-	removed, exists := a.manager.RemoveRegistration(t.ID(), ref)
+	removed, exists := a.manager.TakeRegistrationForClose(t.ID(), ref)
 	a.leases.mu.Unlock()
 	if !exists {
 		return session.SessionInfo{}, ErrSessionNotFound
 	}
 	err = a.closeDisconnectedRegistration(removed, ref, "client_close")
-	return info, errors.Join(err, a.leases.removeRegistration(t.ID(), ref))
+	return info, err
 }

@@ -245,7 +245,7 @@ func TestDebugEventsAfterDisconnectRequireOriginalInstanceAndEndpointAccess(t *t
 	if _, err := read(waiting); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("closed transport still awaiting final debug event: %v", err)
 	}
-	a.manager.RemoveRegistration("board", reference)
+	a.manager.Remove(reference)
 	cancelled, cancel := context.WithCancel(creator)
 	cancel()
 	if _, err := read(cancelled); !errors.Is(err, context.Canceled) {

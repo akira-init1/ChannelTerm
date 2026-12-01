@@ -313,7 +313,7 @@ func (a *Application) reclaimDetached(ctx context.Context, ref string) error {
 		retry := pending && epoch != a.idle.epoch
 		var terminal session.Session
 		if !a.idle.draining && pending && !retry && a.idleReasonLocked(id, ref, debug, a.instances.clock()) == "idle" {
-			terminal, _ = a.manager.RemoveRegistration(id, ref)
+			terminal, _ = a.manager.TakeRegistrationForClose(id, ref)
 			delete(a.idle.detached, ref)
 			delete(a.idle.since, ref)
 			if terminal != nil {
@@ -339,7 +339,6 @@ func (a *Application) closeIdle(terminal session.Session, ref, reason string) er
 		a.observe(LifecycleEvent{Type: "session_reclaimed", Reference: ref, Reason: reason})
 	}
 	err := a.manager.CloseRemoved(terminal, ref, reason)
-	err = errors.Join(err, a.leases.removeRegistration(terminal.ID(), ref))
 	a.instances.mu.Lock()
 	a.idle.closing--
 	a.signalHostDrainLocked()
@@ -407,7 +406,7 @@ func (a *Application) SweepIdle(ctx context.Context) (exit bool, err error) {
 			}
 		}
 		delete(a.idle.detached, ref)
-		if terminal, ok := a.manager.Remove(ref); ok {
+		if terminal, ok := a.manager.TakeRegistrationForClose(info.ID, ref); ok {
 			removed = append(removed, removedSession{terminal, ref, reason})
 		}
 		delete(a.idle.since, ref)

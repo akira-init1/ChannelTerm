@@ -293,6 +293,79 @@ func TestManagerCloseSharesCompletionAndError(t *testing.T) {
 	})
 }
 
+func TestManagerShutdownJoinsRegistrationCleanup(t *testing.T) {
+	for _, cause := range []string{"channel read failure", "operator disconnect"} {
+		t.Run(cause, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				manager := NewManager()
+				transport := newBlockedWriteTransport()
+				s, err := New("board", transport)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := manager.Register(s); err != nil {
+					t.Fatal(err)
+				}
+				started, release := make(chan struct{}), make(chan struct{})
+				cleanupErr := errors.New("execution claim release failed")
+				info := manager.ListInfo()[0]
+				if err := manager.BindResource(s.ID(), info.Generation, "fixture", func() error {
+					close(started)
+					<-release
+					return cleanupErr
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if cause == "channel read failure" {
+					transport.Close()
+				} else {
+					removed, ok := manager.TakeRegistrationForClose(s.ID(), info.Metadata.Reference)
+					if !ok {
+						t.Fatal("original registration missing")
+					}
+					go manager.CloseRemoved(removed, info.Metadata.Reference, "operator_release")
+				}
+				<-started
+				done := make(chan error, 1)
+				go func() { done <- manager.Close() }()
+				synctest.Wait()
+				select {
+				case err := <-done:
+					close(release)
+					t.Fatalf("shutdown returned during registration cleanup: %v", err)
+				default:
+				}
+				close(release)
+				for _, err := range []error{<-done, manager.Close()} {
+					if !errors.Is(err, cleanupErr) {
+						t.Fatalf("shutdown lost registration cleanup error: %v", err)
+					}
+				}
+			})
+		})
+	}
+}
+
+func TestRegistrationFinalizerHasOneRuntimeOwner(t *testing.T) {
+	manager := NewManager()
+	if err := manager.BindRegistrationFinalizer(nil); err == nil {
+		t.Fatal("accepted a missing finalizer")
+	}
+	finalize := func(string, string) error { return nil }
+	if err := manager.BindRegistrationFinalizer(finalize); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.BindRegistrationFinalizer(finalize); err == nil {
+		t.Fatal("replaced the runtime finalizer")
+	}
+	if err := manager.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.BindRegistrationFinalizer(finalize); !errors.Is(err, ErrManagerClosed) {
+		t.Fatalf("binding after shutdown returned %v", err)
+	}
+}
+
 func TestManagerReapsSessionAfterReadFailure(t *testing.T) {
 	for _, test := range []struct {
 		name    string

@@ -61,31 +61,16 @@ func interruptClientFileRecord(record *config.ActiveTaskRecord) error {
 	return nil
 }
 
-// interruptClientLeases releases credentials and durable file markers after the
-// Manager and Host workers stop. A client's transfer can have an unknown outcome.
-func (a *Application) interruptClientLeases() error {
-	var err error
+// A lease admission may still be rolling back its journal after its original
+// registration has left lookup. Shutdown waits for those operations as well as
+// releases that took their lease out of the coordinator before updating storage.
+func (a *Application) waitLeaseOperations() {
 	c := a.leases
 	c.mu.Lock()
 	gates := maps.Clone(c.gates)
 	c.mu.Unlock()
-	for id, gate := range gates {
-		// The closed Manager rejects any new admission. Waiting for gates that
-		// already existed also drains a journal operation begun before closure.
+	for _, gate := range gates {
 		gate.Lock()
-		c.mu.Lock()
-		lease, ok := c.leases[id]
-		if !ok {
-			lease = c.recovering[id]
-		}
-		var interrupted SessionLease
-		if lease.fileRecord != nil || lease.credential != nil {
-			interrupted = c.removeRegistrationLocked(id, lease.sessionReference)
-		}
-		c.mu.Unlock()
-		err = errors.Join(err, interruptClientFileRecord(interrupted.fileRecord))
-		interrupted.finishCredential()
 		gate.Unlock()
 	}
-	return err
 }

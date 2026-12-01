@@ -23,6 +23,8 @@ Saved Channels are durable resource definitions managed by the local account. Ap
 operator-confirmed bindings against the saved endpoint and live registration. Manager holds the
 resource ID for the lifetime of that registration. Application keeps the verified binding
 through the final dependent use and publishes terminal and file permissions on its owner.
+Each Manager serves one Application runtime. It calls the runtime's registration
+finalizer after closing the stream, including when its own reader detects a disconnect.
 Discovery projects its state for authorized
 callers. [Catalog persistence](../reference/configuration.md#saved-channel-catalog).
 

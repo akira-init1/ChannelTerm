@@ -211,7 +211,7 @@ func TestDebugInventoriesRequireHostReadAndKeepOriginalBridgeRegistration(t *tes
 		BridgeID: "RSP-fixture", SessionID: original.ID(), State: "disconnected", Address: "127.0.0.1:43001",
 	}}}
 	defer func() { a.bridges.runs = nil }()
-	if _, ok := a.manager.RemoveRegistration(original.ID(), ref); !ok {
+	if _, ok := a.manager.Remove(ref); !ok {
 		t.Fatal("remove original")
 	}
 	defer original.Close()

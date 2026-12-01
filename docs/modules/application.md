@@ -398,6 +398,10 @@ An untouched terminal lease leaves its Session open. A terminal lease that
 attempted a write can have left partial input, so the Host quarantines its
 original registration. File-transfer and debug leases also require quarantine.
 The pending-use count includes physical closure and interruption-record cleanup.
+If the Channel reader detects a disconnect, the original registration's close also
+retires its lease and credential use. An outstanding client file transfer becomes
+`interrupted` with device outcome `unknown`. A replacement registration can then
+acquire its own lease, even when it reuses the opaque Session ID.
 Subordinate task leases follow the recovery policy of their owning worker.
 
 Acquiring a `file-transfer` lease allocates a fresh random `transfer_id` for Session event correlation.

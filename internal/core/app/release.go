@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"errors"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
@@ -82,7 +81,7 @@ func (a *Application) ReleaseRegistration(ctx context.Context, id, reference str
 	}
 	defer done()
 	a.leases.mu.Lock()
-	t, ok := a.manager.RemoveRegistration(id, reference)
+	t, ok := a.manager.TakeRegistrationForClose(id, reference)
 	var cancel context.CancelCauseFunc
 	if r := a.leases.controls.entries[id]; ok && r != nil && r.reference == reference {
 		cancel = r.cancel
@@ -115,6 +114,5 @@ func (a *Application) ReleaseRegistration(ctx context.Context, id, reference str
 		}
 	}
 	a.transfers.mu.Unlock()
-	err = a.closeDisconnectedRegistration(t, reference, "operator_release")
-	return errors.Join(err, a.leases.removeRegistration(id, reference))
+	return a.closeDisconnectedRegistration(t, reference, "operator_release")
 }

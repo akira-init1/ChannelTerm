@@ -157,6 +157,12 @@ attempt, and closes any candidate that finishes after shutdown began. Concurrent
 `Manager.Close` wait for the same cleanup. All callers receive its joined error, including callers
 that arrive after shutdown completes.
 
+The Host claims a registration for closure by its opaque ID and immutable reference.
+This immediately removes it from lookup. Manager tracks the closer through stream closure,
+release of the registration's resources, and the Host's lease cleanup. A Channel read
+failure uses the same path. Shutdown joins every close already in progress when shutdown
+began and includes its cleanup error. A later registration with the same ID has a new reference.
+
 `Open` reserves an endpoint while one connection attempt is in progress. Within one Manager,
 it returns the existing active Session for the same exact `transport + endpoint` pair. Only
 `open` and `closing` Sessions still own an endpoint. `failed` and `closed` registrations do not prevent a later attempt.

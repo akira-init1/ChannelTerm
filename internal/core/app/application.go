@@ -110,7 +110,7 @@ type Application struct {
 //
 // New does not start or close the supplied Device Registry and does not close
 // Manager. The caller that assembled those long-lived resources retains their
-// lifecycle ownership, allowing one Application to serve multiple adapters.
+// lifecycle ownership. A Manager can serve one Application, shared by its adapters.
 func New(dependencies Dependencies) (*Application, error) {
 	if err := dependencies.Idle.Validate(); err != nil {
 		return nil, err
@@ -166,6 +166,9 @@ func New(dependencies Dependencies) (*Application, error) {
 	application.transfers.settings.SSH = make(map[string]config.FileTransferSSH, len(dependencies.FileTransfer.SSH))
 	for name, profile := range dependencies.FileTransfer.SSH {
 		application.transfers.settings.SSH[name] = profile
+	}
+	if err := application.manager.BindRegistrationFinalizer(application.leases.removeRegistration); err != nil {
+		return nil, err
 	}
 	return application, nil
 }
@@ -804,12 +807,11 @@ func (a *Application) publishLeaseLoss(lease SessionLease, abortSession bool) {
 // its lease exclusion after Close has interrupted any blocked stream write.
 // Independent SSH file tasks retain their own references to the connection.
 func (a *Application) closeTaskRegistration(id, ref, reason string) error {
-	terminal, ok := a.manager.RemoveRegistration(id, ref)
+	terminal, ok := a.manager.TakeRegistrationForClose(id, ref)
 	if !ok {
 		return nil
 	}
-	err := a.manager.CloseRemoved(terminal, ref, reason)
-	return errors.Join(err, a.leases.removeRegistration(id, ref))
+	return a.manager.CloseRemoved(terminal, ref, reason)
 }
 
 // BeginFileTransferCancel atomically opens a confirmation request only when
@@ -914,12 +916,11 @@ func (a *Application) closeSession(ctx context.Context, identifier string) (sess
 		if info.ID != t.ID() || info.Metadata.Reference != ref {
 			continue
 		}
-		terminal, closed := a.manager.RemoveRegistration(info.ID, ref)
+		terminal, closed := a.manager.TakeRegistrationForClose(info.ID, ref)
 		if !closed {
 			return session.SessionInfo{}, ErrSessionNotFound
 		}
 		closeErr := a.closeDisconnectedRegistration(terminal, ref, "close_requested")
-		closeErr = errors.Join(closeErr, a.leases.removeRegistration(info.ID, ref))
 		if closeErr != nil {
 			return session.SessionInfo{}, closeErr
 		}

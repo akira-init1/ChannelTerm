@@ -2,16 +2,92 @@ package app
 
 import (
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/channel"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/gofrs/flock"
 )
+
+func TestChannelReadFailureRetiresOriginalClientFileLease(t *testing.T) {
+	closed := make(chan string, 1)
+	manager := session.NewObservedManager(func(event, ref, reason string) {
+		if event == "session_closed" && reason == "channel_read_failed" {
+			closed <- ref
+		}
+	})
+	defer manager.Close()
+	a, err := New(Dependencies{Manager: manager, TaskInterruptions: config.TaskInterruptions{Directory: t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	register := func() (*session.Core, net.Conn) {
+		t.Helper()
+		local, peer := net.Pipe()
+		t.Cleanup(func() { peer.Close() })
+		stream, err := channel.NewStream(local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, err := session.New("board", stream)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := manager.RegisterWithMetadata(s, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+			t.Fatal(err)
+		}
+		return s, peer
+	}
+	original, peer := register()
+	host, ctx, finishRequest, agent := credentialTestWriter(t, a, original.ID())
+	lease, err := a.AcquireLease(ctx, original.ID(), "fixture-owner", LeaseTypeFileTransfer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finishRequest()
+	// Drop only the peer so the Core reader, rather than an Application API,
+	// initiates registration cleanup.
+	if err := peer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ref := <-closed:
+		if ref != lease.sessionReference {
+			t.Fatal("wrong registration closed", ref)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("missing read failure cleanup")
+	}
+	admin := transferOperator(t.Context())
+	rows, err := a.interruptions.List(admin)
+	want := config.InterruptedTask{ID: lease.TransferID, State: "interrupted", DeviceOutcome: "unknown"}
+	if err != nil || len(rows) != 1 || rows[0] != want {
+		t.Fatal("read failure left the client transfer active", rows, err)
+	}
+	change, err := host.ManageAgent(admin, AgentRequest{Action: "revoke", ID: agent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	retired, err := host.ManageAgent(admin, AgentRequest{Action: "enforce_retirement", Generation: change.RegistrationChange.RetiredGeneration})
+	if err != nil || retired.HostRetirement.PendingUses != 0 {
+		t.Fatal("closed registration retained the client credential", err)
+	}
+	replacement, _ := register()
+	operator := WithLocalOperator(t.Context())
+	next, err := a.AcquireLease(operator, replacement.ID(), lease.Owner, LeaseTypeTerminal)
+	if err != nil {
+		t.Fatal("original lease blocked the new registration", err)
+	}
+	if err := a.ReleaseLease(operator, replacement.ID(), next.Owner); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestCredentialRetirementReleasesOnlyItsClientLease(t *testing.T) {
 	for _, tc := range []struct {
@@ -351,7 +427,7 @@ func TestWaitingClientFileAdmissionRechecksRegistrationBeforePublication(t *test
 	if _, err := a.WriteSession(ctx, other.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("independent")}); err != nil {
 		t.Fatal("independent Session blocked", err)
 	}
-	original, ok := a.manager.RemoveRegistration(terminal.ID(), ref)
+	original, ok := a.manager.TakeRegistrationForClose(terminal.ID(), ref)
 	if !ok {
 		t.Fatal("original registration missing")
 	}
