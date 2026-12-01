@@ -63,6 +63,39 @@ func TestLoadFileTransferIsScopedAndStrict(t *testing.T) {
 	}
 }
 
+func TestHostStartupValidatesOnlyPublishedGrantFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if file, err := LoadHostOrCreate(path); err != nil || file.FileTransfer.Root != "" {
+		t.Fatalf("new Host configuration: root %q, err %v", file.FileTransfer.Root, err)
+	}
+	const settings = "[extension]\nfuture = true\n[host]\nidle_exit_timeout = '5m'\n[file_transfer]\nroot = 'example'\n"
+	for _, tc := range []struct {
+		name, extra string
+		allow       bool
+	}{
+		{"unrelated extension", "", true},
+		{"unrelated unpublished rule", "[terminal_access.board]\nfuture = true\n", true},
+		{"unknown nested file permission", "[[file_transfer.channel_grants.board.allow]]\nfuture = true\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(path, []byte(settings+tc.extra), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			file, err := LoadHostOrCreate(path)
+			grant, reloadErr := LoadFileTransfer(path)
+			if (err == nil) != tc.allow || (reloadErr == nil) != tc.allow {
+				t.Fatalf("startup error = %v, reload error = %v", err, reloadErr)
+			}
+			if tc.allow && (file.Host.IdleExitTimeout != "5m" || grant.Root != "example" || !reflect.DeepEqual(grant, file.FileTransfer)) {
+				t.Fatal("Host startup lost settings or published a different grant")
+			}
+			if !tc.allow && !reflect.DeepEqual(file, File{}) {
+				t.Fatal("invalid permission exposed a partial startup configuration")
+			}
+		})
+	}
+}
+
 func TestTerminalReadGrantConfiguration(t *testing.T) {
 	const channel = "CH-0123456789abcdef0123456789abcdef"
 	const agent = "CL-0123456789abcdef0123456789abcdef"

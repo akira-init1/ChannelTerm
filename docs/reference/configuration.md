@@ -221,8 +221,12 @@ key authentication with strict existing `known_hosts` verification. This tool ha
 key-passphrase or unknown-host acceptance callback. Configure trust and credentials locally first;
 never put key contents in TOML or pass credentials to an AI.
 
-Reload requires a valid TOML document. The Host checks the root directory, rejects unknown
-transfer fields, and validates every named SSH profile, including its local key and trust files,
+Standalone Host startup and grant reload both reject unknown fields anywhere in `[file_transfer]`,
+including individual permission entries. Correct the file and retry if validation fails.
+Startup reads other Host settings and the grant from the same TOML snapshot.
+
+Reload requires a valid TOML document. The Host checks the root directory
+and validates every named SSH profile, including its local key and trust files,
 without connecting to the destination. A failed check preserves the entire previous grant.
 Each newly admitted job uses the published root and endpoint grants together. Changing or
 disabling the root cancels existing jobs. Changing or removing a named SSH profile cancels

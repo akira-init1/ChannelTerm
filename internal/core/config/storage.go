@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,27 +62,39 @@ func DefaultTransferPath() (string, error) {
 // connection discovery policy and client preferences but leaves serial value validation to the serial
 // opening boundary, preserving the existing resolution lifecycle.
 func Load(path string) (File, error) {
-	return loadConfiguration(path, false)
+	return loadConfiguration(path, readSettings)
 }
 
-// Updates serialize the complete typed model, so they must reject fields that
-// would disappear on save. Read-only consumers can ignore unrelated fields.
-func loadConfiguration(path string, forUpdate bool) (File, error) {
+type configReadMode uint8
+
+const (
+	readSettings configReadMode = iota
+	startHost
+	editSettings
+)
+
+func loadConfiguration(path string, mode configReadMode) (File, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return File{}, fmt.Errorf("read configuration %q: %w", path, err)
 	}
 	defer f.Close()
-	decoder := toml.NewDecoder(f)
-	if forUpdate {
-		decoder.DisallowUnknownFields()
-	}
 	file := File{Preferences: DefaultPreferences()}
-	if err := decoder.Decode(&file); err != nil {
+	switch mode {
+	case startHost:
+		// Startup publishes file permissions from this same configuration snapshot.
+		err = decodeGrantSection(f, "file_transfer", &file)
+	case editSettings:
+		// The update rewrites the whole file and must recognize every field.
+		err = toml.NewDecoder(f).DisallowUnknownFields().Decode(&file)
 		var unknown *toml.StrictMissingError
 		if errors.As(err, &unknown) {
 			return File{}, fmt.Errorf("cannot update configuration %q with unrecognized fields; review it with a compatible editor", path)
 		}
+	default:
+		err = toml.NewDecoder(f).Decode(&file)
+	}
+	if err != nil {
 		return File{}, fmt.Errorf("decode configuration %q: %w", path, err)
 	}
 	if _, err := file.ConnectionPolicy(); err != nil {
@@ -124,7 +137,11 @@ func loadGrantSection(path, section string, candidate any) error {
 		return err
 	}
 	defer f.Close()
-	err = toml.NewDecoder(f).DisallowUnknownFields().Decode(candidate)
+	return decodeGrantSection(f, section, candidate)
+}
+
+func decodeGrantSection(r io.Reader, section string, candidate any) error {
+	err := toml.NewDecoder(r).DisallowUnknownFields().Decode(candidate)
 	var unknown *toml.StrictMissingError
 	if errors.As(err, &unknown) {
 		for _, field := range unknown.Errors {
@@ -143,11 +160,17 @@ func loadGrantSection(path, section string, candidate any) error {
 //
 // The template omits preferences, whose zero values resolve to defaults.
 func LoadOrCreate(path string) (File, error) {
-	return loadOrCreate(path, false)
+	return loadOrCreate(path, readSettings)
 }
 
-func loadOrCreate(path string, forUpdate bool) (File, error) {
-	file, err := loadConfiguration(path, forUpdate)
+// LoadHostOrCreate loads one startup snapshot and rejects unknown fields in
+// the file grant it will publish. Missing configuration uses the normal template.
+func LoadHostOrCreate(path string) (File, error) {
+	return loadOrCreate(path, startHost)
+}
+
+func loadOrCreate(path string, mode configReadMode) (File, error) {
+	file, err := loadConfiguration(path, mode)
 	if err == nil {
 		return file, nil
 	}
@@ -159,7 +182,7 @@ func loadOrCreate(path string, forUpdate bool) (File, error) {
 	}
 	configuration, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, os.ErrExist) {
-		return loadConfiguration(path, forUpdate)
+		return loadConfiguration(path, mode)
 	}
 	if err != nil {
 		return File{}, fmt.Errorf("create configuration %q: %w", path, err)
@@ -175,7 +198,7 @@ func loadOrCreate(path string, forUpdate bool) (File, error) {
 	if err := configuration.Close(); err != nil {
 		return File{}, fmt.Errorf("close configuration %q: %w", path, err)
 	}
-	return loadConfiguration(path, forUpdate)
+	return loadConfiguration(path, mode)
 }
 
 // Save writes file as TOML to path, creating its parent directory if needed.
@@ -216,7 +239,7 @@ func UpdateContext(ctx context.Context, path string, update func(*File) error) e
 		return errors.New("configuration update function must not be nil")
 	}
 	return withConfigLock(ctx, path, 0o755, func() error {
-		file, err := loadOrCreate(path, true)
+		file, err := loadOrCreate(path, editSettings)
 		if err != nil {
 			return err
 		}

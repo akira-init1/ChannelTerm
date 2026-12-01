@@ -520,7 +520,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	if err != nil {
 		return fmt.Errorf("resolve MCP configuration path: %w", err)
 	}
-	file, err := config.LoadOrCreate(configPath)
+	file, err := config.LoadHostOrCreate(configPath)
 	if err != nil {
 		return fmt.Errorf("load MCP configuration: %w", err)
 	}

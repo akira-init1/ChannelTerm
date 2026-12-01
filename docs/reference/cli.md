@@ -1226,8 +1226,8 @@ command failure.
 
 ## `mcp`
 
-The standalone Host loads optional managed file-transfer grants from `config.toml`; these enable
-the `file_transfer` MCP tool without new CLI flags. See
+The standalone Host loads optional managed file-transfer grants from `config.toml`. If a grant
+contains an unrecognized field, startup returns an error before serving stdio or HTTP. See
 [configuration](configuration.md#managed-file-transfer-grants). Shutdown cancels and joins accepted
 transfers before closing terminal Sessions. Existing CLI file commands retain their own path access.
 

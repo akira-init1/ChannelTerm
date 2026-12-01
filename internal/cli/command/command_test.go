@@ -145,6 +145,41 @@ func TestRunMCPHelpAndRejectsInvalidHTTPOptions(t *testing.T) {
 	}
 }
 
+func TestRunMCPRejectsUnknownFileGrantBeforeLoadingDevices(t *testing.T) {
+	dir := t.TempDir()
+	for _, key := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME", config.HostConfigDirectoryEnv} {
+		t.Setenv(key, dir)
+	}
+	path, err := config.DefaultPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	original := "[file_transfer]\nroot = 'example'\nfuture_restriction = true\n"
+	if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Invalid discovery state keeps a regression away from hardware and listeners.
+	state, err := config.DefaultStatePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(state, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, transport := range []string{"stdio", "http"} {
+		err := runMCP(t.Context(), []string{"--transport", transport}, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "unknown file_transfer configuration field") {
+			t.Errorf("%s Host startup = %v", transport, err)
+		}
+	}
+	if got, err := os.ReadFile(path); err != nil || string(got) != original {
+		t.Fatal("Host startup changed the source configuration", err)
+	}
+}
+
 func TestResolveMCPConnectionPolicyAppliesCLIConfigAndDefaultPrecedence(t *testing.T) {
 	tests := []struct {
 		name        string
