@@ -5,10 +5,26 @@ import { RemoteSize } from "../src/main/host/resize";
 import { ResizeQueue } from "../src/renderer/terminal/resize";
 import { startFixture } from "./fixture";
 
-test("SSH creator controls real PTY size; reuse, takeover and detach preserve Session", async () => {
+test("SSH creator controls real PTY size; reuse, takeover and detach preserve Session", async (t) => {
   const fixture = await startFixture();
   const owner = new HostClient(fixture.endpoint, fixture.token);
   const other = new HostClient(fixture.endpoint, fixture.token);
+  const submitted: { action: string; session_id: string }[] = [];
+  const fetch = globalThis.fetch;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    (url: RequestInfo | URL, init?: RequestInit) => {
+      if (
+        new URL(url.toString()).pathname === "/gui/v1/resize" &&
+        typeof init?.body === "string"
+      ) {
+        const { action, session_id } = JSON.parse(init.body);
+        submitted.push({ action, session_id });
+      }
+      return fetch(url, init);
+    },
+  );
   try {
     await owner.connect();
     await other.connect();
@@ -35,6 +51,13 @@ test("SSH creator controls real PTY size; reuse, takeover and detach preserve Se
     const independent = await other.openConnection(request);
     assert.equal(independent.reused, false);
     assert.notEqual(independent.sessionId, opened.sessionId);
+    const entries = await owner.list();
+    const originalRef = entries.find(
+      (entry) => entry.session_id === opened.sessionId,
+    )!.session_ref;
+    const independentRef = entries.find(
+      (entry) => entry.session_id === independent.sessionId,
+    )!.session_ref;
     const b = await other.attach(opened.sessionId);
     const separate = await other.attach(independent.sessionId);
     await owner.write(a.id, "first-shell-marker");
@@ -111,6 +134,18 @@ test("SSH creator controls real PTY size; reuse, takeover and detach preserve Se
     await assert.rejects(owner.resizeControl(serial.id, "take"), {
       code: "incompatible",
     });
+    for (const action of ["resize", "take", "status", "release"])
+      assert.ok(
+        submitted.some(
+          (call) => call.action === action && call.session_id === originalRef,
+        ),
+        action,
+      );
+    assert.ok(
+      submitted.every((call) =>
+        [originalRef, independentRef].includes(call.session_id),
+      ),
+    );
   } finally {
     await owner.disconnect();
     await other.disconnect();

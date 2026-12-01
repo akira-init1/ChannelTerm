@@ -275,14 +275,18 @@ func TestSSHRealAuthenticationTrustAndSharedLifecycle(t *testing.T) {
 				t.Fatalf("open %d %s", w.Code, w.Body)
 			}
 			var opened struct {
-				ID     string `json:"session_id"`
-				Reused bool   `json:"reused"`
+				ID        string `json:"session_id"`
+				Reference string `json:"session_ref"`
+				Reused    bool   `json:"reused"`
 			}
 			if err := json.Unmarshal(w.Body.Bytes(), &opened); err != nil {
 				t.Fatal(err)
 			}
 			if opened.ID == "" || len(application.ListSessions()) != 1 || application.ListSessions()[0].Metadata.Transport != "ssh" {
 				t.Fatal("not shared through Manager")
+			}
+			if opened.Reference == "" || opened.Reference != application.ListSessions()[0].Metadata.Reference {
+				t.Fatal("SSH creation did not identify the original registration")
 			}
 			if err := application.AttachSession(app.WithLocalOperator(t.Context()), opened.ID); err != nil {
 				t.Fatal(err)

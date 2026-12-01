@@ -9,7 +9,7 @@ export class RemoteSize {
   constructor(
     private readonly endpoint: URL,
     private readonly token: string,
-    private readonly sessionId: string,
+    readonly reference: string,
     private owner: string,
     private readonly connection: AbortSignal,
     private readonly controlMetadata?: () => Record<string, unknown>,
@@ -60,7 +60,7 @@ export class RemoteSize {
         body: JSON.stringify({
           ...this.controlMetadata?.(),
           action,
-          session_id: this.sessionId,
+          session_id: this.reference,
           owner: this.owner,
           columns,
           rows,

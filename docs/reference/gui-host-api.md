@@ -216,7 +216,7 @@ endpoint reuse contract. Attaching to a full Session ID continues to share that 
 Without confirmation streaming, successful creation or reuse returns:
 
 ```json
-{"session_id":"opaque-session-id","reused":false,"resize_owner":"<private-capability>"}
+{"session_id":"opaque-session-id","session_ref":"SSH-1","reused":false,"resize_owner":"<private-capability>"}
 ```
 
 The GUI refreshes the shared list and attaches using existing Session tools. Closing
@@ -266,7 +266,7 @@ or ambiguous response fails the command. Check the Host's Session list before re
 
 ```json
 {"event":"trust","challenge_id":"64-lowercase-hex-capability","address":"[example.invalid]:2222","algorithm":"ssh-ed25519","fingerprint":"SHA256:verified-server-fingerprint"}
-{"event":"result","session_id":"opaque-session-id","reused":false}
+{"event":"result","session_id":"opaque-session-id","session_ref":"SSH-1","reused":false,"resize_owner":"<private-capability>"}
 ```
 
 The fingerprint above is abbreviated; real fingerprints use the Transport's complete SHA-256 value.
@@ -365,6 +365,9 @@ applies to a submitted resize; an HTTP timeout does not prove that geometry was 
 | `owner` | Private capability retained by the trusted client, at most 64 bytes. Required to resize or release an owned control. |
 | `columns`, `rows` | Integer character dimensions 1-1000 for `resize`; omitted for other actions. |
 
+Creation returns the live registration in `session_ref`. The desktop uses that reference for the
+creator's size capability, and the reference acquired at attachment for a later takeover.
+A newly registered Session with the same ID needs its own size controller.
 Creation returns a random 64-hex-character `resize_owner` to the creator only. Reuse returns an
 empty value; it never transfers control. `take` explicitly replaces the current controller and
 returns `{"owned":true,"owner":"<private-capability>"}`. Other successful responses contain only

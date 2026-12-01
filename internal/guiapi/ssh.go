@@ -177,7 +177,10 @@ func newSSHHandler(application sshOpener) http.Handler {
 			return
 		}
 		// Request completion/GUI detach never closes this Manager-owned Session.
-		streamSSHResult(w, input.ConfirmHostKey, 200, map[string]any{"session_id": opened.Info.ID, "reused": opened.Reused, "resize_owner": opened.ResizeOwner})
+		streamSSHResult(w, input.ConfirmHostKey, 200, map[string]any{
+			"session_id": opened.Info.ID, "session_ref": opened.Info.Metadata.Reference,
+			"reused": opened.Reused, "resize_owner": opened.ResizeOwner,
+		})
 	})
 }
 

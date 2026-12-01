@@ -709,14 +709,17 @@ export class HostClient {
   }
 
   private attachmentControl(
-    active: ActiveAttachment,
+    active: Pick<ActiveAttachment, "sessionId" | "reference">,
   ): ControlSnapshot | undefined {
     const control = this.controls.get(active.sessionId);
     return control?.reference === active.reference ? control : undefined;
   }
 
-  private resizeMetadata(sessionId: string): Record<string, unknown> {
-    const control = this.controls.get(sessionId);
+  private resizeMetadata(
+    sessionId: string,
+    reference: string,
+  ): Record<string, unknown> {
+    const control = this.attachmentControl({ sessionId, reference });
     return {
       instance: this.presence?.metadata()?.["io.channelterm/instance"],
       control: control
@@ -1391,22 +1394,28 @@ export class HostClient {
       identifier(result.session_id);
       if (typeof result.reused !== "boolean") throw incompatible();
       if (request.kind === "ssh" && this.resizeAvailable && !result.reused) {
+        const reference = result.session_ref;
+        const sessionId = result.session_id;
+        identifier(reference);
+        if (reference === sessionId) throw incompatible();
         if (
           result.resize_owner !== "" &&
           !RemoteSize.validOwner(result.resize_owner)
         )
           throw incompatible();
+        const previous = this.pendingSizes.get(sessionId);
         this.pendingSizes.set(
-          result.session_id,
+          sessionId,
           new RemoteSize(
             this.endpoint,
             this.token,
-            result.session_id,
+            reference,
             result.resize_owner,
             this.connection.signal,
-            () => this.resizeMetadata(text(result.session_id)),
+            () => this.resizeMetadata(sessionId, reference),
           ),
         );
+        if (previous) await previous.dispose();
       }
       return { sessionId: result.session_id, reused: result.reused };
     } catch (error) {
@@ -1494,17 +1503,21 @@ export class HostClient {
         writes: Promise.resolve(),
       };
       if (entry.transport === "ssh" && this.resizeAvailable) {
-        active.sizeControl =
-          this.pendingSizes.get(sessionId) ??
-          new RemoteSize(
+        const pending = this.pendingSizes.get(sessionId);
+        this.pendingSizes.delete(sessionId);
+        if (pending?.reference === active.reference) {
+          active.sizeControl = pending;
+        } else {
+          if (pending) await pending.dispose();
+          active.sizeControl = new RemoteSize(
             this.endpoint,
             this.token,
-            sessionId,
+            active.reference,
             "",
             connection.signal,
-            () => this.resizeMetadata(sessionId),
+            () => this.resizeMetadata(sessionId, active.reference),
           );
-        this.pendingSizes.delete(sessionId);
+        }
       }
       await presence?.use(active.id, active.reference, "monitor");
       if (

@@ -204,7 +204,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	} else {
 		go func() {
 			resizeErr := terminalinput.WatchSize(resizeCtx, terminal, initialSize, func(cols, rows uint16) error {
-				err := application.ResizeSession(resizeCtx, opened.Info.ID, opened.ResizeOwner, cols, rows)
+				err := application.ResizeSession(resizeCtx, opened.Info.Metadata.Reference, opened.ResizeOwner, cols, rows)
 				if errors.Is(err, app.ErrResizeNotOwned) {
 					stopResize() // Explicit GUI takeover ends only this watcher, not the Host.
 					return nil
@@ -257,7 +257,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}
 	ownerCtx := context.WithValue(hostCtx, localHTTPTokenKey{}, ownerToken)
 	display := attachmentDisplay{highlight: *highlight, statusBar: *statusBar}
-	return runAttachedSession(ownerCtx, endpoint, opened.Info.ID, display, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = host.Close() })
+	return runAttachedSession(ownerCtx, endpoint, opened.Info.Metadata.Reference, display, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = host.Close() })
 }
 
 // sshOwnerAttachment releases the local MCP client after its owning Manager
