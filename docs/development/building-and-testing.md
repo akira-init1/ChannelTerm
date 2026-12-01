@@ -35,6 +35,11 @@ The pinned serial dependency has a local flow-control patch in a nested module. 
 These tests use flag structures and disposable Linux PTYs, not physical ports. See the
 [patch maintenance instructions](../../third_party/serial/CHANNELTERM.md).
 
+Run `go test -race ./internal/core/config -run '^TestChannelExecutionAcrossProcesses$' -count=3`
+to check local Host ownership. A subprocess holds an SSH claim while the parent
+claims an independent serial interface. The test covers conflicting Channel IDs
+across backends, peer aliases and SSH takeover after an abrupt process exit.
+
 The local SSH dependency is a nested module. Run `go test golang.org/x/crypto/ssh`
 and `go test -race golang.org/x/crypto/ssh` alongside the repository suite to exercise
 file channel cancellation, bounded cleanup and concurrent traffic. See the

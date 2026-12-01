@@ -67,8 +67,13 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 	if line, err := bufio.NewReader(out).ReadString('\n'); err != nil || strings.TrimSpace(line) != "claimed" {
 		t.Fatalf("child: %q %v", line, err)
 	}
-	for _, target := range []struct{ id, peer string }{{first, "verified-peer"}, {first, "other-peer"}, {second, "verified-peer"}} {
-		if release, err := catalog.ClaimExecution(target.id, "ssh", target.peer); !errors.Is(err, ErrChannelOwned) {
+	for _, target := range []struct{ id, backend, peer string }{
+		{first, "ssh", "verified-peer"},
+		{first, "ssh", "other-peer"},
+		{second, "ssh", "verified-peer"},
+		{first, "serial", "other-interface"},
+	} {
+		if release, err := catalog.ClaimExecution(target.id, target.backend, target.peer); !errors.Is(err, ErrChannelOwned) {
 			if release != nil {
 				_ = release()
 			}
@@ -80,6 +85,14 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unrelated()
+	// Backend identity namespaces are independent even if their labels coincide.
+	// Keep the serial claim live through SSH owner exit and successor acquisition.
+	serialID := "CH-" + strings.Repeat("3", 32)
+	serialRelease, err := catalog.ClaimExecution(serialID, "serial", "verified-peer")
+	if err != nil {
+		t.Fatal("independent serial interface blocked by the SSH owner", err)
+	}
+	defer serialRelease()
 	// Host configuration is independent of the OS user's physical ownership namespace.
 	t.Setenv(HostConfigDirectoryEnv, t.TempDir())
 	otherCache := t.TempDir()
@@ -114,6 +127,13 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 	}
 	if err := release(); err != nil {
 		t.Fatal(err)
+	}
+	aliasID := "CH-" + strings.Repeat("4", 32)
+	if extra, err := catalog.ClaimExecution(aliasID, "serial", "verified-peer"); !errors.Is(err, ErrChannelOwned) {
+		if extra != nil {
+			_ = extra()
+		}
+		t.Fatal("SSH takeover disturbed the independent serial claim", err)
 	}
 	release, err = sshOwner.Acquire(peer, address)
 	if err != nil {
