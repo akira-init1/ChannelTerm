@@ -79,7 +79,11 @@ operation IDs. Uses contain `id`, full `session_id`, `kind` (`observe`, `monitor
 lease snapshots are Host activity (`active: true`). Lease snapshots can make the bounded use list
 incomplete, indicated by `uses_truncated`. This inventory is not an idle-resource authority or a
 complete audit. List polling neither renews presence nor claims every Session. Repeating `use`
-with the same key/target/kind is idempotent; rebinding the key fails. Missing `unuse` succeeds;
+with the same key/target/kind is idempotent while the use remains valid. An Agent needs terminal
+read access on the selected registration for `observe` or `monitor`. Withdrawing that grant or
+retiring its credential ends the observation. Register a fresh use after reauthorization.
+An explicit `operation` use scopes delegation. Only admitted work or an active lease retains
+the Session on its behalf. Rebinding a live key fails. Missing `unuse` succeeds;
 active Host uses cannot be removed by that action. Under the default persistent HTTP policy,
 `unuse` of a human management client's final monitor or `end` of its live instance immediately
 reclaims the original Session if idle. Other users, work and explicit retention policy take

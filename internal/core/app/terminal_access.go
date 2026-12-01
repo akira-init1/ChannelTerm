@@ -213,6 +213,10 @@ func (a *Application) checkTerminalReadPolicyLocked(ctx context.Context, ref str
 func (a *Application) guardTerminalObservation(ctx context.Context, id, ref string, key config.ManualConnection) (context.Context, func() error, error) {
 	a.access.mu.Lock()
 	defer a.access.mu.Unlock()
+	return a.guardTerminalObservationLocked(ctx, id, ref, key)
+}
+
+func (a *Application) guardTerminalObservationLocked(ctx context.Context, id, ref string, key config.ManualConnection) (context.Context, func() error, error) {
 	if err := a.checkTerminalObservationLocked(ctx, id, ref, key); err != nil {
 		return nil, nil, err
 	}

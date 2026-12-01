@@ -94,8 +94,9 @@ Protocol details and limits are in [Session control](../reference/mcp-tools.md#s
 
 Standalone HTTP Hosts reclaim unused Sessions by default. On a reclaiming Host, old Session
 readers must migrate to `client_instance` proofs. Write access requires a separate grant.
-Declare an observe/monitor/operation use for each Session
-that must survive polling or thinking gaps, renew the instance, and explicitly unuse/end on exit.
+Register an authorized observe or monitor use for each Session that must survive polling or
+thinking gaps, renew the instance, and explicitly unuse/end on exit. An operation scope
+allows delegation. The Session can become idle while that scope has no admitted work.
 List/discovery calls create no Session use. Instance expiry does not cancel already accepted work.
 Use `host_idle_status` to inspect actual policy; a GUI connection never changes an existing Host's
 policy. Explicit idle exit returns `host_draining` to late work and requires a separate launch path.

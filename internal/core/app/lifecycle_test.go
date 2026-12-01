@@ -29,6 +29,7 @@ func TestLifecycleReportsFinalUseExpiryAndReclamationOnce(t *testing.T) {
 	now := time.Now()
 	a.instances.now = func() time.Time { return now }
 	ctx := WithClientIdentity(context.Background(), session.ClientIdentity{ID: "test", Kind: "agent"})
+	ctx = grantFixtureRead(t, a, WithClientAccess(ctx, ClientAccess{}), board.ID())
 	_, first := registerInstance(t, a, ctx)
 	_, second := registerInstance(t, a, ctx)
 	for _, p := range []InstanceProof{first, second} {

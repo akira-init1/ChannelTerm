@@ -317,6 +317,11 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := callMCPTool(ctx, peer, "client_instance", map[string]any{"action": "register", "name": "Channel writer", "entry": "test"}, &registered); err != nil {
 		t.Fatal(err)
 	}
+	monitor := map[string]any{"action": "use", "credential": registered.Credential, "key": "panel", "kind": "monitor", "session_id": "live-serial"}
+	var monitored struct{ Use app.InstanceUse }
+	if err := callMCPTool(ctx, peer, "client_instance", monitor, &monitored); err != nil || monitored.Use.ID == "" {
+		t.Fatal("authorized observer registration", err)
+	}
 	call := func(name string, args map[string]any, proof app.ControlProof, wantSuccess bool) *protocol.CallToolResult {
 		t.Helper()
 		meta := protocol.Meta{"io.channelterm/instance": registered.Credential}
@@ -374,6 +379,13 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	}
 	if _, err := waitTransfer(); err == nil {
 		t.Fatal("writer without read permission received a transfer result")
+	}
+	if err := callMCPTool(ctx, peer, "client_instance", monitor, &monitored); err == nil {
+		t.Fatal("writer without read permission renewed explicit monitor")
+	}
+	var renewed struct{ Instance app.ClientInstance }
+	if err := callMCPTool(ctx, peer, "client_instance", map[string]any{"action": "renew", "credential": registered.Credential}, &renewed); err != nil || len(renewed.Instance.Uses) != 0 {
+		t.Fatal("withdrawn observer survived presence renewal", renewed, err)
 	}
 	idle := control("status", app.ControlProof{}, true)
 	denied := call("terminal_exec", map[string]any{"session_id": "live-serial", "command": "pwd"}, idle, false)

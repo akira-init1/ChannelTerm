@@ -100,7 +100,8 @@ The relay passes target-supported monitor and vendor commands. It cannot enforce
 or limits on individual debugger actions.
 
 Managed boot entry requires `uboot` on the serial registration and Host write access. Reboot mode additionally requires `exec` because the caller supplies a shell command. Diagnostic capture additionally requires `read`. The executing Host cancels the task when any required grant is withdrawn. Republishing a grant admits only new tasks.
-Terminal read includes attachment events and requires no Host write grant.
+Terminal read includes attachment events and explicit observe/monitor uses and requires no
+Host write grant. An Agent loses its registered observations when their read grant is withdrawn.
 For an unbound Session, the executing Host keeps each Agent's temporary terminal
 permissions in memory. Closing the Session, binding it to a saved Channel,
 or stopping the Host ends those permissions. A local operator can inspect the

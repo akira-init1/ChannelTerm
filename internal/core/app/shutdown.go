@@ -47,6 +47,9 @@ func (a *Application) hostDraining() bool {
 func (a *Application) drainHostWork() <-chan struct{} {
 	a.instances.mu.Lock()
 	a.idle.draining = true
+	for _, e := range a.instances.entries {
+		e.stopObservations()
+	}
 	done := make(chan struct{})
 	a.idle.drained = done
 	stop := a.idle.stop
@@ -55,6 +58,7 @@ func (a *Application) drainHostWork() <-chan struct{} {
 	if stop != nil {
 		stop(ErrHostDraining)
 	}
+	a.instances.observers.Wait()
 	return done
 }
 

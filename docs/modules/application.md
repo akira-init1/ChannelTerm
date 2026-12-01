@@ -863,9 +863,10 @@ before taking the instance lock, with no renewal, cancellation or new lease auth
 client uses describe intent; they cannot prove resource idleness. Lists never implicitly associate
 every Session with the observer.
 
-Ending or expiring an instance hides its inactive uses but preserves accepted work and its captured
-source. It does not revoke credentials, cancel work, release leases or close Sessions. Existing lease
-expiry/recovery rules still apply independently. Host restart loses all instance proofs; callers must
+Ending or expiring an instance releases its guarded observations and hides its inactive uses.
+Accepted work keeps its captured source. Credentials and leases have independent lifetimes.
+Ending a human monitor can trigger the [Host idle policy](#host-idle-reclamation).
+Existing lease expiry/recovery rules still apply. Host restart loses all instance proofs; callers must
 register explicitly and must not replay writes. One-use child delegation binds the same credential,
 parent operation and its never-reused registration reference. A child can finish reading its
 own retained evidence after disconnection. New device operations require a live matching
@@ -992,7 +993,10 @@ fresh monitor cancels the pending departure for that registration. Explicit Sess
 settings keep their configured grace or retention. Expiry alone uses the regular idle sweep.
 
 The decision uses complete private presence records, not their truncated display projection.
-Live explicit observe/monitor/operation uses, accepted calls even after instance expiry, active
+Live observe and monitor uses retain their original registration while the client has terminal
+read access. Withdrawing access ends the use. A later grant requires a new registration of
+the use. An explicit operation scope allows delegation and leaves the idle countdown running
+until work is admitted. Accepted calls even after instance expiry, active
 writes, leases, recovery and active control scopes retain their Session. A completed takeover
 keeps AI paused while the Session exists. After its last use, reclamation closes that Session. Connection setup
 retains resources while setup is unresolved. External debugger registrations and reports retain

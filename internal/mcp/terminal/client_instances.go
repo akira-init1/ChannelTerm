@@ -23,7 +23,7 @@ func (*clientInstanceTool) InputSchema() tool.InputSchema {
 		"delegation": {Type: "string", Description: "Optional one-use private registration capability, valid 30 seconds under the parent's credential and Session."},
 		"key":        {Type: "string", Description: "Idempotent per-instance usage key, 1..128 UTF-8 bytes."},
 		"session_id": {Type: "string", Description: "Session target resolved by Host; stored as full ID."},
-		"kind":       {Type: "string", Enum: []string{"observe", "monitor", "operation"}},
+		"kind":       {Type: "string", Enum: []string{"observe", "monitor", "operation"}, Description: "Observe and monitor require continuous read access to this registration. A new grant requires a new use."},
 		"use_id":     {Type: "string", Description: "Use ID returned by use; delegate requires an operation use."},
 	}}
 }

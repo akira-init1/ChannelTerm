@@ -50,12 +50,13 @@ func WithInstanceProof(ctx context.Context, proof InstanceProof) context.Context
 
 // InstanceUse describes explicit observation/monitoring or an operation, never a lease.
 type InstanceUse struct {
-	reference string // Registration captured at admission; never serialized as a capability.
-	ID        string `json:"id"`
-	SessionID string `json:"session_id"`
-	Kind      string `json:"kind"`
-	Label     string `json:"label"`
-	Active    bool   `json:"active"`
+	reference   string // Registration captured at admission; never serialized as a capability.
+	observation *instanceObservation
+	ID          string `json:"id"`
+	SessionID   string `json:"session_id"`
+	Kind        string `json:"kind"`
+	Label       string `json:"label"`
+	Active      bool   `json:"active"`
 }
 
 // ClientInstance is a public snapshot. Offline does not mean its accepted work stopped.
@@ -94,6 +95,7 @@ type instanceDelegation struct {
 }
 type clientInstances struct {
 	mu          sync.Mutex
+	observers   sync.WaitGroup   // Published guarded uses; drain seals admission before waiting.
 	now         func() time.Time // Tests control expiry without sleeps or background sweep goroutines.
 	entries     map[string]*instanceRecord
 	delegations map[[32]byte]instanceDelegation
@@ -115,6 +117,7 @@ func (r *clientInstances) sweep(now time.Time, leases map[string][]InstanceUse) 
 			active = active || use.Active
 		}
 		if !active && now.After(entry.view.ExpiresAt.Add(instanceRetention)) {
+			entry.stopObservations()
 			delete(r.entries, id)
 		}
 	}
@@ -190,6 +193,7 @@ func (a *Application) RegisterClientInstance(ctx context.Context, q InstanceRegi
 		if oldest == nil {
 			return ClientInstance{}, InstanceProof{}, ErrClientInstanceLimit
 		}
+		oldest.stopObservations()
 		delete(r.entries, oldest.view.ID)
 	}
 	if q.Delegation != "" {
@@ -231,10 +235,9 @@ func (r *clientInstances) snapshot(e *instanceRecord) ClientInstance {
 	}
 	view.Uses = make([]InstanceUse, 0, len(e.uses))
 	for _, use := range e.uses {
-		if view.State == "online" || use.Active {
+		if (view.State == "online" || use.Active) && use.observation.valid() {
 			view.Uses = append(view.Uses, use)
 		}
-		sort.Slice(view.Uses, func(i, j int) bool { return view.Uses[i].ID < view.Uses[j].ID })
 	}
 	sort.Slice(view.Uses, func(i, j int) bool { return view.Uses[i].ID < view.Uses[j].ID })
 	return view
@@ -274,6 +277,7 @@ func (a *Application) EndClientInstance(ctx context.Context, proof InstanceProof
 	}
 	e.view.State = "ended"
 	e.view.ExpiresAt = r.clock()
+	e.stopObservations()
 	if wasLive && a.observe != nil {
 		refs := make(map[string]bool)
 		for _, use := range e.uses {
@@ -319,11 +323,31 @@ func (a *Application) ListClientInstances(ctx context.Context) ([]ClientInstance
 
 // SetClientUse records explicit observation, monitoring or an operation scope.
 // key is local to this instance, allowing multiple views of the same Session.
-// It is bookkeeping only, never proof of exclusive control or an active device job.
+// Observations require continuous read access. Operation scopes support delegation
+// and do not retain the Session until work is admitted.
 func (a *Application) SetClientUse(ctx context.Context, proof InstanceProof, key, target, kind string) (InstanceUse, error) {
 	if !presenceText(key, 128) || (kind != "observe" && kind != "monitor" && kind != "operation") {
 		return InstanceUse{}, ErrClientInstanceInput
 	}
+	if outer, ok := ctx.Value(instanceProofKey{}).(InstanceProof); ok && (outer.ID != proof.ID || outer.UseID != "" && outer.UseID != proof.UseID) {
+		return InstanceUse{}, ErrClientInstance
+	}
+	var observation *instanceObservation
+	if kind != "operation" {
+		var err error
+		target, observation, err = a.prepareObservation(ctx, proof, target)
+		if err != nil {
+			return InstanceUse{}, err
+		}
+	}
+	use, err := a.setClientUse(ctx, proof, key, target, kind, observation)
+	if observation != nil && use.observation != observation {
+		observation.release()
+	}
+	return use, err
+}
+
+func (a *Application) setClientUse(ctx context.Context, proof InstanceProof, key, target, kind string, observation *instanceObservation) (InstanceUse, error) {
 	r := &a.instances
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -338,16 +362,28 @@ func (a *Application) SetClientUse(ctx context.Context, proof InstanceProof, key
 	if err != nil {
 		return InstanceUse{}, err
 	}
-	if e.targetRef != "" && e.targetRef != ref || !a.matchesRequestRegistration(ctx, ref) {
+	scope, err := e.proofTarget(proof)
+	if err != nil || scope != "" && scope != ref || !a.matchesRequestRegistration(ctx, ref) {
 		return InstanceUse{}, ErrClientInstance
 	}
-	a.touchIdleLocked(terminal.ID())
+	if err := ctx.Err(); err != nil {
+		return InstanceUse{}, err
+	}
+	if !observation.valid() {
+		return InstanceUse{}, ErrClientPermissionDenied
+	}
 	if id := e.keys[key]; id != "" {
 		use := e.uses[id]
-		if use.reference != ref || use.Kind != kind {
-			return InstanceUse{}, ErrClientInstanceInput
+		if use.observation.valid() {
+			if use.reference != ref || use.Kind != kind {
+				return InstanceUse{}, ErrClientInstanceInput
+			}
+			return use, nil
 		}
-		return use, nil
+		// A withdrawal followed by a new grant creates a distinct use even
+		// when the old cancellation callback has not acquired the lock yet.
+		delete(e.uses, id)
+		delete(e.keys, key)
 	}
 	if len(e.uses) >= maxInstanceUses {
 		return InstanceUse{}, ErrClientInstanceLimit
@@ -355,8 +391,14 @@ func (a *Application) SetClientUse(ctx context.Context, proof InstanceProof, key
 	if kind == "monitor" {
 		delete(a.idle.detached, ref)
 	}
-	use := InstanceUse{ID: "CU-" + rand.Text(), SessionID: terminal.ID(), Kind: kind, Label: key, reference: ref}
+	if kind != "operation" {
+		a.touchIdleLocked(terminal.ID())
+	}
+	use := InstanceUse{ID: "CU-" + rand.Text(), SessionID: terminal.ID(), Kind: kind, Label: key, reference: ref, observation: observation}
 	e.uses[use.ID], e.keys[key] = use, use.ID
+	if observation != nil {
+		observation.watch(a, e, use)
+	}
 	return use, nil
 }
 
@@ -382,7 +424,12 @@ func (a *Application) EndClientUse(ctx context.Context, proof InstanceProof, id 
 	events := a.expiredInstancesLocked(r.clock())
 	delete(e.keys, use.Label)
 	delete(e.uses, id)
-	a.touchIdleLocked(use.SessionID)
+	if use.observation != nil {
+		use.observation.cancel()
+	}
+	if use.Kind != "operation" {
+		a.touchIdleLocked(use.SessionID)
+	}
 	a.noteDepartureLocked(ctx, e, use)
 	_, pending := a.idle.detached[use.reference]
 	if a.observe != nil && e.view.State != "ended" && r.clock().Before(e.view.ExpiresAt) {
@@ -390,6 +437,9 @@ func (a *Application) EndClientUse(ctx context.Context, proof InstanceProof, id 
 	}
 	r.mu.Unlock()
 	a.reportLifecycle(events)
+	if use.observation != nil {
+		<-use.observation.done
+	}
 	if pending {
 		return a.reclaimDetached(ctx, use.reference)
 	}

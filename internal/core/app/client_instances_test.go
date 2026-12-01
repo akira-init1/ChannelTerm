@@ -164,6 +164,8 @@ func TestCredentialRotationFencesInstanceProofAndPendingDelegation(t *testing.T)
 
 func TestClientInstancePresenceAndExpiryDoNotOwnSessions(t *testing.T) {
 	a, ctx, now := instanceFixture(t)
+	ctx = grantFixtureRead(t, a, WithClientAccess(ctx, ClientAccess{}), "board")
+	grantFixtureRead(t, a, ctx, "other")
 	first, p := registerInstance(t, a, ctx)
 	second, q := registerInstance(t, a, ctx)
 	if first.ID == second.ID || first.Client.ID != second.Client.ID {
@@ -323,6 +325,7 @@ func TestClientInstanceOperationProvenanceSurvivesEnd(t *testing.T) {
 
 func TestClientInstanceBoundsAndConcurrentCleanup(t *testing.T) {
 	a, ctx, _ := instanceFixture(t)
+	ctx = grantFixtureRead(t, a, WithClientAccess(ctx, ClientAccess{}), "board")
 	_, p := registerInstance(t, a, ctx)
 	var wg sync.WaitGroup
 	for i := 0; i < 20; i++ {

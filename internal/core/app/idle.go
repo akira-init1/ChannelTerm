@@ -192,7 +192,12 @@ func (a *Application) idleReasonLocked(id, ref string, debug map[string]bool, no
 	for _, entry := range a.instances.entries {
 		live := entry.view.State != "ended" && now.Before(entry.view.ExpiresAt)
 		for _, use := range entry.uses {
-			if use.reference == ref && (live || use.Active) {
+			// An explicit operation scope establishes delegation metadata. The
+			// admitted call, lease or worker retains the device while it works.
+			if use.Kind == "operation" && !use.Active {
+				continue
+			}
+			if use.reference == ref && (live || use.Active) && use.observation.valid() {
 				return use.Kind
 			}
 		}

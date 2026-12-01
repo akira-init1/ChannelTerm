@@ -27,6 +27,7 @@ func sweepIdle(t *testing.T, a *Application) bool {
 
 func TestIdleGraceUsageAndListObservation(t *testing.T) {
 	a, ctx, now := idleFixture(t)
+	ctx = grantFixtureRead(t, a, ctx, "board")
 	_, proof := registerInstance(t, a, ctx)
 	use, err := a.SetClientUse(ctx, proof, "background-tab", "board", "monitor")
 	if err != nil {
@@ -270,6 +271,7 @@ func TestDesktopBackgroundRetainsOnlyListenerAndIdleAgentCannotPinIt(t *testing.
 func TestIdleUseAdmissionRacesRemoval(t *testing.T) {
 	for i := 0; i < 60; i++ {
 		a, ctx, now := idleFixture(t)
+		ctx = grantFixtureRead(t, a, ctx, "board")
 		_, p := registerInstance(t, a, ctx)
 		sweepIdle(t, a)
 		*now = now.Add(30 * time.Second)

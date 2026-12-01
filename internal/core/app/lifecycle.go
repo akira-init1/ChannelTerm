@@ -14,12 +14,9 @@ type LifecycleEvent struct {
 	ExitTimeoutMS *int64
 }
 
-// expiredInstancesLocked observes TTL transitions without expiring authority or
-// modifying uses. Several expired instances can share one reference in a sweep.
+// expiredInstancesLocked releases observations at presence expiry. Accepted
+// work keeps its own lifetime. Several expired instances can share one reference.
 func (a *Application) expiredInstancesLocked(now time.Time) []LifecycleEvent {
-	if a.observe == nil {
-		return nil
-	}
 	var events []LifecycleEvent
 	refs := make(map[string]bool)
 	for _, e := range a.instances.entries {
@@ -27,6 +24,10 @@ func (a *Application) expiredInstancesLocked(now time.Time) []LifecycleEvent {
 			continue
 		}
 		e.expiryReported = true
+		e.stopObservations()
+		if a.observe == nil {
+			continue
+		}
 		instanceRefs := make(map[string]bool)
 		for _, use := range e.uses {
 			if use.reference != "" {
@@ -57,7 +58,7 @@ func (a *Application) lastUsersLocked(events []LifecycleEvent, refs map[string]b
 			continue
 		}
 		for _, use := range e.uses {
-			if !use.Active {
+			if !use.Active && use.observation.valid() {
 				delete(refs, use.reference)
 			}
 		}
