@@ -102,6 +102,7 @@ import { AgentIntegration } from "./AgentIntegration";
 import { WelcomePage } from "./WelcomePage";
 import { SidebarResizer } from "./SidebarResizer";
 import type { ConnectionRequest } from "../../shared/connections";
+import type { SavedChannelTarget } from "../../shared/saved-channels";
 import { type TerminalSettings } from "../../shared/terminal-settings";
 import { TerminalSettingsDialog } from "./TerminalSettings";
 import { ShortcutSettings } from "./ShortcutSettings";
@@ -1349,17 +1350,21 @@ export function App() {
   }
 
   async function select(
-    session: SessionSummary,
-    settings = preferences.current.get(session.session_id) ?? terminalDefaults,
+    destination: SessionSummary | SavedChannelTarget,
+    settings?: TerminalSettings,
     replaceTabId?: string,
     newView = false,
   ) {
+    const sessionId =
+      "session_id" in destination ? destination.session_id : undefined;
+    settings ??=
+      (sessionId && preferences.current.get(sessionId)) || terminalDefaults;
     const selected = tabsRef.current.find(
       (tab) => tab.id === selectedTabRef.current,
     );
-    if (!newView && !replaceTabId && selected?.attachment) {
+    if (sessionId && !newView && !replaceTabId && selected?.attachment) {
       const existing = tabsRef.current.find(
-        (tab) => tab.attachment?.sessionId === session.session_id,
+        (tab) => tab.attachment?.sessionId === sessionId,
       );
       if (existing) {
         setSelectedTabId(existing.id);
@@ -1378,7 +1383,13 @@ export function App() {
     setError(undefined);
     const version = generation.current;
     try {
-      const next = await unwrap(host.attach(session.session_id, settings));
+      const { session, ...next } =
+        "session_id" in destination
+          ? {
+              session: destination,
+              ...(await unwrap(host.attach(destination.session_id, settings))),
+            }
+          : await unwrap(host.attach(destination, settings));
       const liveTarget = tabsRef.current.find((tab) => tab.id === target?.id);
       if (
         version !== generation.current ||
@@ -2714,7 +2725,10 @@ export function App() {
               catalogHost={
                 connected && info?.savedChannels ? info.endpoint : undefined
               }
-              canBindChannel={info?.management === true}
+              canManageChannels={info?.management === true}
+              onAttachChannel={(target) => {
+                void select(target);
+              }}
               orderScope={JSON.stringify([peerWindow, info?.endpoint ?? ""])}
               folderScope={
                 info && (peerWindow ? "peer:" + info.endpoint : "local")

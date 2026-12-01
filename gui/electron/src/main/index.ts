@@ -51,6 +51,7 @@ import {
   localHostStartup,
 } from "./host/startup";
 import { HostError, publicError } from "./host/errors";
+import { isSavedChannelTarget } from "../shared/saved-channels";
 import { identifier, input } from "./host/validation";
 import {
   initialMenuState,
@@ -1212,14 +1213,22 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
       return currentHost(context).resizeControl(id, action);
     },
     [channels.attach]: async (id, settings, sourceAttachmentId) => {
-      identifier(id);
+      if (typeof id === "string") identifier(id);
+      else if (!isSavedChannelTarget(id) || sourceAttachmentId !== undefined)
+        throw new HostError(
+          "invalid_input",
+          "Invalid saved Channel selection.",
+        );
       const host = currentHost(context);
       let generation: string | undefined;
       if (sourceAttachmentId !== undefined) {
         identifier(sourceAttachmentId);
         generation = host.describeAttachment(sourceAttachmentId).generation;
       }
-      const attachment = await host.attach(id, settings, generation);
+      const attachment =
+        typeof id === "string"
+          ? await host.attach(id, settings, generation)
+          : await host.attach(id, settings);
       if (context.initialSession === id) context.initialSession = undefined;
       return attachment;
     },

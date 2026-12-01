@@ -4,7 +4,7 @@ import { HostClient } from "../src/main/host/client";
 import { savedChannelSummaries } from "../src/main/host/validation";
 import { startFixture } from "./fixture";
 
-test("saved Channel discovery projects only metadata visible to the current credential", async () => {
+test("saved Channel discovery projects only metadata visible to the current credential", async (t) => {
   const fixture = await startFixture();
   const user = new HostClient(fixture.endpoint, fixture.token);
   const agent = new HostClient(fixture.endpoint, fixture.agentToken);
@@ -49,7 +49,24 @@ test("saved Channel discovery projects only metadata visible to the current cred
       { code: "invalid_input", reason: "device_changed" },
     );
     assert.deepEqual(await user.savedChannels(), [row]);
+    const target = { endpoint: info.endpoint, channelID: id };
+    await assert.rejects(user.attach(target));
+    await assert.rejects(
+      user.attach({ ...target, endpoint: "https://example.invalid/" }),
+      { code: "invalid_input" },
+    );
     await user.bindSavedChannel(binding);
+    await assert.rejects(agent.attach(target));
+    const tab = await user.attach(target);
+    assert.equal(tab.session.session_id, binding.sessionID);
+    assert.equal(tab.session.registration_generation, binding.generation);
+    assert.equal(tab.session.session_ref, registration.session_ref);
+    await user.write(tab.id, "catalog view\r");
+    assert.match(
+      Buffer.from((await user.read(tab.id)).data).toString(),
+      /catalog view/,
+    );
+    await user.detach(tab.id);
     assert.deepEqual(await user.savedChannels(), [
       { ...row, state: "connected" },
     ]);
@@ -66,6 +83,26 @@ test("saved Channel discovery projects only metadata visible to the current cred
     assert.deepEqual(await user.savedChannels(), [
       { ...row, state: "connected" },
     ]);
+    const original = await user.attach(target);
+    await user.closeSession(original.id);
+    await fixture.command("register-successor");
+    const replacement = (await user.list()).find(
+      (row) => row.session_id === binding.sessionID,
+    );
+    assert.ok(replacement?.registration_generation);
+    assert.notEqual(replacement.registration_generation, binding.generation);
+    await user.bindSavedChannel({
+      ...binding,
+      generation: replacement.registration_generation,
+    });
+    // The Host has rebound the Channel while the window still has its prior inventory.
+    const stale = t.mock.method(user, "list", async () => [registration]);
+    await assert.rejects(user.attach(target), { code: "closed" });
+    stale.mock.restore();
+    const fresh = await user.attach(target);
+    assert.equal(fresh.session.session_ref, replacement.session_ref);
+    await assert.rejects(user.write(original.id, "stale"), { code: "closed" });
+    await user.detach(fresh.id);
     await user.disconnect();
     await assert.rejects(user.savedChannels(), { code: "disconnected" });
   } finally {

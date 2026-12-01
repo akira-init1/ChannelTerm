@@ -114,7 +114,18 @@ export async function checkDirectory(environment) {
     await expect(catalog.locator("li")).toContainText("Connected", {
       timeout: 12000,
     });
-    await expect(catalog.locator("li")).toContainText("Discovery only");
+    await expect(catalog.locator("li")).not.toContainText("Discovery only");
+    const tabs = page.locator(".terminal-tab");
+    const beforeAttach = await tabs.count();
+    await catalog
+      .getByRole("button", { name: "Attach Session", exact: true })
+      .click();
+    await expect(tabs).toHaveCount(beforeAttach + 1);
+    await page
+      .locator(".terminal-tab.active")
+      .getByRole("button", { name: "Close tab (detach)" })
+      .click();
+    await expect(tabs).toHaveCount(beforeAttach);
     await local.command("catalog-file-access", "send");
     await expect(catalog.locator("li")).toContainText(
       "SERIAL · Send to device",
@@ -126,9 +137,12 @@ export async function checkDirectory(environment) {
       "Receive from device",
     );
     await local.command("catalog-file-access", "revoke");
-    await expect(catalog.locator("li")).toContainText("Discovery only", {
-      timeout: 12000,
-    });
+    await expect(catalog.locator("li")).not.toContainText(
+      "SERIAL · Send to device",
+      {
+        timeout: 12000,
+      },
+    );
     await catalog.locator("summary").click();
     const native = async (id) => {
       await page.bringToFront();

@@ -126,6 +126,10 @@ the ID, nickname, transport, binding state and permissions projected by the Host
 permissions cover reads, raw input, managed commands, serial boot operations and external serial
 debugger bridges. File permissions identify the allowed protocol and direction. Closing the panel
 or changing Hosts discards the snapshot. Discovery creates no attachments or device permissions.
+When a user selects a connected row, Main submits its immutable ID to `terminal_session_attach`
+on the same Host. It matches the Host receipt to open Session metadata using the ID, reference
+and registration generation before creating a tab or registering a monitor. The tab retains the
+verified reference for its lifetime.
 An operator can bind an unbound row to a manually selected registration. The fixed
 `bindSavedChannel` IPC pins the window's current Host endpoint and the observed generation.
 Main sends that confirmation to the authenticated Host binding route. Application owns

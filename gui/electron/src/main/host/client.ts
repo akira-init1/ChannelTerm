@@ -38,6 +38,8 @@ import type { TransferStatus } from "../../shared/transfers";
 import { debugOverview } from "./debug";
 import {
   isSavedChannelBinding,
+  isSavedChannelTarget,
+  type SavedChannelTarget,
   isRegistrationGeneration,
   type SavedChannelSummary,
 } from "../../shared/saved-channels";
@@ -1450,12 +1452,27 @@ export class HostClient {
     }
   }
 
-  async attach(
+  attach(
     sessionId: string,
+    settings?: unknown,
+    expectedGeneration?: string,
+  ): Promise<Attachment>;
+  attach(
+    target: SavedChannelTarget,
+    settings?: unknown,
+  ): Promise<Attachment & { session: SessionSummary }>;
+  async attach(
+    target: string | SavedChannelTarget,
     settings: unknown = defaultTerminalSettings,
     expectedGeneration?: string,
-  ): Promise<Attachment> {
-    identifier(sessionId);
+  ): Promise<Attachment & { session?: SessionSummary }> {
+    if (typeof target === "string") identifier(target);
+    else if (
+      !isSavedChannelTarget(target) ||
+      target.endpoint !== this.endpoint.href ||
+      expectedGeneration !== undefined
+    )
+      throw new HostError("invalid_input", "Invalid saved Channel selection.");
     if (!isTerminalSettings(settings))
       throw new HostError("invalid_input", "Invalid terminal settings.");
     if (this.attachments.size >= 32)
@@ -1472,30 +1489,74 @@ export class HostClient {
     this.changing = true;
     const connection = this.connection;
     const presence = this.presence;
+    let attachedRef: string | undefined;
+    let acquiredSize: RemoteSize | undefined;
     try {
-      const entry = (await this.list()).find(
-        (entry) => entry.session_id === sessionId,
+      const rows = await this.list();
+      let entry: SessionSummary | undefined;
+      let selector: Record<string, string>;
+      if (typeof target === "string") {
+        entry = rows.find(
+          (row) => row.session_id === target && row.state === "open",
+        );
+        if (
+          !entry ||
+          (expectedGeneration !== undefined &&
+            entry.registration_generation !== expectedGeneration)
+        )
+          throw new HostError(
+            "closed",
+            "Session is no longer open. Refresh the Session list.",
+          );
+        identifier(entry.session_ref);
+        if (entry.session_ref === entry.session_id) throw incompatible();
+        selector = { session_id: entry.session_ref };
+      } else {
+        selector = { channel_id: target.channelID };
+      }
+      if (connection.signal.aborted || !this.client)
+        throw new HostError("cancelled", "Attachment cancelled.");
+      const receipt = await this.call(
+        "terminal_session_attach",
+        selector,
+        connection.signal,
       );
       if (
-        !entry ||
-        entry.state !== "open" ||
-        (expectedGeneration !== undefined &&
-          entry.registration_generation !== expectedGeneration)
+        receipt.attached !== true ||
+        typeof receipt.session_ref !== "string" ||
+        receipt.session_id === receipt.session_ref
       )
-        throw new HostError(
-          "closed",
-          "Session is no longer open. Refresh the Session list.",
+        throw incompatible();
+      identifier(receipt.session_ref);
+      if (entry) {
+        if (
+          receipt.session_ref !== entry.session_ref ||
+          receipt.session_id !== entry.session_id
+        )
+          throw incompatible();
+      } else {
+        if (!isRegistrationGeneration(receipt.registration_generation))
+          throw incompatible();
+        // A catalog row carries no live handle. Only the Host receipt can link it
+        // to terminal metadata. Never join rows by nickname or endpoint address.
+        attachedRef = receipt.session_ref;
+        entry = rows.find(
+          (row) =>
+            row.state === "open" &&
+            row.session_id === receipt.session_id &&
+            row.session_ref === receipt.session_ref &&
+            row.registration_generation === receipt.registration_generation,
         );
+        if (!entry)
+          throw new HostError(
+            "closed",
+            "Registration changed. Refresh the Channel directory.",
+          );
+      }
+      attachedRef = entry.session_ref;
       if (connection.signal.aborted || !this.client)
         throw new HostError("cancelled", "Attachment cancelled.");
-      identifier(entry.session_ref);
-      if (entry.session_ref === entry.session_id) throw incompatible();
-      const attached = await this.call("terminal_session_attach", {
-        session_id: entry.session_ref,
-      });
-      if (attached.attached !== true) throw incompatible();
-      if (connection.signal.aborted || !this.client)
-        throw new HostError("cancelled", "Attachment cancelled.");
+      const sessionId = entry.session_id;
       const active: ActiveAttachment = {
         settings: preferences,
         codec: new TerminalCodec(preferences.encoding),
@@ -1527,6 +1588,7 @@ export class HostClient {
           );
         }
       }
+      acquiredSize = active.sizeControl;
       await presence?.use(active.id, active.reference, "monitor");
       if (
         connection.signal.aborted ||
@@ -1539,10 +1601,25 @@ export class HostClient {
       this.attachments.set(active.id, active);
       return {
         id: active.id,
+        ...(typeof target === "string" ? {} : { session: entry }),
         sessionId,
         remoteSize: !!active.sizeControl,
         ownsRemoteSize: active.sizeControl?.owned,
       };
+    } catch (error) {
+      await acquiredSize?.dispose();
+      if (
+        attachedRef &&
+        !connection.signal.aborted &&
+        this.connection === connection
+      ) {
+        await this.call(
+          "terminal_session_detach",
+          { session_id: attachedRef },
+          connection.signal,
+        ).catch(() => undefined);
+      }
+      throw error;
     } finally {
       this.changing = false;
     }

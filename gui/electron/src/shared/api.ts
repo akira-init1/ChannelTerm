@@ -8,6 +8,7 @@ import type {
 import type { AgentHandoffReply, AgentHandoffRequest } from "./agent-handoff";
 import type {
   SavedChannelBinding,
+  SavedChannelTarget,
   SavedChannelSummary,
 } from "./saved-channels";
 import type { DebugPayload, CommandSnippet, SnippetChange } from "./debug-send";
@@ -326,6 +327,10 @@ export interface DesktopAPI {
     settings?: TerminalSettings,
     sourceAttachmentId?: string,
   ): Promise<Result<Attachment>>;
+  attach(
+    target: SavedChannelTarget,
+    settings?: TerminalSettings,
+  ): Promise<Result<Attachment & { session: SessionSummary }>>;
   detach(attachmentId: string): Promise<Result<void>>;
   /** Explicit shared close, separate from attachment cleanup. */
   previewRelease(target: ReleaseSelector): Promise<Result<ReleasePreview>>;

@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import type { SessionSummary } from "../../shared/api";
 import { clientErrorMessageId } from "../../shared/host-recovery";
-import type { SavedChannelSummary } from "../../shared/saved-channels";
+import type {
+  SavedChannelSummary,
+  SavedChannelTarget,
+} from "../../shared/saved-channels";
 import { host, unwrap } from "../host";
 
 const terminalPermissionLabels = {
@@ -16,12 +19,14 @@ const terminalPermissionLabels = {
 export function SavedChannels({
   t,
   endpoint,
-  canBind,
+  canManage,
+  onAttach,
   sessions,
 }: {
   t: (id: string) => string;
   endpoint: string;
-  canBind: boolean;
+  canManage: boolean;
+  onAttach: (target: SavedChannelTarget) => void;
   sessions: SessionSummary[];
 }) {
   const [open, setOpen] = useState(false);
@@ -98,12 +103,22 @@ export function SavedChannels({
                     {t(direction === "send" ? "file.send" : "file.receive")}
                   </small>
                 ))}
-                {!row.terminalPermissions.length &&
+                {!(canManage && row.state === "connected") &&
+                  !row.terminalPermissions.length &&
                   !row.filePermissions.length && (
                     <small>{t("catalog.discoveryOnly")}</small>
                   )}
                 <code>{row.id}</code>
-                {canBind && row.state === "unbound" && (
+                {row.state === "connected" &&
+                  (canManage || row.terminalPermissions.includes("read")) && (
+                    <button
+                      type="button"
+                      onClick={() => onAttach({ endpoint, channelID: row.id })}
+                    >
+                      {t("session.attach")}
+                    </button>
+                  )}
+                {canManage && row.state === "unbound" && (
                   <ChannelBinding
                     t={t}
                     channel={row}

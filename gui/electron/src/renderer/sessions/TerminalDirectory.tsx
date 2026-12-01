@@ -37,6 +37,7 @@ import {
   type DirectoryEditor,
 } from "./DirectoryEditDialog";
 import { ProtocolFilter } from "./ProtocolFilter";
+import type { SavedChannelTarget } from "../../shared/saved-channels";
 import { SavedChannels } from "./SavedChannels";
 import type { ConnectionRequest } from "../../shared/connections";
 
@@ -52,7 +53,8 @@ export function TerminalDirectory({
   t,
   visible,
   catalogHost,
-  canBindChannel,
+  canManageChannels,
+  onAttachChannel,
   orderScope,
   folderScope,
   rows,
@@ -72,7 +74,8 @@ export function TerminalDirectory({
   t: (id: string) => string;
   visible: boolean;
   catalogHost?: string;
-  canBindChannel: boolean;
+  canManageChannels: boolean;
+  onAttachChannel: (target: SavedChannelTarget) => void;
   orderScope: string;
   folderScope?: string;
   rows: OpenTabRow[];
@@ -578,7 +581,8 @@ export function TerminalDirectory({
           key={catalogHost}
           t={t}
           endpoint={catalogHost}
-          canBind={canBindChannel}
+          canManage={canManageChannels}
+          onAttach={onAttachChannel}
           sessions={sessions}
         />
       )}
