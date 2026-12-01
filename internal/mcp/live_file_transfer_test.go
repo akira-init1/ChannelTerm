@@ -174,6 +174,13 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	permit := func(clientID, protocol, direction string) config.FilePermission {
 		return config.FilePermission{ClientID: clientID, CredentialGeneration: tag, Protocol: protocol, Direction: direction}
 	}
+	saveChannelPolicy := func(allow ...config.FilePermission) {
+		t.Helper()
+		policy := config.ChannelFilePolicy{Endpoint: saved.Endpoint, SSHPort: cfg.Port, SSHHostKey: peer.hostFingerprint, Allow: allow}
+		if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: root, ChannelGrants: map[string]config.ChannelFilePolicy{saved.ID: policy}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	grant := func(target, clientID string) {
 		t.Helper()
 		var allow []config.FilePermission
@@ -343,7 +350,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	if s := finish(first, "status"); s["state"] != "completed" || s["transport"] != "sftp" {
 		t.Fatalf("automatic SSH transfer with both protocols granted: %v", s)
 	}
-	publish(id, generation, []config.FilePermission{permit(issued.ID, "scp", "receive")})
+	saveChannelPolicy(permit(issued.ID, "scp", "receive"))
 	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 		t.Fatal(err)
 	}
@@ -399,7 +406,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		}
 		echo()
 		if action == "revoke" {
-			publish(id, generation, []config.FilePermission{permit(issued.ID, "scp", "receive")})
+			saveChannelPolicy(permit(issued.ID, "scp", "receive"))
 		}
 		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 			t.Fatalf("active grant reload returned %v", err)
@@ -496,6 +503,10 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 			t.Fatal(err)
 		}
 		deny()
+		saveChannelPolicy(permit(issued.ID, "sftp", "receive"))
+		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+			t.Fatal(err)
+		}
 		status := callTool(t, client, "file_transfer", map[string]any{"action": "status", "transfer_id": task})
 		if status.IsError || status.StructuredContent.(map[string]any)["status"].(map[string]any)["state"] != "running" {
 			t.Fatalf("PTY exit cancelled authorized file use: %v", status)
@@ -527,6 +538,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	if state["state"] != "failed" || !strings.Contains(fmt.Sprint(state["error"]), "Session connection closed") {
 		t.Fatal(state)
 	}
+	grant(id, issued.ID)
 	if err := a.ReloadFileTransferConfig(humanCtx); err == nil {
 		t.Fatal("closed Session grant accepted")
 	}

@@ -950,7 +950,7 @@ place of `transfer_id`. Existing transfer records stay in the same directory.
 
 ## `file`
 
-`channelterm file reload [--endpoint MCP_URL]` applies profile and live Session grants on the running standalone HTTP Host. See its
+`channelterm file reload [--endpoint MCP_URL]` applies profile, live Session and saved Channel file grants on the running standalone HTTP Host. Publish saved Channel rules after binding on the Host that owns the connection. See its
 [managed transfer grants](configuration.md#managed-file-transfer-grants). The default target uses
 the existing local management credential unless `CHANNELTERM_HTTP_AUTH_TOKEN` is set.
 An explicit endpoint requires that variable to contain a human management credential and accepts

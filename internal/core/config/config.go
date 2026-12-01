@@ -51,8 +51,27 @@ type FileTransfer struct {
 	// ProfileGrants defines the account, peer and operations approved for
 	// authenticated clients using a dedicated SSH connection.
 	ProfileGrants map[string]ProfileFilePolicy `toml:"profile_grants,omitempty"`
+	// ChannelGrants are durable rules keyed by immutable Channel ID. The owner
+	// publishes them only against a matching, explicitly verified binding.
+	ChannelGrants map[string]ChannelFilePolicy `toml:"channel_grants,omitempty"`
 	// LiveSessions takes effect only upon explicit management reload.
 	LiveSessions map[string]LiveFilePolicy `toml:"live_sessions,omitempty"`
+}
+
+// ChannelFilePolicy pins the operator-approved connection definition independently
+// of the catalog. Renaming the Channel preserves the rule. Changing the target
+// requires reviewing and publishing new permissions on the executing Host.
+type ChannelFilePolicy struct {
+	Endpoint   string           `toml:"endpoint"`
+	SSHPort    int              `toml:"ssh_port,omitempty"`
+	SSHHostKey string           `toml:"ssh_host_key,omitempty"`
+	Allow      []FilePermission `toml:"allow"`
+}
+
+// MatchesTarget checks the saved definition or the snapshot verified at binding.
+func (p ChannelFilePolicy) MatchesTarget(c SavedChannel) bool {
+	return p.Endpoint == c.Endpoint && p.SSHPort == c.SSHPort && p.SSHHostKey == c.SSHHostKey &&
+		(c.Backend == "serial" || c.Backend == "ssh" && p.SSHHostKey != "")
 }
 
 // LiveFilePolicy pairs the opaque Session ID used as its table key with the

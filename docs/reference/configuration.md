@@ -149,10 +149,34 @@ replace each old list with the intended permissions, then reload. An invalid can
 leaves the running policy in force. To withdraw all live grants, remove the live tables and reload.
 An admitted file task can outlive the remote shell. Its original grant can be retained or
 revoked on reload while that connection still exists. New starts require an open Session.
-Live grants take effect only on human reload. Remove stale entries before granting new
-Sessions. To revoke a grant, remove its entry and reload. The
-agent still needs device write permission, a registered instance and current Session control
-metadata. File operations share the logged-in account's remote filesystem privileges.
+Remove stale live entries before granting new Sessions. The agent still needs device write
+permission, a registered instance and current Session control metadata. File operations
+share the logged-in account's remote filesystem privileges.
+
+### Persistent Channel file permissions
+
+To reuse a permission after reconnecting, save a rule keyed by the immutable Channel ID.
+Copy the endpoint from the saved Channel. For SSH, also copy its port and independently
+verified host-key fingerprint. Replace all example identifiers and the fingerprint.
+
+```toml
+[file_transfer.channel_grants."CH-0123456789abcdef0123456789abcdef"]
+endpoint = "operator@board.example"
+ssh_port = 22
+ssh_host_key = "<verified OpenSSH SHA256 fingerprint>"
+allow = [
+  { client_id = "CL-example", credential_generation = "<64 lowercase hex digits>", protocol = "sftp", direction = "receive" },
+]
+```
+
+For serial, specify the saved serial endpoint and use `protocol = "serial"`. Omit both SSH fields.
+Verify the new registration, bind it to the saved Channel, then run `channelterm file reload`
+on its executing Host. Each new binding starts with no published Channel file permissions.
+The Host checks the rule against both the catalog and the target it verified at binding.
+A Channel rule and a live Session rule for the same binding cause the reload to fail.
+Remove a permission and reload on the executing Host to revoke it. Editing a shared file
+or reloading another Host cannot confirm revocation there. Credential rotation requires
+an explicit grant for the replacement credential.
 
 On Windows, use absolute paths such as `root = 'D:\Transfer'` and absolute Windows key/trust paths.
 SSH names select fixed destinations; omitted/zero port means 22. Authentication is noninteractive

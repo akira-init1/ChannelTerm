@@ -54,6 +54,10 @@ pinned SSH peer. Reload checks that same permission before retaining each job.
 For a live grant, reload resolves the operator's observed registration generation and full
 Session ID to an open serial Session or a retained SSH Connection. A later Host cannot
 publish a grant for a replacement that reused the earlier ID and short reference.
+For a saved Channel rule, reload verifies the pinned target against both the catalog and
+the binding held by this Host. It publishes the rule into the same registration permission
+table used for live grants. The binding stays valid through cleanup of admitted work.
+Binding a replacement registration requires a fresh permission publication on its owner.
 A live SSH task validates the current
 Session control proof and its credential issuance's grant for the requested direction and
 protocol, then reserves a file use on the exact

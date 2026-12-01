@@ -14,6 +14,127 @@ import (
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
 
+func TestPersistentChannelFileGrantRequiresPublicationOnCurrentOwner(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	catalog := config.ChannelCatalog{Path: filepath.Join(dir, "channels.json")}
+	operator := transferOperator(t.Context())
+	saved, err := catalog.Create(operator, "bench", "serial", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	permission := config.FilePermission{ClientID: "CL-fixture", CredentialGeneration: config.CredentialGenerationTag("fixture"), Protocol: "serial", Direction: "send"}
+	policy := config.ChannelFilePolicy{Endpoint: saved.Endpoint, Allow: []config.FilePermission{permission}}
+	file := config.File{FileTransfer: config.FileTransfer{Root: dir, ChannelGrants: map[string]config.ChannelFilePolicy{saved.ID: policy}}}
+	write := func() {
+		t.Helper()
+		if err := config.Save(path, file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write()
+	open := func() (*Application, session.SessionInfo) {
+		t.Helper()
+		a := managedTestApplication(t, dir, sshtransport.Config{})
+		a.catalog, a.configPath = catalog, path
+		board := newFakeConnectedSession("board")
+		if err := board.Connect(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.manager.RegisterWithMetadata(board, session.SessionMetadata{Transport: "serial", Endpoint: saved.Endpoint}); err != nil {
+			t.Fatal(err)
+		}
+		return a, a.manager.ListInfo()[0]
+	}
+	first, old := open()
+	second, fresh := open()
+	check := func(a *Application, info session.SessionInfo, want bool) {
+		t.Helper()
+		a.transfers.mu.Lock()
+		defer a.transfers.mu.Unlock()
+		g := a.transfers.live[info.Metadata.Reference]
+		if g[permission] != want || len(g) > 1 {
+			t.Fatalf("published file permissions = %v, want send = %v", g, want)
+		}
+	}
+	reload := func(a *Application) {
+		t.Helper()
+		if err := a.ReloadFileTransferConfig(operator); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bind := func(a *Application, info session.SessionInfo) {
+		t.Helper()
+		if err := a.BindSavedChannel(operator, saved.ID, info.ID, info.Generation); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reload(first)
+	bind(first, old)
+	check(first, old, false)
+	reload(first)
+	check(first, old, true)
+	reload(second)
+	check(second, fresh, false)
+	if err := second.BindSavedChannel(operator, saved.ID, fresh.ID, fresh.Generation); !errors.Is(err, config.ErrChannelOwned) {
+		t.Fatal("two executing Hosts", err)
+	}
+	// A second Host can save or reload shared settings without publishing in the first.
+	delete(file.FileTransfer.ChannelGrants, saved.ID)
+	write()
+	reload(second)
+	check(first, old, true)
+	reload(first)
+	check(first, old, false)
+	file.FileTransfer.ChannelGrants[saved.ID] = policy
+	write()
+	reload(second)
+	check(first, old, false)
+	if err := first.manager.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.BindSavedChannel(operator, saved.ID, fresh.ID, old.Generation); !errors.Is(err, session.ErrResourceBindingConflict) {
+		t.Fatal("stale ownership proof", err)
+	}
+	bind(second, fresh)
+	check(second, fresh, false)
+	reload(second)
+	check(second, fresh, true)
+	// Invalid competing sources or a retargeted policy must leave publication intact.
+	file.FileTransfer.LiveSessions = map[string]config.LiveFilePolicy{fresh.ID: {RegistrationGeneration: fresh.Generation, Allow: policy.Allow}}
+	write()
+	if err := second.ReloadFileTransferConfig(operator); err == nil {
+		t.Fatal("accepted two permission sources")
+	}
+	file.FileTransfer.LiveSessions = nil
+	policy.Endpoint = "other-board"
+	file.FileTransfer.ChannelGrants[saved.ID] = policy
+	write()
+	if err := second.ReloadFileTransferConfig(operator); err == nil {
+		t.Fatal("accepted a different pinned endpoint")
+	}
+	// A matching edit in both shared files still cannot retarget an existing binding.
+	data, err := os.ReadFile(catalog.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := bytes.Replace(data, []byte(`"fixture"`), []byte(`"other-board"`), 1)
+	if bytes.Equal(data, changed) {
+		t.Fatal("missing fixture endpoint")
+	}
+	if err := os.WriteFile(catalog.Path, changed, 0600); err != nil {
+		t.Fatal(err)
+	}
+	retargeted, err := catalog.ByID(saved.ID)
+	if err != nil || !policy.MatchesTarget(retargeted) {
+		t.Fatalf("retargeted catalog fixture: %v, %v", retargeted, err)
+	}
+	if err := second.ReloadFileTransferConfig(operator); err == nil {
+		t.Fatal("published a rule for a different target on the original registration")
+	}
+	check(second, fresh, true)
+}
+
 func TestReloadLiveFileGrantRequiresObservedRegistrationAfterRestart(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "config.toml")

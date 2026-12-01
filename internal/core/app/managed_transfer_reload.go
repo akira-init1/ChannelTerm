@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,6 +26,11 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	// A takeover during configuration I/O requires a new publication. Only
+	// bindings already present when this reload began can receive its rules.
+	c.mu.Lock()
+	observed := maps.Clone(c.bindings)
+	c.mu.Unlock()
 	candidate, err := config.LoadFileTransfer(a.configPath)
 	if err != nil {
 		return fmt.Errorf("read file transfer configuration: %w", err)
@@ -53,6 +59,10 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	channels, err := a.compileChannelFileGrants(candidate.ChannelGrants)
+	if err != nil {
+		return err
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed {
@@ -65,9 +75,23 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	for id, binding := range c.bindings {
+		allowed, configured := channels[id]
+		if !configured || observed[id] != binding {
+			continue
+		}
+		if !candidate.ChannelGrants[id].MatchesTarget(binding.channel) {
+			return fmt.Errorf("Channel %q file permissions differ from the executing Host's verified target", id)
+		}
+		if _, duplicate := live[binding.reference]; duplicate {
+			return fmt.Errorf("Channel %q has both Channel and live Session file permissions", id)
+		}
+		live[binding.reference] = allowed
+	}
 	previous := c.settings
 	candidate.LiveSessions = nil
 	candidate.ProfileGrants = nil
+	candidate.ChannelGrants = nil
 	c.settings = candidate
 	c.live = live
 	c.profiles = profiles

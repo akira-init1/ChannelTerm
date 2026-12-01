@@ -162,6 +162,7 @@ func New(dependencies Dependencies) (*Application, error) {
 	application.interruptions = dependencies.TaskInterruptions
 	// Live grants require an explicit reload after the target Session exists.
 	application.transfers.settings.LiveSessions = nil
+	application.transfers.settings.ChannelGrants = nil
 	application.transfers.settings.SSH = make(map[string]config.FileTransferSSH, len(dependencies.FileTransfer.SSH))
 	for name, profile := range dependencies.FileTransfer.SSH {
 		application.transfers.settings.SSH[name] = profile

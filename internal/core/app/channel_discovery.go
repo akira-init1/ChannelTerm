@@ -165,11 +165,24 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 		return errors.Join(session.ErrResourceBindingConflict, release())
 	}
 	cleanup := func() error {
-		return a.releaseChannelExecution(reference, connection, release)
+		return a.releaseChannelExecution(reference, connection, func() error {
+			a.transfers.mu.Lock()
+			delete(a.transfers.bindings, saved.ID)
+			a.transfers.mu.Unlock()
+			return release()
+		})
 	}
+	// Publish both parts of the binding before a reload can target this
+	// registration. Manager calls cleanup outside its own lock.
+	a.transfers.mu.Lock()
+	defer a.transfers.mu.Unlock()
 	if err := a.manager.BindResource(sessionID, generation, saved.ID, cleanup); err != nil {
 		return errors.Join(err, release())
 	}
+	if a.transfers.bindings == nil {
+		a.transfers.bindings = make(map[string]boundFileTarget)
+	}
+	a.transfers.bindings[saved.ID] = boundFileTarget{channel: saved, reference: reference}
 	return nil
 }
 

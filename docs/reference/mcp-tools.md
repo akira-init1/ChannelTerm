@@ -240,6 +240,7 @@ It does not upload bytes from another MCP client's computer. Enable the
 - `action=start` requires `request_id`, `direction=send|receive`,
   `sources` (1..128 literal paths) and `destination`. Select one target. Use `channel` for an exact visible nickname, `channel_id` for an immutable saved ID, or `session_id` for a live Session. A saved Channel needs a verified open binding. Resolving a nickname requires catalog visibility for this credential.
   With a saved Channel, omit `transport` to use serial or the first authorized SSH protocol for this direction (SFTP, then SCP). An explicit protocol must be authorized. The task fixes its protocol before device I/O; a service or transfer failure ends that attempt. Live Session and dedicated profile starts require `transport=serial|sftp|scp` as appropriate.
+  A saved Channel file rule becomes effective after the executing Host binds the verified registration and publishes the rule. See [persistent Channel file permissions](configuration.md#persistent-channel-file-permissions).
   For a saved Channel, first call `terminal_control` with `action=status` and the same `channel` or `channel_id`.
   A client with a current file grant on an enabled service receives a `proof` containing the current version and any operation ID. Disabling the service or pausing the Agent withholds the proof. Pass it in the start call's
   `_meta["io.channelterm/control"]`. SSH also accepts `ssh_profile` for a dedicated connection. Both live selectors require current

@@ -59,6 +59,10 @@ required protocol and direction for that login, then reload. For instance, grant
 `sftp` with `receive` allows a download through SFTP. An upload needs `send`.
 See the [live SSH grant example](../reference/configuration.md#grant-configuration).
 
+To reuse a file permission across separate logins, save it under the immutable Channel ID.
+After each reconnect, verify and bind the new registration and reload on the Host that
+owns it. See [persistent Channel file permissions](../reference/configuration.md#persistent-channel-file-permissions).
+
 For the serial upload below, confirm the board on the current connection, grant the
 client `protocol = "serial"` and `direction = "send"` on that registration, and run
 `channelterm file reload`. Place `firmware.bin` and `configs/` under the configured Host root.

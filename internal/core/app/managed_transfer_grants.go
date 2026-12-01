@@ -100,6 +100,40 @@ type profileFileGrant struct {
 	allowed fileGrant
 }
 
+// Check the durable rules against one catalog snapshot before taking the
+// admission lock. Unbound resources may belong to other local Hosts.
+func (a *Application) compileChannelFileGrants(policies map[string]config.ChannelFilePolicy) (map[string]fileGrant, error) {
+	if len(policies) == 0 {
+		return nil, nil
+	}
+	if a.catalog.Path == "" {
+		return nil, errors.New("Channel file permissions require a saved Channel catalog")
+	}
+	channels, err := a.catalog.List()
+	if err != nil {
+		return nil, fmt.Errorf("read saved Channels: %w", err)
+	}
+	grants := make(map[string]fileGrant, len(policies))
+	for _, channel := range channels {
+		policy, ok := policies[channel.ID]
+		if !ok {
+			continue
+		}
+		if !policy.MatchesTarget(channel) {
+			return nil, fmt.Errorf("Channel %q file permissions require its exact saved target", channel.ID)
+		}
+		allowed, err := compileFileGrant(channel.Backend, policy.Allow)
+		if err != nil {
+			return nil, fmt.Errorf("Channel %q: %w", channel.ID, err)
+		}
+		grants[channel.ID] = allowed
+	}
+	if len(grants) != len(policies) {
+		return nil, errors.New("unknown Channel ID in file_transfer.channel_grants")
+	}
+	return grants, nil
+}
+
 func compileProfileGrants(cfg config.FileTransfer) (map[string]profileFileGrant, error) {
 	grants := make(map[string]profileFileGrant, len(cfg.ProfileGrants))
 	for name, policy := range cfg.ProfileGrants {

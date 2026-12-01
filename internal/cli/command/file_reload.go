@@ -19,6 +19,7 @@ func runFileReload(ctx context.Context, args []string, output io.Writer) error {
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm file reload [--endpoint MCP_URL]")
 		fmt.Fprintln(output, "Apply [file_transfer] from the running HTTP Host's config.toml and cancel transfers whose grants were revoked.")
+		fmt.Fprintln(output, "For saved Channels, bind the verified registration first, then reload on its executing Host.")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {

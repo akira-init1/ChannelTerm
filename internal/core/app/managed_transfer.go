@@ -80,9 +80,17 @@ type transferCoordinator struct {
 	mu       sync.Mutex
 	settings config.FileTransfer
 	live     map[string]fileGrant
+	// bindings retains the verified target through the last independently
+	// authorized worker, including cleanup after an SSH terminal exits.
+	bindings map[string]boundFileTarget
 	profiles map[string]profileFileGrant
 	runs     map[string]*transferRun
 	closed   bool
+}
+
+type boundFileTarget struct {
+	channel   config.SavedChannel
+	reference string
 }
 
 type transferRun struct {
