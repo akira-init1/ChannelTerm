@@ -3297,17 +3297,17 @@ msgstr "This text contains line breaks and may execute commands on the target. R
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.grant"
-msgstr "Grant device operations"
+msgstr "Enable writes"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.read"
-msgstr "Read only"
+msgstr "Writes disabled"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.revoke"
-msgstr "Restore read-only access"
+msgstr "Disable writes"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3317,7 +3317,7 @@ msgstr "No access · Saved permission"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.scope"
-msgstr "This grant applies to devices across the current Host, beyond the current Channel or Session."
+msgstr "This credential setting applies to new requests. Each operation still requires its applicable resource permissions. Previously admitted work can continue."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3342,7 +3342,7 @@ msgstr "Agent permissions updated"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.write"
-msgstr "Device operations"
+msgstr "Writes enabled"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

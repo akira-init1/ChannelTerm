@@ -18,12 +18,12 @@ func runClients(args []string, output io.Writer) error {
 		fmt.Fprintln(output, "Usage: channelterm clients <add|list|grant-ref|grant|revoke|remove> [options]")
 		fmt.Fprintln(output, "  add --name NAME --kind user|agent --credential-file NEW_FILE")
 		fmt.Fprintln(output, "  list                  List public client registrations and grants as JSON")
-		fmt.Fprintln(output, "  grant-ref CLIENT_ID   Print current credential generation for a file grant")
-		fmt.Fprintln(output, "  New agents are read-only. Granting writes does not grant Host management; revocation does not stop accepted work.")
-		fmt.Fprintln(output, "  grant CLIENT_ID       Allow agent device operations across this Host")
-		fmt.Fprintln(output, "  revoke CLIENT_ID      Reject new agent device operations; keep reads")
-		fmt.Fprintln(output, "  GUI: AI Integration > Agent identities > Agent permissions manages the same Host-wide device grant.")
+		fmt.Fprintln(output, "  grant-ref CLIENT_ID   Print the issuance reference for terminal read and file permissions")
+		fmt.Fprintln(output, "  grant CLIENT_ID       Enable write admission for this credential, subject to resource permissions and control")
+		fmt.Fprintln(output, "  revoke CLIENT_ID      Disable write admission on subsequent requests")
+		fmt.Fprintln(output, "  New Agents start with write admission disabled. Manage the same setting in AI Integration > Agent identities > Agent permissions.")
 		fmt.Fprintln(output, "  remove CLIENT_ID      Reject this credential on subsequent HTTP requests")
+		fmt.Fprintln(output, "These commands update the registration store. Each executing Host handles resource withdrawal and cancellation of active work.")
 		fmt.Fprintln(output, "Run on the Host account. CHANNELTERM_HOST_CONFIG_DIR selects its identity and registrations. Never share credential files.")
 		return nil
 	}

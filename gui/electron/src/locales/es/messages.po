@@ -3297,17 +3297,17 @@ msgstr "Este texto contiene saltos de línea y puede ejecutar comandos en el des
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.grant"
-msgstr "Autorizar operaciones en dispositivos"
+msgstr "Activar escritura"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.read"
-msgstr "Solo lectura"
+msgstr "Escritura desactivada"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.revoke"
-msgstr "Restablecer solo lectura"
+msgstr "Desactivar escritura"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3317,7 +3317,7 @@ msgstr "Sin acceso · Permiso guardado"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.scope"
-msgstr "Este permiso abarca los dispositivos de todo el Host actual, más allá del canal o la sesión en curso."
+msgstr "Este ajuste de la credencial se aplica a las nuevas solicitudes. Cada operación sigue necesitando los permisos del recurso correspondiente. Las tareas ya autorizadas pueden continuar."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3342,7 +3342,7 @@ msgstr "Permisos del agente actualizados"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.write"
-msgstr "Operaciones en dispositivos"
+msgstr "Escritura activada"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

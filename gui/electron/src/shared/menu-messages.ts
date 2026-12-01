@@ -13,14 +13,14 @@ export const menuMessages = [
   },
   /* i18n */ { id: "permission.title", message: "Agent permissions" },
   /* i18n */ { id: "permission.select", message: "Select an Agent" },
-  /* i18n */ { id: "permission.read", message: "Read only" },
-  /* i18n */ { id: "permission.write", message: "Device operations" },
-  /* i18n */ { id: "permission.grant", message: "Grant device operations" },
-  /* i18n */ { id: "permission.revoke", message: "Restore read-only access" },
+  /* i18n */ { id: "permission.read", message: "Writes disabled" },
+  /* i18n */ { id: "permission.write", message: "Writes enabled" },
+  /* i18n */ { id: "permission.grant", message: "Enable writes" },
+  /* i18n */ { id: "permission.revoke", message: "Disable writes" },
   /* i18n */ {
     id: "permission.scope",
     message:
-      "This grant applies to devices across the current Host, beyond the current Channel or Session.",
+      "This credential setting applies to new requests. Each operation still requires its applicable resource permissions. Previously admitted work can continue.",
   },
   /* i18n */ {
     id: "permission.unsupported",

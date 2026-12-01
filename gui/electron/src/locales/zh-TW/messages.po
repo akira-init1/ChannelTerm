@@ -3297,17 +3297,17 @@ msgstr "文字包含換行，可能在目標上執行命令。請確認內容後
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.grant"
-msgstr "授予裝置操作權限"
+msgstr "啟用寫入"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.read"
-msgstr "唯讀"
+msgstr "已停用寫入"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.revoke"
-msgstr "恢復唯讀"
+msgstr "停用寫入"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3317,7 +3317,7 @@ msgstr "目前無法存取 · 已儲存的權限"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.scope"
-msgstr "此授權適用於目前 Host 上的裝置，範圍不限於目前的 Channel 或 Session。"
+msgstr "此憑證設定對新請求生效。每項操作仍須具備對應的資源權限，已獲准的工作可以繼續執行。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3342,7 +3342,7 @@ msgstr "Agent 權限已更新"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.write"
-msgstr "裝置操作權限"
+msgstr "已啟用寫入"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

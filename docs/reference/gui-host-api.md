@@ -56,14 +56,15 @@ one Host store snapshot. Clients previously calling `list_permissions` must swit
 `list` and read `agents`. Upgrade identity-only Hosts before using the V2 clients.
 
 `grant_write` and `revoke_write` take an `agent_id` and return an empty object
-on success. The grant applies to subsequent requests
-across this Host. It survives credential rotation. Revoking the Bearer Token
+on success. This changes the Agent registration's write setting for subsequent
+requests. Channel-specific read and file permissions are granted separately
+to a credential issuance. The registration setting survives credential rotation. Revoking the Bearer Token
 disables authentication even if a write grant remains recorded.
 
 Credential management updates the selected registration store. Hosts using the store
 check it on each new authenticated request. Its response gives no acknowledgment from
-other executing Hosts about work already admitted. To withdraw a saved Channel's file
-permission, publish the change on its owner and inspect affected tasks for cleanup.
+other executing Hosts about work already admitted. Publish a saved Channel's terminal
+or file withdrawal on its owner. For a file withdrawal, inspect affected tasks for cleanup.
 
 ## Agent activity
 

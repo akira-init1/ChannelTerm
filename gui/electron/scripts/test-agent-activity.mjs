@@ -167,23 +167,22 @@ try {
   const permissionDialog = page.getByRole("dialog", {
     name: "Agent permissions",
   });
+  await expect(permissionDialog).toContainText(
+    "Each operation still requires its applicable resource permissions.",
+  );
   await expect(
-    permissionDialog.getByRole("radio", { name: "Read only" }),
+    permissionDialog.getByRole("radio", { name: "Writes disabled" }),
   ).toBeChecked();
-  await permissionDialog
-    .getByRole("radio", { name: "Device operations" })
-    .check();
+  await permissionDialog.getByRole("radio", { name: "Writes enabled" }).check();
   await page.screenshot({ path: "test-results/agent-permissions.png" });
-  await permissionDialog
-    .getByRole("button", { name: "Grant device operations" })
-    .click();
+  await permissionDialog.getByRole("button", { name: "Enable writes" }).click();
   await expect(permissionDialog).toBeHidden();
-  await expect(permissionsRow).toContainText("Device operations");
+  await expect(permissionsRow).toContainText("Writes enabled");
   await expect(
     identities
       .getByRole("listitem")
       .filter({ hasText: second.identity.agent_id }),
-  ).toContainText("Read only");
+  ).toContainText("Writes disabled");
   await page
     .locator(".agent-page")
     .getByRole("button", { name: "Agent Activity", exact: true })
@@ -233,11 +232,13 @@ try {
     .getByRole("combobox")
     .selectOption(first.identity.agent_id);
   await expect(
-    permissionDialog.getByRole("radio", { name: "Device operations" }),
+    permissionDialog.getByRole("radio", { name: "Writes enabled" }),
   ).toBeChecked();
-  await permissionDialog.getByRole("radio", { name: "Read only" }).check();
   await permissionDialog
-    .getByRole("button", { name: "Restore read-only access" })
+    .getByRole("radio", { name: "Writes disabled" })
+    .check();
+  await permissionDialog
+    .getByRole("button", { name: "Disable writes" })
     .click();
   await expect(permissionDialog).toBeHidden();
   await expect(page.locator(".statusbar")).toHaveCSS("height", "24px");

@@ -16,13 +16,13 @@ import (
 )
 
 // runAgentAccess resolves a public selector to one stable ID before applying
-// a Host-wide grant through the existing Agent administration path.
+// a credential write setting through the Agent administration path.
 func runAgentAccess(ctx context.Context, args []string, input io.Reader, output io.Writer) error {
 	flags := flag.NewFlagSet("agent access", flag.ContinueOnError)
 	flags.SetOutput(output)
 	endpoint := flags.String("endpoint", "", "target Host MCP URL (HTTPS or loopback HTTP)")
-	write := flags.Bool("write", false, "allow device operations across the target Host")
-	readOnly := flags.Bool("read-only", false, "allow reads and reject new device operations")
+	write := flags.Bool("write", false, "enable write admission subject to applicable resource permissions")
+	readOnly := flags.Bool("read-only", false, "disable write admission for subsequent requests")
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm agent access [--endpoint MCP_URL] [AGENT_NAME_OR_ID (--write | --read-only)]")
 		fmt.Fprintln(output, "With no Agent argument, use Up/Down and Enter to select an Agent and review the change.")
@@ -89,7 +89,7 @@ func runAgentAccess(ctx context.Context, args []string, input io.Reader, output 
 	if _, err := manageAgent(ctx, *endpoint, app.AgentRequest{Action: action, ID: selected.ID}); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(output, "Saved device access for %q (%s) on %s: %s.\n", selected.Name, selected.ID, host, deviceAccessLabel(allowWrite))
+	_, err = fmt.Fprintf(output, "Saved credential setting for %q (%s) on %s: %s.\n", selected.Name, selected.ID, host, credentialWriteLabel(allowWrite))
 	return err
 }
 
@@ -117,11 +117,11 @@ func matchAgentPermission(permissions []config.AgentPermission, selector string)
 	}
 }
 
-func deviceAccessLabel(write bool) string {
+func credentialWriteLabel(write bool) string {
 	if write {
-		return "device operations allowed"
+		return "writes enabled"
 	}
-	return "read-only"
+	return "writes disabled"
 }
 
 // promptAgentAccess collects an explicit confirmation after reviewing the
@@ -133,7 +133,7 @@ func promptAgentAccess(ctx context.Context, console *os.File, output io.Writer, 
 	}
 	rows := make([]string, len(permissions))
 	for i, row := range permissions {
-		rows[i] = fmt.Sprintf("%q (%s, %s) | Device access: %s | Credential: %s", row.Name, row.Type, row.ID, deviceAccessLabel(row.WriteAllowed), row.Status)
+		rows[i] = fmt.Sprintf("%q (%s, %s) | %s | Credential: %s", row.Name, row.Type, row.ID, credentialWriteLabel(row.WriteAllowed), row.Status)
 		if _, err := fmt.Fprintf(output, "  %d. %s\n", i+1, rows[i]); err != nil {
 			return config.AgentPermission{}, false, err
 		}
@@ -146,23 +146,23 @@ func promptAgentAccess(ctx context.Context, console *os.File, output io.Writer, 
 		return config.AgentPermission{}, false, err
 	}
 	selected := permissions[index]
-	if _, err := fmt.Fprintln(output, "Choose device access (Up/Down, Enter to select, q to cancel)\n  1. Read-only\n  2. Device operations allowed"); err != nil {
+	if _, err := fmt.Fprintln(output, "Choose credential setting (Up/Down, Enter to select, q to cancel)\n  1. Writes disabled\n  2. Writes enabled"); err != nil {
 		return config.AgentPermission{}, false, err
 	}
 	choice, err := terminalinput.ReadSelection(ctx, console, 2, func(index int) error {
-		_, err := fmt.Fprintf(output, "> %d. %s\r\n", index+1, deviceAccessLabel(index == 1))
+		_, err := fmt.Fprintf(output, "> %d. %s\r\n", index+1, credentialWriteLabel(index == 1))
 		return err
 	})
 	if err != nil || choice < 0 {
 		return config.AgentPermission{}, false, err
 	}
 	allowWrite := choice == 1
-	if _, err := fmt.Fprintf(output, "Agent: %s\nTarget: %s\nDevice access: %s -> %s\n", rows[index], host, deviceAccessLabel(selected.WriteAllowed), deviceAccessLabel(allowWrite)); err != nil {
+	if _, err := fmt.Fprintf(output, "Agent: %s\nTarget: %s\nCredential setting: %s -> %s\n", rows[index], host, credentialWriteLabel(selected.WriteAllowed), credentialWriteLabel(allowWrite)); err != nil {
 		return config.AgentPermission{}, false, err
 	}
-	scope := "Keep reads and deny new device operations across this Host. Previously accepted work can continue."
+	scope := "Disable write admission for new requests using this registration. Existing work can continue. Withdraw the affected Channel permission on its executing Host to cancel its use."
 	if allowWrite {
-		scope = "Allow device operations across this Host, including writes and connection operations. Session control and lease requirements still apply."
+		scope = "Enable write admission for this credential. Operations still require their applicable Channel permissions, Session control and leases."
 	}
 	if _, err := fmt.Fprintln(output, scope); err != nil {
 		return config.AgentPermission{}, false, err

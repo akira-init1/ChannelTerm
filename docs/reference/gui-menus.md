@@ -893,7 +893,9 @@ Failed recovery can close the Session and remote background work may continue.
 The controlling human can resume new AI operations, subject to Lease and manual-only restrictions.
 Another human instance, including a reconnected window, must explicitly take control in
 Session information first. Resume changes only this Session's pause state. **Agent permissions**
-opens the same Host-wide permission dialog available under **AI Integration > Agent identities**.
+opens the credential write setting also available under **AI Integration > Agent identities**.
+**Enable writes** and **Disable writes** change admission for future requests. Existing work can
+continue. The executing Host enforces the permissions for each resource.
 
 The transfer panel keeps its existing exact local SSH cancellation. For public Host-managed
 SFTP/SCP rows it offers a separate confirmation bound to the immutable managed transfer ID. A live

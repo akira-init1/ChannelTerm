@@ -3297,17 +3297,17 @@ msgstr "Ce texte contient des sauts de ligne et peut exécuter des commandes sur
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.grant"
-msgstr "Autoriser les opérations"
+msgstr "Activer l’écriture"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.read"
-msgstr "Lecture seule"
+msgstr "Écriture désactivée"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.revoke"
-msgstr "Rétablir la lecture seule"
+msgstr "Désactiver l’écriture"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3317,7 +3317,7 @@ msgstr "Aucun accès · Autorisation enregistrée"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.scope"
-msgstr "Cette autorisation couvre les appareils de tout l’hôte actuel, au-delà du canal ou de la session en cours."
+msgstr "Ce réglage de l’identifiant s’applique aux nouvelles requêtes. Chaque opération exige toujours les autorisations propres à la ressource. Les tâches déjà autorisées peuvent continuer."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3342,7 +3342,7 @@ msgstr "Autorisations de l’agent mises à jour"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.write"
-msgstr "Opérations sur les appareils"
+msgstr "Écriture activée"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

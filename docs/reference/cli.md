@@ -303,10 +303,12 @@ exactly one access flag. Quote names containing spaces. A full ID takes preceden
 If multiple Agents share a name, use the interactive list or pass the intended full ID.
 Use `--endpoint MCP_URL` with the target Host's management credential to manage another Host.
 
-New Agents start read-only. `--write` permits device operations across the selected Host,
-subject to Session control and Lease requirements. `--read-only` denies new device
-operations and preserves read access for an active credential. The change applies to subsequent
-requests using the existing token. Accepted work can continue, and resuming Agent operations
+New Agents start with writes disabled. `--write` enables requests for write operations,
+subject to resource permissions, Session control and Lease requirements. `--read-only`
+disables write admission and preserves independently authorized reads. The change applies to subsequent
+requests using the existing token. On success the CLI reports the saved credential setting
+as `writes enabled` or `writes disabled`. Scripts can read `write_allowed` from the
+management list. Accepted work can continue, and resuming Agent operations
 after human takeover requires separate confirmation. The GUI and CLI use the same saved grant. `agent revoke ID`
 disables the credential itself.
 
@@ -1298,13 +1300,16 @@ post-disconnect recovery, or with legacy helpers. All bridges have a 24-hour max
 ## Named HTTP clients
 
 `channelterm clients grant-ref CLIENT_ID` prints the current credential generation used in
-live SSH and dedicated profile file permissions. It requires local access to the Host registration store.
+terminal read rules and file permissions. It requires local access to the Host registration store.
 A revoked Agent credential has no grant reference. See the [grant example](configuration.md#grant-configuration).
 
 `channelterm clients --help` describes local registration, public JSON listing,
-write grants/revocation, and removal. New agents are read-only; `clients grant CL-...`
-allows device operations across this Host, and `clients revoke CL-...` rejects new
-operations without cancelling accepted work. **AI Integration > Agent identities > Agent permissions** changes the same registration on the GUI's connected Host. Run these commands under the Host's configuration account and
+write admission and removal. New Agents start with write admission disabled.
+`clients grant CL-...` enables write admission subject to the operation's resource and
+control requirements. `clients revoke CL-...` disables it for subsequent requests.
+Work already admitted can continue. Publish a Channel withdrawal on its executing
+Host to cancel affected uses. **AI Integration > Agent identities > Agent permissions**
+changes the same registration setting. Run these commands under the Host's configuration account and
 matching `CHANNELTERM_HOST_CONFIG_DIR`. For example:
 
 ```powershell

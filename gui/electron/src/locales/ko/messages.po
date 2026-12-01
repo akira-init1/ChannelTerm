@@ -3297,17 +3297,17 @@ msgstr "이 텍스트에는 줄바꿈이 포함되어 대상에서 명령이 실
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.grant"
-msgstr "장치 조작 허용"
+msgstr "쓰기 활성화"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.read"
-msgstr "읽기 전용"
+msgstr "쓰기 비활성화됨"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.revoke"
-msgstr "읽기 전용으로 복원"
+msgstr "쓰기 비활성화"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3317,7 +3317,7 @@ msgstr "접근 불가 · 저장된 권한"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.scope"
-msgstr "이 권한은 현재 채널이나 세션을 넘어 현재 호스트의 장치 전체에 적용됩니다."
+msgstr "이 자격 증명 설정은 새 요청에 적용됩니다. 각 작업에는 해당 리소스의 권한이 필요하며, 이미 승인된 작업은 계속될 수 있습니다."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3342,7 +3342,7 @@ msgstr "에이전트 권한을 변경했습니다"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.write"
-msgstr "장치 조작 권한"
+msgstr "쓰기 활성화됨"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

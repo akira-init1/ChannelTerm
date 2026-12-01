@@ -3297,17 +3297,17 @@ msgstr "Dieser Text enthält Zeilenumbrüche und kann Befehle auf dem Ziel ausf�
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.grant"
-msgstr "Gerätebedienung erlauben"
+msgstr "Schreibzugriff aktivieren"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.read"
-msgstr "Nur lesen"
+msgstr "Schreibzugriff deaktiviert"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.revoke"
-msgstr "Auf Lesezugriff beschränken"
+msgstr "Schreibzugriff deaktivieren"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3317,7 +3317,7 @@ msgstr "Kein Zugriff · Gespeicherte Berechtigung"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.scope"
-msgstr "Diese Berechtigung gilt für Geräte auf dem gesamten aktuellen Host, über den aktuellen Kanal oder die Sitzung hinaus."
+msgstr "Diese Einstellung für den Zugang gilt für neue Anfragen. Jeder Vorgang benötigt weiterhin die jeweiligen Ressourcenberechtigungen. Bereits zugelassene Vorgänge können weiterlaufen."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3342,7 +3342,7 @@ msgstr "Agent-Berechtigungen aktualisiert"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.write"
-msgstr "Geräte bedienen"
+msgstr "Schreibzugriff aktiviert"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

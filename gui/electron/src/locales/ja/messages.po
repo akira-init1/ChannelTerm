@@ -3297,17 +3297,17 @@ msgstr "このテキストには改行が含まれており、対象でコマン
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.grant"
-msgstr "デバイス操作を許可"
+msgstr "書き込みを有効にする"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.read"
-msgstr "読み取り専用"
+msgstr "書き込み無効"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.revoke"
-msgstr "読み取り専用に戻す"
+msgstr "書き込みを無効にする"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3317,7 +3317,7 @@ msgstr "アクセス不可 · 保存済みの権限"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.scope"
-msgstr "この権限は現在のチャネルやセッションに限らず、現在のホスト上のデバイスに適用されます。"
+msgstr "この認証情報の設定は新しいリクエストに適用されます。各操作には引き続き対象リソースの権限が必要です。すでに許可された処理は継続できます。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3342,7 +3342,7 @@ msgstr "エージェント権限を更新しました"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.write"
-msgstr "デバイス操作権限"
+msgstr "書き込み有効"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

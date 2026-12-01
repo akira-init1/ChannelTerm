@@ -559,8 +559,12 @@ requests, including requests on an existing MCP connection; it does not cancel
 already accepted operations or their recovery. Corrupt/unreadable registrations
 reject independent-client authentication without exposing file contents.
 The retired shared token is rejected with HTTP 401, even for observations. New `agent` registrations
-start read-only (including attachment event bookkeeping). The GUI's **Agent permissions** action and `clients grant CLIENT_ID` explicitly permit agent device operations
-across this Host; `clients revoke CLIENT_ID` removes that grant for subsequent requests.
+start with write admission disabled. The GUI's **Agent permissions** action and
+`clients grant CLIENT_ID` enable the credential to request write operations.
+The Host checks the applicable resource permissions, control and lease at admission.
+`clients revoke CLIENT_ID` disables write admission for subsequent requests.
+Publish terminal or file permission changes on the executing Host to withdraw those
+permissions from already admitted uses.
 The public list includes `write_allowed`. A `user` registration is a management
 credential created only through trusted local administration. Never issue it to an AI
 client to bypass grants. No caller-provided actor label can select these permissions.

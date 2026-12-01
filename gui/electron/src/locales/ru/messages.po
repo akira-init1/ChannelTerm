@@ -3297,17 +3297,17 @@ msgstr "Текст содержит переводы строк и может в
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.grant"
-msgstr "Разрешить управление устройствами"
+msgstr "Включить запись"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.read"
-msgstr "Только чтение"
+msgstr "Запись отключена"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.revoke"
-msgstr "Вернуть доступ только для чтения"
+msgstr "Отключить запись"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3317,7 +3317,7 @@ msgstr "Доступ закрыт · Сохранённое разрешение
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.scope"
-msgstr "Разрешение распространяется на устройства всего текущего хоста, включая другие каналы и сеансы."
+msgstr "Настройка учётных данных применяется к новым запросам. Каждая операция по-прежнему требует разрешений на соответствующий ресурс. Уже допущенные задачи могут продолжаться."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -3342,7 +3342,7 @@ msgstr "Права агента обновлены"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "permission.write"
-msgstr "Управление устройствами"
+msgstr "Запись включена"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
