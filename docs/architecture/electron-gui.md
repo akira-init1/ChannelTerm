@@ -829,7 +829,7 @@ Duplicate/malformed IDs discard their presentation binding and rules while retai
 parameters. An explicit connection request that changes a current view's profile uses the existing
 guarded attachment replacement; it does not close or recreate the shared Session. Failed persistence
 does not retry connection setup. Views without a valid saved reference retain default styling.
-Malformed or oversized persisted data is discarded. See the [workflow and storage contract](../reference/gui-menus.md#recent-connections-and-ssh-favorites).
+Malformed or oversized persisted data is discarded. See the [workflow and storage contract](../reference/gui-menus.md#recent-and-saved-connections).
 
 ## Preferences and workspace recovery
 

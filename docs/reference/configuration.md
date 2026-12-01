@@ -663,7 +663,7 @@ GUI display, shortcuts, language/layout/terminal defaults, recent connections, p
 are stored in the Electron profile's renderer local storage, separately from Host TOML and CLI
 serial profiles. They do not configure Session/Transport ownership or provide CLI SSH profiles.
 See [GUI preferences and workspace recovery](gui-menus.md#preferences-and-workspace-recovery)
-and [recent connections](gui-menus.md#recent-connections-and-ssh-favorites) for keys, limits and
+and [recent connections](gui-menus.md#recent-and-saved-connections) for keys, limits and
 excluded sensitive/runtime state.
 
 Session control is default-on and volatile; no opt-in configuration field is available. Registered
