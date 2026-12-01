@@ -84,8 +84,10 @@ Call `debug_command` to insert a breakpoint, then continue:
 {"debug_id":"DBG-example","owner":"EXAMPLE-ONLY-REPLACE-WITH-RANDOM-OWNER","request_id":"continue-1","action":"continue"}
 ```
 
-Execution commands return MI acceptance; wait for a subsequent `*stopped` event before inspecting
-values. At `add`, use `arguments`, `variables`, `stack`, `threads`, `registers`, or `register_names`.
+After GDB accepts an execution command with `^running`, the Host waits for GDB to process a local
+query before returning the original response. This gives GDB time to dispatch the resume before
+a caller requests takeover. Wait for a subsequent `*stopped` event before inspecting values.
+At `add`, use `arguments`, `variables`, `stack`, `threads`, `registers`, or `register_names`.
 `evaluate` with `argument: "a + b"` returns `7`. `next` executes the assignment, after which
 `evaluate` with `argument: "sum"` returns `7`. `step` enters a called function, `finish` returns from
 the current frame, and `thread` / `frame` select a numeric context. Give every command a fresh

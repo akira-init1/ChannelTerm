@@ -54,6 +54,36 @@ func TestMIClientTimeoutKillsAndReaps(t *testing.T) {
 	c.Close()
 	c.Close()
 }
+
+func TestMIClientSynchronizesRunningResponseBeforeReturning(t *testing.T) {
+	for _, tc := range []struct {
+		reply string
+		fail  bool
+	}{{"done", false}, {"error", true}} {
+		t.Run(tc.reply, func(t *testing.T) {
+			c := fakeMI(t, `IFS= read -r line || exit 1
+printf '%s^running\n' "${line%%-*}"
+IFS= read -r line || exit 1
+case "$line" in
+  *-gdb-show\ mi-async) printf '%s^`+tc.reply+`\n' "${line%%-*}" ;;
+  *) exit 2 ;;
+esac
+while IFS= read -r line; do printf '%s^done,value="next"\n' "${line%%-*}"; done`)
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			result, err := c.Command(ctx, "-exec-continue")
+			if result.Class != "running" || result.Token != "1" || (err != nil) != tc.fail || IsCommandError(err) {
+				t.Fatalf("accepted resume and dispatch result: %+v, %v", result, err)
+			}
+			if !tc.fail {
+				next, err := c.Command(ctx, "-test")
+				if err != nil || next.Results["value"] != "next" {
+					t.Fatalf("next command consumed the dispatch response: %+v, %v", next, err)
+				}
+			}
+		})
+	}
+}
 func TestMIClientRejectsMalformedResponse(t *testing.T) {
 	c := fakeMI(t, `printf 'invalid\n'`)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)

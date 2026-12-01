@@ -110,6 +110,32 @@ func (c *Client) Command(ctx context.Context, command string) (Record, error) {
 		return Record{}, ctx.Err()
 	}
 	defer func() { <-c.commandGate }()
+	stopCancellation := context.AfterFunc(ctx, func() { c.stopProcess(); c.fail(ctx.Err()) })
+	defer stopCancellation()
+	record, err := c.roundTrip(ctx, command)
+	if err != nil {
+		return record, err
+	}
+	switch record.Class {
+	case "error":
+		return record, &CommandError{Record: record}
+	case "running":
+		// GDB can emit ^running before dispatching the RSP resume packet.
+		// Keep the command gate until GDB handles a subsequent local query.
+		// A caller can then request detach without racing the original resume.
+		barrier, err := c.roundTrip(ctx, "-gdb-show mi-async")
+		if err != nil {
+			return record, fmt.Errorf("GDB resume dispatch unconfirmed: %w", err)
+		}
+		if barrier.Class != "done" {
+			return record, fmt.Errorf("GDB resume dispatch unconfirmed: synchronization returned %q", barrier.Class)
+		}
+	}
+	return record, nil
+}
+
+// roundTrip requires commandGate and returns the correlated MI result verbatim.
+func (c *Client) roundTrip(ctx context.Context, command string) (Record, error) {
 	c.mu.Lock()
 	if c.failure != nil {
 		e := c.failure
@@ -123,16 +149,11 @@ func (c *Client) Command(ctx context.Context, command string) (Record, error) {
 	c.pendingToken = token
 	c.mu.Unlock()
 	defer func() { c.mu.Lock(); c.pending = nil; c.mu.Unlock() }()
-	stopCancellation := context.AfterFunc(ctx, func() { c.stopProcess(); c.fail(ctx.Err()) })
-	defer stopCancellation()
 	if _, e := io.WriteString(c.in, token+command+"\n"); e != nil {
 		return Record{}, e
 	}
 	select {
 	case r := <-ch:
-		if r.Class == "error" {
-			return r, &CommandError{Record: r}
-		}
 		return r, nil
 	case <-ctx.Done():
 		c.cmd.Process.Kill()
