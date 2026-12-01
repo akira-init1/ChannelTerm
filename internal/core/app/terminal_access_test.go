@@ -139,6 +139,13 @@ func (c *withdrawingChannel) Write(p []byte) (int, error) {
 }
 
 func TestWriterWithdrawalStopsPhysicalShortWrite(t *testing.T) {
+	for _, mode := range []string{"resource withdrawal", "human takeover"} {
+		t.Run(mode, func(t *testing.T) { checkPhysicalShortWrite(t, mode) })
+	}
+}
+
+func checkPhysicalShortWrite(t *testing.T, mode string) {
+	t.Helper()
 	a, _, _ := instanceFixture(t)
 	local, peer := net.Pipe()
 	defer peer.Close()
@@ -170,8 +177,22 @@ func TestWriterWithdrawalStopsPhysicalShortWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	want := ErrClientPermissionDenied
+	if mode == "human takeover" {
+		want = ErrControlStale
+		human := controlTestClient(t, a, "operator", "user")
+		physical.withdraw = func() {
+			// Hold the cleanup callback to observe the instant that takeover
+			// becomes authoritative, before any asynchronous physical close.
+			result, cleanup, err := a.fenceTakeover(human, terminal, ref, controlProof(active))
+			if err != nil || result.Status != "stopping" || cleanup == nil {
+				t.Fatal("takeover", result, err)
+			}
+			t.Cleanup(cleanup)
+		}
+	}
 	n, err := a.WriteSession(WithControlProof(writer, controlProof(active)), ref, session.WriteRequest{Actor: session.ActorAgent, Data: []byte("abc")})
-	if !errors.Is(err, ErrClientPermissionDenied) || n != 1 || string(physical.accepted) != "a" {
+	if !errors.Is(err, want) || n != 1 || string(physical.accepted) != "a" {
 		t.Fatalf("accepted %q, reported %d bytes, error %v", physical.accepted, n, err)
 	}
 }

@@ -443,15 +443,6 @@ func (a *Application) writeForClient(ctx context.Context, id, owner string, requ
 	}
 	defer finish()
 	grant := requestTerminalWriter(ctx)
-	request.BeforeWrite = func() error {
-		if grant.revoked() {
-			return ErrClientPermissionDenied
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		return CheckClientAccess(ctx, ClientWrite)
-	}
 	written, err := a.writeToRegistration(ctx, terminal, ref, strings.TrimSpace(id), clientLeaseOwner(owner), request)
 	if grant.revoked() {
 		return written, errors.Join(ErrClientPermissionDenied, err)
@@ -495,6 +486,14 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 	}
 	request.Client = ClientIdentityFromContext(ctx)
 	request.Actor = clientActor(ctx, request.Actor)
+	// The Session can submit several Channel writes while this payload holds
+	// the gate. Recheck the original control and lease on every submission:
+	// takeover publishes its fence before recovery can close a blocked stream.
+	request.BeforeWrite = func() error {
+		a.leases.mu.Lock()
+		defer a.leases.mu.Unlock()
+		return a.checkControlLocked(ctx, terminal, ref, writer)
+	}
 	owner := writer.token
 	return a.leases.write(ctx, terminal.ID(), writer, display, func() (int, error) {
 		a.leases.mu.Lock()

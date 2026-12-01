@@ -84,8 +84,8 @@ type WriteRequest struct {
 	Actor  Actor
 	Data   []byte
 	// BeforeWrite checks whether this payload may continue, including after a
-	// short Channel write. It runs under write serialization and must not block
-	// or call back into the Session. A failure preserves the confirmed prefix.
+	// short Channel write. It runs under write serialization and must not perform
+	// I/O or reenter that serialization. A failure preserves the confirmed prefix.
 	BeforeWrite func() error `json:"-"`
 }
 
