@@ -39,6 +39,7 @@ Run `go test -race ./internal/core/config -run '^TestChannelExecutionAcrossProce
 to check local Host ownership. A subprocess holds an SSH claim while the parent
 claims an independent serial interface. The test covers conflicting Channel IDs
 across backends, peer aliases and SSH takeover after an abrupt process exit.
+For the equivalent hardware checks, see [same-board interface ownership](#same-board-interface-ownership).
 
 The local SSH dependency is a nested module. Run `go test golang.org/x/crypto/ssh`
 and `go test -race golang.org/x/crypto/ssh` alongside the repository suite to exercise
@@ -206,6 +207,31 @@ GitHub Release workflow described above.
 
 Report exact commands and results. Do not claim real hardware, another OS, or external MCP client
 verification based only on unit tests or cross-compilation.
+
+### Same-board interface ownership
+
+Use a board with an authorized serial console and SSH login. Verify its current network address
+and SSH host key through the console or another trusted source. Record the serial settings.
+Use two local Host processes with separate listeners, a shared disposable Channel catalog and
+test credentials. Keep the board and both registrations live during the concurrent checks.
+
+1. Bind a serial Channel on the first Host and a pinned SSH Channel on the second. On Linux,
+   compare `/proc/sys/kernel/random/boot_id` through the two terminals to confirm they reached
+   the same running board. Verify a second open of the occupied serial port or SSH peer from
+   the other Host fails. Check that both original terminals still respond.
+2. Publish a terminal read grant through the serial owner. Start an Agent read, withdraw its
+   grant and reload on that Host. Verify the read is cancelled and a fresh read is denied.
+   Restore the rule in the shared file. A reload sent to the SSH Host must fail for the serial
+   Channel, and the Agent must still be denied on the serial owner.
+3. Test normal shutdown and abrupt exit of the serial owner in separate runs. Once the OS
+   releases the interface, open it on the surviving Host and bind the new registration. The
+   Agent must still be denied until the new owner verifies the target and explicitly publishes
+   the current rule. Confirm the original SSH registration still responds.
+
+Record which ownership, authorization and data-transfer checks ran. For file verification,
+use a unique test directory, check the bytes in both directions for each tested protocol,
+and confirm cleanup. See the [Channel commands](../reference/cli.md#saved-channels) and
+[terminal read permissions](../reference/configuration.md#saved-channel-terminal-read-permissions).
 
 ## Local OpenSSH integration tests
 
