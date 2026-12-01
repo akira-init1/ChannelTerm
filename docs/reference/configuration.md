@@ -174,9 +174,11 @@ Verify the new registration, bind it to the saved Channel, then run `channelterm
 on its executing Host. Each new binding starts with no published Channel file permissions.
 The Host checks the rule against both the catalog and the target it verified at binding.
 A Channel rule and a live Session rule for the same binding cause the reload to fail.
-Remove a permission and reload on the executing Host to revoke it. Editing a shared file
-or reloading another Host cannot confirm revocation there. Credential rotation requires
-an explicit grant for the replacement credential.
+To change only this Channel, save the rule and run `channelterm file reload --channel-id CHANNEL_ID`
+on the executing Host. Removing the rule revokes its published file permissions. A Host
+without this binding rejects the scoped request. Granting requires the configured root
+to match the published Host root. Removing the rule can proceed with a pending root edit.
+Credential rotation requires an explicit grant for the replacement credential.
 
 On Windows, use absolute paths such as `root = 'D:\Transfer'` and absolute Windows key/trust paths.
 SSH names select fixed destinations; omitted/zero port means 22. Authentication is noninteractive

@@ -89,8 +89,10 @@ type transferCoordinator struct {
 }
 
 type boundFileTarget struct {
-	channel   config.SavedChannel
-	reference string
+	channel    config.SavedChannel
+	reference  string
+	sessionID  string
+	generation string
 }
 
 type transferRun struct {

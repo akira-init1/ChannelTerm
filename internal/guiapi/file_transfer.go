@@ -3,8 +3,10 @@ package guiapi
 import (
 	"errors"
 	"net/http"
+	"net/url"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
 // FileTransferReloadPath reloads the standalone HTTP Host's managed transfer grant.
@@ -22,14 +24,27 @@ func fileTransferReloadHandler(application *app.Application) http.HandlerFunc {
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
-		if r.URL.RawQuery != "" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
+		if r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		err := application.ReloadFileTransferConfig(r.Context())
+		var err error
+		if r.URL.RawQuery == "" {
+			err = application.ReloadFileTransferConfig(r.Context())
+		} else {
+			query, parseErr := url.ParseQuery(r.URL.RawQuery)
+			ids := query["channel_id"]
+			if parseErr != nil || len(query) != 1 || len(ids) != 1 || !config.ValidChannelID(ids[0]) {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			err = application.ReloadChannelFileGrant(r.Context(), ids[0])
+		}
 		switch {
 		case errors.Is(err, app.ErrClientPermissionDenied):
 			w.WriteHeader(http.StatusForbidden)
+		case errors.Is(err, app.ErrChannelNotOwned):
+			w.WriteHeader(http.StatusConflict)
 		case err != nil:
 			http.Error(w, "could not load or validate Host file transfer configuration", http.StatusUnprocessableEntity)
 		default:

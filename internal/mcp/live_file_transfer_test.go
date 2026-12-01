@@ -407,8 +407,10 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		echo()
 		if action == "revoke" {
 			saveChannelPolicy(permit(issued.ID, "scp", "receive"))
-		}
-		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+			if err := a.ReloadChannelFileGrant(humanCtx, saved.ID); err != nil {
+				t.Fatalf("owner failed to revoke active permission: %v", err)
+			}
+		} else if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
 			t.Fatalf("active grant reload returned %v", err)
 		}
 		observation := action
@@ -504,7 +506,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		}
 		deny()
 		saveChannelPolicy(permit(issued.ID, "sftp", "receive"))
-		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+		if err := a.ReloadChannelFileGrant(humanCtx, saved.ID); err != nil {
 			t.Fatal(err)
 		}
 		status := callTool(t, client, "file_transfer", map[string]any{"action": "status", "transfer_id": task})

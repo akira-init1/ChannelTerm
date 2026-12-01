@@ -58,6 +58,9 @@ var (
 	channelHostLabel   = regexp.MustCompile("^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$")
 )
 
+// ValidChannelID reports whether id is an immutable saved Channel identifier.
+func ValidChannelID(id string) bool { return channelIDPattern.MatchString(id) }
+
 func validChannelHost(host string) bool {
 	if address, err := netip.ParseAddr(host); err == nil {
 		// The SSH driver accepts unbracketed IP literals without a zone.
@@ -75,7 +78,7 @@ func validChannelHost(host string) bool {
 }
 
 func (c SavedChannel) validate() error {
-	if !channelIDPattern.MatchString(c.ID) {
+	if !ValidChannelID(c.ID) {
 		return errors.New("invalid persistent Channel ID")
 	}
 	if !validClientName(c.Name) || strings.TrimSpace(c.Name) != c.Name {

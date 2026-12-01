@@ -57,6 +57,11 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	path := filepath.Join(dir, "config.toml")
 	manager := session.NewManager()
 	defer manager.Close()
+	catalog := config.ChannelCatalog{Path: filepath.Join(dir, "channels.json")}
+	saved, err := catalog.Create(t.Context(), "bench", "serial", "serial", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, kind := range []string{"serial", "ssh"} {
 		board, err := session.New("live-"+kind, newAttachTestTransport())
 		if err != nil {
@@ -66,7 +71,7 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	a, err := app.New(app.Dependencies{Manager: manager, ConfigPath: path, Devices: newTestDeviceRegistry(t)})
+	a, err := app.New(app.Dependencies{Manager: manager, Catalog: catalog, ConfigPath: path, Devices: newTestDeviceRegistry(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,10 +134,10 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: t.TempDir()}}); err != nil {
 		t.Fatal(err)
 	}
-	reload := func(token string) error {
+	reload := func(token string, extra ...string) error {
 		t.Helper()
 		t.Setenv(httpAuthTokenEnvVar, token)
-		return Run(ctx, []string{"file", "reload", "--endpoint", endpoint}, nil, io.Discard, io.Discard)
+		return Run(ctx, append([]string{"file", "reload", "--endpoint", endpoint}, extra...), nil, io.Discard, io.Discard)
 	}
 	if err := reload(agent); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatalf("write-enabled Agent reload: %v", err)
@@ -145,6 +150,26 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	}
 	if after := list(); !reflect.DeepEqual(before, after) {
 		t.Fatalf("Session registrations changed: before %+v after %+v", before, after)
+	}
+	if err := reload(agent, "--channel-id", saved.ID); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatal("agent requested Channel publication", err)
+	}
+	if err := reload(operator, "--channel-id", ""); err == nil {
+		t.Fatal("empty Channel selector applied a Host-wide reload")
+	}
+	if err := reload(operator, "--channel-id", saved.ID); err == nil || !strings.Contains(err.Error(), "does not own") {
+		t.Fatal("unbound Host acknowledged Channel publication", err)
+	}
+	human := app.WithClientAccess(app.WithClientIdentity(ctx, session.ClientIdentity{ID: "operator", Kind: "user"}), app.ClientAccess{Manage: true})
+	for _, info := range manager.ListInfo() {
+		if info.Metadata.Transport == "serial" {
+			if err := a.BindSavedChannel(human, saved.ID, info.ID, info.Generation); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := reload(operator, "--channel-id", saved.ID); err != nil {
+		t.Fatal("executing Host rejected publication", err)
 	}
 	if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: "relative"}}); err != nil {
 		t.Fatal(err)
@@ -162,6 +187,10 @@ func TestFileReloadRejectsClientSuppliedConfiguration(t *testing.T) {
 	}{
 		{"GET", "", "", "", 405},
 		{"POST", "?config=other.toml", "", "", 400},
+		{"POST", "?channel_id=", "", "", 400},
+		{"POST", "?channel_id=nickname", "", "", 400},
+		{"POST", "?channel_id=CH-0123456789abcdef0123456789abcdef&x=%ZZ", "", "", 400},
+		{"POST", "?channel_id=CH-0123456789abcdef0123456789abcdef&channel_id=CH-0123456789abcdef0123456789abcdef", "", "", 400},
 		{"POST", "", `{"file_transfer":{"root":"/"}}`, "", 400},
 		{"POST", "", "", "https://example.invalid", 403},
 	} {

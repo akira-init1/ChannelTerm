@@ -182,7 +182,7 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 	if a.transfers.bindings == nil {
 		a.transfers.bindings = make(map[string]boundFileTarget)
 	}
-	a.transfers.bindings[saved.ID] = boundFileTarget{channel: saved, reference: reference}
+	a.transfers.bindings[saved.ID] = boundFileTarget{channel: saved, reference: reference, sessionID: sessionID, generation: generation}
 	return nil
 }
 

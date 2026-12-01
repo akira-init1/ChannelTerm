@@ -272,6 +272,10 @@ pass `--endpoint MCP_URL` before the positional ID and provide its management cr
 `CHANNELTERM_HTTP_AUTH_TOKEN`. Use HTTPS or a loopback tunnel. Ordinary Agent credentials cannot
 administer identities. See [Agent setup](../getting-started/http-authentication-migration.md).
 
+A credential change confirms the registration store update. For running file tasks,
+withdraw the applicable file permissions on each owner and check task status. A
+single Host's response covers only its own publication.
+
 ### Manage Agent device access
 
 `agent list` includes `write_allowed` in each JSON identity. `false` means read-only and
@@ -950,13 +954,20 @@ place of `transfer_id`. Existing transfer records stay in the same directory.
 
 ## `file`
 
-`channelterm file reload [--endpoint MCP_URL]` applies profile, live Session and saved Channel file grants on the running standalone HTTP Host. Publish saved Channel rules after binding on the Host that owns the connection. See its
+`channelterm file reload` applies profile, live Session and saved Channel file grants on the running standalone HTTP Host. Add `--channel-id CHANNEL_ID` to publish only that Channel's saved file rule on its current owner. See its
 [managed transfer grants](configuration.md#managed-file-transfer-grants). The default target uses
 the existing local management credential unless `CHANNELTERM_HTTP_AUTH_TOKEN` is set.
 An explicit endpoint requires that variable to contain a human management credential and accepts
 HTTPS or a numeric loopback HTTP address. The command takes no configuration path. Success takes
 effect immediately for new tasks and requests cancellation of active jobs that lost their grants.
 Invalid configuration or a denied credential leaves the live grant in place.
+
+With `--channel-id`, the Host confirms that it still owns the same registration at
+publication. A different Host or a concurrent handover produces a conflict. To revoke,
+remove the Channel rule from the configuration and run the scoped command. A grant
+requires the active transfer root to match the configured root. Apply intended root
+changes separately with a Host-wide reload. Other Channels and profiles retain their
+published permissions. Check affected task status for cleanup and partial results.
 
 Serial `send` and `receive` accept opt-in `--resumable`. This saves a snapshot/checkpoint for files
 and directories; it requires an absolute device path and additional storage. `file jobs [--json]`

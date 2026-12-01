@@ -72,7 +72,9 @@ func TestPersistentChannelFileGrantRequiresPublicationOnCurrentOwner(t *testing.
 	reload(first)
 	bind(first, old)
 	check(first, old, false)
-	reload(first)
+	if err := first.ReloadChannelFileGrant(operator, saved.ID); err != nil {
+		t.Fatal(err)
+	}
 	check(first, old, true)
 	reload(second)
 	check(second, fresh, false)
@@ -82,16 +84,34 @@ func TestPersistentChannelFileGrantRequiresPublicationOnCurrentOwner(t *testing.
 	// A second Host can save or reload shared settings without publishing in the first.
 	delete(file.FileTransfer.ChannelGrants, saved.ID)
 	write()
+	if err := second.ReloadChannelFileGrant(operator, saved.ID); !errors.Is(err, ErrChannelNotOwned) {
+		t.Fatal("non-owner acknowledged publication", err)
+	}
 	reload(second)
 	check(first, old, true)
-	reload(first)
+	// An outstanding Host root edit must not prevent a resource revocation or
+	// silently redirect a newly granted upload into a different directory.
+	file.FileTransfer.Root = t.TempDir()
+	write()
+	if err := first.ReloadChannelFileGrant(operator, saved.ID); err != nil {
+		t.Fatal(err)
+	}
 	check(first, old, false)
 	file.FileTransfer.ChannelGrants[saved.ID] = policy
+	write()
+	if err := first.ReloadChannelFileGrant(operator, saved.ID); err == nil {
+		t.Fatal("granted against a different Host transfer root")
+	}
+	check(first, old, false)
+	file.FileTransfer.Root = dir
 	write()
 	reload(second)
 	check(first, old, false)
 	if err := first.manager.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if err := first.ReloadChannelFileGrant(operator, saved.ID); !errors.Is(err, ErrChannelNotOwned) {
+		t.Fatal("former owner acknowledged publication", err)
 	}
 	if err := second.BindSavedChannel(operator, saved.ID, fresh.ID, old.Generation); !errors.Is(err, session.ErrResourceBindingConflict) {
 		t.Fatal("stale ownership proof", err)
@@ -133,6 +153,33 @@ func TestPersistentChannelFileGrantRequiresPublicationOnCurrentOwner(t *testing.
 		t.Fatal("published a rule for a different target on the original registration")
 	}
 	check(second, fresh, true)
+}
+
+func TestQueuedChannelFilePublicationCannotRevokeSuccessorOrOtherChannel(t *testing.T) {
+	root := t.TempDir()
+	original := boundFileTarget{channel: config.SavedChannel{ID: "bench"}, reference: "SER-1", sessionID: "same", generation: "old"}
+	successor := original
+	successor.reference, successor.generation = "SER-2", "new"
+	other := boundFileTarget{channel: config.SavedChannel{ID: "meter"}, reference: "SER-3", sessionID: "other", generation: "other"}
+	allow := config.FilePermission{ClientID: "CL-fixture", CredentialGeneration: config.CredentialGenerationTag("fixture"), Protocol: "serial", Direction: "send"}
+	c := transferCoordinator{
+		settings: config.FileTransfer{Root: root},
+		bindings: map[string]boundFileTarget{"bench": successor, "meter": other},
+		live:     map[string]fileGrant{"SER-2": {allow: true}, "SER-3": {allow: true}},
+	}
+	observed := c.live
+	if err := c.publishChannelFileGrant(t.Context(), original, root, nil); !errors.Is(err, ErrChannelNotOwned) {
+		t.Fatal("accepted a publication prepared before handover", err)
+	}
+	if !c.live["SER-2"][allow] || !c.live["SER-3"][allow] {
+		t.Fatal("stale revocation changed published permissions")
+	}
+	if err := c.publishChannelFileGrant(t.Context(), successor, root, nil); err != nil {
+		t.Fatal(err)
+	}
+	if c.live["SER-2"][allow] || !c.live["SER-3"][allow] || !observed["SER-2"][allow] {
+		t.Fatal("scoped revocation changed an unrelated grant or an observer's immutable snapshot")
+	}
 }
 
 func TestReloadLiveFileGrantRequiresObservedRegistrationAfterRestart(t *testing.T) {

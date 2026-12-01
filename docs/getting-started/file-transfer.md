@@ -60,8 +60,10 @@ required protocol and direction for that login, then reload. For instance, grant
 See the [live SSH grant example](../reference/configuration.md#grant-configuration).
 
 To reuse a file permission across separate logins, save it under the immutable Channel ID.
-After each reconnect, verify and bind the new registration and reload on the Host that
-owns it. See [persistent Channel file permissions](../reference/configuration.md#persistent-channel-file-permissions).
+After each reconnect, verify and bind the new registration, then run
+`channelterm file reload --channel-id CHANNEL_ID` on its executing Host. Use the same
+command after removing its rule to receive confirmation from the owner. Check the
+affected tasks for cleanup completion. See [persistent Channel file permissions](../reference/configuration.md#persistent-channel-file-permissions).
 
 For the serial upload below, confirm the board on the current connection, grant the
 client `protocol = "serial"` and `direction = "send"` on that registration, and run

@@ -79,6 +79,11 @@ share the coordinator lock. A worker captures its root and endpoint at admission
 cancels workers that lost either grant. Each worker releases its operation and connection
 resources before reporting its final status. Retained retries refer to the original job.
 
+`ReloadChannelFileGrant` uses the same publication lock and cancellation rules. It
+captures the current binding before reading the configuration, then rechecks ownership
+before replacing that registration's permissions. A handover invalidates the request.
+The scoped operation cannot publish a different root or change another registration.
+
 Rooted Host selections enter private snapshots before remote mutation. Downloads are verified there,
 then copied exclusively into the configured root; publication errors may leave a partial new path.
 Auto serial TAR uploads compare extracted manifests before exclusive publication. SSH reuses the

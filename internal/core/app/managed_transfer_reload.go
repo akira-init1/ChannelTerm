@@ -95,12 +95,97 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	c.settings = candidate
 	c.live = live
 	c.profiles = profiles
+	c.cancelRevokedLocked(previous, "")
+	return nil
+}
+
+// ErrChannelNotOwned means the addressed Host cannot acknowledge publication on
+// the requested Channel because it no longer holds the verified registration.
+var ErrChannelNotOwned = errors.New("Host does not own this Channel registration")
+
+// ReloadChannelFileGrant publishes one durable file rule on its current owner.
+// Removing the rule withdraws the published file permissions for that binding.
+// Host settings and permissions on other resources keep their current values.
+func (a *Application) ReloadChannelFileGrant(ctx context.Context, id string) error {
+	if err := CheckHostManagement(ctx); err != nil {
+		return err
+	}
+	if !config.ValidChannelID(id) {
+		return errors.New("invalid persistent Channel ID")
+	}
+	c := &a.transfers
+	c.mu.Lock()
+	binding, ok := c.bindings[id]
+	c.mu.Unlock()
+	if !ok {
+		return ErrChannelNotOwned
+	}
+	c.reload.Lock()
+	defer c.reload.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	candidate, err := config.LoadFileTransfer(a.configPath)
+	if err != nil {
+		return fmt.Errorf("read file transfer configuration: %w", err)
+	}
+	if live, ok := candidate.LiveSessions[binding.sessionID]; ok && live.RegistrationGeneration == binding.generation {
+		return errors.New("remove the live Session file rule before publishing the Channel rule")
+	}
+	var allowed fileGrant
+	if rule, exists := candidate.ChannelGrants[id]; exists {
+		saved, err := a.catalog.ByID(id)
+		if err != nil {
+			return fmt.Errorf("read saved Channel: %w", err)
+		}
+		if !rule.MatchesTarget(saved) || !rule.MatchesTarget(binding.channel) {
+			return errors.New("Channel file permissions differ from the saved or verified target")
+		}
+		allowed, err = compileFileGrant(binding.channel.Backend, rule.Allow)
+		if err != nil {
+			return err
+		}
+	}
+	return c.publishChannelFileGrant(ctx, binding, candidate.Root, allowed)
+}
+
+// Configuration I/O ran without the admission lock. Only the registration
+// captured before that work may receive its result.
+func (c *transferCoordinator) publishChannelFileGrant(ctx context.Context, binding boundFileTarget, root string, allowed fileGrant) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.bindings[binding.channel.ID] != binding {
+		return ErrChannelNotOwned
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if allowed != nil && (!c.fileServiceEnabledLocked() || filepath.Clean(root) != filepath.Clean(c.settings.Root)) {
+		return errors.New("publish the Host transfer root before granting Channel file access")
+	}
+	// Observers may still hold the old immutable map after dropping the lock.
+	next := make(map[string]fileGrant, len(c.live)+1)
+	maps.Copy(next, c.live)
+	if allowed == nil {
+		delete(next, binding.reference)
+	} else {
+		next[binding.reference] = allowed
+	}
+	c.live = next
+	c.cancelRevokedLocked(c.settings, binding.reference)
+	return nil
+}
+
+// Admission and permission changes share this lock. Cleanup runs on the workers.
+func (c *transferCoordinator) cancelRevokedLocked(previous config.FileTransfer, reference string) {
 	for _, run := range c.runs {
+		if reference != "" && (run.request.SSHProfile != "" || run.request.SessionID != reference) {
+			continue
+		}
 		if !run.grantRetained(previous, c) {
 			run.requestStop("permission_revoked")
 		}
 	}
-	return nil
 }
 
 // An admitted worker keeps its original root and endpoint. Revoking either
