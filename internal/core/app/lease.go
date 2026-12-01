@@ -366,7 +366,9 @@ func (c *leaseCoordinator) releaseUnderGate(sessionID, reference string, owner l
 		finishControlLocked(r)
 	}
 	var cancelled *FileTransferCancelResolution
-	if control := c.fileTransfers[sessionID]; control != nil {
+	// A completed file confirmation can outlive its lease while the operator
+	// is answering the prompt. A later terminal lease has no claim on it.
+	if control := c.fileTransfers[sessionID]; active.Type == LeaseTypeFileTransfer && control != nil {
 		control.stopConfirmationTimer()
 		switch control.state {
 		case "cancelled":
@@ -454,7 +456,7 @@ func (c *leaseCoordinator) endLocked(sessionID, state string) (SessionLease, boo
 		// asynchronous closure never creates an ordinary-write admission window.
 		c.recovering[sessionID] = lease
 	}
-	if control := c.fileTransfers[sessionID]; control != nil {
+	if control := c.fileTransfers[sessionID]; lease.Type == LeaseTypeFileTransfer && control != nil {
 		control.stopConfirmationTimer()
 		control.state = state
 		control.resolution = FileTransferCancelResolution{State: state, Transferred: control.transferred, Total: control.total, Percent: control.percent}

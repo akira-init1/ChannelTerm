@@ -464,6 +464,38 @@ func TestFileTransferConfirmationCompletedPromptCanCloseWithoutDoubleCleanup(t *
 	})
 }
 
+func TestCompletedTransferConfirmationSurvivesNextTerminalLease(t *testing.T) {
+	for _, end := range []string{"release", "expire"} {
+		t.Run(end, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c, request, _ := newConfirmationTest(t)
+				if _, _, _, err := c.release("s", "", "owner", nil); err != nil {
+					t.Fatal(err)
+				}
+				lease, err := c.acquire("s", "next", LeaseTypeTerminal)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if end == "release" {
+					if _, _, _, err := c.release("s", "", "next", nil); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					time.Sleep(time.Until(lease.ExpiresAt))
+					synctest.Wait()
+				}
+				if _, active := c.status("s"); active {
+					t.Fatal("successor terminal lease still active")
+				}
+				result, err := c.resolveFileTransferCancel(t.Context(), confirmationFixtureTarget("s"), request.RequestID, true)
+				if err != nil || result.State != "completed" {
+					t.Fatalf("original transfer outcome: %+v, %v", result, err)
+				}
+			})
+		})
+	}
+}
+
 func TestFileTransferConfirmationTimeoutCannotBypassOverdueLeaseTimer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, terminal := newSerialTestApplication(t)
