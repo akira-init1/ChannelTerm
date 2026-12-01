@@ -447,6 +447,9 @@ reported successful only when byte count and digest match.
 corresponding state changes on the independent event stream. Readers, cursors, raw output, Channel,
 and Session internals are unaffected. Attachment events require observer access to the same
 registration as history reads. Application derives their actor from the admitted principal.
+At admission, a supplied instance proof must still match its credential issuance,
+live instance and any selected operation use. This applies to output, activity,
+events and both attachment actions, including direct Application calls.
 An explicit local operator is recorded as `user` and an unidentified stdio observer as `unknown`.
 See [Session](session.md).
 

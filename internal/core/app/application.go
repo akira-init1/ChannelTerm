@@ -244,6 +244,16 @@ func (a *Application) observerTarget(ctx context.Context, identifier string) (se
 	if !a.matchesRequestRegistration(ctx, metadata.Reference) {
 		return nil, "", config.ManualConnection{}, ErrSessionNotFound
 	}
+	client := ClientIdentityFromContext(ctx)
+	if client.InstanceID != "" || client.ParentInstanceID != "" || client.OperationID != "" || ctx.Value(instanceProofKey{}) != nil {
+		scope, err := a.verifiedInstanceTarget(ctx)
+		if err != nil {
+			return nil, "", config.ManualConnection{}, err
+		}
+		if scope != "" && scope != metadata.Reference {
+			return nil, "", config.ManualConnection{}, ErrClientInstance
+		}
+	}
 	return terminal, metadata.Reference, registeredConnectionKey(metadata.Transport, endpoint), nil
 }
 

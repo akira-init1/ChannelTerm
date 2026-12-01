@@ -452,14 +452,12 @@ func (a *Application) BindClientInstance(ctx context.Context, entry string) (con
 	client := e.view.Client
 	client.InstanceID, client.ParentInstanceID, client.OperationID = e.view.ID, e.view.ParentInstanceID, e.view.ParentOperationID
 	client.Entry, client.DeclaredEntry = entry, e.view.DeclaredEntry
-	ref := e.targetRef
+	ref, err := e.proofTarget(proof)
+	if err != nil {
+		return ctx, err
+	}
 	if proof.UseID != "" {
-		use, ok := e.uses[proof.UseID]
-		if !ok || use.Kind != "operation" {
-			return ctx, ErrClientInstance
-		}
-		client.OperationID = use.ID
-		ref = use.reference
+		client.OperationID = proof.UseID
 	}
 	if ref != "" {
 		if !a.matchesRequestRegistration(ctx, ref) {
@@ -468,6 +466,19 @@ func (a *Application) BindClientInstance(ctx context.Context, entry string) (con
 		ctx = context.WithValue(ctx, guardedRegistrationKey{}, guardedRegistration{a.manager, ref})
 	}
 	return WithClientIdentity(ctx, client), nil
+}
+
+// proofTarget resolves only an operation use or the instance's original
+// delegation. The caller holds the instance lock after verifying the proof.
+func (e *instanceRecord) proofTarget(proof InstanceProof) (string, error) {
+	if proof.UseID == "" {
+		return e.targetRef, nil
+	}
+	use, ok := e.uses[proof.UseID]
+	if !ok || use.Kind != "operation" {
+		return "", ErrClientInstance
+	}
+	return use.reference, nil
 }
 
 // BeginClientCall tracks a request against its resolved Session until completion.

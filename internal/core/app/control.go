@@ -413,6 +413,12 @@ func (a *Application) instanceTargetReference(ctx context.Context) (string, erro
 	if !controlIdentity(ctx) {
 		return "", ErrControlRequired
 	}
+	return a.verifiedInstanceTarget(ctx)
+}
+
+// verifiedInstanceTarget also serves read-only stdio observers with a declared
+// instance. Possession of their presence proof adds no device control authority.
+func (a *Application) verifiedInstanceTarget(ctx context.Context) (string, error) {
 	proof, ok := ctx.Value(instanceProofKey{}).(InstanceProof)
 	if !ok {
 		return "", ErrControlRequired
@@ -426,14 +432,7 @@ func (a *Application) instanceTargetReference(ctx context.Context) (string, erro
 	if e.view.ID != ClientIdentityFromContext(ctx).InstanceID {
 		return "", ErrClientInstance
 	}
-	if proof.UseID != "" {
-		use, ok := e.uses[proof.UseID]
-		if !ok || use.Kind != "operation" {
-			return "", ErrClientInstance
-		}
-		return use.reference, nil
-	}
-	return e.targetRef, nil
+	return e.proofTarget(proof)
 }
 
 // BeginControl reserves a multi-call workflow. Reads never acquire this scope.

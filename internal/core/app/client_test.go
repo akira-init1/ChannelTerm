@@ -195,6 +195,57 @@ func TestAttachmentEventsDeriveActorFromAdmittedCaller(t *testing.T) {
 	}
 }
 
+func TestTerminalObservationRequiresCurrentInstanceAtAdmission(t *testing.T) {
+	a, agent, now := instanceFixture(t)
+	agent = WithCredentialGeneration(WithClientAccess(agent, ClientAccess{}), "fixture-issuance")
+	_, proof := registerInstance(t, a, agent)
+	bind := func(base context.Context, p InstanceProof) context.Context {
+		t.Helper()
+		bound, err := a.BindClientInstance(WithInstanceProof(base, p), "mcp")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bound
+	}
+	bound := bind(agent, proof)
+	check := func(ctx context.Context, want error) {
+		t.Helper()
+		_, raw := a.ReadSession(ctx, "board", nil, 1)
+		_, activity := a.ReadSessionActivity(ctx, "board", nil, 1)
+		_, events := a.ReadSessionEvents(ctx, "board", nil, 1)
+		for _, err := range []error{raw, activity, events, a.AttachSession(ctx, "board"), a.DetachSession(ctx, "board")} {
+			if !errors.Is(err, want) {
+				t.Fatalf("observer admission = %v, want %v", err, want)
+			}
+		}
+	}
+	check(bound, nil)
+	check(WithCredentialGeneration(bound, "rotated"), ErrClientInstance)
+	use, err := a.SetClientUse(agent, proof, "fixture", "board", "operation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopedProof := proof
+	scopedProof.UseID = use.ID
+	scoped := bind(agent, scopedProof)
+	check(scoped, nil)
+	if err := a.EndClientUse(agent, proof, use.ID); err != nil {
+		t.Fatal(err)
+	}
+	check(scoped, ErrClientInstance)
+	check(bound, nil)
+	if err := a.EndClientInstance(agent, proof); err != nil {
+		t.Fatal(err)
+	}
+	check(bound, ErrClientInstance)
+	stdio := WithStdioObserver(t.Context())
+	_, observer := registerInstance(t, a, stdio)
+	declared := bind(stdio, observer)
+	check(declared, nil)
+	*now = now.Add(ClientInstanceTTL)
+	check(declared, ErrClientInstance)
+}
+
 func TestGuardedReadRejectsReplacementWithSameID(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	ctx, finish, err := a.GuardSessionCall(WithStdioObserver(t.Context()), "board")
