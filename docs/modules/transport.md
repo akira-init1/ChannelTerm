@@ -15,8 +15,9 @@ Separate interfaces on one device can have different executing Hosts. Each Chann
 own authorization and runtime resources. For example, a serial operation that reboots a
 board can interrupt an SSH operation on the same board.
 
-After SSH authentication, Application's ownership check reserves the presented public
-key and the connected network address before the Transport opens a PTY or file subsystem.
+After the server proves its identity and passes trust checks, Application reserves the peer key
+and connected network address before SSH client authentication. A competing Host stops before
+prompting for credentials or attempting account login. Failed setup releases the reservation.
 For a host certificate the ownership key is its underlying public key. Trust checks and
 saved Channel pins still validate the actual presented credential. Independent connections
 in one Host share its reservations; physical disconnect releases each connection's use.
@@ -213,7 +214,7 @@ Each Connect can establish an independent Channel. Sharing and reuse instead hap
 ssh-agent, ssh_config, keyboard-interactive authentication, jump
 hosts, or arbitrary SSH exec.
 
-`StageError` identifies identity, DNS, connection, host-key, authentication, handshake, shell,
+`StageError` identifies identity, DNS, connection, host-key, ownership, authentication, handshake, shell,
 subsystem, transfer, or liveness failure while unwrapping the original cause. Backend-specific
 authentication rejection detection stays inside Transport. Watchdog failures do not masquerade as
 normal EOF in the Session read path. No credentials are added to diagnostics.

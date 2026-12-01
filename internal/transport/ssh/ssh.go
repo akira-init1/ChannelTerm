@@ -39,8 +39,8 @@ type Config struct {
 	// HostKeyFingerprint optionally restricts the verified server to one
 	// OpenSSH SHA256 public key before any client authentication or trust prompt.
 	HostKeyFingerprint string
-	// AcquirePeer is the local runtime's ownership admission. Successful
-	// authentication supplies the underlying public key and connected address.
+	// AcquirePeer reserves the verified server key and connected address before
+	// client authentication. Failed setup releases the reservation.
 	// The root socket holds the returned release function through disconnect.
 	AcquirePeer func(key, address string) (func() error, error)
 	Timeout     time.Duration
@@ -251,7 +251,7 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 	// verified server identity to this connection so it never prompts again.
 	var establishedKey []byte
 	var hostFingerprint string
-	var peerKey string
+	var release func() error
 	sshConn, channels, requests, err := gossh.NewClientConn(conn, address, &gossh.ClientConfig{
 		User: t.config.User, Auth: auth,
 		HostKeyAlgorithms: preferredHostKeyAlgorithms(t.verifyHostKey, t.hostKeyAuthorities, address, conn.RemoteAddr()),
@@ -284,13 +284,21 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 			if err := t.checkHostKey(setup, budget, host, remote, key); err != nil {
 				return stageError("host-key", err)
 			}
+			if t.config.AcquirePeer != nil {
+				peerKey := fingerprint
+				if cert, ok := key.(*gossh.Certificate); ok {
+					peerKey = gossh.FingerprintSHA256(cert.Key)
+				}
+				// Rekeys keep the initial claim. A competing Host must stop here,
+				// before the server can receive even a client authentication attempt.
+				claim, err := t.config.AcquirePeer(peerKey, remote.String())
+				if err != nil {
+					return stageError("ownership", err)
+				}
+				release = claim
+			}
 			establishedKey = key.Marshal()
 			hostFingerprint = fingerprint
-			if cert, ok := key.(*gossh.Certificate); ok {
-				peerKey = gossh.FingerprintSHA256(cert.Key)
-			} else {
-				peerKey = fingerprint
-			}
 			return nil
 		},
 	})
@@ -301,15 +309,11 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 		if strings.Contains(err.Error(), "unable to authenticate") {
 			stage = "authentication"
 		}
-		return nil, stageError(stage, err)
-	}
-	var release func() error
-	if t.config.AcquirePeer != nil {
-		release, err = t.config.AcquirePeer(peerKey, conn.RemoteAddr().String())
-		if err != nil {
-			_ = sshConn.Close()
-			return nil, stageError("ownership", err)
+		// NewClientConn closes the socket on every handshake or login failure.
+		if release != nil {
+			err = errors.Join(err, release())
 		}
+		return nil, stageError(stage, err)
 	}
 	client := newLiveClient(gossh.NewClient(sshConn, channels, requests), t.config)
 	if release != nil {

@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -366,5 +367,74 @@ func TestDialTimeoutPreservesDeadlineError(t *testing.T) {
 	}
 	if _, err := transport.Connect(context.Background()); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("dial timeout=%v", err)
+	}
+}
+
+// TestVerifiedPeerOwnershipPrecedesLogin checks admission and cleanup on the
+// real SSH handshake, including rejection before prompting for a credential.
+func TestVerifiedPeerOwnershipPrecedesLogin(t *testing.T) {
+	for _, mode := range []string{"busy", "untrusted", "authentication-failure", "connected"} {
+		t.Run(mode, func(t *testing.T) {
+			key := testSigner(t)
+			server := startTestServer(t, "password", key)
+			cfg := server.config
+			cfg.PrivateKeyPath = ""
+			var claims, releases, prompts atomic.Int32
+			busy := errors.New("fixture peer already owned")
+			cfg.AcquirePeer = func(peer, address string) (func() error, error) {
+				claims.Add(1)
+				if peer != gossh.FingerprintSHA256(key.PublicKey()) || address != net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)) {
+					return nil, errors.New("unexpected peer identity")
+				}
+				if mode == "busy" {
+					return nil, busy
+				}
+				return func() error { releases.Add(1); return nil }, nil
+			}
+			cfg.Password = func(context.Context) ([]byte, error) {
+				prompts.Add(1)
+				if mode == "authentication-failure" {
+					return nil, errors.New("fixture declined login")
+				}
+				return []byte("fixture-password"), nil
+			}
+			if mode == "untrusted" {
+				cfg.HostKeyFingerprint = gossh.FingerprintSHA256(testSigner(t).PublicKey())
+			}
+			transport, err := New(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stream, err := transport.Connect(t.Context())
+			switch mode {
+			case "connected":
+				if err != nil {
+					t.Fatal(err)
+				}
+				if releases.Load() != 0 {
+					t.Error("connection released its owner while still open")
+				}
+				if err := stream.Close(); err != nil {
+					t.Fatal(err)
+				}
+			case "busy":
+				if !errors.Is(err, busy) || prompts.Load() != 0 || claims.Load() != 1 || releases.Load() != 0 {
+					t.Fatalf("busy peer: claims=%d prompts=%d releases=%d err=%v", claims.Load(), prompts.Load(), releases.Load(), err)
+				}
+				return
+			case "untrusted":
+				if err == nil || claims.Load() != 0 || prompts.Load() != 0 {
+					t.Fatalf("untrusted peer: claims=%d prompts=%d err=%v", claims.Load(), prompts.Load(), err)
+				}
+				return
+			case "authentication-failure":
+				if err == nil {
+					t.Fatal("declined authentication succeeded")
+				}
+			}
+			if claims.Load() != 1 || releases.Load() != 1 || prompts.Load() != 1 {
+				t.Fatalf("claims=%d releases=%d prompts=%d", claims.Load(), releases.Load(), prompts.Load())
+			}
+		})
 	}
 }
