@@ -474,6 +474,67 @@ func TestSSHAndAttachAcrossProcesses(t *testing.T) {
 	}
 }
 
+// A foreground Host must leave the same inspection evidence as a standalone
+// Host when its process exits before the client confirms file protocol cleanup.
+func TestForegroundSSHLostExecutorLeavesInterruptedTask(t *testing.T) {
+	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())
+	t.Setenv(httpAuthTokenEnvVar, "")
+	store, err := config.DefaultTaskInterruptions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, _ := sshCommandServer(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := exec.CommandContext(ctx, executable, append([]string{"-test.run=^TestSSHCLIHelperProcess$", "--", "ssh"}, args...)...)
+	host.Env = append(os.Environ(), "CHANNELTERM_TEST_SSH_CLI_HELPER=1")
+	var output lockedBuffer
+	host.Stdout, host.Stderr = &output, &output
+	input, err := host.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer input.Close()
+	if err := host.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan struct{})
+	go func() { _ = host.Wait(); close(exited) }()
+	defer func() { cancel(); <-exited }()
+	endpoint := sshTestEndpoint(waitSSHOutput(t, &output, "test-shell$ "))
+	observer, err := newMCPAttachSession(sshTestClientContext(t, ctx), endpoint, "SSH-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer observer.Close()
+	lease := observer.(*mcpAttachSession)
+	if err := lease.AcquireFileTransferLease(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.ReleaseFileTransferLease(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := lease.AcquireFileTransferLease(ctx); err != nil {
+		t.Fatal(err)
+	}
+	id := lease.FileTransferID()
+	if rows, err := store.List(ctx); err != nil || len(rows) != 0 {
+		t.Fatalf("live task reported interrupted: %v, %v", rows, err)
+	}
+	if err := host.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	<-exited
+	want := config.InterruptedTask{ID: id, State: "interrupted", DeviceOutcome: "unknown"}
+	if rows, err := store.List(ctx); err != nil || len(rows) != 1 || rows[0] != want {
+		t.Fatalf("after process exit: %v, %v; want %v", rows, err, want)
+	}
+}
+
 // sshTestClientContext models the explicitly registered local observer after
 // independent-credential migration. It never changes explicit client tokens.
 func sshTestClientContext(t *testing.T, ctx context.Context) context.Context {

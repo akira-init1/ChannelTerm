@@ -67,7 +67,7 @@ type Dependencies struct {
 	ListSerialPorts func() ([]serialtransport.Port, error)
 	// FileTransfer is an explicit Host filesystem/SSH grant. Empty disables it.
 	FileTransfer config.FileTransfer
-	// TaskInterruptions records admitted device tasks for persistent serving Hosts.
+	// TaskInterruptions records admitted device tasks for serving Hosts.
 	TaskInterruptions config.TaskInterruptions
 }
 

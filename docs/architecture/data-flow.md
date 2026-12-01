@@ -183,7 +183,8 @@ adapter supplies ephemeral password/passphrase callbacks. Clients that opt into 
 trust receive a challenge tied to the pending handshake. Channel and Session remain library-neutral.
 
 Standalone HTTP, attachment-started HTTP, stdio, and foreground SSH share one Host constructor.
-It creates the Session Manager, Application, and tool registry for the process. The standalone
+It creates the Session Manager, Application, and tool registry for the process and supplies
+the [task interruption store](../reference/configuration.md#device-task-interruption-records). The standalone
 and attachment-started hosts and stdio supply device discovery and configured transfer grants.
 Foreground SSH supplies the configuration path and manual access policy. On shutdown the Host
 cancels foreground device work and managed transfers, detaches managed debuggers, and closes

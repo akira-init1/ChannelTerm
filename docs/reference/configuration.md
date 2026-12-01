@@ -111,9 +111,10 @@ their own output. [Grant temporary Session access](cli.md#temporary-session-term
 
 ## Device task interruption records
 
-A standalone Host records managed transfers, client-executed Session file leases, terminal commands,
-U-Boot operations and GDB or RSP tasks before
-device work in its Host configuration directory. The existing `transfer-interruptions-v1/`
+Each serving Host, including a foreground SSH Host, records tasks before device work in
+its Host configuration directory. Recorded tasks include managed transfers, client-executed
+Session file leases, terminal commands, U-Boot operations and GDB or RSP tasks.
+The existing `transfer-interruptions-v1/`
 directory holds an empty `TASK_ID.pending` file per task. IDs begin with `FT-`, `FL-`, `CMD-`,
 `BOOT-`, `DBG-` or `RSP-`. The owner holds an OS file lock through cleanup. Ordinary completion removes the
 marker. A client file lease lost to expiry, Session closure or Host exit retains its marker with

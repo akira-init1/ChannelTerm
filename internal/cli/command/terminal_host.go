@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/device"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
@@ -40,6 +41,15 @@ func startTerminalHost(ctx context.Context, deps app.Dependencies, lifecycle *ho
 	h := &terminalHost{manager: session.NewObservedManager(observeSession), devices: deps.Devices, lifecycle: lifecycle}
 	if err := ctx.Err(); err != nil {
 		return nil, errors.Join(err, h.Close())
+	}
+	// Every serving process can admit a device task, including the foreground
+	// SSH owner. All modes must leave evidence if that process exits mid-task.
+	if deps.TaskInterruptions.Directory == "" {
+		store, err := config.DefaultTaskInterruptions()
+		if err != nil {
+			return nil, errors.Join(fmt.Errorf("resolve Host interruption storage: %w", err), h.Close())
+		}
+		deps.TaskInterruptions = store
 	}
 	if h.devices != nil {
 		if err := h.devices.Start(ctx); err != nil {
