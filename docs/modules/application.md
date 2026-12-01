@@ -109,7 +109,9 @@ owns storage and precedence semantics.
   optionally save through a locked read-modify-write transaction, connect or reuse a Session,
   optionally write one wake carriage return, and return Manager-owned metadata.
 - `OpenSSH`: validate explicit SSH settings, connect or reuse a PTY shell Session, and return
-  Manager-owned metadata without reading or writing connection profiles.
+  Manager-owned metadata without reading or writing connection profiles. If a caller supplies a
+  host-key fingerprint, reuse requires the same fingerprint on that exact live registration.
+  A mismatch leaves the existing shell with its current users.
 - `RunSSHFiles`: run SFTP management or SFTP/SCP copying on a dedicated connection without a
   Manager or shared Session. Own local file handles, recursive traversal, overwrite decisions,
   cancellation, progress callbacks, and structured results for adapters.

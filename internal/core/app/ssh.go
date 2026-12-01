@@ -30,7 +30,8 @@ type OpenSSHResult struct {
 
 // OpenSSH opens or reuses a Session for the exact SSH user, host, and port.
 // ctx cancels connection setup and duplicate-open waiting. Reuse retains the
-// original credentials, PTY settings, and label; it does not reauthenticate.
+// original credentials, PTY settings, and label. An explicit host-key pin must
+// match the authenticated connection even when no new handshake is needed.
 // Manager owns successful Sessions, and closes them through existing lifecycle
 // handling. No SSH configuration file or discovery state is created.
 func (a *Application) OpenSSH(ctx context.Context, request OpenSSHRequest) (OpenSSHResult, error) {
@@ -91,6 +92,14 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, conne
 	})
 	if err != nil {
 		return OpenSSHResult{}, err
+	}
+	if pin := request.Config.HostKeyFingerprint; !created && pin != "" {
+		// Another opener may have authenticated a different trusted key at
+		// this address. Check the connection published for this exact result.
+		owner := a.sshConnections.connection(info.Metadata.Reference)
+		if owner == nil || owner.HostFingerprint() != pin {
+			return OpenSSHResult{}, &sshtransport.StageError{Stage: "host-key", Err: errors.New("reused SSH connection does not match the requested host key")}
+		}
 	}
 	result := OpenSSHResult{Info: info, Reused: !created}
 	if created {

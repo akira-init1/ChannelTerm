@@ -18,6 +18,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
+	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 	gossh "golang.org/x/crypto/ssh"
 )
@@ -43,6 +44,20 @@ func TestBindSavedSSHChannelRequiresMatchingAuthenticatedPeerAndLogin(t *testing
 	opened, err := a.OpenSSH(app.WithLocalOperator(ctx), app.OpenSSHRequest{Config: cfg})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// A second key in known_hosts is trusted for new handshakes. A request
+	// pinned to that key must not reuse the first server's existing shell.
+	pinned := cfg
+	pinned.HostKeyFingerprint = gossh.FingerprintSHA256(next.PublicKey())
+	reused, err := a.OpenSSH(app.WithLocalOperator(ctx), app.OpenSSHRequest{Config: pinned})
+	var stage *sshtransport.StageError
+	if !errors.As(err, &stage) || stage.Stage != "host-key" || reused.Info.ID != "" || reused.ResizeOwner != "" {
+		t.Fatalf("reused a shell with a different requested peer: result=%+v err=%v", reused, err)
+	}
+	pinned.HostKeyFingerprint = peer.hostFingerprint
+	reused, err = a.OpenSSH(app.WithLocalOperator(ctx), app.OpenSSHRequest{Config: pinned})
+	if err != nil || !reused.Reused || reused.Info.Generation != opened.Info.Generation || reused.ResizeOwner != "" {
+		t.Fatalf("matching peer did not reuse its original registration: result=%+v err=%v", reused, err)
 	}
 	human := testControlContext(ctx)
 	var original string

@@ -169,10 +169,11 @@ flowchart TB
 Only a new connection runs the Transport setup sequence:
 
 ```text
-Private key / trust loading -> TCP -> authentication -> PTY -> shell
+Private key / trust loading -> TCP -> server trust check -> peer ownership -> client login -> PTY -> shell
   -> private SSH Channel (channel.Stream, optional channel.Resizer)
 ```
 
+During reuse, Application checks any requested host-key pin against the selected connection.
 Session retains the existing reader, buffers, cursors, and serialized writes.
 
 Key parsing, host-key verification, and all SSH-library objects stay inside SSH Transport;
