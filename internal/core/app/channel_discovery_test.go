@@ -353,7 +353,7 @@ func TestReusedChannelNicknameCannotCarryFileControlToAnotherRegistration(t *tes
 	if err := a.ReloadFileTransferConfig(operator); err != nil {
 		t.Fatal(err)
 	}
-	proof, err := a.FileChannelControl(ctx, "", first.Name)
+	proof, err := a.ChannelControlProof(ctx, "", first.Name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +363,7 @@ func TestReusedChannelNicknameCannotCarryFileControlToAnotherRegistration(t *tes
 	if err := a.catalog.Rename(operator, next.ID, first.Name, first.ID); err != nil {
 		t.Fatal(err)
 	}
-	replacement, err := a.FileChannelControl(ctx, "", first.Name)
+	replacement, err := a.ChannelControlProof(ctx, "", first.Name)
 	if err != nil || replacement.Version == proof.Version {
 		t.Fatalf("new owner of nickname has no distinct control generation: %v", err)
 	}
@@ -458,7 +458,7 @@ func TestChannelDiscoveryAndControlUsePublishedFilePermissions(t *testing.T) {
 			!slices.Equal(rows[0].Capabilities, []string{"terminal.read", "terminal.write", "file.serial.receive", "file.serial.send"}) {
 			t.Errorf("catalog = %+v, want permissions %v and availability %s", rows[0], permissions, availability)
 		}
-		proof, err := a.FileChannelControl(ctx, saved.ID, "")
+		proof, err := a.ChannelControlProof(ctx, saved.ID, "")
 		if wantErr == nil {
 			if err != nil || proof.Version == "" {
 				t.Errorf("granted control proof: %+v %v", proof, err)

@@ -24,8 +24,8 @@ func (*controlTool) InputSchema() tool.InputSchema {
 		"wait_seconds": {Type: "integer", Description: "Human takeover wait limit, 1..3600 seconds (default 180)."},
 		"action":       {Type: "string", Enum: []string{"status", "begin", "renew", "end", "takeover", "allow", "result", "wait", "protect", "unprotect", "policies", "protect_saved", "unprotect_saved"}},
 		"session_id":   {Type: "string", Description: "Full opaque Session ID; result lookup also works after closure."},
-		"channel":      {Type: "string", Description: "Status only. Exact visible saved Channel nickname for a file transfer."},
-		"channel_id":   {Type: "string", Description: "Status only. Select the verified saved Channel for an independently authorized live file transfer."},
+		"channel":      {Type: "string", Description: "Exact visible saved Channel nickname for status or raw terminal control (begin, renew, end)."},
+		"channel_id":   {Type: "string", Description: "Verified saved Channel ID for a control proof or raw terminal control (begin, renew, end)."},
 		"version":      {Type: "string", Description: "Exact version returned by status; required except for status."},
 		"operation_id": {Type: "string", Description: "Exact operation from status, or omitted when idle/human. Never substitute a successor."},
 	}, Required: []string{"action"}}
@@ -46,18 +46,50 @@ func (t *controlTool) Call(ctx context.Context, input json.RawMessage) (tool.Res
 	if err := decodeDebug(input, &q); err != nil {
 		return nil, err
 	}
+	// encoding/json matches struct tags case-insensitively. Reject aliases and
+	// empty extra selectors before a request can switch its target semantics.
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(input, &fields); err != nil {
+		return nil, err
+	}
+	selected := 0
+	properties := t.InputSchema().Properties
+	for key := range fields {
+		if _, ok := properties[key]; !ok {
+			return nil, errors.New("unknown control input field")
+		}
+		switch key {
+		case "session_id", "channel", "channel_id":
+			selected++
+			if selected > 1 {
+				return nil, errors.New("select exactly one control target")
+			}
+		}
+	}
 	if q.MultiCall && q.Action != "begin" {
 		return nil, errors.New("multi_call requires begin")
 	}
-	if q.ChannelID != "" || q.Channel != "" {
-		if q.ChannelID != "" && q.Channel != "" || q.Action != "status" || q.SessionID != "" || q.Version != "" || q.OperationID != "" {
-			return nil, errors.New("a saved Channel requires status with exactly one selector and no control proof")
+	saved := q.ChannelID != "" || q.Channel != ""
+	if saved {
+		switch q.Action {
+		case "status":
+			if q.Version != "" || q.OperationID != "" {
+				return nil, errors.New("saved Channel status takes no control proof")
+			}
+			proof, err := t.application.ChannelControlProof(ctx, q.ChannelID, q.Channel)
+			if err != nil {
+				return nil, err
+			}
+			return tool.Result{"action": q.Action, "proof": proof}, nil
+		case "begin", "renew", "end":
+			var err error
+			ctx, q.SessionID, err = t.application.ResolveChannelWriter(ctx, q.ChannelID, q.Channel)
+			if err != nil {
+				return nil, err
+			}
+		default:
+			return nil, errors.New("unsupported saved Channel control action")
 		}
-		proof, err := t.application.FileChannelControl(ctx, q.ChannelID, q.Channel)
-		if err != nil {
-			return nil, err
-		}
-		return tool.Result{"action": q.Action, "proof": proof}, nil
 	}
 	if q.Action == "policies" || q.Action == "protect_saved" || q.Action == "unprotect_saved" {
 		if q.SessionID != "" || q.Version != "" || q.OperationID != "" {
@@ -111,6 +143,12 @@ func (t *controlTool) Call(ctx context.Context, input json.RawMessage) (tool.Res
 		return tool.Result{"action": q.Action, "result": result}, e
 	default:
 		return nil, errors.New("invalid control action")
+	}
+	if saved {
+		if err != nil {
+			return nil, err
+		}
+		return tool.Result{"action": q.Action, "proof": app.ControlProof{Version: status.Version, OperationID: status.OperationID}}, nil
 	}
 	if q.Action == "status" || errors.Is(err, app.ErrAgentPaused) || errors.Is(err, app.ErrControlStale) {
 		if notice, ok := t.application.InterruptedTaskNotice(ctx, q.SessionID, q.ControlProof); ok {

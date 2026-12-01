@@ -44,14 +44,20 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		}
 		_ = json.Unmarshal(input, &target)
 		callTarget := target.SessionID
-		if channelStream(t.Name()) {
-			input, callTarget, generation, err = t.selectStream(ctx, input)
+		if channelStream(t.Name()) || channelWrite(t.Name()) {
+			selected, err := t.selectTerminal(ctx, input)
 			if err != nil {
 				return nil, err
 			}
+			ctx, input = selected.ctx, selected.input
+			callTarget, generation = selected.reference, selected.generation
+			target.SessionID = callTarget
 		}
 		if callTarget == "" && (target.ChannelID != "" || target.Channel != "") && (t.Name() == "file_transfer" || t.Name() == "terminal_control") {
 			callTarget = t.application.BoundChannelReference(ctx, target.ChannelID, target.Channel)
+			if t.Name() == "terminal_control" && callTarget == "" {
+				return nil, app.ErrClientPermissionDenied
+			}
 		}
 		if callTarget == "" && target.DebugID != "" {
 			callTarget = t.application.OperationSessionReference(target.DebugID)

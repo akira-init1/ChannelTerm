@@ -20,6 +20,13 @@ reconnection, take a fresh snapshot to start observing the new registration.
 After withdrawing the grant, publish the change on that same Host.
 [Configure terminal read permissions](../reference/configuration.md#saved-channel-terminal-permissions).
 
+To send raw input by the same nickname, grant terminal write permission and publish
+it on the executing Host. Register the client instance, request `terminal_control`
+with `{"action":"status","channel":"bench"}`, then call `begin` with the returned
+version. Send the resulting proof with `terminal_write` for that Channel. A stale
+proof requires inspecting the new state before deciding on any further input.
+[Session control and request metadata](../reference/mcp-tools.md#session-control).
+
 To let an HTTP Agent inspect a terminal before saving it, grant read permission
 for its current registration. Select the Session as the human operator, then run
 `channelterm agent session-access read grant` with that Session's ID and generation

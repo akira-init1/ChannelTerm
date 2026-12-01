@@ -6,7 +6,7 @@
 
 ChannelTerm lets you and your AI client share a live serial or SSH terminal. Read the same device output, follow AI terminal commands, and take turns operating the board. It runs on Windows, Linux, and macOS and connects external AI clients through MCP.
 
-Save a serial or SSH endpoint under a nickname and choose which Agent credentials may discover it. Once the Host verifies the binding, an Agent can use the nickname to read terminal output or transfer files according to its separate permissions. [Manage saved Channels](docs/reference/cli.md#saved-channels).
+Save a serial or SSH endpoint under a nickname and choose which Agent credentials may discover it. Once the Host verifies the binding, an Agent can use the nickname to read terminal output, send raw input, or transfer files according to its separate permissions. [Manage saved Channels](docs/reference/cli.md#saved-channels).
 
 Use GDB to let AI set breakpoints, step through Linux programs, and inspect variables. Connect the serial port on Windows and run GDB in WSL2, or keep the shared console open while GDB uses the board's Ethernet connection. [Choose a debugging setup](#gdb-debugging).
 

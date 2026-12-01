@@ -280,6 +280,92 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 			t.Fatalf("accepted invalid selector or cursor: %v", args)
 		}
 	}
+	var registered struct{ Credential app.InstanceProof }
+	if err := callMCPTool(ctx, peer, "client_instance", map[string]any{"action": "register", "name": "Channel writer", "entry": "test"}, &registered); err != nil {
+		t.Fatal(err)
+	}
+	call := func(name string, args map[string]any, proof app.ControlProof, wantSuccess bool) *protocol.CallToolResult {
+		t.Helper()
+		meta := protocol.Meta{"io.channelterm/instance": registered.Credential}
+		if proof.Version != "" {
+			meta["io.channelterm/control"] = proof
+		}
+		reply, err := peer.CallTool(ctx, &protocol.CallToolParams{Name: name, Arguments: args, Meta: meta})
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		if reply.IsError == wantSuccess {
+			t.Fatalf("%s success=%v expected=%v: %s", name, !reply.IsError, wantSuccess, resultMessage(reply))
+		}
+		return reply
+	}
+	control := func(action string, p app.ControlProof, wantSuccess bool) app.ControlProof {
+		t.Helper()
+		args := map[string]any{"action": action, "channel_id": saved.ID}
+		if action != "status" {
+			args["version"] = p.Version
+			args["operation_id"] = p.OperationID
+		}
+		reply := call("terminal_control", args, app.ControlProof{}, wantSuccess)
+		if !wantSuccess {
+			return app.ControlProof{}
+		}
+		var body struct {
+			Proof   app.ControlProof
+			Control *app.ControlStatus
+		}
+		if err := decodeMCPContent("terminal_control", reply.StructuredContent, &body); err != nil || body.Proof.Version == "" || body.Control != nil {
+			t.Fatal("invalid saved control proof", body, err)
+		}
+		return body.Proof
+	}
+	control("status", app.ControlProof{}, false)
+	if err := store.SetWriteAllowed(identity.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	control("status", app.ControlProof{}, false)
+	terminalRule.Write = map[string]string{identity.ID: config.CredentialGenerationTag(agent)}
+	terminalRule.Read = nil
+	savePermissions := func() {
+		t.Helper()
+		if err := config.Save(path, config.File{TerminalAccess: map[string]config.TerminalAccessRule{saved.ID: terminalRule}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := publishTerminal(operator); err != nil {
+			t.Fatal(err)
+		}
+	}
+	savePermissions()
+	if err := read(); err == nil {
+		t.Fatal("writer received terminal history")
+	}
+	idle := control("status", app.ControlProof{}, true)
+	active := control("begin", idle, true)
+	active = control("renew", active, true)
+	write := map[string]any{"channel": saved.Name, "data": "x"}
+	call("terminal_write", map[string]any{"channel": saved.Name, "session_id": "live-ssh", "data": "wrong"}, active, false)
+	call("terminal_write", map[string]any{"channel_id": saved.ID, "SESSION_ID": "live-ssh", "data": "wrong"}, active, false)
+	call("terminal_write", write, active, true)
+	call("terminal_write", write, active, false)
+	idle = control("status", app.ControlProof{}, true)
+	lease := call("terminal_acquire_lease", map[string]any{"channel_id": saved.ID, "owner": "test-owner", "type": "terminal"}, idle, true)
+	var held struct{ Control app.ControlProof }
+	if err := decodeMCPContent("terminal_acquire_lease", lease.StructuredContent, &held); err != nil || held.Control.OperationID == "" {
+		t.Fatal("missing lease proof", err)
+	}
+	for _, action := range []string{"begin", "renew", "end"} {
+		control(action, held.Control, false)
+	}
+	call("terminal_renew_lease", map[string]any{"channel": saved.Name, "owner": "test-owner"}, held.Control, true)
+	call("terminal_write_leased", map[string]any{"channel": saved.Name, "owner": "test-owner", "data": "y"}, held.Control, true)
+	call("terminal_release_lease", map[string]any{"channel_id": saved.ID, "owner": "test-owner"}, held.Control, true)
+	if got := string(serial.waitWrittenLength(t, 2)); got != "xy" {
+		t.Fatal("unexpected stream bytes", got)
+	}
+	active = control("begin", control("status", app.ControlProof{}, true), true)
+	oldIdle := control("end", active, true)
+	terminalRule.Read = terminalRule.Write
+	savePermissions()
 	original, ref, ok := manager.RemoveWithReference("live-serial")
 	if !ok {
 		t.Fatal("missing original registration")
@@ -304,6 +390,10 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := publishTerminal(operator); err != nil {
 		t.Fatal(err)
 	}
+	if freshProof := control("status", app.ControlProof{}, true); freshProof.Version == oldIdle.Version {
+		t.Fatal("replacement inherited the old control proof")
+	}
+	control("begin", oldIdle, false)
 	if _, err := streamRead("terminal_wait", map[string]any{"channel": saved.Name, "registration_generation": gen, "cursor": 0, "timeout_ms": 100}); err == nil || !strings.Contains(err.Error(), "registration changed") {
 		t.Fatal("cursor from a replaced Session was not rejected", err)
 	}

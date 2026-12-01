@@ -237,13 +237,19 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		t.Fatal(err)
 	}
 	rotated, closeRotated := connectTestClientAs(t, registry, app.WithCredentialGeneration(agent, config.CredentialGenerationTag("replacement-fixture-token")))
-	if res := callTool(t, client, "terminal_control", controlQuery); res.IsError {
-		t.Fatal(resultText(t, res))
-	} else if view := res.StructuredContent.(map[string]any); len(view) != 2 || view["proof"] == nil || view["control"] != nil {
+	proofResult := callTool(t, client, "terminal_control", controlQuery)
+	if proofResult.IsError {
+		t.Fatal(resultText(t, proofResult))
+	}
+	if view := proofResult.StructuredContent.(map[string]any); len(view) != 2 || view["proof"] == nil || view["control"] != nil {
 		t.Fatal("file grant exposed terminal status or omitted its proof")
 	}
 	if res := callTool(t, rotated, "terminal_control", controlQuery); !res.IsError {
 		t.Fatal("replacement credential obtained control information")
+	}
+	proof := proofResult.StructuredContent.(map[string]any)["proof"].(map[string]any)
+	if r := callTool(t, client, "terminal_control", map[string]any{"action": "begin", "channel_id": saved.ID, "version": proof["version"]}); !r.IsError {
+		t.Fatal("file-only grant started standalone raw control")
 	}
 	send["session_id"] = id
 	if result := callTool(t, client, "file_transfer", send); !result.IsError {

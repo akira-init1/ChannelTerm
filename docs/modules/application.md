@@ -488,7 +488,9 @@ regrant. Diagnostic snapshots and reads of archives from a bound registration
 require its read permission. A file task uses its independent file grant.
 For a saved Channel stream, Application resolves the visible nickname or saved
 ID, verifies the target and observation authority, and captures the live
-reference and generation. The adapter uses that reference for the entire call.
+reference and generation. Raw input and public lease calls capture the current
+write grant on the verified reference. Withdrawing and reissuing the same
+permission cannot revive a call admitted under the earlier grant.
 An explicit local operator is recorded as `user` and an unidentified stdio observer as `unknown`.
 An unbound registration starts with no external readers. A management request
 pins a credential issuance to its exact registration. Removing a reader cancels

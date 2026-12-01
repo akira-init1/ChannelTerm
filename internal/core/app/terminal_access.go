@@ -45,10 +45,34 @@ func (a *Application) admitRawWriter(ctx context.Context, ref string) (context.C
 	a.access.mu.Lock()
 	writer := a.access.terminalPolicies[ref].writers[client.ID]
 	a.access.mu.Unlock()
-	if writer == nil || writer.issuance != credentialGeneration(ctx) || writer.revoked() {
+	original := requestTerminalWriter(ctx)
+	if writer == nil || writer.issuance != credentialGeneration(ctx) || writer.revoked() || original != nil && original != writer {
 		return nil, ErrTerminalWriteGrantRequired
 	}
 	return context.WithValue(ctx, terminalWriterKey{}, writer), nil
+}
+
+// ResolveChannelWriter captures the verified registration and the continuous
+// raw-write grant for a saved Channel request. Use its returned context and
+// reference together for admission, control and any subsequent device work.
+func (a *Application) ResolveChannelWriter(ctx context.Context, id, nickname string) (context.Context, string, error) {
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return nil, "", err
+	}
+	ref := a.BoundChannelReference(ctx, id, nickname)
+	if ref == "" || !a.matchesRequestRegistration(ctx, ref) {
+		return nil, "", ErrClientPermissionDenied
+	}
+	if !localOperator(ctx) {
+		if err := a.validateControlIdentity(ctx, ref); err != nil {
+			return nil, "", err
+		}
+	}
+	writer, err := a.admitRawWriter(ctx, ref)
+	if err != nil {
+		return nil, "", err
+	}
+	return writer, ref, nil
 }
 
 type terminalPolicy struct {

@@ -498,7 +498,8 @@ func (a *Application) beginControl(ctx context.Context, id string, expected Cont
 	}
 	r := a.leases.controls.entries[ref]
 	if r.view.State == "active" {
-		if lifetime == managedScope && r.lifetime == managedScope {
+		// Only the task that owns a managed scope may drive its lifecycle.
+		if r.lifetime == managedScope {
 			return ControlStatus{}, ErrControlBusy
 		}
 		return r.view, nil
@@ -583,6 +584,9 @@ func (a *Application) RenewControl(ctx context.Context, id string, p ControlProo
 	if r.view.State != "active" || p.OperationID != r.view.OperationID {
 		return ControlStatus{}, ErrControlStale
 	}
+	if r.lifetime == managedScope {
+		return ControlStatus{}, ErrControlBusy
+	}
 	a.renewControlLocked(r)
 	return r.view, nil
 }
@@ -606,6 +610,9 @@ func (a *Application) EndControl(ctx context.Context, id string, p ControlProof)
 	r := a.leases.controls.entries[ref]
 	if r.view.State != "active" || p.OperationID != r.view.OperationID {
 		return ControlStatus{}, ErrControlStale
+	}
+	if r.lifetime == managedScope {
+		return ControlStatus{}, ErrControlBusy
 	}
 	if _, ok := a.leases.leases[t.ID()]; ok {
 		return ControlStatus{}, ErrControlBusy

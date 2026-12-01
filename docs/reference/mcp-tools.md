@@ -930,7 +930,7 @@ Session events for observable `AI` presentation.
 
 Purpose: write an explicitly encoded payload to an active Session without adding delimiters.
 
-- Required input: `session_id`, `data`.
+- Required input: `data` and exactly one of `channel`, `channel_id`, or `session_id`.
 - Optional input: `encoding` (`utf8`, `hex`, or `base64`; default `utf8`) and `actor` (`user`,
   `agent`, or `system`; default `agent`).
 - Result: `bytes_written`. If the write fails after the Channel accepts a prefix, the error reports that count in `result.bytes_written`. The count measures submitted bytes. Inspect the target before sending further input.
@@ -964,7 +964,9 @@ and payload suppression. For files already under a configured Host root, use
 [`file_transfer`](#file_transfer). Otherwise, if CLI or file access is unavailable, report that
 limitation. MCP does not upload bytes from another client's filesystem; the CLI opens no additional serial port.
 
-When another operation owns an exclusive lease, this unchanged tool returns a busy error such as
+A saved target uses the current control proof from [`terminal_control`](#session-control). The Host resolves the exact visible nickname or immutable ID and checks the write grant on that registration. A reconnect requires a fresh proof.
+
+When another operation owns an exclusive lease, this tool returns a busy error such as
 `Session SER-1 is locked by file-transfer`. It never waits for the lease or accepts an owner
 capability.
 
@@ -972,7 +974,7 @@ capability.
 
 Purpose: acquire one exclusive application-level writer lease for an active Session.
 
-- Required input: `session_id`, caller-generated opaque `owner`, and `type` (`terminal`,
+- Required input: one of `channel`, `channel_id`, or `session_id`, caller-generated opaque `owner`, and `type` (`terminal`,
   `file-transfer`, or `debug`).
 - Optional input: none.
 - Result: canonical `session_id`, `type`, UTC `created_at`, UTC `expires_at`, and `state`
@@ -1034,7 +1036,7 @@ logged.
 
 Purpose: extend an active exclusive lease before its Host-side TTL elapses.
 
-- Required input: `session_id`, `owner`.
+- Required input: `owner` and one of `channel`, `channel_id`, or `session_id`.
 - Optional input: none.
 - Result: the same non-secret lease state as acquisition, with an updated `expires_at`.
 
@@ -1089,9 +1091,9 @@ initiating the user interaction themselves or waiting for raw terminal output.
 
 ## `terminal_write_leased`
 
-Purpose: write through an active lease without changing the stable `terminal_write` schema.
+Purpose: write through the active lease issued to this client.
 
-- Required input: `session_id`, `owner`, and `data`.
+- Required input: `data`, `owner`, and one of `channel`, `channel_id`, or `session_id`.
 - Optional input: `encoding` and `actor`, with the same semantics as `terminal_write`.
 - Result: `bytes_written`. If the write fails after the Channel accepts a prefix, the error reports that count in `result.bytes_written`. The count measures submitted bytes. Inspect the target before sending further input.
 
@@ -1103,7 +1105,7 @@ as the CLI file transfer; normal terminal clients should continue to use `termin
 
 Purpose: release an exclusive Session lease after its operation completes or fails.
 
-- Required input: `session_id`, `owner`.
+- Required input: `owner` and one of `channel`, `channel_id`, or `session_id`.
 - Optional input: none.
 - Result: `released: true`.
 
@@ -1518,9 +1520,9 @@ not a credential. Debug/bridge ID-based mutations carry the same Session generat
 must be captured for that request, never silently refreshed after rejection. New connection creation
 has no existing Session generation; authentication/instance and connection grants still apply.
 
-`terminal_control` returns `action` on success. To prepare a managed file transfer, a client with
-write access and a matching live file grant can query `status` with the saved `channel_id` or a visible `channel` nickname.
-For the following Session actions use the complete opaque `session_id`.
+`terminal_control` returns `action` on success. A writer with a matching published terminal or file permission can select a saved `channel_id` or an exact visible `channel` nickname for `status`. The response contains only `action` and `proof`. A terminal writer can `begin`, `renew` and `end` standalone control with the same selector and the captured proof fields. Use the returned `proof` in the metadata of subsequent raw writes. Client lease acquisition also accepts the idle proof directly and returns `control` for that lease. Host-managed scopes follow the lifecycle of their owning task.
+
+The following table describes calls addressed by `session_id`.
 
 An HTTP Agent's control scope survives the request that began it. Enforcing retirement of
 the issuing credential on this Host releases an unused scope. If that scope attempted a raw

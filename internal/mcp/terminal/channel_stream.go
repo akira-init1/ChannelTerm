@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 )
@@ -20,61 +21,79 @@ func channelStream(name string) bool {
 	}
 }
 
+func channelWrite(name string) bool {
+	switch name {
+	case "terminal_write", "terminal_write_leased", "terminal_acquire_lease", "terminal_renew_lease", "terminal_release_lease":
+		return true
+	default:
+		return false
+	}
+}
+
 func (t authorizedTool) InputSchema() tool.InputSchema {
 	schema := t.Tool.InputSchema()
-	if channelStream(t.Name()) {
-		schema.Required = nil
-		schema.Properties["channel"] = tool.InputProperty{Type: "string", Description: "Exact visible saved Channel nickname. Requires terminal read permission."}
-		schema.Properties["channel_id"] = tool.InputProperty{Type: "string", Description: "Immutable saved Channel ID. Requires terminal read permission."}
-		schema.Properties["registration_generation"] = tool.InputProperty{Type: "string", Description: "Generation from the saved Channel snapshot. Required with a Channel cursor."}
+	if channelStream(t.Name()) || channelWrite(t.Name()) {
+		schema.Required = slices.DeleteFunc(slices.Clone(schema.Required), func(key string) bool { return key == "session_id" })
+		schema.Properties["channel"] = tool.InputProperty{Type: "string", Description: "Exact visible saved Channel nickname."}
+		schema.Properties["channel_id"] = tool.InputProperty{Type: "string", Description: "Immutable saved Channel ID."}
+		if channelStream(t.Name()) {
+			schema.Properties["registration_generation"] = tool.InputProperty{Type: "string", Description: "Generation from the saved Channel snapshot. Required with a Channel cursor."}
+		}
 		schema.OneOf = []tool.InputSchema{{Required: []string{"channel"}}, {Required: []string{"channel_id"}}, {Required: []string{"session_id"}}}
 	}
 	return schema
 }
 
-// selectStream translates the public selector once. The same never-reused
-// reference reaches presence accounting, admission, and the stream reader.
-// For a Channel request, pass through only fields from the stream's actual
-// schema so a case-insensitive JSON field cannot shadow the chosen Session.
-func (t authorizedTool) selectStream(ctx context.Context, raw json.RawMessage) (input json.RawMessage, target, generation string, err error) {
+type terminalTarget struct {
+	ctx        context.Context
+	input      json.RawMessage
+	reference  string
+	generation string
+}
+
+// selectTerminal pins a saved target before presence accounting or dispatch.
+// Only exact schema keys can reach the Session tool after translation.
+func (t authorizedTool) selectTerminal(ctx context.Context, raw json.RawMessage) (terminalTarget, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &fields); err != nil {
-		return nil, "", "", err
+		return terminalTarget{}, err
 	}
 	var selector, value string
 	for _, name := range []string{"session_id", "channel_id", "channel"} {
 		if v, ok := fields[name]; ok {
 			if selector != "" || json.Unmarshal(v, &value) != nil || value == "" {
-				return nil, "", "", errors.New("select one nonempty session_id, channel_id or channel")
+				return terminalTarget{}, errors.New("select one nonempty session_id, channel_id or channel")
 			}
 			selector = name
 		}
 	}
 	if selector == "" {
-		return nil, "", "", errors.New("select one session_id, channel_id or channel")
+		return terminalTarget{}, errors.New("select one session_id, channel_id or channel")
 	}
 	expected, hasGeneration := fields["registration_generation"]
 	delete(fields, selector)
-	delete(fields, "registration_generation")
+	if channelStream(t.Name()) {
+		delete(fields, "registration_generation")
+	}
 	properties := t.Tool.InputSchema().Properties
 	for name := range fields {
 		if _, ok := properties[name]; !ok {
-			return nil, "", "", fmt.Errorf("unknown terminal stream field %q", name)
+			return terminalTarget{}, fmt.Errorf("decode tool input: unknown field %q", name)
 		}
 	}
 	if selector == "session_id" {
 		if hasGeneration {
-			return nil, "", "", errors.New("registration_generation requires a saved Channel selector")
+			return terminalTarget{}, errors.New("registration_generation requires a saved Channel selector")
 		}
-		return raw, value, "", nil
+		return terminalTarget{ctx: ctx, input: raw, reference: value}, nil
 	}
 	var prior string
 	if hasGeneration && (json.Unmarshal(expected, &prior) != nil || prior == "") {
-		return nil, "", "", errors.New("expected a nonempty registration_generation")
+		return terminalTarget{}, errors.New("expected a nonempty registration_generation")
 	}
 	if cursor, ok := fields["cursor"]; ok {
 		if string(cursor) == "null" || !hasGeneration {
-			return nil, "", "", errors.New("a saved Channel cursor requires a position and its registration_generation")
+			return terminalTarget{}, errors.New("a saved Channel cursor requires a position and its registration_generation")
 		}
 	}
 	var id, nickname string
@@ -83,17 +102,23 @@ func (t authorizedTool) selectStream(ctx context.Context, raw json.RawMessage) (
 	} else {
 		nickname = value
 	}
-	ref, gen, err := t.application.ResolveChannelRead(ctx, id, nickname)
+	selected := terminalTarget{ctx: ctx}
+	var err error
+	if channelStream(t.Name()) {
+		selected.reference, selected.generation, err = t.application.ResolveChannelRead(ctx, id, nickname)
+	} else {
+		selected.ctx, selected.reference, err = t.application.ResolveChannelWriter(ctx, id, nickname)
+	}
 	if err != nil {
-		return nil, "", "", err
+		return terminalTarget{}, err
 	}
-	if hasGeneration && gen != prior {
-		return nil, "", "", codedTerminalError{"stale_registration", errors.New("terminal registration changed; take a new snapshot before waiting")}
+	if hasGeneration && selected.generation != prior {
+		return terminalTarget{}, codedTerminalError{"stale_registration", errors.New("terminal registration changed; take a new snapshot before waiting")}
 	}
-	fields["session_id"], err = json.Marshal(ref)
+	fields["session_id"], err = json.Marshal(selected.reference)
 	if err != nil {
-		return nil, "", "", err
+		return terminalTarget{}, err
 	}
-	input, err = json.Marshal(fields)
-	return input, ref, gen, err
+	selected.input, err = json.Marshal(fields)
+	return selected, err
 }

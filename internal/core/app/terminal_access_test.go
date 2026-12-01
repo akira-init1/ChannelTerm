@@ -281,6 +281,23 @@ func TestSavedChannelWriteRequiresPublicationForVerifiedTarget(t *testing.T) {
 	if len(info.Permissions) != 2 || info.Permissions[1] != "terminal.write" || info.Availability != "terminal_granted" {
 		t.Fatal("wrong effective permissions for write-only grant", info)
 	}
+	admitted, original, err := a.ResolveChannelWriter(writer, saved.ID, "")
+	if err != nil || original != ref {
+		t.Fatal("failed to capture saved writer", original, err)
+	}
+	withdrawn := rule
+	withdrawn.Write = nil
+	save(withdrawn)
+	if err := a.ReloadChannelTerminalAccess(human, saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	save(rule)
+	if err := a.ReloadChannelTerminalAccess(human, saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.BeginControl(admitted, ref, controlProof(idle)); !errors.Is(err, ErrTerminalWriteGrantRequired) {
+		t.Fatal("regrant revived the earlier admission", err)
+	}
 	bad := rule
 	bad.Endpoint = "other"
 	save(bad)

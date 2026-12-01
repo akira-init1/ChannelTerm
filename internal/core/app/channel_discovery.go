@@ -286,10 +286,10 @@ func (a *Application) fileCheckpointTarget(ctx context.Context, id, reference st
 	return target
 }
 
-// FileChannelControl reads the control generation needed to start a managed
-// transfer by saved ID or exact visible nickname. A catalog reader cannot obtain this device information
-// without a current file permission. The start checks the exact operation again.
-func (a *Application) FileChannelControl(ctx context.Context, id, nickname string) (proof ControlProof, err error) {
+// ChannelControlProof returns only the control generation for a verified saved
+// Channel. A terminal writer or an authorized file client may request it. Each
+// device operation must independently establish its own permission.
+func (a *Application) ChannelControlProof(ctx context.Context, id, nickname string) (proof ControlProof, err error) {
 	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
 		return ControlProof{}, err
 	}
@@ -307,22 +307,25 @@ func (a *Application) FileChannelControl(ctx context.Context, id, nickname strin
 			proof, err = ControlProof{}, denied
 		}
 	}()
-	a.transfers.mu.Lock()
-	defer a.transfers.mu.Unlock()
-	if !a.transfers.fileServiceEnabledLocked() {
-		return ControlProof{}, ErrClientPermissionDenied
-	}
 	if !owner.local {
 		if err := a.validateControlIdentity(ctx, ref); err != nil {
 			return ControlProof{}, err
 		}
-		if len(a.transfers.live[ref].permissionsFor(owner)) == 0 {
+	}
+	writer, writeErr := a.admitRawWriter(guarded, ref)
+	if writeErr != nil {
+		a.transfers.mu.Lock()
+		defer a.transfers.mu.Unlock()
+		if !a.transfers.fileServiceEnabledLocked() || len(a.transfers.live[ref].permissionsFor(owner)) == 0 {
 			return ControlProof{}, ErrClientPermissionDenied
 		}
-		if err := a.checkTransferPause(ctx, a.connectionFor(ref), ref); err != nil {
-			return ControlProof{}, err
-		}
+	}
+	if err := a.checkTransferPause(guarded, a.connectionFor(ref), ref); err != nil {
+		return ControlProof{}, err
 	}
 	status, err := a.SessionControl(guarded, ref)
+	if writeErr == nil && requestTerminalWriter(writer).revoked() {
+		return ControlProof{}, ErrTerminalWriteGrantRequired
+	}
 	return ControlProof{Version: status.Version, OperationID: status.OperationID}, err
 }
