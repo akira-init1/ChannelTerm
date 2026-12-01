@@ -52,6 +52,21 @@ func (record taskRecord) finish() error {
 	return nil
 }
 
+// Finalize a debugger's marker after its relay has stopped. Closing the
+// original stream cannot confirm what happened to already submitted input.
+func finishDebugRecord(record *config.ActiveTaskRecord, unconfirmed bool) error {
+	if record == nil {
+		return nil
+	}
+	if unconfirmed {
+		if record.Interrupt() != nil {
+			return errors.New("could not unlock the interrupted debugger record")
+		}
+		return nil
+	}
+	return taskRecord(record.Finish).finish()
+}
+
 // A lost executor can leave an inspectable marker without disclosing a Host
 // filesystem path in a Session close response.
 func interruptClientFileRecord(record *config.ActiveTaskRecord) error {

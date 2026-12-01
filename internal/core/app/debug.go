@@ -675,20 +675,10 @@ func (r *debugRun) cleanup() {
 	if r.dir != "" {
 		_ = os.RemoveAll(r.dir)
 	}
-	if r.interruption != nil {
-		var err error
-		if r.shellUnconfirmed {
-			if r.interruption.Interrupt() != nil {
-				err = errors.New("could not unlock the interrupted debugger record")
-			}
-		} else {
-			err = taskRecord(r.interruption.Finish).finish()
-		}
-		if err != nil {
-			r.mu.Lock()
-			r.recordWarning = err.Error()
-			r.mu.Unlock()
-		}
+	if err := finishDebugRecord(r.interruption, r.shellUnconfirmed); err != nil {
+		r.mu.Lock()
+		r.recordWarning = err.Error()
+		r.mu.Unlock()
 	}
 	if r.credential != nil {
 		r.credential.finish()

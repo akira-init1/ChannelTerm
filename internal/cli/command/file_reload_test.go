@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -151,19 +152,21 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 		if err := Run(ctx, args, nil, io.Discard, io.Discard); err != nil {
 			t.Fatal(err)
 		}
-		args[4] = "uboot"
-		err := Run(ctx, args, nil, io.Discard, io.Discard)
-		if info.Metadata.Transport == "ssh" {
-			if err == nil {
-				t.Fatal("accepted boot permission on SSH")
+		for _, operation := range []string{"uboot", "rsp"} {
+			args[4], args[5] = operation, "grant"
+			err := Run(ctx, args, nil, io.Discard, io.Discard)
+			if info.Metadata.Transport == "ssh" {
+				if err == nil {
+					t.Fatal("accepted serial-only permission on SSH", operation)
+				}
+				continue
 			}
-		} else {
 			if err != nil {
-				t.Fatal("grant temporary serial boot permission", err)
+				t.Fatal("grant serial permission", operation, err)
 			}
 			args[5] = "revoke"
 			if err := Run(ctx, args[:len(args)-1], nil, io.Discard, io.Discard); err != nil {
-				t.Fatal("withdraw temporary serial boot permission", err)
+				t.Fatal("withdraw serial permission", operation, err)
 			}
 		}
 	}
@@ -500,6 +503,31 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	}
 	if err := reload(operator); err == nil || !strings.Contains(err.Error(), "validate") {
 		t.Fatalf("invalid candidate: %v", err)
+	}
+	bridge := map[string]any{"session_id": replacement.ID(), "request_id": "fixture-rsp", "owner": "EXAMPLE-ONLY-BRIDGE-CONTROL-FIXTURE", "acknowledge_unverified_target": true, "listen_address": "127.0.0.1:0"}
+	denied = call("debug_bridge_start", bridge, sessionProof(), false)
+	var failure struct{ Error struct{ Code string } }
+	if err := decodeMCPContent("debug_bridge_start", denied.StructuredContent, &failure); err != nil || failure.Error.Code != "permission_denied" {
+		t.Fatal("missing RSP grant denial", failure, err)
+	}
+	terminalRule.RSP, terminalRule.UBoot = terminalRule.UBoot, nil
+	savePermissions()
+	granted := call("debug_bridge_start", bridge, sessionProof(), true)
+	var started app.BridgeStartResult
+	if err := decodeMCPContent("debug_bridge_start", granted.StructuredContent, &started); err != nil || started.Connection == nil || started.Status.State != "listening" {
+		t.Fatal("saved RSP permission did not admit the bridge", err)
+	}
+	terminalRule.RSP = nil
+	savePermissions()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if _, live := manager.Reference(replacement.ID()); !live {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("executing Host did not close the withdrawn bridge")
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 

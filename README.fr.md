@@ -8,7 +8,7 @@ ChannelTerm vous permet de partager un vrai terminal série ou SSH avec votre cl
 
 Enregistrez un port série ou une destination SSH sous un nom et choisissez quels agents peuvent le voir avec leurs identifiants actuels. Une fois que le Host a vérifié l’association, l’agent peut utiliser ce nom pour lire la sortie du terminal, envoyer des données au terminal ou transférer des fichiers. Chaque opération nécessite sa propre autorisation. [Gérer les canaux enregistrés](docs/reference/cli.md#saved-channels).
 
-Avec GDB, l’IA peut poser des points d’arrêt, parcourir un programme Linux et examiner ses variables. Connectez le port série sous Windows et lancez GDB dans WSL2, ou gardez la console partagée pendant que GDB utilise Ethernet. [Choisir une configuration](#gdb-debugging).
+Avec GDB, l’IA peut poser des points d’arrêt, parcourir un programme Linux et examiner ses variables. Connectez le port série sous Windows et lancez GDB dans WSL2, ou gardez la console partagée pendant que GDB utilise Ethernet. Pour ouvrir un pont GDB externe, l'agent doit disposer du droit `rsp` sur la connexion série enregistrée. [Choisir une configuration](#gdb-debugging).
 
 > Ce document est la page d’entrée en français. Le [README anglais](README.md), le code source
 > actuel et `channelterm --help` font autorité pour le comportement, les options et la compatibilité.

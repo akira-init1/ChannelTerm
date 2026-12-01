@@ -8,7 +8,7 @@ ChannelTerm 让你和 AI 客户端共享真实的串口或 SSH 终端：读取�
 
 可以给串口或 SSH 目标起名并保存，再选择哪些 Agent 凭据可以查询它。Host 核实绑定后，Agent 可以按昵称读取终端输出、发送原始输入或传输文件，各项操作分别授权。[管理已保存的通道](docs/reference/cli.md#saved-channels)。
 
-也可以让 AI 使用 GDB 设置断点、单步执行 Linux 程序、检查变量。Windows 连串口、WSL2 跑 GDB；或者保留共享串口控制台，让 GDB 走开发板网口。[选择调试方案](#gdb-debugging)。
+也可以让 AI 使用 GDB 设置断点、单步执行 Linux 程序、检查变量。Windows 连串口、WSL2 跑 GDB；或者保留共享串口控制台，让 GDB 走开发板网口。Agent 要打开外部 GDB 桥，需取得当前串口登记的 `rsp` 授权。[选择调试方案](#gdb-debugging)。
 
 > 本文是简体中文入口。行为、参数和兼容性以英文 [README](README.md)、当前源码及
 > `channelterm --help` 为准。

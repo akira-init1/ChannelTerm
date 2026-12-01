@@ -1051,6 +1051,8 @@ returning copied terminal data. Managed file workers release their use after res
 cleanup and final status publication. The runtime count has narrower scope than a
 device-task inventory. [Management response](../reference/gui-host-api.md#agent-identities).
 
+An external RSP bridge captures the registration's `rsp` grant at admission. The starting request and the detached worker both observe withdrawal. Reads check the grant before returning bytes. Leased writes check it after acquiring the gate. Restoration uses the worker lifetime. Withdrawal closes the original stream and joins relay cleanup. The retained status contains no connection credentials.
+
 An external RSP bridge opened by an HTTP Agent retains an independent use through
 relay shutdown. Retirement cancels the listener and relay, closes the original
 serial registration and records the final bridge state. A queued leased write

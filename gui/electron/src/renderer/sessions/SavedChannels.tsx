@@ -4,6 +4,14 @@ import { clientErrorMessageId } from "../../shared/host-recovery";
 import type { SavedChannelSummary } from "../../shared/saved-channels";
 import { host, unwrap } from "../host";
 
+const terminalPermissionLabels = {
+  read: "activityMonitor.tool.terminal_read",
+  write: "activityMonitor.tool.terminal_write",
+  exec: "activityMonitor.tool.terminal_exec",
+  uboot: "activityMonitor.tool.terminal_enter_uboot",
+  rsp: "activityMonitor.tool.debug_bridge_start",
+};
+
 /** Opening the directory reads a fresh snapshot from the current Host. */
 export function SavedChannels({
   t,
@@ -81,9 +89,7 @@ export function SavedChannels({
                 </small>
                 {row.terminalPermissions.map((operation) => (
                   <small key={operation}>
-                    {t(
-                      `activityMonitor.tool.terminal_${operation === "uboot" ? "enter_uboot" : operation}`,
-                    )}
+                    {t(terminalPermissionLabels[operation])}
                   </small>
                 ))}
                 {row.filePermissions.map(({ protocol, direction }) => (

@@ -4,7 +4,7 @@ export interface SavedChannelSummary {
   name: string;
   backend: "serial" | "ssh";
   state: "unbound" | "connected";
-  terminalPermissions: ("read" | "write" | "exec" | "uboot")[];
+  terminalPermissions: ("read" | "write" | "exec" | "uboot" | "rsp")[];
   filePermissions: {
     protocol: "serial" | "sftp" | "scp";
     direction: "send" | "receive";

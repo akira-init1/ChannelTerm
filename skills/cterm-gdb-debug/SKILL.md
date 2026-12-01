@@ -18,7 +18,7 @@ Locate the Host, GDB, symbols, and target. Preserve the user's selected path whe
 | Workstation GDB, remote Linux program | Native SSH pipe to gdbserver, or protected TCP; RSP travels separately from ChannelTerm. |
 | Host, tools, ELF, and shell in one native Linux environment | Managed MCP GDB/MI. |
 
-`debug_bridge_start` accepts only an open **serial** Session. `debug_start` requires the same Linux filesystem/PID environment; another machine or Windows/WSL split does not qualify.
+`debug_bridge_start` requires an open **serial** Session and, for an Agent, an explicit `rsp` grant on that registration. Ask the operator to verify this grant on the executing Host if access is denied. `debug_start` requires the same Linux filesystem/PID environment; another machine or Windows/WSL split does not qualify.
 
 Reuse the intended Session from `terminal_list_sessions`; retain its opaque ID, transport, and owning endpoint. Keep its Host alive. For setup, use `cterm-serial-debug` / `cterm-ssh-debug` when installed or CLI help. `channelterm ssh USER@HOST` creates its own sharing Host; connect MCP to its printed endpoint. No `terminal_open_ssh` tool exists. Obtain actual serial settings or SSH credentials without guessing.
 

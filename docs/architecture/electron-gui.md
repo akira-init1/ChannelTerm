@@ -122,8 +122,10 @@ sidebars are visible, each is capped at half the width remaining after reserving
 rail, 320 px for the terminal and 16 px for its fold margin.
 The Sessions sidebar also projects the connected Host's saved Channel catalog through the fixed
 `savedChannels` IPC method and authenticated `channel_list` tool. Main validates and returns
-the ID, nickname, transport, binding state, terminal permissions for reading, raw input, managed commands and serial boot operations, and file permissions projected by the Host. The window drops the snapshot when the panel
-closes or the Host changes. Discovery creates no attachments or device permissions.
+the ID, nickname, transport, binding state and permissions projected by the Host. The terminal
+permissions cover reads, raw input, managed commands, serial boot operations and external serial
+debugger bridges. File permissions identify the allowed protocol and direction. Closing the panel
+or changing Hosts discards the snapshot. Discovery creates no attachments or device permissions.
 An operator can bind an unbound row to a manually selected registration. The fixed
 `bindSavedChannel` IPC pins the window's current Host endpoint and the observed generation.
 Main sends that confirmation to the authenticated Host binding route. Application owns

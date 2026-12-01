@@ -27,6 +27,9 @@ var ErrTerminalExecGrantRequired = fmt.Errorf("%w: managed command permission re
 // boot operation on this serial registration.
 var ErrTerminalBootGrantRequired = fmt.Errorf("%w: boot operation permission required on this registration", ErrClientPermissionDenied)
 
+// ErrRSPGrantRequired means the issuing credential lacks external debugger bridge access on this serial registration.
+var ErrRSPGrantRequired = fmt.Errorf("%w: RSP bridge permission required on this registration", ErrClientPermissionDenied)
+
 // Each continuously authorized issuance has one lifetime on this registration.
 type terminalGrant struct {
 	issuance string
@@ -65,6 +68,7 @@ const (
 	rawTerminalInput       terminalEffect = "write"
 	managedTerminalCommand terminalEffect = "exec"
 	bootEntry              terminalEffect = "uboot"
+	externalRSPBridge      terminalEffect = "rsp"
 )
 
 func (effect terminalEffect) denied() error {
@@ -73,6 +77,8 @@ func (effect terminalEffect) denied() error {
 		return ErrTerminalWriteGrantRequired
 	case managedTerminalCommand:
 		return ErrTerminalExecGrantRequired
+	case externalRSPBridge:
+		return ErrRSPGrantRequired
 	case bootEntry:
 		return ErrTerminalBootGrantRequired
 	default:
@@ -129,6 +135,7 @@ func (p *connectionAccess) publishTerminalPolicyLocked(ref string, rule config.T
 			terminalObservation:    publishTerminalGrants(old.grants[terminalObservation], rule.Read, old.temporary, temporary),
 			rawTerminalInput:       publishTerminalGrants(old.grants[rawTerminalInput], rule.Write, old.temporary, temporary),
 			managedTerminalCommand: publishTerminalGrants(old.grants[managedTerminalCommand], rule.Exec, old.temporary, temporary),
+			externalRSPBridge:      publishTerminalGrants(old.grants[externalRSPBridge], rule.RSP, old.temporary, temporary),
 			bootEntry:              publishTerminalGrants(old.grants[bootEntry], rule.UBoot, old.temporary, temporary),
 		},
 	}
@@ -243,11 +250,14 @@ func (a *Application) SetTemporaryTerminalAccess(ctx context.Context, id, genera
 		selected = &rule.Write
 	case "exec":
 		selected = &rule.Exec
-	case "uboot":
+	case "uboot", "rsp":
 		if issuance != "" && a.connectionFor(ref).Transport != "serial" {
-			return errors.New("boot access requires a serial registration")
+			return fmt.Errorf("%s access requires a serial registration", operation)
 		}
 		selected = &rule.UBoot
+		if operation == "rsp" {
+			selected = &rule.RSP
+		}
 	}
 	grants := maps.Clone(*selected)
 	if issuance == "" {
@@ -354,8 +364,8 @@ func (a *Application) ReloadChannelTerminalAccess(ctx context.Context, id string
 		if err != nil {
 			return err
 		}
-		if len(rule.UBoot) > 0 && saved.Backend != "serial" {
-			return errors.New("boot access requires a serial Channel")
+		if (len(rule.UBoot) > 0 || len(rule.RSP) > 0) && saved.Backend != "serial" {
+			return errors.New("boot and RSP access require a serial Channel")
 		}
 		if !rule.MatchesTarget(saved) || !rule.MatchesTarget(binding.channel) {
 			return errors.New("terminal permissions differ from the saved or verified target")
@@ -369,13 +379,13 @@ func (a *Application) ReloadChannelTerminalAccess(ctx context.Context, id string
 	if p.bindings[id] != binding {
 		return ErrChannelNotOwned
 	}
-	if len(rule.Read) != 0 || len(rule.Write) != 0 || len(rule.Exec) != 0 || len(rule.UBoot) != 0 {
+	if len(rule.Read) != 0 || len(rule.Write) != 0 || len(rule.Exec) != 0 || len(rule.UBoot) != 0 || len(rule.RSP) != 0 {
 		generation, resource := a.manager.RegistrationIdentity(binding.sessionID, binding.reference)
 		if generation != binding.generation || resource != id {
 			// During final cleanup the owner can still withdraw a subset of
 			// existing archive readers. Only a live, verified registration
 			// may receive a new or rotated credential.
-			if len(rule.Write) != 0 || len(rule.Exec) != 0 || len(rule.UBoot) != 0 {
+			if len(rule.Write) != 0 || len(rule.Exec) != 0 || len(rule.UBoot) != 0 || len(rule.RSP) != 0 {
 				return ErrChannelNotOwned
 			}
 			current := p.terminalPolicies[binding.reference].rule.Read

@@ -83,7 +83,8 @@ type bridgeStart struct {
 type bridgeRun struct {
 	principal      resultOwner
 	connection     config.ManualConnection
-	interruption   taskRecord
+	interruption   *config.ActiveTaskRecord
+	submitted      bool // Relay owns this until workerDone; restoration and cleanup then hold op.
 	updated        time.Time
 	clientIdentity session.ClientIdentity
 	app            *Application
@@ -97,6 +98,9 @@ type bridgeRun struct {
 	endpoint       *debugger.Endpoint
 	cancel         context.CancelCauseFunc
 	credential     *credentialUse
+	access         terminalTaskAccess // Immutable across requests, including retries.
+	workerCtx      context.Context    // Bridge lifetime shared with bounded management recovery.
+	stopAccess     func()
 	workerDone     chan struct{}
 	finished       chan struct{}
 	relayErr       error
@@ -120,7 +124,7 @@ func (c *bridgeCoordinator) get(id, owner string) (*bridgeRun, error) {
 // but does not send an RSP probe or infer readiness from silence/history. Output
 // begins at the current cursor, never by replaying terminal history. Setup errors
 // release the lease without mutating target bytes. Retention is bounded to 128.
-func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) (BridgeStartResult, error) {
+func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) (result BridgeStartResult, err error) {
 	if err := ctx.Err(); err != nil {
 		return BridgeStartResult{}, err
 	}
@@ -134,6 +138,17 @@ func (a *Application) StartRSPBridge(ctx context.Context, q BridgeStartRequest) 
 	if source.metadata.Transport != serialTransportName || terminal.State() != session.StateOpen {
 		return BridgeStartResult{}, errors.New("RSP bridge requires an open serial Session")
 	}
+	access, err := a.captureTerminalTask(ctx, source.metadata.Reference, externalRSPBridge)
+	if err != nil {
+		return BridgeStartResult{}, err
+	}
+	ctx, stopAccess := access.watch(ctx)
+	defer func() {
+		if denied := access.denied(); denied != nil {
+			result, err = BridgeStartResult{}, denied
+		}
+		stopAccess()
+	}()
 	ctx, finish, idleErr := a.beginHostWork(ctx, source.metadata.Reference)
 	if idleErr != nil {
 		return BridgeStartResult{}, idleErr
@@ -211,12 +226,12 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 	if err != nil {
 		return nil, err
 	}
-	var record taskRecord
+	var record *config.ActiveTaskRecord
 	release := true
 	defer func() {
 		if release {
 			_ = a.releaseTaskLease(terminal, reference, owner)
-			if recordErr := record.finish(); recordErr != nil {
+			if recordErr := finishDebugRecord(record, false); recordErr != nil {
 				err = errors.Join(err, recordErr)
 			}
 		}
@@ -227,7 +242,7 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 	ctx, cancelSetup := context.WithCancelCause(ctx)
 	defer cancelSetup(nil)
 	defer a.bindControlCancellation(terminal.ID(), reference, owner, cancelSetup)()
-	record, err = beginTaskRecord(ctx, a.interruptions, "RSP-"+id)
+	record, err = openTaskRecord(ctx, a.interruptions, "RSP-"+id)
 	if err != nil {
 		return nil, err
 	}
@@ -248,7 +263,7 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 		return nil, err
 	}
 	workerCtx, cancel := context.WithCancelCause(context.Background())
-	r := &bridgeRun{principal: source.owner, connection: source.connection, updated: time.Now(), clientIdentity: ClientIdentityFromContext(ctx), app: a, terminal: terminal, request: q, interruption: record, id: "RSP-" + id, owner: owner, endpoint: endpoint, cancel: cancel, workerDone: make(chan struct{}), finished: make(chan struct{})}
+	r := &bridgeRun{access: terminalTaskFrom(ctx), principal: source.owner, connection: source.connection, updated: time.Now(), clientIdentity: ClientIdentityFromContext(ctx), app: a, terminal: terminal, request: q, interruption: record, id: "RSP-" + id, owner: owner, endpoint: endpoint, cancel: cancel, workerDone: make(chan struct{}), finished: make(chan struct{})}
 	now := time.Now()
 	r.status = BridgeStatus{Control: lease.Control, BridgeID: r.id, SessionID: terminal.ID(), State: "listening", Address: endpoint.Connection().Address, ExpiresAt: now.Add(debugClientTTL), MaxExpiresAt: now.Add(bridgeMaxLifetime), TargetState: "unverified", Warning: bridgeReadinessWarning}
 	r.reference = reference
@@ -274,6 +289,9 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 		}
 		workerCtx = context.WithValue(workerCtx, credentialUseKey{}, r.credential)
 	}
+	// Register the independent worker before exposing its descriptor. The
+	// request context may end as soon as the caller receives the reply.
+	r.workerCtx, r.stopAccess = r.access.watch(workerCtx)
 	if a.bridges.runs == nil {
 		a.bridges.runs = make(map[string]*bridgeRun)
 	}
@@ -281,8 +299,8 @@ func (a *Application) openBridge(ctx context.Context, q BridgeStartRequest, term
 	a.bridges.mu.Unlock()
 	release = false
 	r.publish("listening")
-	go r.relay(workerCtx, cursor)
-	go r.monitor(workerCtx)
+	go r.relay(r.workerCtx, cursor)
+	go r.monitor(r.workerCtx)
 	return r, nil
 }
 
@@ -319,8 +337,18 @@ func (r *bridgeRun) startResult(ctx context.Context) (BridgeStartResult, error) 
 	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
 		return BridgeStartResult{}, err
 	}
+	if err := r.access.denied(); err != nil {
+		return BridgeStartResult{}, err
+	}
+	if r.credential != nil && r.credential.accessDenied() {
+		return BridgeStartResult{}, ErrClientPermissionDenied
+	}
+	s := r.snapshot()
+	if bridgeEnded(s.State) {
+		return BridgeStartResult{}, errors.New("bridge has ended; query its status for the retained outcome")
+	}
 	info := r.endpoint.Connection()
-	return BridgeStartResult{Status: r.snapshot(), Connection: &info}, nil
+	return BridgeStartResult{Status: s, Connection: &info}, nil
 }
 
 func (r *bridgeRun) publish(state string) {
@@ -348,6 +376,16 @@ func (r *bridgeRun) setState(state string, err error) {
 
 func (r *bridgeRun) relay(ctx context.Context, cursor session.OutputCursor) {
 	defer close(r.workerDone)
+	// Renewal can hold op while waiting for a blocked relay write. Closing
+	// that exact stream on withdrawal allows both relay and manager to exit.
+	closed := make(chan error, 1)
+	stop := context.AfterFunc(ctx, func() {
+		var err error
+		if errors.Is(context.Cause(ctx), ErrClientPermissionDenied) {
+			err = r.app.isolateRevokedTerminalTask(r.terminal.ID(), r.reference, r.owner, true)
+		}
+		closed <- err
+	})
 	conn, err := r.endpoint.Accept(ctx)
 	if err == nil {
 		// Only the worker transitions listening -> connected -> disconnected.
@@ -356,6 +394,9 @@ func (r *bridgeRun) relay(ctx context.Context, cursor session.OutputCursor) {
 		err = debugger.Relay(ctx, conn, &bridgeSessionStream{run: r, cursor: cursor})
 		conn.Close()
 		err = errors.Join(err, r.endpoint.ClientError())
+	}
+	if !stop() {
+		err = errors.Join(err, <-closed)
 	}
 	r.mu.Lock()
 	r.relayErr = err
@@ -370,6 +411,9 @@ type bridgeSessionStream struct {
 
 func (s *bridgeSessionStream) Read(ctx context.Context) ([]byte, bool, error) {
 	chunk, err := s.run.terminal.ReadOutput(ctx, s.cursor, 32*1024)
+	if denied := s.run.access.denied(); denied != nil {
+		return nil, false, denied
+	}
 	if u := s.run.credential; u != nil && u.accessDenied() {
 		return nil, false, ErrClientPermissionDenied
 	}
@@ -382,7 +426,13 @@ func (s *bridgeSessionStream) Read(ctx context.Context) ([]byte, bool, error) {
 
 func (s *bridgeSessionStream) Write(ctx context.Context, data []byte) error {
 	r := s.run
-	_, err := r.app.writeToRegistration(ctx, r.terminal, r.reference, r.reference, taskLeaseOwner(r.owner), session.WriteRequest{Actor: session.ActorSystem, Data: data})
+	if denied := r.access.denied(); denied != nil {
+		return denied
+	}
+	n, err := r.app.writeToRegistration(ctx, r.terminal, r.reference, r.reference, taskLeaseOwner(r.owner), session.WriteRequest{Actor: session.ActorSystem, Data: data})
+	if n > 0 {
+		r.submitted = true
+	}
 	if err != nil && !errors.Is(err, context.Canceled) {
 		err = fmt.Errorf("%w: %w", errBridgeSessionIO, err)
 	}
@@ -424,7 +474,10 @@ func (r *bridgeRun) maintain() {
 	cause := r.relayErr
 	r.mu.Unlock()
 	now := time.Now()
+	denied := r.access.denied()
 	switch {
+	case denied != nil:
+		cause = denied
 	case errors.Is(cause, debugger.ErrDataLost), errors.Is(cause, errBridgeSessionIO):
 	case r.terminal.State() != session.StateOpen:
 		cause = errors.New("serial Session disconnected during RSP bridge")
@@ -485,12 +538,22 @@ func (r *bridgeRun) end(state string, cause error) {
 		cause = errors.Join(cause, fmt.Errorf("close serial Session: %w", err))
 	}
 	<-r.workerDone
+	if errors.Is(cause, ErrClientPermissionDenied) {
+		// The relay may have isolated its own blocked stream while management
+		// was queued. Keep its I/O evidence alongside the revocation cause.
+		r.mu.Lock()
+		if errors.Is(r.relayErr, errBridgeSessionIO) {
+			cause = errors.Join(cause, r.relayErr)
+		}
+		r.mu.Unlock()
+	}
 	r.endpoint.Close()
 	r.finish(state, cause)
 }
 
 func (r *bridgeRun) finish(state string, cause error) {
-	if err := r.interruption.finish(); err != nil {
+	r.stopAccess()
+	if err := finishDebugRecord(r.interruption, r.submitted && state != "restored"); err != nil {
 		r.mu.Lock()
 		r.status.RecordWarning = err.Error()
 		r.mu.Unlock()
@@ -528,7 +591,10 @@ func (a *Application) guardBridgeWriter(ctx context.Context, r *bridgeRun) (cont
 	if !localOperator(ctx) {
 		ctx = ExternalControl(ctx)
 	}
-	return a.guardConnection(ctx, r.connection)
+	if denied := r.access.denied(); denied != nil {
+		return nil, nil, denied
+	}
+	return a.guardConnection(context.WithValue(ctx, terminalTaskAccessKey{}, r.access), r.connection)
 }
 
 // RSPBridgeStatus reads active or retained state for the original credential
@@ -659,6 +725,11 @@ func (a *Application) lockBridgeManagement(ctx context.Context, id, owner string
 		return nil, nil, err
 	}
 	if !bridgeEnded(r.snapshot().State) {
+		if denied := r.access.denied(); denied != nil {
+			release()
+			return nil, nil, denied
+		}
+		ctx = context.WithValue(ctx, terminalTaskAccessKey{}, r.access)
 		ref, registered := a.manager.Reference(r.terminal.ID())
 		switch {
 		case !registered || ref != r.reference:
@@ -740,7 +811,7 @@ func (a *Application) RestoreRSPBridge(caller context.Context, id, owner, ttySta
 	r.setState("recovering", nil)
 	// TODO: Diagnose the reported serial-board restore timeout after GDB detach.
 	// The root cause is unconfirmed; see docs/development/known-issues.md.
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(r.workerCtx, 10*time.Second)
 	defer cancel()
 	// Closing the Channel on timeout also bounds a blocked probe write.
 	closed := make(chan struct{})
@@ -749,14 +820,21 @@ func (a *Application) RestoreRSPBridge(caller context.Context, id, owner, ttySta
 	if err == nil {
 		p := &terminalCommandProtocol{terminal: r.terminal, cursor: sessionOutputCursor(r.terminal), token: token}
 		command := rspBridgeRestoreCommand(ttyState, token)
-		_, err = a.writeToRegistration(ctx, r.terminal, r.reference, r.reference, taskLeaseOwner(r.owner), session.WriteRequest{Actor: session.ActorSystem, Data: []byte(command)})
+		var n int
+		n, err = a.writeToRegistration(ctx, r.terminal, r.reference, r.reference, taskLeaseOwner(r.owner), session.WriteRequest{Actor: session.ActorSystem, Data: []byte(command)})
+		if n > 0 {
+			r.submitted = true
+		}
 		if err == nil {
 			_, err = p.waitStart(ctx)
 		}
 	}
 	if !stop() {
 		<-closed
-		err = ctx.Err()
+		err = context.Cause(ctx)
+	}
+	if err == nil {
+		err = r.access.denied()
 	}
 	if err == nil && r.terminal.State() != session.StateOpen {
 		err = errors.New("serial Session closed during recovery")

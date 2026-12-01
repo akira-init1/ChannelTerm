@@ -8,7 +8,7 @@ ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：�
 
 可以為序列埠或 SSH 目標命名並儲存，再指定哪些 Agent 憑證可以查詢它。Host 確認綁定後，Agent 可以使用暱稱讀取終端輸出、傳送原始輸入或傳輸檔案，各項操作分別授權。[管理已儲存的通道](docs/reference/cli.md#saved-channels)。
 
-也可以讓 AI 使用 GDB 設定中斷點、逐步執行 Linux 程式、檢查變數。Windows 連序列埠、WSL2 跑 GDB；或保留共享序列埠主控台，讓 GDB 走開發板網路。[選擇除錯方案](#gdb-debugging)。
+也可以讓 AI 使用 GDB 設定中斷點、逐步執行 Linux 程式、檢查變數。Windows 連序列埠、WSL2 跑 GDB；或保留共享序列埠主控台，讓 GDB 走開發板網路。Agent 要開啟外部 GDB 橋接，需取得目前序列埠登記的 `rsp` 授權。[選擇除錯方案](#gdb-debugging)。
 
 > 本文是繁體中文入口。行為、參數與相容性以英文 [README](README.md)、目前原始碼及
 > `channelterm --help` 為準。

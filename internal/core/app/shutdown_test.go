@@ -3,35 +3,39 @@ package app
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
+	"github.com/gofrs/flock"
 )
 
 func TestHostShutdownWaitsForBridgeCleanup(t *testing.T) {
 	a, _ := bridgeFixture(t)
+	a.interruptions.Directory = t.TempDir()
 	start, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
 	run := a.bridges.runs[start.Status.BridgeID]
-	entered, resume := make(chan struct{}), make(chan struct{})
-	release := sync.OnceFunc(func() { close(resume) })
-	t.Cleanup(release)
-	run.op.Lock()
-	previous := run.interruption
-	run.interruption = func(context.Context) error {
-		close(entered)
-		<-resume
-		return previous.finish()
+	// Hold the real journal transaction after admission. The relay can stop,
+	// but the active marker cannot be retired until this lock is released.
+	lock := flock.New(filepath.Join(a.interruptions.Directory, "records.lock"))
+	if err := lock.Lock(); err != nil {
+		t.Fatal(err)
 	}
-	run.op.Unlock()
+	release := sync.OnceFunc(func() {
+		if err := lock.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	t.Cleanup(release)
 	done := make(chan error, 2)
 	go func() { done <- a.Shutdown(t.Context()) }()
 	select {
-	case <-entered:
+	case <-run.workerDone:
 	case err := <-done:
 		t.Fatalf("shutdown returned before bridge cleanup: %v", err)
 	case <-time.After(3 * time.Second):

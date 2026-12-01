@@ -347,6 +347,7 @@ channelterm agent session-access write grant SESSION_ID REGISTRATION_GENERATION 
 channelterm agent session-access write revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID
 ```
 
+Use `rsp` to authorize the external GDB bridge on this serial registration. Revoking `rsp` closes the active bridge and its original Session.
 Choose `uboot` to authorize managed boot entry on an open serial registration. Grant `exec` separately for reboot mode and `read` for diagnostic capture.
 Choose `exec` to permit a managed command on the verified registration. Choose `read` to expose the Session and its output, activity and events. Choose `write`
 to permit raw input, client leases and standalone control on this registration for an Agent
@@ -999,7 +1000,7 @@ change `attach`, `terminal_read`, or another observer's cursor.
 
 On the Host account, `channelterm task interrupted` lists managed transfers, terminal commands,
 U-Boot operations and GDB or RSP tasks whose Host exited before recording the end of cleanup.
-It also lists managed commands, U-Boot operations and managed GDB tasks that submitted input and
+It also lists managed commands, U-Boot operations and managed or external debugger tasks that submitted input and
 ended with an unconfirmed device outcome. Client-executed file leases appear when the Session or
 Host stopped before the client confirmed release. Each JSON row has
 a `task_id`, state `interrupted` and device outcome `unknown`. A live owner in the same directory

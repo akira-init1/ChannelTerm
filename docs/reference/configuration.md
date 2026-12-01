@@ -68,7 +68,8 @@ endpoint = "/dev/ttyUSB0"
 read = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
 # Enable raw input only for an intended writer with Host writes enabled.
 # write = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
-# On serial registrations, grant managed boot entry independently.
+# Serial registrations support independent grants for an external bridge and managed boot entry.
+# rsp = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
 # uboot = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
 # Grant the managed terminal_exec operation independently.
 # exec = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
@@ -83,7 +84,7 @@ publication leaves the current permission in force. Credential rotation requires
 a fresh entry. Human management and local operator access remain available.
 While the original registration is closing and its owner still holds the
 resource for cleanup, the owner can withdraw individual archive readers.
-Adding readers or publishing write or command permissions requires a verified open registration.
+Adding readers or publishing device operations requires a verified open registration.
 
 Discovery, file operations, terminal read, raw input and managed commands have independent permissions.
 Raw input, a client-issued lease and a standalone Agent control scope require `write`
@@ -92,6 +93,8 @@ Removing that writer and publishing again fences queued writes, cancels affected
 and preserves partial effects. An untouched terminal lease can release the stream. If a partial
 command may remain, the Host closes the affected registration. A new grant requires fresh admission.
 A managed command requires its own `exec` grant and Host write access. Withdrawing it cancels affected commands. The Host allows bounded cleanup and isolates the original stream if device I/O stalls.
+External GDB bridges require `rsp` on the serial registration and Host write access. The bridge keeps its grant after the starting client disconnects. Withdrawal cancels the relay and closes the original Session. A later grant requires a new bridge request.
+
 Managed boot entry requires `uboot` on the serial registration and Host write access. Reboot mode additionally requires `exec` because the caller supplies a shell command. Diagnostic capture additionally requires `read`. The executing Host cancels the task when any required grant is withdrawn. Republishing a grant admits only new tasks.
 Terminal read includes attachment events and requires no Host write grant.
 For an unbound Session, the executing Host keeps each Agent's temporary terminal
@@ -112,7 +115,7 @@ marker. A client file lease lost to expiry, Session closure or Host exit retains
 an unknown device outcome. A command also retains its marker after a failed nonzero startup write or
 unconfirmed shell recovery. A boot operation retains its marker when it submitted input and could
 not confirm the device outcome. A managed GDB task retains its marker after any submitted shell
-input until the Host verifies shell recovery. Closing a failed debugger or its Session releases the
+input until the Host verifies shell recovery. An external bridge retains its record if it submitted serial input and ended without verified restoration. Closing a failed debugger or its Session releases the
 marker for operator review. A managed serial task has a single `FT-` marker. The operator can
 inspect a surviving marker and acknowledge
 it locally. Storage must support OS locks. A full (512 pending records) or unwritable directory

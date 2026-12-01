@@ -68,6 +68,10 @@ export function savedChannelSummaries(value: unknown): SavedChannelSummary[] {
           terminalPermissions.push("uboot");
           continue;
         }
+        if (permission === "terminal.rsp" && backend === "serial") {
+          terminalPermissions.push("rsp");
+          continue;
+        }
         if (permission === "terminal.exec") {
           terminalPermissions.push("exec");
           continue;

@@ -8,7 +8,7 @@ ChannelTerm lässt Sie und Ihren KI-Client ein echtes serielles oder SSH-Termina
 
 Speichere einen seriellen oder SSH-Endpunkt unter einem Namen und lege fest, welche Agent-Zugangsdaten ihn sichtbar machen. Sobald der Host die Zuordnung bestätigt hat, kann der Agent unter diesem Namen Terminalausgaben lesen, Eingaben senden oder Dateien übertragen. Für diese Vorgänge gelten eigene Berechtigungen. [Gespeicherte Kanäle verwalten](docs/reference/cli.md#saved-channels).
 
-Mit GDB kann die KI Haltepunkte setzen, Linux-Programme schrittweise ausführen und Variablen prüfen. Verbinden Sie den seriellen Port unter Windows und starten Sie GDB in WSL2, oder behalten Sie die gemeinsame Konsole, während GDB das Board über Ethernet erreicht. [Debugging-Aufbau wählen](#gdb-debugging).
+Mit GDB kann die KI Haltepunkte setzen, Linux-Programme schrittweise ausführen und Variablen prüfen. Verbinden Sie den seriellen Port unter Windows und starten Sie GDB in WSL2, oder behalten Sie die gemeinsame Konsole, während GDB das Board über Ethernet erreicht. Um eine externe GDB-Brücke zu öffnen, benötigt der Agent die Berechtigung `rsp` für die serielle Registrierung. [Debugging-Aufbau wählen](#gdb-debugging).
 
 > Dieses Dokument ist der deutschsprachige Einstieg. Für Verhalten, Optionen und Kompatibilität
 > sind das englische [README](README.md), der aktuelle Quellcode und `channelterm --help`

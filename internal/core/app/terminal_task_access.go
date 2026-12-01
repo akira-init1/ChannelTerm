@@ -29,15 +29,14 @@ func (task terminalTaskAccess) denied() error {
 	return nil
 }
 
-// guardTerminalTask captures all required grants in one publication snapshot.
-// A replacement grant cannot revive a previously admitted task. Physical write
-// admission also checks the captured lifetimes synchronously under the lease gate.
-func (a *Application) guardTerminalTask(ctx context.Context, id, ref, owner string, effects ...terminalEffect) (context.Context, func(*error), error) {
+// captureTerminalTask binds an operation to one snapshot of its required
+// grants. A later publication can cancel this task but cannot revive it.
+func (a *Application) captureTerminalTask(ctx context.Context, ref string, effects ...terminalEffect) (terminalTaskAccess, error) {
 	if len(effects) == 0 {
-		return nil, nil, ErrClientPermissionDenied
+		return nil, ErrClientPermissionDenied
 	}
 	if localOperator(ctx) || CheckClientAccess(ctx, ClientManage) == nil {
-		return ctx, func(*error) {}, nil
+		return nil, nil
 	}
 	clientID, issuance := ClientIdentityFromContext(ctx).ID, credentialGeneration(ctx)
 	task := make(terminalTaskAccess, 0, len(effects))
@@ -47,12 +46,41 @@ func (a *Application) guardTerminalTask(ctx context.Context, id, ref, owner stri
 		grant := policy.grant(clientID, issuance, effect)
 		if grant == nil {
 			a.access.mu.Unlock()
-			return nil, nil, effect.denied()
+			return nil, effect.denied()
 		}
 		task = append(task, requiredTerminalGrant{effect, grant})
 	}
 	a.access.mu.Unlock()
+	return task, nil
+}
 
+// watch binds cancellation to this use of the captured grants. A detached
+// worker installs its own watch before returning to the starting request.
+func (task terminalTaskAccess) watch(ctx context.Context) (context.Context, func()) {
+	work, cancel := context.WithCancelCause(context.WithValue(ctx, terminalTaskAccessKey{}, task))
+	stops := make([]func() bool, 0, len(task))
+	for _, required := range task {
+		stops = append(stops, context.AfterFunc(required.grant.lifetime, func() {
+			cancel(required.effect.denied())
+		}))
+	}
+	return work, func() {
+		for _, stop := range stops {
+			stop()
+		}
+		cancel(nil)
+	}
+}
+
+// guardTerminalTask fences a synchronous operation through its last device write.
+func (a *Application) guardTerminalTask(ctx context.Context, id, ref, owner string, effects ...terminalEffect) (context.Context, func(*error), error) {
+	task, err := a.captureTerminalTask(ctx, ref, effects...)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(task) == 0 {
+		return ctx, func(*error) {}, nil
+	}
 	work, cancel := context.WithCancelCause(context.WithValue(ctx, terminalTaskAccessKey{}, task))
 	done := make(chan struct{})
 	stops := make([]func() bool, 0, len(task))
@@ -62,7 +90,7 @@ func (a *Application) guardTerminalTask(ctx context.Context, id, ref, owner stri
 			select {
 			case <-done:
 			case <-time.After(terminalCommandRecoveryTimeout):
-				a.isolateRevokedTerminalTask(id, ref, owner)
+				a.isolateRevokedTerminalTask(id, ref, owner, false)
 			}
 		}))
 	}
@@ -87,16 +115,17 @@ func (a *Application) guardTerminalTask(ctx context.Context, id, ref, owner stri
 // A blocked Channel write may outlive context cancellation. Claim only the
 // original task's stream, under the same lock as lease replacement, then close
 // outside that lock. A successor on the same registration owns a different lease.
-func (a *Application) isolateRevokedTerminalTask(id, ref, owner string) {
+func (a *Application) isolateRevokedTerminalTask(id, ref, owner string, onlyBlockedWrite bool) error {
 	a.leases.mu.Lock()
 	lease := a.leases.leases[id]
-	if lease.sessionReference != ref || !lease.heldBy(taskLeaseOwner(owner)) || !lease.writeAttempted {
+	if lease.sessionReference != ref || !lease.heldBy(taskLeaseOwner(owner)) || !lease.writeAttempted || onlyBlockedWrite && a.leases.activeWrites[id] == 0 {
 		a.leases.mu.Unlock()
-		return
+		return nil
 	}
 	terminal, claimed := a.manager.TakeRegistrationForClose(id, ref)
 	a.leases.mu.Unlock()
 	if claimed {
-		_ = a.manager.CloseRemoved(terminal, ref, "permission_revoked")
+		return a.manager.CloseRemoved(terminal, ref, "permission_revoked")
 	}
+	return nil
 }

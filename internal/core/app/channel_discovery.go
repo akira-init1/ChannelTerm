@@ -94,7 +94,7 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 	if saved.Backend == "ssh" {
 		protocols = []string{"scp", "sftp"}
 	} else if saved.Backend == "serial" {
-		info.Capabilities = append(info.Capabilities, "terminal.uboot")
+		info.Capabilities = append(info.Capabilities, "terminal.uboot", "terminal.rsp")
 	}
 	for _, protocol := range protocols {
 		info.Capabilities = append(info.Capabilities, "file."+protocol+".receive", "file."+protocol+".send")
@@ -114,7 +114,12 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 	canWrite := writeAllowed && policy.grant(owner.clientID, owner.credential, rawTerminalInput) != nil
 	canExec := writeAllowed && policy.grant(owner.clientID, owner.credential, managedTerminalCommand) != nil
 	canBoot := writeAllowed && saved.Backend == "serial" && policy.grant(owner.clientID, owner.credential, bootEntry) != nil
+	canRSP := writeAllowed && saved.Backend == "serial" && policy.grant(owner.clientID, owner.credential, externalRSPBridge) != nil
 	a.access.mu.Unlock()
+	if canRSP {
+		info.Permissions = append(info.Permissions, "terminal.rsp")
+		info.Availability = "terminal_granted"
+	}
 	if canBoot {
 		info.Permissions = append(info.Permissions, "terminal.uboot")
 		info.Availability = "terminal_granted"

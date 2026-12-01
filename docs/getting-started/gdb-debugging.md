@@ -14,6 +14,8 @@ and recovery steps. Installation follows the [Agent Skill instructions](mcp-serv
 | [External serial bridge](#external-gdb-over-a-prepared-serial-session) | Prepared serial Session to a Linux board; MCP manages ownership and `rsp-client` connects external GDB. |
 
 An SSH Session to another machine does not satisfy the managed backend's same-environment check.
+An Agent needs `rsp` on the current serial registration to open an external bridge. The executing Host can grant or withdraw this operation through [terminal permissions](../reference/configuration.md#saved-channel-terminal-permissions). Withdrawal closes the active bridge and its original Session.
+
 `debug_bridge_start` accepts only serial Sessions, not SSH Sessions or arbitrary TCP targets.
 
 ## Managed native Linux prerequisites

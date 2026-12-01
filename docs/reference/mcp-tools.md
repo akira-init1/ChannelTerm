@@ -1241,6 +1241,8 @@ The [target workflow](../getting-started/gdb-debugging.md#external-gdb-over-a-pr
 supports Linux boards with a compatible gdbserver over serial; it has no board-model or target-CPU
 restriction. Bare-metal debugging is outside scope.
 
+An Agent needs Host write access and an independent `rsp` grant on the original serial registration. Withdrawal stops the relay and closes the original Session. Republishing the grant cannot revive an old descriptor. A start retry after the bridge has ended returns an error. Use `debug_bridge_status` to retrieve the outcome. The original principal can inspect the final status with its management capability. If serial input was submitted without verified restoration, the Host retains an interruption record.
+
 An HTTP Agent can leave after starting a bridge. If the executing Host enforces
 retirement of that Agent credential, it shuts down the bridge and closes its
 original serial Session. The resulting failure leaves target state unverified.

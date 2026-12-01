@@ -17,7 +17,7 @@ func runSessionAccess(ctx context.Context, args []string, out io.Writer) error {
 	flags.SetOutput(out)
 	endpoint := flags.String("endpoint", "", "executing Host MCP URL")
 	flags.Usage = func() {
-		fmt.Fprintln(out, "Usage: channelterm agent session-access [--endpoint MCP_URL] read|write|exec|uboot grant|revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID [GRANT_REFERENCE]")
+		fmt.Fprintln(out, "Usage: channelterm agent session-access [--endpoint MCP_URL] read|write|exec|uboot|rsp grant|revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID [GRANT_REFERENCE]")
 		fmt.Fprintln(out, "Verify the temporary Session with list --json. For grant, supply the current clients grant-ref value. Binding or closing the Session ends temporary access.")
 	}
 	if err := flags.Parse(args); err != nil {

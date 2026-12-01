@@ -150,6 +150,7 @@ func TestRSPBridgeLeaseFailureAndMaximumFailClosed(t *testing.T) {
 func TestQueuedBridgeRenewalCannotChangeDeadlinesAfterRevocation(t *testing.T) {
 	a, target := bridgeFixture(t)
 	agent := controlTestWriter(t, a, target.ID())
+	setFixtureBridgeGrant(t, a, agent, target.ID(), credentialGeneration(agent))
 	idle, err := a.SessionControl(agent, target.ID())
 	if err != nil {
 		t.Fatal(err)

@@ -47,6 +47,15 @@ func bridgeFixture(t *testing.T) (*Application, *fakeConnectedSession) {
 	return a, s
 }
 
+func setFixtureBridgeGrant(t *testing.T, a *Application, ctx context.Context, id, issuance string) {
+	t.Helper()
+	ref, _ := a.manager.Reference(id)
+	generation, _ := a.manager.RegistrationIdentity(id, ref)
+	if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), id, generation, "rsp", ClientIdentityFromContext(ctx).ID, issuance); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func bridgeRequest() BridgeStartRequest {
 	// Avoid competing with debugger package pool-allocation stress tests when
 	// independently built Go package tests run at the same time.
@@ -84,6 +93,7 @@ func TestBridgeManagementRequiresOriginalWriterAndPreservesRetainedOutcome(t *te
 		t.Fatal(err)
 	}
 	agent := controlTestWriter(t, a, target.ID())
+	setFixtureBridgeGrant(t, a, agent, target.ID(), credentialGeneration(agent))
 	idle, err := a.SessionControl(agent, target.ID())
 	if err != nil {
 		t.Fatal(err)
@@ -183,6 +193,144 @@ func TestRSPBridgeCloseAfterReconnectKeepsNewSessionAndLease(t *testing.T) {
 	}
 }
 
+func TestRSPGrantWithdrawalFencesDetachedRelayAndStartReplay(t *testing.T) {
+	a, original := bridgeFixture(t)
+	a.interruptions.Directory = t.TempDir()
+	agent := controlTestWriter(t, a, original.ID())
+	view, err := a.SessionControl(agent, original.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller := WithControlProof(agent, controlProof(view))
+	if got, err := a.StartRSPBridge(caller, bridgeRequest()); !errors.Is(err, ErrRSPGrantRequired) || got.Connection != nil || len(a.bridges.runs) != 0 {
+		t.Fatal("raw writer started a bridge", got.Status, err)
+	}
+	ref, _ := a.manager.Reference(original.ID())
+	gen, _ := a.manager.RegistrationIdentity(original.ID(), ref)
+	setFixtureBridgeGrant(t, a, agent, original.ID(), credentialGeneration(agent))
+	if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), original.ID(), gen, "write", fixtureWriterID, ""); err != nil {
+		t.Fatal(err)
+	}
+	request, cancel := context.WithCancel(caller)
+	started, err := a.StartRSPBridge(request, bridgeRequest())
+	cancel()
+	if err != nil || started.Connection == nil {
+		t.Fatal("independent bridge permission", err)
+	}
+	r := a.bridges.runs[started.Status.BridgeID]
+	conn, err := debugger.DialBridge(t.Context(), *started.Connection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.Write([]byte("prior")); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for string(original.writtenData()) != "prior" {
+		if time.Now().After(deadline) {
+			t.Fatal("detached relay did not submit authorized input")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	// Keep cleanup queued. The old grant must already fence replay and data
+	// even if the administrator immediately republishes the same issuance.
+	func() {
+		r.op.Lock()
+		defer r.op.Unlock()
+		setFixtureBridgeGrant(t, a, agent, original.ID(), "")
+		setFixtureBridgeGrant(t, a, agent, original.ID(), credentialGeneration(agent))
+		if got, err := r.startResult(caller); !errors.Is(err, ErrRSPGrantRequired) || got.Connection != nil {
+			t.Fatal("regrant revived a descriptor", err)
+		}
+		stream := bridgeSessionStream{run: r}
+		original.emitOutput([]byte("fixture"))
+		if data, _, err := stream.Read(context.WithoutCancel(r.workerCtx)); !errors.Is(err, ErrRSPGrantRequired) || len(data) != 0 {
+			t.Fatal("revoked relay exposed copied data", err)
+		}
+		if err := stream.Write(context.WithoutCancel(r.workerCtx), []byte("fixture")); !errors.Is(err, ErrRSPGrantRequired) || string(original.writtenData()) != "prior" {
+			t.Fatal("revoked relay submitted bytes", err)
+		}
+	}()
+	select {
+	case <-r.finished:
+	case <-time.After(3 * time.Second):
+		t.Fatal("withdrawal did not finish bridge cleanup")
+	}
+	if got := r.snapshot(); got.State != "failed" || original.State() != session.StateClosed {
+		t.Fatal("unexpected cleanup outcome", got.State, original.State())
+	}
+	assertBridgePortReleased(t, started.Status.Address)
+	rows, err := a.interruptions.List(t.Context())
+	if err != nil || len(rows) != 1 || rows[0].ID != r.id || rows[0].State != "interrupted" || rows[0].DeviceOutcome != "unknown" {
+		t.Fatal("missing previously submitted input outcome", rows, err)
+	}
+}
+
+func TestRSPWithdrawalUnblocksSerialWriteWhileRenewalHoldsManagement(t *testing.T) {
+	a, first := bridgeFixture(t)
+	a.manager.Remove(first.ID())
+	blocked := newBlockingWriteSession(first.ID())
+	if err := a.manager.RegisterWithMetadata(blocked, session.SessionMetadata{Transport: "serial"}); err != nil {
+		t.Fatal(err)
+	}
+	defer blocked.Close()
+	agent := controlTestWriter(t, a, first.ID())
+	setFixtureBridgeGrant(t, a, agent, first.ID(), credentialGeneration(agent))
+	idle, err := a.SessionControl(agent, first.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := a.StartRSPBridge(WithControlProof(agent, controlProof(idle)), bridgeRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := a.bridges.runs[result.Status.BridgeID]
+	conn, err := debugger.DialBridge(t.Context(), *result.Connection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.Write([]byte("fixture")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-blocked.writeStarted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("relay did not reach serial write")
+	}
+	renew := make(chan error, 1)
+	go func() {
+		_, err := a.RenewRSPBridge(WithControlProof(agent, result.Status.Control), r.id, bridgeTestOwner)
+		renew <- err
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for r.op.TryLock() {
+		r.op.Unlock()
+		if time.Now().After(deadline) {
+			t.Fatal("renewal did not enter management")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	setFixtureBridgeGrant(t, a, agent, first.ID(), "")
+	select {
+	case err := <-renew:
+		if err == nil {
+			t.Fatal("renewal was admitted after withdrawal")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("revocation deadlocked behind the renewal and serial write")
+	}
+	select {
+	case <-r.finished:
+	case <-time.After(3 * time.Second):
+		t.Fatal("bridge cleanup did not finish")
+	}
+	if r.snapshot().State != "failed" || blocked.State() != session.StateClosed {
+		t.Fatal("revoked bridge still active")
+	}
+}
+
 func TestRetiredCredentialClosesDetachedRSPBridge(t *testing.T) {
 	for _, state := range []string{"listening", "connected"} {
 		t.Run(state, func(t *testing.T) {
@@ -195,6 +343,7 @@ func TestRetiredCredentialClosesDetachedRSPBridge(t *testing.T) {
 				t.Fatal(err)
 			}
 			host, ctx, finishRequest, id := credentialTestWriter(t, a, original.ID())
+			setFixtureBridgeGrant(t, a, ctx, original.ID(), credentialGeneration(ctx))
 			result, err := a.StartRSPBridge(ctx, bridgeRequest())
 			if err != nil {
 				t.Fatal(err)
@@ -563,6 +712,9 @@ func TestRSPBridgeVerifiedRestorationAndEchoFailure(t *testing.T) {
 			if verified {
 				if err != nil || status.State != "restored" || status.TargetState != "shell_verified" {
 					t.Fatalf("restore: %+v %v", status, err)
+				}
+				if replay, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest()); err == nil || replay.Connection != nil {
+					t.Fatal("restored bridge returned its old descriptor", err)
 				}
 				if _, err := a.WriteSession(WithLocalOperator(context.Background()), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("safe\n")}); err != nil {
 					t.Fatal(err)

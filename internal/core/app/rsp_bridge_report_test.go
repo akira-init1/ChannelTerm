@@ -120,6 +120,7 @@ func TestRSPBridgeReportsDoNotControlRelay(t *testing.T) {
 func TestBridgeReportRequiresCurrentWriterAfterWaiting(t *testing.T) {
 	a, target := bridgeFixture(t)
 	agent := controlTestWriter(t, a, target.ID())
+	setFixtureBridgeGrant(t, a, agent, target.ID(), credentialGeneration(agent))
 	idle, err := a.SessionControl(agent, target.ID())
 	if err != nil {
 		t.Fatal(err)

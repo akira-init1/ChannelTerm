@@ -534,6 +534,8 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	}
 	message := err.Error()
 	switch {
+	case errors.Is(err, app.ErrRSPGrantRequired):
+		message += ". Ask the operator to verify RSP bridge access on this serial registration."
 	case errors.Is(err, app.ErrTerminalBootGrantRequired):
 		message += ". Ask the operator to verify boot operation access on this serial registration."
 	case errors.Is(err, app.ErrTerminalExecGrantRequired):

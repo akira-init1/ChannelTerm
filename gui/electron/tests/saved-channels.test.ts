@@ -111,11 +111,11 @@ test("saved Channel IPC limits response fields and rejects malformed identities,
         ...row,
         backend: "serial",
         state: "connected",
-        permissions: ["channel.discover", "terminal.uboot"],
+        permissions: ["channel.discover", "terminal.uboot", "terminal.rsp"],
       },
     ],
   });
-  assert.deepEqual(serial?.terminalPermissions, ["uboot"]);
+  assert.deepEqual(serial?.terminalPermissions, ["uboot", "rsp"]);
   assert.ok(connected);
   assert.deepEqual(connected.terminalPermissions, ["read", "exec", "write"]);
   assert.deepEqual(connected.filePermissions, [
@@ -142,6 +142,13 @@ test("saved Channel IPC limits response fields and rejects malformed identities,
     [{ ...row, permissions: ["channel.discover", "file.sftp.send"] }],
     [{ ...row, permissions: ["channel.discover", "terminal.read"] }],
     [{ ...row, permissions: ["channel.discover", "terminal.exec"] }],
+    [
+      {
+        ...row,
+        state: "connected",
+        permissions: ["channel.discover", "terminal.rsp"],
+      },
+    ],
     [
       {
         ...row,
