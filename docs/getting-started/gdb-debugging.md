@@ -374,7 +374,9 @@ object, not the MCP Bearer token or management `owner`.
 
 1. Open the serial Session on the Windows Host using the normal serial workflow. Record the actual
    port, baud, data bits, parity, stop bits, and flow-control settings. Do not guess board settings.
-   Call `terminal_open_serial` through MCP. This is an **illustrative configuration**, valid only if
+   A human management client can call `terminal_open_serial` through MCP. For an Agent workflow,
+   open the device from the CLI or desktop and grant `rsp` on that registration.
+   This is an **illustrative configuration**, valid only if
    every setting has been independently confirmed for your board:
 
    ```json

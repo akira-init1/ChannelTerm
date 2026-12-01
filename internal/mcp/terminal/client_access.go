@@ -132,12 +132,12 @@ func clientEffect(name string) app.ClientEffect {
 		"terminal_list_serial_ports", "terminal_list_devices", "terminal_read_device_events", "terminal_get_connection_decision",
 		"terminal_read_diagnostic", "debug_overview", "debug_bridge_list", "debug_bridge_status", "terminal_session_attach", "terminal_session_detach":
 		return app.ClientRead
-	case "terminal_write", "terminal_write_leased", "terminal_exec", "terminal_open_serial", "terminal_enter_uboot",
+	case "terminal_write", "terminal_write_leased", "terminal_exec", "terminal_enter_uboot",
 		"terminal_report_file_transfer", "terminal_acquire_lease", "terminal_renew_lease",
 		"terminal_release_lease", "terminal_file_transfer_checkpoint", "terminal_export_diagnostics",
 		"debug_observation_register", "debug_observation_report", "debug_start", "debug_command", "debug_events", "debug_stop", "debug_bridge_start", "debug_bridge_renew", "debug_bridge_close", "debug_bridge_restore", "debug_bridge_report":
 		return app.ClientWrite
-	case "terminal_close", "terminal_begin_file_transfer_cancel", "terminal_resolve_file_transfer_cancel":
+	case "terminal_open_serial", "terminal_close", "terminal_begin_file_transfer_cancel", "terminal_resolve_file_transfer_cancel":
 		return app.ClientManage
 	default:
 		return app.ClientUnknown

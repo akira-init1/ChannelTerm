@@ -279,7 +279,8 @@ emitting `appeared` events. Discovery never opens a port or creates a Session.
 
 The discovery decision policy is `ask`, `auto`, or `deny`. `--connection-policy` overrides the
 configuration value; an omitted value defaults to `ask`. The policy only tells an MCP client what to
-do after discovery. It does not itself prompt, connect, or block a user-requested open.
+do after discovery. A human operator opens the selected port in the CLI or desktop and grants
+the Agent access to that registration. A `connect` decision carries no device permission.
 
 ## Waiting for a file transfer
 

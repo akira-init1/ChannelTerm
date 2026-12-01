@@ -163,7 +163,7 @@ Ctrl+] q    Salir de este CLI; también se detiene cualquier Host temporal que l
 Ctrl+] ?    Mostrar la ayuda local de secuencias de escape
 ```
 
-Consulte la [referencia CLI](docs/reference/cli.md#attach) para todos los controles locales y el [flujo MCP](docs/getting-started/mcp-server.md) para configurar clientes y crear Sessions desde la IA.
+Consulte la [referencia CLI](docs/reference/cli.md#attach) para todos los controles locales y el [flujo MCP](docs/getting-started/mcp-server.md) para configurar clientes y dar acceso al agente a las Sessions abiertas por el operador.
 
 Supervisa las llamadas de agentes registrados con `channelterm agent activity --watch` en otro terminal o desde **Ver > Actividad de agentes** en la aplicación de escritorio. Ambas vistas consultan el mismo Host. [Supervisar la actividad de agentes](docs/getting-started/mcp-server.md#monitor-agent-activity).
 

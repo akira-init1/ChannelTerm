@@ -98,6 +98,9 @@ func TestHTTPClientGrantsEnforceReadOnlyAndImmediateRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	call(ai, "terminal_write", write, false)
+	// This credential can write the authorized board. Choosing a raw port or
+	// asking the Host to save connection settings requires an operator.
+	call(ai, "terminal_open_serial", map[string]any{"port": "fixture", "wake": true, "save": "example"}, true)
 	call(ai, "terminal_close", map[string]any{"session_id": "board"}, true)
 	list, err := manageAgent(t.Context(), manager.URL, app.AgentRequest{Action: "list"})
 	if err != nil || list.Agents == nil || len(list.Agents) != 2 || !list.Agents[0].WriteAllowed || list.Agents[1].WriteAllowed || list.Token != "" {

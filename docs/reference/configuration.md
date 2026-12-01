@@ -307,7 +307,7 @@ its destination if publication was uncertain, and remove only that job's local d
 owned remote staging directory described in the [resume workflow](../getting-started/file-transfer.md#manual-resume-for-serial-files-and-directories).
 No CLI/GUI action recursively removes arbitrary device paths or a published destination.
 
-CLI and MCP serial opens use `LoadOrCreate`, which creates a minimal `config.toml` with owner-only
+Operator-authorized CLI and MCP serial opens use `LoadOrCreate`, which creates a minimal `config.toml` with owner-only
 file permissions where the platform honors them. `channelterm list` treats a missing configuration
 file as an empty profile list and does not create it. `channelterm install` also calls the same
 `LoadOrCreate` implementation: it creates a missing minimal file, preserves an existing valid file,

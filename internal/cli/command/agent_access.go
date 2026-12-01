@@ -27,6 +27,7 @@ func runAgentAccess(ctx context.Context, args []string, input io.Reader, output 
 		fmt.Fprintln(output, "Usage: channelterm agent access [--endpoint MCP_URL] [AGENT_NAME_OR_ID (--write | --read-only)]")
 		fmt.Fprintln(output, "With no Agent argument, use Up/Down and Enter to select an Agent and review the change.")
 		fmt.Fprintln(output, "For scripts, specify a full ID or unique exact display name and one access flag.")
+		fmt.Fprintln(output, "Opening a raw serial port or Host profile requires a human operator.")
 		fmt.Fprintln(output, "An explicit endpoint requires the target Host's management credential in CHANNELTERM_HTTP_AUTH_TOKEN.")
 		flags.PrintDefaults()
 	}

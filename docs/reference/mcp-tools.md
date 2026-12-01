@@ -456,13 +456,15 @@ count as connected; `failed` and `closed` Sessions do not.
 
 Important errors: missing/blank fields, cancellation, or unavailable Device Registry. Safety: the
 tool never prompts, opens, closes, or writes. `ask` requires client-obtained user approval;
-`connect` permits a client-controlled open only when connection settings are known. `deny` affects
-discovery-driven behavior, not an explicit user request.
+`connect` recommends opening the endpoint with known settings. The operator still needs
+management authority. `deny` applies to discovery-driven opens.
 
 ## `terminal_open_serial`
 
-Purpose: resolve serial configuration, optionally save it, connect or reuse a Session, and register
-it with the host Manager.
+A human management client can resolve serial configuration, optionally save it, and open or
+reuse a Session. Agent credentials receive `permission_denied` before profile resolution,
+including when requesting reuse. To migrate an Agent workflow, have the operator open the
+verified device in the CLI or desktop and grant the required operations on its registration.
 
 - Required input: no schema field is always required, but profile resolution and overrides must
   produce a non-empty port.

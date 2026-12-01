@@ -164,7 +164,7 @@ Ctrl+] q    Quitter ce CLI ; un Host temporaire détenu par cet attachement s’
 Ctrl+] ?    Afficher l’aide locale des séquences d’échappement
 ```
 
-Consultez la [référence CLI](docs/reference/cli.md#attach) pour toutes les commandes locales et le [guide MCP](docs/getting-started/mcp-server.md) pour la configuration des clients et la création de Sessions par l’IA.
+Consultez la [référence CLI](docs/reference/cli.md#attach) pour toutes les commandes locales et le [guide MCP](docs/getting-started/mcp-server.md) pour la configuration des clients et l’accès des agents aux Sessions ouvertes par l’opérateur.
 
 Surveillez les appels des agents enregistrés avec `channelterm agent activity --watch` dans un terminal séparé ou via **Affichage > Activité des agents** dans l’application de bureau. Les deux interfaces consultent le même hôte. [Surveiller l’activité des agents](docs/getting-started/mcp-server.md#monitor-agent-activity).
 

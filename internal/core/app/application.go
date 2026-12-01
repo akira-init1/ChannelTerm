@@ -183,7 +183,7 @@ func (a *Application) OpenSerial(ctx context.Context, request OpenSerialRequest)
 	if a == nil || a.serial == nil {
 		return OpenSerialResult{}, ErrNilApplicationManager
 	}
-	if err := a.checkOpenAccess(ctx, ClientWrite); err != nil {
+	if err := a.checkOpenAccess(ctx); err != nil {
 		return OpenSerialResult{}, err
 	}
 	ctx, finish, err := a.beginHostWork(ctx, "")

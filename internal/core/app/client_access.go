@@ -92,32 +92,29 @@ func localOperator(ctx context.Context) bool {
 		ctx.Value(clientContextKey{}) == nil && ctx.Value(instanceProofKey{}) == nil
 }
 
-// checkOpenAccess runs before reading profiles, reserving endpoints or authenticating
-// to a device. SSH setup needs the human management grant used by desktop setup.
-// Serial automation additionally needs a live instance which can open new targets.
-func (a *Application) checkOpenAccess(ctx context.Context, effect ClientEffect) error {
+// checkOpenAccess admits operator-selected endpoints and Host profiles before
+// configuration or device I/O. A grant on a live terminal cannot select a new target.
+func (a *Application) checkOpenAccess(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if effect != ClientWrite && effect != ClientManage {
-		return ErrClientPermissionDenied
-	}
-	if err := CheckClientAccess(ctx, effect); err != nil {
+	if err := CheckClientAccess(ctx, ClientManage); err != nil {
 		return err
 	}
 	if localOperator(ctx) {
 		return nil
 	}
 	client := ClientIdentityFromContext(ctx)
-	if effect == ClientManage {
-		if client.ParentInstanceID != "" {
-			return ErrClientPermissionDenied
-		}
-		// The human desktop connection dialog authenticates without a terminal
-		// instance. An instance supplied by another entry must still be live.
-		if client.InstanceID == "" {
-			return nil
-		}
+	proof, supplied := ctx.Value(instanceProofKey{}).(InstanceProof)
+	// BeginClientCall assigns provenance to the current open. Only delegation
+	// or a caller-supplied operation use restricts the caller to another task.
+	if client.ParentInstanceID != "" || proof.UseID != "" {
+		return ErrClientPermissionDenied
+	}
+	// The desktop SSH dialog authenticates directly. Verify any instance
+	// proof supplied by a caller, including one not yet bound to an identity.
+	if client.InstanceID == "" && !supplied {
+		return nil
 	}
 	return a.validateControlIdentity(ctx, "")
 }

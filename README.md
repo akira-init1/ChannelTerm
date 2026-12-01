@@ -156,7 +156,7 @@ Ctrl+] q    Leave this CLI; an attachment-owned temporary Host also stops
 Ctrl+] ?    Show local escape help
 ```
 
-See the [CLI reference](docs/reference/cli.md#attach) for all local controls and the [MCP workflow](docs/getting-started/mcp-server.md) for client setup and AI-created Sessions.
+See the [CLI reference](docs/reference/cli.md#attach) for all local controls and the [MCP workflow](docs/getting-started/mcp-server.md) for client setup and Agent access to operator-opened Sessions.
 
 Monitor registered Agent calls from a separate terminal with `channelterm agent activity --watch` or use **View > Agent Activity** in the desktop app. Both read the same Host snapshot. [Monitor Agent activity](docs/getting-started/mcp-server.md#monitor-agent-activity).
 

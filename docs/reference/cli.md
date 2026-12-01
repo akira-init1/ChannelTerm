@@ -325,6 +325,8 @@ exactly one access flag. Quote names containing spaces. A full ID takes preceden
 If multiple Agents share a name, use the interactive list or pass the intended full ID.
 Use `--endpoint MCP_URL` with the target Host's management credential to manage another Host.
 
+Opening a raw serial port or Host profile requires a human operator. After opening the device,
+grant the Agent the required operations on its verified registration.
 New Agents start with writes disabled. `--write` enables requests for write operations,
 subject to resource permissions, Session control and Lease requirements. `--read-only`
 disables write admission and preserves independently authorized reads. The change applies to subsequent

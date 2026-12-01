@@ -376,7 +376,7 @@ func (*openSerialTool) Name() string { return "terminal_open_serial" }
 
 // Description explains that the Tool opens a configured serial terminal.
 func (*openSerialTool) Description() string {
-	return "Open a serial terminal session from a profile and optional connection overrides. When opening after device discovery, call this only after user approval or a terminal_get_connection_decision action of connect; explicit user-requested connections remain allowed."
+	return "Open or reuse a serial terminal from an operator-selected port or Host profile. Requires human management authority. For discovery-driven opens, follow the connection decision. Agents use an already opened and explicitly authorized registration."
 }
 
 // InputSchema describes the serial profile and optional connection overrides.

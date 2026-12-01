@@ -53,7 +53,7 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, conne
 	if a == nil || a.manager == nil {
 		return OpenSSHResult{}, ErrNilApplicationManager
 	}
-	if err := a.checkOpenAccess(ctx, ClientManage); err != nil {
+	if err := a.checkOpenAccess(ctx); err != nil {
 		return OpenSSHResult{}, err
 	}
 	ctx, finish, err := a.beginHostWork(ctx, "")

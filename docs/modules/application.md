@@ -158,8 +158,10 @@ already submitted window change. No OS descriptors or SSH-library types cross th
 ## Serial open invariants
 
 `OpenSerial` checks authority before profile resolution, saving settings or reserving an endpoint.
-Direct CLI composition declares the local operator. Remote serial opens require a registered
-credential with write access and a live instance authorized to open new targets.
+Direct CLI composition declares the local operator. Remote raw serial and SSH opens require
+human management authority. A supplied instance must be current and free of target-scoped
+delegation. The credential's write ceiling and terminal grants apply to subsequent work on
+the verified registration. Discovery decisions grant no authority to select a new endpoint.
 
 `serialService` reserves the platform-normalized serial endpoint with Manager, opens the port
 through the serial driver, and hands the established stream to Session. The stream owns the

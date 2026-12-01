@@ -57,6 +57,9 @@ New Agent identities have writes disabled. Use
 **AI Integration > Agent identities > Agent permissions** or `clients grant ID` to enable the Host write setting. Publish the intended terminal write grant separately. Existing control scopes and Lease requirements still apply.
 
 Run `channelterm agent access` to choose an Agent and confirm a permission change from the CLI.
+If an Agent script called `terminal_open_serial` with a port or profile, move that step to the
+human operator's CLI or desktop. Verify the newly opened Session, grant its required
+operations to the Agent, and have the script select the authorized registration.
 For example, use `channelterm agent access Codex --write` to grant a uniquely named Codex Agent
 device access and `channelterm agent access Codex --read-only` to return it to read-only.
 Use `channelterm agent list` to check the saved grant and credential status. See
