@@ -357,6 +357,10 @@ binding to a saved Channel end the temporary grant. Export any needed
 diagnostic evidence while the read grant is active. After binding, use
 the saved Channel's `reload-terminal` command.
 
+A shared CLI attachment preserves the Host's confirmed byte count when a raw write fails after
+partial delivery. Loss of the MCP connection leaves delivery unknown. Inspect the terminal
+before deciding whether to send more input.
+
 ### Monitor Agent activity
 
 `channelterm agent activity` reads the live snapshot from the authenticated HTTP Host. It shows

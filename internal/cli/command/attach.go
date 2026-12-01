@@ -913,9 +913,6 @@ func (s *mcpAttachSession) WriteContext(ctx context.Context, request session.Wri
 	if !request.Actor.Valid() {
 		return 0, fmt.Errorf("%w: %q", session.ErrInvalidActor, request.Actor)
 	}
-	var result struct {
-		BytesWritten int `json:"bytes_written"`
-	}
 	toolName := "terminal_write"
 	arguments := map[string]any{
 		"session_id": s.id,
@@ -927,10 +924,35 @@ func (s *mcpAttachSession) WriteContext(ctx context.Context, request session.Wri
 		toolName = "terminal_write_leased"
 		arguments["owner"] = s.leaseOwner
 	}
-	if err := s.call(ctx, toolName, arguments, &result); err != nil {
-		return 0, err
+	reply, callErr := requestMCPTool(ctx, s.client, toolName, arguments)
+	if reply == nil {
+		return 0, callErr
 	}
-	return result.BytesWritten, nil
+	content := reply.StructuredContent
+	if callErr != nil {
+		failure, _ := content.(map[string]any)
+		content = failure["result"]
+		if content == nil {
+			return 0, callErr
+		}
+	}
+	var receipt struct {
+		BytesWritten *int `json:"bytes_written"`
+	}
+	if err := decodeMCPContent(toolName, content, &receipt); err != nil {
+		return 0, errors.Join(callErr, err)
+	}
+	if receipt.BytesWritten == nil && callErr != nil {
+		return 0, callErr // e.g. a human-takeover notice without a write receipt
+	}
+	if receipt.BytesWritten == nil || *receipt.BytesWritten < 0 || *receipt.BytesWritten > len(request.Data) {
+		return 0, errors.Join(callErr, errors.New("invalid Host write receipt"))
+	}
+	n := *receipt.BytesWritten
+	if callErr == nil && n < len(request.Data) {
+		return n, io.ErrShortWrite
+	}
+	return n, callErr
 }
 
 // AcquireFileTransferLease reserves the remote Session for this attachment's
@@ -1435,17 +1457,31 @@ func httpOrigin(value *url.URL) string {
 // tool-level failures distinct from transport failures so both attach and list
 // can report an unavailable host without hiding a server-side diagnostic.
 func callMCPTool(ctx context.Context, client mcpToolClient, name string, arguments map[string]any, destination any) error {
+	result, err := requestMCPTool(ctx, client, name, arguments)
+	if err != nil || destination == nil {
+		return err
+	}
+	return decodeMCPContent(name, result.StructuredContent, destination)
+}
+
+// A tool failure may contain a partial write receipt. A transport failure has
+// no authenticated result and cannot confirm how many bytes reached the Host.
+func requestMCPTool(ctx context.Context, client mcpToolClient, name string, arguments map[string]any) (*protocol.CallToolResult, error) {
 	result, err := client.CallTool(ctx, &protocol.CallToolParams{Name: name, Arguments: arguments})
 	if err != nil {
-		return fmt.Errorf("call MCP tool %q: %w", name, err)
+		return nil, fmt.Errorf("call MCP tool %q: %w", name, err)
+	}
+	if result == nil {
+		return nil, fmt.Errorf("MCP tool %q returned no response", name)
 	}
 	if result.IsError {
-		return fmt.Errorf("MCP tool %q: %s", name, resultMessage(result))
+		return result, fmt.Errorf("MCP tool %q: %s", name, resultMessage(result))
 	}
-	if destination == nil {
-		return nil
-	}
-	encoded, err := json.Marshal(result.StructuredContent)
+	return result, nil
+}
+
+func decodeMCPContent(name string, content, destination any) error {
+	encoded, err := json.Marshal(content)
 	if err != nil {
 		return fmt.Errorf("encode MCP tool %q result: %w", name, err)
 	}
