@@ -16,7 +16,7 @@ Locate the Host, GDB, symbols, and target. Preserve the user's selected path whe
 | Linux board through serial | External serial RSP bridge with independently operated GDB. |
 | GDB installed on an SSH server | Interactive GDB in the shared SSH shell; no gdbserver needed. |
 | Workstation GDB, remote Linux program | Native SSH pipe to gdbserver, or protected TCP; RSP travels separately from ChannelTerm. |
-| Host, tools, ELF, and shell in one native Linux environment | Managed MCP GDB/MI. |
+| Host, tools, ELF, and shell in one native Linux environment | Managed MCP GDB/MI for a local operator or nondelegated human manager. |
 
 `debug_bridge_start` requires an open **serial** Session and, for an Agent, an explicit `rsp` grant on that registration. Ask the operator to verify this grant on the executing Host if access is denied. `debug_start` requires the same Linux filesystem/PID environment; another machine or Windows/WSL split does not qualify.
 
@@ -94,7 +94,9 @@ After a confirmed stop, set breakpoints and `continue`; `target remote` does not
 
 ## Use managed native Linux MCP debugging
 
-Verify native amd64/arm64 ELF, GDB, gdbserver, Bash, `setsid`, and required utilities in the Host environment. This backend is single-inferior, multithreaded, all-stop. Attach rejects controlling TTYs, pipes, sockets, and unsafe character devices; services with sockets need an external path.
+Ordinary Agent credentials cannot launch or attach through managed GDB. Use an explicitly authorized external workflow where appropriate. A human manager using managed GDB needs a non-root Host and shell.
+
+Verify native amd64/arm64 ELF, GDB, gdbserver, Bash, `/usr/bin/setpriv`, `setsid`, and required utilities in the Host environment. This backend is single-inferior, multithreaded, all-stop. Attach rejects controlling TTYs, pipes, sockets, and unsafe character devices; services with sockets need an external path.
 
 1. Call `debug_start` with `session_id`, secret random `owner`, unique `request_id`, absolute `elf`, and launch `args` or attach `pid`. Let the backend prepare gdbserver/TTY.
 2. Retain `status.debug_id`. Consume `debug_events` from cursor zero, then each returned `next`; debug and terminal cursors differ. Use schema-supported `debug_command` actions with unique request IDs; uncertain retries keep identical arguments/ID.

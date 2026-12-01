@@ -644,7 +644,12 @@ unsubmitted human/agent input even after activity-history overwrite. Alternate S
 implementations without that summary must have complete retained activity. This summary is not a
 terminal emulator: the caller must supply a known idle Bash prompt.
 
-Application binds the run to its initiating credential issuance, delegation and client instance.
+Local managed startup accepts the trusted local operator or a nonscoped human manager.
+The backend takes an ELF, arguments or PID from its caller. It has no administrator-pinned
+program or process-instance grant, and MI expressions can modify target state. Agent startup is
+therefore closed before target lookup or task reservation. Existing Session and RSP grants carry
+no local process authority. Application binds each run to its originating principal and instance.
+A delegated or operation-scoped credential cannot control a run or read its retained events.
 Commands, live event reads and stop check the writer and the original registration's debug lease.
 Event reads repeat admission after waking. Once cleanup has finished, the original authorized
 instance can inspect retained events and the stop outcome without touching a successor Session.
@@ -652,7 +657,9 @@ instance can inspect retained events and the stop outcome without touching a suc
 Start claims a fresh internal debug lease capability, separate from the client owner. It saves
 `stty -g`, verifies the same local filesystem, and switches the PTY to raw/no-echo mode. A private
 wrapper launches gdbserver without a controlling terminal; a second wrapper redirects new-inferior
-I/O to `/dev/null`. GDB runs with init files, auto-loading, debuginfod, and expression function calls
+I/O to `/dev/null`. A non-root Host launches GDB through `/usr/bin/setpriv --no-new-privs`. The non-root Bash
+wrapper applies the same flag before launching gdbserver and any inferior. GDB runs with init
+files, auto-loading, debuginfod, and expression function calls
 disabled. Non-stop mode is off and fork-following stays on the parent with detach-on-fork enabled.
 There is no raw MI or console passthrough. The relay uses the existing Session reader's independent
 cursor and the Application leased-write gate. It fails on dropped bytes instead of resynchronizing.
@@ -1062,7 +1069,7 @@ serial registration and records the final bridge state. A queued leased write
 rechecks the credential after taking the write gate. A read rechecks before
 returning copied bytes to the relay.
 
-A managed Linux GDB operation also retains its issuing credential. Retirement
+When a managed worker carries a tracked issuing credential, retirement
 wakes its monitor to request a bounded detach. Only the operation holding the
 recovery lock may use its private relay to complete that exchange. Uncertain
 recovery closes the original registration. A blocked bootstrap or shell-probe

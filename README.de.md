@@ -280,7 +280,7 @@ Wählen Sie, wie der Debugger Ihr Linux-Programm erreicht. Jeder Weg benötigt z
 | --- | --- | --- |
 | [Serielle Brücke](#gdb-serial-bridge) | Workstation-GDB → ChannelTerm → Board-Seriell; Windows/WSL2-Beispiel unten | Bis zur Wiederherstellung für GDB reserviert |
 | [Serielle Konsole + TCP](#gdb-serial-tcp) | Workstation-GDB → Board-Netzwerk; WSL2, Linux, Windows oder macOS mit kompatiblem GDB | Für unabhängige Shell-/Log-Arbeit verfügbar |
-| [Verwaltetes GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP steuert GDB; Host, Shell, Werkzeuge und ELF in einer nativen Linux-Umgebung | Ausgewählte Session während des Debuggings reserviert |
+| [Verwaltetes GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP steuert GDB; Host, Shell, Werkzeuge und ELF in einer nativen Linux-Umgebung. Lokaler Bediener oder menschlicher Administrator ohne Delegation. Host und Shell laufen ohne Root-Rechte. Zielbezogene Agent-Freigaben sind noch nicht verfügbar. | Ausgewählte Session während des Debuggings reserviert |
 
 <a id="gdb-serial-bridge"></a>
 

@@ -281,7 +281,7 @@ Choisissez comment le débogueur atteint votre programme Linux. Chaque voie néc
 | --- | --- | --- |
 | [Pont série](#gdb-serial-bridge) | GDB du poste → ChannelTerm → port série de la carte ; exemple Windows + WSL2 ci-dessous | Réservée à GDB jusqu’à restauration |
 | [Console série + TCP](#gdb-serial-tcp) | GDB du poste → réseau de la carte ; WSL2, Linux, Windows ou macOS avec GDB compatible | Disponible pour le shell et les journaux indépendants |
-| [GDB/MI géré](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP contrôle GDB ; Host, shell, outils et ELF dans un même Linux natif | Session choisie réservée pendant le débogage |
+| [GDB/MI géré](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP contrôle GDB ; Host, shell, outils et ELF dans un même Linux natif. Opérateur local ou administrateur humain sans délégation. Le Host et le shell fonctionnent sans privilèges root. Les autorisations par cible pour les agents sont indisponibles. | Session choisie réservée pendant le débogage |
 
 <a id="gdb-serial-bridge"></a>
 

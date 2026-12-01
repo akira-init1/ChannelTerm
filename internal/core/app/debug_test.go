@@ -193,6 +193,33 @@ func TestManagedDebugCallsRecheckWriterBeforeCommandRetryOrStop(t *testing.T) {
 	}
 }
 
+func TestManagedDebugRejectsUnscopedProgramSelectionBeforeTargetLookup(t *testing.T) {
+	a, terminal := bridgeFixture(t)
+	agent := controlTestWriter(t, a, terminal.ID())
+	manager := controlTestClient(t, a, "operator", "user")
+	principal := ClientIdentityFromContext(manager)
+	child := principal
+	child.ParentInstanceID = "parent"
+	scoped := manager.Value(instanceProofKey{}).(InstanceProof)
+	scoped.UseID = "bounded-use"
+	for _, ctx := range []context.Context{
+		agent, WithClientAccess(manager, ClientAccess{Write: true}),
+		WithClientIdentity(manager, child), WithInstanceProof(manager, scoped),
+	} {
+		for _, target := range []string{terminal.ID(), "missing"} {
+			for _, pid := range []int{0, 42} {
+				q := DebugStartRequest{SessionID: target, Owner: strings.Repeat("o", 32), RequestID: "denied", ELF: "/test/program", PID: pid}
+				if got, err := a.StartDebug(ctx, q); !errors.Is(err, ErrManagedDebugTargetRequired) || got != (DebugStatus{}) {
+					t.Fatal("managed target admission", got, err)
+				}
+			}
+		}
+	}
+	if len(a.debug.runs) != 0 || len(terminal.writtenData()) != 0 {
+		t.Fatal("denied request retained a run or wrote to the terminal")
+	}
+}
+
 func TestDebugStartRetryBelongsToOriginalInstance(t *testing.T) {
 	a, target := bridgeFixture(t)
 	first := controlTestClient(t, a, "fixture-debug-owner", "user")
@@ -209,6 +236,27 @@ func TestDebugStartRetryBelongsToOriginalInstance(t *testing.T) {
 	}
 	if got, err := a.StartDebug(original, q); err == nil || got.DebugID != status.DebugID {
 		t.Fatal("authorized retry lost original outcome", got, err)
+	}
+	// The same manager and instance may also present a narrower operation
+	// proof. It must not recover retained MI data or control the original run.
+	proof := original.Value(instanceProofKey{}).(InstanceProof)
+	use, err := a.SetClientUse(original, proof, "test-operation", target.ID(), "operation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof.UseID = use.ID
+	scoped, err := a.BindClientInstance(WithInstanceProof(original, proof), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.ReadDebugEvents(scoped, status.DebugID, q.Owner, 0); !errors.Is(err, ErrManagedDebugTargetRequired) || len(got.Events) != 0 {
+		t.Fatal("scoped proof read retained debug events", got, err)
+	}
+	if got, err := a.StopDebug(scoped, status.DebugID, q.Owner, false); !errors.Is(err, ErrManagedDebugTargetRequired) || got.DebugID != "" {
+		t.Fatal("scoped proof reached stop", got, err)
+	}
+	if got, err := a.DebugCommand(scoped, DebugCommandRequest{DebugID: status.DebugID, Owner: q.Owner, RequestID: "scoped", Action: "renew"}); !errors.Is(err, ErrManagedDebugTargetRequired) || got.Class != "" {
+		t.Fatal("scoped proof reached command", got, err)
 	}
 	if got, err := a.StartDebug(WithControlProof(next, controlProof(view)), q); !errors.Is(err, ErrClientInstance) || got.DebugID != "" {
 		t.Fatal("another instance recovered the original setup outcome", got, err)

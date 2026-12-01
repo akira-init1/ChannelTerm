@@ -280,7 +280,7 @@ Elija cómo llega el depurador al programa Linux. Cada opción requiere herramie
 | --- | --- | --- |
 | [Puente serie](#gdb-serial-bridge) | GDB de la estación → ChannelTerm → puerto serie de la placa; ejemplo Windows + WSL2 abajo | Reservada para GDB hasta restaurarla |
 | [Consola serie + TCP](#gdb-serial-tcp) | GDB de la estación → red de la placa; WSL2, Linux, Windows o macOS con GDB compatible | Disponible para shell/registros independientes |
-| [GDB/MI administrado](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP controla GDB; Host, shell, herramientas y ELF en un mismo Linux nativo | Session seleccionada reservada durante la depuración |
+| [GDB/MI administrado](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP controla GDB; Host, shell, herramientas y ELF en un mismo Linux nativo. Operador local o administrador humano sin delegación. El Host y la shell se ejecutan sin root. Los permisos por objetivo para agentes aún no están disponibles. | Session seleccionada reservada durante la depuración |
 
 <a id="gdb-serial-bridge"></a>
 

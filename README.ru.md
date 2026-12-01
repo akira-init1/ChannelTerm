@@ -277,7 +277,7 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 | --- | --- | --- |
 | [Последовательный мост](#gdb-serial-bridge) | GDB станции → ChannelTerm → порт платы; ниже пример Windows + WSL2 | Занята GDB до восстановления |
 | [Консоль + TCP](#gdb-serial-tcp) | GDB станции → сеть платы; WSL2, Linux, Windows или macOS с совместимым GDB | Доступна для независимой работы с оболочкой/журналами |
-| [Управляемый GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP управляет GDB; Host, оболочка, инструменты и ELF в одной нативной Linux-среде | Выбранная Session занята во время отладки |
+| [Управляемый GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP управляет GDB; Host, оболочка, инструменты и ELF в одной нативной Linux-среде. Локальный оператор или администратор-человек без делегирования. Host и оболочка работают без прав root. Разрешения для агентов на конкретную цель пока недоступны. | Выбранная Session занята во время отладки |
 
 <a id="gdb-serial-bridge"></a>
 

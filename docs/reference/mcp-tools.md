@@ -1142,6 +1142,11 @@ open.
 
 `debug_start`, `debug_command`, `debug_events`, and `debug_stop` implement native Linux user-space
 GDB/MI. The Host, GDB, gdbserver, ELF, and idle Bash Session must share one Linux environment.
+Local managed startup requires a local operator or a human manager using a nondelegated instance
+without an operation-scoped credential. Ordinary Agents cannot currently obtain a managed target
+grant. The Host rejects their launch and attach requests before looking up a Session, ELF or PID.
+The Host and Bash shell must run as non-root users. Linux `no_new_privs` applies to GDB, the
+gdbserver wrapper and launched children.
 The Host resolves both debugger executables on its own PATH. Older clients must omit the
 `gdb` and `gdbserver` fields. Launching the requested inferior still executes that program
 with the permissions of the target shell.
@@ -1162,10 +1167,8 @@ A start retry requires current control of the original live Session registration
 credential issuance and delegation, and the original arguments and owner. A reconnect or
 credential rotation requires fresh authorization for a new operation.
 
-When the executing Host enforces retirement of the starting HTTP Agent credential,
-it attempts to detach the managed debugger and verify shell recovery. If recovery
-fails it closes the original Session registration. Pending-use counts include
-the operation until its cleanup ends.
+An external serial bridge has its own `rsp` grant. Remote gdbserver accessed through an
+independent debugger remains an external workflow. Neither grants local managed startup.
 
 | Tool | Required additional parameters | Optional parameters | Successful result |
 | --- | --- | --- | --- |

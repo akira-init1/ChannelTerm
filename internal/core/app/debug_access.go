@@ -2,10 +2,35 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
+
+// ErrManagedDebugTargetRequired denies a local debugger to a principal whose
+// authority is scoped to a resource. The current backend cannot pin its target.
+var ErrManagedDebugTargetRequired = fmt.Errorf("%w: managed GDB requires an unscoped human manager or local operator until target-scoped debugging is available", ErrClientPermissionDenied)
+
+// BeginClientCall assigns an operation ID even for ordinary activity tracking.
+// Delegation and an explicit use proof carry the actual caller restrictions.
+func managedDebugScoped(ctx context.Context) bool {
+	proof, _ := ctx.Value(instanceProofKey{}).(InstanceProof)
+	return ClientIdentityFromContext(ctx).ParentInstanceID != "" || proof.UseID != ""
+}
+
+// The worker outlives the initiating request. Wake its monitor on credential
+// retirement and keep the private relay available for bounded detach.
+func (r *debugRun) retainCredential(issuer *credentialUse) error {
+	lifetime, retire := context.WithCancelCause(context.Background())
+	use, err := issuer.retain(retire)
+	if err != nil {
+		retire(err)
+		return err
+	}
+	r.credential, r.retirement = use, lifetime.Done()
+	return nil
+}
 
 // checkDebugWriter verifies the current writer, captured registration and
 // exact active lease in a single admission decision.
@@ -34,6 +59,9 @@ func (a *Application) guardDebugCall(ctx context.Context, id, owner string) (con
 	}
 	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
 		return nil, nil, nil, err
+	}
+	if managedDebugScoped(ctx) {
+		return nil, nil, nil, ErrManagedDebugTargetRequired
 	}
 	r, err := a.debug.get(id, owner)
 	principal, ok := resultOwnerFromContext(ctx)

@@ -276,7 +276,7 @@ Choose how the debugger reaches your Linux program. Each path needs tools and sy
 | --- | --- | --- |
 | [Serial bridge](#gdb-serial-bridge) | Workstation GDB → ChannelTerm → board serial port; Windows + WSL2 example below | Reserved for GDB until restored |
 | [Serial console + TCP](#gdb-serial-tcp) | Workstation GDB → board network interface; WSL2, Linux, Windows, or macOS with compatible GDB | Available for independent shell/log work |
-| [Managed GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP tools control GDB; Host, shell, tools, and ELF must share one native Linux environment | The selected Session is reserved during debugging |
+| [Managed GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP tools control GDB; Host, shell, tools, and ELF must share one native Linux environment. A local operator or nondelegated human manager can use a non-root Host and shell. Target grants for ordinary Agents are unavailable. | The selected Session is reserved during debugging |
 
 <a id="gdb-serial-bridge"></a>
 

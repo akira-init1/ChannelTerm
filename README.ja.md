@@ -269,7 +269,7 @@ Host 転送ディレクトリを設定し、対象・プロトコル・転送方
 | --- | --- | --- |
 | [シリアルブリッジ](#gdb-serial-bridge) | ワークステーション GDB → ChannelTerm → ボードのシリアル；下記は Windows + WSL2 の例 | 復元まで GDB が占有 |
 | [シリアルコンソール + TCP](#gdb-serial-tcp) | ワークステーション GDB → ボードのネットワーク；対応 GDB があれば WSL2、Linux、Windows、macOS | 独立したシェル／ログ操作に利用可能 |
-| [管理型 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP が GDB を操作；Host、シェル、ツール、ELF は同一ネイティブ Linux 環境 | 選択した Session をデバッグ中は占有 |
+| [管理型 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP が GDB を操作；Host、シェル、ツール、ELF は同一ネイティブ Linux 環境。ローカル操作者または委任を受けていない人間の管理者が使用。Host とシェルは非 root で実行。一般 Agent の対象別許可は未対応。 | 選択した Session をデバッグ中は占有 |
 
 <a id="gdb-serial-bridge"></a>
 

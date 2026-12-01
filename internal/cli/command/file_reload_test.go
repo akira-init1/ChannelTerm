@@ -512,6 +512,17 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	}
 	terminalRule.RSP, terminalRule.UBoot = terminalRule.UBoot, nil
 	savePermissions()
+	managed := map[string]any{"session_id": replacement.ID(), "owner": bridge["owner"], "request_id": "fixture-managed", "elf": "/fixture/program"}
+	for _, pid := range []int{0, 42} {
+		managed["pid"] = pid
+		refused := call("debug_start", managed, sessionProof(), false)
+		var body struct {
+			Error struct{ Code, Message string }
+		}
+		if err := decodeMCPContent("debug_start", refused.StructuredContent, &body); err != nil || body.Error.Code != "permission_denied" || !strings.Contains(body.Error.Message, "target-scoped debugging") {
+			t.Fatal("external bridge grant reached local managed debugging", body, err)
+		}
+	}
 	granted := call("debug_bridge_start", bridge, sessionProof(), true)
 	var started app.BridgeStartResult
 	if err := decodeMCPContent("debug_bridge_start", granted.StructuredContent, &started); err != nil || started.Connection == nil || started.Status.State != "listening" {

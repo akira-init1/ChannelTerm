@@ -258,7 +258,7 @@ AI 客户端可通过统一的 `file_transfer` MCP 工具，经串口或 SSH 传
 | --- | --- | --- |
 | [串口桥接](#gdb-serial-bridge) | 工作站 GDB → ChannelTerm → 板端串口；下方以 Windows + WSL2 为例 | 由 GDB 占用，恢复后继续使用 |
 | [串口控制台 + TCP](#gdb-serial-tcp) | 工作站 GDB → 板端网口；WSL2、Linux、Windows、macOS 均可使用兼容的 GDB | 可继续进行独立的 shell／日志操作 |
-| [托管 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP 工具控制 GDB；Host、shell、工具和 ELF 须在同一原生 Linux 环境 | 所选 Session 在调试期间被占用 |
+| [托管 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP 工具控制 GDB；Host、shell、工具和 ELF 须在同一原生 Linux 环境。本地操作者或未受委托的人类管理员；Host 和 shell 以非 root 用户运行，普通 Agent 的目标授权暂未开放 | 所选 Session 在调试期间被占用 |
 
 <a id="gdb-serial-bridge"></a>
 

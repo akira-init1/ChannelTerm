@@ -270,7 +270,7 @@ Session별 권한을 받은 에이전트는 인증 정보를 전달받지 않고
 | --- | --- | --- |
 | [직렬 브리지](#gdb-serial-bridge) | 워크스테이션 GDB → ChannelTerm → 보드 직렬 포트; 아래는 Windows + WSL2 예제 | 복원할 때까지 GDB가 점유 |
 | [직렬 콘솔 + TCP](#gdb-serial-tcp) | 워크스테이션 GDB → 보드 네트워크; 호환 GDB가 있는 WSL2, Linux, Windows, macOS | 독립된 셸/로그 작업에 사용 가능 |
-| [관리형 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP가 GDB 제어; Host, 셸, 도구, ELF가 같은 네이티브 Linux 환경 | 선택한 Session은 디버깅 중 점유됨 |
+| [관리형 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP가 GDB 제어; Host, 셸, 도구, ELF가 같은 네이티브 Linux 환경. 로컬 운영자 또는 위임받지 않은 사람 관리자만 이용 가능. Host와 셸은 일반 사용자로 실행하며 Agent별 디버깅 대상 권한은 아직 지원하지 않음. | 선택한 Session은 디버깅 중 점유됨 |
 
 <a id="gdb-serial-bridge"></a>
 

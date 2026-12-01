@@ -258,7 +258,7 @@ AI 用戶端可透過統一的 `file_transfer` MCP 工具，經由序列埠或 S
 | --- | --- | --- |
 | [序列埠橋接](#gdb-serial-bridge) | 工作站 GDB → ChannelTerm → 板端序列埠；下方以 Windows + WSL2 為例 | 由 GDB 占用，還原後繼續使用 |
 | [序列埠主控台 + TCP](#gdb-serial-tcp) | 工作站 GDB → 板端網路；WSL2、Linux、Windows、macOS 均可使用相容的 GDB | 可繼續進行獨立的 shell／日誌操作 |
-| [託管 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP 工具控制 GDB；Host、shell、工具與 ELF 須在同一原生 Linux 環境 | 所選 Session 在除錯期間被占用 |
+| [託管 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP 工具控制 GDB；Host、shell、工具與 ELF 須在同一原生 Linux 環境。本機操作者或未受委派的人類管理員；Host 和 shell 以非 root 使用者執行，一般 Agent 的目標授權尚未開放 | 所選 Session 在除錯期間被占用 |
 
 <a id="gdb-serial-bridge"></a>
 

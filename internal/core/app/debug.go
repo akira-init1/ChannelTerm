@@ -156,6 +156,14 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 	if len(request.Owner) < 32 || len(request.Owner) > 128 || len(request.RequestID) < 1 || len(request.RequestID) > 128 {
 		return DebugStatus{}, errors.New("owner must have 32..128 characters and request_id 1..128")
 	}
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return DebugStatus{}, err
+	}
+	// The local backend accepts a caller-selected ELF, arguments and PID.
+	// A terminal or RSP grant cannot authorize that Host-wide process scope.
+	if CheckClientAccess(ctx, ClientManage) != nil || managedDebugScoped(ctx) {
+		return DebugStatus{}, ErrManagedDebugTargetRequired
+	}
 	ctx, terminal, source, e := a.operationTarget(ctx, request.SessionID)
 	if e != nil {
 		return DebugStatus{}, e
@@ -251,14 +259,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 	r.mu.Unlock()
 	e = checkDebugPendingInput(terminal)
 	if e == nil && issuer != nil {
-		// The monitor needs its own cancellation signal after the starting
-		// request ends. A private relay must stay available for bounded detach.
-		lifetime, retire := context.WithCancelCause(context.Background())
-		r.credential, e = issuer.retain(retire)
-		r.retirement = lifetime.Done()
-		if e != nil {
-			retire(e)
-		}
+		e = r.retainCredential(issuer)
 	}
 	if e == nil {
 		r.interruption, e = openTaskRecord(ctx, a.interruptions, r.id)

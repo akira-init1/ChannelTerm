@@ -30,10 +30,11 @@ type Client struct {
 	onRecord     func(Record)
 }
 
-// Start launches GDB with init files, auto-loaded code, and debuginfod disabled.
+// Start launches native Linux GDB with no_new_privs inherited across exec,
+// and with init files, auto-loaded code and debuginfod disabled.
 // onRecord must return promptly and must not call Command synchronously.
 func Start(path string, onRecord func(Record)) (*Client, error) {
-	cmd := exec.Command(path, "--nx", "--nh", "--quiet", "--interpreter=mi2", "-iex", "set auto-load off", "-iex", "set debuginfod enabled off")
+	cmd := exec.Command("/usr/bin/setpriv", "--no-new-privs", "--", path, "--nx", "--nh", "--quiet", "--interpreter=mi2", "-iex", "set auto-load off", "-iex", "set debuginfod enabled off")
 	in, e := cmd.StdinPipe()
 	if e != nil {
 		return nil, e

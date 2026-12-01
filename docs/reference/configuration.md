@@ -95,6 +95,10 @@ command may remain, the Host closes the affected registration. A new grant requi
 A managed command requires its own `exec` grant and Host write access. Withdrawing it cancels affected commands. The Host allows bounded cleanup and isolates the original stream if device I/O stalls.
 External GDB bridges require `rsp` on the serial registration and Host write access. The bridge keeps its grant after the starting client disconnects. Withdrawal cancels the relay and closes the original Session. A later grant requires a new bridge request.
 
+Grant `rsp` only to a client trusted with the full bidirectional debug protocol on that endpoint.
+The relay passes target-supported monitor and vendor commands. It cannot enforce read-only access
+or limits on individual debugger actions.
+
 Managed boot entry requires `uboot` on the serial registration and Host write access. Reboot mode additionally requires `exec` because the caller supplies a shell command. Diagnostic capture additionally requires `read`. The executing Host cancels the task when any required grant is withdrawn. Republishing a grant admits only new tasks.
 Terminal read includes attachment events and requires no Host write grant.
 For an unbound Session, the executing Host keeps each Agent's temporary terminal
@@ -114,7 +118,7 @@ directory holds an empty `TASK_ID.pending` file per task. IDs begin with `FT-`, 
 marker. A client file lease lost to expiry, Session closure or Host exit retains its marker with
 an unknown device outcome. A command also retains its marker after a failed nonzero startup write or
 unconfirmed shell recovery. A boot operation retains its marker when it submitted input and could
-not confirm the device outcome. A managed GDB task retains its marker after any submitted shell
+not confirm the device outcome. A terminal or external RSP grant cannot authorize local managed GDB. Managed Agent target grants are unavailable. A managed GDB task retains its marker after any submitted shell
 input until the Host verifies shell recovery. An external bridge retains its record if it submitted serial input and ended without verified restoration. Closing a failed debugger or its Session releases the
 marker for operator review. A managed serial task has a single `FT-` marker. The operator can
 inspect a surviving marker and acknowledge

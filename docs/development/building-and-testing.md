@@ -298,7 +298,8 @@ claim follows from this localhost suite.
 
 ## Local GDB integration tests
 
-On native Linux with GDB, gdbserver, GCC, Bash, and util-linux on PATH, run:
+Run the managed suite as a non-root Linux user with GDB, gdbserver, GCC, Bash, and
+util-linux installed (including `/usr/bin/setpriv` and `/usr/bin/setsid`):
 
 ```bash
 CHANNELTERM_TEST_GDB=1 go test -race ./internal/mcp -run '^TestGDBLocal' -count=1 -v

@@ -177,6 +177,12 @@ only the exact owned GDB PID and user. This managed MI mode uses no TCP listener
 The initial backend is native Linux only and requires all processes and the ELF in one environment.
 See [Application](../modules/application.md#user-space-debug-operations).
 
+The managed command and event APIs expose GDB actions and MI records. Clients that only display
+activity can use the debug overview, which reports the source, connection and observed target state.
+Channel and Session carry the established stream and its lifecycle. Application verifies the
+registration, acquires the debug lease and coordinates recovery. Each debug mode owns its protocol
+and supplies the evidence needed to release the resource safely.
+
 
 ## External RSP bridge
 

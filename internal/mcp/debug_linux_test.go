@@ -66,6 +66,7 @@ func newDebugFixture(t *testing.T) *debugFixture {
 #include <sys/prctl.h>
 #include <sys/stat.h>
 volatile int done;
+int no_new_privs;
 /* A debugger interrupt pending during disconnect must not end this fixture. */
 void handle_interrupt(int signal_number) { (void)signal_number; }
 void *worker(void *p) { while (!done) usleep(1000); return 0; }
@@ -78,6 +79,7 @@ int add(int a, int b) {
  return sum;
 }
 int main(int argc, char **argv) {
+ no_new_privs = prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0);
  if (argc == 3 && (strcmp(argv[1], "wait") == 0 || strcmp(argv[1], "wait-retain-fd") == 0)) {
   int retained_fd = strcmp(argv[1], "wait-retain-fd") == 0 ? 3 : -1;
   /* The attach fixture must not inherit runner pipes, sockets or PTYs. */
@@ -349,6 +351,9 @@ func TestGDBLocalMCPAddition(t *testing.T) {
 			}
 		}
 	}
+	if out := f.command(t, "evaluate", "no_new_privs"); out["record"].(map[string]any)["results"].(map[string]any)["value"] != "1" {
+		t.Fatal("launched program did not inherit no_new_privs", out)
+	}
 	if out := f.command(t, "evaluate", "a + b"); out["record"].(map[string]any)["results"].(map[string]any)["value"] != "7" {
 		t.Fatalf("wrong addition: %v", out)
 	}
@@ -522,6 +527,38 @@ func TestGDBLocalMCPAttachDetach(t *testing.T) {
 	f.assertShell(t)
 }
 
+func TestGDBLocalAndExternalBridgeExcludeEachOther(t *testing.T) {
+	for _, managedFirst := range []bool{true, false} {
+		t.Run(fmt.Sprintf("managed_first_%t", managedFirst), func(t *testing.T) {
+			f := newDebugFixture(t)
+			operator := app.WithLocalOperator(t.Context())
+			q := app.BridgeStartRequest{SessionID: f.terminal.ID(), Owner: f.owner, RequestID: "bridge", ListenAddress: "127.0.0.1:0", AcknowledgeUnverifiedTarget: true}
+			if managedFirst {
+				f.start(t, 0)
+				bridge, err := f.app.StartRSPBridge(operator, q)
+				if !errors.Is(err, app.ErrSessionBusy) || bridge.Connection != nil {
+					t.Fatal("external bridge admitted over managed lease", err)
+				}
+				f.call(t, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner})
+				f.assertShell(t)
+				return
+			}
+			bridge, err := f.app.StartRSPBridge(operator, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _, _ = f.app.CloseRSPBridge(operator, bridge.Status.BridgeID, q.Owner) })
+			_, err = f.app.StartDebug(operator, app.DebugStartRequest{SessionID: q.SessionID, Owner: f.owner, RequestID: "managed", ELF: f.elf})
+			if !errors.Is(err, app.ErrSessionBusy) {
+				t.Fatal("managed GDB admitted over external bridge lease", err)
+			}
+			if status, err := f.app.RSPBridgeStatus(operator, bridge.Status.BridgeID, q.Owner); err != nil || status.State != "listening" {
+				t.Fatal("conflict disturbed the existing bridge", status.State, err)
+			}
+		})
+	}
+}
+
 func TestGDBLocalHostShutdownDetachesInferior(t *testing.T) {
 	f := newDebugFixture(t)
 	inferior := f.startAttachInferior(t, nil)
@@ -570,7 +607,7 @@ func TestGDBLocalHumanTakeoverDetachesInferior(t *testing.T) {
 	f.assertShell(t)
 }
 
-func TestGDBLocalRetiredCredentialDetachesInferior(t *testing.T) {
+func TestGDBLocalAgentCannotLaunchOrAttachWithoutTargetAuthority(t *testing.T) {
 	f := newDebugFixture(t)
 	inferior := f.startAttachInferior(t, nil)
 	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
@@ -604,44 +641,11 @@ func TestGDBLocalRetiredCredentialDetachesInferior(t *testing.T) {
 		t.Fatal("debug fixture unexpectedly received a raw terminal grant", err)
 	}
 	ctx = app.WithControlProof(ctx, app.ControlProof{Version: idle.Version})
-	status, err := f.app.StartDebug(ctx, app.DebugStartRequest{SessionID: f.terminal.ID(), Owner: f.owner, RequestID: "start", ELF: f.elf, PID: inferior.Process.Pid})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.id = status.DebugID
-	ctx = app.WithControlProof(ctx, status.Control)
-	t.Cleanup(func() {
-		grace, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		_ = f.app.Shutdown(grace)
-	})
-	cmd := app.DebugCommandRequest{DebugID: f.id, Owner: f.owner, RequestID: "run", Action: "continue"}
-	if _, err := f.app.DebugCommand(ctx, cmd); err != nil {
-		t.Fatal(err)
-	}
-	release()
-	admin := testControlContext(t.Context())
-	change, err := host.ManageAgent(admin, app.AgentRequest{Action: "rotate", ID: identity.ID})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.app.DebugCommand(context.WithoutCancel(ctx), cmd); !errors.Is(err, app.ErrClientPermissionDenied) {
-		t.Fatal("retired command retry", err)
-	}
-	q := app.AgentRequest{Action: "enforce_retirement", Generation: change.RegistrationChange.RetiredGeneration}
-	deadline := time.Now().Add(15 * time.Second)
-	for {
-		reply, err := host.ManageAgent(admin, q)
-		if err != nil {
-			t.Fatal(err)
+	for _, pid := range []int{0, inferior.Process.Pid} {
+		status, err := f.app.StartDebug(ctx, app.DebugStartRequest{SessionID: f.terminal.ID(), Owner: f.owner, RequestID: "start", ELF: f.elf, PID: pid})
+		if !errors.Is(err, app.ErrManagedDebugTargetRequired) || status.DebugID != "" {
+			t.Fatal("Agent admitted without program or process authority", status, err)
 		}
-		if reply.HostRetirement.PendingUses == 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("debugger did not complete retirement")
-		}
-		time.Sleep(10 * time.Millisecond)
 	}
 	waitInferiorDetached(t, inferior)
 	f.assertShell(t)

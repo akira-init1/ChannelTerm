@@ -14,9 +14,27 @@ import (
 	"testing"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/debugger"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
+
+func TestManagedDebugRejectsRootBeforeSetup(t *testing.T) {
+	if os.Getuid() != 0 && os.Geteuid() != 0 {
+		t.Skip("run in an unprivileged user namespace mapped to UID 0")
+	}
+	r := &debugRun{token: "00112233445566778899aabb"}
+	if err := r.validateStart(); err == nil || !strings.Contains(err.Error(), "non-root Host") {
+		t.Fatal("root Host proceeded to target validation", err)
+	}
+	// Exercise a root Bash independently of the Host check. No TTY or
+	// debugger is needed to reject this shell before terminal setup.
+	cmd := exec.Command("bash", "--noprofile", "--norc", "-c", "stty() { echo unexpected-tty-setup; }; "+r.bootstrap())
+	output, err := cmd.CombinedOutput()
+	if err != nil || string(output) != "\x1d\x1c"+r.token+":UNSUPPORTED\x1c\x1d" {
+		t.Fatalf("root shell rejection: %q, %v", output, err)
+	}
+}
 
 func TestDebugCommandsPreserveBashHistory(t *testing.T) {
 	bash, err := exec.LookPath("bash")
@@ -284,6 +302,51 @@ func TestDebugWithdrawalDuringInterruptDetachesWithoutTerminating(t *testing.T) 
 	}
 	if r.status().State != "closed" || terminal.closed {
 		t.Fatal("shell restoration was not verified", r.status())
+	}
+	checkDebugRecord(t, r, false)
+}
+
+// Exercise worker retirement independently of public target admission. Even a
+// withdrawn credential must allow its original worker to detach and prove recovery.
+func TestManagedDebugWorkerRetiresAfterVerifiedDetach(t *testing.T) {
+	r := simulatedDebugRun(t)
+	recordDebugFixture(t, r)
+	terminal := r.terminal.(*fakeConnectedSession)
+	terminal.emitOutput([]byte("\x1d\x1cfixture:0\x1c\x1d"))
+	pattern := regexp.MustCompile("'([0-9a-f]{12})''([0-9a-f]{12})'")
+	terminal.onWrite = func(q session.WriteRequest) {
+		if m := pattern.FindSubmatch(q.Data); len(m) == 3 {
+			terminal.emitOutput([]byte("\x1e\x1f" + string(m[1]) + string(m[2]) + "\x1f\x1e"))
+		}
+	}
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+	identity, token, err := store.AddAgent("test", "debug lifetime")
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := NewHostCredentials(store)
+	request, release, err := host.Authenticate(t.Context(), token)
+	if err != nil || request == nil {
+		t.Fatal("credential authentication", err)
+	}
+	defer release()
+	if err := r.retainCredential(requestCredentialUse(request)); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	go r.monitor()
+	rotated, err := host.ManageAgent(transferOperator(t.Context()), AgentRequest{Action: "rotate", ID: identity.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-r.finished:
+	case <-time.After(3 * time.Second):
+		t.Fatal("retirement did not finish")
+	}
+	result, err := host.ManageAgent(transferOperator(t.Context()), AgentRequest{Action: "enforce_retirement", Generation: rotated.RegistrationChange.RetiredGeneration})
+	if err != nil || result.HostRetirement.PendingUses != 0 || r.status().State != "closed" || terminal.closed {
+		t.Fatal("retirement without verified recovery", result, r.status(), err)
 	}
 	checkDebugRecord(t, r, false)
 }

@@ -27,7 +27,12 @@ crossing, or a development-board backend. Local PTY integration is distinct from
 validation. The separate [external RSP bridge](#external-gdb-over-a-prepared-serial-session) supports
 an independently operated debugger across host environments.
 
-Install GDB, gdbserver, Bash, util-linux `setsid`, and the usual Linux `stty`, `awk`, `cat`, `date`,
+Run the Host and the target Bash as non-root users. Local managed debugging currently requires
+a local operator or a human manager using their own unscoped instance. An Agent's terminal or
+external bridge grant does not authorize local programs. Managed Agent launch and attach are
+unavailable until the Host can enforce a specific program, argument and process scope.
+
+Install GDB, gdbserver, Bash, util-linux `/usr/bin/setpriv` and `/usr/bin/setsid`, and the usual Linux `stty`, `awk`, `cat`, `date`,
 and `sleep` utilities. The host must support pidfds. Use an existing Session at a known idle Bash
 prompt; for example, an SSH Session into the same Linux user/environment. A login on another machine
 or in a different filesystem/PID namespace is rejected during takeover. The ELF must match the
@@ -103,8 +108,6 @@ Poll events or issue `action: "renew"` at least every 30 seconds, including whil
 running. A client heartbeat expires after 60 seconds; the Host then attempts bounded detach and
 shell restoration. A tool timeout does not authorize resubmitting a mutation with a different ID.
 
-When an executing Host enforces retirement of an HTTP Agent's credential, it
-also attempts to detach any managed GDB operation started with that credential.
 An ordinary disconnect of the starting HTTP client leaves the operation running.
 
 ## Detach, terminate, and recover

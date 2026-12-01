@@ -2,8 +2,10 @@ package debugger
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -22,6 +24,17 @@ func fakeMI(t *testing.T, script string) *Client {
 	t.Cleanup(c.Close)
 	return c
 }
+func TestMIProcessRunsWithNoNewPrivileges(t *testing.T) {
+	c := fakeMI(t, `while IFS= read -r line;do printf '%s^done\n' "${line%%-*}";done`)
+	if _, err := c.Command(t.Context(), "-fixture"); err != nil {
+		t.Fatal(err)
+	}
+	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", c.PID()))
+	if err != nil || !strings.Contains(string(status), "NoNewPrivs:\t1\n") {
+		t.Fatal("MI process did not inherit no_new_privs", err)
+	}
+}
+
 func TestMIClientCorrelatesConcurrentCommands(t *testing.T) {
 	c := fakeMI(t, `while IFS= read -r line;do token=${line%%-*};printf '%s^done,value="7"\n' "$token";done`)
 	var wg sync.WaitGroup
