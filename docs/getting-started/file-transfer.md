@@ -787,7 +787,9 @@ explicit overwrite confirmation. Serial transfers retain their existing snapshot
 these SSH options do not claim serial support.
 
 The panel retains completed-file and SHA-256 verified-file counts and copied payload bytes from a
-valid final record, including counts before a later failure. Payload bytes can include partial
+valid final record, including counts before a later failure. The desktop requires the companion's
+explicit outcome and error code. A missing field leaves the destination outcome unknown even
+when the companion exits successfully. Payload bytes can include partial
 files; missing final statistics are not displayed as zero completed files. Successful exit plus a
 valid completed record confirms transfer and verification. A refused native confirmation reports
 that transfer did not start; cancellation, disconnect, checksum failure and other launched failures

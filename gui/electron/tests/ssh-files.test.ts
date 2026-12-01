@@ -27,16 +27,21 @@ test("SCP companion requires completion plus exit success and keeps credentials 
     transferred: 7,
     total: 7,
   });
-  const completed = JSON.stringify({
+  const receipt = {
     type: "completed",
     files: 1,
     bytes: 7,
     verified_files: 1,
-  });
+    outcome: "confirmed",
+    error_code: "",
+  };
+  const completed = JSON.stringify(receipt);
   try {
     for (const [records, code, success] of [
       [progress + "\n" + completed + "\n", 0, true],
       [progress + "\n", 0, false],
+      [JSON.stringify({ ...receipt, outcome: undefined }) + "\n", 0, false],
+      [JSON.stringify({ ...receipt, error_code: undefined }) + "\n", 0, false],
       [completed + "\n", 7, false],
       ["not json\n", 0, false],
       ["x".repeat(70000), 0, false],
@@ -224,6 +229,8 @@ test("machine progress never marks payload completion as successful and rejects 
       files: 1,
       bytes: 10,
       verified_files: 1,
+      outcome: "confirmed",
+      error_code: "",
     }),
     true,
   );
@@ -501,6 +508,8 @@ test("SSH terminal receipts reject reordered records and retain partial failure 
       [started, failed, failed],
       [started, { ...failed, verified_files: 3 }],
       [started, { ...failed, error_code: "private diagnostic" }],
+      [started, { ...failed, error_code: "cancelled" }],
+      [started, { ...failed, type: "cancelled" }],
     ]) {
       const files = new DesktopSSHFiles("fixed", () =>
         spawn(

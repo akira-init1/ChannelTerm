@@ -101,19 +101,13 @@ export function applySSHProgress(job: TransferStatus, value: unknown): boolean {
     return false;
   }
   if (
-    ["completed", "failed", "cancelled"].includes(String(r.type)) &&
+    (r.type === "completed" || r.type === "failed" || r.type === "cancelled") &&
     safeCount(r.files) &&
     safeCount(r.bytes) &&
     safeCount(r.verified_files) &&
     r.verified_files <= r.files
   ) {
-    const reason =
-      r.error_code ??
-      (r.type === "completed"
-        ? ""
-        : r.type === "cancelled"
-          ? "cancelled"
-          : "operation_failed");
+    const reason = r.error_code;
     if (
       reason !== "" &&
       reason !== "not_found" &&
@@ -129,8 +123,8 @@ export function applySSHProgress(job: TransferStatus, value: unknown): boolean {
       (r.type === "completed"
         ? reason !== "" || r.verified_files !== r.files
         : reason === "") ||
-      (r.outcome !== undefined &&
-        r.outcome !== (r.type === "completed" ? "confirmed" : "unknown"))
+      (r.type === "cancelled") !== (reason === "cancelled") ||
+      r.outcome !== (r.type === "completed" ? "confirmed" : "unknown")
     )
       throw new HostError("incompatible", "Invalid SSH transfer outcome.");
     job.sshResult = {
