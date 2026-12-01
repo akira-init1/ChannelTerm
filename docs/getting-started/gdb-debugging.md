@@ -125,7 +125,9 @@ all bytes and their own cursors.
 
 If restoration cannot be proved, the tool returns an error and closes/removes the Session. A repeat
 stop still reports failure. Ordinary writing is never automatically reopened over an unverified
-shell. Reconnect explicitly and inspect the target. On connection loss, GDB failure, lease expiry,
+shell. Reconnect explicitly and inspect the target. When a persistent Host submitted shell input and
+could not verify recovery, use `channelterm task interrupted` to find the `DBG-` record. Acknowledge
+it after reviewing the device outcome. On connection loss, GDB failure, lease expiry,
 or output-buffer loss, the Host closes the Session and kills only its pidfd-owned gdbserver;
 Linux releases its ptrace ownership. This failure cleanup does not intentionally kill an attached
 inferior. A shell watchdog also ends that server after Host death or 45 seconds without a Host

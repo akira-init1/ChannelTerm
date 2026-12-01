@@ -686,17 +686,17 @@ func TestControlPrivateDebugRecoveryCannotWriteThroughReplacementLease(t *testin
 	r := a.leases.controls.entries[lease.sessionReference]
 	a.stopControlLocked(r, session.ClientIdentity{}, "control_expired")
 	a.leases.mu.Unlock()
-	if err = run.write(context.Background(), []byte("stale")); !errors.Is(err, ErrControlStale) {
-		t.Fatal(err)
+	if n, err := run.write(context.Background(), []byte("stale")); n != 0 || !errors.Is(err, ErrControlStale) {
+		t.Fatal(n, err)
 	}
 	run.controlRecovery = true
-	if err = run.write(context.Background(), []byte("recovery")); err != nil {
-		t.Fatal(err)
+	if n, err := run.write(context.Background(), []byte("recovery")); n != len("recovery") || err != nil {
+		t.Fatal(n, err)
 	}
 	if err = a.releaseTaskLease(terminal, ref, lease.Owner); err != nil {
 		t.Fatal(err)
 	}
-	if err = run.write(context.Background(), []byte("late")); !errors.Is(err, ErrLeaseNotOwned) {
-		t.Fatal("recovery survived owner release", err)
+	if n, err := run.write(context.Background(), []byte("late")); n != 0 || !errors.Is(err, ErrLeaseNotOwned) {
+		t.Fatal("recovery survived owner release", n, err)
 	}
 }

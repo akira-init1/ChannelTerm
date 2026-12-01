@@ -355,7 +355,10 @@ func (s *debugSessionStream) Read(ctx context.Context) ([]byte, bool, error) {
 	s.cursor = chunk.Next
 	return chunk.Data, chunk.Dropped, e
 }
-func (s *debugSessionStream) Write(ctx context.Context, b []byte) error { return s.run.write(ctx, b) }
+func (s *debugSessionStream) Write(ctx context.Context, b []byte) error {
+	_, err := s.run.write(ctx, b)
+	return err
+}
 
 func (r *debugRun) stop(terminate bool) error {
 	// The MI stop sequence also needs its authenticated RSP relay to deliver ACKs.
@@ -452,6 +455,8 @@ func (r *debugRun) stop(terminate bool) error {
 		r.fail(fmt.Errorf("debug recovery failed; Session closed: %w", e))
 		return r.err
 	}
+	// The shell probe confirmed recovery, even if releasing local ownership fails.
+	r.shellUnconfirmed = false
 	if e = r.app.releaseTaskLease(r.terminal, r.reference, r.owner); e != nil {
 		r.fail(e)
 		return e
@@ -504,7 +509,10 @@ func (r *debugRun) writeShellCommand(ctx context.Context, command string) error 
 		_ = r.terminal.Close()
 		close(closed)
 	})
-	err := r.write(ctx, []byte(command))
+	written, err := r.write(ctx, []byte(command))
+	if written > 0 {
+		r.shellUnconfirmed = true
+	}
 	if !interrupt() {
 		<-closed
 		return context.Cause(ctx)

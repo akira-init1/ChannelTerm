@@ -1062,4 +1062,7 @@ wakes its monitor to request a bounded detach. Only the operation holding the
 recovery lock may use its private relay to complete that exchange. Uncertain
 recovery closes the original registration. A blocked bootstrap or shell-probe
 write is interrupted by closing its captured stream. The managed operation
-releases its credential use after process and interruption-record cleanup.
+releases its credential use after process and interruption-record cleanup. If a shell write
+submitted bytes and recovery was unconfirmed, cleanup unlocks the `DBG-` record for review. A
+verified shell probe or a startup failure before any submitted input allows the Host to retire the
+record.

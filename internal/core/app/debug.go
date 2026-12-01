@@ -94,7 +94,7 @@ type debugRun struct {
 	principal     resultOwner
 	gdbPath       string // resolved on the Host before acquiring the device lease
 	gdbserverPath string
-	interruption  taskRecord
+	interruption  *config.ActiveTaskRecord
 	recordWarning string       // guarded by mu
 	control       ControlProof // captured at lease acquisition, guarded by mu
 	credential    *credentialUse
@@ -130,7 +130,8 @@ type debugRun struct {
 	bridgeLastACK         bool
 	bridgeStarted         bool
 	protocol              *terminalCommandProtocol
-	touched               bool
+	touched               bool // A shell write was attempted; a failed run isolates its stream.
+	shellUnconfirmed      bool // A write submitted bytes and shell recovery is still unverified. Guarded by op.
 	finished              chan struct{}
 	server                *debugProcess
 }
@@ -260,7 +261,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 		}
 	}
 	if e == nil {
-		r.interruption, e = beginTaskRecord(ctx, a.interruptions, r.id)
+		r.interruption, e = openTaskRecord(ctx, a.interruptions, r.id)
 	}
 	if e == nil {
 		e = r.start(ctx)
@@ -320,15 +321,14 @@ func (r *debugRun) record(record debugger.Record) {
 	}
 	r.appendLocked(record)
 }
-func (r *debugRun) write(ctx context.Context, b []byte) error {
+func (r *debugRun) write(ctx context.Context, b []byte) (int, error) {
 	r.mu.Lock()
 	recovering := r.controlRecovery
 	r.mu.Unlock()
 	if recovering {
 		ctx = context.WithValue(ctx, controlRecoveryKey{}, true)
 	}
-	_, e := r.app.writeToRegistration(ctx, r.terminal, r.reference, r.reference, taskLeaseOwner(r.owner), session.WriteRequest{Actor: session.ActorSystem, Data: b})
-	return e
+	return r.app.writeToRegistration(ctx, r.terminal, r.reference, r.reference, taskLeaseOwner(r.owner), session.WriteRequest{Actor: session.ActorSystem, Data: b})
 }
 
 func (r *debugRun) monitor() {
@@ -675,10 +675,20 @@ func (r *debugRun) cleanup() {
 	if r.dir != "" {
 		_ = os.RemoveAll(r.dir)
 	}
-	if err := r.interruption.finish(); err != nil {
-		r.mu.Lock()
-		r.recordWarning = err.Error()
-		r.mu.Unlock()
+	if r.interruption != nil {
+		var err error
+		if r.shellUnconfirmed {
+			if r.interruption.Interrupt() != nil {
+				err = errors.New("could not unlock the interrupted debugger record")
+			}
+		} else {
+			err = taskRecord(r.interruption.Finish).finish()
+		}
+		if err != nil {
+			r.mu.Lock()
+			r.recordWarning = err.Error()
+			r.mu.Unlock()
+		}
 	}
 	if r.credential != nil {
 		r.credential.finish()

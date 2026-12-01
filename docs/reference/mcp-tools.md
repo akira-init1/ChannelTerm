@@ -1227,7 +1227,9 @@ use a new request ID for each explicit `renew`. Idle expiry attempts detach/rest
 lease expiry, transport loss, overwritten RSP bytes, or failed restoration closes the Session.
 Application retains at most 128 operations, 512 events / 4 MiB per operation, and 4096 cached commands
 / approximately 16 MiB per operation. Exhausted retention requires ending debugging; Host restart
-clears retained operation IDs. No persistent debug log or credentials are created.
+clears retained operation IDs. If the Host submitted shell input and could not confirm recovery, its
+`DBG-` interruption record remains available through `task interrupted`. The record contains only
+the task ID.
 
 
 ## External RSP bridge tools

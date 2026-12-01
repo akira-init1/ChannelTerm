@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -120,6 +121,8 @@ func TestDebugServerPIDFileRejectsReusedIdentity(t *testing.T) {
 	}
 }
 
+const fixtureDebugID = "DBG-0123456789abcdef01234567"
+
 func simulatedDebugRun(t *testing.T) *debugRun {
 	t.Helper()
 	manager := session.NewManager()
@@ -144,7 +147,7 @@ func simulatedDebugRun(t *testing.T) *debugRun {
 		t.Fatal(e)
 	}
 	t.Cleanup(client.Close)
-	r := &debugRun{principal: resultOwner{local: true}, app: a, terminal: terminal, owner: "internal-owner", id: "debug-simulated", token: "fixture", state: "stopped", client: client, changed: make(chan struct{}), finished: make(chan struct{}), expires: time.Now().Add(time.Minute), touched: true}
+	r := &debugRun{principal: resultOwner{local: true}, app: a, terminal: terminal, owner: "internal-owner", id: fixtureDebugID, token: "fixture", state: "stopped", client: client, changed: make(chan struct{}), finished: make(chan struct{}), expires: time.Now().Add(time.Minute), touched: true, shellUnconfirmed: true}
 	r.protocol = &terminalCommandProtocol{terminal: terminal, token: r.token}
 	a.debug.runs = map[string]*debugRun{r.id: r}
 	ref, _ := manager.Reference(terminal.ID())
@@ -156,8 +159,68 @@ func simulatedDebugRun(t *testing.T) *debugRun {
 	return r
 }
 
+func recordDebugFixture(t *testing.T, r *debugRun) {
+	t.Helper()
+	r.app.interruptions.Directory = t.TempDir()
+	var err error
+	r.interruption, err = openTaskRecord(t.Context(), r.app.interruptions, r.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func checkDebugRecord(t *testing.T, r *debugRun, unknown bool) {
+	t.Helper()
+	store := r.app.interruptions
+	rows, err := store.List(t.Context())
+	if err != nil || r.status().RecordWarning != "" {
+		t.Fatal("journal cleanup", err, r.status().RecordWarning)
+	}
+	if unknown {
+		if len(rows) != 1 || rows[0].ID != r.id || rows[0].State != "interrupted" || rows[0].DeviceOutcome != "unknown" {
+			t.Fatal("missing interrupted debugger", rows)
+		}
+		if err := store.Acknowledge(t.Context(), r.id); err != nil {
+			t.Fatal("marker remains locked after cleanup", err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(store.Directory, r.id+".pending")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("unexpected pending record", err)
+	}
+}
+
+func TestDebugBootstrapWriteFailureRecordsDeviceOutcome(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		accepted int
+	}{{"zero", 0}, {"prefix", 2}, {"all", 8}} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, original := newSerialTestApplication(t)
+			_, _ = a.manager.Remove(original.ID())
+			terminal := interruptedCommandWrite{original, tc.accepted}
+			if err := a.manager.Register(terminal); err != nil {
+				t.Fatal(err)
+			}
+			ref, _ := a.manager.Reference(terminal.ID())
+			ctx := WithLocalOperator(t.Context())
+			r := &debugRun{app: a, terminal: terminal, reference: ref, id: fixtureDebugID, owner: "fixture", changed: make(chan struct{}), finished: make(chan struct{})}
+			if _, err := a.acquireSessionLease(ctx, terminal, ref, r.owner, LeaseTypeDebug, nil); err != nil {
+				t.Fatal(err)
+			}
+			recordDebugFixture(t, r)
+			err := r.writeShellCommand(ctx, "fixture\n")
+			if !errors.Is(err, io.ErrClosedPipe) || len(original.writtenData()) != tc.accepted {
+				t.Fatal("fixture write", err, len(original.writtenData()))
+			}
+			r.fail(err)
+			checkDebugRecord(t, r, tc.accepted > 0)
+		})
+	}
+}
+
 func TestDebugClientHeartbeatExpiryDetachesAndProbes(t *testing.T) {
 	r := simulatedDebugRun(t)
+	recordDebugFixture(t, r)
 	terminal := r.terminal.(*fakeConnectedSession)
 	terminal.emitOutput([]byte("\x1d\x1cfixture:0\x1c\x1d"))
 	tokenPattern := regexp.MustCompile(`'([0-9a-f]{12})''([0-9a-f]{12})'`)
@@ -183,6 +246,7 @@ func TestDebugClientHeartbeatExpiryDetachesAndProbes(t *testing.T) {
 	if terminal.closed {
 		t.Fatal("successful simulated recovery closed Session")
 	}
+	checkDebugRecord(t, r, false)
 }
 
 func TestDebugShellWriteCancellationClosesCapturedStream(t *testing.T) {
@@ -252,6 +316,7 @@ func TestDebugLostOutputClosesSession(t *testing.T) {
 
 func TestDebugMissingFinalACKCannotRestore(t *testing.T) {
 	r := simulatedDebugRun(t)
+	recordDebugFixture(t, r)
 	r.state = "exited"
 	r.bridgeDone = make(chan struct{})
 	close(r.bridgeDone)
@@ -262,6 +327,7 @@ func TestDebugMissingFinalACKCannotRestore(t *testing.T) {
 	if s := r.status(); s.State != "failed" {
 		t.Fatal(s)
 	}
+	checkDebugRecord(t, r, true)
 }
 
 func TestDebugExpiredHeartbeatCannotBeResurrected(t *testing.T) {

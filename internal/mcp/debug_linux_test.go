@@ -715,6 +715,10 @@ func TestGDBLocalLostShellFailsClosed(t *testing.T) {
 	if res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner}); !res.IsError {
 		t.Fatal("repeat failed stop returned success")
 	}
+	rows, err := f.records.List(t.Context())
+	if err != nil || len(rows) != 1 || rows[0].ID != f.id || rows[0].State != "interrupted" || rows[0].DeviceOutcome != "unknown" {
+		t.Fatal("failed shell recovery did not leave a reviewable debugger record", rows, err)
+	}
 }
 
 func TestGDBLocalMCPAuthorizationAndIdempotency(t *testing.T) {
