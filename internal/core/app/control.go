@@ -847,7 +847,7 @@ func (a *Application) stopControlDebug(lease SessionLease) bool {
 	a.debug.mu.Lock()
 	var run *debugRun
 	for _, candidate := range a.debug.runs {
-		if candidate.owner == lease.Owner && candidate.terminal.ID() == lease.SessionID {
+		if candidate.owner == lease.Owner && candidate.reference == lease.sessionReference && candidate.terminal.ID() == lease.SessionID {
 			run = candidate
 			break
 		}
@@ -856,8 +856,18 @@ func (a *Application) stopControlDebug(lease SessionLease) bool {
 	if run == nil {
 		return false
 	}
-	status, err := a.StopDebug(context.Background(), run.id, run.request.Owner, false)
-	return err == nil && status.State == "closed"
+	// The Host has already fenced this registration. Only its captured
+	// debugger may finish recovery, even if the caller has since left.
+	run.op.Lock()
+	defer run.op.Unlock()
+	switch run.status().State {
+	case "closed":
+		return true
+	case "failed":
+		return false
+	default:
+		return run.stop(false) == nil && run.status().State == "closed"
+	}
 }
 
 // bindControlCancellation pins the worker's cancellation hook until its cleanup

@@ -538,6 +538,38 @@ func TestGDBLocalHostShutdownDetachesInferior(t *testing.T) {
 	}
 }
 
+func TestGDBLocalHumanTakeoverDetachesInferior(t *testing.T) {
+	f := newDebugFixture(t)
+	inferior := f.startAttachInferior(t, nil)
+	f.start(t, inferior.Process.Pid)
+	f.command(t, "continue", "")
+	human := testControlContext(t.Context())
+	_, instance, err := f.app.RegisterClientInstance(human, app.InstanceRegistration{Name: "operator", Entry: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	human, err = f.app.BindClientInstance(app.WithInstanceProof(human, instance), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := f.app.SessionControl(human, f.terminal.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := app.ControlProof{Version: view.Version, OperationID: view.OperationID}
+	result, err := f.app.TakeControl(human, f.terminal.ID(), proof)
+	deadline := time.Now().Add(15 * time.Second)
+	for err == nil && result.Status == "stopping" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		result, err = f.app.ControlOutcome(human, f.terminal.ID(), proof)
+	}
+	if err != nil || result.Status != "taken_over" || result.Recovery != "restored" {
+		t.Fatalf("takeover did not recover the debugger: %+v, %v", result, err)
+	}
+	waitInferiorDetached(t, inferior)
+	f.assertShell(t)
+}
+
 func TestGDBLocalRetiredCredentialDetachesInferior(t *testing.T) {
 	f := newDebugFixture(t)
 	inferior := f.startAttachInferior(t, nil)

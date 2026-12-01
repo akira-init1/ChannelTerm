@@ -881,7 +881,9 @@ user identity and management permission, fences the generation first, and cancel
 worker outside the coordinator mutex. Duplicate/late requests cannot interrupt a successor.
 
 Host-managed commands and serial transfers use their existing bounded shell recovery. Managed debug
-uses its existing stop path. Unknown raw work, external executors, failed recovery and abandoned
+matches the captured registration and private lease owner to its GDB run, then detaches under
+that run's operation lock. Only verified shell restoration permits handoff to the human instance.
+Unknown raw work, external executors, failed recovery and abandoned
 scopes close the captured registration instead of declaring the shell safe. An already admitted
 transport call cannot be recalled. Recovery cannot prove that a reboot or background remote job
 stopped. A verified end marker accounts for the writes of a completed, automatically scoped terminal command, so a later idle takeover keeps the Session open. Known command/transfer recovery waits at most ten seconds before closing. A successful

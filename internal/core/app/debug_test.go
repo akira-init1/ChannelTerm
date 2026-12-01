@@ -8,6 +8,29 @@ import (
 	"time"
 )
 
+func TestControlRecoveryRequiresOriginalDebugRegistration(t *testing.T) {
+	a, terminal := newSerialTestApplication(t)
+	ref, ok := a.manager.Reference(terminal.ID())
+	if !ok {
+		t.Fatal("missing registration")
+	}
+	run := &debugRun{terminal: terminal, reference: ref, owner: "private-worker", state: "closed"}
+	a.debug.runs = map[string]*debugRun{"fixture": run}
+	lease := SessionLease{SessionID: terminal.ID(), Owner: run.owner, sessionReference: ref}
+	if !a.stopControlDebug(lease) {
+		t.Fatal("lost verified completion for the original run")
+	}
+	lease.sessionReference = "another-registration"
+	if a.stopControlDebug(lease) {
+		t.Fatal("old recovery was credited to another registration")
+	}
+	lease.sessionReference = ref
+	run.state = "failed"
+	if a.stopControlDebug(lease) {
+		t.Fatal("failed debugger claimed restoration")
+	}
+}
+
 func TestDebugLeaseExpiryFailsClosedWithoutActiveWrite(t *testing.T) {
 	c := newLeaseCoordinatorWithTTL(10 * time.Millisecond)
 	expired := make(chan bool, 1)
