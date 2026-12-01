@@ -481,13 +481,13 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 		a.leases.mu.Lock()
 		controlErr := a.checkControlLocked(ctx, terminal, ref, owner)
 		if controlErr == nil && controlExternal(ctx) && owner == "" {
-			r := a.leases.controls.entries[terminal.ID()]
+			r := a.leases.controls.entries[ref]
 			if ClientIdentityFromContext(ctx).Kind == "agent" && r.view.State != "active" {
 				controlErr = ErrControlRequired
 			}
 		}
 		if controlErr == nil {
-			r := a.leases.controls.entries[terminal.ID()]
+			r := a.leases.controls.entries[ref]
 			if r.view.State == "active" {
 				r.touched = true
 			}
@@ -507,6 +507,11 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 			}
 			a.leases.mu.Lock()
 			controlErr = a.checkControlLocked(ctx, terminal, ref, owner)
+			if controlErr == nil && owner == "" && controlExternal(ctx) {
+				if r := a.leases.controls.entries[ref]; r.credential != nil {
+					r.rawWriteAttempted = true
+				}
+			}
 			if controlErr == nil && owner != "" {
 				if lease := a.leases.leases[terminal.ID()]; lease.credential != nil && !lease.writeAttempted {
 					lease.writeAttempted = true
@@ -531,9 +536,9 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 		// may already have fenced this operation while the transport was writing.
 		if owner == "" && controlExternal(ctx) {
 			a.leases.mu.Lock()
-			r := a.leases.controls.entries[terminal.ID()]
+			r := a.leases.controls.entries[ref]
 			p, _ := ctx.Value(controlProofKey{}).(ControlProof)
-			if r != nil && r.lifetime == singleOperationScope && r.view.State == "active" && r.view.Version == p.Version && r.view.OperationID == p.OperationID {
+			if r != nil && r.lifetime == singleOperationScope && r.view.State == "active" && r.view.Version == p.Version && r.view.OperationID == p.OperationID && (r.credential == nil || !r.credential.accessDenied()) {
 				finishControlLocked(r)
 			}
 			a.leases.mu.Unlock()
@@ -598,7 +603,7 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 			}
 		}
 		if controlExternal(ctx) {
-			r := a.leases.controls.entries[terminal.ID()]
+			r := a.leases.controls.entries[reference]
 			if r.view.State != "active" {
 				a.startControlLocked(r, ClientIdentityFromContext(ctx), managedScope)
 			}
@@ -673,7 +678,7 @@ func (a *Application) renewSessionLease(id, reference, owner string, check func(
 	lease, err := a.leases.renew(id, reference, owner, check)
 	if err == nil {
 		a.leases.mu.Lock()
-		if r := a.leases.controls.entries[id]; r != nil && r.reference == reference && r.lifetime != explicitScope && r.view.State == "active" && r.view.Version == lease.controlVersion {
+		if r := a.leases.controls.entries[reference]; r != nil && r.lifetime != explicitScope && r.view.State == "active" && r.view.Version == lease.controlVersion {
 			a.renewControlLocked(r)
 		}
 		a.leases.mu.Unlock()

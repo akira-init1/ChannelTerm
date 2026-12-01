@@ -335,7 +335,7 @@ func TestTakeoverCancelsOnlySSHWorkersPresentAtFence(t *testing.T) {
 	unrelated := addWorker("unrelated", replacement)
 	var later context.Context
 	a.leases.mu.Lock()
-	a.leases.controls.entries[id].cancel = func(error) {
+	a.leases.controls.entries[ref].cancel = func(error) {
 		// Reconnect before worker cleanup, including new work on the old login.
 		stream, ok := a.manager.Remove(ref)
 		if !ok {
@@ -486,8 +486,9 @@ func TestControlExpiryClosesEvenUntouchedScopeAndCannotRenew(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ref, _ := a.manager.Reference("board")
 	a.leases.mu.Lock()
-	r := a.leases.controls.entries["board"]
+	r := a.leases.controls.entries[ref]
 	r.view.ExpiresAt = time.Now().Add(-time.Second)
 	a.leases.mu.Unlock()
 	a.expireControl(r, active.Version, active.OperationID)
@@ -652,7 +653,7 @@ func TestControlPrivateDebugRecoveryCannotWriteThroughReplacementLease(t *testin
 	terminal, _ := a.session("board")
 	run := &debugRun{app: a, terminal: terminal, reference: lease.sessionReference, owner: lease.Owner}
 	a.leases.mu.Lock()
-	r := a.leases.controls.entries["board"]
+	r := a.leases.controls.entries[lease.sessionReference]
 	a.stopControlLocked(r, session.ClientIdentity{}, "control_expired")
 	a.leases.mu.Unlock()
 	if err = run.write(context.Background(), []byte("stale")); !errors.Is(err, ErrControlStale) {

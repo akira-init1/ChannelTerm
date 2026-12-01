@@ -348,7 +348,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	r.status.activityChannelID = a.manager.BoundResourceID(sessionID, q.SessionID)
 	finishPreparation := func() {}
 	if preparation.Version != "" {
-		finishPreparation = a.bindPreparingControl(sessionID, preparation, cancel)
+		finishPreparation = a.bindPreparingControl(q.SessionID, preparation, cancel)
 	}
 	// Host-owned preparation renews its own captured scope. Presence expiration
 	// does not cancel accepted work, while takeover still fences every admission.
@@ -375,7 +375,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 					return
 				case <-ticker.C:
 					a.leases.mu.Lock()
-					current := a.leases.controls.entries[sessionID]
+					current := a.leases.controls.entries[q.SessionID]
 					live := current != nil && current.view.Version == preparation.Version && current.view.OperationID == preparation.OperationID && current.view.State == "active"
 					if live {
 						a.renewControlLocked(current)

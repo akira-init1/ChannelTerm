@@ -393,6 +393,12 @@ blocked I/O. Already delivered bytes cannot be rolled back. Local closure does n
 device-side program exited, its TTY recovered, or reconnecting is safe.
 
 A lease issued directly to an HTTP Agent holds an independent credential use.
+Single-operation and multi-call control scopes begun by an HTTP Agent also retain
+the issuing generation across requests. Each scope belongs to an immutable registration
+reference. Retirement releases an unused scope. If it attempted a raw write, the Host
+removes the original registration from lookup and closes its stream outside admission
+locks, including when the write is blocked. The Host counts outstanding credential uses
+through cleanup. Managed workers and directly issued leases retain their own recovery obligations.
 Retirement invalidates its matching control proof and immediately fences writes.
 An untouched terminal lease leaves its Session open. A terminal lease that
 attempted a write can have left partial input, so the Host quarantines its

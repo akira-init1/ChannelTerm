@@ -202,7 +202,8 @@ func TestIdleRetainsAuthorityRecoveryAndHumanPause(t *testing.T) {
 			case "operation":
 				a.leases.activeWrites["board"] = 1
 			default:
-				a.leases.controls.entries = map[string]*sessionControl{"board": {view: ControlStatus{State: "active", AIPaused: reason == "human_pause"}}}
+				ref, _ := a.manager.Reference("board")
+				a.leases.controls.entries = map[string]*sessionControl{ref: {view: ControlStatus{State: "active", AIPaused: reason == "human_pause"}}}
 			}
 			sweepIdle(t, a)
 			*now = now.Add(5 * time.Minute)
@@ -238,7 +239,8 @@ func TestDesktopBackgroundRetainsOnlyListenerAndIdleAgentCannotPinIt(t *testing.
 	if err := a.EndClientInstance(human, proof); err != nil {
 		t.Fatal(err)
 	}
-	a.leases.controls.entries = map[string]*sessionControl{"board": {view: ControlStatus{State: "human", AIPaused: true}}}
+	ref, _ := a.manager.Reference("board")
+	a.leases.controls.entries = map[string]*sessionControl{ref: {view: ControlStatus{State: "human", AIPaused: true}}}
 	sweepIdle(t, a)
 	*now = now.Add(30 * time.Second)
 	if sweepIdle(t, a) || len(a.ListSessions()) != 0 {

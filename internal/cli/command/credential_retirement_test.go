@@ -102,6 +102,76 @@ func TestRetirementInterruptsConnectedMCPWait(t *testing.T) {
 	}
 }
 
+func TestRotationReleasesStandaloneControlAcrossMCPRequests(t *testing.T) {
+	host := newAttachTestHost(t)
+	defer host.close()
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+	operator, err := store.LoadOrCreateLocalClientToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(httpAuthTokenEnvVar, operator)
+	agent, token, err := store.AddAgent("fixture", "Writer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetWriteAllowed(agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	grantTestSessionRead(t, host.application, "board", agent.ID, token)
+	creds := app.NewHostCredentials(store)
+	mux := http.NewServeMux()
+	mux.Handle(guiapi.AgentsPath, guiapi.AgentHandler(creds))
+	mux.Handle("/mcp", host.server.Config.Handler)
+	srv := httptest.NewServer(requireClientToken(creds, mux))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	url := srv.URL + "/mcp"
+	tr, err := newBearerTokenTransport(url, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := protocol.NewClient(&protocol.Implementation{Name: "control-test", Version: "test"}, nil)
+	remote, err := api.Connect(ctx, &protocol.StreamableClientTransport{Endpoint: url, DisableStandaloneSSE: true, HTTPClient: &http.Client{Transport: tr}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	peer, err := newInstanceMCPClient(ctx, remote, url)
+	if err != nil {
+		remote.Close()
+		t.Fatal(err)
+	}
+	defer peer.Close()
+	var reply struct{ Control app.ControlStatus }
+	request := map[string]any{"session_id": "board", "action": "status"}
+	if err := callMCPTool(ctx, peer, "terminal_control", request, &reply); err != nil {
+		t.Fatal(err)
+	}
+	request["action"], request["version"], request["multi_call"] = "begin", reply.Control.Version, true
+	if err := callMCPTool(ctx, peer, "terminal_control", request, &reply); err != nil {
+		t.Fatal(err)
+	}
+	old := reply.Control
+	if old.State != "active" || old.OperationID == "" {
+		t.Fatal("begin returned no active scope")
+	}
+	request = map[string]any{"session_id": "board", "action": "renew", "version": old.Version, "operation_id": old.OperationID}
+	if err := callMCPTool(ctx, peer, "terminal_control", request, &reply); err != nil {
+		t.Fatal("scope did not survive its originating HTTP request", err)
+	}
+	if _, err := manageAgent(ctx, srv.URL, app.AgentRequest{Action: "rotate", ID: agent.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := callMCPTool(ctx, peer, "terminal_control", request, &reply); err == nil {
+		t.Fatal("retired Agent renewed its original scope")
+	}
+	fresh, err := host.application.SessionControl(app.WithLocalOperator(ctx), "board")
+	if err != nil || fresh.State != "idle" || fresh.Version == old.Version || fresh.AIPaused {
+		t.Fatal("unused scope still excludes other clients", err)
+	}
+}
+
 func TestHostsEnforceOneRetiredGenerationIndependently(t *testing.T) {
 	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
 	operator, err := store.LoadOrCreateLocalClientToken()

@@ -347,7 +347,7 @@ func (c *leaseCoordinator) releaseUnderGate(sessionID, reference, owner string, 
 	}
 	c.stopExpiryLocked(sessionID)
 	delete(c.leases, sessionID)
-	if r := c.controls.entries[sessionID]; r != nil && r.lifetime != explicitScope && r.view.State == "active" && r.view.Version == active.controlVersion {
+	if r := c.controls.entries[reference]; r != nil && r.lifetime != explicitScope && r.view.State == "active" && r.view.Version == active.controlVersion {
 		finishControlLocked(r)
 	}
 	var cancelled *FileTransferCancelResolution
@@ -424,7 +424,8 @@ func (c *leaseCoordinator) endLocked(sessionID, state string) (SessionLease, boo
 	abortSession := c.activeWrites[sessionID] > 0 || lease.Type == LeaseTypeDebug || lease.Type == LeaseTypeFileTransfer
 	if state == "revoked" {
 		abortSession = abortSession || lease.writeAttempted
-		if r := c.controls.entries[sessionID]; r != nil && r.reference == lease.sessionReference && r.view.Version == lease.controlVersion && r.view.OperationID == lease.Control.OperationID {
+		if r := c.controls.entries[lease.sessionReference]; r != nil && r.view.Version == lease.controlVersion && r.view.OperationID == lease.Control.OperationID {
+			abortSession = abortSession || r.rawWriteAttempted
 			finishControlLocked(r)
 		}
 	}
@@ -777,6 +778,16 @@ func (c *leaseCoordinator) removeRegistration(sessionID, reference string) error
 	// won, an unissued lease can only roll back its own preparation. Waiting
 	// for its journal here would delay closure without retiring any resource.
 	c.mu.Lock()
+	if r := c.controls.entries[reference]; r != nil {
+		if r.timer != nil {
+			r.timer.Stop()
+		}
+		if r.wait != nil {
+			r.wait.finish("recovery_failed")
+		}
+		r.finishCredential()
+		delete(c.controls.entries, reference)
+	}
 	active, live := c.leases[sessionID]
 	recovering, expired := c.recovering[sessionID]
 	file := c.fileTransfers[sessionID]

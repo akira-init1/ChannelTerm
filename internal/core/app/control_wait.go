@@ -78,15 +78,15 @@ func (w *interruptedTask) notice(endpoint string) WaitNotice {
 // InterruptedTaskNotice is scoped to the original credential and instance. The
 // original proof identifies one task even after a later control generation.
 func (a *Application) InterruptedTaskNotice(ctx context.Context, id string, p ControlProof) (WaitNotice, bool) {
-	t, ref, err := a.controlTarget(ctx, id)
+	_, ref, err := a.controlTarget(ctx, id)
 	if err != nil {
 		return WaitNotice{}, false
 	}
 	_, metadata, _ := a.manager.LookupRegistration(ref)
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
-	r := a.leases.controls.entries[t.ID()]
-	if r == nil || r.reference != ref || r.wait == nil || r.wait.delivered || (p.Version != "" && p.Version != r.view.Version && p.Version != r.wait.original.Version) || (p.OperationID != "" && p.OperationID != r.wait.original.OperationID) || !r.wait.owns(ctx) {
+	r := a.leases.controls.entries[ref]
+	if r == nil || r.wait == nil || r.wait.delivered || (p.Version != "" && p.Version != r.view.Version && p.Version != r.wait.original.Version) || (p.OperationID != "" && p.OperationID != r.wait.original.OperationID) || !r.wait.owns(ctx) {
 		return WaitNotice{}, false
 	}
 	return r.wait.notice(metadata.Endpoint), true
@@ -112,8 +112,8 @@ func (a *Application) WaitForHuman(ctx context.Context, id string, p ControlProo
 	_, metadata, _ := a.manager.LookupRegistration(ref)
 	endpoint := metadata.Endpoint
 	a.leases.mu.Lock()
-	r := a.leases.controls.entries[t.ID()]
-	if r == nil || r.reference != ref || r.wait == nil || r.wait.original != p || !r.wait.owns(ctx) {
+	r := a.leases.controls.entries[ref]
+	if r == nil || r.wait == nil || r.wait.original != p || !r.wait.owns(ctx) {
 		a.leases.mu.Unlock()
 		return WaitNotice{}, ErrControlStale
 	}

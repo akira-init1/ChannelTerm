@@ -31,7 +31,7 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 		fmt.Fprintln(output, "  list | info AGENT_ID | revoke AGENT_ID | remove AGENT_ID")
 		fmt.Fprintln(output, "  rotate/revoke/remove report the registration change and any retired credential generation.")
 		fmt.Fprintln(output, "  enforce-retirement [--endpoint MCP_URL] RETIRED_GENERATION")
-		fmt.Fprintln(output, "  Enforcement counts pending uses on the contacted Host, including Agent-held leases and debug operations during cleanup.")
+		fmt.Fprintln(output, "  Enforcement counts pending uses on the contacted Host, including Agent control scopes, leases and debug operations during cleanup.")
 		fmt.Fprintln(output, "  access [AGENT_NAME_OR_ID (--write | --read-only)]")
 		fmt.Fprintln(output, "  session-read [--endpoint MCP_URL] grant|revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID [GRANT_REFERENCE]")
 		fmt.Fprintln(output, "  activity [--agent ID] [--channel ID] [--session ID] [--status STATUS] [--json] [--watch]")

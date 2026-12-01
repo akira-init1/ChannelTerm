@@ -87,17 +87,19 @@ const (
 )
 
 type sessionControl struct {
-	connection  config.ManualConnection
-	wait        *interruptedTask
-	view        ControlStatus
-	humanOwner  session.ClientIdentity
-	reference   string
-	lifetime    scopeLifetime
-	touched     bool
-	recovered   bool
-	timer       *time.Timer
-	cancel      context.CancelCauseFunc
-	cancelOwner string
+	connection        config.ManualConnection
+	wait              *interruptedTask
+	view              ControlStatus
+	humanOwner        session.ClientIdentity
+	reference         string
+	lifetime          scopeLifetime
+	touched           bool
+	rawWriteAttempted bool           // caller-controlled bytes admitted under this scope
+	credential        *credentialUse // independent of the HTTP request that began control
+	recovered         bool
+	timer             *time.Timer
+	cancel            context.CancelCauseFunc
+	cancelOwner       string
 }
 
 type retainedControlResult struct {
@@ -108,7 +110,7 @@ type retainedControlResult struct {
 // controlStore uses the lease coordinator's mutex and write gate. It is not a
 // second writer lock: control admission and lease admission share those locks.
 type controlStore struct {
-	entries map[string]*sessionControl
+	entries map[string]*sessionControl // keyed by immutable registration reference through close
 	results map[string]retainedControlResult
 }
 
@@ -152,23 +154,15 @@ func (a *Application) controlLocked(t session.Session, reference string) (*sessi
 		c.entries = make(map[string]*sessionControl)
 		c.results = make(map[string]retainedControlResult)
 	}
-	if existing := c.entries[t.ID()]; existing != nil && existing.reference == reference {
+	if existing := c.entries[reference]; existing != nil {
 		return existing, nil
 	}
-	// Only dead registrations may be removed; never evict a live human pause.
-	for id, old := range c.entries {
-		if ref, ok := a.manager.Reference(id); !ok || ref != old.reference {
-			if old.timer != nil {
-				old.timer.Stop()
-			}
-			delete(c.entries, id)
-		}
-	}
+	// Only the original registration's finalizer releases its control entry.
 	if len(c.entries) >= 256 {
 		return nil, errors.New("Session control capacity reached")
 	}
 	r := &sessionControl{connection: registeredConnectionKey(metadata.Transport, endpoint), reference: reference, view: ControlStatus{SessionID: t.ID(), Version: "CV-" + rand.Text(), State: "idle"}}
-	c.entries[t.ID()] = r
+	c.entries[reference] = r
 	return r, nil
 }
 
@@ -288,8 +282,8 @@ func (a *Application) retireFailedLeaseProof(ctx context.Context, id, reference 
 	p, ok := ctx.Value(controlProofKey{}).(ControlProof)
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
-	r := a.leases.controls.entries[id]
-	if !ok || r == nil || r.reference != reference || r.view.Version != p.Version || r.view.OperationID != p.OperationID {
+	r := a.leases.controls.entries[reference]
+	if !ok || r == nil || r.view.Version != p.Version || r.view.OperationID != p.OperationID {
 		return
 	}
 	if r.view.State == "idle" || r.view.State == "human" || r.view.State == "active" && r.lifetime != explicitScope {
@@ -338,6 +332,17 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	}
 	if recovery, _ := ctx.Value(controlRecoveryKey{}).(bool); recovery && owner != "" {
 		return nil
+	}
+	if scope := r.credential; scope != nil {
+		if scope.accessDenied() {
+			return ErrClientPermissionDenied
+		}
+		if controlExternal(ctx) && sameController(ClientIdentityFromContext(ctx), r.view.Client) {
+			caller := requestCredentialUse(ctx)
+			if caller == nil || caller.host != scope.host || caller.generation != scope.generation {
+				return ErrClientPermissionDenied
+			}
+		}
 	}
 	// A detached relay uses its private lease and the issuing credential.
 	// Check after the write gate, even if the cancellation signal is pending.
@@ -473,7 +478,7 @@ func (a *Application) beginControl(ctx context.Context, id string, expected Cont
 	if err = a.checkControlLocked(ctx, t, ref, ""); err != nil {
 		return ControlStatus{}, err
 	}
-	r := a.leases.controls.entries[t.ID()]
+	r := a.leases.controls.entries[ref]
 	if r.view.State == "active" {
 		if lifetime == managedScope && r.lifetime == managedScope {
 			return ControlStatus{}, ErrControlBusy
@@ -483,8 +488,41 @@ func (a *Application) beginControl(ctx context.Context, id string, expected Cont
 	if _, ok := a.leases.leases[t.ID()]; ok {
 		return ControlStatus{}, ErrControlBusy
 	}
+	if issuer := requestCredentialUse(ctx); issuer != nil && lifetime != managedScope {
+		version := r.view.Version
+		use, err := issuer.retain(func(error) { a.retireClientControl(r, version) })
+		if err != nil {
+			return ControlStatus{}, err
+		}
+		r.credential = use
+	}
 	a.startControlLocked(r, ClientIdentityFromContext(ctx), lifetime)
 	return r.view, nil
+}
+
+// Retirement fences an untouched scope without pausing other controllers.
+// A raw write can leave a partial command, including when Write is still
+// blocked. Claim the original stream under admission, then close outside it.
+// Managed tasks and client leases retain their own recovery obligations.
+func (a *Application) retireClientControl(r *sessionControl, version string) {
+	a.leases.mu.Lock()
+	if a.leases.controls.entries[r.reference] != r || r.view.Version != version || r.view.State != "active" {
+		a.leases.mu.Unlock()
+		return
+	}
+	if !r.rawWriteAttempted {
+		finishControlLocked(r)
+		a.leases.mu.Unlock()
+		return
+	}
+	if r.timer != nil {
+		r.timer.Stop()
+	}
+	terminal, claimed := a.manager.TakeRegistrationForClose(r.view.SessionID, r.reference)
+	a.leases.mu.Unlock()
+	if claimed {
+		go a.manager.CloseRemoved(terminal, r.reference, "permission_revoked")
+	}
 }
 
 func (a *Application) startControlLocked(r *sessionControl, client session.ClientIdentity, lifetime scopeLifetime) {
@@ -493,6 +531,7 @@ func (a *Application) startControlLocked(r *sessionControl, client session.Clien
 	r.view.OperationID = "OC-" + rand.Text()
 	r.lifetime = lifetime
 	r.touched = false
+	r.rawWriteAttempted = false
 	r.recovered = false
 	a.renewControlLocked(r)
 }
@@ -517,7 +556,7 @@ func (a *Application) RenewControl(ctx context.Context, id string, p ControlProo
 	if err = a.checkControlLocked(WithControlProof(ExternalControl(ctx), p), t, ref, ""); err != nil {
 		return ControlStatus{}, err
 	}
-	r := a.leases.controls.entries[t.ID()]
+	r := a.leases.controls.entries[ref]
 	if r.view.State != "active" || p.OperationID != r.view.OperationID {
 		return ControlStatus{}, ErrControlStale
 	}
@@ -541,7 +580,7 @@ func (a *Application) EndControl(ctx context.Context, id string, p ControlProof)
 	if err = a.checkControlLocked(WithControlProof(ExternalControl(ctx), p), t, ref, ""); err != nil {
 		return ControlStatus{}, err
 	}
-	r := a.leases.controls.entries[t.ID()]
+	r := a.leases.controls.entries[ref]
 	if r.view.State != "active" || p.OperationID != r.view.OperationID {
 		return ControlStatus{}, ErrControlStale
 	}
@@ -553,6 +592,7 @@ func (a *Application) EndControl(ctx context.Context, id string, p ControlProof)
 }
 
 func finishControlLocked(r *sessionControl) {
+	r.finishCredential()
 	if r.timer != nil {
 		r.timer.Stop()
 		r.timer = nil
@@ -569,6 +609,13 @@ func finishControlLocked(r *sessionControl) {
 	} else {
 		r.view.State = "idle"
 		r.view.Client = session.ClientIdentity{}
+	}
+}
+
+func (r *sessionControl) finishCredential() {
+	if r.credential != nil {
+		r.credential.finish()
+		r.credential = nil
 	}
 }
 
@@ -756,8 +803,15 @@ func (a *Application) stopControlLocked(r *sessionControl, requester session.Cli
 
 func (a *Application) expireControl(r *sessionControl, version, operation string) {
 	a.leases.mu.Lock()
-	if r.view.State != "active" || r.view.Version != version || r.view.OperationID != operation || time.Now().Before(r.view.ExpiresAt) {
+	if a.leases.controls.entries[r.reference] != r || r.view.State != "active" || r.view.Version != version || r.view.OperationID != operation || time.Now().Before(r.view.ExpiresAt) {
 		a.leases.mu.Unlock()
+		return
+	}
+	// Retirement is already authoritative even if its callback is queued.
+	// Applying the TTL recovery here would close an otherwise untouched stream.
+	if r.credential != nil && r.credential.accessDenied() {
+		a.leases.mu.Unlock()
+		a.retireClientControl(r, version)
 		return
 	}
 	result := a.stopControlLocked(r, session.ClientIdentity{}, "control_expired")
@@ -836,6 +890,7 @@ func (a *Application) recoverControl(r *sessionControl, lease SessionLease, resu
 	r.view.OperationID = ""
 	r.view.ExpiresAt = time.Time{}
 	r.cancel = nil
+	r.finishCredential()
 	a.retainControlResultLocked(result)
 	a.leases.mu.Unlock()
 	if t != nil {
@@ -874,8 +929,8 @@ func (a *Application) stopControlDebug(lease SessionLease) bool {
 // returns. The mutex never spans cancellation, I/O or worker joins.
 func (a *Application) bindControlCancellation(id, owner string, cancel context.CancelCauseFunc) func() {
 	a.leases.mu.Lock()
-	r := a.leases.controls.entries[id]
 	lease := a.leases.leases[id]
+	r := a.leases.controls.entries[lease.sessionReference]
 	if r == nil || lease.Owner != owner || lease.controlVersion == "" {
 		a.leases.mu.Unlock()
 		return func() {}
@@ -904,7 +959,7 @@ func (a *Application) controlRecovered(id, owner string) {
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
 	if lease, ok := a.leases.leases[id]; ok && lease.Owner == owner {
-		if r := a.leases.controls.entries[id]; r != nil {
+		if r := a.leases.controls.entries[lease.sessionReference]; r != nil {
 			r.recovered = true
 			// The command's verified end marker accounts for its managed writes.
 			// Keep raw and explicit scopes fenced, even after their lease ends.
@@ -917,9 +972,9 @@ func (a *Application) controlRecovered(id, owner string) {
 
 // bindPreparingControl covers managed preparation before the first lease. A
 // cancelled preparer must pass lease admission again before touching the device.
-func (a *Application) bindPreparingControl(id string, p ControlProof, cancel context.CancelFunc) func() {
+func (a *Application) bindPreparingControl(reference string, p ControlProof, cancel context.CancelFunc) func() {
 	a.leases.mu.Lock()
-	r := a.leases.controls.entries[id]
+	r := a.leases.controls.entries[reference]
 	if r == nil || r.view.Version != p.Version || r.view.OperationID != p.OperationID {
 		a.leases.mu.Unlock()
 		cancel()
@@ -936,7 +991,7 @@ func (a *Application) bindPreparingControl(id string, p ControlProof, cancel con
 			r.cancelOwner = ""
 		}
 		if r.lifetime != explicitScope && r.view.Version == p.Version && r.view.OperationID == p.OperationID && r.view.State == "active" {
-			if _, leased := a.leases.leases[id]; !leased {
+			if lease := a.leases.leases[r.view.SessionID]; lease.sessionReference != reference {
 				finishControlLocked(r)
 			}
 		}

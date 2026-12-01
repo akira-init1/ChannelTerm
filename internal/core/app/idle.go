@@ -181,7 +181,7 @@ func (a *Application) idleReasonLocked(id, ref string, debug map[string]bool, no
 	if _, ok := a.leases.recovering[id]; ok {
 		return "recovery"
 	}
-	if c := a.leases.controls.entries[id]; c != nil && c.view.State != "human" {
+	if c := a.leases.controls.entries[ref]; c != nil && c.view.State != "human" {
 		if c.view.AIPaused {
 			return "human_pause"
 		}

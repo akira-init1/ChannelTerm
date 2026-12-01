@@ -245,7 +245,7 @@ func (a *Application) SetManualOnly(ctx context.Context, id string, p ControlPro
 			// cleanup must target only the registration in this snapshot.
 			cleanup := context.WithValue(ctx, guardedRegistrationKey{}, guardedRegistration{a.manager, other})
 			a.leases.mu.Lock()
-			if r := a.leases.controls.entries[info.ID]; r != nil && r.reference == other && r.wait != nil {
+			if r := a.leases.controls.entries[other]; r != nil && r.wait != nil {
 				r.wait.finish("superseded")
 				r.wait = nil
 			}

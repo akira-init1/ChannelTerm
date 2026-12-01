@@ -1510,6 +1510,11 @@ has no existing Session generation; authentication/instance and connection grant
 write access and a matching live file grant can query `status` with the saved `channel_id` or a visible `channel` nickname.
 For the following Session actions use the complete opaque `session_id`.
 
+An HTTP Agent's control scope survives the request that began it. Enforcing retirement of
+the issuing credential on this Host releases an unused scope. If that scope attempted a raw
+write, the Host closes its original registration because a partial command can remain on the
+device. A new connection receives a fresh control proof.
+
 | Action | Additional input | Successful result |
 | --- | --- | --- |
 | `status` | None | `control` |

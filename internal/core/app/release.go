@@ -83,7 +83,7 @@ func (a *Application) ReleaseRegistration(ctx context.Context, id, reference str
 	a.leases.mu.Lock()
 	t, ok := a.manager.TakeRegistrationForClose(id, reference)
 	var cancel context.CancelCauseFunc
-	if r := a.leases.controls.entries[id]; ok && r != nil && r.reference == reference {
+	if r := a.leases.controls.entries[reference]; ok && r != nil {
 		cancel = r.cancel
 		if r.timer != nil {
 			r.timer.Stop()
@@ -91,7 +91,7 @@ func (a *Application) ReleaseRegistration(ctx context.Context, id, reference str
 		if r.wait != nil {
 			r.wait.finish("recovery_failed")
 		}
-		delete(a.leases.controls.entries, id)
+		r.cancel = nil
 	}
 	a.leases.mu.Unlock()
 	if cancel != nil {
