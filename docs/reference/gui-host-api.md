@@ -92,6 +92,8 @@ SSH also requires a previously pinned host key matching the authenticated connec
 A 204 confirms the binding, a 403 denies the caller, and a 409 requires checking the catalog,
 endpoint and registration again. The request grants no device access and performs no device I/O.
 The binding lasts through renames and ends when the Session registration goes away.
+A conflicting binding on a local Host using the same catalog returns 409. Its claim can
+outlive the PTY while an admitted file task still holds the SSH connection.
 
 ## Connection release
 

@@ -38,6 +38,14 @@ Each resource can record discovery grants for up to 128 Agent IDs in the catalog
 The running Host can associate a verified open Session with a saved ID. That association is
 held in memory and expires with the registration. See [binding a saved Channel](cli.md#saved-channels).
 
+Hosts sharing the local catalog coordinate bindings through OS locks in the adjacent
+`channel-owners` directory. The empty lock files have stable names derived from the
+Channel ID and backend identity. Their presence survives process exit; only the OS lock
+indicates ownership. Preserve these files while any participating Host is running.
+Runtime connections, grants, Sessions, tasks and leases stay with the executing Host.
+A successful file-policy reload confirms publication on the addressed Host. Revoking a
+credential globally requires confirmation from all affected Hosts before reporting completion.
+
 ## Device task interruption records
 
 A standalone Host records managed transfers, client-executed Session file leases, terminal commands,

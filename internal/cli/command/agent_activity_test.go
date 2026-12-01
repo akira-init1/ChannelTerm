@@ -52,7 +52,7 @@ func TestAgentActivityThroughHostAndCLI(t *testing.T) {
 	const savedID = "CH-00000000000000000000000000000001"
 	ref, _ := manager.Reference(board.ID())
 	generation, _ := manager.RegistrationIdentity(board.ID(), ref)
-	if err := manager.BindResource(board.ID(), generation, savedID); err != nil {
+	if err := manager.BindResource(board.ID(), generation, savedID, nil); err != nil {
 		t.Fatal(err)
 	}
 	makeSession("other-board", newAttachTestTransport())

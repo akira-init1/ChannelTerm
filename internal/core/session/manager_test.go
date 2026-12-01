@@ -106,7 +106,7 @@ func TestManagerConcurrentResourceBindingHasOneWinner(t *testing.T) {
 		generation, _ := m.RegistrationIdentity(id, ref)
 		go func() {
 			<-start
-			results <- m.BindResource(id, generation, "resource")
+			results <- m.BindResource(id, generation, "resource", nil)
 		}()
 	}
 	close(start)

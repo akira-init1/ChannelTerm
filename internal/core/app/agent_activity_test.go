@@ -80,7 +80,7 @@ func TestAgentActivityKeepsSavedChannelAcrossSessionIDReuse(t *testing.T) {
 	const first = "CH-00000000000000000000000000000001"
 	const second = "CH-00000000000000000000000000000002"
 	generation, _ := a.manager.RegistrationIdentity(id, ref)
-	if err := a.manager.BindResource(id, generation, first); err != nil {
+	if err := a.manager.BindResource(id, generation, first, nil); err != nil {
 		t.Fatal(err)
 	}
 	finishOriginal := observe(ref)
@@ -98,7 +98,7 @@ func TestAgentActivityKeepsSavedChannelAcrossSessionIDReuse(t *testing.T) {
 	}
 	newRef, _ := a.manager.Reference(id)
 	generation, _ = a.manager.RegistrationIdentity(id, newRef)
-	if err := a.manager.BindResource(id, generation, second); err != nil {
+	if err := a.manager.BindResource(id, generation, second, nil); err != nil {
 		t.Fatal(err)
 	}
 	observe(newRef)(AgentCallCompleted)

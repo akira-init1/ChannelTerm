@@ -100,10 +100,21 @@ func TestCheckpointTargetRequiresFreshBindingOnRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	original := first.fileCheckpointTarget(operator, "reused-id", ref)
+	second, next := open()
+	secondGeneration, _ := second.manager.RegistrationIdentity("reused-id", next)
+	if err := second.BindSavedChannel(operator, saved.ID, "reused-id", secondGeneration); !errors.Is(err, config.ErrChannelOwned) {
+		t.Fatalf("second Host bound an owned Channel: %v", err)
+	}
+	alias, err := catalog.Create(operator, "second-name", "serial", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := second.BindSavedChannel(operator, alias.ID, "reused-id", secondGeneration); !errors.Is(err, config.ErrChannelOwned) {
+		t.Fatalf("second Host bound the same physical endpoint under another Channel: %v", err)
+	}
 	if err := first.manager.Close(); err != nil {
 		t.Fatal(err)
 	}
-	second, next := open()
 	if next != ref {
 		t.Fatal("fixture must reuse the short reference across restart")
 	}
@@ -111,7 +122,6 @@ func TestCheckpointTargetRequiresFreshBindingOnRestart(t *testing.T) {
 	if err := original.Check(replacement); !errors.Is(err, ErrCheckpointTarget) || !replacement.valid() {
 		t.Fatalf("unbound replacement: %+v %v", replacement, err)
 	}
-	secondGeneration, _ := second.manager.RegistrationIdentity("reused-id", next)
 	for _, stale := range []string{firstGeneration, ref, ""} {
 		if err := second.BindSavedChannel(operator, saved.ID, "reused-id", stale); !errors.Is(err, session.ErrResourceBindingConflict) {
 			t.Fatalf("stale binding: %v", err)

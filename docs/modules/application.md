@@ -30,6 +30,12 @@ is scoped to one registration and supplies no operation authority.
 
 ## Managed file-transfer tasks
 
+When binding a persistent Channel, Application reserves both its immutable ID and the
+verified SSH key or normalized serial endpoint in the local catalog's owner directory.
+Multiple clients of that Host share the binding. Another Host can bind an unrelated
+resource concurrently. An admitted file worker retains the claim through cleanup.
+After process exit the successor must verify its own new registration and permissions.
+
 `StartFileTransfer`, `FileTransferStatus` and `CloseFileTransfers` own bounded jobs over the existing
 serial and SSH copy use cases. MCP only translates arguments/results. Composition passes explicit
 configuration grants and cancels/joins tasks before closing the Session Manager. Accepted task

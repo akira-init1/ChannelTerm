@@ -10,7 +10,7 @@ flowchart TB
     mcp["MCP Adapter"] --> tools["Tool Registry"] --> application
     guiapi["Authenticated desktop HTTP adapter"] --> application
     cli -->|Local catalog management| catalog["Saved Channel definitions"]
-    application -->|Credential-filtered discovery| catalog
+    application -->|Credential-filtered discovery and exclusive local binding| catalog
     application --> sessions["Session / Manager"]
     application --> devices["Device Registry"]
     application --> policy["Connection Policy"]

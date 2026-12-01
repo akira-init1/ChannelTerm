@@ -500,6 +500,12 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		if status.IsError || status.StructuredContent.(map[string]any)["status"].(map[string]any)["state"] != "running" {
 			t.Fatalf("PTY exit cancelled authorized file use: %v", status)
 		}
+		if release, err := catalog.ClaimExecution(saved.ID, "ssh", peer.hostFingerprint); !errors.Is(err, config.ErrChannelOwned) {
+			if release != nil {
+				_ = release()
+			}
+			t.Fatal("PTY exit released the execution claim during an authorized transfer", err)
+		}
 		targets, err := a.ReleaseTargets(humanCtx, id)
 		if err != nil || len(targets) != 1 || targets[0].Reference != opened.Info.Metadata.Reference {
 			t.Fatalf("physical disconnect target: %+v %v", targets, err)
@@ -538,6 +544,17 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		}
 		id = nextLogin.Info.ID
 		generation = nextLogin.Info.Generation
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			err := a.BindSavedChannel(humanCtx, saved.ID, id, generation)
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, config.ErrChannelOwned) || time.Now().After(deadline) {
+				t.Fatal("fresh confirmation could not take ownership after cleanup", err)
+			}
+			time.Sleep(time.Millisecond)
+		}
 		next = 0
 		echo()
 		fresh := args("sftp", "after-reconnect", "receive", "/target", "reconnected")

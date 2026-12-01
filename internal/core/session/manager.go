@@ -22,16 +22,18 @@ var ErrManagerClosed = errors.New("session manager is closed")
 // hold that lock while closing sessions, because Close can block on Transport
 // resource cleanup.
 type Manager struct {
-	observe        func(event, reference, reason string)
-	mu             sync.RWMutex
-	sessions       map[string]registeredSession
-	nextReferences map[string]uint64
-	openings       map[string]*endpointOpening
-	closeDone      chan struct{} // non-nil once shutdown has taken ownership
-	closeErr       error         // published by closing closeDone
-	openingDone    sync.WaitGroup
-	openingContext context.Context
-	cancelOpenings context.CancelFunc
+	observe  func(event, reference, reason string)
+	mu       sync.RWMutex
+	sessions map[string]registeredSession
+	// A removed registration can still own I/O until CloseRemoved finishes.
+	resourceCleanup map[string]func() error
+	nextReferences  map[string]uint64
+	openings        map[string]*endpointOpening
+	closeDone       chan struct{} // non-nil once shutdown has taken ownership
+	closeErr        error         // published by closing closeDone
+	openingDone     sync.WaitGroup
+	openingContext  context.Context
+	cancelOpenings  context.CancelFunc
 }
 
 // SessionMetadata describes fixed, display-oriented information for a Session.
@@ -82,15 +84,16 @@ var ErrResourceBindingConflict = errors.New("Session resource binding no longer 
 
 // BindResource associates an opaque persistent resource ID with one exact
 // live registration. Only the Host validates the catalog, target and caller.
-// A second binding cannot silently move either end of this association.
-func (m *Manager) BindResource(id, generation, resourceID string) error {
+// Success transfers cleanup to Manager, which invokes it outside the lock after
+// the original Session closes successfully. On failure the caller retains cleanup.
+func (m *Manager) BindResource(id, generation, resourceID string, cleanup func() error) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	entry, ok := m.sessions[id]
 	if !ok || generation == "" || resourceID == "" || entry.generation != generation || entry.session.State() != StateOpen || m.closeDone != nil {
 		return ErrResourceBindingConflict
 	}
-	if entry.resourceID != "" && entry.resourceID != resourceID {
+	if entry.resourceID != "" {
 		return ErrResourceBindingConflict
 	}
 	for otherID, other := range m.sessions {
@@ -99,6 +102,12 @@ func (m *Manager) BindResource(id, generation, resourceID string) error {
 		}
 	}
 	entry.resourceID = resourceID
+	if cleanup != nil {
+		if m.resourceCleanup == nil {
+			m.resourceCleanup = make(map[string]func() error)
+		}
+		m.resourceCleanup[entry.metadata.Reference] = cleanup
+	}
 	m.sessions[id] = entry
 	return nil
 }

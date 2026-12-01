@@ -136,8 +136,10 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 	if err != nil {
 		return errors.New("saved Channel unavailable")
 	}
+	a.bindMu.Lock()
+	defer a.bindMu.Unlock()
 	reference, ok := a.manager.Reference(sessionID)
-	current, _ := a.manager.RegistrationIdentity(sessionID, reference)
+	current, bound := a.manager.RegistrationIdentity(sessionID, reference)
 	if !ok || current == "" || current != generation {
 		return session.ErrResourceBindingConflict
 	}
@@ -147,7 +149,28 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return a.manager.BindResource(sessionID, generation, saved.ID)
+	if bound == saved.ID {
+		return nil
+	}
+	peer := saved.SSHHostKey
+	if saved.Backend == "serial" {
+		peer = a.connectionFor(reference).Endpoint
+	}
+	release, err := a.catalog.ClaimExecution(saved.ID, saved.Backend, peer)
+	if err != nil {
+		return err
+	}
+	connection := a.sshConnections.connection(reference)
+	if saved.Backend == "ssh" && connection == nil {
+		return errors.Join(session.ErrResourceBindingConflict, release())
+	}
+	cleanup := func() error {
+		return a.releaseChannelExecution(reference, connection, release)
+	}
+	if err := a.manager.BindResource(sessionID, generation, saved.ID, cleanup); err != nil {
+		return errors.Join(err, release())
+	}
+	return nil
 }
 
 // A saved ID selects a runtime binding. Current connection facts still have to

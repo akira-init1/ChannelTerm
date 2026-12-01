@@ -15,6 +15,17 @@ func (m *Manager) CloseRemoved(s Session, ref, reason string) error {
 	event := "session_closed"
 	if err != nil {
 		event = "session_close_error"
+	} else {
+		m.mu.Lock()
+		release := m.resourceCleanup[ref]
+		delete(m.resourceCleanup, ref)
+		m.mu.Unlock()
+		if release != nil {
+			err = release()
+			if err != nil {
+				event = "session_close_error"
+			}
+		}
 	}
 	m.notifyLifecycle(event, ref, reason)
 	return err

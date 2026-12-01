@@ -83,6 +83,7 @@ type Application struct {
 	shutdownErr     error
 	interruptions   config.TaskInterruptions
 	catalog         config.ChannelCatalog
+	bindMu          sync.Mutex // serialize human confirmations within this Host
 	observe         func(LifecycleEvent)
 	configPath      string
 	access          connectionAccess
