@@ -418,6 +418,12 @@ portable directory-sync operation. Profile saving also holds an adjacent `config
 across the latest read, profile merge, and write, so concurrent ChannelTerm processes preserve
 unrelated profile updates. Lock files contain no configuration or credential data.
 
+Automatic edits, including profile saves and preference changes, read the whole file before
+writing it. If the file contains an unrecognized TOML field, the edit returns an error and
+preserves the original bytes. Use a version that understands the field, or review it manually
+before retrying. Ordinary read-only loads can still use recognized settings. Explicit grant
+reloads validate the requested permission section.
+
 The [desktop profile API](gui-host-api.md#serial-profiles) also uses this configuration and lock.
 It reads resolved profiles without creating a file, saves explicit settings without opening hardware,
 and can select an existing default. Replacement requires explicit GUI confirmation. The GUI applies

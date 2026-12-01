@@ -72,6 +72,39 @@ func TestSaveAtomicallyReplacesConfigurationWithoutTemporaryFiles(t *testing.T) 
 	}
 }
 
+func TestUpdatePreservesUnrecognizedConfiguration(t *testing.T) {
+	for _, tc := range []struct{ name, section string }{
+		{"terminal grant", "[terminal_access.saved]\nendpoint = 'test-port'\n[terminal_access.saved.future_rule]\nagent = 'example'\n"},
+		{"file grant", "[[file_transfer.channel_grants.saved.allow]]\nfuture_condition = 'example'\n"},
+		{"unrelated table", "[extension]\nsetting = 'example'\n"},
+		{"empty table", "[extension]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			original := "# operator notes\n[connection]\ndefault_policy = 'ask'\n" + tc.section
+			if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := LoadOrCreate(path); err != nil {
+				t.Fatalf("read-only load: %v", err)
+			}
+			called := false
+			err := Update(path, func(file *File) error {
+				called = true
+				file.SaveSerialProfile("new", SerialProfile{Port: "test-port"})
+				return nil
+			})
+			if err == nil || !strings.Contains(err.Error(), "unrecognized fields") || called {
+				t.Errorf("update = %v, callback called = %v, want rejection before editing", err, called)
+			}
+			got, err := os.ReadFile(path)
+			if err != nil || string(got) != original {
+				t.Errorf("original configuration was not preserved: read error = %v", err)
+			}
+		})
+	}
+}
+
 func TestUpdatePreservesConcurrentChanges(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	started := make(chan struct{}, 2)

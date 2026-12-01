@@ -61,12 +61,27 @@ func DefaultTransferPath() (string, error) {
 // connection discovery policy and client preferences but leaves serial value validation to the serial
 // opening boundary, preserving the existing resolution lifecycle.
 func Load(path string) (File, error) {
-	data, err := os.ReadFile(path)
+	return loadConfiguration(path, false)
+}
+
+// Updates serialize the complete typed model, so they must reject fields that
+// would disappear on save. Read-only consumers can ignore unrelated fields.
+func loadConfiguration(path string, forUpdate bool) (File, error) {
+	f, err := os.Open(path)
 	if err != nil {
 		return File{}, fmt.Errorf("read configuration %q: %w", path, err)
 	}
+	defer f.Close()
+	decoder := toml.NewDecoder(f)
+	if forUpdate {
+		decoder.DisallowUnknownFields()
+	}
 	file := File{Preferences: DefaultPreferences()}
-	if err := toml.Unmarshal(data, &file); err != nil {
+	if err := decoder.Decode(&file); err != nil {
+		var unknown *toml.StrictMissingError
+		if errors.As(err, &unknown) {
+			return File{}, fmt.Errorf("cannot update configuration %q with unrecognized fields; review it with a compatible editor", path)
+		}
 		return File{}, fmt.Errorf("decode configuration %q: %w", path, err)
 	}
 	if _, err := file.ConnectionPolicy(); err != nil {
@@ -128,7 +143,11 @@ func loadGrantSection(path, section string, candidate any) error {
 //
 // The template omits preferences, whose zero values resolve to defaults.
 func LoadOrCreate(path string) (File, error) {
-	file, err := Load(path)
+	return loadOrCreate(path, false)
+}
+
+func loadOrCreate(path string, forUpdate bool) (File, error) {
+	file, err := loadConfiguration(path, forUpdate)
 	if err == nil {
 		return file, nil
 	}
@@ -140,7 +159,7 @@ func LoadOrCreate(path string) (File, error) {
 	}
 	configuration, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, os.ErrExist) {
-		return Load(path)
+		return loadConfiguration(path, forUpdate)
 	}
 	if err != nil {
 		return File{}, fmt.Errorf("create configuration %q: %w", path, err)
@@ -156,7 +175,7 @@ func LoadOrCreate(path string) (File, error) {
 	if err := configuration.Close(); err != nil {
 		return File{}, fmt.Errorf("close configuration %q: %w", path, err)
 	}
-	return Load(path)
+	return loadConfiguration(path, forUpdate)
 }
 
 // Save writes file as TOML to path, creating its parent directory if needed.
@@ -180,7 +199,8 @@ func Save(path string, file File) error {
 
 // Update serializes one read-modify-write transaction across ChannelTerm
 // processes. update receives the latest on-disk value while an adjacent lock
-// file is held; returning an error leaves the configuration unchanged.
+// file is held. Unrecognized fields reject the transaction before its callback
+// runs. Returning an error from the callback leaves the configuration unchanged.
 func Update(path string, update func(*File) error) error {
 	return UpdateContext(context.Background(), path, update)
 }
@@ -196,7 +216,7 @@ func UpdateContext(ctx context.Context, path string, update func(*File) error) e
 		return errors.New("configuration update function must not be nil")
 	}
 	return withConfigLock(ctx, path, 0o755, func() error {
-		file, err := LoadOrCreate(path)
+		file, err := loadOrCreate(path, true)
 		if err != nil {
 			return err
 		}
