@@ -181,6 +181,8 @@ Der HTTP-Host verlangt registrierte Bearer-Zugangsdaten und lauscht standardmä�
 
 ## Ein gemeinsames Terminal in der Praxis
 
+Für dieses Beispiel muss der Host Schreibzugriffe des Agenten erlauben. Erteile dem Agenten außerdem die Berechtigung `exec` für die geprüfte Terminalregistrierung.
+
 Eine verbundene CLI zeigt einen Agent-Befehl als lokalen `AI`-Aktivitätsblock an. `terminal_exec` hält diesen Befehl aus der History eines inaktiven Bash-Prompts heraus. Die folgenden Zeilen bleiben die rohe Terminalausgabe des Geräts. Sobald die kurze Befehls-Lease freigegeben wird, kann der Mensch wieder tippen:
 
 ```bash

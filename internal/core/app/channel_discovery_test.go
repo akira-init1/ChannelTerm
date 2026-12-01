@@ -455,7 +455,7 @@ func TestChannelDiscoveryAndControlUsePublishedFilePermissions(t *testing.T) {
 			permissions = append(permissions, "file.serial.send")
 		}
 		if !slices.Equal(rows[0].Permissions, permissions) || rows[0].Availability != availability ||
-			!slices.Equal(rows[0].Capabilities, []string{"terminal.read", "terminal.write", "file.serial.receive", "file.serial.send"}) {
+			!slices.Equal(rows[0].Capabilities, []string{"terminal.read", "terminal.write", "terminal.exec", "file.serial.receive", "file.serial.send"}) {
 			t.Errorf("catalog = %+v, want permissions %v and availability %s", rows[0], permissions, availability)
 		}
 		proof, err := a.ChannelControlProof(ctx, saved.ID, "")

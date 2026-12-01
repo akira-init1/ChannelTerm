@@ -33,7 +33,7 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 		fmt.Fprintln(output, "  enforce-retirement [--endpoint MCP_URL] RETIRED_GENERATION")
 		fmt.Fprintln(output, "  Enforcement counts pending uses on the contacted Host, including Agent control scopes, leases and debug operations during cleanup.")
 		fmt.Fprintln(output, "  access [AGENT_NAME_OR_ID (--write | --read-only)]")
-		fmt.Fprintln(output, "  session-access [--endpoint MCP_URL] read|write grant|revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID [GRANT_REFERENCE]")
+		fmt.Fprintln(output, "  session-access [--endpoint MCP_URL] read|write|exec grant|revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID [GRANT_REFERENCE]")
 		fmt.Fprintln(output, "  activity [--agent ID] [--channel ID] [--session ID] [--status STATUS] [--json] [--watch]")
 		fmt.Fprintln(output, "Use --endpoint MCP_URL with an explicit management credential in CHANNELTERM_HTTP_AUTH_TOKEN for another Host. Without --endpoint, this command uses the local Host account.")
 		return nil

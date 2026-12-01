@@ -91,6 +91,7 @@ type TerminalAccessRule struct {
 	ChannelTarget
 	Read  map[string]string `toml:"read,omitempty"`
 	Write map[string]string `toml:"write,omitempty"`
+	Exec  map[string]string `toml:"exec,omitempty"`
 }
 
 // ValidClientID reports whether id is a canonical public credential ID.
@@ -99,12 +100,20 @@ func ValidClientID(id string) bool {
 	return err == nil && len(raw) == 16 && id == "CL-"+hex.EncodeToString(raw)
 }
 
+// ValidTerminalOperation reports which terminal grants the Host can publish independently.
+func ValidTerminalOperation(operation string) bool {
+	return operation == "read" || operation == "write" || operation == "exec"
+}
+
 // ValidateGrants checks each operation's bounded set of identity and issuance pairs.
 func (r TerminalAccessRule) ValidateGrants() error {
 	if err := validateTerminalGrants(r.Read); err != nil {
 		return err
 	}
-	return validateTerminalGrants(r.Write)
+	if err := validateTerminalGrants(r.Write); err != nil {
+		return err
+	}
+	return validateTerminalGrants(r.Exec)
 }
 
 func validateTerminalGrants(grants map[string]string) error {

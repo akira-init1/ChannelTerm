@@ -499,6 +499,8 @@ permission and fences buffered results before delivery. Diagnostic downloads
 require the original owner's active terminal read permission.
 See [Session](session.md).
 
+Application checks an independent managed-command grant for the current credential issuance and registration. Withdrawal fences new submissions and cancels blocked command reads. Recovery uses the original task lease. If device I/O stalls beyond the recovery deadline, the Host closes the registration only while the original lease still owns it.
+
 Terminal command execution publishes `TERMINAL_COMMAND_STARTED`, `TERMINAL_COMMAND_OUTPUT_STARTED`,
 `TERMINAL_COMMAND_COMPLETED`, or `TERMINAL_COMMAND_FAILED`. Lease events still delimit exclusive
 writer ownership. The command event contains the display command and output cursor but never the

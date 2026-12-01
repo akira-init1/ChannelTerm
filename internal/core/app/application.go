@@ -442,7 +442,7 @@ func (a *Application) writeForClient(ctx context.Context, id, owner string, requ
 		return 0, err
 	}
 	defer finish()
-	grant := requestTerminalWriter(ctx)
+	grant := requestTerminalGrant(ctx)
 	written, err := a.writeToRegistration(ctx, terminal, ref, strings.TrimSpace(id), clientLeaseOwner(owner), request)
 	if grant.revoked() {
 		return written, errors.Join(ErrClientPermissionDenied, err)
@@ -532,7 +532,7 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 				}
 			}
 			if controlErr == nil && owner != "" {
-				if lease := a.leases.leases[terminal.ID()]; (lease.credential != nil || lease.writer != nil) && !lease.writeAttempted {
+				if lease := a.leases.leases[terminal.ID()]; (lease.credential != nil || lease.writer != nil || requestTerminalGrant(ctx) != nil) && !lease.writeAttempted {
 					lease.writeAttempted = true
 					a.leases.leases[terminal.ID()] = lease
 				}
@@ -629,7 +629,7 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 				return err
 			}
 		}
-		if grant := requestTerminalWriter(ctx); client != nil && grant != nil {
+		if grant := requestTerminalGrant(ctx); client != nil && grant != nil {
 			lease.writer = &leaseWriter{grant: grant}
 			lease.writer.stop = context.AfterFunc(grant.lifetime, func() { a.leases.revokeClientLease(lease) })
 		}

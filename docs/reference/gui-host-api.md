@@ -58,7 +58,7 @@ one Host store snapshot. Clients previously calling `list_permissions` must swit
 
 `grant_write` and `revoke_write` take an `agent_id` and return an empty object
 on success. This changes the Agent registration's write setting for subsequent
-requests. Channel-specific read and file permissions are granted separately
+requests. Channel-specific permissions for observation, raw input, managed commands and file operations are granted separately
 to a credential issuance. The registration setting survives credential rotation. Revoking the Bearer Token
 disables authentication even if a write grant remains recorded.
 
@@ -116,10 +116,10 @@ separate from call status. Each use has `agent_id`, `session_id`, optional saved
 ## Temporary Session terminal access
 
 `POST /gui/v1/sessions/terminal-access` accepts a human management credential on
-the executing HTTP Host. Send `operation` (`read` or `write`), `action` (`grant` or `revoke`), `session_id`,
+the executing HTTP Host. Send `operation` (`read`, `write` or `exec`), `action` (`grant` or `revoke`), `session_id`,
 `registration_generation` and `client_id`. A grant also requires the current
 non-bearer `credential_generation`. Omit that field when revoking.
-HTTP 204 confirms this Host published the change. A revoked writer may still be cleaning up. HTTP 409 indicates a stale
+HTTP 204 confirms this Host published the change. An affected write or managed command may still be cleaning up. HTTP 409 indicates a stale
 credential reference or unavailable temporary registration. An Agent or
 browser origin receives 403. [CLI workflow](cli.md#temporary-session-terminal-access).
 

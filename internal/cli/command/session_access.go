@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
 
@@ -16,7 +17,7 @@ func runSessionAccess(ctx context.Context, args []string, out io.Writer) error {
 	flags.SetOutput(out)
 	endpoint := flags.String("endpoint", "", "executing Host MCP URL")
 	flags.Usage = func() {
-		fmt.Fprintln(out, "Usage: channelterm agent session-access [--endpoint MCP_URL] read|write grant|revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID [GRANT_REFERENCE]")
+		fmt.Fprintln(out, "Usage: channelterm agent session-access [--endpoint MCP_URL] read|write|exec grant|revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID [GRANT_REFERENCE]")
 		fmt.Fprintln(out, "Verify the temporary Session with list --json. For grant, supply the current clients grant-ref value. Binding or closing the Session ends temporary access.")
 	}
 	if err := flags.Parse(args); err != nil {
@@ -26,7 +27,7 @@ func runSessionAccess(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	args = flags.Args()
-	if len(args) < 5 || (args[0] != "read" && args[0] != "write") || !(args[1] == "grant" && len(args) == 6 || args[1] == "revoke" && len(args) == 5) {
+	if len(args) < 5 || !config.ValidTerminalOperation(args[0]) || !(args[1] == "grant" && len(args) == 6 || args[1] == "revoke" && len(args) == 5) {
 		return errors.New("invalid arguments; see agent session-access --help")
 	}
 	q := guiapi.SessionAccessRequest{Operation: args[0], Action: args[1], SessionID: args[2], Generation: args[3], ClientID: args[4]}

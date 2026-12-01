@@ -238,7 +238,7 @@ func TestChannelCatalogDiscoveryThroughAuthenticatedHost(t *testing.T) {
 		if len(view.Channels) != 1 || view.Channels[0].Name != want || view.Channels[0].ID != saved.ID || view.Channels[0].State != "unbound" || len(view.Channels[0].Permissions) != 1 || view.Channels[0].Permissions[0] != "channel.discover" {
 			t.Fatalf("bad projection: %s", raw)
 		}
-		if !slices.Equal(view.Channels[0].Capabilities, []string{"terminal.read", "terminal.write", "file.scp.receive", "file.scp.send", "file.sftp.receive", "file.sftp.send"}) {
+		if !slices.Equal(view.Channels[0].Capabilities, []string{"terminal.read", "terminal.write", "terminal.exec", "file.scp.receive", "file.scp.send", "file.sftp.receive", "file.sftp.send"}) {
 			t.Fatalf("unbound SSH backend capabilities: %v", view.Channels[0].Capabilities)
 		}
 	}

@@ -302,7 +302,7 @@ in its event metadata.
 ## Network security
 
 The default listener is loopback-only. The Host checks the registered identity and current grants on
-each request. An Agent needs write permission and the required Session control to run `terminal_exec`.
+each request. For `terminal_exec`, an Agent needs Host write permission, a managed-command (`exec`) grant on the current registration, and current Session control. For previously configured Agents, publish the new permission explicitly. [Terminal grants](../reference/configuration.md#saved-channel-terminal-permissions).
 Keep credentials private to the intended client and protect the Host account. A process with access
 to its registration files can exercise trusted local administration. Command text is retained in Session
 events for attached observers, so credentials and other secrets must use an appropriate interactive

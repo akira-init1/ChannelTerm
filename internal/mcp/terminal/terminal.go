@@ -1009,7 +1009,7 @@ func (*executeCommandTool) Name() string { return "terminal_exec" }
 // Description explains that terminal_exec is the history-free alternative to
 // raw writes when an Agent intends to run one non-interactive Bash command.
 func (*executeCommandTool) Description() string {
-	return "Execute one non-interactive command through an idle Bash prompt without adding it to Bash history; use terminal_write for raw keys or interactive programs. Never use this at a U-Boot prompt: use terminal_write for U-Boot commands, or terminal_enter_uboot to interrupt a fresh boot countdown."
+	return "Agents need the managed command grant on this registration and Host write access. Execute one non-interactive command through an idle Bash prompt without adding it to Bash history; use terminal_write for raw keys or interactive programs. Never use this at a U-Boot prompt: use terminal_write for U-Boot commands, or terminal_enter_uboot to interrupt a fresh boot countdown."
 }
 
 // InputSchema describes one printable command and its bounded total timeout.

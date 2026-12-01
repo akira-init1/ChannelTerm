@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -235,6 +236,112 @@ func TestWriterWithdrawalInterruptsBlockedSingleWrite(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("revoked scope left its transport write blocked")
 	}
+}
+
+func TestCommandGrantWithdrawalAllowsVerifiedCleanup(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	ctx := controlTestCommandAgent(t, a)
+	target, _ := a.manager.Get("board")
+	board := target.(*fakeConnectedSession)
+	ref, _ := a.manager.Reference(board.ID())
+	generation, _ := a.manager.RegistrationIdentity(board.ID(), ref)
+	started := make(chan struct{})
+	var token string
+	board.onWrite = func(q session.WriteRequest) {
+		if len(q.Data) == 1 && q.Data[0] == 3 {
+			board.emitOutput([]byte("\x1d\x1c" + token + ":130\x1c\x1d"))
+			return
+		}
+		board.mu.Lock()
+		event := board.events[len(board.events)-1]
+		token = strings.TrimPrefix(event.Metadata["command_id"].(string), "CMD-")
+		board.mu.Unlock()
+		board.emitOutput([]byte("\x1e\x1f" + token + "\x1f\x1e"))
+		close(started)
+	}
+	idle, err := a.SessionControl(ctx, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.BeginControl(ctx, ref, controlProof(idle)); !errors.Is(err, ErrTerminalWriteGrantRequired) {
+		t.Fatal("command grant allowed raw control", err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := a.ExecuteTerminalCommand(WithControlProof(ctx, controlProof(idle)), ref, "pwd")
+		done <- err
+	}()
+	select {
+	case <-started:
+	case err := <-done:
+		t.Fatal(err)
+	case <-time.After(3 * time.Second):
+		t.Fatal("command did not start")
+	}
+	if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), board.ID(), generation, "exec", fixtureWriterID, ""); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrTerminalExecGrantRequired) {
+			t.Fatal(err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("command did not stop")
+	}
+	if board.State() != session.StateOpen || !strings.HasSuffix(string(board.writtenData()), string([]byte{3})) {
+		t.Fatal("verified cleanup did not return the stream")
+	}
+}
+
+func TestCommandGrantWithdrawalReleasesBlockedWrite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, _, _ := instanceFixture(t)
+		board := newBlockingWriteSession("command-board")
+		if err := a.manager.Register(board); err != nil {
+			t.Fatal(err)
+		}
+		writer := controlTestWriter(t, a, board.ID())
+		ref, _ := a.manager.Reference(board.ID())
+		generation, _ := a.manager.RegistrationIdentity(board.ID(), ref)
+		idle, err := a.SessionControl(writer, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := WithControlProof(writer, controlProof(idle))
+		if _, err := a.ExecuteTerminalCommand(ctx, ref, "pwd"); !errors.Is(err, ErrTerminalExecGrantRequired) {
+			t.Fatal("raw write granted command access", err)
+		}
+		set := func(tag string) {
+			t.Helper()
+			if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), board.ID(), generation, "exec", fixtureWriterID, tag); err != nil {
+				t.Fatal(err)
+			}
+		}
+		set(credentialGeneration(writer))
+		done := make(chan error, 1)
+		go func() { _, err := a.ExecuteTerminalCommand(ctx, ref, "pwd"); done <- err }()
+		select {
+		case <-board.writeStarted:
+		case err := <-done:
+			t.Fatal("command was not admitted", err)
+		}
+		set("")
+		set(credentialGeneration(writer))
+		synctest.Wait()
+		select {
+		case <-done:
+			t.Fatal("blocking transport returned before cleanup")
+		default:
+		}
+		time.Sleep(terminalCommandRecoveryTimeout + time.Millisecond)
+		if err := <-done; !errors.Is(err, ErrTerminalExecGrantRequired) || !errors.Is(err, session.ErrNotOpen) {
+			t.Fatal("lost revocation or physical failure", err)
+		}
+		if _, ok := a.manager.Get("board"); !ok {
+			t.Fatal("isolated another registration")
+		}
+	})
 }
 
 func TestSavedChannelWriteRequiresPublicationForVerifiedTarget(t *testing.T) {

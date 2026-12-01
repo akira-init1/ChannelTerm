@@ -181,6 +181,8 @@ El Host HTTP exige credenciales Bearer registradas y escucha solo en loopback de
 
 ## Un terminal compartido en la práctica
 
+Para este ejemplo, habilita la escritura del agente en el Host y concédele el permiso `exec` en el registro verificado del terminal.
+
 Una CLI conectada muestra un comando del agente como un bloque local de actividad `AI`. `terminal_exec` evita que el comando entre en el historial de un prompt Bash inactivo. Las líneas siguientes siguen siendo la salida sin procesar del dispositivo, y la persona puede volver a escribir cuando se libera la breve concesión del comando:
 
 ```bash

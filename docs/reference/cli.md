@@ -81,7 +81,7 @@ This contacts the running standalone HTTP Host with its human management credent
 `--endpoint MCP_URL` uses the selected Host and requires its explicit credential. The configured
 serial endpoint or SSH login, host, port and presented host key must match. The binding ends with the registration.
 Discovery can then report the active connection. Binding supplies no terminal or file grant.
-To authorize terminal reads or raw writes, configure the credential issuance for each operation and run
+To authorize terminal reads, raw writes or managed commands, configure the credential issuance for each operation and run
 `channelterm channel reload-terminal CHANNEL_ID [--endpoint MCP_URL]` on the executing Host.
 Use the same command after withdrawing access. A successful reply confirms publication and
 cancellation requests for affected operations. A different Host or a replaced binding rejects the request.
@@ -347,11 +347,11 @@ channelterm agent session-access write grant SESSION_ID REGISTRATION_GENERATION 
 channelterm agent session-access write revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID
 ```
 
-Choose `read` to expose the Session and its output, activity and events. Choose `write`
+Choose `exec` to permit a managed command on the verified registration. Choose `read` to expose the Session and its output, activity and events. Choose `write`
 to permit raw input, client leases and standalone control on this registration for an Agent
 whose Host write setting is enabled. Grant each independently. Use `revoke` with the
 same operation and omit the issuance reference. This replaces `agent session-read`.
-For another HTTP Host, put `--endpoint MCP_URL` before `read` or `write`. Revocation fences
+For another HTTP Host, put `--endpoint MCP_URL` before the operation name. Revocation fences
 pending observations or writes and schedules cleanup of affected work. Reconnect, Host restart, and
 binding to a saved Channel end the temporary grant. Export any needed
 diagnostic evidence while the read grant is active. After binding, use

@@ -534,6 +534,8 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	}
 	message := err.Error()
 	switch {
+	case errors.Is(err, app.ErrTerminalExecGrantRequired):
+		message += ". Ask the operator to publish managed command permission for this credential on the executing Host."
 	case errors.Is(err, app.ErrTerminalWriteGrantRequired):
 		message += ". Ask the operator to publish terminal write permission for this credential on the executing Host."
 	case errors.Is(err, app.ErrDevicePermissionDenied):

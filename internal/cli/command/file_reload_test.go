@@ -3,6 +3,7 @@ package command
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -340,6 +341,10 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 		t.Fatal("writer received terminal history")
 	}
 	idle := control("status", app.ControlProof{}, true)
+	denied := call("terminal_exec", map[string]any{"session_id": "live-serial", "command": "pwd"}, idle, false)
+	if !strings.Contains(resultMessage(denied), "managed command permission") {
+		t.Fatal("unexpected command refusal", resultMessage(denied))
+	}
 	active := control("begin", idle, true)
 	active = control("renew", active, true)
 	write := map[string]any{"channel": saved.Name, "data": "x"}
@@ -364,8 +369,22 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	}
 	active = control("begin", control("status", app.ControlProof{}, true), true)
 	oldIdle := control("end", active, true)
+	terminalRule.Exec = terminalRule.Write
 	terminalRule.Read = terminalRule.Write
 	savePermissions()
+	// Earlier raw writes left "xy" in the line editor. An admitted command
+	// reaches the input safety check without submitting a command to the device.
+	pending := call("terminal_exec", map[string]any{"session_id": "live-serial", "command": "pwd"}, oldIdle, false)
+	if !strings.Contains(resultMessage(pending), "unsubmitted") {
+		t.Fatal("published command permission did not reach input check", resultMessage(pending))
+	}
+	terminalRule.Exec = nil
+	savePermissions()
+	oldIdle = control("status", app.ControlProof{}, true)
+	denied = call("terminal_exec", map[string]any{"session_id": "live-serial", "command": "pwd"}, oldIdle, false)
+	if !strings.Contains(resultMessage(denied), "managed command permission") {
+		t.Fatal("withdrawn command permission", resultMessage(denied))
+	}
 	original, ref, ok := manager.RemoveWithReference("live-serial")
 	if !ok {
 		t.Fatal("missing original registration")
@@ -373,10 +392,12 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := manager.CloseRemoved(original, ref, "test"); err != nil {
 		t.Fatal(err)
 	}
-	replacement, err := session.New("live-serial", newAttachTestTransport())
+	responder := &commandReplyTransport{attachTestTransport: newAttachTestTransport()}
+	replacement, err := session.New("live-serial", responder)
 	if err != nil {
 		t.Fatal(err)
 	}
+	responder.board = replacement
 	if err := manager.RegisterWithMetadata(replacement, session.SessionMetadata{Transport: "serial", Endpoint: saved.Endpoint}); err != nil {
 		t.Fatal(err)
 	}
@@ -401,6 +422,24 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err != nil || fresh["registration_generation"] == nil || fresh["registration_generation"] == gen {
 		t.Fatal("new snapshot lacks a fresh generation", fresh, err)
 	}
+	terminalRule.Exec, terminalRule.Write, terminalRule.Read = terminalRule.Write, nil, nil
+	savePermissions()
+	if err := read(); err == nil {
+		t.Fatal("command-only Agent received terminal history")
+	}
+	control("status", app.ControlProof{}, false)
+	status := call("terminal_control", map[string]any{"session_id": replacement.ID(), "action": "status"}, app.ControlProof{}, true)
+	var current struct{ Control app.ControlProof }
+	if err := decodeMCPContent("terminal_control", status.StructuredContent, &current); err != nil || current.Control.Version == "" {
+		t.Fatal("missing Session control proof", err)
+	}
+	completed := call("terminal_exec", map[string]any{"session_id": replacement.ID(), "command": "pwd", "timeout_ms": 3000}, current.Control, true)
+	var outcome struct {
+		ExitCode *int `json:"exit_code"`
+	}
+	if err := decodeMCPContent("terminal_exec", completed.StructuredContent, &outcome); err != nil || outcome.ExitCode == nil || *outcome.ExitCode != 7 {
+		t.Fatal("missing command completion", outcome, err)
+	}
 	if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: "relative"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -416,6 +455,30 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err := reload(operator); err == nil || !strings.Contains(err.Error(), "validate") {
 		t.Fatalf("invalid candidate: %v", err)
 	}
+}
+
+// commandReplyTransport acknowledges a submitted command on the replacement
+// registration. The test never invokes a shell.
+type commandReplyTransport struct {
+	*attachTestTransport
+	board session.Session
+}
+
+func (t *commandReplyTransport) Write(data []byte) (int, error) {
+	chunk, err := t.board.ReadRecentEvents(8)
+	if err != nil {
+		return 0, err
+	}
+	for _, event := range chunk.Events {
+		if event.Type == session.EventTerminalCommandStarted {
+			id, _ := event.Metadata["command_id"].(string)
+			if token, ok := strings.CutPrefix(id, "CMD-"); ok {
+				t.emit([]byte("\x1e\x1f" + token + "\x1f\x1e" + "\x1d\x1c" + token + ":7\x1c\x1d"))
+				return len(data), nil
+			}
+		}
+	}
+	return 0, errors.New("fixture received an unexpected write")
 }
 
 func TestChannelTerminalPublicationRejectsInvalidRequestsBeforeDispatch(t *testing.T) {

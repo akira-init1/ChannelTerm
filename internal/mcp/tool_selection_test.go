@@ -23,7 +23,7 @@ func TestToolSelectionBoundaries(t *testing.T) {
 		tools[registered.Name] = registered
 	}
 
-	assertDescriptionContains(t, tools, "terminal_exec", "one non-interactive command", "idle Bash prompt", "terminal_write", "raw keys", "interactive programs")
+	assertDescriptionContains(t, tools, "terminal_exec", "managed command grant", "one non-interactive command", "idle Bash prompt", "terminal_write", "raw keys", "interactive programs")
 	assertDescriptionContains(t, tools, "terminal_write", "raw", "keys", "interactive programs", "target history", "terminal_exec", "idle Bash prompt")
 	assertDescriptionContains(t, tools, "terminal_read", "immediately", "cursor is omitted", "terminal_wait", "known cursor")
 	assertDescriptionContains(t, tools, "terminal_wait", "known cursor", "terminal_read without cursor", "immediate snapshot", "does not return file-transfer status", "terminal_wait_file_transfer")

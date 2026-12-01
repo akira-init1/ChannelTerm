@@ -414,10 +414,21 @@ func waitControlOutcome(t *testing.T, a *Application, ctx context.Context, p Con
 	return ControlResult{}
 }
 
+func controlTestCommandAgent(t *testing.T, a *Application) context.Context {
+	t.Helper()
+	agent := controlTestClient(t, a, fixtureWriterID, "agent")
+	ref, _ := a.manager.Reference("board")
+	generation, _ := a.manager.RegistrationIdentity("board", ref)
+	if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), "board", generation, "exec", fixtureWriterID, credentialGeneration(agent)); err != nil {
+		t.Fatal(err)
+	}
+	return agent
+}
+
 func TestControlManagedCommandTakeoverRestoresBeforeHumanWrites(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	user := controlTestClient(t, a, "CL-human", "user")
-	agent := controlTestClient(t, a, "CL-agent", "agent")
+	agent := controlTestCommandAgent(t, a)
 	terminal, _ := a.session("board")
 	fake := terminal.(*fakeConnectedSession)
 	started := make(chan struct{})
@@ -471,7 +482,7 @@ func TestControlManagedCommandTakeoverRestoresBeforeHumanWrites(t *testing.T) {
 func TestTakeoverAfterCompletedManagedCommandKeepsSessionOpen(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	user := controlTestClient(t, a, "CL-human", "user")
-	agent := controlTestClient(t, a, "CL-agent", "agent")
+	agent := controlTestCommandAgent(t, a)
 	terminal, _ := a.session("board")
 	fake := terminal.(*fakeConnectedSession)
 	fake.onWrite = func(q session.WriteRequest) {

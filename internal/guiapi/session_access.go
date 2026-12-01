@@ -43,7 +43,7 @@ func SessionAccessHandler(application *app.Application, store config.ClientStore
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
 		d.DisallowUnknownFields()
 		if r.URL.RawQuery != "" || d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF ||
-			(q.Operation != "read" && q.Operation != "write") || q.SessionID == "" || q.Generation == "" || q.ClientID == "" ||
+			!config.ValidTerminalOperation(q.Operation) || q.SessionID == "" || q.Generation == "" || q.ClientID == "" ||
 			!(q.Action == "grant" && q.Issuance != "" || q.Action == "revoke" && q.Issuance == "") {
 			w.WriteHeader(http.StatusBadRequest)
 			return

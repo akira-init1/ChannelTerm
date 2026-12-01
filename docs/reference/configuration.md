@@ -68,10 +68,12 @@ endpoint = "/dev/ttyUSB0"
 read = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
 # Enable raw input only for an intended writer with Host writes enabled.
 # write = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
+# Grant the managed terminal_exec operation independently.
+# exec = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
 ```
 
 For SSH, set `endpoint` to the saved `USER@HOST` and include the exact saved
-`ssh_port` and verified `ssh_host_key`. Each Channel accepts up to 128 readers and 128 writers. After verifying and binding the registration, publish with
+`ssh_port` and verified `ssh_host_key`. Each Channel accepts up to 128 credential references per terminal operation. After verifying and binding the registration, publish with
 `channelterm channel reload-terminal CHANNEL_ID` on its executing Host.
 Repeat publication after each new binding. Removing a reader or the entire rule
 and publishing again cancels that reader's pending observations. A failed
@@ -79,18 +81,19 @@ publication leaves the current permission in force. Credential rotation requires
 a fresh entry. Human management and local operator access remain available.
 While the original registration is closing and its owner still holds the
 resource for cleanup, the owner can withdraw individual archive readers.
-Adding readers or publishing write permissions requires a verified open registration.
+Adding readers or publishing write or command permissions requires a verified open registration.
 
-Discovery, file operations, terminal read and terminal write have independent permissions.
+Discovery, file operations, terminal read, raw input and managed commands have independent permissions.
 Raw input, a client-issued lease and a standalone Agent control scope require `write`
 for the exact credential issuance and registration. Raw input can execute shell commands.
 Removing that writer and publishing again fences queued writes, cancels affected scopes and leases,
 and preserves partial effects. An untouched terminal lease can release the stream. If a partial
 command may remain, the Host closes the affected registration. A new grant requires fresh admission.
+A managed command requires its own `exec` grant and Host write access. Withdrawing it cancels affected commands. The Host allows bounded cleanup and isolates the original stream if device I/O stalls.
 Terminal read includes attachment events and requires no Host write grant.
-For an unbound Session, the executing Host keeps each Agent's temporary read
-and write permissions in memory. Closing the Session, binding it to a saved Channel,
-or stopping the Host ends both permissions. A local operator can inspect the
+For an unbound Session, the executing Host keeps each Agent's temporary terminal
+permissions in memory. Closing the Session, binding it to a saved Channel,
+or stopping the Host ends those permissions. A local operator can inspect the
 terminal. An explicit stdio observer can inspect unbound Sessions subject to the manual-only policy.
 Device commands and debugging have separate admission checks and can produce
 their own output. [Grant temporary Session access](cli.md#temporary-session-terminal-access).
@@ -626,11 +629,7 @@ registration rather than silently changing provenance. These environment values 
 per-child handoff data, never command-line arguments or saved preferences. Ordinary CLI invocations
 need neither delegation variable. The Electron serial file helper performs this handoff in Main.
 
-Revoking a write grant does not cancel an accepted command, file transfer, debug
-operation or its cleanup. It can prevent later protocol calls needed by a multi-step
-operation; finish or cancel that operation normally before revoking. Existing lease
-expiry/recovery rules still apply. This is request authorization, not an emergency stop,
-per-Session human takeover, or OS-level isolation. Stdio/local process access remains
+Revoking the registration's Host-wide write setting affects subsequent requests. An already accepted command, file transfer or debug operation can continue under that change alone. Later protocol calls in a multi-step operation must satisfy the new ceiling. Withdrawing a registration-specific `exec` permission cancels affected managed commands. A file grant withdrawal cancels affected transfers. Existing lease expiry and recovery rules still apply. Stdio/local process access remains
 trusted and unchanged. See the [upgrade workflow](../getting-started/http-authentication-migration.md).
 
 ## Electron local preferences

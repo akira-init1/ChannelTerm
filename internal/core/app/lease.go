@@ -85,7 +85,7 @@ type SessionLease struct {
 	fileRecord *config.ActiveTaskRecord
 	credential *credentialUse
 	writer     *leaseWriter
-	// Set under the lease lock before attempting client-owned device I/O.
+	// Set under the lease lock before attempting device I/O under a revocable grant.
 	// A retired terminal writer may have left a partial shell input line.
 	writeAttempted bool
 	// Control fences this lease's external calls without revealing its owner.
@@ -112,7 +112,7 @@ type SessionLease struct {
 // One watch belongs to one issued lease, even if its successor uses the
 // same credential and continuous grant.
 type leaseWriter struct {
-	grant *terminalWriter
+	grant *terminalGrant
 	stop  func() bool
 }
 
@@ -891,7 +891,7 @@ func (g sessionWriteGate) Unlock() { <-g }
 
 func (g sessionWriteGate) lockForWrite(ctx context.Context) error {
 	var revoked <-chan struct{}
-	if writer := requestTerminalWriter(ctx); writer != nil {
+	if writer := requestTerminalGrant(ctx); writer != nil {
 		revoked = writer.lifetime.Done()
 	}
 	select {

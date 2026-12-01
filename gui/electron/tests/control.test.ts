@@ -317,7 +317,7 @@ test("authenticated agent waits for the operator, then a protected port rejects 
     });
     const write = await call(
       "terminal_write",
-      { ...target, text: "old", actor: "user" },
+      { ...target, data: "old", actor: "user" },
       proof,
     );
     assert.equal(write.isError, true);

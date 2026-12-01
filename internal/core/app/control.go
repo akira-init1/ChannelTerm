@@ -94,7 +94,7 @@ type sessionControl struct {
 	reference         string
 	lifetime          scopeLifetime
 	touched           bool
-	writer            *terminalWriter // grant retained for the entire raw control scope
+	writer            *terminalGrant // grant retained for the entire raw control scope
 	stopWriter        func() bool
 	rawWriteAttempted bool           // caller-controlled bytes admitted under this scope
 	credential        *credentialUse // independent of the HTTP request that began control
@@ -333,7 +333,7 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	if owner != "" && !writer.task && controlExternal(ctx) && !sameController(ClientIdentityFromContext(ctx), lease.Client) {
 		return ErrLeaseNotOwned
 	}
-	if requestTerminalWriter(ctx).revoked() || (owner != "" && lease.authorityRevoked()) {
+	if requestTerminalGrant(ctx).revoked() || (owner != "" && lease.authorityRevoked()) {
 		return ErrClientPermissionDenied
 	}
 	if recovery, _ := ctx.Value(controlRecoveryKey{}).(bool); recovery && owner != "" {
@@ -515,7 +515,7 @@ func (a *Application) beginControl(ctx context.Context, id string, expected Cont
 		}
 		r.credential = use
 	}
-	if grant := requestTerminalWriter(ctx); grant != nil {
+	if grant := requestTerminalGrant(ctx); grant != nil {
 		version := r.view.Version
 		r.writer = grant
 		r.stopWriter = context.AfterFunc(grant.lifetime, func() { a.retireClientControl(r, version) })

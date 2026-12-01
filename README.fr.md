@@ -182,6 +182,8 @@ Le Host HTTP exige des identifiants Bearer enregistrés et écoute uniquement su
 
 ## Un terminal partagé en pratique
 
+Pour cet exemple, autorisez l’agent à écrire sur le Host et accordez-lui le droit `exec` sur le terminal dont vous avez vérifié l’enregistrement.
+
 Un CLI connecté affiche une commande de l’agent dans un bloc local d’activité `AI`. `terminal_exec` évite d’inscrire cette commande dans l’historique d’une invite Bash inactive. Les lignes suivantes restent la sortie brute du terminal de l’appareil, et l’utilisateur peut de nouveau saisir du texte une fois le court bail de commande libéré :
 
 ```bash

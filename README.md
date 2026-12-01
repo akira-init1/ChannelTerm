@@ -174,6 +174,8 @@ The HTTP server requires registered Bearer credentials and defaults to a loopbac
 
 ## A Shared Terminal in Practice
 
+For this example, enable Host writes for the Agent and grant `exec` on the verified terminal registration.
+
 An attached CLI renders an Agent command as a local `AI` activity block. `terminal_exec` keeps that
 command out of an idle Bash prompt's history; the lines after the block are still the device's raw
 terminal output, and the human can type again when the short command lease is released:

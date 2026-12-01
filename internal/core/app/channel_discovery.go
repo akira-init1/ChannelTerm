@@ -87,7 +87,7 @@ func (a *Application) visibleChannels(ctx context.Context) ([]config.SavedChanne
 func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel, ref string, grant fileGrant, owner resultOwner) ChannelInfo {
 	info := ChannelInfo{
 		ID: saved.ID, Name: saved.Name, Type: "terminal", Backend: saved.Backend,
-		Capabilities: []string{"terminal.read", "terminal.write"}, Permissions: []string{"channel.discover"},
+		Capabilities: []string{"terminal.read", "terminal.write", "terminal.exec"}, Permissions: []string{"channel.discover"},
 		State: "unbound", Availability: "no_bound_session",
 	}
 	protocols := []string{"serial"}
@@ -109,7 +109,13 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 	canRead := owner.credential != "" && a.access.terminalPolicies[ref].rule.Read[owner.clientID] == owner.credential
 	writer := a.access.terminalPolicies[ref].writers[owner.clientID]
 	canWrite := writer != nil && writer.issuance == owner.credential && writer.lifetime.Err() == nil && CheckClientAccess(ctx, ClientWrite) == nil
+	command := a.access.terminalPolicies[ref].commands[owner.clientID]
+	canExec := command != nil && command.issuance == owner.credential && !command.revoked() && CheckClientAccess(ctx, ClientWrite) == nil
 	a.access.mu.Unlock()
+	if canExec {
+		info.Permissions = append(info.Permissions, "terminal.exec")
+		info.Availability = "terminal_granted"
+	}
 	if canWrite {
 		info.Permissions = append(info.Permissions, "terminal.write")
 		info.Availability = "terminal_granted"
@@ -324,7 +330,7 @@ func (a *Application) ChannelControlProof(ctx context.Context, id, nickname stri
 		return ControlProof{}, err
 	}
 	status, err := a.SessionControl(guarded, ref)
-	if writeErr == nil && requestTerminalWriter(writer).revoked() {
+	if writeErr == nil && requestTerminalGrant(writer).revoked() {
 		return ControlProof{}, ErrTerminalWriteGrantRequired
 	}
 	return ControlProof{Version: status.Version, OperationID: status.OperationID}, err
