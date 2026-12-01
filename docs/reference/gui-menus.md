@@ -143,7 +143,12 @@ The clipboard action is unavailable without an open selected target; it has no s
 
 On a release-capable Host, the confirmation lists the exact targets and observed retention reasons. Cancel is initially focused. Closing the dialog before confirmation sends no release. After confirmation it displays one outcome per original registration. Closing a tab instead detaches that view and shows the last detached endpoint's observed registration state. With default Host settings the final human departure immediately closes an idle Session. A Host may retain a Session for another client, active work or configured policy.
 
-Older Hosts without the release route retain their attachment-bound **Close shared Session...** workflow through `terminal_close`. See the [desktop Host API](gui-host-api.md#connection-release) for the management boundary.
+A tab's close action selects the registration captured when it attached. If that registration
+has ended, reopen the intended target before requesting its release. A Host offering release
+must identify its running instance during the desktop connection handshake for tab-based
+release to work. Update an older Host that omits this identification. Hosts without the release
+route use the attachment-bound **Close shared Session...** workflow through `terminal_close`.
+See the [desktop Host API](gui-host-api.md#connection-release) for the management boundary.
 
 The Window menu lists these entries in order. Actions use stable IDs and captured targets;
 Main owns BrowserWindow creation, focus and close. Tab state belongs to its renderer.

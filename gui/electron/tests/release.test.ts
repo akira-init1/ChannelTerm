@@ -37,7 +37,9 @@ test("CLI port release and desktop snapshot refer only to original registrations
   try {
     assert.equal((await desktop.connect()).releaseAvailable, true);
     const original = await serial("COM8");
-    const abandoned = await desktop.releases.preview(original.sessionId);
+    const tab = await desktop.attach(original.sessionId);
+    const abandoned = await desktop.previewRelease({ attachmentId: tab.id });
+    assert.equal(abandoned.targets[0]?.id, original.sessionId);
     desktop.releases.discard(abandoned.ticket);
     await assert.rejects(desktop.releases.confirm(abandoned.ticket));
     const batch = await desktop.releases.preview(null);
@@ -52,6 +54,13 @@ test("CLI port release and desktop snapshot refer only to original registrations
       ),
     );
     await assert.rejects(desktop.releases.confirm(batch.ticket));
+    await assert.rejects(desktop.previewRelease({ attachmentId: tab.id }), {
+      code: "closed",
+    });
+    await desktop.detach(tab.id);
+    await assert.rejects(desktop.previewRelease({ attachmentId: tab.id }), {
+      code: "cancelled",
+    });
     assert.deepEqual(
       (await desktop.list()).map((row) => row.session_id),
       [later.sessionId],
@@ -83,6 +92,47 @@ test("CLI port release and desktop snapshot refer only to original registrations
   } finally {
     await desktop.disconnect();
     await fixture.stop();
+  }
+});
+
+test("an attachment preview rejects a response naming a different registration of the same Session ID", async () => {
+  const original = globalThis.fetch;
+  try {
+    const api = new HostReleases(
+      new URL("http://127.0.0.1:1/mcp"),
+      "fixture",
+      () => new AbortController().signal,
+    );
+    let host = "fixture",
+      reference = "SER-2";
+    globalThis.fetch = async (input, init) => {
+      if (init?.method === "HEAD")
+        return new Response(null, {
+          status: 204,
+          headers: { "X-ChannelTerm-Release-Host": "fixture" },
+        });
+      assert.equal(init?.method, "GET");
+      assert.equal(new URL(String(input)).searchParams.get("target"), "SER-1");
+      return Response.json({
+        host,
+        targets: [
+          {
+            id: "board",
+            reference,
+            transport: "serial",
+            endpoint: "fixture",
+            reason: "keep",
+          },
+        ],
+      });
+    };
+    await api.probe();
+    await assert.rejects(api.preview("board", "SER-1"), { code: "closed" });
+    host = "successor";
+    reference = "SER-1";
+    await assert.rejects(api.preview("board", "SER-1"), { code: "closed" });
+  } finally {
+    globalThis.fetch = original;
   }
 });
 

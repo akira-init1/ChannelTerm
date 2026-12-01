@@ -24,18 +24,25 @@ func TestReleaseBindsHostAndRequiresHumanManagement(t *testing.T) {
 		handle.ServeHTTP(w, r.WithContext(app.WithClientAccess(ctx, app.ClientAccess{Manage: manage})))
 		return w
 	}
-	if w := call("HEAD", "", "user", "", true); w.Code != 204 {
-		t.Fatal(w.Code)
+	head := call("HEAD", "", "user", "", true)
+	if head.Code != 204 {
+		t.Fatal(head.Code)
 	}
 	w := call("GET", "", "user", "", true)
 	var preview ReleasePreview
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &preview) != nil || preview.Host == "" || len(preview.Targets) != 0 {
 		t.Fatal(w.Code, w.Body)
 	}
+	if head.Header().Get("X-ChannelTerm-Release-Host") != preview.Host {
+		t.Fatal("discovery and preview identify different release instances")
+	}
 	for _, tc := range []struct {
 		kind, origin string
 		manage       bool
 	}{{"agent", "", true}, {"user", "", false}, {"user", "https://example.invalid", true}} {
+		if w := call("HEAD", "", tc.kind, tc.origin, tc.manage); w.Code != 403 || w.Header().Get("X-ChannelTerm-Release-Host") != "" {
+			t.Fatal("unauthorized release discovery", w.Code)
+		}
 		if w := call("POST", "{}", tc.kind, tc.origin, tc.manage); w.Code != 403 {
 			t.Fatal(w.Code)
 		}

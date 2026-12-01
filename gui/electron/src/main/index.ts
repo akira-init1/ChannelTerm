@@ -1223,10 +1223,8 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
         failMove(context.outgoingMove);
       return currentHost(context).detach(id);
     },
-    [channels.previewRelease]: (id) => {
-      if (id !== null) identifier(id);
-      return currentHost(context).releases.preview(id);
-    },
+    [channels.previewRelease]: (target) =>
+      currentHost(context).previewRelease(target),
     [channels.discardRelease]: (ticket) => {
       identifier(ticket);
       return currentHost(context).releases.discard(ticket);

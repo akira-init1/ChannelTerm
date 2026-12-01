@@ -117,6 +117,9 @@ export interface ReleaseTarget {
   transport: string;
   reason: string;
 }
+/** A window attachment selects its original registration; null previews all connections. */
+export type ReleaseSelector = string | null | { attachmentId: string };
+
 export interface ReleasePreview {
   ticket: string;
   targets: ReleaseTarget[];
@@ -324,7 +327,7 @@ export interface DesktopAPI {
   ): Promise<Result<Attachment>>;
   detach(attachmentId: string): Promise<Result<void>>;
   /** Explicit shared close, separate from attachment cleanup. */
-  previewRelease(id: string | null): Promise<Result<ReleasePreview>>;
+  previewRelease(target: ReleaseSelector): Promise<Result<ReleasePreview>>;
   discardRelease(ticket: string): Promise<Result<void>>;
   confirmRelease(ticket: string): Promise<Result<ReleaseOutcome[]>>;
   closeSession(attachmentId: string): Promise<Result<void>>;

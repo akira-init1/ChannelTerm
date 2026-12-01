@@ -51,6 +51,7 @@ import type {
   Attachment,
   ClientError,
   HostInfo,
+  ReleaseSelector,
   SessionSummary,
 } from "../../shared/api";
 import { host, unwrap } from "../host";
@@ -388,7 +389,7 @@ export function App() {
   const inputPaused = activeTab?.inputPaused ?? false;
   const preferences = useRef(new Map<string, TerminalSettings>());
   const [settingsTarget, setSettingsTarget] = useState<Attachment>();
-  const [releaseTarget, setReleaseTarget] = useState<{ id: string | null }>();
+  const [releaseTarget, setReleaseTarget] = useState<{ id: ReleaseSelector }>();
   const [detachedTarget, setDetachedTarget] = useState<SessionSummary>();
   useEffect(() => {
     if (!connected) {
@@ -1738,7 +1739,7 @@ export function App() {
         return;
       case "session.close": {
         if (info?.releaseAvailable) {
-          setReleaseTarget({ id: action.attachment.sessionId });
+          setReleaseTarget({ id: { attachmentId: action.attachment.id } });
           return;
         }
         const session = sessions.find(

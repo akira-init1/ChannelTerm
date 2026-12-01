@@ -92,6 +92,7 @@ import {
 } from "./validation";
 
 type ActiveAttachment = Attachment & {
+  reference: string;
   sizeControl?: RemoteSize;
   feed: ActivityFeed;
   settings: TerminalSettings;
@@ -949,7 +950,7 @@ export class HostClient {
       controlSnapshot,
     );
     const detached = entries.find(
-      (entry) => entry.session_id === this.lastDetachedSession,
+      (entry) => entry.session_ref === this.lastDetachedSession,
     );
     if (detached && this.presence?.idlePolicyAvailable) {
       try {
@@ -1418,8 +1419,10 @@ export class HostClient {
         );
       if (connection.signal.aborted || !this.client)
         throw new HostError("cancelled", "Attachment cancelled.");
+      identifier(entry.session_ref);
+      if (entry.session_ref === entry.session_id) throw incompatible();
       const attached = await this.call("terminal_session_attach", {
-        session_id: sessionId,
+        session_id: entry.session_ref,
       });
       if (attached.attached !== true) throw incompatible();
       if (connection.signal.aborted || !this.client)
@@ -1429,6 +1432,7 @@ export class HostClient {
         codec: new TerminalCodec(preferences.encoding),
         id: randomUUID(),
         sessionId,
+        reference: entry.session_ref,
         feed: new ActivityFeed(sessionId),
         controller: new AbortController(),
         reading: false,
@@ -1449,7 +1453,7 @@ export class HostClient {
           );
         this.pendingSizes.delete(sessionId);
       }
-      await presence?.use(active.id, sessionId, "monitor");
+      await presence?.use(active.id, active.reference, "monitor");
       if (
         connection.signal.aborted ||
         this.connection !== connection ||
@@ -1553,28 +1557,42 @@ export class HostClient {
     try {
       await this.call(
         "terminal_session_detach",
-        { session_id: active.sessionId },
+        { session_id: active.reference },
         AbortSignal.timeout(1000),
       );
     } catch {
       /* Best effort when the Host or Session has already gone away. */
     }
     await presence?.unuse(active.id);
-    if (this.presence === presence) this.lastDetachedSession = active.sessionId;
+    if (this.presence === presence) this.lastDetachedSession = active.reference;
+  }
+
+  /** Resolve a tab in its owning window before requesting a Host release ticket. */
+  async previewRelease(target: unknown) {
+    if (target === null || typeof target === "string")
+      return this.releases.preview(target);
+    const selected = object(target);
+    if (Object.keys(selected).length !== 1)
+      throw new HostError("invalid_input", "Invalid release selection.");
+    identifier(selected.attachmentId);
+    const active = this.attachment(selected.attachmentId);
+    return this.releases.preview(active.sessionId, active.reference);
   }
 
   /** Close exactly the attached shared Session once; never retry an uncertain close. */
   async closeSession(id: string): Promise<void> {
     const active = this.attachment(id);
-    if (this.closing.has(active.sessionId))
+    if (this.closing.has(active.reference))
       throw new HostError("busy", "Session closure is already pending.");
-    this.closing.add(active.sessionId);
+    this.closing.add(active.reference);
     // Discard this client's queued input; Host lifecycle remains authoritative for in-flight writes.
     for (const attached of this.attachments.values())
-      if (attached.sessionId === active.sessionId) attached.writeVersion++;
+      if (attached.reference === active.reference) attached.writeVersion++;
     try {
       const entry = (await this.list()).find(
-        (entry) => entry.session_id === active.sessionId,
+        (entry) =>
+          entry.session_ref === active.reference &&
+          entry.session_id === active.sessionId,
       );
       this.attachment(id);
       if (!entry || entry.state !== "open")
@@ -1582,10 +1600,19 @@ export class HostClient {
           "closed",
           "Session is already closed. Refresh Sessions.",
         );
-      const result = await this.call("terminal_close", {
-        session_id: active.sessionId,
-      });
-      if (result.closed !== true || result.session_id !== active.sessionId)
+      const result = await this.call(
+        "terminal_close",
+        {
+          session_id: active.reference,
+        },
+        active.controller.signal,
+        entry.control,
+      );
+      if (
+        result.closed !== true ||
+        result.session_id !== active.sessionId ||
+        result.session_ref !== active.reference
+      )
         throw incompatible();
     } catch (error) {
       if (!(error instanceof ToolFailure)) throw error;
@@ -1604,7 +1631,7 @@ export class HostClient {
         "Host did not confirm closure. Refresh Sessions before trying again.",
       );
     } finally {
-      this.closing.delete(active.sessionId);
+      this.closing.delete(active.reference);
     }
   }
 
@@ -2168,7 +2195,7 @@ export class HostClient {
         "busy",
         "Host control blocks input; input was discarded.",
       );
-    if (this.closing.has(active.sessionId))
+    if (this.closing.has(active.reference))
       throw new HostError(
         "busy",
         "Session closure is pending; input was discarded.",
@@ -2294,7 +2321,7 @@ export class HostClient {
               {
                 name: "terminal_session_detach",
                 _meta: presence?.metadata(),
-                arguments: { session_id: active.sessionId },
+                arguments: { session_id: active.reference },
               },
               undefined,
               { signal: AbortSignal.timeout(500), timeout: 500 },

@@ -52,7 +52,8 @@ test("shared close reports structured refusal and uncertain delivery without ret
   let mode: "busy" | "uncertain" = "busy";
   try {
     await client.connect();
-    const active = await client.attach((await client.list())[0]!.session_id);
+    const selected = (await client.list())[0]!;
+    const active = await client.attach(selected.session_id);
     globalThis.fetch = async (input, init) => {
       const body =
         typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
@@ -61,6 +62,7 @@ test("shared close reports structured refusal and uncertain delivery without ret
         body.params?.name === "terminal_close"
       ) {
         calls++;
+        assert.equal(body.params.arguments.session_id, selected.session_ref);
         if (mode === "uncertain") throw new Error("fixture-secret-close-error");
         return new Response(
           JSON.stringify({

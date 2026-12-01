@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type {
   ReleasePreview,
+  ReleaseSelector,
   ReleaseOutcome,
   ClientError,
 } from "../../shared/api";
@@ -21,7 +22,7 @@ export function ReleaseDialog({
   onClose,
   onRefresh,
 }: {
-  id: string | null;
+  id: ReleaseSelector;
   t: (id: string) => string;
   onClose: () => void;
   onRefresh: () => Promise<void>;

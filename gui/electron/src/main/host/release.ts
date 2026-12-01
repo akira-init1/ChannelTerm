@@ -10,6 +10,7 @@ import { identifier, incompatible, object, text } from "./validation";
 /** One confirmation snapshot per window connection. Renderer only sees a single-use ticket. */
 export class HostReleases {
   available: boolean | undefined;
+  private connectedHost?: string;
   private pending?: ReleasePreview & { host: string };
   private busy = false;
   private previewVersion = 0;
@@ -22,6 +23,7 @@ export class HostReleases {
   reset() {
     this.previewVersion++;
     this.available = false;
+    this.connectedHost = undefined;
     this.pending = undefined;
   }
 
@@ -48,6 +50,7 @@ export class HostReleases {
 
   async probe() {
     const signal = this.signal();
+    this.connectedHost = undefined;
     try {
       const res = await this.request(
         new URL("/gui/v1/release", this.endpoint),
@@ -58,12 +61,18 @@ export class HostReleases {
         res.status === 404 || res.status === 405
           ? undefined
           : res.status === 204 && !signal.aborted;
+      if (this.available)
+        this.connectedHost =
+          res.headers.get("X-ChannelTerm-Release-Host") ?? undefined;
     } catch {
       this.available = false;
     }
   }
 
-  async preview(id: string | null): Promise<ReleasePreview> {
+  async preview(
+    id: string | null,
+    reference?: string,
+  ): Promise<ReleasePreview> {
     if (!this.available || this.busy)
       throw new HostError("busy", "Release is unavailable.");
     this.pending = undefined;
@@ -72,7 +81,7 @@ export class HostReleases {
     const url = new URL("/gui/v1/release", this.endpoint);
     if (id !== null) {
       identifier(id);
-      url.searchParams.set("target", id);
+      url.searchParams.set("target", reference ?? id);
     }
     const res = await this.request(url, "GET", signal);
     if (!res.ok) {
@@ -105,6 +114,9 @@ export class HostReleases {
       throw new HostError("cancelled", "Release preview was superseded.");
     signal.throwIfAborted();
     identifier(data.host);
+    if (reference !== undefined && !this.connectedHost) throw incompatible();
+    if (this.connectedHost && data.host !== this.connectedHost)
+      throw new HostError("closed", "The connected Host instance changed.");
     if (!Array.isArray(data.targets) || data.targets.length > 10000)
       throw incompatible();
     const targets: ReleaseTarget[] = data.targets.map((value) => {
@@ -121,7 +133,12 @@ export class HostReleases {
         reason: text(row.reason),
       };
     });
-    if (id !== null && (targets.length !== 1 || targets[0]?.id !== id))
+    if (
+      id !== null &&
+      (targets.length !== 1 ||
+        targets[0]?.id !== id ||
+        (reference !== undefined && targets[0].reference !== reference))
+    )
       throw new HostError("closed", "The original registration ended.");
     const ticket = randomUUID();
     this.pending = { ticket, host: data.host, targets };

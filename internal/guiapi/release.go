@@ -39,6 +39,9 @@ func releaseHandler(application *app.Application) http.HandlerFunc {
 		}
 		switch r.Method {
 		case http.MethodHead:
+			// Desktop attachments capture this route instance before they can
+			// select a registration. Short references restart with the Host.
+			w.Header().Set("X-ChannelTerm-Release-Host", host)
 			w.WriteHeader(http.StatusNoContent)
 		case http.MethodGet:
 			target := r.URL.Query().Get("target")

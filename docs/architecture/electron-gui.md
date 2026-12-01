@@ -302,12 +302,12 @@ blocks before searching its retained xterm buffer.
 
 ## State ownership
 
-Explicit **Close shared Session...** is separate from all view cleanup. After a target-specific
-confirmation, a narrow attachment-bound IPC method asks the existing authenticated Host
-`terminal_close` tool to close the shared Session. Main validates the handle and blocks local
-file-work/tab-handoff conflicts; Application retains closure authority, including the existing
-ability to close a leased Session. No credentials, lease-release capability or Host-stop action
-are added. See the [close contract](../reference/gui-menus.md#window-action-contracts).
+Main captures the Host registration reference when a tab attaches. A release preview opened
+from that tab uses its window-local handle to select the original reference. Main checks
+the Session ID and reference in the preview before issuing a confirmation ticket. On Hosts
+using the attachment-bound `terminal_close` workflow, the confirmed call also targets that
+reference. A reused Session ID requires a fresh attachment. Application owns the close and
+its result. See the [close contract](../reference/gui-menus.md#window-action-contracts).
 
 | Owner | State and lifetime |
 | --- | --- |
