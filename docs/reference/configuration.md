@@ -82,9 +82,13 @@ Adding readers requires a verified open registration.
 
 Discovery, file access and terminal read have independent permissions.
 Terminal read includes attachment events and requires no Host write grant.
-The rule applies when a registration is bound. Temporary Sessions still use
-the Host's observation and manual-only policies. Device commands and debugging
-have separate admission checks and can produce their own output.
+For an unbound Session, the executing Host keeps each Agent's temporary read
+permission in memory. Closing the Session, binding it to a saved Channel, or
+stopping the Host ends that permission. A credential upgrade or a Host-wide
+write setting grants no terminal history. A local operator can inspect the
+terminal. An explicit stdio observer can inspect unbound Sessions subject to the manual-only policy.
+Device commands and debugging have separate admission checks and can produce
+their own output. [Grant temporary Session reads](cli.md#temporary-session-read-access).
 
 ## Device task interruption records
 

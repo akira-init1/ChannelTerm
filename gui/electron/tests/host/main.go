@@ -44,6 +44,8 @@ func echoSession(id string, conn net.Conn, options ...session.Option) (*session.
 	return core, nil
 }
 
+const fixtureAgentID = "CL-abcdef0123456789abcdef0123456789"
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -181,7 +183,7 @@ func run() error {
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte(scheme+token)) != 1 {
 			agent := os.Getenv("CHANNELTERM_FIXTURE_AGENT")
 			if agent != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+agent)) == 1 {
-				identity = session.ClientIdentity{ID: "CL-agent", Name: "Fixture agent", Kind: "agent"}
+				identity = session.ClientIdentity{ID: fixtureAgentID, Name: "Fixture agent", Kind: "agent"}
 			} else {
 				key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 				registration, valid, err := store.Authenticate(key)
@@ -260,6 +262,22 @@ func run() error {
 		var actionErr error
 		data := ""
 		switch command.Action {
+		case "allow-session-read":
+			var target struct{ ID, Generation, Reader string }
+			if actionErr = json.Unmarshal([]byte(command.Data), &target); actionErr != nil {
+				break
+			}
+			var issuance string
+			if target.Reader == "" && os.Getenv("CHANNELTERM_FIXTURE_AGENT") != "" {
+				target.Reader = fixtureAgentID
+				issuance = config.CredentialGenerationTag(os.Getenv("CHANNELTERM_FIXTURE_AGENT"))
+			} else {
+				issuance, actionErr = store.GrantReference(target.Reader)
+			}
+			if actionErr == nil {
+				human := app.WithClientIdentity(operator, session.ClientIdentity{ID: "CL-fixture", Kind: "user"})
+				actionErr = application.SetTemporaryReader(app.WithClientAccess(human, app.ClientAccess{Manage: true}), target.ID, target.Generation, target.Reader, issuance)
+			}
 		case "save-channel":
 			var saved config.SavedChannel
 			saved, actionErr = catalog.Create(operator, command.Data, "serial", "in-memory", 0)

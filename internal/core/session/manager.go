@@ -66,17 +66,43 @@ type SessionInfo struct {
 // same map entry. Keeping metadata beside, rather than inside, a Transport
 // preserves the protocol-neutral Session boundary.
 type registeredSession struct {
-	generation  string // random per registration, including after a Manager restart
-	independent bool
-	reuseKey    string
-	resourceID  string        // Host-assigned runtime binding, scoped to this registration
-	bound       chan struct{} // closes exactly once when resourceID is assigned
-	session     Session
-	metadata    SessionMetadata
+	generation   string // random per registration, including after a Manager restart
+	independent  bool
+	reuseKey     string
+	resourceID   string // Host-assigned runtime binding, scoped to this registration
+	temporary    context.Context
+	endTemporary context.CancelFunc
+	session      Session
+	metadata     SessionMetadata
 }
 
 func (entry registeredSession) info() SessionInfo {
 	return SessionInfo{ID: entry.session.ID(), Generation: entry.generation, Metadata: entry.metadata, State: entry.session.State()}
+}
+
+// TemporaryRegistration returns the lifetime of this operator-confirmed,
+// unbound registration. Binding or unregistering it synchronously invalidates
+// the lifetime. The context carries no authority and retains no Session.
+func (m *Manager) TemporaryRegistration(id, generation string) (string, context.Context) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entry, ok := m.sessions[id]
+	if !ok || generation == "" || entry.generation != generation || entry.resourceID != "" || m.closeDone != nil || entry.session.State() != StateOpen {
+		return "", nil
+	}
+	if entry.temporary == nil {
+		entry.temporary, entry.endTemporary = context.WithCancel(m.openingContext)
+		m.sessions[id] = entry
+	}
+	return entry.metadata.Reference, entry.temporary
+}
+
+// Removal also ends any authorization scoped to the unbound registration.
+func (m *Manager) removeEntryLocked(id string, entry registeredSession) {
+	delete(m.sessions, id)
+	if entry.endTemporary != nil {
+		entry.endTemporary()
+	}
 }
 
 // ErrResourceBindingConflict reports a stale registration or an attempt to
@@ -103,7 +129,10 @@ func (m *Manager) BindResource(id, generation, resourceID string, cleanup func()
 		}
 	}
 	entry.resourceID = resourceID
-	close(entry.bound)
+	if entry.endTemporary != nil {
+		entry.endTemporary()
+		entry.temporary, entry.endTemporary = nil, nil
+	}
 	if cleanup != nil {
 		if m.resourceCleanup == nil {
 			m.resourceCleanup = make(map[string]func() error)
@@ -136,20 +165,6 @@ func (m *Manager) BoundResourceID(id, reference string) string {
 		return ""
 	}
 	return entry.resourceID
-}
-
-// BindingSignal returns a notification for this exact registration, or nil if
-// it no longer exists. Closure records that the registration was ever bound.
-// A retained result can observe that fact after removal without retaining the
-// Session or granting access to a successor.
-func (m *Manager) BindingSignal(id, reference string) <-chan struct{} {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	entry, ok := m.sessions[id]
-	if !ok || entry.metadata.Reference != reference {
-		return nil
-	}
-	return entry.bound
 }
 
 // ActiveResourceBindings maps saved resource IDs to their exact open registration
@@ -248,7 +263,7 @@ func (m *Manager) RegisterWithMetadata(s Session, metadata SessionMetadata) erro
 		return err
 	}
 	metadata.Reference = m.nextReferenceLocked(metadata.Transport)
-	m.sessions[s.ID()] = registeredSession{generation: rand.Text(), session: s, metadata: metadata, reuseKey: metadata.Endpoint, bound: make(chan struct{})}
+	m.sessions[s.ID()] = registeredSession{generation: rand.Text(), session: s, metadata: metadata, reuseKey: metadata.Endpoint}
 	m.mu.Unlock()
 	m.publishSessionCreated(s, metadata)
 	m.watchLifecycle(s, metadata.Reference)
@@ -345,7 +360,7 @@ func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, 
 			err = ctx.Err()
 		} else if err = m.checkSessionIDLocked(candidate.ID()); err == nil {
 			metadata.Reference = m.nextReferenceLocked(metadata.Transport)
-			entry := registeredSession{generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey, bound: make(chan struct{})}
+			entry := registeredSession{generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
 			m.sessions[candidate.ID()] = entry
 			info = entry.info()
 			if publish != nil {
@@ -415,7 +430,7 @@ func (m *Manager) removeExact(terminal Session) bool {
 	if !exists || !currentOK || current.managerLifecycleDone() != observed.managerLifecycleDone() {
 		return false
 	}
-	delete(m.sessions, terminal.ID())
+	m.removeEntryLocked(terminal.ID(), registered)
 	return true
 }
 
@@ -521,7 +536,7 @@ func (m *Manager) RemoveWithReference(identifier string) (Session, string, bool)
 	defer m.mu.Unlock()
 	id, registered, ok := m.sessionIDLocked(identifier)
 	if ok {
-		delete(m.sessions, id)
+		m.removeEntryLocked(id, registered)
 	}
 	return registered.session, registered.metadata.Reference, ok
 }
@@ -535,7 +550,7 @@ func (m *Manager) RemoveRegistration(id, reference string) (Session, bool) {
 	if !ok || entry.metadata.Reference != reference {
 		return nil, false
 	}
-	delete(m.sessions, id)
+	m.removeEntryLocked(id, entry)
 	return entry.session, true
 }
 

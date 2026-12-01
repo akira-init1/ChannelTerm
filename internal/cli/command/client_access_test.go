@@ -68,6 +68,8 @@ func TestHTTPClientGrantsEnforceReadOnlyAndImmediateRevocation(t *testing.T) {
 	write := map[string]any{"session_id": "board", "data": "test\n", "actor": "user"}
 	for _, client := range []*instanceMCPClient{ai} {
 		call(client, "terminal_list_sessions", map[string]any{}, false)
+		call(client, "terminal_read", map[string]any{"session_id": "board"}, true)
+		grantTestSessionRead(t, host.application, "board", agent.ID, token)
 		call(client, "terminal_read", map[string]any{"session_id": "board"}, false)
 		call(client, "terminal_write", write, true)
 		for _, name := range []string{"terminal_write_leased", "terminal_exec", "terminal_open_serial", "terminal_close", "terminal_acquire_lease", "terminal_renew_lease", "terminal_release_lease", "terminal_report_file_transfer", "terminal_file_transfer_checkpoint", "terminal_begin_file_transfer_cancel", "terminal_resolve_file_transfer_cancel", "terminal_enter_uboot", "terminal_export_diagnostics", "debug_start", "debug_command", "debug_events", "debug_stop", "debug_bridge_start", "debug_bridge_renew", "debug_bridge_close", "debug_bridge_restore", "debug_bridge_report"} {

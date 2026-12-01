@@ -37,10 +37,9 @@ func clientActor(ctx context.Context, actor session.Actor) session.Actor {
 // Capture the owner and registered endpoint before observing any bytes. Both
 // remain available to operation cleanup after the original Session disconnects.
 type operationSource struct {
-	metadata      session.SessionMetadata
-	connection    config.ManualConnection
-	owner         resultOwner
-	bindingSignal <-chan struct{}
+	metadata   session.SessionMetadata
+	connection config.ManualConnection
+	owner      resultOwner
 }
 
 func (a *Application) operationTarget(ctx context.Context, identifier string) (context.Context, session.Session, operationSource, error) {
@@ -59,13 +58,12 @@ func (a *Application) operationTarget(ctx context.Context, identifier string) (c
 	if err := a.checkSessionControl(ctx, terminal.ID(), ref); err != nil {
 		return ctx, nil, operationSource{}, err
 	}
-	bindingSignal := a.manager.BindingSignal(terminal.ID(), ref)
-	if bindingSignal == nil {
+	if current, ok := a.manager.Reference(terminal.ID()); !ok || current != ref {
 		return ctx, nil, operationSource{}, ErrSessionNotFound
 	}
 	source := operationSource{
 		metadata: metadata, connection: registeredConnectionKey(metadata.Transport, endpoint),
-		owner: owner, bindingSignal: bindingSignal,
+		owner: owner,
 	}
 	return ctx, sessionForClient(terminal, ClientIdentityFromContext(ctx)), source, nil
 }

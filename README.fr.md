@@ -19,7 +19,7 @@ Toutes les Sessions utilisent désormais un contrôle des opérations authentifi
 
 Dans Electron, le blocage de l’accès de l’IA protège une connexion enregistrée même après reconnexion. Après une reprise en main temporaire, l’agent peut attendre une autorisation explicite pendant trois minutes par défaut. Voir le [répertoire des terminaux et leurs commandes](docs/reference/gui-menus.md#terminal-directory-and-naming).
 
-Depuis l’accueil Electron, ouvrez **Intégration de l’IA** pour enregistrer le Host connecté dans Codex, Claude Code ou Pi. OpenCode se configure manuellement. Les agents commencent en lecture seule. Sous **Identités des agents**, ouvrez **Autorisations des agents** pour autoriser les opérations sur les appareils de cet hôte. [Connecter un agent](docs/reference/gui-menus.md#ai-integration).
+Depuis l’accueil Electron, ouvrez **Intégration de l’IA** pour enregistrer le Host connecté dans Codex, Claude Code ou Pi. OpenCode se configure manuellement. Les nouveaux agents doivent obtenir une autorisation explicite pour lire un terminal. Par défaut, les écritures sont désactivées. Sous **Identités des agents**, ouvrez **Autorisations des agents** pour autoriser les opérations sur les appareils de cet hôte. [Connecter un agent](docs/reference/gui-menus.md#ai-integration).
 
 ## Pourquoi ChannelTerm ?
 
@@ -115,6 +115,8 @@ Host de Session MCP HTTP local temporaire. Le message de démarrage indique la r
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
+
+Pour qu’un agent HTTP puisse lire la sortie de ce terminal temporaire, autorisez la lecture pour l’enregistrement en cours. Renouvelez cette autorisation après chaque reconnexion. [Autoriser la lecture temporaire](docs/reference/cli.md#temporary-session-read-access).
 
 Aucun terminal distinct n’est nécessaire pour le serveur MCP dans ce parcours rapide. Tant que
 l’attachement reste ouvert, un client MCP HTTP configuré peut utiliser

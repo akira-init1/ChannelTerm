@@ -44,7 +44,12 @@ Automatic HTTP setup uses an identity-specific environment variable and an offic
 invalidates the old token and issues a replacement once. Update the Agent setting before reconnecting.
 `agent revoke ID` disables HTTP access without deleting the identity. `agent remove ID` deletes it.
 Removing an entry in the Agent's own configuration affects only local setup.
-Active requests can finish after revocation. New Agent identities are read-only. Use
+After upgrading, existing HTTP Agent credentials need individual terminal read
+permission for each saved Channel or temporary registration. Verify the live
+Session and grant the intended credential before using the Agent to observe it.
+[Temporary Session read access](../reference/cli.md#temporary-session-read-access).
+
+Active requests can finish after credential revocation. New Agent identities have writes disabled. Use
 **AI Integration > Agent identities > Agent permissions** or `clients grant ID` to allow device writes. Existing control scopes and Lease requirements still apply.
 
 Run `channelterm agent access` to choose an Agent and confirm a permission change from the CLI.

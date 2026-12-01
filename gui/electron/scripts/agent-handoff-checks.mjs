@@ -181,7 +181,13 @@ export async function checkAgentHandoff(
     const agent = new HostClient(fixture.endpoint, token);
     try {
       await agent.connect();
-      assert.ok((await agent.list()).length);
+      assert.deepEqual(await agent.list(), []);
+      const [board] = await observer.list();
+      await fixture.allowSessionRead(board, identity.agent_id);
+      assert.deepEqual(
+        (await agent.list()).map((entry) => entry.session_id),
+        [board.session_id],
+      );
     } finally {
       await agent.disconnect();
     }

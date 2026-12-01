@@ -19,7 +19,7 @@ GDB를 통해 AI가 중단점을 설정하고 Linux 프로그램을 단계 실�
 
 Electron의 AI 접근 차단은 재연결 후에도 저장된 연결을 보호합니다. 사용자가 일시적으로 제어권을 인수하면 기존 에이전트는 명시적인 재개를 기본 3분까지 기다릴 수 있습니다. [터미널 목록과 제어](docs/reference/gui-menus.md#terminal-directory-and-naming)를 참조하세요.
 
-Electron 시작 화면에서 **AI 연동**을 열어 연결된 Host를 Codex, Claude Code 또는 Pi에 등록하세요. OpenCode는 수동으로 설정합니다. 새 에이전트는 읽기 전용입니다. 에이전트 ID 목록에서 **에이전트 권한**을 열어 이 호스트의 장치 조작을 허용할 수 있습니다. [에이전트 연결](docs/reference/gui-menus.md#ai-integration).
+Electron 시작 화면에서 **AI 연동**을 열어 연결된 Host를 Codex, Claude Code 또는 Pi에 등록하세요. OpenCode는 수동으로 설정합니다. 새 에이전트가 터미널을 읽으려면 명시적인 권한이 필요합니다. 쓰기는 기본적으로 비활성화되어 있습니다. 에이전트 ID 목록에서 **에이전트 권한**을 열어 이 호스트의 장치 조작을 허용할 수 있습니다. [에이전트 연결](docs/reference/gui-menus.md#ai-integration).
 
 ## ChannelTerm을 사용하는 이유
 
@@ -113,6 +113,8 @@ Session 참조와 ID를 확인할 수 있습니다.
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
+
+HTTP Agent가 이 임시 터미널의 출력을 읽으려면 현재 등록에 읽기 권한을 부여하세요. 다시 연결하면 권한을 새로 부여해야 합니다. [임시 읽기 권한 부여](docs/reference/cli.md#temporary-session-read-access).
 
 이 빠른 경로에는 MCP 서버용 별도 터미널이 필요하지 않습니다. 연결이 유지되는 동안 설정된 HTTP MCP
 클라이언트는 `http://127.0.0.1:37099/mcp`를 사용하여 같은 `SER-1`을 조작할 수 있습니다. 생성한

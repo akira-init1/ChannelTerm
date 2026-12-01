@@ -23,17 +23,20 @@ import (
 // runAgent routes Agent administration and monitoring using the CLI's streams.
 func runAgent(ctx context.Context, args []string, input io.Reader, output io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		fmt.Fprintln(output, "Usage: channelterm agent <add|list|info|rename|rotate|revoke|remove|access|activity> [options]")
+		fmt.Fprintln(output, "Usage: channelterm agent <add|list|info|rename|rotate|revoke|remove|access|activity|session-read> [options]")
 		fmt.Fprintln(output, "  add --type PRODUCT --name NAME --credential-file NEW_FILE")
 		fmt.Fprintln(output, "  rename --name NAME AGENT_ID")
 		fmt.Fprintln(output, "  rotate --credential-file NEW_FILE AGENT_ID")
 		fmt.Fprintln(output, "  list | info AGENT_ID | revoke AGENT_ID | remove AGENT_ID")
 		fmt.Fprintln(output, "  access [AGENT_NAME_OR_ID (--write | --read-only)]")
+		fmt.Fprintln(output, "  session-read [--endpoint MCP_URL] grant|revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID [GRANT_REFERENCE]")
 		fmt.Fprintln(output, "  activity [--agent ID] [--channel ID] [--session ID] [--status STATUS] [--json] [--watch]")
 		fmt.Fprintln(output, "Use --endpoint MCP_URL with an explicit management credential in CHANNELTERM_HTTP_AUTH_TOKEN for another Host. Without --endpoint, this command uses the local Host account.")
 		return nil
 	}
 	switch args[0] {
+	case "session-read":
+		return runSessionRead(ctx, args[1:], output)
 	case "access":
 		return runAgentAccess(ctx, args[1:], input, output)
 	case "activity":

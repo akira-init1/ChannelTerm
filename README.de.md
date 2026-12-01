@@ -20,7 +20,7 @@ Alle Sessions verwenden jetzt authentifizierte Operationskontrolle. Aktuelle CLI
 
 In Electron schützt die KI-Zugriffssperre eine gespeicherte Verbindung auch nach erneutem Verbinden. Nach einer vorübergehenden Übernahme kann der Agent standardmäßig bis zu drei Minuten auf die ausdrückliche Freigabe warten. Siehe [Terminalübersicht und Steuerung](docs/reference/gui-menus.md#terminal-directory-and-naming).
 
-Öffnen Sie auf der Electron-Startseite **KI-Integration**, um den verbundenen Host bei Codex, Claude Code oder Pi zu registrieren. OpenCode wird manuell eingerichtet. Neue Agents haben nur Lesezugriff. Unter **Agent-Identitäten > Agent-Berechtigungen** können Sie die Gerätebedienung auf diesem Host erlauben. [Agent verbinden](docs/reference/gui-menus.md#ai-integration).
+Öffnen Sie auf der Electron-Startseite **KI-Integration**, um den verbundenen Host bei Codex, Claude Code oder Pi zu registrieren. OpenCode wird manuell eingerichtet. Neue Agents benötigen eine ausdrückliche Leseberechtigung für ein Terminal. Schreibzugriffe sind standardmäßig deaktiviert. Unter **Agent-Identitäten > Agent-Berechtigungen** können Sie die Gerätebedienung auf diesem Host erlauben. [Agent verbinden](docs/reference/gui-menus.md#ai-integration).
 
 ## Warum ChannelTerm?
 
@@ -114,6 +114,8 @@ HTTP-MCP-Session-Host. Die Startmeldung enthält die Referenz und die ID der Ses
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
+
+Damit ein HTTP-Agent die Ausgabe dieses temporären Terminals lesen kann, erteilen Sie ihm Lesezugriff für die aktuelle Registrierung. Wiederholen Sie dies nach dem erneuten Verbinden. [Temporären Lesezugriff erteilen](docs/reference/cli.md#temporary-session-read-access).
 
 Für diesen schnellen Ablauf ist kein separates MCP-Server-Terminal nötig. Solange die Verbindung
 offen bleibt, kann ein konfigurierter HTTP-MCP-Client `http://127.0.0.1:37099/mcp` verwenden und

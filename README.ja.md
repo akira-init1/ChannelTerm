@@ -19,7 +19,7 @@ GDB を使えば、AI にブレークポイント設定、Linux プログラム�
 
 Electron の「AI アクセスを禁止」は、再接続後も保存済みの接続を保護します。一時的に操作を引き継ぐと、元のエージェントは明示的な再開を既定で最大 3 分間待機できます。[端末一覧と操作](docs/reference/gui-menus.md#terminal-directory-and-naming)を参照してください。
 
-Electron のウェルカム画面で **AI 連携**を開くと、接続中の Host を Codex、Claude Code、Pi に登録できます。OpenCode は手動で設定します。新しいエージェントは読み取り専用です。エージェント ID 一覧の **エージェント権限** で、このホストのデバイス操作を許可できます。[エージェントの接続](docs/reference/gui-menus.md#ai-integration)。
+Electron のウェルカム画面で **AI 連携**を開くと、接続中の Host を Codex、Claude Code、Pi に登録できます。OpenCode は手動で設定します。新しいエージェントが端末を読み取るには明示的な許可が必要です。書き込みは既定で無効です。エージェント ID 一覧の **エージェント権限** で、このホストのデバイス操作を許可できます。[エージェントの接続](docs/reference/gui-menus.md#ai-integration)。
 
 ## ChannelTerm を使う理由
 
@@ -113,6 +113,8 @@ channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
+
+HTTP Agent にこの一時端末の出力を共有するには、現在の登録に対する読み取り権限を付与します。再接続後は改めて付与してください。[一時端末の読み取りを許可する](docs/reference/cli.md#temporary-session-read-access).
 
 このクイックパスでは、MCP サーバー用の別端末は不要です。アタッチメントが動作している間、設定済み
 HTTP MCP クライアントは `http://127.0.0.1:37099/mcp` を使用して同じ `SER-1` を操作できます。

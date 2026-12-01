@@ -38,6 +38,7 @@ func TestReadDiscardsBufferedBytesWhenEndpointBecomesManual(t *testing.T) {
 		t.Fatal(err)
 	}
 	agent := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "reader", Kind: "agent"}), ClientAccess{})
+	agent = grantFixtureRead(t, a, agent, "board")
 	ctx, stop := context.WithTimeout(agent, 3*time.Second)
 	defer stop()
 	type outcome struct {
@@ -118,6 +119,7 @@ func TestDetachedWorkerRetainsGuardAfterRequestFinishes(t *testing.T) {
 func TestTerminalHistoryChecksPrincipalAndManualPolicyAtApplication(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	agent := WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: "reader", Kind: "agent"}), ClientAccess{})
+	agent = grantFixtureRead(t, a, agent, "board")
 	reads := map[string]func(context.Context, string) error{
 		"attach": a.AttachSession,
 		"detach": a.DetachSession,
@@ -156,6 +158,7 @@ func TestTerminalHistoryChecksPrincipalAndManualPolicyAtApplication(t *testing.T
 
 func TestAttachmentEventsDeriveActorFromAdmittedCaller(t *testing.T) {
 	a, agent, _ := instanceFixture(t)
+	agent = grantFixtureRead(t, a, agent, "board")
 	operator := WithLocalOperator(t.Context())
 	for _, tc := range []struct {
 		ctx   context.Context
@@ -197,7 +200,7 @@ func TestAttachmentEventsDeriveActorFromAdmittedCaller(t *testing.T) {
 
 func TestTerminalObservationRequiresCurrentInstanceAtAdmission(t *testing.T) {
 	a, agent, now := instanceFixture(t)
-	agent = WithCredentialGeneration(WithClientAccess(agent, ClientAccess{}), "fixture-issuance")
+	agent = grantFixtureRead(t, a, WithClientAccess(agent, ClientAccess{}), "board")
 	_, proof := registerInstance(t, a, agent)
 	bind := func(base context.Context, p InstanceProof) context.Context {
 		t.Helper()

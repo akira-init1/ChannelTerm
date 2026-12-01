@@ -49,14 +49,22 @@ func TestAgentActivityThroughHostAndCLI(t *testing.T) {
 		return board
 	}
 	board := makeSession("shared-board", shared)
-	const savedID = "CH-00000000000000000000000000000001"
+	catalog := config.ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
+	saved, err := catalog.Create(t.Context(), "shared", "serial", board.ID(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ref, _ := manager.Reference(board.ID())
 	generation, _ := manager.RegistrationIdentity(board.ID(), ref)
-	if err := manager.BindResource(board.ID(), generation, savedID, nil); err != nil {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	rule := config.TerminalAccessRule{ChannelTarget: config.ChannelTarget{Endpoint: saved.Endpoint}, Read: map[string]string{
+		a.ID: config.CredentialGenerationTag(aToken), b.ID: config.CredentialGenerationTag(bToken),
+	}}
+	if err := config.Save(path, config.File{TerminalAccess: map[string]config.TerminalAccessRule{saved.ID: rule}}); err != nil {
 		t.Fatal(err)
 	}
 	makeSession("other-board", newAttachTestTransport())
-	application, err := app.New(app.Dependencies{Manager: manager, Devices: newTestDeviceRegistry(t)})
+	application, err := app.New(app.Dependencies{Manager: manager, Devices: newTestDeviceRegistry(t), Catalog: catalog, ConfigPath: path})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +72,15 @@ func TestAgentActivityThroughHostAndCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	human := testManagementContext(t)
+	if err := application.BindSavedChannel(human, saved.ID, board.ID(), generation); err != nil {
+		t.Fatal(err)
+	}
+	if err := application.ReloadChannelTerminalAccess(human, saved.ID); err != nil {
+		t.Fatal(err)
+	}
+	grantTestSessionRead(t, application, "other-board", a.ID, aToken)
+	grantTestSessionRead(t, application, "other-board", b.ID, bToken)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -167,7 +184,7 @@ func TestAgentActivityThroughHostAndCLI(t *testing.T) {
 	poll(func(s guiapi.AgentActivityReply) bool {
 		return len(s.Running) == 4 && len(s.Uses) == 3
 	})
-	if s := query("?channel_id=" + savedID + "&status=running"); len(s.Running) != 3 || len(s.Recent) != 0 || len(s.Uses) != 2 {
+	if s := query("?channel_id=" + saved.ID + "&status=running"); len(s.Running) != 3 || len(s.Recent) != 0 || len(s.Uses) != 2 {
 		t.Fatalf("combined filter returned wrong activity: %+v", s)
 	}
 	if s := query("?agent_id=" + b.ID); len(s.Running) != 2 || len(s.Uses) != 1 {

@@ -49,12 +49,11 @@ type DiagnosticArchive struct {
 }
 
 type diagnosticEntry struct {
-	owner         resultOwner
-	reference     string
-	connection    config.ManualConnection
-	bindingSignal <-chan struct{}
-	info          DiagnosticArchive
-	data          []byte
+	owner      resultOwner
+	reference  string
+	connection config.ManualConnection
+	info       DiagnosticArchive
+	data       []byte
 }
 
 // diagnosticStore bounds both concurrent archive construction and retained
@@ -166,13 +165,7 @@ func (a *Application) ReadDiagnostic(ctx context.Context, id string, offset, lim
 		}
 		a.access.mu.Lock()
 		defer a.access.mu.Unlock()
-		wasBound := false
-		select {
-		case <-e.bindingSignal:
-			wasBound = true
-		default:
-		}
-		if err := a.checkTerminalReadPolicyLocked(ctx, e.reference, e.connection, wasBound); err != nil {
+		if err := a.checkTerminalReadPolicyLocked(ctx, e.reference, e.connection); err != nil {
 			return DiagnosticChunk{}, err
 		}
 		if offset > len(e.data) {
@@ -321,7 +314,6 @@ func (a *Application) buildDiagnosticLocked(ctx context.Context, t session.Sessi
 	}
 	a.diagnostics.entries = append(a.diagnostics.entries, diagnosticEntry{
 		owner: source.owner, reference: source.metadata.Reference, connection: source.connection, info: meta, data: archive.Bytes(),
-		bindingSignal: source.bindingSignal,
 	})
 	return meta, nil
 }

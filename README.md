@@ -16,7 +16,7 @@ All Sessions now use authenticated operation control. Current CLI/Electron clien
 
 In Electron, **Block AI access** protects a saved connection across reconnects. After a temporary takeover, an interrupted agent can wait up to three minutes by default for explicit release. See the [terminal directory and controls](docs/reference/gui-menus.md#terminal-directory-and-naming).
 
-From the Electron welcome page, open **AI Integration** to register the connected Host with Codex, Claude Code or Pi. OpenCode uses manual setup. Agents start read-only. Under **Agent identities**, open **Agent permissions** to grant device operations on this Host. [Connect an agent](docs/reference/gui-menus.md#ai-integration).
+From the Electron welcome page, open **AI Integration** to register the connected Host with Codex, Claude Code or Pi. OpenCode uses manual setup. New agents need explicit permission to read a terminal. Writes are disabled by default. Under **Agent identities**, open **Agent permissions** to grant device operations on this Host. [Connect an agent](docs/reference/gui-menus.md#ai-integration).
 
 ## Why ChannelTerm?
 
@@ -109,6 +109,8 @@ MCP Session Host automatically. Look for the Session reference and ID in the sta
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
+
+To share this temporary terminal's output with an HTTP Agent, grant it read access for the current registration. Repeat after reconnecting. [Grant temporary read access](docs/reference/cli.md#temporary-session-read-access).
 
 No separate MCP-server terminal is required for this quick path. While the attachment remains open,
 a configured HTTP MCP client can use `http://127.0.0.1:37099/mcp` and operate the same `SER-1`.

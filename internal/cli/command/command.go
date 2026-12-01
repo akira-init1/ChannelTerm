@@ -651,6 +651,9 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 	if path != guiapi.AgentsPath {
 		mux.Handle(guiapi.AgentsPath, authenticate(guiapi.AgentHandler(store)))
 	}
+	if application != nil && path != guiapi.SessionReadPath {
+		mux.Handle(guiapi.SessionReadPath, authenticate(guiapi.SessionReadHandler(application, store)))
+	}
 	if path != guiapi.AgentActivityPath {
 		var listTransfers func(context.Context) ([]app.TransferSummary, error)
 		if application != nil {

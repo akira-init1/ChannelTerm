@@ -132,9 +132,38 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 		}
 		return result.Sessions
 	}
+	if initial := list(); len(initial) != 0 {
+		t.Fatal("ungranted temporary registration visible", initial)
+	}
+	for _, info := range manager.ListInfo() {
+		args := []string{"agent", "session-read", "--endpoint", endpoint, "grant", info.ID, info.Generation, identity.ID, config.CredentialGenerationTag(agent)}
+		t.Setenv(httpAuthTokenEnvVar, agent)
+		if err := Run(ctx, args, nil, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "403") {
+			t.Fatal("agent changed temporary permission", err)
+		}
+		t.Setenv(httpAuthTokenEnvVar, operator)
+		stale := append([]string(nil), args...)
+		stale[len(stale)-1] = config.CredentialGenerationTag("stale-fixture-credential")
+		if err := Run(ctx, stale, nil, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "409") {
+			t.Fatal("Host accepted a stale credential reference", err)
+		}
+		if err := Run(ctx, args, nil, io.Discard, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
 	before := list()
 	if len(before) != 2 {
 		t.Fatalf("expected two live Sessions: %+v", before)
+	}
+	serialRef, _ := manager.Reference("live-serial")
+	serialGen, _ := manager.RegistrationIdentity("live-serial", serialRef)
+	readArgs := []string{"agent", "session-read", "--endpoint", endpoint, "revoke", "live-serial", serialGen, identity.ID}
+	if err := Run(ctx, readArgs, nil, io.Discard, io.Discard); err != nil || len(list()) != 1 {
+		t.Fatal("temporary withdrawal on the existing client", err)
+	}
+	readArgs[4] = "grant"
+	if err := Run(ctx, append(readArgs, config.CredentialGenerationTag(agent)), nil, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
 	}
 	if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: t.TempDir()}}); err != nil {
 		t.Fatal(err)

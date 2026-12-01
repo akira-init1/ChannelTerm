@@ -192,6 +192,12 @@ export async function checkDirectory(environment) {
     await card.getByRole("checkbox").click();
     await expect(card.getByRole("checkbox")).not.toBeChecked();
 
+    await localObserver.connect();
+    const registration = (await localObserver.list()).find(
+      (row) => row.endpoint === "COM8",
+    );
+    assert.ok(registration?.registration_generation);
+    await local.allowSessionRead(registration);
     await agent.connect(
       new StreamableHTTPClientTransport(new URL(local.endpoint), {
         requestInit: {
@@ -457,7 +463,6 @@ export async function checkDirectory(environment) {
         .getByRole("button", { name: "Close tab (detach)" })
         .click();
     await expect(boardTabs).toHaveCount(0);
-    await localObserver.connect();
     const oldBoard = (await localObserver.list()).find(
       (s) => s.endpoint === "COM8" && s.state === "open",
     );

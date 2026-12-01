@@ -91,6 +91,16 @@ Optional `progress` has `bytes`, known positive `total_bytes`, and an optional `
 separate from call status. Each use has `agent_id`, `session_id`, optional saved `channel_id`, and
 `last_active_at`. See the [Application lifecycle](../modules/application.md#agent-activity-monitor).
 
+## Temporary Session read access
+
+`POST /gui/v1/sessions/read-access` accepts a human management credential on
+the executing HTTP Host. Send `action` (`grant` or `revoke`), `session_id`,
+`registration_generation` and `client_id`. A grant also requires the current
+non-bearer `credential_generation`. Omit that field when revoking.
+HTTP 204 confirms this Host applied the change. HTTP 409 indicates a stale
+credential reference or unavailable temporary registration. An Agent or
+browser origin receives 403. [CLI workflow](cli.md#temporary-session-read-access).
+
 ## Saved Channel binding
 
 `POST /gui/v1/channels/terminal-access` takes `{"channel_id":"CH-..."}` from a

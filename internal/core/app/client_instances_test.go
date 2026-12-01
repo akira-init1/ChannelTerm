@@ -46,7 +46,7 @@ func registerInstance(t *testing.T, a *Application, ctx context.Context) (Client
 
 func TestDelegatedUseIsConfinedToItsOriginalRegistration(t *testing.T) {
 	a, base, _ := instanceFixture(t)
-	base = WithCredentialGeneration(WithClientAccess(base, ClientAccess{Write: true}), "fixture-issuance")
+	base = grantFixtureRead(t, a, WithClientAccess(base, ClientAccess{Write: true}), "board")
 	_, parent := registerInstance(t, a, base)
 	parentCtx, err := a.BindClientInstance(WithInstanceProof(base, parent), "mcp")
 	if err != nil {
@@ -274,7 +274,7 @@ func TestClientInstanceCapabilityAndDelegationBoundaries(t *testing.T) {
 
 func TestClientInstanceOperationProvenanceSurvivesEnd(t *testing.T) {
 	a, ctx, now := instanceFixture(t)
-	ctx = WithCredentialGeneration(WithClientAccess(ctx, ClientAccess{Write: true}), "fixture-issuance")
+	ctx = grantFixtureRead(t, a, WithClientAccess(ctx, ClientAccess{Write: true}), "board")
 	_, p := registerInstance(t, a, ctx)
 	bound, err := a.BindClientInstance(WithInstanceProof(ctx, p), "mcp")
 	if err != nil {

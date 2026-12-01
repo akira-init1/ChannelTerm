@@ -489,7 +489,7 @@ call it only after user approval or a decision action of `connect`.
 
 ## `terminal_list_sessions`
 
-The Host filters bound registrations by terminal read permission. Discovery and file grants alone do not expose their live Session metadata. An operation-scoped or delegated caller cannot enumerate the Host. See [saved Channel terminal read permissions](configuration.md#saved-channel-terminal-read-permissions).
+The Host filters all Agent-visible registrations by terminal read permission. Discovery and file grants alone do not expose live Session metadata. An operation-scoped or delegated caller cannot enumerate the Host. See [saved Channel terminal read permissions](configuration.md#saved-channel-terminal-read-permissions) and [temporary Session read access](cli.md#temporary-session-read-access).
 
 Purpose: list the host Manager's current Session snapshot.
 
@@ -834,7 +834,9 @@ and excludes command text, arbitrary errors, credentials and lease owner capabil
 
 Returns `diagnostic_id`, ZIP `size`, lowercase `sha256`, and UTC `expires_at`. Archives are held in
 the owning Application's memory. Download requires the credential issuance that created the
-archive. A delegated instance can read its own archive while its delegation remains valid.
+archive and current terminal read permission on its original registration. A delegated instance
+also needs its own valid delegation. Download an Agent's temporary Session archive before
+the registration closes. Reopening the endpoint cannot authorize an old archive.
 The Host rechecks the original endpoint's manual-only policy for each chunk, including after
 disconnect. A diagnostic ID in an event grants no download permission. There are no new
 listeners, arbitrary Host path arguments, or automatic uploads. At most four archives, each at most

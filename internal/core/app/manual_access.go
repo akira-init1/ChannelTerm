@@ -24,8 +24,8 @@ type connectionAccess struct {
 	// bindings retains each verified target until its final independent use
 	// releases the OS claim. Both terminal and file policy use this identity.
 	bindings        map[string]channelBinding
-	terminalReload  sync.Mutex                   // serializes terminal rule reads and publication
-	terminalReaders map[string]map[string]string // reference to immutable read grants; a bound reference starts empty
+	terminalReload  sync.Mutex                    // serializes terminal rule reads and publication
+	terminalReaders map[string]terminalReadPolicy // a bound reference starts with an empty policy
 }
 
 type channelBinding struct {
@@ -39,6 +39,7 @@ type protectedCall struct {
 	revoked            error  // guarded by connectionAccess.mu, including after a later allow
 	readRef            string // set only for observations of terminal data
 	readerID, issuance string
+	temporary          context.Context // synchronous delivery fence if removal races the cleanup callback
 	manual             bool
 }
 type guardedRegistrationKey struct{}
@@ -179,6 +180,9 @@ func (a *Application) trackAccessLocked(ctx context.Context, key config.ManualCo
 		// Ordinary request cancellation can precede revocation. Remember
 		// the policy independently of the context's first cancellation cause.
 		denied := call.revoked
+		if denied == nil && call.temporary != nil && call.temporary.Err() != nil {
+			denied = ErrClientPermissionDenied
+		}
 		if denied == nil && errors.Is(context.Cause(child), ErrManualOnly) {
 			denied = ErrManualOnly
 		}

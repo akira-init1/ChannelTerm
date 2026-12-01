@@ -93,15 +93,20 @@ type TerminalAccessRule struct {
 	Read map[string]string `toml:"read,omitempty"`
 }
 
+// ValidTerminalReaderID reports whether id is a canonical public credential ID.
+func ValidTerminalReaderID(id string) bool {
+	raw, err := hex.DecodeString(strings.TrimPrefix(id, "CL-"))
+	return err == nil && len(raw) == 16 && id == "CL-"+hex.EncodeToString(raw)
+}
+
 // ValidateReaders checks the bounded set of exact identity and issuance pairs.
 func (r TerminalAccessRule) ValidateReaders() error {
 	if len(r.Read) > 128 {
 		return errors.New("too many terminal read grants for one Channel")
 	}
 	for id, tag := range r.Read {
-		rawID, err := hex.DecodeString(strings.TrimPrefix(id, "CL-"))
 		rawTag, tagErr := hex.DecodeString(tag)
-		if err != nil || len(rawID) != 16 || id != "CL-"+hex.EncodeToString(rawID) ||
+		if !ValidTerminalReaderID(id) ||
 			tagErr != nil || len(rawTag) != sha256.Size || tag != hex.EncodeToString(rawTag) {
 			return errors.New("terminal read grants require an Agent ID and its credential generation")
 		}

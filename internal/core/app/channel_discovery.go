@@ -106,7 +106,7 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 		return info
 	}
 	a.access.mu.Lock()
-	canRead := owner.credential != "" && a.access.terminalReaders[ref][owner.clientID] == owner.credential
+	canRead := owner.credential != "" && a.access.terminalReaders[ref].readers[owner.clientID] == owner.credential
 	a.access.mu.Unlock()
 	if canRead {
 		info.Permissions = append(info.Permissions, "terminal.read")
@@ -177,7 +177,7 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 	cleanup := func() error {
 		return a.releaseChannelExecution(reference, connection, func() error {
 			a.access.mu.Lock()
-			a.access.publishTerminalReadersLocked(reference, nil)
+			a.access.publishTerminalReadersLocked(reference, terminalReadPolicy{})
 			delete(a.access.terminalReaders, reference)
 			delete(a.access.bindings, saved.ID)
 			a.access.mu.Unlock()
@@ -207,7 +207,7 @@ func (a *Application) installChannelBinding(binding channelBinding, cleanup func
 		a.access.bindings = make(map[string]channelBinding)
 	}
 	a.access.bindings[binding.channel.ID] = binding
-	a.access.publishTerminalReadersLocked(binding.reference, nil)
+	a.access.publishTerminalReadersLocked(binding.reference, terminalReadPolicy{})
 	return nil
 }
 

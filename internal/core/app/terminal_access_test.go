@@ -55,10 +55,12 @@ func TestChannelTerminalAccessFencesReadsAndRetainedArchives(t *testing.T) {
 		t.Fatal("unbound Host published a grant", err)
 	}
 	owner, _ := resultOwnerFromContext(reader)
-	signal := manager.BindingSignal(info.ID, info.Metadata.Reference)
-	a.diagnostics.entries = []diagnosticEntry{{owner: owner, reference: info.Metadata.Reference, connection: a.connectionFor(info.ID), bindingSignal: signal,
+	a.diagnostics.entries = []diagnosticEntry{{owner: owner, reference: info.Metadata.Reference, connection: a.connectionFor(info.ID),
 		info: DiagnosticArchive{ID: "archive", ExpiresAt: time.Now().Add(time.Hour)}, data: []byte("contents")}}
 	key := a.connectionFor(info.ID)
+	if err := a.SetTemporaryReader(human, info.ID, info.Generation, id, tag); err != nil {
+		t.Fatal(err)
+	}
 	prebind, finish, err := a.guardTerminalObservation(reader, info.ID, info.Metadata.Reference, key)
 	if err != nil {
 		t.Fatal(err)
@@ -173,5 +175,99 @@ func TestChannelTerminalAccessFencesReadsAndRetainedArchives(t *testing.T) {
 	}
 	if err := a.ReloadChannelTerminalAccess(human, saved.ID); !errors.Is(err, ErrChannelNotOwned) {
 		t.Fatal("former owner acknowledged", err)
+	}
+}
+
+// Grant the fixture credential on one real Manager registration. Tests that
+// exercise identity, manual-only policy or control can now vary those checks
+// independently from the initial terminal read permission.
+func grantFixtureRead(t *testing.T, a *Application, ctx context.Context, sessionID string) context.Context {
+	t.Helper()
+	client := ClientIdentityFromContext(ctx)
+	client.ID = "CL-1234567890abcdef1234567890abcdef"
+	tag := config.CredentialGenerationTag("fixture-read-issuance")
+	ctx = WithCredentialGeneration(WithClientIdentity(ctx, client), tag)
+	ref, ok := a.manager.Reference(sessionID)
+	gen, _ := a.manager.RegistrationIdentity(sessionID, ref)
+	if !ok || gen == "" {
+		t.Fatal("fixture registration missing", sessionID)
+	}
+	if err := a.SetTemporaryReader(transferOperator(t.Context()), sessionID, gen, client.ID, tag); err != nil {
+		t.Fatal(err)
+	}
+	return ctx
+}
+
+func TestTemporaryReaderWithdrawalAndDisconnectFenceDelivery(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	human := transferOperator(t.Context())
+	ref, _ := a.manager.Reference("board")
+	generation, _ := a.manager.RegistrationIdentity("board", ref)
+	const id = "CL-0123456789abcdef0123456789abcdef"
+	const otherID = "CL-abcdef0123456789abcdef0123456789"
+	tag := config.CredentialGenerationTag("first-test-reader")
+	otherTag := config.CredentialGenerationTag("second-test-reader")
+	identity := func(id, tag string) context.Context {
+		return WithCredentialGeneration(WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{ID: id, Kind: "agent"}), ClientAccess{}), tag)
+	}
+	reader, other := identity(id, tag), identity(otherID, otherTag)
+	for _, ctx := range []context.Context{reader, other, t.Context()} {
+		if err := a.SetTemporaryReader(ctx, "board", generation, id, tag); !errors.Is(err, ErrClientPermissionDenied) {
+			t.Fatal("non-manager changed temporary permission", err)
+		}
+	}
+	if _, err := a.ReadSession(reader, "board", nil, 1); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatal("missing default denial", err)
+	}
+	for identifier, issuance := range map[string]string{id: tag, otherID: otherTag} {
+		if err := a.SetTemporaryReader(human, "board", generation, identifier, issuance); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := a.ReadSession(identity(id, otherTag), "board", nil, 1); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatal("stale issuance admitted", err)
+	}
+	guard := func(ctx context.Context) (context.Context, func() error) {
+		t.Helper()
+		active, finish, err := a.GuardTerminalReadCall(ctx, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return active, finish
+	}
+	active, finish := guard(reader)
+	retained, finishOther := guard(other)
+	stdio, finishStdio := guard(WithStdioObserver(t.Context()))
+	if err := a.SetTemporaryReader(human, "board", generation, id, ""); err != nil {
+		t.Fatal(err)
+	}
+	if !errors.Is(context.Cause(active), ErrClientPermissionDenied) || retained.Err() != nil || stdio.Err() != nil {
+		t.Fatal("withdrawal did not isolate affected observations")
+	}
+	if err := a.SetTemporaryReader(human, "board", generation, id, tag); err != nil || !errors.Is(finish(), ErrClientPermissionDenied) {
+		t.Fatal("regrant released revoked observation", err)
+	}
+	if err := finishStdio(); err != nil {
+		t.Fatal("local stdio observation interrupted", err)
+	}
+	removed, ok := a.manager.Remove("board")
+	if !ok || removed.Close() != nil {
+		t.Fatal("could not close temporary registration")
+	}
+	if !errors.Is(finishOther(), ErrClientPermissionDenied) {
+		t.Fatal("disconnect allowed a queued observation to be delivered")
+	}
+	next := newFakeConnectedSession("board")
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.Register(next); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.SetTemporaryReader(human, "board", generation, id, tag); !errors.Is(err, session.ErrResourceBindingConflict) {
+		t.Fatal("successor accepted stale publication", err)
+	}
+	if _, err := a.ReadSession(other, "board", nil, 1); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatal("successor inherited permission", err)
 	}
 }

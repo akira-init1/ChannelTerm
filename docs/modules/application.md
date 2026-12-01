@@ -460,6 +460,11 @@ For a saved Channel stream, Application resolves the visible nickname or saved
 ID, verifies the target and observation authority, and captures the live
 reference and generation. The adapter uses that reference for the entire call.
 An explicit local operator is recorded as `user` and an unidentified stdio observer as `unknown`.
+An unbound registration starts with no external readers. A management request
+pins a credential issuance to its exact registration. Removing a reader cancels
+only its pending observations. Binding or disconnecting invalidates the temporary
+permission and fences buffered results before delivery. Diagnostic downloads
+require the original owner's active terminal read permission.
 See [Session](session.md).
 
 Terminal command execution publishes `TERMINAL_COMMAND_STARTED`, `TERMINAL_COMMAND_OUTPUT_STARTED`,

@@ -20,6 +20,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	mcpadapter "github.com/akira-init1/ChannelTerm/internal/mcp"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -904,9 +905,10 @@ func TestAttachReferenceClassification(t *testing.T) {
 // HTTP adapter used by production MCP. Its transport has no physical device,
 // so CLI client tests exercise the real shared-session boundary deterministically.
 type attachTestHost struct {
-	manager *session.Manager
-	device  *attachTestTransport
-	server  *httptest.Server
+	application *app.Application
+	manager     *session.Manager
+	device      *attachTestTransport
+	server      *httptest.Server
 }
 
 // newAttachTestHost creates an open board Session before serving MCP requests.
@@ -925,7 +927,14 @@ func newAttachTestHostWithLifetime(t *testing.T, temporary bool) *attachTestHost
 	if err := manager.Register(terminal); err != nil {
 		t.Fatalf("Manager.Register() error = %v", err)
 	}
-	registry, err := newMCPRegistry(manager, newTestDeviceRegistry(t))
+	application, err := app.New(app.Dependencies{Manager: manager, Devices: newTestDeviceRegistry(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const agentID = "CL-abcdef0123456789abcdef0123456789"
+	const agentToken = "fixture-attach-agent"
+	grantTestSessionRead(t, application, "board", agentID, agentToken)
+	registry, err := newMCPRegistryForApplication(application)
 	if err != nil {
 		t.Fatalf("newMCPRegistry() error = %v", err)
 	}
@@ -939,15 +948,35 @@ func newAttachTestHostWithLifetime(t *testing.T, temporary bool) *attachTestHost
 		ctx := r.Context()
 		if app.ClientIdentityFromContext(ctx).ID == "" {
 			kind := "user"
+			id := "CL-test-user"
 			if r.Header.Get("X-ChannelTerm-Test-Actor") == "agent" {
 				kind = "agent"
+				id = agentID
+				ctx = app.WithCredentialGeneration(ctx, config.CredentialGenerationTag(agentToken))
 			}
-			ctx = app.WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-test-" + kind, Name: "Test " + kind, Kind: kind})
+			ctx = app.WithClientIdentity(ctx, session.ClientIdentity{ID: id, Name: "Test " + kind, Kind: kind})
 			ctx = app.WithClientAccess(ctx, app.ClientAccess{Write: true, Manage: kind == "user"})
 		}
 		base.ServeHTTP(w, r.WithContext(ctx))
 	})
-	return &attachTestHost{manager: manager, device: device, server: httptest.NewServer(handler)}
+	return &attachTestHost{application: application, manager: manager, device: device, server: httptest.NewServer(handler)}
+}
+
+func testManagementContext(t *testing.T) context.Context {
+	return app.WithClientAccess(app.WithClientIdentity(t.Context(), session.ClientIdentity{ID: "fixture-operator", Kind: "user"}), app.ClientAccess{Manage: true})
+}
+
+func grantTestSessionRead(t *testing.T, application *app.Application, sessionID, clientID, token string) {
+	t.Helper()
+	for _, info := range application.ListSessions() {
+		if info.ID == sessionID {
+			if err := application.SetTemporaryReader(testManagementContext(t), sessionID, info.Generation, clientID, config.CredentialGenerationTag(token)); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+	}
+	t.Fatal("missing fixture Session", sessionID)
 }
 
 // close shuts down the HTTP client entry point before releasing the Manager's

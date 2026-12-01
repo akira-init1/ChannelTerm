@@ -141,13 +141,20 @@ let desktop;
 try {
   const first = await registerAgent("codex");
   const second = await registerAgent("opencode");
+  await observer.connect();
+  const registration = (await observer.list()).find(
+    (row) => row.session_id === "electron-fixture",
+  );
+  assert.ok(registration?.registration_generation);
+  for (const { identity } of [first, second]) {
+    await fixture.allowSessionRead(registration, identity.agent_id);
+  }
   const list = await first.client.callTool({
     name: "terminal_list_sessions",
     arguments: {},
   });
   const sessionId = list.structuredContent.sessions[0].session_id;
   assert.equal(typeof sessionId, "string");
-  await observer.connect();
   const observation = await observer.attach(sessionId);
 
   desktop = await launch(1);

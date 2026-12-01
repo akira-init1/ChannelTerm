@@ -9,6 +9,8 @@ test("Host identity operations issue once and isolate two installations of the s
   const clients: HostClient[] = [];
   try {
     await admin.connect();
+    const [board] = await admin.list();
+    assert.ok(board);
     for (const display_name of ["Codex Windows", "Codex WSL"]) {
       const issued = await admin.manageAgent({
         action: "add",
@@ -20,6 +22,8 @@ test("Host identity operations issue once and isolate two installations of the s
       const client = new HostClient(fixture.endpoint, issued.credential);
       clients.push(client);
       await client.connect();
+      assert.deepEqual(await client.list(), []);
+      await fixture.allowSessionRead(board, issued.identity.agent_id);
       await assert.rejects(client.manageAgent({ action: "list" }));
     }
     const listed = await admin.manageAgent({ action: "list" });
@@ -39,6 +43,7 @@ test("Host identity operations issue once and isolate two installations of the s
     const replacement = new HostClient(fixture.endpoint, rotated.credential);
     clients.push(replacement);
     await replacement.connect();
+    assert.deepEqual(await replacement.list(), []);
     await admin.manageAgent({ action: "revoke", agent_id });
     await assert.rejects(replacement.list());
     const revoked = (await admin.manageAgent({ action: "list" })).agents.find(

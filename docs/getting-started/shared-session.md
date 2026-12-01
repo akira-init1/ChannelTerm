@@ -20,6 +20,12 @@ reconnection, take a fresh snapshot to start observing the new registration.
 After withdrawing the grant, publish the change on that same Host.
 [Configure terminal read permissions](../reference/configuration.md#saved-channel-terminal-read-permissions).
 
+To let an HTTP Agent inspect a terminal before saving it, grant read permission
+for its current registration. Select the Session as the human operator, then run
+`channelterm agent session-read grant` with that Session's ID and generation
+and the Agent's ID and credential reference. Repeat after a reconnect.
+[Temporary Session read access](../reference/cli.md#temporary-session-read-access).
+
 ## Choose what stays open after you leave
 
 Start one of these commands in a separate terminal **before** opening the connection. Keep that

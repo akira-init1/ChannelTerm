@@ -312,6 +312,25 @@ management list. Accepted work can continue, and resuming Agent operations
 after human takeover requires separate confirmation. The GUI and CLI use the same saved grant. `agent revoke ID`
 disables the credential itself.
 
+### Temporary Session read access
+
+On the executing Host, use the human management credential to inspect
+`channelterm list --json`. Verify the endpoint, then copy the full Session ID
+and registration generation from the same row. Obtain the intended credential
+issuance with `channelterm clients grant-ref AGENT_ID` in its Host account.
+
+```text
+channelterm agent session-read grant SESSION_ID REGISTRATION_GENERATION AGENT_ID GRANT_REFERENCE
+channelterm agent session-read revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID
+```
+
+For a different HTTP endpoint, put `--endpoint MCP_URL` before `grant` or
+`revoke`. The Agent can then list this Session and read output, activity and
+events. Revocation also fences pending reads. Reconnect, Host restart, and
+binding to a saved Channel end the temporary grant. Export any needed
+diagnostic evidence while the read grant is active. After binding, use
+the saved Channel's `reload-terminal` command.
+
 ### Monitor Agent activity
 
 `channelterm agent activity` reads the live snapshot from the authenticated HTTP Host. It shows

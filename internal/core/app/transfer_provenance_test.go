@@ -85,7 +85,8 @@ func TestTransferReporterKeepsLeaseInitiatorAcrossRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	events, err := a.ReadSessionEvents(ctx, "board", nil, 20)
+	observer := WithLocalOperator(t.Context())
+	events, err := a.ReadSessionEvents(observer, "board", nil, 20)
 	if err != nil || events.Events[len(events.Events)-1].Client != origin || events.Events[len(events.Events)-1].Actor != origin.Kind {
 		t.Fatalf("origin replaced: %+v %v", events, err)
 	}
@@ -93,7 +94,7 @@ func TestTransferReporterKeepsLeaseInitiatorAcrossRequests(t *testing.T) {
 	if err = a.ReportFileTransferEvent(active, "board", "owner", lease.TransferID, session.EventFileTransferProgress, "user", metadata); err != nil {
 		t.Fatal(err)
 	}
-	events, _ = a.ReadSessionEvents(ctx, "board", nil, 20)
+	events, _ = a.ReadSessionEvents(observer, "board", nil, 20)
 	last := events.Events[len(events.Events)-1]
 	if last.Client != origin {
 		t.Fatal("checkpoint report replaced current initiator")

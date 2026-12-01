@@ -19,7 +19,7 @@ ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：�
 
 在 Electron 中，「禁止 AI 存取」可持續保護已儲存的連線，重新連線後仍然生效。暫時接管後，原 Agent 預設最多等待三分鐘，由使用者明確交還。請參閱[終端機清單與控制](docs/reference/gui-menus.md#terminal-directory-and-naming)。
 
-在 Electron 歡迎頁開啟 **AI 整合**，即可將目前連線的 Host 註冊到 Codex、Claude Code 或 Pi。OpenCode 可手動設定。新 Agent 預設唯讀。在 **Agent 身分 → Agent 權限管理** 中可授予目前 Host 的裝置操作權限。[連接 Agent](docs/reference/gui-menus.md#ai-integration)。
+在 Electron 歡迎頁開啟 **AI 整合**，即可將目前連線的 Host 註冊到 Codex、Claude Code 或 Pi。OpenCode 可手動設定。新 Agent 讀取終端需要明確授權，寫入預設關閉。在 **Agent 身分 → Agent 權限管理** 中可授予目前 Host 的裝置操作權限。[連接 Agent](docs/reference/gui-menus.md#ai-integration)。
 
 ## 為什麼使用 ChannelTerm？
 
@@ -107,6 +107,8 @@ channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
+
+若要讓 HTTP Agent 讀取此臨時終端的輸出，請為本次登錄授予讀取權限。重新連線後需再次授權。[授予臨時讀取權限](docs/reference/cli.md#temporary-session-read-access).
 
 快速使用時不必另外開一個終端機執行 MCP 伺服器。只要此附件保持執行，已設定的 HTTP MCP 用戶端
 即可透過 `http://127.0.0.1:37099/mcp` 操作同一個 `SER-1`。建立暫時 Host 的附件離開後，該 Host

@@ -169,6 +169,7 @@ func TestDiagnosticDownloadChecksCredentialDelegationAndOriginalEndpoint(t *test
 	a, s := newSerialTestApplication(t)
 	base := WithCredentialGeneration(WithClientAccess(WithClientIdentity(t.Context(),
 		session.ClientIdentity{ID: "CL-original", Kind: "agent"}), ClientAccess{Write: true}), "original-issuance")
+	base = grantFixtureRead(t, a, base, s.ID())
 	_, proof := registerInstance(t, a, base)
 	use, err := a.SetClientUse(base, proof, "diagnostics", s.ID(), "operation")
 	if err != nil {
@@ -222,12 +223,8 @@ func TestDiagnosticDownloadChecksCredentialDelegationAndOriginalEndpoint(t *test
 	if !ok || old.Close() != nil {
 		t.Fatal("disconnecting original registration")
 	}
-	if chunk, err := a.ReadDiagnostic(WithClientAccess(base, ClientAccess{}), parentArchive.ID, 0, 2); err != nil || chunk.Archive != parentArchive {
-		t.Fatal("original credential lost completed evidence after disconnect", chunk, err)
-	}
-	if chunk, err := a.ReadDiagnostic(child, childArchive.ID, 0, 2); err != nil || chunk.Archive != childArchive {
-		t.Fatal("live delegate lost its original evidence after disconnect", chunk, err)
-	}
+	assertDenied(WithClientAccess(base, ClientAccess{}), parentArchive, ErrClientPermissionDenied)
+	assertDenied(child, childArchive, ErrClientPermissionDenied)
 	if err := a.EndClientInstance(base, childProof); err != nil {
 		t.Fatal(err)
 	}
