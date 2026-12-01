@@ -77,19 +77,18 @@ type attachSessionFactory func(context.Context, string, string) (attachSession, 
 // Session and its single Transport reader.
 type mcpAttachSession struct {
 	endpoint         string
-	fileTargetID     string
 	id               string
 	client           mcpToolClient
 	leaseOwner       string
 	transferID       string
 	transferClient   session.ClientIdentity
 	checkpointTarget app.CheckpointTarget
-	// recoveryReference identifies the original Host registration for delayed
-	// file-transfer cleanup, even if a caller-supplied Session ID is reused.
-	recoveryReference string
-	recoveryAborted   bool
-	attached          bool
-	temporaryHost     bool
+	// Every operation from this view addresses the registration verified at attach.
+	// A caller-supplied Session ID can be registered again after disconnect.
+	reference       string
+	recoveryAborted bool
+	attached        bool
+	temporaryHost   bool
 	// fileTransferPresentationMu protects the transfer goroutine's local-owner
 	// state from the concurrent structured-event observer.
 	fileTransferPresentationMu    sync.RWMutex
@@ -121,11 +120,11 @@ func newMCPAttachSession(ctx context.Context, endpoint, id string) (_ attachSess
 		}
 	}()
 
-	attached := &mcpAttachSession{id: id, endpoint: endpoint, client: remote, temporaryHost: temporaryHost}
-	if err := attached.verify(ctx); err != nil {
+	attached := &mcpAttachSession{endpoint: endpoint, client: remote, temporaryHost: temporaryHost}
+	if err := attached.verify(ctx, id); err != nil {
 		return nil, err
 	}
-	if err := attached.call(ctx, "terminal_session_attach", map[string]any{"session_id": id}, nil); err != nil {
+	if err := attached.call(ctx, "terminal_session_attach", map[string]any{"session_id": attached.reference}, nil); err != nil {
 		return nil, err
 	}
 	attached.attached = true
@@ -841,7 +840,7 @@ func ensureMCPHost(ctx context.Context, endpoint string) (*autoStartedMCPHost, e
 // verify rejects a misspelled or already-closed Session before changing local
 // console mode. The lookup runs in the MCP host, where the Manager owns the
 // authoritative Session map.
-func (s *mcpAttachSession) verify(ctx context.Context) error {
+func (s *mcpAttachSession) verify(ctx context.Context, identifier string) error {
 	var listed struct {
 		Sessions []struct {
 			ID        string `json:"session_id"`
@@ -852,13 +851,16 @@ func (s *mcpAttachSession) verify(ctx context.Context) error {
 		return err
 	}
 	for _, candidate := range listed.Sessions {
-		if candidate.ID == s.id || candidate.Reference == s.id {
-			s.recoveryReference = candidate.Reference
-			s.fileTargetID = candidate.ID
+		if candidate.ID == identifier || candidate.Reference == identifier {
+			if candidate.Reference == "" || candidate.ID == "" {
+				return errors.New("Host returned an incomplete Session registration")
+			}
+			s.reference = candidate.Reference
+			s.id = candidate.ID
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: %q", ErrAttachedSessionNotFound, s.id)
+	return fmt.Errorf("%w: %q", ErrAttachedSessionNotFound, identifier)
 }
 
 // ReadRecent snapshots the latest retained output and yields the cursor for
@@ -915,7 +917,7 @@ func (s *mcpAttachSession) WriteContext(ctx context.Context, request session.Wri
 	}
 	toolName := "terminal_write"
 	arguments := map[string]any{
-		"session_id": s.id,
+		"session_id": s.reference,
 		"data":       base64.StdEncoding.EncodeToString(request.Data),
 		"encoding":   "base64",
 		"actor":      request.Actor,
@@ -973,14 +975,14 @@ func (s *mcpAttachSession) AcquireFileTransferLease(ctx context.Context) error {
 		Client           session.ClientIdentity `json:"client"`
 	}
 	if err := s.call(ctx, "terminal_acquire_lease", map[string]any{
-		"session_id": s.id,
+		"session_id": s.reference,
 		"owner":      owner,
 		"type":       "file-transfer",
 	}, &result); err != nil {
 		return err
 	}
 	if strings.TrimSpace(result.TransferID) == "" {
-		_ = s.call(ctx, "terminal_release_lease", map[string]any{"session_id": s.id, "owner": owner}, nil)
+		_ = s.call(ctx, "terminal_release_lease", map[string]any{"session_id": s.reference, "owner": owner}, nil)
 		return errors.New("file transfer lease did not return transfer_id")
 	}
 	s.leaseOwner = owner
@@ -999,7 +1001,7 @@ func (s *mcpAttachSession) RenewFileTransferLease(ctx context.Context) error {
 		return errors.New("file transfer lease is not acquired")
 	}
 	return s.call(ctx, "terminal_renew_lease", map[string]any{
-		"session_id": s.id,
+		"session_id": s.reference,
 		"owner":      s.leaseOwner,
 	}, nil)
 }
@@ -1012,7 +1014,7 @@ func (s *mcpAttachSession) ReleaseFileTransferLease(ctx context.Context) error {
 		return nil
 	}
 	if err := s.call(ctx, "terminal_release_lease", map[string]any{
-		"session_id": s.id,
+		"session_id": s.reference,
 		"owner":      s.leaseOwner,
 	}, nil); err != nil {
 		return err
@@ -1031,14 +1033,10 @@ func (s *mcpAttachSession) AbortFileTransferRecovery(ctx context.Context) error 
 	if s.recoveryAborted {
 		return nil
 	}
-	identifier := s.recoveryReference
-	if identifier == "" {
-		identifier = s.id
-	}
 	var result struct {
 		Closed bool `json:"closed"`
 	}
-	if err := s.call(ctx, "terminal_close", map[string]any{"session_id": identifier}, &result); err != nil {
+	if err := s.call(ctx, "terminal_close", map[string]any{"session_id": s.reference}, &result); err != nil {
 		return err
 	}
 	if !result.Closed {
@@ -1056,7 +1054,7 @@ func (s *mcpAttachSession) BeginFileTransferCancel(ctx context.Context) (string,
 		Active    bool   `json:"active"`
 		RequestID string `json:"request_id"`
 	}
-	if err := s.call(ctx, "terminal_begin_file_transfer_cancel", map[string]any{"session_id": s.id}, &result); err != nil {
+	if err := s.call(ctx, "terminal_begin_file_transfer_cancel", map[string]any{"session_id": s.reference}, &result); err != nil {
 		return "", false, err
 	}
 	return result.RequestID, result.Active, nil
@@ -1094,7 +1092,7 @@ func (s *mcpAttachSession) ResolveFileTransferCancel(ctx context.Context, reques
 		State string `json:"state"`
 	}
 	err := s.call(ctx, "terminal_resolve_file_transfer_cancel", map[string]any{
-		"session_id": s.id,
+		"session_id": s.reference,
 		"request_id": requestID,
 		"cancel":     cancelTransfer,
 	}, &result)
@@ -1117,7 +1115,7 @@ func (s *mcpAttachSession) FileTransferCancellationCheckpoint(ctx context.Contex
 		Action string `json:"action"`
 	}
 	if err := s.call(ctx, "terminal_file_transfer_checkpoint", map[string]any{
-		"session_id": s.id,
+		"session_id": s.reference,
 		"owner":      s.leaseOwner,
 	}, &result); err != nil {
 		return err
@@ -1140,7 +1138,7 @@ func (s *mcpAttachSession) ReportFileTransferEvent(ctx context.Context, typ sess
 		s.fileTransferPresentationMu.Unlock()
 	}
 	err := s.call(ctx, "terminal_report_file_transfer", map[string]any{
-		"session_id":  s.id,
+		"session_id":  s.reference,
 		"owner":       s.leaseOwner,
 		"transfer_id": s.transferID,
 		"type":        string(typ),
@@ -1178,7 +1176,7 @@ func (s *mcpAttachSession) Close() error {
 	var detachErr error
 	if s.attached {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		detachErr = s.call(ctx, "terminal_session_detach", map[string]any{"session_id": s.id}, nil)
+		detachErr = s.call(ctx, "terminal_session_detach", map[string]any{"session_id": s.reference}, nil)
 		cancel()
 		if detachErr == nil {
 			s.attached = false
@@ -1190,7 +1188,7 @@ func (s *mcpAttachSession) Close() error {
 // read decodes the lossless Base64 result emitted by the existing terminal
 // tools into the core cursor representation used by the local output loop.
 func (s *mcpAttachSession) read(ctx context.Context, toolName string, cursor *session.OutputCursor, maxBytes int) (session.OutputChunk, error) {
-	arguments := map[string]any{"session_id": s.id, "max_bytes": maxBytes, "encoding": "base64"}
+	arguments := map[string]any{"session_id": s.reference, "max_bytes": maxBytes, "encoding": "base64"}
 	if cursor != nil {
 		arguments["cursor"] = uint64(*cursor)
 	}
@@ -1213,7 +1211,7 @@ func (s *mcpAttachSession) read(ctx context.Context, toolName string, cursor *se
 // Activity tools. It never calls terminal_read, preserving the separation
 // between transport bytes and local Session metadata.
 func (s *mcpAttachSession) readActivity(ctx context.Context, toolName string, cursor *session.ActivityCursor, maxEvents int) (session.ActivityChunk, error) {
-	arguments := map[string]any{"session_id": s.id, "max_events": maxEvents}
+	arguments := map[string]any{"session_id": s.reference, "max_events": maxEvents}
 	if cursor != nil {
 		arguments["cursor"] = uint64(*cursor)
 	}
@@ -1250,7 +1248,7 @@ func (s *mcpAttachSession) readActivity(ctx context.Context, toolName string, cu
 }
 
 func (s *mcpAttachSession) readEvents(ctx context.Context, cursor *session.EventCursor, maxEvents int) (session.EventChunk, error) {
-	arguments := map[string]any{"session_id": s.id, "max_events": maxEvents}
+	arguments := map[string]any{"session_id": s.reference, "max_events": maxEvents}
 	if cursor != nil {
 		arguments["cursor"] = uint64(*cursor)
 	}

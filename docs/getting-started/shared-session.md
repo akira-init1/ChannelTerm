@@ -5,6 +5,9 @@ CLI windows and MCP Clients use independent cursors over the same Session. When 
 default local Host automatically, that Host and its Sessions stop when the initiating `attach`
 process exits.
 
+After a disconnect, use a fresh CLI attachment for a reopened Session. Input, reads, control
+requests and the departure event from an existing view belong to its original registration.
+
 ```text
 Endpoint -> Serial or SSH Transport -> Channel -> Session -> Client / Attachment
 ```

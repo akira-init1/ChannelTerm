@@ -68,6 +68,75 @@ func TestMCPAttachRejectsMissingSession(t *testing.T) {
 	}
 }
 
+func TestMCPAttachmentCannotFollowReusedSessionID(t *testing.T) {
+	host := newAttachTestHost(t)
+	defer host.close()
+	view, err := newMCPAttachSession(t.Context(), host.server.URL, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := false
+	defer func() {
+		if !closed {
+			_ = view.Close()
+		}
+	}()
+	original, ok := host.manager.Remove("board")
+	if !ok {
+		t.Fatal("missing original Session")
+	}
+	if err := original.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stream := newAttachTestTransport()
+	replacement, err := session.New("board", stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := host.manager.Register(replacement); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := view.ReadRecent(t.Context(), 128); err == nil {
+		t.Error("old attachment read the replacement")
+	}
+	if n, err := view.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("x")}); err == nil || n != 0 {
+		t.Errorf("old attachment wrote to the replacement: n=%d err=%v", n, err)
+	}
+	if err := view.Close(); err == nil {
+		t.Error("old attachment reported a departure on the replacement")
+	}
+	closed = true
+	events, err := replacement.ReadRecentEvents(session.DefaultEventBufferCapacity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range events.Events {
+		if event.Type == session.EventSessionDetached {
+			t.Error("replacement contains a departure from the old view")
+		}
+	}
+}
+
+func TestMCPAttachByReferenceCanTakeControlOfOriginalSession(t *testing.T) {
+	host := newAttachTestHost(t)
+	defer host.close()
+	ref := host.manager.ListInfo()[0].Metadata.Reference
+	view, err := newMCPAttachSession(t.Context(), host.server.URL, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer view.Close()
+	control := view.(attachControlClient)
+	status, err := control.controlStatus(t.Context())
+	if err != nil || status.SessionID != "board" {
+		t.Fatal("original control status", status, err)
+	}
+	reply, err := control.controlAction(t.Context(), attachControlRequest{action: "takeover", target: status})
+	if err != nil || reply.result.SessionID != status.SessionID {
+		t.Fatal("takeover through a registration reference", reply, err)
+	}
+}
+
 func TestMCPAttachDetectsTemporaryHostLifetime(t *testing.T) {
 	host := newAttachTestHostWithLifetime(t, true)
 	defer host.close()

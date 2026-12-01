@@ -56,7 +56,7 @@ func TestAttachmentWritePreservesConfirmedBytesWithoutReplay(t *testing.T) {
 				if tc.disconnected {
 					client.err = errors.New("disconnected")
 				}
-				attachment := &mcpAttachSession{id: "board", client: client, leaseOwner: owner}
+				attachment := &mcpAttachSession{reference: "board", client: client, leaseOwner: owner}
 				n, err := attachment.WriteContext(t.Context(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("abc")})
 				if n != tc.want || (err == nil) != (tc.diagnostic == "") || err != nil && !strings.Contains(err.Error(), tc.diagnostic) {
 					t.Fatalf("returned %d bytes and %v", n, err)

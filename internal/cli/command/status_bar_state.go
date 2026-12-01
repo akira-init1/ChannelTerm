@@ -27,7 +27,7 @@ func (s *mcpAttachSession) statusBarText(ctx context.Context) (string, error) {
 		return "", err
 	}
 	for _, item := range out.Sessions {
-		if item.Reference != s.recoveryReference || (item.ID != s.id && item.Reference != s.id) {
+		if item.Reference != s.reference || item.ID != s.id {
 			continue
 		}
 		target := item.Label

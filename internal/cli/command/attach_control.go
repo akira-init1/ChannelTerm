@@ -32,7 +32,7 @@ func (s *mcpAttachSession) controlStatus(ctx context.Context) (app.ControlStatus
 	if !ok {
 		return out.Control, app.ErrControlRequired
 	}
-	err := c.controlCall(ctx, map[string]any{"action": "status", "session_id": s.id}, &out)
+	err := c.controlCall(ctx, map[string]any{"action": "status", "session_id": s.reference}, &out)
 	return out.Control, err
 }
 func (s *mcpAttachSession) controlAction(ctx context.Context, request attachControlRequest) (attachControlReply, error) {
@@ -44,7 +44,7 @@ func (s *mcpAttachSession) controlAction(ctx context.Context, request attachCont
 	if !ok || request.target.SessionID != s.id {
 		return attachControlReply{}, app.ErrControlRequired
 	}
-	err := c.controlCall(ctx, map[string]any{"action": request.action, "session_id": request.target.SessionID, "version": request.target.Version, "operation_id": request.target.OperationID}, &out)
+	err := c.controlCall(ctx, map[string]any{"action": request.action, "session_id": s.reference, "version": request.target.Version, "operation_id": request.target.OperationID}, &out)
 	if err == nil {
 		if request.action == "allow" {
 			if out.Control.SessionID != request.target.SessionID {

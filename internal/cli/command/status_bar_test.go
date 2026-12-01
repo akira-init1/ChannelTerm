@@ -224,12 +224,12 @@ func (c *statusListClient) CallTool(_ context.Context, q *protocol.CallToolParam
 }
 func TestStatusBarPublicStatePinsRegistrationAndDoesNotGrantWrites(t *testing.T) {
 	c := &statusListClient{result: map[string]any{"sessions": []any{map[string]any{"session_id": "opaque", "session_ref": "SER-1", "label": "板卡", "state": "open", "control": map[string]any{"session_id": "opaque", "version": "v1", "state": "recovering", "writable": false, "ai_paused": true, "client": map[string]any{"kind": "agent", "name": "helper"}}}}}}
-	attached := &mcpAttachSession{id: "SER-1", recoveryReference: "SER-1", client: c}
+	attached := &mcpAttachSession{id: "opaque", reference: "SER-1", client: c}
 	text, err := attached.statusBarText(context.Background())
 	if err != nil || !strings.Contains(text, "read-only") || !strings.Contains(text, "recovering") || !strings.Contains(text, "AI paused") || !strings.Contains(text, "agent/helper") {
 		t.Fatal(text, err)
 	}
-	attached.recoveryReference = "SER-2"
+	attached.reference = "SER-2"
 	if _, err := attached.statusBarText(context.Background()); !errors.Is(err, ErrAttachedSessionNotFound) {
 		t.Fatal("successor accepted", err)
 	}
@@ -311,7 +311,7 @@ func TestStatusBarInputPermissionRequiresMatchingOpenSnapshot(t *testing.T) {
 				"control": map[string]any{"session_id": tc.controlID, "version": tc.version, "state": "idle", "writable": tc.writable},
 				"lease":   map[string]any{"type": "file-transfer"},
 			}}}}
-			attached := &mcpAttachSession{id: "opaque", recoveryReference: "SER-1", client: c}
+			attached := &mcpAttachSession{id: "opaque", reference: "SER-1", client: c}
 			got, err := attached.statusBarText(context.Background())
 			if err != nil || !strings.Contains(got, tc.want) {
 				t.Fatal(got, err)

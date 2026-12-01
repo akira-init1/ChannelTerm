@@ -15,7 +15,7 @@ type shortcutCheckpointTarget interface {
 }
 
 func (s *mcpAttachSession) fileTransferTarget(ctx context.Context) (string, mcpListedSession, error) {
-	if s.endpoint == "" || s.fileTargetID == "" {
+	if s.endpoint == "" || s.id == "" {
 		return "", mcpListedSession{}, errors.New("checkpoint needs an explicitly attached Host Session")
 	}
 	var listed struct {
@@ -25,7 +25,7 @@ func (s *mcpAttachSession) fileTransferTarget(ctx context.Context) (string, mcpL
 		return "", mcpListedSession{}, err
 	}
 	for _, candidate := range listed.Sessions {
-		if candidate.ID == s.fileTargetID && candidate.Reference == s.recoveryReference && candidate.State == "open" {
+		if candidate.ID == s.id && candidate.Reference == s.reference && candidate.State == "open" {
 			return s.endpoint, candidate, nil
 		}
 	}

@@ -106,7 +106,7 @@ func (s *mcpAttachSession) captureControlInput(ctx context.Context) (context.Con
 	if !ok {
 		return ctx, nil
 	}
-	q := &protocol.CallToolParams{Name: "terminal_write", Arguments: map[string]any{"session_id": s.id}}
+	q := &protocol.CallToolParams{Name: "terminal_write", Arguments: map[string]any{"session_id": s.reference}}
 	if _, err := c.controlMetadata(ctx, q); err != nil {
 		return ctx, err
 	}

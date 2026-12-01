@@ -798,6 +798,9 @@ The normal target-first forms are:
 - `attach <session_id>`: attach by opaque ID.
 - `attach COM8 --private`: open a private local connection without MCP.
 
+A shared CLI view uses the registration captured when it attaches. If the Host opens a new
+Session with the same ID, start a new attachment to interact with it.
+
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |
 | `--endpoint` | `http://127.0.0.1:37099/mcp` | Complete Streamable HTTP MCP endpoint. |

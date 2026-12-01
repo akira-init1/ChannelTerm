@@ -237,7 +237,7 @@ func TestMCPCheckpointTargetKeepsOriginalRegistration(t *testing.T) {
 		t.Fatalf("%s %+v %v", endpoint, target, err)
 	}
 	concrete := attached.(*mcpAttachSession)
-	concrete.recoveryReference = "different-registration"
+	concrete.reference = "different-registration"
 	if _, _, err := source.fileTransferTarget(context.Background()); !errors.Is(err, ErrAttachedSessionNotFound) {
 		t.Fatal(err)
 	}
