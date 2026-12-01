@@ -163,7 +163,8 @@ test("SFTP companion requires final exit success, rejects malformed streams and 
     const browser = new DesktopSSHBrowser("fixed-companion", (exe, args) => {
       assert.equal(exe, "fixed-companion");
       assert.equal(args[0], "sftp");
-      assert.equal(args[2], "ls");
+      assert.equal(args[1], "--via-local-host");
+      assert.equal(args[3], "ls");
       assert.ok(
         args.includes("--credentials-stdin") && args.includes("--json"),
       );

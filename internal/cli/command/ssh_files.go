@@ -61,6 +61,7 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 			fmt.Fprintln(output, "Uses legacy SCP with a remote POSIX scp command, not modern OpenSSH's SFTP default.")
 		}
 		fmt.Fprintln(output, "Dedicated SSH connection: no PTY, shared Session, or MCP listener. Ctrl+C cancels.")
+		fmt.Fprintln(output, "Desktop companion mode: --via-local-host immediately after the command requests execution by the selected Session's local Host.")
 		fmt.Fprintln(output, "Terminal output shows per-file progress, speed and ETA; redirected output omits the progress bar.")
 		fmt.Fprintln(output, "Paths are literal; no glob or ~ expansion. Existing destination directories receive the source basename.")
 		fmt.Fprintln(output, "Passwords are not saved. Unknown host keys require confirmation; changed keys are rejected.")

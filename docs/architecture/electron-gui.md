@@ -436,9 +436,11 @@ All menu surfaces share `file.resume`; unknown/closed/leased serial targets stay
 
 For SSH Sessions, `ssh-files.ts` invokes the same fixed CLI's dedicated SFTP/SCP commands with
 bounded JSON-line progress. Main revalidates the live Session endpoint and native selection before
-launch. Authentication is local to that separate connection: renderer-entered secrets use private
-stdin, never arguments, environment variables or history. Local key/trust paths remain CLI-owned;
-no Host credential retrieval or new Host/MCP endpoint is introduced. GUI copies always verify
+launch. The companion reads credentials on private stdin and invites Main to authorize one
+request on the executing Host. The Host receives the selected paths and credentials over a
+same-account local socket. It opens a dedicated connection using the selected trust file and the
+original Session's verified key. See the [local file API](../reference/gui-host-api.md#local-ssh-file-operations).
+GUI copies always verify
 SHA-256. Single-file SFTP resume delegates prefix validation and final verification to Application;
 SCP and directories do not resume. Main retains at most 32 display records, with the latest eight
 shown in the panel; these records are not persistent checkpoints. Completion requires the CLI's
@@ -449,8 +451,8 @@ Session after confirmation. A positive CLI deadline has a five-second Main clean
 adapter accepts one started record and one terminal record, rejects trailing/reordered records,
 and retains bounded final counts and typed reasons; a failed child never confirms destination
 state or rollback. No arbitrary CLI flags are exposed.
-Cancellation terminates only the dedicated child, leaving
-partial files for explicit recovery, with no Session Lease or terminal-byte suppression. Serial
+Cancellation closes the companion socket and cancels the associated Host operation. Partial
+files remain available for explicit recovery. SSH file operations require no terminal Lease. Serial
 and dedicated SSH operations share that window's busy gate. Renderer reload/crash cleanup cancels
 the owned SSH child and clears its display history, so a disconnected view cannot strand an
 uncancellable background transfer.

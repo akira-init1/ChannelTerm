@@ -8,6 +8,8 @@ import type {
   SSHManageRequest,
   SSHManageResult,
 } from "../shared/ssh-browser";
+import type { SessionSummary } from "../shared/api";
+import { fileInvitation, type LocalFileHost } from "./host/local-files";
 import type { HostClient } from "./host/client";
 import { HostError } from "./host/errors";
 import {
@@ -137,10 +139,7 @@ export class DesktopSSHBrowser {
       this.active.child?.kill();
     }
   }
-  async browse(
-    host: Pick<HostClient, "validateFileSession">,
-    value: unknown,
-  ): Promise<SSHBrowseResult> {
+  async browse(host: LocalFileHost, value: unknown): Promise<SSHBrowseResult> {
     const r = sshBrowseRequest(value);
     if (this.active)
       throw new HostError("busy", "An SFTP browse request is already pending.");
@@ -163,7 +162,7 @@ export class DesktopSSHBrowser {
       if (active.cancelled)
         throw new HostError("cancelled", "SFTP browse cancelled.");
       const listing = new SSHListing(r.operation);
-      const entries = await this.execute(r, active, {
+      const entries = await this.execute(r, active, host, session, {
         accept: (value) => listing.accept(value),
         finish: (code) => {
           if (code !== 0)
@@ -178,6 +177,7 @@ export class DesktopSSHBrowser {
       if (
         active.cancelled ||
         current.session_ref !== session.session_ref ||
+        current.registration_generation !== session.registration_generation ||
         current.endpoint !== session.endpoint
       )
         throw new HostError("cancelled", "SFTP target changed while browsing.");
@@ -191,8 +191,7 @@ export class DesktopSSHBrowser {
 
   /** Native confirmation precedes a fresh target check and one dedicated operation. */
   async manage(
-    host: Pick<HostClient, "validateFileSession"> &
-      Partial<Pick<HostClient, "fileOperation">>,
+    host: LocalFileHost & Partial<Pick<HostClient, "fileOperation">>,
     value: unknown,
     confirm: (
       intent: Pick<
@@ -244,6 +243,7 @@ export class DesktopSSHBrowser {
       if (active.cancelled) return fallback("cancelled");
       if (
         current.session_ref !== session.session_ref ||
+        current.registration_generation !== session.registration_generation ||
         current.endpoint !== session.endpoint
       )
         return fallback("target_changed");
@@ -253,15 +253,17 @@ export class DesktopSSHBrowser {
       if (active.cancelled) return fallback("cancelled");
       if (
         launching.session_ref !== session.session_ref ||
+        launching.registration_generation !== session.registration_generation ||
         launching.endpoint !== session.endpoint
       )
         return fallback("target_changed");
       const receipt = new SSHManagementReceipt(r);
-      const result = await this.execute(r, active, receipt);
+      const result = await this.execute(r, active, host, session, receipt);
       const after = await host.validateFileSession(r.sessionId);
       if (active.cancelled) return fallback("cancelled");
       if (
         after.session_ref !== session.session_ref ||
+        after.registration_generation !== session.registration_generation ||
         after.endpoint !== session.endpoint
       )
         return fallback("target_changed");
@@ -286,12 +288,15 @@ export class DesktopSSHBrowser {
   private execute<T>(
     r: SSHBrowseRequest | SSHManageRequest,
     active: NonNullable<DesktopSSHBrowser["active"]>,
+    host: LocalFileHost,
+    session: SessionSummary,
     parser: { accept(value: unknown): void; finish(code: number | null): T },
   ): Promise<T> {
     const c = r.connection;
     const address = c.host.includes(":") ? `[${c.host}]` : c.host;
     const args = [
       "sftp",
+      "--via-local-host",
       `${c.user}@${address}`,
       r.operation,
       "--port",
@@ -308,6 +313,7 @@ export class DesktopSSHBrowser {
     return new Promise<T>((resolve, reject) => {
       const child = this.launch(this.executable, args);
       active.child = child;
+      const invite = fileInvitation(host, session, child);
       let pending = "",
         received = 0,
         failure: unknown;
@@ -336,7 +342,8 @@ export class DesktopSSHBrowser {
           while ((newline = pending.indexOf("\n")) >= 0) {
             const line = pending.slice(0, newline);
             if (Buffer.byteLength(line) > 32768) throw incompatible();
-            parser.accept(JSON.parse(line));
+            const record: unknown = JSON.parse(line);
+            if (!invite(record)) parser.accept(record);
             pending = pending.slice(newline + 1);
           }
           if (Buffer.byteLength(pending) > 32768) throw incompatible();

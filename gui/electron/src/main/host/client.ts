@@ -38,6 +38,7 @@ import type { TransferStatus } from "../../shared/transfers";
 import { debugOverview } from "./debug";
 import {
   isSavedChannelBinding,
+  isRegistrationGeneration,
   type SavedChannelSummary,
 } from "../../shared/saved-channels";
 import { RemoteSize } from "./resize";
@@ -257,6 +258,49 @@ export class HostClient {
         "busy",
         "Session is busy. Wait for the current operation.",
       );
+  }
+
+  /** Authorize one local file companion. Paths and SSH credentials stay off HTTP. */
+  async runLocalSSHFiles(
+    session: SessionSummary,
+    id: string,
+    nonce: string,
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (
+      !this.client ||
+      !isManagementToken(this.token) ||
+      !isRegistrationGeneration(session.registration_generation)
+    )
+      throw new HostError(
+        "unauthorized",
+        "A local operator and a current SSH Session are required.",
+      );
+    const response = await fetch(
+      new URL("/gui/v1/ssh/local-files", this.endpoint),
+      {
+        method: "POST",
+        redirect: "error",
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.any([this.connection.signal, signal]),
+        body: JSON.stringify({
+          id,
+          nonce,
+          session_id: session.session_id,
+          registration_generation: session.registration_generation,
+        }),
+      },
+    );
+    if (response.status !== 204) {
+      await response.body?.cancel();
+      throw new HostError(
+        "tool_error",
+        "Host rejected the local file request.",
+      );
+    }
   }
 
   /** File selection is bound to a live Session; dedicated SSH copies need no lease. */

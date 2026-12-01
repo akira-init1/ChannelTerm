@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
 
@@ -73,6 +74,55 @@ type SSHFilesResult struct {
 // files. Neither mode is a transactional tree copy. It does not
 // acquire a terminal lease or register a Session and is reusable by non-CLI adapters.
 func RunSSHFiles(ctx context.Context, request SSHFilesRequest) (result SSHFilesResult, err error) {
+	var owner config.SSHExecutionOwner
+	return runOwnedSSHFiles(ctx, request, &owner)
+}
+
+// RunLocalSessionSSHFiles executes one separately authenticated file operation
+// approved by the local operator through the desktop companion. The Host pins
+// both the observed registration and the original SSH key before opening a
+// dedicated connection. Only same-account local IPC may supply the file paths.
+func (a *Application) RunLocalSessionSSHFiles(ctx context.Context, id, generation string, request SSHFilesRequest) (result SSHFilesResult, err error) {
+	if err := CheckHostManagement(ctx); err != nil {
+		return SSHFilesResult{}, err
+	}
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return SSHFilesResult{}, err
+	}
+	ref, _ := a.manager.Reference(id)
+	current, _ := a.manager.RegistrationIdentity(id, ref)
+	if generation == "" || current != generation {
+		return SSHFilesResult{}, ErrSessionNotFound
+	}
+	connection := a.sshConnections.connection(ref)
+	if connection == nil {
+		return SSHFilesResult{}, ErrSessionNotFound
+	}
+	spec, err := sshtransport.New(request.Config)
+	if err != nil {
+		return SSHFilesResult{}, err
+	}
+	if a.connectionFor(ref) != connectionKey("ssh", spec.Endpoint()) {
+		return SSHFilesResult{}, ErrClientPermissionDenied
+	}
+	ctx, done, err := a.beginHostWork(ctx, ref)
+	if err != nil {
+		return SSHFilesResult{}, err
+	}
+	defer done()
+	ctx, release, err := connection.HoldDedicatedFile(ctx)
+	if err != nil {
+		return result, err
+	}
+	defer func() { err = errors.Join(err, release()) }()
+	if current, _ := a.manager.RegistrationIdentity(id, ref); current != generation {
+		return result, ErrSessionNotFound
+	}
+	request.Config.HostKeyFingerprint = connection.HostFingerprint()
+	return runOwnedSSHFiles(ctx, request, &a.sshOwner)
+}
+
+func runOwnedSSHFiles(ctx context.Context, request SSHFilesRequest, owner *config.SSHExecutionOwner) (result SSHFilesResult, err error) {
 	if err := validateSSHFiles(request); err != nil {
 		return result, err
 	}
@@ -84,6 +134,7 @@ func RunSSHFiles(ctx context.Context, request SSHFilesRequest) (result SSHFilesR
 			return result, err
 		}
 	}
+	request.Config.AcquirePeer = owner.Acquire
 	transport, err := sshtransport.New(request.Config)
 	if err != nil {
 		return result, err

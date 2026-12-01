@@ -12,6 +12,7 @@ import type {
   SSHTransferResult,
   TransferStatus,
 } from "../shared/transfers";
+import { fileInvitation, type LocalFileHost } from "./host/local-files";
 import type { HostClient } from "./host/client";
 import { HostError } from "./host/errors";
 import { identifier, object } from "./host/validation";
@@ -196,8 +197,7 @@ export class DesktopSSHFiles {
     this.active.child?.kill();
   }
   async transfer(
-    host: Pick<HostClient, "validateFileSession"> &
-      Partial<Pick<HostClient, "fileOperation">>,
+    host: LocalFileHost & Partial<Pick<HostClient, "fileOperation">>,
     value: unknown,
     select: (r: SSHTransferRequest) => string,
     confirmOverwrite?: (intent: {
@@ -300,11 +300,13 @@ export class DesktopSSHFiles {
       if (
         fresh.transport !== entry.transport ||
         fresh.endpoint !== entry.endpoint ||
+        fresh.registration_generation !== entry.registration_generation ||
         fresh.session_id !== entry.session_id
       )
         throw new HostError("closed", "SSH transfer target changed.");
       const args = [
         r.protocol,
+        "--via-local-host",
         `${c.user}@${address}`,
         r.direction === "send" ? "put" : "get",
         "--port",
@@ -331,6 +333,7 @@ export class DesktopSSHFiles {
       await new Promise<void>((resolve, reject) => {
         const child = this.launch(this.executable, args);
         active.child = child;
+        const invite = fileInvitation(host, entry, child);
         let pending = "",
           completed = false,
           started = false,
@@ -376,6 +379,7 @@ export class DesktopSSHFiles {
               if (terminal || line.length > 32768)
                 throw new Error("invalid record order/size");
               const record: unknown = JSON.parse(line);
+              if (invite(record)) continue;
               const kind = object(record).type;
               if (!started ? kind !== "started" : kind === "started")
                 throw new Error("invalid record order");

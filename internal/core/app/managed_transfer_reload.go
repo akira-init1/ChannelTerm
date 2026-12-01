@@ -45,7 +45,7 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 		if strings.TrimSpace(name) == "" {
 			return errors.New("file transfer SSH profile requires a name")
 		}
-		if _, err := managedSSHTransport(profile, candidate.ProfileGrants[name].HostKey); err != nil {
+		if _, err := a.managedSSHTransport(profile, candidate.ProfileGrants[name].HostKey); err != nil {
 			return fmt.Errorf("invalid file transfer SSH profile %q: %w", name, err)
 		}
 	}

@@ -84,6 +84,12 @@ Discovery can then report the active connection. Binding supplies no terminal or
 If another local Host sharing the catalog already holds that Channel or its verified backend
 identity, binding fails. Finish the original work and verify the successor's registration
 before binding on the other Host.
+If a standalone SSH file command encounters an owned peer, use the executing Host's
+authorized shared-Session file workflow, or finish its connections before opening
+a new dedicated connection.
+The desktop invokes `sftp --via-local-host` or `scp --via-local-host` with private
+stdin and a one-time local invitation. The executing Host verifies the original
+registration and independently authenticates the file connection.
 
 ## Runtime presence
 

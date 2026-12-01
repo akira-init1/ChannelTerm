@@ -39,10 +39,14 @@ type Config struct {
 	// HostKeyFingerprint optionally restricts the verified server to one
 	// OpenSSH SHA256 public key before any client authentication or trust prompt.
 	HostKeyFingerprint string
-	Timeout            time.Duration
-	Term               string
-	Columns            int
-	Rows               int
+	// AcquirePeer is the local runtime's ownership admission. Successful
+	// authentication supplies the underlying public key and connected address.
+	// The root socket holds the returned release function through disconnect.
+	AcquirePeer func(key, address string) (func() error, error)
+	Timeout     time.Duration
+	Term        string
+	Columns     int
+	Rows        int
 
 	// KeepAliveInterval enables periodic authenticated probes after setup.
 	// Zero disables probes. KeepAliveCountMax defaults to 3 and bounds the
@@ -247,6 +251,7 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 	// verified server identity to this connection so it never prompts again.
 	var establishedKey []byte
 	var hostFingerprint string
+	var peerKey string
 	sshConn, channels, requests, err := gossh.NewClientConn(conn, address, &gossh.ClientConfig{
 		User: t.config.User, Auth: auth,
 		HostKeyAlgorithms: preferredHostKeyAlgorithms(t.verifyHostKey, t.hostKeyAuthorities, address, conn.RemoteAddr()),
@@ -281,6 +286,11 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 			}
 			establishedKey = key.Marshal()
 			hostFingerprint = fingerprint
+			if cert, ok := key.(*gossh.Certificate); ok {
+				peerKey = gossh.FingerprintSHA256(cert.Key)
+			} else {
+				peerKey = fingerprint
+			}
 			return nil
 		},
 	})
@@ -293,7 +303,23 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 		}
 		return nil, stageError(stage, err)
 	}
+	var release func() error
+	if t.config.AcquirePeer != nil {
+		release, err = t.config.AcquirePeer(peerKey, conn.RemoteAddr().String())
+		if err != nil {
+			_ = sshConn.Close()
+			return nil, stageError("ownership", err)
+		}
+	}
 	client := newLiveClient(gossh.NewClient(sshConn, channels, requests), t.config)
+	if release != nil {
+		client.ownershipDone = make(chan struct{})
+		go func() {
+			<-client.FileConnectionDone()
+			client.ownershipErr = release()
+			close(client.ownershipDone)
+		}()
+	}
 	client.hostFingerprint = hostFingerprint
 	defer func() {
 		if err != nil {

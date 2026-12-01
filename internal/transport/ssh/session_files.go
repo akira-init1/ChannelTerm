@@ -17,10 +17,11 @@ import (
 // The Host admits file uses while the terminal is available. Closing the PTY
 // and closing each independently authorized use release distinct references.
 type Connection struct {
-	client    *liveClient
-	mu        sync.Mutex
-	refs      int
-	admitting bool
+	client         *liveClient
+	mu             sync.Mutex
+	refs           int
+	admitting      bool
+	dedicatedFiles sync.WaitGroup
 }
 
 // OpenShellConnection authenticates once and returns the physical owner and
@@ -55,10 +56,39 @@ func (c *Connection) Disconnect() error {
 	c.stopAdmissions()
 	err := c.client.Close()
 	_ = c.client.Wait()
+	c.dedicatedFiles.Wait()
 	if errors.Is(err, net.ErrClosed) || errors.Is(err, io.EOF) {
 		return nil
 	}
 	return err
+}
+
+// HoldDedicatedFile keeps the selected registration alive during an independently
+// authenticated file operation. Physical disconnect cancels its context and
+// joins cleanup before returning. No SSH subsystem is opened on the PTY socket.
+func (c *Connection) HoldDedicatedFile(parent context.Context) (context.Context, func() error, error) {
+	c.mu.Lock()
+	if !c.admitting || parent.Err() != nil {
+		c.mu.Unlock()
+		return nil, nil, errors.Join(errors.New("SSH connection is closing"), parent.Err())
+	}
+	c.refs++
+	c.dedicatedFiles.Add(1)
+	c.mu.Unlock()
+	ctx, cancel := context.WithCancel(parent)
+	go func() {
+		select {
+		case <-c.Done():
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, sync.OnceValue(func() error {
+		cancel()
+		// The last reference can itself call Disconnect and wait for the group.
+		c.dedicatedFiles.Done()
+		return c.release()
+	}), nil
 }
 
 func (c *Connection) stopAdmissions() {

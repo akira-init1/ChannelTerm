@@ -34,16 +34,24 @@ func (s ChannelCatalog) ClaimExecution(id, backend, peer string) (func() error, 
 		return err
 	}
 	for _, key := range []string{"channel:" + id, backend + ":" + peer} {
-		name := fmt.Sprintf("%x.lock", sha256.Sum256([]byte(key)))
-		lock := flock.New(filepath.Join(dir, name), flock.SetPermissions(0600))
-		ok, err := lock.TryLock()
-		if !ok || err != nil {
-			if err == nil {
-				err = ErrChannelOwned
-			}
-			return nil, errors.Join(err, lock.Close(), release())
+		lock, err := reserveExecutionKey(dir, key)
+		if err != nil {
+			return nil, errors.Join(err, release())
 		}
 		held = append(held, lock)
 	}
 	return release, nil
+}
+
+func reserveExecutionKey(dir, key string) (*flock.Flock, error) {
+	name := fmt.Sprintf("%x.lock", sha256.Sum256([]byte(key)))
+	lock := flock.New(filepath.Join(dir, name), flock.SetPermissions(0600))
+	ok, err := lock.TryLock()
+	if ok && err == nil {
+		return lock, nil
+	}
+	if err == nil {
+		err = ErrChannelOwned
+	}
+	return nil, errors.Join(err, lock.Close())
 }

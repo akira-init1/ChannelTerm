@@ -35,6 +35,9 @@ verified SSH key or normalized serial endpoint in the local catalog's owner dire
 Multiple clients of that Host share the binding. Another Host can bind an unrelated
 resource concurrently. An admitted file worker retains the claim through cleanup.
 After process exit the successor must verify its own new registration and permissions.
+All product SSH opens, including dedicated foreground and Host-profile file transfers,
+also acquire the runtime's peer reservation before opening any device channel. Multiple
+clients may use separately authorized connections or file views in the executing Host.
 
 `StartFileTransfer`, `FileTransferStatus` and `CloseFileTransfers` own bounded jobs over the existing
 serial and SSH copy use cases. MCP only translates arguments/results. Composition passes explicit

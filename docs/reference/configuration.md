@@ -43,6 +43,11 @@ Hosts sharing the local catalog coordinate bindings through OS locks in the adja
 Channel ID and backend identity. Their presence survives process exit; only the OS lock
 indicates ownership. Preserve these files while any participating Host is running.
 Runtime connections, grants, Sessions, tasks and leases stay with the executing Host.
+SSH operations also reserve the verified peer key and connected address under
+`channelterm/execution-owners` in the operating system user's cache directory.
+Participating local processes use the same local filesystem and OS cache namespace.
+A different Host configuration directory, login name or Channel nickname still encounters
+the active reservation. A standalone file command uses its own execution owner.
 A successful file-policy reload confirms publication on the addressed Host. Revoking a
 credential globally requires confirmation from all affected Hosts before reporting completion.
 

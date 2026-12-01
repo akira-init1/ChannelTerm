@@ -23,6 +23,12 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer owner()
+		var sshOwner SSHExecutionOwner
+		release, err := sshOwner.Acquire("verified-peer", "127.0.0.1:2222")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
 		fmt.Fprintln(os.Stdout, "claimed")
 		var signal [1]byte
 		if _, err := os.Stdin.Read(signal[:]); err != nil {
@@ -31,6 +37,9 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 		os.Exit(23) // Deliberately bypass normal release.
 	}
 	catalog := ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv("LOCALAPPDATA", cache)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	child := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestChannelExecutionAcrossProcesses$")
@@ -64,6 +73,24 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unrelated()
+	// Host configuration is independent of the OS user's physical ownership namespace.
+	t.Setenv(HostConfigDirectoryEnv, t.TempDir())
+	var sshOwner SSHExecutionOwner
+	for _, target := range []struct{ key, address string }{
+		{"verified-peer", "127.0.0.2:2222"}, {"other-key", "127.0.0.1:2222"},
+	} {
+		if release, err := sshOwner.Acquire(target.key, target.address); !errors.Is(err, ErrChannelOwned) {
+			if release != nil {
+				_ = release()
+			}
+			t.Fatalf("SSH peer alias admitted: %v", err)
+		}
+	}
+	otherRelease, err := sshOwner.Acquire("other-key", "127.0.0.2:2222")
+	if err != nil {
+		t.Fatal("partial reservation blocked independent SSH peer", err)
+	}
+	defer otherRelease()
 	if _, err := in.Write([]byte{'!'}); err != nil {
 		t.Fatal(err)
 	}
@@ -74,6 +101,13 @@ func TestChannelExecutionAcrossProcesses(t *testing.T) {
 	release, err := catalog.ClaimExecution(first, "ssh", "verified-peer")
 	if err != nil {
 		t.Fatal("successor could not acquire after owner exit", err)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	release, err = sshOwner.Acquire("verified-peer", "127.0.0.1:2222")
+	if err != nil {
+		t.Fatal("SSH peer unavailable after process exit", err)
 	}
 	if err := release(); err != nil {
 		t.Fatal(err)

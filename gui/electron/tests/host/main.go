@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/cli/command"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -165,6 +166,7 @@ func run() error {
 	}
 	defer stopSSH()
 	sshHandler := guiapi.NewHandler(application)
+	localFiles := command.NewLocalSSHFileHandler(application)
 	store := config.ClientStore{Path: filepath.Join(configDirectory, "agents.json")}
 	agents := guiapi.AgentHandler(store)
 	activityTracker := app.NewAgentActivityTracker()
@@ -196,6 +198,10 @@ func run() error {
 		_, verifiedToken, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 		ctx = app.WithCredentialGeneration(ctx, config.CredentialGenerationTag(verifiedToken))
 		r = r.WithContext(app.WithClientAccess(ctx, app.ClientAccess{Write: write, Manage: manage}))
+		if r.URL.Path == command.LocalSSHFilePath {
+			localFiles.ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path == guiapi.AgentsPath {
 			agents.ServeHTTP(w, r)
 			return

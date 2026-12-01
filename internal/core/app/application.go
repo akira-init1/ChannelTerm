@@ -101,6 +101,7 @@ type Application struct {
 	observations    debugObservations
 	transfers       transferCoordinator
 	sshConnections  sshConnections
+	sshOwner        config.SSHExecutionOwner
 	instances       clientInstances
 	idle            idleState // protected by instances.mu; admission shares this lock
 }

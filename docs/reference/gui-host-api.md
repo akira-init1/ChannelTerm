@@ -243,9 +243,24 @@ Trust persistence happens before later authentication/setup; an explicitly appro
 saved even if those later steps fail or the response is lost. Re-read trust/Session state before retrying.
 
 This dialog saves to the **Host-side** `known_hosts_file` chosen for that connection (or its normal
-Host default). Dedicated local file transfers still use their separately selected **local companion**
-trust file and strict verification; approving a Host connection does not authorize a different local
-file, path or key. No trust-file path or credential contents are returned in prompt IPC.
+Host default). Desktop file operations independently verify their selected trust file and pin the
+original Session's authenticated key.
+
+## Local SSH file operations
+
+Electron Main sends `POST /gui/v1/ssh/local-files` on loopback with the operator management
+credential, the observed `session_id` and `registration_generation`, and a single-use local
+companion invitation (`id` and `nonce`). The Host requires device-write access and rejects
+browser Origins and delegated identities. Up to eight requests can run per listener.
+An unavailable invitation returns 409, an invalid request 400, and a full listener 429.
+
+The Host connects to the named socket in the account's private cache and proves possession of
+the nonce before receiving SSH credentials, selected paths, and the file command. HTTP carries
+none of those inputs. The Host checks the live registration, endpoint and verified SSH key.
+It authenticates a dedicated SSH connection and sends progress and final status to the companion.
+HTTP 204 acknowledges the exchange. The operation receipt and companion exit report its outcome.
+Closing the local socket cancels that operation. Explicit disconnect of the original connection
+cancels its admitted operations and waits for cleanup.
 
 ## Serial profiles
 

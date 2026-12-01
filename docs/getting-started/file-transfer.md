@@ -749,11 +749,11 @@ change; list again to inspect current contents. Server permission/missing/existi
 when available; some servers only return a general failure, including for nonempty directories.
 Cancelling stops only this window's pending SFTP child, without closing the shared SSH Session.
 
-Authentication uses a separate connection from the desktop computer. Enter any required password,
-key/passphrase and known-hosts path again; Host-side credentials are not retrieved. Key and trust
-paths refer to the desktop computer. Unknown hosts fail: establish trust separately using the CLI
-before retrying. Credentials are passed privately to the fixed Go file client, never saved in
-transfer history. The GUI always verifies SHA-256; SCP therefore requires remote `sha256sum`.
+The local Host opens a separate connection for the selected operation. Enter its credentials and
+trust file when prompted. The desktop and Host must use the same OS account and local socket
+directory. The Host verifies that trust file and the key observed on the original Session.
+The companion transfers credentials over private local IPC. The GUI always verifies SHA-256.
+SCP requires remote `sha256sum`.
 
 The transfer panel shows current-file bytes, progress, speed and verification state. Cancel stops
 this dedicated connection immediately and can leave a partial file; the terminal Session remains
@@ -772,7 +772,7 @@ SCP and directory transfers have progress but no resume option. Existing files f
   is not an atomic directory transaction. Remote POSIX rename support is required for uploads;
   unsupported servers fail without a delete-first fallback. Cleanup can leave staging files.
 - **Operation timeout in seconds** accepts whole seconds from 0 through 86400; 0 keeps the
-  existing unlimited operation deadline. A positive deadline starts in the dedicated CLI, after
+  existing unlimited operation deadline. A positive deadline starts in the executing Host, after
   native confirmation. If cleanup stalls, Main stops only that child after five extra seconds.
 
 Resume is mutually exclusive with overwrite/safe replacement. Changing to SCP clears and disables

@@ -85,7 +85,8 @@ The main ownership distinctions are deliberate:
 - **Desktop HTTP adapter:** `internal/guiapi` exposes bounded SSH creation, SSH size control, serial-profile operations and the desktop companion's background MCP switch on the existing
   authenticated HTTP Host. It also serves the management-only Agent activity snapshot used by
   CLI and Electron. CLI composition mounts it beside MCP with the same Application;
-  it owns no Transport implementation or Session lifecycle. See the
+  the CLI composition also adapts the fixed local SFTP/SCP companion request to Application
+  using the existing file-command parser. See the
   [desktop Host API](../reference/gui-host-api.md).
 
 - **Automation:** `.github/workflows` enforces hosted repository checks and publishes verified tag

@@ -24,10 +24,11 @@ import (
 // operations on memory; the test never starts a command or reads a real profile.
 func TestAuthenticatedSessionFileChannels(t *testing.T) {
 	for _, auth := range []string{"password", "publickey"} {
-		t.Run(auth, func(t *testing.T) { checkSessionFileChannels(t, auth) })
+		t.Run(auth, func(t *testing.T) { checkSessionFileChannels(t, auth, false) })
 	}
+	t.Run("dedicated-disconnect", func(t *testing.T) { checkSessionFileChannels(t, "password", true) })
 }
-func checkSessionFileChannels(t *testing.T, auth string) {
+func checkSessionFileChannels(t *testing.T, auth string, dedicatedDisconnect bool) {
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -169,6 +170,47 @@ func checkSessionFileChannels(t *testing.T, auth string) {
 		readExactly(t, pty, "probe\n")
 	}
 	echo()
+	if dedicatedDisconnect {
+		work, release, err := connection.HoldDedicatedFile(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+		if err := pty.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if work.Err() != nil {
+			t.Fatal("PTY close cancelled independently admitted work")
+		}
+		if _, unexpected, err := connection.HoldDedicatedFile(t.Context()); err == nil {
+			unexpected()
+			t.Fatal("closed PTY admitted new work")
+		}
+		drained := make(chan error, 1)
+		go func() { drained <- connection.Disconnect() }()
+		select {
+		case <-work.Done():
+		case <-time.After(3 * time.Second):
+			t.Fatal("explicit disconnect did not cancel")
+		}
+		select {
+		case <-drained:
+			t.Fatal("reported disconnect before operation cleanup")
+		default:
+		}
+		if err := release(); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-drained:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("disconnect did not join cleanup")
+		}
+		return
+	}
 	body := []byte{'A', 0, 'B'}
 	digest := sha256.Sum256(body)
 	subUse, err := connection.AcquireFileUse(t.Context())

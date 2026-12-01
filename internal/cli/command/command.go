@@ -137,6 +137,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runSSH(ctx, args[1:], input, output, interrupts)
 	}
 	if len(args) > 0 && (args[0] == "sftp" || args[0] == "scp") {
+		if len(args) > 1 && args[1] == "--via-local-host" {
+			return forwardLocalSSHFiles(ctx, args[0], args[2:], input, output)
+		}
 		return runSSHFiles(ctx, args[0], args[1:], input, output, app.RunSSHFiles)
 	}
 	if len(args) > 0 && args[0] == "connect" {
@@ -658,6 +661,9 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 	// Preserve every existing custom MCP path, including a collision with this
 	// optional management endpoint. Each Host supplies its supported routes.
 	if gui != nil {
+		if application != nil && path != LocalSSHFilePath {
+			mux.Handle(LocalSSHFilePath, authenticate(requireDesktopManagement(NewLocalSSHFileHandler(application))))
+		}
 		for _, route := range []string{guiapi.SSHPath, guiapi.SSHConfirmPath, guiapi.SerialProfilesPath, guiapi.ResizePath, guiapi.BackgroundPath, guiapi.ReleasePath, guiapi.FileTransferReloadPath, guiapi.ChannelBindingPath} {
 			if path != route {
 				mux.Handle(route, authenticate(requireDesktopManagement(gui)))

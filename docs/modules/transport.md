@@ -1,5 +1,11 @@
 # Channel and Transport Modules
 
+After SSH authentication, Application's ownership check reserves the presented public
+key and the connected network address before the Transport opens a PTY or file subsystem.
+For a host certificate the ownership key is its underlying public key. Trust checks and
+saved Channel pins still validate the actual presented credential. Independent connections
+in one Host share its reservations; physical disconnect releases each connection's use.
+
 SSH `Files.Storage` obtains allocation and inode counters using SFTP `statvfs` or
 the legacy SCP peer's filesystem `stat` on the existing parent. Neither query creates a path.
 Unsupported queries return errors. Application decides the required

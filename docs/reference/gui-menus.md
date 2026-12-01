@@ -450,7 +450,8 @@ defaults do not inherit it.
 available on serial and SSH Session context menus. They bind the clicked opaque ID and require an
 open Session. Serial transfers revalidate Host lease state, browse child-shell directory snapshots
 and render Host events from all observed clients. SSH transfers use explicit remote paths and a
-dedicated connection, with progress from this desktop's CLI child. Both use native local selection.
+dedicated connection on the executing Host. The desktop companion returns progress for the
+selected operation. Both use native local selection.
 Main rejects disconnect,
 reconnect and app/window exit during a GUI-owned file operation until completion or cancellation.
 Blocked window-close and app-quit attempts show one themed in-app notice and open the transfer

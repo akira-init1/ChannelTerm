@@ -61,6 +61,7 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, conne
 		return OpenSSHResult{}, err
 	}
 	defer finish()
+	request.Config.AcquirePeer = a.sshOwner.Acquire
 	transport, err := sshtransport.New(request.Config)
 	if err != nil {
 		return OpenSSHResult{}, err
