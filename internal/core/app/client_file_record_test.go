@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,6 +12,114 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/gofrs/flock"
 )
+
+func TestCredentialRetirementReleasesOnlyItsClientLease(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		typ           LeaseType
+		write         bool
+		closeOriginal bool
+	}{
+		{"unused terminal", LeaseTypeTerminal, false, false},
+		{"terminal with partial input", LeaseTypeTerminal, true, true},
+		{"debug", LeaseTypeDebug, false, true},
+		{"file", LeaseTypeFileTransfer, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, original := newSerialTestApplication(t)
+			a.interruptions = config.TaskInterruptions{Directory: t.TempDir()}
+			a.manager.Remove(original.ID())
+			blocked := &idleBlockingClose{Session: original, started: make(chan struct{}), release: make(chan struct{})}
+			unblock := sync.OnceFunc(func() { close(blocked.release) })
+			defer unblock()
+			if err := a.manager.RegisterWithMetadata(blocked, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+				t.Fatal(err)
+			}
+			host, ctx, finishRequest, agent := credentialTestWriter(t, a, original.ID())
+			lease, err := a.AcquireLease(ctx, original.ID(), "test-owner", tc.typ)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.write {
+				_, err = a.WriteSessionWithLease(WithControlProof(ctx, lease.Control), original.ID(), lease.Owner, session.WriteRequest{Actor: session.ActorAgent, Data: []byte("partial")})
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			finishRequest()
+			admin := transferOperator(t.Context())
+			change, err := host.ManageAgent(admin, AgentRequest{Action: "revoke", ID: agent})
+			if err != nil {
+				t.Fatal(err)
+			}
+			query := AgentRequest{Action: "enforce_retirement", Generation: change.RegistrationChange.RetiredGeneration}
+			pending := func() int {
+				t.Helper()
+				r, err := host.ManageAgent(admin, query)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return r.HostRetirement.PendingUses
+			}
+			survivor := original
+			if tc.closeOriginal {
+				select {
+				case <-blocked.started:
+				case <-time.After(3 * time.Second):
+					t.Fatal("original registration did not enter quarantine")
+				}
+				if pending() != 1 {
+					t.Fatal("credential released before physical close")
+				}
+				survivor = newFakeConnectedSession(original.ID())
+				if err := survivor.Connect(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				if err := a.manager.RegisterWithMetadata(survivor, session.SessionMetadata{Transport: "serial", Endpoint: "successor"}); err != nil {
+					t.Fatal(err)
+				}
+				unblock()
+			}
+			deadline := time.Now().Add(3 * time.Second)
+			for pending() != 0 {
+				if time.Now().After(deadline) {
+					t.Fatal("retired lease still pending")
+				}
+				time.Sleep(time.Millisecond)
+			}
+			if survivor.State() != session.StateOpen || tc.closeOriginal && original.State() != session.StateClosed {
+				t.Fatal("incorrect terminal after cleanup")
+			}
+			if !tc.closeOriginal {
+				current, err := a.SessionControl(WithLocalOperator(t.Context()), survivor.ID())
+				if err != nil || current.State != "idle" || current.Version == lease.Control.Version {
+					t.Fatal("unused lease retained its retired control proof", current.State, err)
+				}
+			}
+			if tc.typ == LeaseTypeFileTransfer {
+				rows, err := a.interruptions.List(admin)
+				want := config.InterruptedTask{ID: lease.TransferID, State: "interrupted", DeviceOutcome: "unknown"}
+				if err != nil || len(rows) != 1 || rows[0] != want {
+					t.Fatal("missing interrupted file transfer", rows, err)
+				}
+			}
+			// The old callback cannot revoke a later lease even if the caller
+			// selects the same owner token and the registration itself survived.
+			operator := WithLocalOperator(t.Context())
+			newLease, err := a.AcquireLease(operator, survivor.ID(), lease.Owner, LeaseTypeTerminal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.leases.revokeClientLease(&lease)
+			if _, err = a.RenewLease(operator, survivor.ID(), newLease.Owner); err != nil {
+				t.Fatal("old callback affected successor", err)
+			}
+			if err = a.ReleaseLease(operator, survivor.ID(), newLease.Owner); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
 
 func TestClientFileLeaseRecordFollowsOriginalCleanup(t *testing.T) {
 	for _, end := range []string{"release", "disconnect", "host shutdown", "expiry"} {
@@ -34,7 +143,7 @@ func TestClientFileLeaseRecordFollowsOriginalCleanup(t *testing.T) {
 				a.leases.mu.Lock()
 				expired, abort := a.leases.expireLocked(terminal.ID())
 				a.leases.mu.Unlock()
-				a.leases.notifyExpired(expired, abort)
+				a.leases.notifyLoss(expired, abort)
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -61,6 +170,96 @@ func TestClientFileLeaseRecordFollowsOriginalCleanup(t *testing.T) {
 				time.Sleep(time.Millisecond)
 			}
 		})
+	}
+}
+
+func TestClientLeaseCredentialReleasedOnNormalEnd(t *testing.T) {
+	for _, end := range []string{"release", "expiry", "shutdown"} {
+		t.Run(end, func(t *testing.T) {
+			a, s := newSerialTestApplication(t)
+			host, writer, finish, id := credentialTestWriter(t, a, s.ID())
+			lease, err := a.AcquireLease(writer, s.ID(), "owner", LeaseTypeTerminal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			switch end {
+			case "release":
+				err = a.ReleaseLease(WithControlProof(writer, lease.Control), s.ID(), lease.Owner)
+			case "expiry":
+				a.leases.mu.Lock()
+				a.leases.stopExpiryLocked(s.ID())
+				expired, abort := a.leases.expireLocked(s.ID())
+				a.leases.mu.Unlock()
+				a.leases.notifyLoss(expired, abort)
+			case "shutdown":
+				err = a.Shutdown(t.Context())
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			finish()
+			if !lease.credential.accessDenied() {
+				t.Fatal("completed lease retained its credential")
+			}
+			admin := transferOperator(t.Context())
+			change, err := host.ManageAgent(admin, AgentRequest{Action: "revoke", ID: id})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := host.ManageAgent(admin, AgentRequest{Action: "enforce_retirement", Generation: change.RegistrationChange.RetiredGeneration})
+			if err != nil || r.HostRetirement.PendingUses != 0 {
+				t.Fatal("lease counted after cleanup", end, err)
+			}
+		})
+	}
+}
+
+func TestRevocationResolvesFileCancellationWithReportedProgress(t *testing.T) {
+	a, s := newSerialTestApplication(t)
+	defer a.Shutdown(t.Context())
+	host, writer, finish, id := credentialTestWriter(t, a, s.ID())
+	lease, err := a.AcquireLease(writer, s.ID(), "fixture", LeaseTypeFileTransfer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	progress := map[string]any{"sent": 25, "total": 100, "percent": 25}
+	err = a.ReportFileTransferEvent(WithControlProof(writer, lease.Control), s.ID(), lease.Owner, lease.TransferID, session.EventFileTransferProgress, "agent", progress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finish()
+	operator := WithLocalOperator(t.Context())
+	prompt, err := a.BeginFileTransferCancel(operator, s.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.leases.mu.Lock()
+	changed := a.leases.fileTransfers[s.ID()].changed
+	a.leases.mu.Unlock()
+	type answer struct {
+		result FileTransferCancelResolution
+		err    error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		result, err := a.ResolveFileTransferCancel(operator, s.ID(), prompt.RequestID, true)
+		done <- answer{result, err}
+	}()
+	select {
+	case <-changed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("confirmation did not reach the active lease")
+	}
+	if _, err := host.ManageAgent(transferOperator(t.Context()), AgentRequest{Action: "revoke", ID: id}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-done:
+		if got.err != nil || got.result != (FileTransferCancelResolution{State: "revoked", Transferred: 25, Total: 100, Percent: 25}) {
+			t.Fatal("incorrect revoked resolution", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("retirement did not resolve pending confirmation")
 	}
 }
 

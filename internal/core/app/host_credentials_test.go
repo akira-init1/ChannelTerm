@@ -146,3 +146,39 @@ func TestCredentialAdmissionRacingRetirement(t *testing.T) {
 		t.Fatal("old generation affected successor or left an admission", err)
 	}
 }
+
+func credentialTestWriter(t *testing.T, a *Application, target string) (*HostCredentials, context.Context, func(), string) {
+	t.Helper()
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+	agent, token, err := store.AddAgent("fixture", "Writer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetWriteAllowed(agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	host := NewHostCredentials(store)
+	ctx, finishRequest, err := host.Authenticate(t.Context(), token)
+	if err != nil || ctx == nil {
+		t.Fatal("authentication failed", err)
+	}
+	t.Cleanup(finishRequest)
+	_, proof, err := a.RegisterClientInstance(ctx, InstanceRegistration{Name: "fixture", Entry: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, err = a.BindClientInstance(WithInstanceProof(ctx, proof), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx = ExternalControl(ctx)
+	idle, err := a.SessionControl(ctx, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := a.BeginControl(ctx, target, controlProof(idle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host, WithControlProof(ctx, controlProof(active)), finishRequest, agent.ID
+}

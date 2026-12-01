@@ -150,7 +150,7 @@ func New(dependencies Dependencies) (*Application, error) {
 		application.access.blocked[connectionKey(key.Transport, key.Endpoint)] = true
 	}
 	application.serial.guardAccess = application.guardConnection
-	application.leases.onExpired = application.publishExpiredLease
+	application.leases.onLoss = application.publishLeaseLoss
 	application.idle.policy = dependencies.Idle
 	application.transfers.settings = dependencies.FileTransfer
 	profiles, err := compileProfileGrants(dependencies.FileTransfer)
@@ -504,6 +504,12 @@ func (a *Application) writeToRegistration(ctx context.Context, terminal session.
 			}
 			a.leases.mu.Lock()
 			controlErr = a.checkControlLocked(ctx, terminal, ref, owner)
+			if controlErr == nil && owner != "" {
+				if lease := a.leases.leases[terminal.ID()]; lease.credential != nil && !lease.writeAttempted {
+					lease.writeAttempted = true
+					a.leases.leases[terminal.ID()] = lease
+				}
+			}
 			a.leases.mu.Unlock()
 			if controlErr != nil {
 				return written, controlErr
@@ -542,14 +548,17 @@ func (a *Application) AcquireLease(ctx context.Context, identifier, owner string
 	if err != nil {
 		return SessionLease{}, err
 	}
-	var journal *config.TaskInterruptions
-	if typ == LeaseTypeFileTransfer {
-		journal = &a.interruptions
-	}
-	return a.acquireSessionLease(ctx, terminal, reference, owner, typ, journal)
+	return a.acquireSessionLease(ctx, terminal, reference, owner, typ, &clientLeaseResources{a.interruptions, requestCredentialUse(ctx)})
 }
 
-func (a *Application) acquireSessionLease(ctx context.Context, terminal session.Session, reference, owner string, typ LeaseType, journal *config.TaskInterruptions) (SessionLease, error) {
+// Subordinate task leases use their enclosing task's credential and journal.
+// A directly issued lease must own these resources itself.
+type clientLeaseResources struct {
+	journal config.TaskInterruptions
+	issuer  *credentialUse
+}
+
+func (a *Application) acquireSessionLease(ctx context.Context, terminal session.Session, reference, owner string, typ LeaseType, client *clientLeaseResources) (SessionLease, error) {
 	// Publish the acquisition and its output cursor before a competing writer
 	// or normal release can use this Session gate.
 	gate := a.leases.gate(terminal.ID())
@@ -568,9 +577,9 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 		if pending && err == nil {
 			err = fmt.Errorf("%w; clear the shell line with Ctrl+C before starting file transfer", ErrTerminalCommandInputPending)
 		}
-		if err == nil && journal != nil {
+		if err == nil && client != nil {
 			admission, cancel := context.WithTimeout(ctx, 5*time.Second)
-			draft.fileRecord, err = openTaskRecord(admission, *journal, draft.TransferID)
+			draft.fileRecord, err = openTaskRecord(admission, client.journal, draft.TransferID)
 			cancel()
 		}
 		if err != nil {
@@ -579,7 +588,12 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 		}
 	}
 	presentationCursor := sessionOutputCursor(terminal)
-	lease, err := a.leases.publishUnderGate(draft, check, func(lease *SessionLease) {
+	lease, err := a.leases.publishUnderGate(draft, check, func(lease *SessionLease) error {
+		if client != nil && client.issuer != nil {
+			if err := a.leases.bindCredentialLocked(lease, client.issuer); err != nil {
+				return err
+			}
+		}
 		if controlExternal(ctx) {
 			r := a.leases.controls.entries[terminal.ID()]
 			if r.view.State != "active" {
@@ -589,6 +603,7 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 			lease.Control = ControlProof{Version: r.view.Version, OperationID: r.view.OperationID}
 			lease.controlKind, _ = ctx.Value(controlKindKey{}).(string)
 		}
+		return nil
 	})
 	if err != nil {
 		if draft.fileRecord != nil {
@@ -608,8 +623,11 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 			"output_cursor": uint64(presentationCursor),
 		}),
 	})
-	if journal != nil {
+	if client != nil && typ == LeaseTypeFileTransfer {
 		lease.CheckpointTarget = a.fileCheckpointTarget(ctx, terminal.ID(), reference)
+	}
+	if lease.credential != nil && lease.credential.accessDenied() {
+		return SessionLease{}, ErrClientPermissionDenied
 	}
 	return lease, nil
 }
@@ -631,8 +649,13 @@ func (a *Application) leaseMutationCheck(ctx context.Context, terminal session.S
 		if err := a.checkControlLocked(ctx, terminal, reference, ""); err != nil {
 			return err
 		}
-		if lease, ok := a.leases.leases[terminal.ID()]; ok && controlExternal(ctx) && !sameController(ClientIdentityFromContext(ctx), lease.Client) {
-			return ErrLeaseNotOwned
+		if lease, ok := a.leases.leases[terminal.ID()]; ok {
+			if lease.credential != nil && lease.credential.accessDenied() {
+				return ErrClientPermissionDenied
+			}
+			if controlExternal(ctx) && !sameController(ClientIdentityFromContext(ctx), lease.Client) {
+				return ErrLeaseNotOwned
+			}
 		}
 		return nil
 	}
@@ -689,6 +712,7 @@ func (a *Application) releaseLease(terminal session.Session, reference, owner st
 		return err
 	}
 	if released {
+		defer lease.finishCredential()
 		presentationCursor := sessionOutputCursor(terminal)
 		terminal.PublishEvent(session.Event{
 			Type:   session.EventLeaseReleased,
@@ -729,13 +753,19 @@ func fileTransferLeaseEventMetadata(lease SessionLease, metadata map[string]any)
 	return metadata
 }
 
-func (a *Application) publishExpiredLease(lease SessionLease, abortSession bool) {
+func (a *Application) publishLeaseLoss(lease SessionLease, abortSession bool) {
+	reason, message := "lease_expired", "lease expired"
+	if lease.State == "revoked" {
+		reason, message = "permission_revoked", "lease credential retired"
+	}
 	if abortSession {
 		// Publish the events before closing. The timer cannot wait for the
 		// write gate, because closing the stream may be what releases it.
 		defer func() {
-			go a.closeTaskRegistration(lease.SessionID, lease.sessionReference, "lease_expired")
+			go a.closeTaskRegistration(lease.SessionID, lease.sessionReference, reason)
 		}()
+	} else {
+		defer lease.finishCredential()
 	}
 	terminal, ref, ok := a.manager.GetWithReference(lease.SessionID)
 	if !ok || ref != lease.sessionReference || terminal.ID() != lease.SessionID {
@@ -749,8 +779,8 @@ func (a *Application) publishExpiredLease(lease SessionLease, abortSession bool)
 			Actor:  string(session.ActorSystem),
 			Metadata: map[string]any{
 				"transfer_id":    lease.TransferID,
-				"error":          "lease expired",
-				"reason":         "lease_expired",
+				"error":          message,
+				"reason":         reason,
 				"lease_released": true,
 			},
 		})
@@ -763,7 +793,7 @@ func (a *Application) publishExpiredLease(lease SessionLease, abortSession bool)
 			"type":          string(lease.Type),
 			"created_at":    lease.CreatedAt.Format(time.RFC3339Nano),
 			"expires_at":    lease.ExpiresAt.Format(time.RFC3339Nano),
-			"state":         "expired",
+			"state":         lease.State,
 			"output_cursor": uint64(presentationCursor),
 		}),
 	})

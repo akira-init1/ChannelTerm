@@ -392,6 +392,14 @@ when a leased write is still in flight. Channel has no generic write cancellatio
 blocked I/O. Already delivered bytes cannot be rolled back. Local closure does not prove that a
 device-side program exited, its TTY recovered, or reconnecting is safe.
 
+A lease issued directly to an HTTP Agent holds an independent credential use.
+Retirement invalidates its matching control proof and immediately fences writes.
+An untouched terminal lease leaves its Session open. A terminal lease that
+attempted a write can have left partial input, so the Host quarantines its
+original registration. File-transfer and debug leases also require quarantine.
+The pending-use count includes physical closure and interruption-record cleanup.
+Subordinate task leases follow the recovery policy of their owning worker.
+
 Acquiring a `file-transfer` lease allocates a fresh random `transfer_id` for Session event correlation.
 A persistent Host records a client-executed lease before publishing it and rechecks the original
 registration after storage returns. Its TTL starts at publication. A managed serial worker already owns

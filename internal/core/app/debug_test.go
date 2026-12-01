@@ -11,7 +11,7 @@ import (
 func TestDebugLeaseExpiryFailsClosedWithoutActiveWrite(t *testing.T) {
 	c := newLeaseCoordinatorWithTTL(10 * time.Millisecond)
 	expired := make(chan bool, 1)
-	c.onExpired = func(_ SessionLease, abort bool) { expired <- abort }
+	c.onLoss = func(_ SessionLease, abort bool) { expired <- abort }
 	if _, e := c.acquire("s", "debug-owner", LeaseTypeDebug); e != nil {
 		t.Fatal(e)
 	}

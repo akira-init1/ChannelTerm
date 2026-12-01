@@ -1237,7 +1237,7 @@ func (*acquireLeaseTool) Name() string { return "terminal_acquire_lease" }
 
 // Description explains that readers remain available while other writers fail immediately.
 func (*acquireLeaseTool) Description() string {
-	return "Acquire one exclusive Session lease. Readers continue normally; other writers fail until release."
+	return "Acquire one exclusive Session lease. Readers continue normally and other writers fail until release. When this Host retires the acquiring Agent credential, it revokes the lease and closes the original Session if terminal recovery is uncertain."
 }
 
 // InputSchema describes the target, opaque owner capability, and lease type.
@@ -1342,9 +1342,9 @@ type resolveFileTransferCancelTool struct{ *sessionTools }
 // Name returns the stable cancellation-resolution Tool identifier.
 func (*resolveFileTransferCancelTool) Name() string { return "terminal_resolve_file_transfer_cancel" }
 
-// Description explains that only cancel=true stops a transfer.
+// Description distinguishes the human answer from an independent loss of the lease.
 func (*resolveFileTransferCancelTool) Description() string {
-	return "Resolve a file-transfer cancellation confirmation; false resumes and true waits for safe cleanup and lease release."
+	return "Resolve a file-transfer cancellation confirmation. False resumes the transfer. True waits for the owner's cleanup and lease release. An expired or revoked lease reports that outcome while physical cleanup may still be running."
 }
 
 // InputSchema describes the request ID and explicit confirmation answer.

@@ -81,7 +81,8 @@ A currently active generation receives HTTP 409. A successful response contains
 that the runtime has no admitted HTTP requests or guarded operations left for that
 reference. A well-formed reference absent from this store and runtime also reports zero.
 The response supplies no evidence of historical issuance, remote device state,
-independently held leases, or another Host's cleanup. External RSP bridges and
+or another Host's cleanup. A client-owned lease counts through release or
+quarantine of its original Session. External RSP bridges and
 managed GDB/MI operations started by the retired Agent each count as a pending
 use through cleanup. The external bridge closes its original serial registration.
 Managed GDB attempts bounded detach and verifies the restored shell before

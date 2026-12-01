@@ -296,7 +296,8 @@ after another credential has been issued for the same Agent.
 
 The JSON `host_retirement` identifies the runtime instance and the selected generation.
 `pending_uses` counts admitted HTTP requests and guarded operations still outstanding
-at publication. Repeat on the same instance to see the count reach zero. Inspect task
+at publication, including independently held Agent leases and active debug operations.
+Repeat on the same instance to see the count reach zero. Inspect task
 status for cleanup and partial results. Bytes already delivered and completed device
 operations remain observable. A Host restart produces a new instance ID.
 Each response covers one instance. For a withdrawal limited to one Channel,

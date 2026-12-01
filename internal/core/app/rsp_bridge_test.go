@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/debugger"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/gofrs/flock"
@@ -195,38 +194,8 @@ func TestRetiredCredentialClosesDetachedRSPBridge(t *testing.T) {
 			if err := a.manager.RegisterWithMetadata(blocked, session.SessionMetadata{Transport: "serial", Endpoint: "TEST-NO-HARDWARE"}); err != nil {
 				t.Fatal(err)
 			}
-			store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
-			agent, token, err := store.AddAgent("fixture", "Debugger")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := store.SetWriteAllowed(agent.ID, true); err != nil {
-				t.Fatal(err)
-			}
-			host := NewHostCredentials(store)
-			ctx, finishRequest, err := host.Authenticate(t.Context(), token)
-			if err != nil || ctx == nil {
-				t.Fatal("authentication failed", err)
-			}
-			defer finishRequest()
-			_, proof, err := a.RegisterClientInstance(ctx, InstanceRegistration{Name: "fixture", Entry: "test"})
-			if err != nil {
-				t.Fatal(err)
-			}
-			ctx, err = a.BindClientInstance(WithInstanceProof(ctx, proof), "mcp")
-			if err != nil {
-				t.Fatal(err)
-			}
-			ctx = ExternalControl(ctx)
-			idle, err := a.SessionControl(ctx, original.ID())
-			if err != nil {
-				t.Fatal(err)
-			}
-			active, err := a.BeginControl(ctx, original.ID(), controlProof(idle))
-			if err != nil {
-				t.Fatal(err)
-			}
-			result, err := a.StartRSPBridge(WithControlProof(ctx, controlProof(active)), bridgeRequest())
+			host, ctx, finishRequest, id := credentialTestWriter(t, a, original.ID())
+			result, err := a.StartRSPBridge(ctx, bridgeRequest())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -248,7 +217,7 @@ func TestRetiredCredentialClosesDetachedRSPBridge(t *testing.T) {
 				}
 			}
 			admin := transferOperator(t.Context())
-			resultChange, err := host.ManageAgent(admin, AgentRequest{Action: "revoke", ID: agent.ID})
+			resultChange, err := host.ManageAgent(admin, AgentRequest{Action: "revoke", ID: id})
 			if err != nil {
 				t.Fatal(err)
 			}

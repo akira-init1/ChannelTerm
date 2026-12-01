@@ -333,6 +333,9 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	if owner != "" && (!leased || lease.Owner != owner || lease.sessionReference != ref) {
 		return ErrLeaseNotOwned
 	}
+	if owner != "" && lease.credential != nil && lease.credential.accessDenied() {
+		return ErrClientPermissionDenied
+	}
 	if recovery, _ := ctx.Value(controlRecoveryKey{}).(bool); recovery && owner != "" {
 		return nil
 	}

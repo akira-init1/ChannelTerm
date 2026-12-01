@@ -753,16 +753,18 @@ func (d *attachInputDispatcher) resolveExternalTransferCancellationConfirmation(
 		_ = d.writeLocal([]byte("\r\n[ChannelTerm] Cancellation answer could not be confirmed (the request may have expired or ended): " + err.Error() + "\r\n"))
 		return
 	}
-	if !cancel && state == "resumed" {
+	switch {
+	case !cancel && state == "resumed":
 		_ = d.writeLocal(fileTransferResumedText)
-		if presenter, ok := d.terminal.(fileTransferCancelPromptPresenter); ok {
-			presenter.fileTransferCancelPromptFinished()
-		}
-	} else if state == "completed" {
+	case state == "completed":
 		_ = d.writeLocal([]byte("\r\n[ChannelTerm] File transfer already completed.\r\n"))
-		if presenter, ok := d.terminal.(fileTransferCancelPromptPresenter); ok {
-			presenter.fileTransferCancelPromptFinished()
-		}
+	case state == "revoked" || state == "expired":
+		_ = d.writeLocal([]byte("\r\n[ChannelTerm] File-transfer lease " + state + ". Device outcome is unconfirmed.\r\n"))
+	default:
+		return
+	}
+	if presenter, ok := d.terminal.(fileTransferCancelPromptPresenter); ok {
+		presenter.fileTransferCancelPromptFinished()
 	}
 }
 

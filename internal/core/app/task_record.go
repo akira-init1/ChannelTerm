@@ -61,12 +61,9 @@ func interruptClientFileRecord(record *config.ActiveTaskRecord) error {
 	return nil
 }
 
-// interruptFileLeases releases durable markers after the Manager and Host
-// workers stop. A client-executed transfer can still have an unknown outcome.
-func (a *Application) interruptFileLeases() error {
-	if a.interruptions.Directory == "" {
-		return nil
-	}
+// interruptClientLeases releases credentials and durable file markers after the
+// Manager and Host workers stop. A client's transfer can have an unknown outcome.
+func (a *Application) interruptClientLeases() error {
 	var err error
 	c := a.leases
 	c.mu.Lock()
@@ -81,12 +78,13 @@ func (a *Application) interruptFileLeases() error {
 		if !ok {
 			lease = c.recovering[id]
 		}
-		var record *config.ActiveTaskRecord
-		if lease.fileRecord != nil {
-			record = c.removeRegistrationLocked(id, lease.sessionReference)
+		var interrupted SessionLease
+		if lease.fileRecord != nil || lease.credential != nil {
+			interrupted = c.removeRegistrationLocked(id, lease.sessionReference)
 		}
 		c.mu.Unlock()
-		err = errors.Join(err, interruptClientFileRecord(record))
+		err = errors.Join(err, interruptClientFileRecord(interrupted.fileRecord))
+		interrupted.finishCredential()
 		gate.Unlock()
 	}
 	return err

@@ -20,13 +20,13 @@ func TestFileTransferExpiryExcludesWritersWhileWaitingForPeer(t *testing.T) {
 				a, terminal := newSerialTestApplication(t)
 				a.leases.ttl = time.Second
 				closing, proceed := make(chan struct{}), make(chan struct{})
-				a.leases.onExpired = func(lease SessionLease, abort bool) {
+				a.leases.onLoss = func(lease SessionLease, abort bool) {
 					if !abort {
 						t.Error("file-transfer expiry did not require closure")
 					}
 					close(closing)
 					<-proceed
-					a.publishExpiredLease(lease, abort)
+					a.publishLeaseLoss(lease, abort)
 				}
 				lease, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "transfer", LeaseTypeFileTransfer)
 				if err != nil {
@@ -121,7 +121,7 @@ func TestFileTransferExpiryIsEnforcedBeforeDelayedTimer(t *testing.T) {
 			c.leases["s"] = lease
 			c.mu.Unlock()
 			calls := 0
-			c.onExpired = func(_ SessionLease, abort bool) {
+			c.onLoss = func(_ SessionLease, abort bool) {
 				calls++
 				if !abort {
 					t.Error("expiry did not require close")
@@ -171,7 +171,7 @@ func checkDelayedLeaseExpiry(t *testing.T, typ LeaseType) {
 		a, original := newSerialTestApplication(t)
 		a.leases.ttl = time.Second
 		expired := make(chan SessionLease, 1)
-		a.leases.onExpired = func(lease SessionLease, _ bool) { expired <- lease }
+		a.leases.onLoss = func(lease SessionLease, _ bool) { expired <- lease }
 		if _, err := a.AcquireLease(WithLocalOperator(t.Context()), original.ID(), "old", typ); err != nil {
 			t.Fatal(err)
 		}
@@ -195,7 +195,7 @@ func checkDelayedLeaseExpiry(t *testing.T, typ LeaseType) {
 			t.Fatal(err)
 		}
 		for _, abort := range []bool{false, true} {
-			a.publishExpiredLease(old, abort)
+			a.publishLeaseLoss(old, abort)
 			a.leases.removeRegistration(old.SessionID, old.sessionReference)
 		}
 		synctest.Wait()

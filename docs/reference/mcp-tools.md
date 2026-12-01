@@ -1010,6 +1010,13 @@ access revocation, not proof of remote program exit, TTY restoration, or safe re
 events may be lost to observers when closure releases the retained buffers; `lease_released` does
 not mean the Session is reusable.
 
+If this Host enforces retirement of the HTTP Agent credential that acquired a
+lease, it releases an unused terminal lease and its control proof. A terminal
+lease that attempted device I/O, a file-transfer lease, or a debug lease requires
+closing the original Session. Affected file transfers publish
+`FILE_TRANSFER_FAILED(reason=permission_revoked)` and `LEASE_RELEASED(state=revoked)`.
+A persisted interruption record reports an unknown device outcome.
+
 Important errors: missing Session, invalid owner/type, or an already active lease. Safety: an owner
 is a bearer capability and should be generated randomly, retained only for the operation, and never
 logged.
@@ -1053,6 +1060,10 @@ error. A completed transfer can still return its existing `completed` result if 
 the answer. Removing the registration while the answer is waiting ends the call with an error
 when the Host has no confirmed cleanup result. A delayed confirmation timer never revokes an
 already accepted cancellation.
+
+If credential retirement ends the lease while a confirmed cancellation is
+waiting for release, the resolution reports `state: "revoked"` with the last
+reported progress. Physical cleanup can still be in progress on the Host.
 
 `terminal_file_transfer_checkpoint` requires `session_id` and the active lease `owner`. The bundled
 transfer process calls it only at safe protocol block boundaries. It returns `action: "continue"`,
