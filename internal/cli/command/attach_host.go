@@ -59,10 +59,18 @@ func ensureMCPHost(ctx context.Context, endpoint string) (*instanceMCPClient, *a
 }
 
 func connectOrStartLocalHost(ctx context.Context, address string, childCommand func() *exec.Cmd) (*instanceMCPClient, *autoStartedMCPHost, error) {
-	endpoint := httpEndpoint(address, defaultMCPPath)
 	socket, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
 	if err == nil {
 		_ = socket.Close()
+	}
+	return connectAfterHostProbe(ctx, address, err, childCommand)
+}
+
+// Only the initial TCP probe can authorize startup. Once it succeeds, return
+// the MCP handshake result even if the listener disappears between connections.
+func connectAfterHostProbe(ctx context.Context, address string, probeErr error, childCommand func() *exec.Cmd) (*instanceMCPClient, *autoStartedMCPHost, error) {
+	endpoint := httpEndpoint(address, defaultMCPPath)
+	if probeErr == nil {
 		client, _, err := connectMCPClient(ctx, endpoint)
 		return client, nil, err
 	}
@@ -71,8 +79,8 @@ func connectOrStartLocalHost(ctx context.Context, address string, childCommand f
 	}
 	// Windows reports the Winsock WSAECONNREFUSED value. Go's synthetic
 	// syscall.ECONNREFUSED on Windows has a different numeric value.
-	if !errors.Is(err, syscall.ECONNREFUSED) && !(runtime.GOOS == "windows" && errors.Is(err, syscall.Errno(10061))) {
-		return nil, nil, fmt.Errorf("probe Session Host %q: %w", endpoint, err)
+	if !errors.Is(probeErr, syscall.ECONNREFUSED) && !(runtime.GOOS == "windows" && errors.Is(probeErr, syscall.Errno(10061))) {
+		return nil, nil, fmt.Errorf("probe Session Host %q: %w", endpoint, probeErr)
 	}
 	command := childCommand()
 	ack := make(attachmentHostAck, 1)

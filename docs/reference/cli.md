@@ -908,7 +908,8 @@ Serial options and `--private` require a native serial target.
 
 When opening a serial target, `attach` starts `channelterm mcp --transport http` only after
 a TCP connection to the default `127.0.0.1:37099` listener is refused. An occupied listener must
-pass the normal MCP handshake and credential checks. A timeout, authentication failure or
+pass the normal MCP handshake and credential checks. If the listener disappears after the TCP
+probe succeeds, `attach` returns the handshake connection error. A timeout, authentication failure or
 incompatible response is reported on the selected endpoint. Host connection and startup have a
 five-second deadline. If another process wins the bind, `attach` can join that Host after
 authentication. If joining fails, the error includes the child's startup diagnostic.

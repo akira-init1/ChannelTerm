@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -11,7 +12,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -97,23 +100,36 @@ func attachmentHostCommand(t *testing.T, address string) *exec.Cmd {
 	return cmd
 }
 
-func unusedAttachAddress(t *testing.T) string {
-	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+func TestAttachHostProbeTimeoutDoesNotStartChild(t *testing.T) {
+	probeErr := &net.OpError{Op: "dial", Net: "tcp", Err: context.DeadlineExceeded}
+	client, owner, err := connectAfterHostProbe(t.Context(), "127.0.0.1:0", probeErr, func() *exec.Cmd {
+		t.Fatal("attempted to start after a probe timeout")
+		return nil
+	})
+	if client != nil || owner != nil || !errors.Is(err, probeErr) {
+		t.Fatalf("client=%v, owner=%v, err=%v, want original probe error", client, owner, err)
 	}
-	addr := l.Addr().String()
-	if err := l.Close(); err != nil {
-		t.Fatal(err)
+}
+
+// Match the wrapped native error from a refused TCP dial on the test OS.
+func refusedAttachProbe() error {
+	errno := syscall.ECONNREFUSED
+	if runtime.GOOS == "windows" {
+		errno = syscall.Errno(10061) // WSAECONNREFUSED
 	}
-	return addr
+	return &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", errno)}
 }
 
 func TestAttachHostConcurrentBindAndReuse(t *testing.T) {
-	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())
+	directory := t.TempDir()
+	t.Setenv(config.HostConfigDirectoryEnv, directory)
 	t.Setenv(httpAuthTokenEnvVar, "")
-	address := unusedAttachAddress(t)
+	reservation, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reservation.Close() })
+	address := reservation.Addr().String()
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	arrived := make(chan struct{}, 2)
@@ -122,12 +138,13 @@ func TestAttachHostConcurrentBindAndReuse(t *testing.T) {
 		client *instanceMCPClient
 		owned  *autoStartedMCPHost
 		err    error
+		child  *exec.Cmd
 	}
 	results := make(chan result, 2)
 	for range 2 {
 		cmd := attachmentHostCommand(t, address)
 		go func() {
-			client, host, err := connectOrStartLocalHost(ctx, address, func() *exec.Cmd {
+			client, host, err := connectAfterHostProbe(ctx, address, refusedAttachProbe(), func() *exec.Cmd {
 				arrived <- struct{}{}
 				select {
 				case <-start:
@@ -135,10 +152,11 @@ func TestAttachHostConcurrentBindAndReuse(t *testing.T) {
 				}
 				return cmd
 			})
-			results <- result{client, host, err}
+			results <- result{client, host, err, cmd}
 		}()
 	}
-	// Both clients observe refusal before either child can bind.
+	// Both clients have the same refusal. Release the port only when both
+	// children are ready to compete for it.
 	for range 2 {
 		select {
 		case <-arrived:
@@ -146,13 +164,18 @@ func TestAttachHostConcurrentBindAndReuse(t *testing.T) {
 			t.Fatal(ctx.Err())
 		}
 	}
+	if err := reservation.Close(); err != nil {
+		t.Fatal(err)
+	}
 	close(start)
 	owners := 0
+	var ownerChild *exec.Cmd
 	for range 2 {
 		got := <-results
 		if got.owned != nil {
 			defer got.owned.stop()
 			owners++
+			ownerChild = got.child
 		}
 		if got.client != nil {
 			_ = got.client.Close()
@@ -163,6 +186,10 @@ func TestAttachHostConcurrentBindAndReuse(t *testing.T) {
 	}
 	if owners != 1 {
 		t.Fatalf("owned Host handles = %d, want one", owners)
+	}
+	listening := attachHostEvent(t, directory, "host_started", "listening")
+	if ownerChild.Process == nil || ownerChild.Process.Pid != listening.PID {
+		t.Fatalf("owner's child = %v, listening PID = %d", ownerChild.Process, listening.PID)
 	}
 	client, owner, err := connectOrStartLocalHost(ctx, address, func() *exec.Cmd {
 		t.Fatal("attempted to start a third Host")
@@ -181,28 +208,35 @@ func TestAttachHostBindFailureRetainsBothDiagnostics(t *testing.T) {
 	directory := t.TempDir()
 	t.Setenv(config.HostConfigDirectoryEnv, directory)
 	t.Setenv(httpAuthTokenEnvVar, "")
-	address := unusedAttachAddress(t)
+	// Keep the winning listener bound throughout. A recently released
+	// ephemeral port need not yield a refused TCP probe on a mirrored network.
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	address := server.Listener.Addr().String()
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	_, owner, err := connectOrStartLocalHost(ctx, address, func() *exec.Cmd {
-		// A non-Host wins the exact port between the probe and the child bind.
-		listener, err := net.Listen("tcp", address)
-		if err != nil {
-			t.Fatal(err)
-		}
-		server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) })}
-		go server.Serve(listener)
-		t.Cleanup(func() { _ = server.Close() })
+	client, owner, err := connectAfterHostProbe(ctx, address, refusedAttachProbe(), func() *exec.Cmd {
 		return attachmentHostCommand(t, address)
 	})
-	if owner != nil || err == nil {
-		t.Fatalf("owner=%v, err=%v", owner, err)
+	var exitErr *exec.ExitError
+	if client != nil || owner != nil || !errors.As(err, &exitErr) {
+		t.Fatalf("client=%v, owner=%v, err=%v, want the child's exit error", client, owner, err)
 	}
 	for _, want := range []string{"listen for MCP Streamable HTTP", address, "Unauthorized"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in %v", want, err)
 		}
 	}
+	failure := attachHostEvent(t, directory, "host_service_error", "listen_failed")
+	if failure.PID != exitErr.Pid() || failure.Errno == 0 {
+		t.Fatalf("bind failure PID=%d errno=%d, want child PID=%d and a native error", failure.PID, failure.Errno, exitErr.Pid())
+	}
+}
+
+func attachHostEvent(t *testing.T, directory, event, reason string) lifecycleRecord {
+	t.Helper()
 	journal, err := os.Open(filepath.Join(directory, "diagnostics", "host-lifecycle.jsonl"))
 	if err != nil {
 		t.Fatal(err)
@@ -212,13 +246,10 @@ func TestAttachHostBindFailureRetainsBothDiagnostics(t *testing.T) {
 	for {
 		var record lifecycleRecord
 		if err := events.Decode(&record); err != nil {
-			t.Fatalf("no recorded bind error: %v", err)
+			t.Fatalf("reading journal for %s/%s: %v", event, reason, err)
 		}
-		if record.Event == "host_service_error" && record.Reason == "listen_failed" {
-			if record.Errno == 0 {
-				t.Fatal("bind failure omitted the OS error")
-			}
-			break
+		if record.Event == event && record.Reason == reason {
+			return record
 		}
 	}
 }
