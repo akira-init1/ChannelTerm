@@ -27,37 +27,95 @@ export async function startFixture(
       },
     },
   );
-  let diagnostics = "";
-  process.stderr.on("data", (data: Buffer) => {
-    diagnostics += data.toString();
-  });
+  // Drain stderr without retaining potentially sensitive Host diagnostics.
+  process.stderr.resume();
   const lines = createInterface({ input: process.stdout });
-  const queue: Record<string, string>[] = [];
-  let notify: ((value: Record<string, string>) => void) | undefined;
+  type Reply = Record<string, string>;
+  const pending: { accept(value: Reply): void; reject(error: Error): void }[] =
+    [];
+  let failure: Error | undefined;
+  const trace = globalThis.process.env.CHANNELTERM_DESKTOP_GATE === "1";
+  function fail(error: Error) {
+    failure ??= error;
+    for (const reader of pending.splice(0)) reader.reject(failure);
+  }
+  const closed = new Promise<void>((done) =>
+    process.once("close", () => {
+      if (trace)
+        console.log(
+          `Fixture exited pid=${process.pid} code=${process.exitCode} signal=${process.signalCode}`,
+        );
+      fail(
+        new Error(
+          `Fixture closed (pid=${process.pid}, code=${process.exitCode}, signal=${process.signalCode})`,
+        ),
+      );
+      done();
+    }),
+  );
+  process.once("error", fail);
+  process.stdin.on("error", fail);
   lines.on("line", (line) => {
-    const value = JSON.parse(line) as Record<string, string>;
-    if (notify) {
-      const done = notify;
-      notify = undefined;
-      done(value);
-    } else queue.push(value);
+    const reader = pending.shift();
+    if (!reader) return;
+    try {
+      reader.accept(JSON.parse(line) as Reply);
+    } catch {
+      const error = new Error("Invalid fixture response");
+      reader.reject(error);
+      fail(error);
+    }
   });
-  function next(): Promise<Record<string, string>> {
-    const ready = queue.shift();
-    if (ready) return Promise.resolve(ready);
+  function next(action: string): Promise<Reply> {
+    if (failure) return Promise.reject(failure);
     return new Promise((accept, reject) => {
+      // The Go scanner replies in request order. A timeout loses correlation
+      // for the whole stream; a late reply must never satisfy another action.
       const timer = setTimeout(() => {
-        notify = undefined;
-        reject(new Error(`Fixture timeout: ${diagnostics}`));
+        fail(
+          new Error(`Fixture timeout during ${action} (pid=${process.pid})`),
+        );
       }, 15000);
-      notify = (value) => {
-        clearTimeout(timer);
-        accept(value);
-      };
+      pending.push({
+        accept(value) {
+          clearTimeout(timer);
+          accept(value);
+        },
+        reject(error) {
+          clearTimeout(timer);
+          reject(error);
+        },
+      });
     });
   }
-  const ready = await next();
-  if (!ready.endpoint) throw new Error("Fixture did not publish its endpoint");
+  async function stop() {
+    process.stdin.end();
+    const timer = setTimeout(() => process.kill(), 3000);
+    try {
+      await closed;
+      if (process.exitCode !== 0)
+        throw failure ?? new Error("Fixture did not exit normally");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  let ready: Reply;
+  try {
+    ready = await next("startup");
+    if (!ready.endpoint)
+      throw new Error("Fixture did not publish its endpoint");
+    if (trace)
+      console.log(
+        `Fixture ready pid=${process.pid} port=${new URL(ready.endpoint).port}`,
+      );
+  } catch (error) {
+    try {
+      await stop();
+    } catch (cleanup) {
+      throw new AggregateError([error, cleanup], "Fixture startup failed");
+    }
+    throw error;
+  }
   return {
     endpoint: ready.endpoint,
     token,
@@ -84,21 +142,13 @@ export async function startFixture(
       );
     },
     async command(action: string, data?: string) {
+      if (failure) throw failure;
+      const response = next(action);
       process.stdin.write(JSON.stringify({ action, data }) + "\n");
-      const reply = await next();
+      const reply = await response;
       if (reply.error) throw new Error(reply.error);
       return reply;
     },
-    async stop() {
-      if (process.exitCode !== null) return;
-      const exited = new Promise<void>((done) =>
-        process.once("exit", () => done()),
-      );
-      process.stdin.end();
-      const timer = setTimeout(() => process.kill(), 3000);
-      await exited;
-      clearTimeout(timer);
-      lines.close();
-    },
+    stop,
   };
 }
