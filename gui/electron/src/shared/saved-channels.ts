@@ -2,6 +2,7 @@
 export interface SavedChannelSummary {
   id: string;
   name: string;
+  canConnect?: true;
   backend: "serial" | "ssh";
   state: "unbound" | "connected";
   terminalPermissions: ("read" | "write" | "exec" | "uboot" | "rsp")[];

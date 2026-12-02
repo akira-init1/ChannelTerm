@@ -1184,6 +1184,8 @@ function createHandlers(context: WindowContext): Record<string, Handler> {
       context.transferConfirmation.resolve(id, confirm),
     [channels.list]: () => currentHost(context).list(),
     [channels.savedChannels]: () => currentHost(context).savedChannels(),
+    [channels.connectSavedChannel]: (request) =>
+      currentHost(context).connectSavedChannel(request),
     [channels.bindSavedChannel]: (request) =>
       currentHost(context).bindSavedChannel(request),
     [channels.control]: (request) => currentHost(context).control(request),
@@ -1387,6 +1389,7 @@ function registerIPC(): void {
               : [
                     channels.connectionPolicies,
                     channels.bindSavedChannel,
+                    channels.connectSavedChannel,
                     channels.publishTabs,
                     channels.focusTab,
                     channels.control,

@@ -59,6 +59,16 @@ participating processes. A successor authenticates the peer and obtains fresh ow
 A successful file-policy reload confirms publication on the addressed Host. Revoking a
 credential globally requires confirmation from all affected Hosts before reporting completion.
 
+### SSH login delegation
+
+The default is manual connection. An authenticated human manager can publish an SSH login policy for one saved Channel and one Agent credential issuance. `on-demand` lasts until this Host exits. `persistent` additionally requires a separate HTTP Host launched with its matching `--executor-id`. The service waits for a new authorized request after every restart. A successful request opens a PTY shell, so normal target login hooks can run. Terminal observation, input, commands, files, debugging and control remain independently authorized on the exact registration.
+
+The Host snapshots the administrator's approved account, address, port, server fingerprint, client key fingerprint and absolute private-key and known-hosts paths. Each request checks current credential registration and target definition. A newly loaded key must match its approved fingerprint. A reused socket must also match the verified server key, current trust database, account and original login key. A changed client key requires fresh approval and a fresh connection. A change to previously pinned server identity requires a new saved Channel.
+
+Persistent authority lives in a protected sibling of the resolved HTTP authentication directory. For an authentication directory named `bench-host`, the sibling is `.bench-host-ssh-authority`. Keep this directory on local storage under the service account's control and outside backups restored as ordinary configuration. The designated Host rejects overlap with the HTTP, catalog or TOML configuration directory. An on-demand policy stays in memory. While that Host is running, it also checks a random issuance marker in the same protected directory. The marker grants no login by itself. Credential rotation or removal invalidates the old issuance's durable logins even while the executor is offline. Restoring the HTTP manifest, registry, catalog or TOML alone cannot restore a withdrawn persistent login. Replacing the security authority itself from a privileged backup requires separate administrative recovery.
+
+Publishing `manual` withdraws the selected issuance's connection permission and cancels its pending setup. The management response acknowledges publication. An SSH login that had already completed can have real effects. Independent work on an established registration keeps its own lifetime. Explicit disconnect closes the original connection under the normal cleanup contract. [Policy publication and requests](cli.md#saved-channels).
+
 ## Saved Channel terminal permissions
 
 An Agent needs an explicit terminal read permission to inspect a bound Channel's

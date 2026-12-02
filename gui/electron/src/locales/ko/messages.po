@@ -310,6 +310,11 @@ msgstr "MCP 도구"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_connect"
+msgstr "저장된 SSH 채널 연결"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.channel_info"
 msgstr "저장된 채널 정보 보기"
 

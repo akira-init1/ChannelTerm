@@ -41,6 +41,28 @@ Confirmation captures the Host instance and exact registrations. A newly opened 
 
 Local catalog commands and serving Hosts can select the same local catalog with `CHANNELTERM_CHANNEL_CATALOG_DIR`. Each Host authenticates its own clients. See [saved Channel configuration](configuration.md).
 
+To publish an Agent login policy, use `channelterm channel set-login policy.json [--endpoint MCP_URL]` with a management credential. Include the immutable Channel ID, Agent ID, issuance from `channelterm clients grant-ref CLIENT_ID`, mode, and the designated Host ID when applicable. Obtain both key fingerprints from independently verified public keys. Use Host-local absolute paths. This example uses placeholders:
+
+```json
+{
+  "channel_id": "CH-<id>",
+  "agent_id": "CL-<id>",
+  "credential_generation": "<issuance>",
+  "executor_id": "H-<id>",
+  "mode": "persistent",
+  "login": {
+    "endpoint": "operator@board.example",
+    "port": 22,
+    "host_key": "SHA256:<server-key>",
+    "client_key": "SHA256:<approved-client-key>",
+    "private_key": "/srv/channelterm/keys/board",
+    "known_hosts": "/srv/channelterm/keys/known_hosts"
+  }
+}
+```
+
+Use `on-demand` to limit permission to the present process. Omit `executor_id` on an undesignated Host. To withdraw this issuance's login, submit the same identifiers with `mode` set to `manual` and omit `login`. With its own registered Agent credential the client runs `channelterm channel connect CHANNEL_ID [--endpoint MCP_URL]` against the executing Host. The JSON receipt identifies the Channel and whether the connection was reused. Opening a terminal view requires its own permission. [Connection policy storage and lifecycle](configuration.md#ssh-login-delegation).
+
 On the Host account, save a terminal endpoint and inspect it offline:
 
 ```sh

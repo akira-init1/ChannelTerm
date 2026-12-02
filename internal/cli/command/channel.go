@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
@@ -29,6 +31,8 @@ func runChannel(ctx context.Context, args []string, output io.Writer) error {
   pin-ssh CHANNEL_ID SHA256_FINGERPRINT
   bind CHANNEL_ID SESSION_ID REGISTRATION_GENERATION [--endpoint MCP_URL]
   reload-terminal CHANNEL_ID [--endpoint MCP_URL]
+  set-login POLICY_JSON_FILE [--endpoint MCP_URL]
+  connect CHANNEL_ID [--endpoint MCP_URL]
 
 Manage the saved catalog of the local Host account. Create, list and info return JSON.
 Use the ID returned by create for changes. Removing a definition leaves live Sessions alone.
@@ -37,6 +41,43 @@ Pin an SSH resource to its independently verified host key before binding it.
 After binding, reload-terminal publishes this Channel's [terminal_access] rule on its executing Host.
 For bind, take session_id and registration_generation from list --json on the Host where you verified the device.`)
 		return err
+	}
+	if args[0] == "connect" {
+		endpoint := defaultMCPEndpoint
+		if len(args) == 4 && args[2] == "--endpoint" && args[3] != "" {
+			endpoint = args[3]
+		} else if len(args) != 2 {
+			return errors.New("channel connect requires CHANNEL_ID [--endpoint MCP_URL]")
+		}
+		if !config.ValidChannelID(args[1]) {
+			return errors.New("expected an immutable SSH Channel ID")
+		}
+		client, _, err := connectMCPClient(ctx, endpoint)
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		result, err := requestMCPTool(ctx, client, "channel_connect", map[string]any{"channel_id": args[1]})
+		if err != nil {
+			return err
+		}
+		var reply struct {
+			ChannelID string `json:"channel_id"`
+			Reused    *bool  `json:"reused"`
+		}
+		if err := decodeMCPContent("channel_connect", result.StructuredContent, &reply); err != nil || reply.ChannelID != args[1] || reply.Reused == nil {
+			return errors.New("invalid saved SSH connection receipt")
+		}
+		return json.NewEncoder(output).Encode(reply)
+	}
+	if args[0] == "set-login" {
+		var endpoint string
+		if len(args) == 4 && args[2] == "--endpoint" && args[3] != "" {
+			endpoint = args[3]
+		} else if len(args) != 2 {
+			return errors.New("channel set-login requires POLICY_JSON_FILE [--endpoint MCP_URL]")
+		}
+		return setChannelLogin(ctx, endpoint, args[1])
 	}
 	if args[0] == "bind" {
 		if len(args) == 4 {
@@ -139,6 +180,32 @@ For bind, take session_id and registration_generation from list --json on the Ho
 		return catalog.SetVisibility(ctx, store, args[1], args[2], visible)
 	}
 	return errors.New("invalid channel arguments; see channel --help")
+}
+
+func setChannelLogin(ctx context.Context, endpoint, path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, (32<<10)+1))
+	if err != nil {
+		return err
+	}
+	d := json.NewDecoder(bytes.NewReader(data))
+	d.DisallowUnknownFields()
+	var q app.ChannelLoginPolicy
+	if len(data) > 32<<10 || d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF {
+		return errors.New("invalid Channel login policy JSON")
+	}
+	status, err := postChannelManagement(ctx, endpoint, guiapi.ChannelLoginPolicyPath, q)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusNoContent {
+		return fmt.Errorf("publish Channel login policy: HTTP %d; check executor identity, issuance and pinned target", status)
+	}
+	return nil
 }
 
 func bindChannel(ctx context.Context, endpoint, id, sessionID, generation string) error {

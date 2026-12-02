@@ -35,17 +35,19 @@ type OpenSSHResult struct {
 // Manager owns successful Sessions, and closes them through existing lifecycle
 // handling. No SSH configuration file or discovery state is created.
 func (a *Application) OpenSSH(ctx context.Context, request OpenSSHRequest) (OpenSSHResult, error) {
-	return a.openSSH(ctx, request, func(ctx context.Context, id string, transport *sshtransport.Transport) (session.Session, *sshtransport.Connection, error) {
-		connection, stream, err := transport.OpenShellConnection(ctx)
-		if err != nil {
-			return nil, nil, err
-		}
-		core, err := session.New(id, stream)
-		if err != nil {
-			return nil, nil, errors.Join(err, stream.Close())
-		}
-		return core, connection, nil
-	})
+	return a.openSSH(ctx, request, openSSHShell)
+}
+
+func openSSHShell(ctx context.Context, id string, transport *sshtransport.Transport) (session.Session, *sshtransport.Connection, error) {
+	connection, stream, err := transport.OpenShellConnection(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	core, err := session.New(id, stream)
+	if err != nil {
+		return nil, nil, errors.Join(err, stream.Close())
+	}
+	return core, connection, nil
 }
 
 // openSSH keeps the construction seam private while using the same candidate

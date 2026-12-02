@@ -54,6 +54,7 @@ func NewHandler(application *app.Application) http.Handler {
 	mux.Handle(SerialProfilesPath, newSerialProfilesHandler(application))
 	mux.Handle(FileTransferReloadPath, fileTransferReloadHandler(application))
 	mux.Handle(ChannelBindingPath, channelBindingHandler(application))
+	mux.Handle(ChannelLoginPolicyPath, channelLoginPolicyHandler(application))
 	mux.Handle(ChannelTerminalAccessPath, channelTerminalAccessHandler(application))
 	mux.Handle(BackgroundPath, backgroundHandler(application))
 	return mux

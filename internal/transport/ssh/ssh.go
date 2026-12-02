@@ -36,6 +36,9 @@ type Config struct {
 	// paths are tried once. Invalid/missing files fail before network access.
 	PrivateKeyPaths []string
 	KnownHostsPath  string
+	// LoginKeyFingerprint restricts delegated login to one noninteractive private
+	// key. A peer accepting anonymous authentication cannot open a shell.
+	LoginKeyFingerprint string
 	// HostKeyFingerprint optionally restricts the verified server to one
 	// OpenSSH SHA256 public key before any client authentication or trust prompt.
 	HostKeyFingerprint string
@@ -149,6 +152,11 @@ func New(config Config) (*Transport, error) {
 	if err != nil {
 		return nil, err
 	}
+	if config.LoginKeyFingerprint != "" && (len(identities) != 1 || identities[0].signer == nil ||
+		gossh.FingerprintSHA256(identities[0].signer.PublicKey()) != config.LoginKeyFingerprint ||
+		config.Password != nil || config.ConfirmHostKey != nil || config.HostKeyFingerprint == "") {
+		return nil, errors.New("delegated SSH login requires a single unlocked key and a pinned trusted host")
+	}
 	verifyHostKey, err := knownhosts.New(config.KnownHostsPath)
 	var authorities map[int]string
 	if err == nil {
@@ -250,7 +258,7 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 	// Rekeying can occur after setup context ownership has ended. Pin the
 	// verified server identity to this connection so it never prompts again.
 	var establishedKey []byte
-	var hostFingerprint string
+	var verifiedServerKey gossh.PublicKey
 	var release func() error
 	sshConn, channels, requests, err := gossh.NewClientConn(conn, address, &gossh.ClientConfig{
 		User: t.config.User, Auth: auth,
@@ -298,7 +306,7 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 				release = claim
 			}
 			establishedKey = key.Marshal()
-			hostFingerprint = fingerprint
+			verifiedServerKey = key
 			return nil
 		},
 	})
@@ -324,12 +332,19 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 			close(client.ownershipDone)
 		}()
 	}
-	client.hostFingerprint = hostFingerprint
+	client.serverKey = verifiedServerKey
+	client.hostFingerprint = gossh.FingerprintSHA256(verifiedServerKey)
+	if t.config.LoginKeyFingerprint != "" && nextIdentity == 1 {
+		client.loginKey = gossh.FingerprintSHA256(t.identities[0].signer.PublicKey())
+	}
 	defer func() {
 		if err != nil {
 			_ = client.Close()
 		}
 	}()
+	if t.config.LoginKeyFingerprint != "" && client.loginKey == "" {
+		return nil, stageError("authentication", errors.New("server did not authenticate the delegated key"))
+	}
 	if err := start(client); err != nil {
 		return nil, stageError("shell", err)
 	}

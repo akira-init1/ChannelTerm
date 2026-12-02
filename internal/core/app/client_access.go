@@ -32,6 +32,8 @@ const (
 	ClientWrite
 	// ClientManage covers actions affecting other clients or Host configuration.
 	ClientManage
+	// ClientConnect admits an authenticated Agent to an independent login grant check.
+	ClientConnect
 )
 
 type clientAccessKey struct{}
@@ -131,7 +133,7 @@ func CheckClientAccess(ctx context.Context, effect ClientEffect) error {
 	if u := requestCredentialUse(ctx); u != nil && u.accessDenied() {
 		return ErrClientPermissionDenied
 	}
-	if effect != ClientRead && effect != ClientWrite && effect != ClientManage {
+	if effect != ClientRead && effect != ClientWrite && effect != ClientManage && effect != ClientConnect {
 		return ErrClientPermissionDenied
 	}
 	if localOperator(ctx) {
@@ -149,6 +151,10 @@ func CheckClientAccess(ctx context.Context, effect ClientEffect) error {
 	switch effect {
 	case ClientRead:
 		return nil
+	case ClientConnect:
+		if client.Kind == "agent" && requestCredentialUse(ctx) != nil {
+			return nil
+		}
 	case ClientWrite:
 		if access.Write {
 			return nil

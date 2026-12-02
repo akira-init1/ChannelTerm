@@ -116,6 +116,8 @@ const api: DesktopAPI = {
   disconnect: () => ipcRenderer.invoke(channels.disconnect),
   list: () => ipcRenderer.invoke(channels.list),
   savedChannels: () => ipcRenderer.invoke(channels.savedChannels),
+  connectSavedChannel: (request) =>
+    ipcRenderer.invoke(channels.connectSavedChannel, request),
   bindSavedChannel: (request) =>
     ipcRenderer.invoke(channels.bindSavedChannel, request),
   debugOverview: () => ipcRenderer.invoke(channels.debugOverview),

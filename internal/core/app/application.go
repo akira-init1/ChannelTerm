@@ -50,6 +50,10 @@ var (
 type Dependencies struct {
 	// Catalog selects the local Host's persistent terminal resource definitions.
 	Catalog config.ChannelCatalog
+	// LoginClients authenticates SSH login delegations in the serving HTTP domain.
+	LoginClients config.ClientStore
+	// ExecutorID is set only while composition holds the designated Host reservation.
+	ExecutorID string
 	// ConfigPath and ManualOnly supply the durable operator policy loaded before serving requests.
 	ConfigPath string
 	ManualOnly []config.ManualConnection
@@ -83,6 +87,7 @@ type Application struct {
 	shutdownErr     error
 	interruptions   config.TaskInterruptions
 	catalog         config.ChannelCatalog
+	logins          channelLogins
 	bindMu          sync.Mutex // serialize human confirmations within this Host
 	observe         func(LifecycleEvent)
 	configPath      string
@@ -135,6 +140,7 @@ func New(dependencies Dependencies) (*Application, error) {
 	}
 	application := &Application{
 		catalog:         dependencies.Catalog,
+		logins:          channelLogins{clients: dependencies.LoginClients, executor: dependencies.ExecutorID},
 		configPath:      dependencies.ConfigPath,
 		build:           dependencies.Build,
 		observe:         dependencies.Lifecycle,

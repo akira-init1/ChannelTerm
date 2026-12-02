@@ -9,6 +9,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
+	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
 
 // ChannelInfo is the public metadata projection of a saved resource.
@@ -48,9 +49,20 @@ func (a *Application) DiscoverChannels(ctx context.Context) ([]ChannelInfo, erro
 		}
 		a.transfers.mu.Unlock()
 	}
+	logins := a.visibleLoginGrants(ctx)
 	for _, c := range saved {
 		ref := bound[c.ID]
-		out = append(out, a.channelInfo(ctx, c, ref, live[ref], owner))
+		info := a.channelInfo(ctx, c, ref, live[ref], owner)
+		if c.Backend == "ssh" && a.logins.clients.Path != "" {
+			info.Capabilities = append(info.Capabilities, "channel.connect")
+			if g, ok := logins[c.ID]; ok && g.Matches(c) {
+				key := connectionKey(c.Backend, savedEndpoint(c))
+				if a.checkConnectionAccess(ctx, key) == nil && a.checkTransferPause(ctx, key, ref) == nil {
+					info.Permissions = append(info.Permissions, "channel.connect")
+				}
+			}
+		}
+		out = append(out, info)
 	}
 	return out, ctx.Err()
 }
@@ -198,21 +210,27 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 	if saved.Backend == "ssh" && connection == nil {
 		return errors.Join(session.ErrResourceBindingConflict, release())
 	}
-	cleanup := func() error {
-		return a.releaseChannelExecution(reference, connection, func() error {
-			a.access.mu.Lock()
-			a.access.publishTerminalPolicyLocked(reference, config.TerminalAccessRule{}, nil)
-			delete(a.access.terminalPolicies, reference)
-			delete(a.access.bindings, saved.ID)
-			a.access.mu.Unlock()
-			return release()
-		})
-	}
 	binding := channelBinding{channel: saved, reference: reference, sessionID: sessionID, generation: generation}
+	cleanup := func() error { return a.releaseBinding(binding, connection, release) }
 	if err := a.installChannelBinding(binding, cleanup); err != nil {
 		return errors.Join(err, release())
 	}
 	return nil
+}
+
+// releaseBinding retains the physical reservation through any surviving file
+// use and clears only the original registration.
+func (a *Application) releaseBinding(b channelBinding, connection *sshtransport.Connection, release func() error) error {
+	return a.releaseChannelExecution(b.reference, connection, func() error {
+		a.access.mu.Lock()
+		a.access.publishTerminalPolicyLocked(b.reference, config.TerminalAccessRule{}, nil)
+		delete(a.access.terminalPolicies, b.reference)
+		if a.access.bindings[b.channel.ID].reference == b.reference {
+			delete(a.access.bindings, b.channel.ID)
+		}
+		a.access.mu.Unlock()
+		return release()
+	})
 }
 
 // ErrChannelNotOwned means the addressed Host cannot acknowledge publication on
@@ -227,18 +245,21 @@ func (a *Application) installChannelBinding(binding channelBinding, cleanup func
 	if err := a.manager.BindResource(binding.sessionID, binding.generation, binding.channel.ID, cleanup); err != nil {
 		return err
 	}
+	a.publishBindingLocked(binding)
+	return nil
+}
+
+func (a *Application) publishBindingLocked(binding channelBinding) {
 	if a.access.bindings == nil {
 		a.access.bindings = make(map[string]channelBinding)
 	}
 	a.access.bindings[binding.channel.ID] = binding
 	a.access.publishTerminalPolicyLocked(binding.reference, config.TerminalAccessRule{}, nil)
-	return nil
 }
 
 // A saved ID selects a runtime binding. Current connection facts still have to
 // match the saved definition, including the key presented by the SSH peer.
 func (a *Application) verifyChannelTarget(saved config.SavedChannel, reference string) error {
-	endpoint := saved.Endpoint
 	if saved.Backend == "ssh" {
 		connection := a.sshConnections.connection(reference)
 		if connection == nil {
@@ -247,13 +268,19 @@ func (a *Application) verifyChannelTarget(saved config.SavedChannel, reference s
 		if saved.SSHHostKey == "" || connection.HostFingerprint() != saved.SSHHostKey {
 			return errors.New("saved Channel requires a matching pinned SSH host key")
 		}
-		user, host, _ := strings.Cut(endpoint, "@")
-		endpoint = user + "@" + net.JoinHostPort(host, strconv.Itoa(saved.SSHPort))
 	}
-	if actual := a.connectionFor(reference); actual != connectionKey(saved.Backend, endpoint) {
+	if actual := a.connectionFor(reference); actual != connectionKey(saved.Backend, savedEndpoint(saved)) {
 		return errors.New("saved Channel and Session endpoints differ")
 	}
 	return nil
+}
+
+func savedEndpoint(saved config.SavedChannel) string {
+	if saved.Backend == "ssh" {
+		user, host, _ := strings.Cut(saved.Endpoint, "@")
+		return user + "@" + net.JoinHostPort(host, strconv.Itoa(saved.SSHPort))
+	}
+	return saved.Endpoint
 }
 
 // BoundChannelReference captures the verified registration for one saved ID or

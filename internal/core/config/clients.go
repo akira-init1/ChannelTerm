@@ -338,6 +338,12 @@ func (s ClientStore) update(change func(*clientFile) error) error {
 	if err != nil {
 		return err
 	}
+	retired := make(map[string]struct{})
+	for _, c := range file.Clients {
+		if c.AgentType != "" && c.Digest != "" {
+			retired[c.Digest] = struct{}{}
+		}
+	}
 	if err := change(&file); err != nil {
 		return err
 	}
@@ -347,6 +353,16 @@ func (s ClientStore) update(change func(*clientFile) error) error {
 	}
 	if len(data)+1 > 128*1024 {
 		return errors.New("client registration file size limit reached")
+	}
+	// Withdraw durable login before changing authentication. If publishing
+	// the registry fails afterwards, the narrower login authority stays in force.
+	for _, c := range file.Clients {
+		delete(retired, c.Digest)
+	}
+	for digest := range retired {
+		if err := s.removeDelegations(credentialTagFromDigest(digest)); err != nil {
+			return fmt.Errorf("retire SSH login delegations: %w", err)
+		}
 	}
 	return writeFileAtomically(s.Path, append(data, '\n'), 0o600)
 }

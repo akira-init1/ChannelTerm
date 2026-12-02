@@ -6,7 +6,7 @@
 
 ChannelTerm vous permet de partager un vrai terminal série ou SSH avec votre client IA. Lisez la même sortie, suivez les commandes de terminal de l’IA et utilisez la carte à tour de rôle. Il fonctionne sous Windows, Linux et macOS et connecte les clients IA externes via MCP.
 
-Enregistrez un port série ou une destination SSH sous un nom et choisissez quels agents peuvent le voir avec leurs identifiants actuels. Une fois que le Host a vérifié l’association, l’agent peut utiliser ce nom pour lire la sortie du terminal, envoyer des données au terminal ou transférer des fichiers. Chaque opération nécessite sa propre autorisation. [Gérer les canaux enregistrés](docs/reference/cli.md#saved-channels).
+Enregistrez un port série ou une destination SSH sous un nom et choisissez quels agents peuvent le voir avec leurs identifiants actuels. Une fois que le Host a vérifié l’association, l’agent peut utiliser ce nom pour lire la sortie du terminal, envoyer des données au terminal ou transférer des fichiers. Chaque opération nécessite sa propre autorisation. Les connexions sont manuelles par défaut. Un administrateur peut autoriser un Agent à demander une connexion SSH avec une clé de serveur vérifiée pendant l’exécution du Host ou après le redémarrage du Host désigné. Les tâches de l’appareil ne sont jamais rejouées. [Gérer les canaux enregistrés](docs/reference/cli.md#saved-channels).
 
 Avec GDB, l’IA peut poser des points d’arrêt, parcourir un programme Linux et examiner ses variables. Connectez le port série sous Windows et lancez GDB dans WSL2, ou gardez la console partagée pendant que GDB utilise Ethernet. Pour ouvrir un pont GDB externe, l'agent doit disposer du droit `rsp` sur la connexion série enregistrée. [Choisir une configuration](#gdb-debugging).
 

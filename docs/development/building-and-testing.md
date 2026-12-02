@@ -235,6 +235,12 @@ and confirm cleanup. See the [Channel commands](../reference/cli.md#saved-channe
 
 ## Local OpenSSH integration tests
 
+Set `CHANNELTERM_TEST_EXECUTOR_CLI` to the absolute path of a freshly built ChannelTerm CLI and run
+`go test ./internal/mcp -run '^TestSSHLoginAfterExecutorCrash$' -count=1 -v` to test delegated SSH
+login through the management and Agent CLIs. The test uses an ephemeral loopback SSH peer and
+private test directories. It kills its own executor processes and checks that only a fresh
+request can log in after a restart, subject to the current delegation.
+
 Ordinary package tests also verify password fallback/retry, explicit first-host trust persistence,
 rejected changed/revoked keys, cancellation, and concurrent trust writes using ephemeral credentials.
 On Linux, `go test ./internal/cli/command -run '^TestSSHInteractiveAuthentication$'` drives the real CLI

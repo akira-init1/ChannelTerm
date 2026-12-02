@@ -14,6 +14,39 @@ type channelDiscoveryTool struct {
 	application *app.Application
 }
 
+type channelConnectTool struct{ application *app.Application }
+
+// Name returns the stable tool identifier.
+func (channelConnectTool) Name() string { return "channel_connect" }
+
+// Description specifies the connection-only effect.
+func (channelConnectTool) Description() string {
+	return "Request a fresh or existing SSH connection to an explicitly authorized saved Channel. Terminal operations require separate grants."
+}
+
+// InputSchema accepts only an immutable saved ID.
+func (channelConnectTool) InputSchema() tool.InputSchema {
+	return tool.InputSchema{Type: "object", Properties: map[string]tool.InputProperty{"channel_id": {Type: "string", Description: "Immutable saved SSH Channel ID."}}, Required: []string{"channel_id"}}
+}
+
+// Call never returns Host paths, SSH errors or terminal control capabilities.
+func (t channelConnectTool) Call(ctx context.Context, input json.RawMessage) (tool.Result, error) {
+	var q struct {
+		ChannelID string `json:"channel_id"`
+	}
+	if err := decodeDebug(input, &q); err != nil {
+		return nil, errors.New("expected only a saved SSH Channel ID")
+	}
+	reused, err := t.application.ConnectSavedSSH(ctx, q.ChannelID)
+	if err != nil {
+		if errors.Is(err, app.ErrClientPermissionDenied) {
+			return nil, app.ErrClientPermissionDenied
+		}
+		return nil, errors.New("saved SSH connection unavailable; check the executing Host, trust and login policy")
+	}
+	return tool.Result{"channel_id": q.ChannelID, "reused": reused}, nil
+}
+
 // Name returns the public MCP identifier.
 func (t channelDiscoveryTool) Name() string { return t.name }
 

@@ -11,6 +11,8 @@ func terminalToolAnnotations(name string) (*protocol.ToolAnnotations, bool) {
 	idempotent := false
 
 	switch name {
+	case "channel_connect":
+		openWorld = true
 	case "channel_info", "channel_list":
 		readOnly = true
 	case "terminal_control":

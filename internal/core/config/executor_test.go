@@ -24,7 +24,7 @@ func TestExecutorCanBeClaimedAfterProcessExit(t *testing.T) {
 	id := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(store.Path), "http-clients-"), ".json")
 	catalog := ChannelCatalog{Path: filepath.Join(catalogDir, "channels.json")}
 	if child {
-		if _, err := store.ClaimExecutor(id, catalog); err != nil {
+		if _, err := store.ClaimExecutor(id, catalog, store.Path); err != nil {
 			t.Fatal(err)
 		}
 		os.Exit(23) // Leave the process without running Host cleanup.
@@ -36,7 +36,7 @@ func TestExecutorCanBeClaimedAfterProcessExit(t *testing.T) {
 	if !errors.As(err, &exit) || exit.ExitCode() != 23 {
 		t.Fatalf("unexpected child exit: %v, %s", err, out)
 	}
-	release, err := store.ClaimExecutor(id, catalog)
+	release, err := store.ClaimExecutor(id, catalog, store.Path)
 	if err != nil {
 		t.Fatal("failed to acquire after process exit", err)
 	}
@@ -53,7 +53,7 @@ func TestExecutorReservesOnlyTheDesignatedPrivateHost(t *testing.T) {
 	}
 	id := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(store.Path), "http-clients-"), ".json")
 	catalog := ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
-	if _, err := store.ClaimExecutor("another-host", catalog); err == nil {
+	if _, err := store.ClaimExecutor("another-host", catalog, store.Path); err == nil {
 		t.Fatal("wrong identity acquired the executor")
 	}
 	child := filepath.Join(dir, "shared")
@@ -61,17 +61,27 @@ func TestExecutorReservesOnlyTheDesignatedPrivateHost(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, overlap := range []string{dir, child, filepath.Dir(dir)} {
-		if release, err := store.ClaimExecutor(id, ChannelCatalog{Path: filepath.Join(overlap, "channels.json")}); err == nil {
+		if release, err := store.ClaimExecutor(id, ChannelCatalog{Path: filepath.Join(overlap, "channels.json")}, store.Path); err == nil {
 			_ = release()
 			t.Fatal("overlapping authentication and catalog directories", overlap)
 		}
 	}
-	release, err := store.ClaimExecutor(id, catalog)
+	authority, err := store.delegationDirectory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, settingsDir := range []string{authority, filepath.Dir(authority)} {
+		if release, err := store.ClaimExecutor(id, catalog, filepath.Join(settingsDir, "config.toml")); err == nil {
+			_ = release()
+			t.Fatal("accepted restorable settings directory overlapping live SSH authority", settingsDir)
+		}
+	}
+	release, err := store.ClaimExecutor(id, catalog, store.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer release()
-	if duplicate, err := store.ClaimExecutor(id, catalog); !errors.Is(err, ErrChannelOwned) {
+	if duplicate, err := store.ClaimExecutor(id, catalog, store.Path); !errors.Is(err, ErrChannelOwned) {
 		if duplicate != nil {
 			_ = duplicate()
 		}
@@ -80,7 +90,7 @@ func TestExecutorReservesOnlyTheDesignatedPrivateHost(t *testing.T) {
 	if err := release(); err != nil {
 		t.Fatal(err)
 	}
-	successor, err := store.ClaimExecutor(id, catalog)
+	successor, err := store.ClaimExecutor(id, catalog, store.Path)
 	if err != nil {
 		t.Fatal("successor rejected", err)
 	}
@@ -88,7 +98,7 @@ func TestExecutorReservesOnlyTheDesignatedPrivateHost(t *testing.T) {
 	if err := release(); err != nil {
 		t.Fatal(err)
 	}
-	if duplicate, err := store.ClaimExecutor(id, catalog); !errors.Is(err, ErrChannelOwned) {
+	if duplicate, err := store.ClaimExecutor(id, catalog, store.Path); !errors.Is(err, ErrChannelOwned) {
 		if duplicate != nil {
 			_ = duplicate()
 		}

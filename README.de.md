@@ -6,7 +6,7 @@
 
 ChannelTerm lässt Sie und Ihren KI-Client ein echtes serielles oder SSH-Terminal teilen. Lesen Sie dieselbe Geräteausgabe, verfolgen Sie KI-Terminalbefehle und bedienen Sie das Board abwechselnd. Es läuft unter Windows, Linux und macOS und bindet externe KI-Clients über MCP an.
 
-Speichere einen seriellen oder SSH-Endpunkt unter einem Namen und lege fest, welche Agent-Zugangsdaten ihn sichtbar machen. Sobald der Host die Zuordnung bestätigt hat, kann der Agent unter diesem Namen Terminalausgaben lesen, Eingaben senden oder Dateien übertragen. Für diese Vorgänge gelten eigene Berechtigungen. [Gespeicherte Kanäle verwalten](docs/reference/cli.md#saved-channels).
+Speichere einen seriellen oder SSH-Endpunkt unter einem Namen und lege fest, welche Agent-Zugangsdaten ihn sichtbar machen. Sobald der Host die Zuordnung bestätigt hat, kann der Agent unter diesem Namen Terminalausgaben lesen, Eingaben senden oder Dateien übertragen. Für diese Vorgänge gelten eigene Berechtigungen. Verbindungen werden standardmäßig manuell hergestellt. Administratoren können einem Agenten erlauben, während der Laufzeit dieses Hosts oder nach einem Neustart des festgelegten Hosts eine SSH-Verbindung mit geprüftem Hostschlüssel anzufordern. Geräteaufgaben werden dabei nie erneut ausgeführt. [Gespeicherte Kanäle verwalten](docs/reference/cli.md#saved-channels).
 
 Mit GDB kann die KI Haltepunkte setzen, Linux-Programme schrittweise ausführen und Variablen prüfen. Verbinden Sie den seriellen Port unter Windows und starten Sie GDB in WSL2, oder behalten Sie die gemeinsame Konsole, während GDB das Board über Ethernet erreicht. Um eine externe GDB-Brücke zu öffnen, benötigt der Agent die Berechtigung `rsp` für die serielle Registrierung. [Debugging-Aufbau wählen](#gdb-debugging).
 

@@ -123,6 +123,10 @@ HTTP 204 confirms publication on this Host. An affected write, command, boot tas
 credential reference or unavailable temporary registration. An Agent or
 browser origin receives 403. [CLI workflow](cli.md#temporary-session-terminal-access).
 
+## Saved SSH connection delegation
+
+`POST /gui/v1/channels/login-policy` publishes the management request used by `channel set-login`. It requires a non-delegated human management credential and rejects an Origin header, query parameters and unknown JSON fields. HTTP 204 acknowledges publication. HTTP 403 rejects the caller, 400 rejects malformed input, and 422 indicates an unusable policy or executor. The desktop directory submits a separate `channel_connect` MCP call only when the user selects an authorized SSH resource. [Request fields and modes](cli.md#saved-channels).
+
 ## Saved Channel binding
 
 `POST /gui/v1/channels/terminal-access` takes `{"channel_id":"CH-..."}` from a

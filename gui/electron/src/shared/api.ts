@@ -264,6 +264,7 @@ export interface DesktopAPI {
   ): Promise<Result<void>>;
   debugOverview(): Promise<Result<DebugOverview>>;
   savedChannels(): Promise<Result<SavedChannelSummary[]>>;
+  connectSavedChannel(request: SavedChannelTarget): Promise<Result<void>>;
   bindSavedChannel(request: SavedChannelBinding): Promise<Result<void>>;
   windowInfo(): Promise<Result<WindowInfo>>;
   openProjectHomepage(): Promise<Result<void>>;
@@ -427,6 +428,7 @@ export const channels = {
   debugOverview: "host:debug-overview",
   savedChannels: "host:saved-channels",
   bindSavedChannel: "host:bind-saved-channel",
+  connectSavedChannel: "host:connect-saved-channel",
   serialProfiles: "host:serial-profiles",
   changeSerialProfile: "host:change-serial-profile",
   serialPorts: "host:serial-ports",

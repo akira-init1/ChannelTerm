@@ -1,6 +1,10 @@
 // These descriptors are extracted into the existing Lingui PO catalogs.
 export const activityMessages = [
   /* i18n */ {
+    id: "activityMonitor.tool.channel_connect",
+    message: "Connect Saved SSH Channel",
+  },
+  /* i18n */ {
     id: "activityMonitor.tool.channel_info",
     message: "Inspect Saved Channel",
   },

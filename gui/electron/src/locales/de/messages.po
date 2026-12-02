@@ -310,6 +310,11 @@ msgstr "MCP-Werkzeug"
 
 #. js-lingui-explicit-id
 #: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_connect"
+msgstr "Gespeicherten SSH-Kanal verbinden"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
 msgid "activityMonitor.tool.channel_info"
 msgstr "Gespeicherten Kanal anzeigen"
 

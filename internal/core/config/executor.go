@@ -12,7 +12,7 @@ import (
 // service. Catalog backups must exclude its private authentication directory.
 // The returned release belongs to the service through shutdown. The kernel
 // also releases the identity when the process exits without cleanup.
-func (s ClientStore) ClaimExecutor(id string, catalog ChannelCatalog) (func() error, error) {
+func (s ClientStore) ClaimExecutor(id string, catalog ChannelCatalog, settingsPath string) (func() error, error) {
 	authDir := filepath.Dir(s.Path)
 	data, err := readBoundedAuthFile(filepath.Join(authDir, "http-host.json"), 4096)
 	if err != nil {
@@ -31,6 +31,22 @@ func (s ClientStore) ClaimExecutor(id string, catalog ChannelCatalog) (func() er
 	release, err := reserveLocalExecution("channelterm-executor-" + id)
 	if err != nil {
 		return nil, fmt.Errorf("claim designated Host: %w", err)
+	}
+	authority, err := s.delegationDirectory()
+	if err == nil {
+		err = os.MkdirAll(authority, 0700)
+	}
+	if err == nil {
+		// Reject an authority inside either restorable configuration tree,
+		// including a symlink or junction back into those trees.
+		for _, dir := range []string{authDir, filepath.Dir(catalog.Path), filepath.Dir(settingsPath)} {
+			if err = requireSeparateDirectories(authority, dir); err != nil {
+				break
+			}
+		}
+	}
+	if err != nil {
+		return nil, errors.Join(fmt.Errorf("isolate authoritative SSH delegations: %w", err), release())
 	}
 	return sync.OnceValue(release), nil
 }

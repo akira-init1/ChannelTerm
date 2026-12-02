@@ -23,6 +23,7 @@ type activityToolDetails struct {
 
 var activityTools = map[string]activityToolDetails{
 	"channel_info":                          {},
+	"channel_connect":                       {},
 	"channel_list":                          {list: "channels"},
 	"terminal_list_sessions":                {list: "sessions"},
 	"terminal_read":                         {kind: "output", usesTimeout: true, readsBytes: true},

@@ -104,6 +104,7 @@ export function SavedChannels({
                   </small>
                 ))}
                 {!(canManage && row.state === "connected") &&
+                  !row.canConnect &&
                   !row.terminalPermissions.length &&
                   !row.filePermissions.length && (
                     <small>{t("catalog.discoveryOnly")}</small>
@@ -118,6 +119,13 @@ export function SavedChannels({
                       {t("session.attach")}
                     </button>
                   )}
+                {row.canConnect && row.state === "unbound" && (
+                  <ChannelConnect
+                    t={t}
+                    target={{ endpoint, channelID: row.id }}
+                    refresh={() => setRevision((n) => n + 1)}
+                  />
+                )}
                 {canManage && row.state === "unbound" && (
                   <ChannelBinding
                     t={t}
@@ -135,6 +143,39 @@ export function SavedChannels({
           </ul>
         ))}
     </details>
+  );
+}
+
+function ChannelConnect({
+  t,
+  target,
+  refresh,
+}: {
+  t: (id: string) => string;
+  target: SavedChannelTarget;
+  refresh: () => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  async function connect() {
+    setPending(true);
+    setError("");
+    try {
+      await unwrap(host.connectSavedChannel(target));
+      refresh();
+    } catch (cause) {
+      setError(clientErrorMessageId(cause));
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <>
+      <button type="button" disabled={pending} onClick={() => void connect()}>
+        {t("activityMonitor.tool.channel_connect")}
+      </button>
+      {error && <small role="alert">{t(error)}</small>}
+    </>
   );
 }
 

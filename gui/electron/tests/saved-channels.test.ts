@@ -52,6 +52,14 @@ test("saved Channel discovery projects only metadata visible to the current cred
     const target = { endpoint: info.endpoint, channelID: id };
     await assert.rejects(user.attach(target));
     await assert.rejects(
+      agent.connectSavedChannel({
+        ...target,
+        endpoint: "https://example.invalid/",
+      }),
+      { code: "invalid_input" },
+    );
+    await assert.rejects(agent.connectSavedChannel(target));
+    await assert.rejects(
       user.attach({ ...target, endpoint: "https://example.invalid/" }),
       { code: "invalid_input" },
     );
@@ -120,6 +128,13 @@ test("saved Channel IPC limits response fields and rejects malformed identities,
     state: "unbound",
     permissions: ["channel.discover"],
   };
+  const [authorized] = savedChannelSummaries({
+    channels: [
+      { ...row, permissions: ["channel.discover", "channel.connect"] },
+    ],
+  });
+  assert.equal(authorized?.canConnect, true);
+  assert.deepEqual(authorized?.terminalPermissions, []);
   const [connected] = savedChannelSummaries({
     channels: [
       {
@@ -176,6 +191,13 @@ test("saved Channel IPC limits response fields and rejects malformed identities,
     null,
     [row, row],
     [{ ...row, permissions: [] }],
+    [
+      {
+        ...row,
+        backend: "serial",
+        permissions: ["channel.discover", "channel.connect"],
+      },
+    ],
     [{ ...row, permissions: ["channel.discover", "file.sftp.send"] }],
     [{ ...row, permissions: ["channel.discover", "terminal.read"] }],
     [{ ...row, permissions: ["channel.discover", "terminal.exec"] }],

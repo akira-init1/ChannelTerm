@@ -237,3 +237,7 @@ Localhost testing verifies real OpenSSH and Linux PTY behavior, including on WSL
 verify Windows/macOS native console behavior, a LAN firewall, NAT, physical link loss, or another
 SSH server implementation. Repeat the shared-shell workflow with the real remote address for
 those deployment boundaries.
+
+## Unattended saved SSH connections
+
+Use a dedicated key and verify the public fingerprints of both the board and the client key. A manager publishes a login grant with `channel set-login`. An authorized Agent then requests `channel_connect` through MCP or runs `channelterm channel connect CHANNEL_ID`. An Agent using the desktop can select **Connect Saved SSH Channel** on a visible disconnected resource. The Host verifies the current grant before opening the shell. Joining the terminal and sending operations require their own grants. [Configuration and example policy](../reference/cli.md#saved-channels).

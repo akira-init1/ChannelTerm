@@ -1094,3 +1094,7 @@ releases its credential use after process and interruption-record cleanup. If a 
 submitted bytes and recovery was unconfirmed, cleanup unlocks the `DBG-` record for review. A
 verified shell probe or a startup failure before any submitted input allows the Host to retire the
 record.
+
+## Delegated saved SSH login
+
+`SetChannelLoginPolicy` authorizes one credential issuance to establish a pinned SSH connection. `ConnectSavedSSH` coordinates competing requests through Manager's endpoint opening. Only the creating request claims the saved resource. The SSH transport checks the server key and obtains the physical claim before authenticating. Manager checks the live admission fence and publishes the persistent binding, exact registration, cleanup and authenticated socket together. Another registration cannot be silently adopted. The Host publishes independent device grants against the new registration. The request carries no previously submitted payload or task. [Operator contract](../reference/configuration.md#ssh-login-delegation).

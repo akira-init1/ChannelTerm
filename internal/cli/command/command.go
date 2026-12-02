@@ -202,7 +202,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "A shared terminal-session core for human and AI access.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Commands:")
-		fmt.Fprintln(output, "  channel Manage saved Serial and SSH terminal resources")
+		fmt.Fprintln(output, "  channel Manage saved Channels and request authorized SSH login")
 		fmt.Fprintln(output, "  clients Manage independent local Host client credentials")
 		fmt.Fprintln(output, "  agent   Manage Agent identities and access, and monitor MCP tool calls")
 		fmt.Fprintln(output, "  diagnostics Export a Session diagnostic ZIP to this machine")
@@ -569,7 +569,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		}
 	}
 	if *executorID != "" {
-		release, claimErr := clientStore.ClaimExecutor(*executorID, catalog)
+		release, claimErr := clientStore.ClaimExecutor(*executorID, catalog, configPath)
 		if claimErr != nil {
 			return claimErr
 		}
@@ -581,7 +581,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		}()
 	}
 	host, err := startTerminalHost(ctx, app.Dependencies{
-		Catalog: catalog,
+		Catalog: catalog, LoginClients: clientStore, ExecutorID: *executorID,
 		Devices: devices, Policy: resolvedPolicy, ConfigPath: configPath, ManualOnly: file.ManualOnly,
 		FileTransfer: file.FileTransfer, Idle: idlePolicy,
 		Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime},
@@ -683,7 +683,7 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 		if application != nil && path != LocalSSHFilePath {
 			mux.Handle(LocalSSHFilePath, authenticate(requireDesktopManagement(NewLocalSSHFileHandler(application))))
 		}
-		for _, route := range []string{guiapi.SSHPath, guiapi.SSHConfirmPath, guiapi.SerialProfilesPath, guiapi.ResizePath, guiapi.BackgroundPath, guiapi.ReleasePath, guiapi.FileTransferReloadPath, guiapi.ChannelBindingPath, guiapi.ChannelTerminalAccessPath} {
+		for _, route := range []string{guiapi.SSHPath, guiapi.SSHConfirmPath, guiapi.SerialProfilesPath, guiapi.ResizePath, guiapi.BackgroundPath, guiapi.ReleasePath, guiapi.FileTransferReloadPath, guiapi.ChannelBindingPath, guiapi.ChannelTerminalAccessPath, guiapi.ChannelLoginPolicyPath} {
 			if path != route {
 				mux.Handle(route, authenticate(requireDesktopManagement(gui)))
 			}

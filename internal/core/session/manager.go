@@ -125,24 +125,35 @@ func (m *Manager) BindResource(id, generation, resourceID string, cleanup func()
 	if entry.resourceID != "" {
 		return ErrResourceBindingConflict
 	}
-	for otherID, other := range m.sessions {
-		if otherID != id && other.resourceID == resourceID {
-			return ErrResourceBindingConflict
-		}
+	if m.hasResourceLocked(resourceID) {
+		return ErrResourceBindingConflict
 	}
 	entry.resourceID = resourceID
 	if entry.endTemporary != nil {
 		entry.endTemporary()
 		entry.temporary, entry.endTemporary = nil, nil
 	}
+	m.setResourceCleanupLocked(entry.metadata.Reference, cleanup)
+	m.sessions[id] = entry
+	return nil
+}
+
+func (m *Manager) hasResourceLocked(id string) bool {
+	for _, entry := range m.sessions {
+		if entry.resourceID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Manager) setResourceCleanupLocked(reference string, cleanup func() error) {
 	if cleanup != nil {
 		if m.resourceCleanup == nil {
 			m.resourceCleanup = make(map[string]func() error)
 		}
-		m.resourceCleanup[entry.metadata.Reference] = cleanup
+		m.resourceCleanup[reference] = cleanup
 	}
-	m.sessions[id] = entry
-	return nil
 }
 
 // RegistrationIdentity returns the non-secret generation and optional saved
@@ -280,6 +291,35 @@ func (m *Manager) RegisterWithMetadata(s Session, metadata SessionMetadata) erro
 // or concurrent openers can observe it. This callback must perform only local
 // bookkeeping and must never call Manager methods, wait for I/O, or close resources.
 func (m *Manager) Open(ctx context.Context, metadata SessionMetadata, reuseKey string, independent bool, create func(context.Context) (Session, error), publish func(SessionInfo)) (SessionInfo, bool, error) {
+	return m.open(ctx, metadata, reuseKey, independent, create, publish, nil)
+}
+
+// ResourceClaim binds a newly created Session before other callers can see it.
+// Manager takes ownership of Release only when it creates the registration.
+// A reused, rejected or failed candidate leaves the claim with the caller.
+type ResourceClaim struct {
+	ID string
+	// Admit checks a synchronous revocation fence immediately before publication.
+	// It must not perform I/O, wait for cleanup or call Manager.
+	Admit   func() error
+	Release func(SessionInfo) error
+}
+
+// OpenBound shares endpoint coordination with Open. A new registration is
+// visible only after assignment of its persistent ID and cleanup. An already
+// open Session must have the same binding; it cannot be adopted implicitly.
+func (m *Manager) OpenBound(ctx context.Context, metadata SessionMetadata, reuseKey string, claim ResourceClaim, create func(context.Context) (Session, error), publish func(SessionInfo)) (SessionInfo, bool, error) {
+	if claim.ID == "" || claim.Admit == nil || claim.Release == nil {
+		return SessionInfo{}, false, ErrResourceBindingConflict
+	}
+	info, created, err := m.open(ctx, metadata, reuseKey, false, create, publish, &claim)
+	if err == nil && !created && m.BoundResourceID(info.ID, info.Metadata.Reference) != claim.ID {
+		return SessionInfo{}, false, ErrResourceBindingConflict
+	}
+	return info, created, err
+}
+
+func (m *Manager) open(ctx context.Context, metadata SessionMetadata, reuseKey string, independent bool, create func(context.Context) (Session, error), publish func(SessionInfo), claim *ResourceClaim) (SessionInfo, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return SessionInfo{}, false, err
 	}
@@ -295,7 +335,7 @@ func (m *Manager) Open(ctx context.Context, metadata SessionMetadata, reuseKey s
 		m.openingDone.Add(1)
 		m.mu.Unlock()
 		defer m.openingDone.Done()
-		info, err := m.createReserved(ctx, metadata, reuseKey, create, true, publish)
+		info, err := m.createReserved(ctx, metadata, reuseKey, create, true, publish, claim)
 		return info, err == nil, err
 	}
 	key := sessionEndpointKey(metadata.Transport, reuseKey)
@@ -326,7 +366,7 @@ func (m *Manager) Open(ctx context.Context, metadata SessionMetadata, reuseKey s
 		m.openingDone.Add(1)
 		m.mu.Unlock()
 
-		info, err := m.createReserved(ctx, metadata, reuseKey, create, false, publish)
+		info, err := m.createReserved(ctx, metadata, reuseKey, create, false, publish, claim)
 
 		m.mu.Lock()
 		opening.info = info
@@ -344,7 +384,7 @@ func (m *Manager) Open(ctx context.Context, metadata SessionMetadata, reuseKey s
 
 // createReserved transfers ownership only after registration. The caller has
 // reserved an opening, so shutdown waits until any rejected candidate is closed.
-func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, reuseKey string, create func(context.Context) (Session, error), independent bool, publish func(SessionInfo)) (SessionInfo, error) {
+func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, reuseKey string, create func(context.Context) (Session, error), independent bool, publish func(SessionInfo), claim *ResourceClaim) (SessionInfo, error) {
 	setup, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(m.openingContext, cancel)
 	defer stop()
@@ -360,11 +400,15 @@ func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, 
 			err = ErrManagerClosed
 		} else if ctx.Err() != nil {
 			err = ctx.Err()
-		} else if err = m.checkSessionIDLocked(candidate.ID()); err == nil {
+		} else if err = m.checkOpenCandidateLocked(candidate.ID(), claim); err == nil {
 			metadata.Reference = m.nextReferenceLocked(metadata.Transport)
 			entry := registeredSession{generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
-			m.sessions[candidate.ID()] = entry
 			info = entry.info()
+			if claim != nil {
+				entry.resourceID = claim.ID
+				m.setResourceCleanupLocked(metadata.Reference, func() error { return claim.Release(info) })
+			}
+			m.sessions[candidate.ID()] = entry
 			if publish != nil {
 				publish(info)
 			}
@@ -382,6 +426,18 @@ func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, 
 	}
 
 	return info, err
+}
+
+func (m *Manager) checkOpenCandidateLocked(id string, claim *ResourceClaim) error {
+	if claim != nil {
+		if err := claim.Admit(); err != nil {
+			return err
+		}
+		if m.hasResourceLocked(claim.ID) {
+			return ErrResourceBindingConflict
+		}
+	}
+	return m.checkSessionIDLocked(id)
 }
 
 // publishSessionCreated records Manager registration after the Session becomes

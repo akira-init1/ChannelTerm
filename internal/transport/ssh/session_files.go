@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strconv"
 	"sync"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
@@ -41,6 +42,22 @@ func (t *Transport) OpenShellConnection(ctx context.Context) (*Connection, chann
 		return nil, nil, err
 	}
 	return c, pty, nil
+}
+
+// VerifyLogin checks a live registration against the freshly loaded trust
+// database and the single credential selected for a delegated connection.
+// The caller separately pins the endpoint and exact runtime registration.
+func (t *Transport) VerifyLogin(c *Connection) error {
+	if t.config.LoginKeyFingerprint == "" || c == nil || c.client.serverKey == nil || c.HostFingerprint() != t.config.HostKeyFingerprint ||
+		c.client.loginKey != t.config.LoginKeyFingerprint || c.client.User() != t.config.User {
+		return errors.New("SSH registration does not match the delegated account and keys")
+	}
+	select {
+	case <-c.Done():
+		return errors.New("SSH login connection closed")
+	default:
+	}
+	return t.verifyHostKey(net.JoinHostPort(t.config.Host, strconv.Itoa(t.config.Port)), c.client.RemoteAddr(), c.client.serverKey)
 }
 
 // Done signals physical disconnect, independently of PTY closure.

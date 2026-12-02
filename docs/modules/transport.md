@@ -163,6 +163,11 @@ conversion to the backend's string API; Go/backend string copies cannot be guara
 Passwords are not persisted, logged, or added to Session metadata. Callbacks must honor their context
 and return promptly after cancellation. No keyboard-interactive provider is installed.
 
+A delegated terminal login requires an explicit signing key and matching client fingerprint.
+SSH checks the approved server fingerprint and current known-hosts trust. Reuse checks the
+authenticated account, both fingerprints, and current trust before returning the same connection.
+The administrator configures the credential through the [SSH login delegation policy](../reference/configuration.md#ssh-login-delegation).
+
 Backend client, signer, SSH session, and host-key callback types never appear in exported
 configuration or method signatures. `Connect` returns only the existing `channel.Channel` contract.
 Channel and Session do not depend on the SSH library, so replacing the backend stays within the

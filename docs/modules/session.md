@@ -219,3 +219,5 @@ apply. Reopen requires a new explicit connection; old IDs and unsent input are n
 Explicit independent opens reserve a creation attempt in Manager without entering the reusable
 endpoint slot. Shutdown waits for these attempts and closes rejected candidates. See
 [SSH opening](application.md#ssh-open-invariants).
+
+A Host opening an already approved resource can use `Manager.OpenBound` to publish its resource ID and cleanup in the initial registration. It joins the ordinary endpoint opening reservation. A reused registration must already match that resource ID. Failed creation, declined publication and reuse leave the supplied claim with the caller. Successful creation transfers cleanup to Manager.

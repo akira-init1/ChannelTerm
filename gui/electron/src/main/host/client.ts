@@ -901,6 +901,34 @@ export class HostClient {
     result: Promise<SavedChannelSummary[]>;
   };
 
+  async connectSavedChannel(request: unknown): Promise<void> {
+    const connection = this.connection;
+    if (!this.client || connection.signal.aborted)
+      throw new HostError("disconnected", "Connect to a Host first.");
+    if (
+      !isSavedChannelTarget(request) ||
+      request.endpoint !== this.endpoint.href
+    )
+      throw new HostError(
+        "invalid_input",
+        "Select a Channel on the connected Host.",
+      );
+    const reply = object(
+      await this.call(
+        "channel_connect",
+        { channel_id: request.channelID },
+        connection.signal,
+      ),
+    );
+    if (connection !== this.connection || connection.signal.aborted)
+      throw new HostError("cancelled", "The selected Host changed.");
+    if (
+      reply.channel_id !== request.channelID ||
+      typeof reply.reused !== "boolean"
+    )
+      throw incompatible();
+  }
+
   async bindSavedChannel(request: unknown): Promise<void> {
     const signal = this.connection.signal;
     if (!this.client || signal.aborted)
