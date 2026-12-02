@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { openPicker } from "./session-picker.mjs";
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
@@ -13,12 +14,6 @@ async function nativeItem(desktop, id) {
       accelerator: item.accelerator,
       type: item.type,
     };
-  }, id);
-}
-async function nativeClick(desktop, id) {
-  await desktop.evaluate(({ Menu }, id) => {
-    const item = Menu.getApplicationMenu().getMenuItemById(id);
-    item.click();
   }, id);
 }
 const popup = (page) => page.locator(".menu-popup:not(.menu-submenu)");
@@ -60,7 +55,7 @@ export async function checkOfflineMenus(desktop, page) {
     window.dispatchEvent(new Event("languagechange"));
   });
   await expect(page.locator('[data-menu="window"]')).toHaveText("ウィンドウ");
-  await nativeClick(desktop, "language.en");
+  await clickNativeMenu(desktop, page, "language.en");
   await page.evaluate(() => {
     Object.defineProperty(navigator, "languages", {
       configurable: true,
@@ -69,7 +64,7 @@ export async function checkOfflineMenus(desktop, page) {
     window.dispatchEvent(new Event("languagechange"));
   });
   await expect(page.locator('[data-menu="window"]')).toHaveText("Window");
-  await nativeClick(desktop, "language.system");
+  await clickNativeMenu(desktop, page, "language.system");
   await expect(page.locator('[data-menu="window"]')).toHaveText("窗口");
   await page.evaluate(() => {
     delete navigator.languages;
@@ -199,7 +194,7 @@ export async function checkOfflineMenus(desktop, page) {
     .toBe("断开与 Host 的连接");
   assert.equal((await nativeItem(desktop, "language.zh-CN")).checked, true);
   assert.equal((await nativeItem(desktop, "language.zh-CN")).type, "radio");
-  await nativeClick(desktop, "language.ja");
+  await clickNativeMenu(desktop, page, "language.ja");
   await expect(page.locator(".app-menu > button")).toHaveText([
     "セッション",
     "ホスト",
@@ -336,7 +331,7 @@ export async function checkOfflineMenus(desktop, page) {
     .poll(async () => (await nativeItem(desktop, "view.sidebar")).checked)
     .toBe(false);
   await page.bringToFront();
-  await nativeClick(desktop, "view.sidebar");
+  await clickNativeMenu(desktop, page, "view.sidebar");
   await expect(page.locator(".sidebar")).toBeVisible();
 
   await page.locator('[data-menu="help"]').focus();
@@ -394,7 +389,7 @@ export async function checkAttachedMenus(
   await expect
     .poll(async () => (await nativeItem(desktop, "tab.close")).enabled)
     .toBe(true);
-  await nativeClick(desktop, "view.sidebar");
+  await clickNativeMenu(desktop, page, "view.sidebar");
   await expect(page.locator(".sidebar")).not.toBeVisible();
   await open(page, "session");
   await popup(page)
@@ -404,14 +399,14 @@ export async function checkAttachedMenus(
     page.getByRole("searchbox", { name: "Search Sessions" }),
   ).toBeFocused();
   await page.keyboard.press("Escape");
-  await nativeClick(desktop, "view.sidebar");
+  await clickNativeMenu(desktop, page, "view.sidebar");
   await page.bringToFront();
-  await nativeClick(desktop, "session.info");
+  await clickNativeMenu(desktop, page, "session.info");
   await expect(
     page.getByRole("tabpanel", { name: "Session status" }),
   ).toContainText(observerAttachment.sessionId);
   await expect(page.locator("#auxiliary-sidebar")).toBeHidden();
-  await nativeClick(desktop, "view.panel");
+  await clickNativeMenu(desktop, page, "view.panel");
   await open(page, "session");
   await popup(page)
     .getByRole("menuitem", { name: "File Transfer", exact: true })
@@ -480,14 +475,14 @@ export async function checkAttachedMenus(
   await expect(
     popup(page).getByRole("menuitem", { name: "Clear local display" }),
   ).toBeVisible();
-  await nativeClick(desktop, "language.ja");
+  await clickNativeMenu(desktop, page, "language.ja");
   await expect(
     popup(page).getByRole("menuitem", {
       name: "ローカル表示をクリア",
       exact: true,
     }),
   ).toBeVisible();
-  await nativeClick(desktop, "language.en");
+  await clickNativeMenu(desktop, page, "language.en");
   await popup(page)
     .getByRole("menuitem", { name: "Clear local display" })
     .click();
@@ -621,6 +616,8 @@ export async function exitFromMenu(desktop, page) {
 
 export async function exitFromNativeMenu(desktop) {
   const exited = desktop.waitForEvent("close");
-  await nativeClick(desktop, "app.quit");
+  await desktop.evaluate(({ Menu }) =>
+    Menu.getApplicationMenu().getMenuItemById("app.quit").click(),
+  );
   await exited;
 }

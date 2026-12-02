@@ -3,20 +3,25 @@ import { build } from "esbuild";
 import { build as buildRenderer } from "vite";
 import { writeNotices } from "./notices.mjs";
 
-export async function buildProcesses() {
+export async function buildMain(outfile, define = {}) {
   await build({
     entryPoints: ["src/main/index.ts"],
     define: {
+      ...define,
       __AGENT_REGISTRY__: JSON.stringify(
         await loadRegistry("../../internal/init/mcp/registry"),
       ),
     },
-    outfile: "dist/main/index.cjs",
+    outfile,
     bundle: true,
     platform: "node",
     format: "cjs",
     external: ["electron"],
   });
+}
+
+export async function buildProcesses() {
+  await buildMain("dist/main/index.cjs");
   // A sandboxed preload cannot require arbitrary Node modules or ESM files.
   await build({
     entryPoints: ["src/preload/index.ts"],

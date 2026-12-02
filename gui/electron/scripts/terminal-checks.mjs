@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { chooseSession } from "./session-picker.mjs";
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
@@ -208,13 +209,9 @@ export async function checkTerminalControls(
     );
 
     await showPreview("hidden\ndraft");
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("tab.new").click(),
-    );
+    await clickNativeMenu(desktop, page, "tab.new");
     await expect(page.locator(".terminal-empty")).toBeVisible();
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("tab.previous").click(),
-    );
+    await clickNativeMenu(desktop, page, "tab.previous");
     await expect(preview).toBeVisible();
     await expect(
       preview.getByRole("button", { name: "Paste into this target" }),
@@ -222,9 +219,7 @@ export async function checkTerminalControls(
     await page.keyboard.press("Escape");
     await expect(preview).toHaveCount(0);
     assert.equal(await read(), "", "returning to a tab cannot revive a draft");
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("tab.next").click(),
-    );
+    await clickNativeMenu(desktop, page, "tab.next");
     await expect(page.locator(".terminal-empty")).toBeVisible();
     // The native menu snapshot can still refer to the previous attachment while
     // its IPC update is pending. This step closes the rendered empty tab itself.
@@ -235,9 +230,7 @@ export async function checkTerminalControls(
     await expect(terminal).toBeVisible();
 
     await showPreview("detached\ndraft");
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("tab.close").click(),
-    );
+    await clickNativeMenu(desktop, page, "tab.close");
     await expect(preview).toHaveCount(0);
     await chooseSession(page, /SER-1/);
     await expect(terminal).toBeVisible();

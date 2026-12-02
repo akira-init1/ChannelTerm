@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 import { expectWindowWidth } from "./layout-checks.mjs";
@@ -116,11 +117,7 @@ export async function checkDevices(page, desktop, dialog, fixture) {
   await form.evaluate((element) => element.scrollTo(0, 0));
   for (const locale of locales) {
     const i18n = setupI18n({ locale, messages: menuCatalogs });
-    await desktop.evaluate(
-      ({ Menu }, locale) =>
-        Menu.getApplicationMenu().getMenuItemById(`language.${locale}`).click(),
-      locale,
-    );
+    await clickNativeMenu(desktop, page, `language.${locale}`);
     await expect(panel).toHaveAttribute("aria-label", i18n._("devices.title"));
     await expect(submit).toBeInViewport({ ratio: 1 });
     if (locale === "zh-CN")
@@ -153,8 +150,8 @@ export async function checkDevices(page, desktop, dialog, fixture) {
   await desktop.evaluate(({ BrowserWindow }, zoom) => {
     BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(zoom);
   }, zoom);
-  await desktop.evaluate(({ Menu, BrowserWindow }, size) => {
-    Menu.getApplicationMenu().getMenuItemById("language.en").click();
+  await clickNativeMenu(desktop, page, "language.en");
+  await desktop.evaluate(({ BrowserWindow }, size) => {
     BrowserWindow.getAllWindows()[0].setSize(...size);
   }, size);
   await expect(panel).toHaveAttribute("aria-label", "Device discovery");

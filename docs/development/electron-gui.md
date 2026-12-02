@@ -494,11 +494,18 @@ no test profile control or additional IPC capability ships in the application.
 
 Startup tests cover existing-listener reuse, custom-endpoint exclusion, cancellation, launch
 failure, known process exit, and suppression of duplicate launches after uncertain timeouts.
-A separate native check uses a temporary app and a detached no-hardware fixture on port 37099;
-it verifies automatic startup, reuse without an executable, authentication failure, explicit
-disconnect, and shared lifetime after GUI exit. If that port is already occupied, this check
-is reported as skipped and does not touch the existing listener. A private stop file and a
-two-minute deadline clean up only the test fixture.
+A separate native check builds a temporary copy of Main with a dynamically allocated loopback
+port compiled into its companion startup policy. It verifies automatic startup, reuse without
+an executable, authentication failure, explicit disconnect, and shared lifetime after GUI exit.
+The production build uses port 37099. The native check records its fixture PID, signals it
+through a private stop file, and checks that it exits.
+
+Run `npm run check:desktop:stability` from `gui/electron` on an interactive desktop.
+After the normal checks and production build it runs the full desktop scenario three times
+in production mode and three times in development mode. Each run starts fresh profiles and
+Hosts. The gate stops on the first failure and keeps one log per round under
+`test-results/stability-*`. For positive native menu actions, the driver activates the
+intended window and checks focus and menu availability before dispatching the action once.
 
 The Node tests cover authenticated list/attach/read/write, timeout and cancellation, duplicate detach
 and disconnect, stale attachment rejection, lease contention and recovery, buffer overwrite, Session

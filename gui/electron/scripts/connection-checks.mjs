@@ -1,3 +1,4 @@
+import { recordDesktopFailure } from "./desktop-diagnostics.mjs";
 import { readFile, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { _electron as electron, expect } from "@playwright/test";
@@ -522,6 +523,9 @@ export async function checkConnections(
       "open",
     );
     assert.deepEqual(errors, []);
+  } catch (error) {
+    await recordDesktopFailure(desktop, fixture, observer);
+    throw error;
   } finally {
     await desktop?.close();
     await observer.disconnect();

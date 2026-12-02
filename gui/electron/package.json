@@ -27,6 +27,7 @@
     "typecheck": "tsc --noEmit",
     "check": "npm run format:check && npm run typecheck && npm run test:prepared && npm run build:bundle",
     "check:desktop": "npm run check && npm run desktop:run && npm run desktop:run -- --dev",
+    "check:desktop:stability": "npm run check && node scripts/desktop-stability.mjs",
     "test": "npm run test:prepared --",
     "test:prepared": "node scripts/build-fixture.mjs && tsx --test tests/*.test.ts",
     "test:desktop": "npm run build && node scripts/build-fixture.mjs && npm run desktop:run",

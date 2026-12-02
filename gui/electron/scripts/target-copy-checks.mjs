@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 import { setupI18n } from "@lingui/core";
@@ -23,13 +24,7 @@ export async function checkTargetCopy(desktop, page, fixture, sessionId) {
     for (const locale of locales) {
       const i18n = setupI18n({ locale, messages: menuCatalogs });
       await page.bringToFront();
-      await desktop.evaluate(
-        ({ Menu }, locale) =>
-          Menu.getApplicationMenu()
-            .getMenuItemById(`language.${locale}`)
-            .click(),
-        locale,
-      );
+      await clickNativeMenu(desktop, page, `language.${locale}`);
       const button = page.getByRole("button", {
         name: i18n._("target.copy"),
         exact: true,
@@ -75,8 +70,8 @@ export async function checkTargetCopy(desktop, page, fixture, sessionId) {
       ({ clipboard }, text) => clipboard.writeText(text),
       previous,
     );
-    await desktop.evaluate(({ Menu, BrowserWindow }) => {
-      Menu.getApplicationMenu().getMenuItemById("language.en").click();
+    await clickNativeMenu(desktop, page, "language.en");
+    await desktop.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows()[0].setSize(1180, 780);
     });
   }

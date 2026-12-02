@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { chooseSession } from "./session-picker.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
@@ -15,11 +16,7 @@ async function language(desktop, page, locale) {
   await expect
     .poll(() => window.evaluate((window) => window.isFocused()))
     .toBe(true);
-  await desktop.evaluate(
-    ({ Menu }, locale) =>
-      Menu.getApplicationMenu().getMenuItemById(`language.${locale}`).click(),
-    locale,
-  );
+  await clickNativeMenu(desktop, page, `language.${locale}`);
   const i18n = setupI18n({ locale, messages: menuCatalogs });
   await expect(page.locator('[data-menu="window"]')).toHaveText(
     i18n._("menu.window"),
@@ -130,9 +127,7 @@ async function attachment(desktop, page) {
       ),
     )
     .toBe(true);
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("terminal.focus").click(),
-  );
+  await clickNativeMenu(desktop, page, "terminal.focus");
   await page.waitForFunction(() => globalThis.capturedMenuAction);
   return page.evaluate(() => globalThis.capturedMenuAction.attachment);
 }

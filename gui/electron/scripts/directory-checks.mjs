@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { chooseSession } from "./session-picker.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
@@ -145,13 +146,7 @@ export async function checkDirectory(environment) {
       },
     );
     await catalog.locator(":scope > summary").click();
-    const native = async (id) => {
-      await page.bringToFront();
-      await desktop.evaluate(
-        ({ Menu }, id) => Menu.getApplicationMenu().getMenuItemById(id).click(),
-        id,
-      );
-    };
+    const native = (id) => clickNativeMenu(desktop, page, id);
     // The background action uses the regular connection form and Host checks.
     await (
       await openDirectoryBackground(page)

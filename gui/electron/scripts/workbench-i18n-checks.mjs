@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 import { expectWindowWidth } from "./layout-checks.mjs";
@@ -20,9 +21,7 @@ export async function checkWorkbenchLocales(desktop, page, dropped = false) {
   for (const locale of locales) {
     const i18n = setupI18n({ locale, messages: menuCatalogs });
     const t = (id) => i18n._(id);
-    await desktop.evaluate(({ Menu }, locale) => {
-      Menu.getApplicationMenu().getMenuItemById(`language.${locale}`).click();
-    }, locale);
+    await clickNativeMenu(desktop, page, `language.${locale}`);
     await expect(page.locator(".host-panel .connection")).toHaveText(
       t(dropped ? "workbench.connected" : "workbench.disconnected"),
     );
@@ -79,9 +78,7 @@ export async function checkWorkbenchLocales(desktop, page, dropped = false) {
       BrowserWindow.getAllWindows()[0].setSize(...size),
     previousSize,
   );
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("language.en").click(),
-  );
+  await clickNativeMenu(desktop, page, "language.en");
   await expect(page.locator(".host-panel .connection")).toHaveText(
     dropped ? "Host connected" : "Host disconnected",
   );

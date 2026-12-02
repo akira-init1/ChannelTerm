@@ -1,12 +1,12 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 import { _electron as electron, expect } from "@playwright/test";
-import {
-  localListener,
-  defaultHostEndpoint,
-} from "../src/main/host/startup.ts";
+import { createServer } from "node:net";
+import { once } from "node:events";
+import { buildMain } from "./build.mjs";
 import { HostClient } from "../src/main/host/client.ts";
 import { startFixture } from "../tests/fixture.ts";
 
@@ -15,12 +15,6 @@ export async function checkStartup(environment, preloadArgs) {
   // This regression uses the suite's isolated endpoint, even when the user's
   // default port is occupied. Never skip the legacy-configuration recovery path.
   await checkCredentialRecovery(environment, preloadArgs);
-  if (await localListener(new AbortController().signal)) {
-    console.log(
-      "SKIP automatic Host desktop test: port 37099 is already occupied; existing listener left untouched.",
-    );
-    return;
-  }
   const directory = await mkdtemp(resolve("test-results/startup-"));
   // The parent suite still owns a live window; a second Electron process must not share its profile.
   const profile = resolve(directory, "profile");
@@ -49,14 +43,26 @@ export async function checkStartup(environment, preloadArgs) {
     }),
   );
   const control = resolve(directory, "stop-host");
+  const reservation = createServer();
+  reservation.listen(0, "127.0.0.1");
+  await once(reservation, "listening");
+  const port = reservation.address().port;
+  const endpoint = `http://127.0.0.1:${port}/mcp`;
+  try {
+    await buildMain(resolve(directory, "dist/main/index.cjs"), {
+      __DESKTOP_FIXTURE_PORT__: String(port),
+    });
+  } finally {
+    await new Promise((done) => reservation.close(done));
+  }
   const token = "ctm_" + randomBytes(32).toString("hex");
   const env = {
     ...environment,
-    CHANNELTERM_GUI_ENDPOINT: defaultHostEndpoint,
+    CHANNELTERM_GUI_ENDPOINT: endpoint,
     CHANNELTERM_HTTP_AUTH_TOKEN: token,
     CHANNELTERM_FIXTURE_STARTUP_CONTROL: control,
   };
-  const observer = new HostClient(defaultHostEndpoint, token);
+  const observer = new HostClient(endpoint, token);
   let desktop;
   let ownsFixture = false;
   const applications = [];
@@ -95,7 +101,9 @@ export async function checkStartup(environment, preloadArgs) {
     await expect(
       page.getByRole("button", { name: "Disconnect from Host", exact: true }),
     ).toBeVisible({ timeout: 20000 });
-    assert.equal(await readFile(control + ".ready", "utf8"), "ready");
+    const pid = Number(await readFile(control + ".ready", "utf8"));
+    assert.ok(Number.isSafeInteger(pid) && pid > 0);
+    console.log(`Startup fixture pid=${pid} port=${port}`);
     ownsFixture = true;
     await observer.connect();
     assert.equal((await observer.list()).length, 1);
@@ -154,14 +162,23 @@ export async function checkStartup(environment, preloadArgs) {
     if (desktop) await quit().catch(() => {});
     await observer.disconnect().catch(() => {});
     // This private control stops only our disposable fixture, never a user Host.
-    if (
-      ownsFixture ||
-      (await readFile(control + ".ready", "utf8").catch(() => "")) === "ready"
-    ) {
-      await writeFile(control, "stop");
+    // The private stop file also covers a child still starting on an error path.
+    await writeFile(control, "stop");
+    const pid = Number(
+      await readFile(control + ".ready", "utf8").catch(() => ""),
+    );
+    if (ownsFixture || pid > 0) {
       await expect
-        .poll(() => localListener(new AbortController().signal))
-        .toBe(false);
+        .poll(() => {
+          try {
+            process.kill(pid, 0);
+            return false;
+          } catch (error) {
+            if (error.code === "ESRCH") return true;
+            throw error;
+          }
+        })
+        .toBe(true);
     }
     await Promise.all(applications.map((app) => app.close().catch(() => {})));
   }
@@ -207,9 +224,7 @@ async function checkCredentialRecovery(environment, preloadArgs) {
     await expect(page.getByRole("alert")).toContainText(
       "Start the matching updated Host",
     );
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("language.zh-CN").click(),
-    );
+    await clickNativeMenu(desktop, page, "language.zh-CN");
     await expect(page.getByRole("alert")).toContainText("缺少 Host 身份文件");
     await page.screenshot({
       path: "test-results/host-credential-recovery.png",

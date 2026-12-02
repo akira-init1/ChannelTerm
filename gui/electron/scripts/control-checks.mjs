@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { chooseSession, openPicker } from "./session-picker.mjs";
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
@@ -59,9 +60,7 @@ export async function checkControl(desktop, page, observer, sessionId) {
     .getByRole("button", { name: "Take control", exact: true })
     .click();
   await expect(page.getByTestId("control-allow")).toBeEnabled();
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("view.status").click(),
-  );
+  await clickNativeMenu(desktop, page, "view.status");
   const result = page.getByTestId("control-result");
   await result.getByRole("button", { name: "Query original result" }).click();
   await expect(result).toContainText("Recovery confirmed");
@@ -141,9 +140,7 @@ export async function checkControl(desktop, page, observer, sessionId) {
   assert.equal(malformed.ok, false);
   await bottom.locator("#" + originalTab).click();
   if (!wasOpen) {
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("view.panel").click(),
-    );
+    await clickNativeMenu(desktop, page, "view.panel");
     await expect(bottom).toBeHidden();
   }
   await desktop.evaluate(({ BrowserWindow }) =>

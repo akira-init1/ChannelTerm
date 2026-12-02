@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { chooseSession } from "./session-picker.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile } from "node:fs/promises";
@@ -256,13 +257,7 @@ export async function checkUBoot(environment) {
     assert.deepEqual((await observer.read(watched.id)).data, []);
     await modal.getByRole("button", { name: "Close", exact: true }).click();
     for (const locale of locales) {
-      await desktop.evaluate(
-        ({ Menu }, locale) =>
-          Menu.getApplicationMenu()
-            .getMenuItemById(`language.${locale}`)
-            .click(),
-        locale,
-      );
+      await clickNativeMenu(desktop, page, `language.${locale}`);
       const i18n = setupI18n({ locale, messages: menuCatalogs });
       await page.locator('[data-menu="terminal"]').click();
       await page.locator('[role="menu"] [data-action="uboot.open"]').click();
@@ -307,9 +302,7 @@ export async function checkUBoot(environment) {
         .click();
     }
     // Closing the owning native window during an armed wait releases only this operation.
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("language.en").click(),
-    );
+    await clickNativeMenu(desktop, page, "language.en");
     await open();
     modal = page.locator(".uboot-dialog");
     await fillBoard();

@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 
@@ -16,9 +17,7 @@ export async function checkActivity(
   assert.equal(invalid.error.code, "cancelled");
   await observer.read(attachment.id);
   await fixture.command("agent-input", "activity-private-input");
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("view.activity").click(),
-  );
+  await clickNativeMenu(desktop, page, "view.activity");
   const panel = page.getByRole("tabpanel", { name: "Session activity" });
   await expect(panel).toBeVisible();
   await expect(panel).toContainText("not verified client identities");

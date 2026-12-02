@@ -77,12 +77,21 @@ export async function checkMCPSetup(environment) {
     ],
     { env, windowsHide: true, stdio: "ignore" },
   );
+  // Observe termination from spawn, including an exit before the GUI finishes.
+  const hostClosed = new Promise((resolve) => {
+    hostProcess.once("close", (code, signal) => resolve({ code, signal }));
+  });
+  let spawnError;
+  hostProcess.once("error", (error) => {
+    spawnError = error;
+  });
   let desktop, observer;
   try {
     let token;
     await expect
       .poll(
         async () => {
+          if (spawnError) throw spawnError;
           try {
             const manifest = join(hostDirectory, "http-host.json");
             const identity = JSON.parse(await readFile(manifest, "utf8"));
@@ -143,7 +152,16 @@ export async function checkMCPSetup(environment) {
         args: ["-r", preload, "--lang=en-US", "."],
         env: { ...env, ...overrides },
       });
+      const child = desktop.process();
+      child.once("exit", (code, signal) => {
+        console.log(
+          `MCP setup Electron exited pid=${child.pid} code=${code} signal=${signal}`,
+        );
+      });
       const page = await desktop.firstWindow();
+      page.on("crash", () =>
+        console.error(`MCP setup renderer crashed pid=${child.pid}`),
+      );
       await expect(page.locator('[data-menu="host"]')).toBeVisible();
       const offline = await page.evaluate(
         (q) => window.channelterm.agentRepair(q),
@@ -336,9 +354,19 @@ export async function checkMCPSetup(environment) {
       "PASS AI Integration identity-bound repair, ordinary Agent denial, native confirmation, preservation and credential isolation",
     );
   } finally {
-    await desktop?.close();
-    await observer?.disconnect();
-    hostProcess.kill();
-    await once(hostProcess, "exit").catch(() => {});
+    try {
+      await desktop?.close();
+    } finally {
+      try {
+        await observer?.disconnect();
+      } finally {
+        if (hostProcess.exitCode === null && hostProcess.signalCode === null)
+          hostProcess.kill();
+        const { code, signal } = await hostClosed;
+        console.log(
+          `MCP setup Host exited pid=${hostProcess.pid} port=${port} code=${code} signal=${signal}`,
+        );
+      }
+    }
   }
 }

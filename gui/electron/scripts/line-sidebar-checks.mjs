@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { chooseSession } from "./session-picker.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
@@ -30,22 +31,7 @@ export async function checkLineSidebar(environment) {
   delete options.env.ELECTRON_RUN_AS_NODE;
   let desktop, page;
   const errors = [];
-  const native = async (id) => {
-    await page.bringToFront();
-    await expect
-      .poll(() =>
-        desktop.evaluate(
-          ({ Menu }, id) =>
-            Menu.getApplicationMenu()?.getMenuItemById(id)?.enabled,
-          id,
-        ),
-      )
-      .toBe(true);
-    await desktop.evaluate(
-      ({ Menu }, id) => Menu.getApplicationMenu().getMenuItemById(id).click(),
-      id,
-    );
-  };
+  const native = (id) => clickNativeMenu(desktop, page, id);
   const launch = async () => {
     desktop = await electron.launch(options);
     page = await desktop.firstWindow();

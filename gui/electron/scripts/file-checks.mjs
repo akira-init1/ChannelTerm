@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { expect } from "@playwright/test";
 import { checkSSHAdvanced } from "./ssh-advanced-checks.mjs";
 import { checkSSHManagement } from "./ssh-management-checks.mjs";
@@ -33,8 +34,9 @@ export async function checkSSHFiles(desktop, page, fixture) {
         ),
       )
       .toBe(true);
-    await desktop.evaluate(
-      ({ Menu }, id) => Menu.getApplicationMenu().getMenuItemById(id).click(),
+    await clickNativeMenu(
+      desktop,
+      page,
       receive ? "file.receive" : "file.send",
     );
     const dialog = page.getByRole("dialog", {
@@ -273,9 +275,7 @@ export async function checkFiles(desktop, page, fixture) {
       ),
     )
     .toBe(true);
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("file.receive").click(),
-  );
+  await clickNativeMenu(desktop, page, "file.receive");
   const dialog = page.getByRole("dialog", { name: "Receive from device" });
   await expect(dialog).toBeVisible();
   const wire = dialog.getByRole("combobox", { name: "Transfer encoding" });
@@ -363,9 +363,7 @@ export async function checkFiles(desktop, page, fixture) {
       ),
     )
     .toBe(true);
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("file.resume").click(),
-  );
+  await clickNativeMenu(desktop, page, "file.resume");
   const resumeDialog = page.getByRole("dialog", { name: "Resume transfer" });
   await expect(resumeDialog).toBeVisible();
   await expect(
@@ -495,9 +493,7 @@ async function checkFileDrops(desktop, page) {
       .poll(() => desktop.evaluate(() => globalThis.dropRequests.length))
       .toBe(4);
     await expect(question).toHaveCount(0);
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("settings.transfers").click(),
-    );
+    await clickNativeMenu(desktop, page, "settings.transfers");
     const settings = page.getByRole("dialog", {
       name: "File transfer",
       exact: true,
@@ -526,15 +522,11 @@ async function checkFileDrops(desktop, page) {
       page.locator(".transfer-panel").getByRole("alert"),
     ).toContainText("The request ended or was cancelled");
     await expect(page.getByText("Fixture cancelled first item")).toHaveCount(0);
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("language.zh-CN").click(),
-    );
+    await clickNativeMenu(desktop, page, "language.zh-CN");
     await expect(
       page.locator(".transfer-panel").getByRole("alert"),
     ).toContainText("请求已结束或取消");
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("language.en").click(),
-    );
+    await clickNativeMenu(desktop, page, "language.en");
     await expect(
       page.locator(".transfer-panel").getByRole("alert"),
     ).toContainText("The request ended or was cancelled");
@@ -546,9 +538,7 @@ async function checkFileDrops(desktop, page) {
       globalThis.failDrop = false;
     });
     await page.evaluate(() => window.channelterm.saveTransferPreference("ask"));
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("file.send").click(),
-    );
+    await clickNativeMenu(desktop, page, "file.send");
     const picker = page.getByRole("dialog", {
       name: "Send to device",
       exact: true,

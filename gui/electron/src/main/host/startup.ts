@@ -8,7 +8,14 @@ import { mkdir, open } from "node:fs/promises";
 import { hostIdentityPath } from "./config";
 import { HostError } from "./errors";
 
-export const defaultHostEndpoint = "http://127.0.0.1:37099/mcp";
+// Only the isolated desktop acceptance bundle defines a different canonical
+// port at build time. Runtime configuration cannot enable arbitrary spawning.
+declare const __DESKTOP_FIXTURE_PORT__: number;
+const companionPort =
+  typeof __DESKTOP_FIXTURE_PORT__ === "undefined"
+    ? 37099
+    : __DESKTOP_FIXTURE_PORT__;
+export const defaultHostEndpoint = `http://127.0.0.1:${companionPort}/mcp`;
 
 /** Only the canonical local endpoint permits process creation; no PATH search. */
 export function companionPath(
@@ -25,7 +32,7 @@ export function companionPath(
 /** Refusal proves absence. Timeouts and other errors must never trigger a spawn. */
 export function localListener(signal: AbortSignal): Promise<boolean> {
   return new Promise((resolve, reject) => {
-    const socket = connect({ host: "127.0.0.1", port: 37099, signal });
+    const socket = connect({ host: "127.0.0.1", port: companionPort, signal });
     const finish = (error?: Error, listening = false) => {
       socket.destroy();
       if (error) reject(error);
@@ -107,7 +114,7 @@ export function launchCompanion(
         "--transport",
         "http",
         "--listen",
-        "127.0.0.1:37099",
+        `127.0.0.1:${companionPort}`,
         "--path",
         "/mcp",
         "--host-origin",

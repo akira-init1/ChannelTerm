@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 
@@ -189,9 +190,7 @@ export async function checkWorkbenchPanels(
   await page.getByRole("searchbox", { name: "Search Sessions" }).focus();
   await page.keyboard.press(`${modifier}+b`);
   await expect(left).toBeVisible();
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("settings.shortcuts").click(),
-  );
+  await clickNativeMenu(desktop, page, "settings.shortcuts");
   await dialog.getByRole("button", { name: "Restore defaults" }).click();
   await dialog.getByRole("button", { name: "Apply", exact: true }).click();
   await page.locator('[data-layout="view.auxiliary"]').click();

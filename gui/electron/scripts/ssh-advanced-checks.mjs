@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
@@ -20,13 +21,10 @@ export async function checkSSHAdvanced(desktop, page, fixture, local, output) {
     };
   });
   async function open(receive = false) {
-    await page.bringToFront();
-    await desktop.evaluate(
-      ({ Menu }, receive) =>
-        Menu.getApplicationMenu()
-          .getMenuItemById(receive ? "file.receive" : "file.send")
-          .click(),
-      receive,
+    await clickNativeMenu(
+      desktop,
+      page,
+      receive ? "file.receive" : "file.send",
     );
     await expect(form).toBeVisible();
     await form.locator('[name="remotePath"]').fill("/gui-payload.bin");
@@ -171,13 +169,7 @@ export async function checkSSHAdvanced(desktop, page, fixture, local, output) {
       for (const locale of locales) {
         const i18n = setupI18n({ locale, messages: menuCatalogs });
         await page.bringToFront();
-        await desktop.evaluate(
-          ({ Menu }, locale) =>
-            Menu.getApplicationMenu()
-              .getMenuItemById(`language.${locale}`)
-              .click(),
-          locale,
-        );
+        await clickNativeMenu(desktop, page, `language.${locale}`);
         await expect(form.locator("summary").first()).toHaveText(
           i18n._("file.advanced"),
         );
@@ -204,8 +196,8 @@ export async function checkSSHAdvanced(desktop, page, fixture, local, output) {
       await form.locator(".ssh-advanced").scrollIntoViewIfNeeded();
       await page.screenshot({ path: "test-results/ssh-advanced-compact.png" });
     } finally {
-      await desktop.evaluate(({ Menu, BrowserWindow }, size) => {
-        Menu.getApplicationMenu().getMenuItemById("language.en").click();
+      await clickNativeMenu(desktop, page, "language.en");
+      await desktop.evaluate(({ BrowserWindow }, size) => {
         BrowserWindow.getAllWindows()[0].setSize(...size);
       }, previousSize);
     }

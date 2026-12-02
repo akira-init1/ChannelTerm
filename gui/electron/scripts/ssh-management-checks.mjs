@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { expect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
@@ -7,7 +8,7 @@ import { locales } from "../src/shared/menus.ts";
 
 /** Mutations are confined to the disposable in-memory SFTP fixture. */
 export async function checkSSHManagement(desktop, page, fixture) {
-  await desktop.evaluate(({ Menu, dialog }) => {
+  await desktop.evaluate(({ dialog }) => {
     globalThis.managementPreviousConfirm = dialog.showMessageBox;
     globalThis.managementConfirm = false;
     globalThis.managementPreviews = [];
@@ -15,8 +16,8 @@ export async function checkSSHManagement(desktop, page, fixture) {
       globalThis.managementPreviews.push(options);
       return { response: globalThis.managementConfirm ? 1 : 0 };
     };
-    Menu.getApplicationMenu().getMenuItemById("file.receive").click();
   });
+  await clickNativeMenu(desktop, page, "file.receive");
   try {
     assert.equal(
       (
@@ -126,13 +127,7 @@ export async function checkSSHManagement(desktop, page, fixture) {
     });
     for (const locale of locales) {
       const i18n = setupI18n({ locale, messages: menuCatalogs });
-      await desktop.evaluate(
-        ({ Menu }, locale) =>
-          Menu.getApplicationMenu()
-            .getMenuItemById(`language.${locale}`)
-            .click(),
-        locale,
-      );
+      await clickNativeMenu(desktop, page, `language.${locale}`);
       const localized = page.locator(".ssh-browser");
       await localized
         .getByRole("button", { name: i18n._("sshManage.mkdir"), exact: true })
@@ -159,8 +154,8 @@ export async function checkSSHManagement(desktop, page, fixture) {
       );
     }
     await page.screenshot({ path: "test-results/ssh-management-compact.png" });
-    await desktop.evaluate(({ Menu, BrowserWindow }, size) => {
-      Menu.getApplicationMenu().getMenuItemById("language.en").click();
+    await clickNativeMenu(desktop, page, "language.en");
+    await desktop.evaluate(({ BrowserWindow }, size) => {
       BrowserWindow.getAllWindows()[0].setSize(...size);
     }, previousSize);
     const previews = await desktop.evaluate(

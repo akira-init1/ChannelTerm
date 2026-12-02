@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { chooseSession } from "./session-picker.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile } from "node:fs/promises";
@@ -171,13 +172,7 @@ export async function checkHostSettings(environment) {
     await connect(page);
     for (const locale of locales) {
       await page.bringToFront();
-      await desktop.evaluate(
-        ({ Menu }, locale) =>
-          Menu.getApplicationMenu()
-            .getMenuItemById(`language.${locale}`)
-            .click(),
-        locale,
-      );
+      await clickNativeMenu(desktop, page, `language.${locale}`);
       const i18n = setupI18n({ locale, messages: menuCatalogs });
       await settings(page);
       await expect(page.locator("#host-settings-title")).toHaveText(

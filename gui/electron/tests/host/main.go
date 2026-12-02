@@ -190,7 +190,12 @@ func run() error {
 	address := "127.0.0.1:0"
 	startupControl := os.Getenv("CHANNELTERM_FIXTURE_STARTUP_CONTROL")
 	if startupControl != "" {
-		address = "127.0.0.1:37099"
+		// Exercise the companion's actual CLI arguments using the disposable
+		// bundle's loopback port; never bind a default or non-loopback socket.
+		if len(os.Args) != 10 || os.Args[4] != "--listen" || !strings.HasPrefix(os.Args[5], "127.0.0.1:") {
+			return errors.New("expected a loopback companion listener")
+		}
+		address = os.Args[5]
 	}
 	listener, err := net.Listen("tcp", address)
 	if err != nil {
@@ -275,7 +280,7 @@ func run() error {
 	// Detached startup tests use a private file for cleanup because product Hosts
 	// intentionally survive GUI exit. The deadline prevents orphaned test processes.
 	if startupControl != "" {
-		if err := os.WriteFile(startupControl+".ready", []byte("ready"), 0600); err != nil {
+		if err := os.WriteFile(startupControl+".ready", []byte(fmt.Sprint(os.Getpid())), 0600); err != nil {
 			return err
 		}
 		deadline := time.Now().Add(2 * time.Minute)

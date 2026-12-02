@@ -1,3 +1,5 @@
+import { recordDesktopFailure } from "./desktop-diagnostics.mjs";
+import { clickNativeMenu } from "./native-menu.mjs";
 import { chooseSession, openPicker } from "./session-picker.mjs";
 import { checkUBoot } from "./uboot-checks.mjs";
 import { checkLineSidebar } from "./line-sidebar-checks.mjs";
@@ -188,6 +190,9 @@ await copyFile(
   resolve("dist/files", `channelterm${executableSuffix}`),
 );
 const fixture = await startFixture();
+console.log(
+  `Desktop fixture pid=${fixture.process.pid} port=${new URL(fixture.endpoint).port}`,
+);
 // Shortcut settings persist: keep every test window off the user's GUI profile.
 const profile = await mkdtemp(resolve("test-results/desktop-profile-"));
 const codexProfile = resolve(profile, "codex-profile");
@@ -214,6 +219,7 @@ const desktopEnvironment = {
 delete desktopEnvironment.ELECTRON_RUN_AS_NODE;
 let desktop;
 let devServer;
+let scenarioError;
 try {
   if (process.argv.includes("--dev")) {
     const nonce = randomBytes(16).toString("hex");
@@ -868,9 +874,7 @@ try {
     globalThis.staleClose =
       Menu.getApplicationMenu().getMenuItemById("tab.close");
   });
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("window.tab.close").click(),
-  );
+  await clickNativeMenu(desktop, page, "window.tab.close");
   await expect(welcome).toBeVisible();
   assert.equal(
     (await observer.list()).find((row) => row.session_id === sessionId)?.state,
@@ -902,9 +906,7 @@ try {
   );
   await desktop.evaluate(() => globalThis.staleClose.click());
   // A second FIFO native action is a barrier before checking the stale callback.
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("view.sidebar").click(),
-  );
+  await clickNativeMenu(desktop, page, "view.sidebar");
   await expect(page.locator(".sidebar")).not.toBeVisible();
   await expect(page.locator(".xterm-screen")).toBeVisible();
   await page.getByRole("button", { name: "Toggle Session sidebar" }).click();
@@ -1053,9 +1055,7 @@ try {
     flowControl: "none",
     label: "Close target",
   });
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("session.refresh").click(),
-  );
+  await clickNativeMenu(desktop, recoveryPage, "session.refresh");
   await chooseSession(recoveryPage, /Close target/, reopened.sessionId);
   // Explicit shared close has its own confirmation; cancel and stale IPC never close a target.
   const invalidClose = await recoveryPage.evaluate(() =>
@@ -1072,9 +1072,7 @@ try {
         ),
       )
       .toBe(true);
-    await desktop.evaluate(({ Menu }) =>
-      Menu.getApplicationMenu().getMenuItemById("session.close").click(),
-    );
+    await clickNativeMenu(desktop, recoveryPage, "session.close");
   };
   await openClose();
   const closeDialog = recoveryPage.getByRole("dialog", {
@@ -1094,9 +1092,7 @@ try {
     "open",
   );
   // The observer keeps this unsaved connection open after the last local tab closes.
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("tab.close").click(),
-  );
+  await clickNativeMenu(desktop, recoveryPage, "tab.close");
   const held = recoveryPage
     .locator(".connection-card")
     .filter({ hasText: "COM-FIXTURE" });
@@ -1131,9 +1127,7 @@ try {
       .getByRole("status")
       .filter({ hasText: "Original registration ended" }),
   ).toBeVisible();
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("host.releaseAll").click(),
-  );
+  await clickNativeMenu(desktop, recoveryPage, "host.releaseAll");
   const emptyBatch = recoveryPage.getByRole("dialog", {
     name: /Release all Host connections/,
   });
@@ -1184,9 +1178,29 @@ try {
   console.log(
     "PASS: native workbench at 760/1180/1500px, hover/keyboard flyouts, serial and SSH creation, authentication failure, shared I/O and lifetime, disconnected/empty/selection/attached/failure states, long lists, sandbox, lease blocking, overwrite, reconnect, detach/reattach, native close, surviving Host/observer, Session close and Host loss/retry. Empty/large lists use test-only IPC snapshots; connections use the real isolated Host with fake serial I/O and loopback SSH.",
   );
+} catch (error) {
+  scenarioError = error;
+  await recordDesktopFailure(desktop, fixture, observer);
+  throw error;
 } finally {
-  await desktop?.close();
-  await observer.disconnect();
-  await fixture.stop();
-  await devServer?.close();
+  const failures = [];
+  for (const close of [
+    () => desktop?.close(),
+    () => observer.disconnect(),
+    () => fixture.stop(),
+    () => devServer?.close(),
+  ]) {
+    try {
+      await close();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length) {
+    if (scenarioError) failures.unshift(scenarioError);
+    throw new AggregateError(failures, "Desktop fixture cleanup failed");
+  }
+  console.log(
+    `Desktop fixture exited pid=${fixture.process.pid} code=${fixture.process.exitCode}`,
+  );
 }

@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { chooseSession } from "./session-picker.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile } from "node:fs/promises";
@@ -156,13 +157,7 @@ export async function checkDebugSend(environment) {
       await page.bringToFront();
       const window = await desktop.browserWindow(page);
       await expect.poll(() => window.evaluate((w) => w.isFocused())).toBe(true);
-      await desktop.evaluate(
-        ({ Menu }, locale) =>
-          Menu.getApplicationMenu()
-            .getMenuItemById(`language.${locale}`)
-            .click(),
-        locale,
-      );
+      await clickNativeMenu(desktop, page, `language.${locale}`);
       const i18n = setupI18n({ locale, messages: menuCatalogs });
       await expect(page.locator('[data-menu="terminal"]')).toHaveText(
         i18n._("menu.terminal"),
