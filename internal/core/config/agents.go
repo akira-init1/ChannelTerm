@@ -58,6 +58,15 @@ func (s ClientStore) AgentPermissions() ([]AgentPermission, error) {
 	result := make([]AgentPermission, 0)
 	for _, c := range file.Clients {
 		if c.AgentType != "" {
+			if tag := c.grantReference(); tag != "" {
+				ok, err := s.AgentIssuanceCurrent(c.ID, tag)
+				if err != nil {
+					return nil, err
+				}
+				if !ok {
+					c.Digest = ""
+				}
+			}
 			result = append(result, AgentPermission{c.agent(), c.WriteAllowed})
 		}
 	}

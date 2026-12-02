@@ -70,6 +70,61 @@ func (s ClientStore) delegationPath(tag string) (string, error) {
 	return filepath.Join(dir, filepath.Base(s.Path)+".login-"+tag+".json"), nil
 }
 
+// AgentIssuanceCurrent checks the protected successor recorded at retirement.
+// An unchanged pre-existing issuance has no marker. One small file per retired
+// identity is enough to fence all of its older credentials after a restore.
+func (s ClientStore) AgentIssuanceCurrent(id, tag string) (bool, error) {
+	if !ValidClientID(id) || !ValidCredentialGeneration(tag) {
+		return false, ErrAgentNotFound
+	}
+	path, err := s.agentContinuityPath(id)
+	if err != nil {
+		return false, err
+	}
+	data, err := readBoundedAuthFile(path, 64)
+	if errors.Is(err, os.ErrNotExist) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if string(data) == "retired" {
+		return false, nil
+	}
+	if !ValidCredentialGeneration(string(data)) {
+		return false, errors.New("invalid protected Agent issuance")
+	}
+	return string(data) == tag, nil
+}
+
+func (s ClientStore) agentContinuityPath(id string) (string, error) {
+	dir, err := s.delegationDirectory()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, filepath.Base(s.Path)+".agent-"+id), nil
+}
+
+// The registry lock is held. Publish the narrower authentication boundary
+// before replacing the ordinary registry or removing its old business grants.
+func (s ClientStore) recordAgentSuccessor(id, digest string) error {
+	if !ValidClientID(id) {
+		return ErrAgentNotFound
+	}
+	path, err := s.agentContinuityPath(id)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	next := "retired"
+	if digest != "" {
+		next = credentialTagFromDigest(digest)
+	}
+	return writeFileAtomically(path, []byte(next), 0600)
+}
+
 func (s ClientStore) readDelegations(tag string) (SSHLoginAuthority, error) {
 	path, err := s.delegationPath(tag)
 	if err != nil {
@@ -179,6 +234,9 @@ func (s ClientStore) updateLoginAuthority(ctx context.Context, agent, expected s
 		if registry.agentGeneration(agent) != expected {
 			return ErrAgentNotFound
 		}
+		if ok, err := s.AgentIssuanceCurrent(agent, expected); err != nil || !ok {
+			return errors.Join(ErrAgentNotFound, err)
+		}
 		file, err := s.readDelegations(expected)
 		if err != nil {
 			return err
@@ -216,17 +274,46 @@ func (s ClientStore) LoginDelegations(ctx context.Context, agent, tag string) (S
 	if s.Path == "" || !ValidClientID(agent) || !ValidCredentialGeneration(tag) {
 		return SSHLoginAuthority{}, ErrAgentNotFound
 	}
-	var authority SSHLoginAuthority
+	snapshot, err := s.AgentGrantAuthority(ctx, agent, tag)
+	return snapshot.Delegations, err
+}
+
+// AgentGrantSnapshot holds one verified issuance and its settings as observed
+// under the registration lock. Its generation conveys no bearer authority.
+type AgentGrantSnapshot struct {
+	Generation   string
+	WriteAllowed bool
+	Delegations  SSHLoginAuthority
+}
+
+// AgentGrantAuthority reads the current issuance for human inspection, or
+// checks an explicit generation for an edit or an authenticated Agent request.
+func (s ClientStore) AgentGrantAuthority(ctx context.Context, agent, expected string) (AgentGrantSnapshot, error) {
+	var snapshot AgentGrantSnapshot
+	if s.Path == "" || !ValidClientID(agent) || expected != "" && !ValidCredentialGeneration(expected) {
+		return snapshot, ErrAgentNotFound
+	}
 	err := withConfigLock(ctx, s.Path, 0700, func() error {
 		registry, err := s.readLocked()
 		if err != nil {
 			return err
 		}
-		if registry.agentGeneration(agent) != tag {
-			return ErrAgentNotFound
+		for _, client := range registry.Clients {
+			if client.ID != agent || client.AgentType == "" {
+				continue
+			}
+			tag := client.grantReference()
+			if tag == "" || expected != "" && expected != tag {
+				return ErrAgentNotFound
+			}
+			if ok, err := s.AgentIssuanceCurrent(agent, tag); err != nil || !ok {
+				return errors.Join(ErrAgentNotFound, err)
+			}
+			snapshot.Generation, snapshot.WriteAllowed = tag, client.WriteAllowed
+			snapshot.Delegations, err = s.readDelegations(tag)
+			return err
 		}
-		authority, err = s.readDelegations(tag)
-		return err
+		return ErrAgentNotFound
 	})
-	return authority, err
+	return snapshot, err
 }

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -53,10 +54,13 @@ func TestPersistentLoginRetirementSurvivesRegistryRestore(t *testing.T) {
 			if err := os.WriteFile(store.Path, original, 0600); err != nil {
 				t.Fatal(err)
 			}
-			if _, ok, err := store.Authenticate(token); err != nil || !ok {
-				t.Fatal("fixture did not restore old authentication", err)
+			if _, ok, err := store.Authenticate(token); err != nil || ok {
+				t.Fatal("old registry restored retired authentication", err)
 			}
-			if grants, err := store.LoginDelegations(t.Context(), agent.ID, tag); err != nil || len(grants.Grants) != 0 || len(grants.Business) != 0 {
+			if _, err := store.LoginDelegations(t.Context(), agent.ID, tag); !errors.Is(err, ErrAgentNotFound) {
+				t.Fatal("restored issuance admitted to protected authority", err)
+			}
+			if grants, err := store.readDelegations(tag); err != nil || len(grants.Grants) != 0 || len(grants.Business) != 0 {
 				t.Fatal("old registry restored a retired login", err)
 			}
 		})

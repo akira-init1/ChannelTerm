@@ -2,8 +2,10 @@ package mcp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -276,6 +278,27 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	if err := os.WriteFile(store.Path, snapshot[store.Path], 0600); err != nil {
 		t.Fatal(err)
 	}
-	last.tool("terminal_read", map[string]any{"channel_id": saved.ID}, false)
-	last.tool("terminal_read", map[string]any{"session_id": sessionID}, false)
+	// Retirement is now enforced at HTTP authentication, including after an
+	// ordinary registry restore. Both selectors must fail before MCP dispatch.
+	for _, selector := range []map[string]any{{"channel_id": saved.ID}, {"session_id": sessionID}} {
+		body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "terminal_read", "arguments": selector}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatal("retired bearer reached MCP", selector, resp.StatusCode)
+		}
+	}
 }

@@ -7,6 +7,27 @@ import (
 	"testing"
 )
 
+func TestRestoringOrdinaryRegistrationsCannotAuthenticateRetiredAgent(t *testing.T) {
+	store := ClientStore{Path: filepath.Join(t.TempDir(), "auth", "clients.json")}
+	agent, token, err := store.AddAgent("fixture", "bench")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.RotateAgent(agent.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, before, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := store.Authenticate(token); err != nil || ok {
+		t.Fatal("restored retired credential", ok, err)
+	}
+}
+
 func TestAgentCredentialLifecycleIsIndependent(t *testing.T) {
 	store := ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
 	first, old, err := store.AddAgent("codex", "Codex Windows")

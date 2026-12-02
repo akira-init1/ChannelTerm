@@ -114,6 +114,11 @@ func (s ClientStore) GrantReference(clientID string) (string, error) {
 	for _, c := range file.Clients {
 		if c.ID == clientID {
 			if ref := c.grantReference(); ref != "" {
+				if c.AgentType != "" {
+					if ok, err := s.AgentIssuanceCurrent(c.ID, ref); err != nil || !ok {
+						return "", errors.Join(ErrAgentNotFound, err)
+					}
+				}
 				return ref, nil
 			}
 			break
@@ -141,6 +146,9 @@ func (s ClientStore) GenerationActive(tag string) (bool, error) {
 	}
 	for _, c := range file.Clients {
 		if c.grantReference() == tag {
+			if c.AgentType != "" {
+				return s.AgentIssuanceCurrent(c.ID, tag)
+			}
 			return true, nil
 		}
 	}
@@ -184,6 +192,11 @@ func (s ClientStore) Authenticate(token string) (ClientIdentity, bool, error) {
 		if client.Kind == "user" && !IsManagementToken(token) ||
 			client.Kind == "agent" && client.AgentType == "" {
 			break
+		}
+		if client.AgentType != "" {
+			if ok, err := s.AgentIssuanceCurrent(client.ID, client.grantReference()); err != nil || !ok {
+				return ClientIdentity{}, false, err
+			}
 		}
 		return client.ClientIdentity, true, nil
 	}
@@ -338,10 +351,10 @@ func (s ClientStore) update(change func(*clientFile) error) error {
 	if err != nil {
 		return err
 	}
-	retired := make(map[string]struct{})
+	previous := make(map[string]string)
 	for _, c := range file.Clients {
-		if c.AgentType != "" && c.Digest != "" {
-			retired[c.Digest] = struct{}{}
+		if c.AgentType != "" {
+			previous[c.ID] = c.Digest
 		}
 	}
 	if err := change(&file); err != nil {
@@ -356,12 +369,24 @@ func (s ClientStore) update(change func(*clientFile) error) error {
 	}
 	// Withdraw durable login before changing authentication. If publishing
 	// the registry fails afterwards, the narrower login authority stays in force.
+	current := make(map[string]string)
 	for _, c := range file.Clients {
-		delete(retired, c.Digest)
+		if c.AgentType != "" {
+			current[c.ID] = c.Digest
+		}
 	}
-	for digest := range retired {
-		if err := s.removeDelegations(credentialTagFromDigest(digest)); err != nil {
-			return fmt.Errorf("retire SSH login delegations: %w", err)
+	for id, old := range previous {
+		next := current[id]
+		if next == old {
+			continue
+		}
+		if err := s.recordAgentSuccessor(id, next); err != nil {
+			return fmt.Errorf("publish Agent credential retirement: %w", err)
+		}
+		if old != "" {
+			if err := s.removeDelegations(credentialTagFromDigest(old)); err != nil {
+				return fmt.Errorf("retire SSH login delegations: %w", err)
+			}
 		}
 	}
 	return writeFileAtomically(s.Path, append(data, '\n'), 0o600)

@@ -104,3 +104,14 @@ List/discovery calls create no Session use. Instance expiry does not cancel alre
 Use `host_idle_status` to inspect actual policy; a GUI connection never changes an existing Host's
 policy. Explicit idle exit returns `host_draining` to late work and requires a separate launch path.
 See [Host idle policy](../reference/configuration.md#host-idle-policy).
+
+## Agent credential retirement and backups
+
+When an operator rotates, revokes or removes an Agent, the Host records the
+successor issuance or retirement in the private authority directory next to
+the HTTP configuration directory. Keep this directory writable by the Host
+account and separate from ordinary configuration backups. Restoring an older
+client registry leaves the retired bearer unusable. After such a restore,
+rotate the Agent again and explicitly authorize its new issuance. An
+administrator who can roll back the private authority directory together with
+the registry controls both sides of the continuity check.
