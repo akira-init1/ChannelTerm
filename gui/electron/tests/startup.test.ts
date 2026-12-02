@@ -119,14 +119,14 @@ test("known process exit and launch failure allow an explicit retry", async () =
     listening: async () => false,
     launch: async (onExit) => {
       launches++;
-      onExit();
+      onExit(1, null);
     },
     pause: async () => {},
   });
   for (let i = 0; i < 2; i++)
     await assert.rejects(
       startup.ensure(defaultHostEndpoint, new AbortController().signal),
-      /exited during startup/,
+      /exited during startup \(exit code 1\)/,
     );
   assert.equal(launches, 2);
   const missing = new LocalHostStartup({
@@ -143,6 +143,63 @@ test("known process exit and launch failure allow an explicit retry", async () =
       /missing executable/,
     );
   assert.equal(launches, 4);
+});
+
+test("concurrent windows see the same spawn failure", async () => {
+  let launches = 0;
+  const failure = new HostError("configuration", "missing executable");
+  let rejectSpawn!: (error: Error) => void;
+  const spawn = new Promise<void>((_, reject) => {
+    rejectSpawn = reject;
+  });
+  const startup = new LocalHostStartup({
+    listening: async () => false,
+    launch: () => {
+      launches++;
+      return spawn;
+    },
+    pause: async () => assert.fail("spawn has not succeeded"),
+  });
+  const signal = new AbortController().signal;
+  const waiters = [
+    startup.ensure(defaultHostEndpoint, signal),
+    startup.ensure(defaultHostEndpoint, signal),
+  ];
+  rejectSpawn(failure);
+  for (const waiter of waiters)
+    await assert.rejects(waiter, (error) => error === failure);
+  assert.equal(launches, 1);
+});
+
+test("a listener that wins the bind race is available for authentication", async () => {
+  let occupied = false;
+  let probes = 0;
+  let launches = 0;
+  let release!: () => void;
+  const delayedRefusal = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const startup = new LocalHostStartup({
+    listening: async () => {
+      if (++probes === 1) {
+        await delayedRefusal;
+        return false;
+      }
+      return occupied;
+    },
+    launch: async (onExit) => {
+      launches++;
+      occupied = true;
+      onExit(1, null);
+    },
+    pause: async () => {},
+  });
+  const signal = new AbortController().signal;
+  const first = startup.ensure(defaultHostEndpoint, signal);
+  await startup.ensure(defaultHostEndpoint, signal);
+  release();
+  await first;
+  assert.equal(launches, 1);
 });
 
 test("cancellation during probing or readiness waiting never launches another Host", async () => {

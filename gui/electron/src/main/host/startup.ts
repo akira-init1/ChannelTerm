@@ -86,7 +86,7 @@ export async function recordCompanionExit(
 /** Start only the app-owned executable with fixed arguments and no shell/stdio. */
 export function launchCompanion(
   executable: string,
-  onExit: () => void,
+  onExit: (code: number | null, signal: NodeJS.Signals | null) => void,
 ): Promise<void> {
   if (process.env.CHANNELTERM_INTERNAL_GUI_COMPANION_STATE === "outdated")
     return Promise.reject(
@@ -122,7 +122,7 @@ export function launchCompanion(
       },
     );
     child.once("exit", (code, signal) => {
-      onExit();
+      onExit(code, signal);
       const pid = child.pid;
       if (pid !== undefined) {
         // No pipes or IPC lifeline. Losing the observer cannot affect the child.
@@ -139,11 +139,13 @@ export function launchCompanion(
         );
       }
     });
-    child.once("error", () =>
+    child.once("error", (error: NodeJS.ErrnoException) =>
       reject(
         new HostError(
           "configuration",
-          "Could not start the bundled Host. Rebuild the companion with npm run host:build, then retry.",
+          error.code === "ENOENT"
+            ? "Bundled Host executable was not found. Rebuild the companion with npm run host:build, then retry."
+            : "Could not start the bundled Host. Check executable permissions and the companion installation.",
         ),
       ),
     );
@@ -157,41 +159,62 @@ export function launchCompanion(
 
 interface StartupDependencies {
   listening(signal: AbortSignal): Promise<boolean>;
-  launch(onExit: () => void): Promise<void>;
+  launch(
+    onExit: (code: number | null, signal: NodeJS.Signals | null) => void,
+  ): Promise<void>;
   pause(signal: AbortSignal): Promise<void>;
 }
 
 /** Readiness only; the caller must still authenticate and verify Host identity. */
 export class LocalHostStartup {
-  private launched = false;
+  private attempt?: {
+    spawned: Promise<void>;
+    exit?: HostError;
+    failed?: boolean;
+  };
   constructor(private readonly dependencies: StartupDependencies) {}
+
+  private start() {
+    let exit: HostError | undefined;
+    const spawned = this.dependencies.launch((code, signal) => {
+      const status =
+        signal ?? (code === null ? "unknown status" : `exit code ${code}`);
+      exit = new HostError(
+        "disconnected",
+        `Local Host exited during startup (${status}). Check the Host lifecycle diagnostics for port 37099 and configuration errors.`,
+      );
+    });
+    return {
+      spawned,
+      get exit() {
+        return exit;
+      },
+    };
+  }
 
   async ensure(endpoint: string, signal: AbortSignal): Promise<void> {
     if (endpoint !== defaultHostEndpoint) return;
     signal.throwIfAborted();
+    // Only a probe begun after an observed failure can authorize a retry.
+    // A delayed refusal belongs to the launch its concurrent caller started.
+    const previous = this.attempt;
+    const retry = previous?.exit || previous?.failed ? previous : undefined;
     if (await this.dependencies.listening(signal)) return;
     signal.throwIfAborted();
-    if (!this.launched) {
-      this.launched = true;
-      try {
-        await this.dependencies.launch(() => {
-          this.launched = false;
-        });
-      } catch (error) {
-        this.launched = false;
-        throw error;
-      }
+    if (!this.attempt || this.attempt === retry) this.attempt = this.start();
+    const attempt = this.attempt;
+    try {
+      await attempt.spawned;
+    } catch (error) {
+      attempt.failed = true;
+      throw error;
     }
     // A timeout must not launch a second copy while the previous process is alive.
-    for (let attempt = 0; attempt < 40; attempt++) {
+    for (let probe = 0; probe < 40; probe++) {
       await this.dependencies.pause(signal);
       signal.throwIfAborted();
       if (await this.dependencies.listening(signal)) return;
-      if (!this.launched)
-        throw new HostError(
-          "disconnected",
-          "Local Host exited during startup. Check its configuration and retry.",
-        );
+      if (attempt.exit) throw attempt.exit;
     }
     throw new HostError(
       "disconnected",

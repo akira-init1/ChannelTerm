@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
@@ -630,8 +631,20 @@ func runMCPHTTP(ctx context.Context, registry *tool.Registry, listen, path strin
 	listener, err := net.Listen("tcp", listen)
 	if err != nil {
 		log, _ := ctx.Value(hostLifecycleKey{}).(*hostLifecycle)
-		log.record(lifecycleRecord{Event: "host_service_error", Reason: "listen_failed"})
+		// Detached desktop companions have no inherited stderr. Preserve the
+		// native bind error in their existing journal without logging addresses.
+		var errno syscall.Errno
+		errors.As(err, &errno)
+		log.record(lifecycleRecord{Event: "host_service_error", Reason: "listen_failed", Errno: errno})
 		return fmt.Errorf("listen for MCP Streamable HTTP on %q: %w", listen, err)
+	}
+	// A private acknowledgement to the spawning attachment proves which child
+	// acquired the listener. Authentication still takes place over MCP.
+	if temporaryHost {
+		if _, err := os.Stdout.Write([]byte{attachmentHostBound}); err != nil {
+			_ = listener.Close()
+			return fmt.Errorf("acknowledge temporary Host listener: %w", err)
+		}
 	}
 	return serveMCPHTTP(ctx, registry, listener, path, store, temporaryHost, stderr, false, gui, application)
 }

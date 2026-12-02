@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync"
@@ -687,21 +686,17 @@ func openSharedSerialTarget(ctx context.Context, endpoint, target string, serial
 	if err != nil {
 		return mcpListedSession{}, false, nil, err
 	}
-	startedHost, err = ensureMCPHost(ctx, endpoint)
+	client, startedHost, err := ensureMCPHost(ctx, endpoint)
 	if err != nil {
 		return mcpListedSession{}, false, nil, err
 	}
 	// Do not leave an automatically started Host behind if opening the target
 	// fails before ownership is returned to the attach command.
-	defer func() {
-		if err != nil && startedHost != nil {
-			startedHost.stop()
+	defer func(owned *autoStartedMCPHost) {
+		if err != nil {
+			owned.stop()
 		}
-	}()
-	client, _, err := connectMCPClient(ctx, endpoint)
-	if err != nil {
-		return mcpListedSession{}, false, nil, fmt.Errorf("connect Session Host %q: %w", endpoint, err)
-	}
+	}(startedHost)
 	defer func() { _ = client.Close() }()
 	var listed struct {
 		Sessions []mcpListedSession `json:"sessions"`
@@ -838,60 +833,6 @@ func (h *autoStartedMCPHost) stop() {
 			}
 		}
 	})
-}
-
-// newAutoStartedMCPHost starts command's waiter immediately so the child is
-// reaped even when the parent exits after a failed readiness check.
-func newAutoStartedMCPHost(command *exec.Cmd) *autoStartedMCPHost {
-	done := make(chan struct{})
-	go func() {
-		_ = command.Wait()
-		close(done)
-	}()
-	return &autoStartedMCPHost{
-		done:   done,
-		signal: func() error { return command.Process.Signal(os.Interrupt) },
-		kill:   func() error { return command.Process.Kill() },
-	}
-}
-
-// ensureMCPHost starts the default loopback Host when it is absent. A returned
-// Host is owned by the caller and must be stopped when that attach command
-// exits; an already-running Host returns nil and is never stopped here.
-func ensureMCPHost(ctx context.Context, endpoint string) (*autoStartedMCPHost, error) {
-	if _, err := listMCPSessions(ctx, endpoint); err == nil {
-		return nil, nil
-	}
-	if endpoint != defaultMCPEndpoint {
-		return nil, fmt.Errorf("Session Host %q is offline; start it explicitly before attach", endpoint)
-	}
-	command := exec.Command(os.Args[0], "mcp", "--transport", "http")
-	command.Env = append(os.Environ(), internalTemporaryHostEnvVar+"=1")
-	command.Stdin = nil
-	command.Stdout = io.Discard
-	command.Stderr = io.Discard
-	if err := command.Start(); err != nil {
-		return nil, fmt.Errorf("start Session Host: %w", err)
-	}
-	host := newAutoStartedMCPHost(command)
-	deadline := time.NewTimer(5 * time.Second)
-	defer deadline.Stop()
-	tick := time.NewTicker(100 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			host.stop()
-			return nil, ctx.Err()
-		case <-deadline.C:
-			host.stop()
-			return nil, errors.New("Session Host did not become ready within 5 seconds")
-		case <-tick.C:
-			if _, err := listMCPSessions(ctx, endpoint); err == nil {
-				return host, nil
-			}
-		}
-	}
 }
 
 // ReadRecent snapshots the latest retained output and yields the cursor for
@@ -1377,6 +1318,8 @@ func connectMCPClient(ctx context.Context, endpoint string) (*instanceMCPClient,
 	if err != nil {
 		return nil, false, err
 	}
+	transport.connecting.Store(&ctx)
+	defer transport.connecting.Store(nil)
 	client := protocol.NewClient(&protocol.Implementation{Name: "channelterm-cli", Version: version}, nil)
 	remote, err := client.Connect(ctx, &protocol.StreamableClientTransport{
 		Endpoint:             transport.origin.String(),
@@ -1421,6 +1364,7 @@ type bearerTokenTransport struct {
 	base          http.RoundTripper
 	origin        *url.URL
 	temporaryHost atomic.Bool
+	connecting    atomic.Pointer[context.Context]
 }
 
 // newBearerTokenTransport binds one credential to the configured endpoint
@@ -1442,6 +1386,11 @@ func newBearerTokenTransport(endpoint, token string) (*bearerTokenTransport, err
 // RoundTrip adds authentication only after enforcing the origin boundary and
 // records the Host lifetime signal from authenticated responses.
 func (t *bearerTokenTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	// The SDK can send cleanup notifications with a detached context after a
+	// handshake times out. Keep those requests inside the startup deadline.
+	if connecting := t.connecting.Load(); connecting != nil && (*connecting).Err() != nil {
+		return nil, (*connecting).Err()
+	}
 	if !sameHTTPOrigin(t.origin, request.URL) {
 		return nil, fmt.Errorf("refuse to send ChannelTerm bearer token from %s to redirected origin %s", httpOrigin(t.origin), httpOrigin(request.URL))
 	}

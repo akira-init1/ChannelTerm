@@ -848,9 +848,13 @@ Place the target or Session before all options. To migrate a flag-first invocati
 `channelterm list`. A native serial address requests a connection to that port.
 Serial options and `--private` require a native serial target.
 
-When opening a target against the default local endpoint, `attach` may start
-`channelterm mcp --transport http` in the background and wait up to five seconds for readiness. That
-automatically started Host belongs to this `attach` process and is stopped, with its Sessions, when
+When opening a serial target, `attach` starts `channelterm mcp --transport http` only after
+a TCP connection to the default `127.0.0.1:37099` listener is refused. An occupied listener must
+pass the normal MCP handshake and credential checks. A timeout, authentication failure or
+incompatible response is reported on the selected endpoint. Host connection and startup have a
+five-second deadline. If another process wins the bind, `attach` can join that Host after
+authentication. If joining fails, the error includes the child's startup diagnostic.
+The temporary Host belongs to the attachment whose child bound the listener and is stopped, with its Sessions, when
 the process exits. It marks authenticated HTTP responses as attachment-owned, so every bundled
 attachment or file client that joins it prints the same lifecycle notice. Start
 `channelterm mcp --transport http` separately before attaching when the Host must survive the first

@@ -63,8 +63,10 @@ Close the tab or exit the attached CLI. With default settings, when yours is the
 channelterm attach COM8 --baud 115200
 ```
 
-For the default endpoint, `attach` starts a background local HTTP host if one is not already
-reachable. It then asks the host to open the serial target. Within that host's Manager, one active
+At the default endpoint, a refused TCP connection lets `attach` start a temporary local HTTP
+Host. If the address is occupied, `attach` connects to that listener. Check the reported
+credential, protocol or timeout error if the connection fails. A custom endpoint requires an
+explicitly started Host. After connecting, `attach` asks the Host to open the serial target. Within that Host's Manager, one active
 Session is shared for an exact `transport + endpoint` pair, so another open for `serial + COM8`
 returns the existing Session instead of opening the port twice.
 

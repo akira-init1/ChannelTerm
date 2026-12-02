@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
@@ -28,16 +29,17 @@ func (s hostSignal) Error() string { return s.name }
 
 // lifecycleRecord contains no free-form client input, endpoint, error text or payload.
 type lifecycleRecord struct {
-	Time            time.Time `json:"time"`
-	PID             int       `json:"pid"`
-	Event           string    `json:"event"`
-	Reason          string    `json:"reason,omitempty"`
-	Reference       string    `json:"session,omitempty"`
-	Instance        string    `json:"instance,omitempty"`
-	Origin          string    `json:"origin,omitempty"`
-	SessionMS       *int64    `json:"session_timeout_ms,omitempty"`
-	ExitMS          *int64    `json:"exit_timeout_ms,omitempty"`
-	ReleaseOnDetach *bool     `json:"release_on_detach,omitempty"`
+	Time            time.Time     `json:"time"`
+	PID             int           `json:"pid"`
+	Event           string        `json:"event"`
+	Reason          string        `json:"reason,omitempty"`
+	Errno           syscall.Errno `json:"errno,omitempty"`
+	Reference       string        `json:"session,omitempty"`
+	Instance        string        `json:"instance,omitempty"`
+	Origin          string        `json:"origin,omitempty"`
+	SessionMS       *int64        `json:"session_timeout_ms,omitempty"`
+	ExitMS          *int64        `json:"exit_timeout_ms,omitempty"`
+	ReleaseOnDetach *bool         `json:"release_on_detach,omitempty"`
 }
 
 type hostLifecycle struct {

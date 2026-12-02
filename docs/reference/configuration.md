@@ -742,6 +742,8 @@ records, so closing its desktop launcher leaves logging available.
   refuse new work. A `host_exit` with reason `idle_timeout` confirms that HTTP service
   and shutdown cleanup returned successfully following that decision. A handled signal
   produces `host_signal`; service and cleanup failures produce error events.
+  A `host_service_error` with reason `listen_failed` includes the numeric OS
+  `errno` when available (a Winsock error on Windows).
 * Follow the short Session reference within one PID. `session_created`,
   `last_user_left` and `instance_expired` distinguish registration, explicit user
   departure and TTL expiry. Accepted work can outlive its registered user.

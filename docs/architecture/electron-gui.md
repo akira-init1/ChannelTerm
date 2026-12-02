@@ -745,6 +745,8 @@ Main permits startup only for `http://127.0.0.1:37099/mcp`. A TCP refusal permit
 an occupied listener is authenticated through the existing Host Client. Authentication, protocol
 or probe errors never trigger another process or port. Concurrent GUI instances rely on the
 exclusive Host listener bind; a losing process exits and both clients may authenticate the winner.
+Windows in one GUI process share the spawn result. If the companion exits before a listener
+is available, Main reports its exit code or signal. The Host lifecycle journal records listen failures.
 Main waits for readiness with bounded, cancellable probes. It neither retries device writes nor
 opens a device during startup. Manual disconnect does not trigger automatic reconnection.
 
