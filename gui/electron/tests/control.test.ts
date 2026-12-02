@@ -13,6 +13,57 @@ import { object, text } from "../src/main/host/validation";
 import { startFixture } from "./fixture";
 import { setTimeout as delay } from "node:timers/promises";
 
+test("a delayed Session list cannot restore control from before takeover", async (t) => {
+  const fixture = await startFixture();
+  const first = new HostClient(fixture.endpoint, fixture.token);
+  const human = new HostClient(fixture.endpoint, fixture.token);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let observed!: () => void;
+  const captured = new Promise<void>((resolve) => {
+    observed = resolve;
+  });
+  try {
+    await first.connect();
+    await human.connect();
+    const before = (await human.list())[0]!.control!;
+    const call = Client.prototype.callTool;
+    let hold = true;
+    t.mock.method(
+      Client.prototype,
+      "callTool",
+      async function (this: Client, ...args: Parameters<typeof call>) {
+        const reply = await call.apply(this, args);
+        if (hold && args[0].name === "terminal_list_sessions") {
+          hold = false;
+          observed();
+          await held;
+        }
+        return reply;
+      },
+    );
+    const old = first.list();
+    await captured;
+    await human.control({
+      action: "takeover",
+      session_id: before.session_id,
+      version: before.version,
+      operation_id: before.operation_id,
+    });
+    const latest = (await first.list())[0]!.control!;
+    assert.equal(latest.writable, false);
+    release();
+    assert.deepEqual((await old)[0]!.control, latest);
+  } finally {
+    release();
+    await first.disconnect();
+    await human.disconnect();
+    await fixture.stop();
+  }
+});
+
 test("control snapshots reject invalid generations and drop private capabilities", () => {
   const source = {
     session_id: "target",

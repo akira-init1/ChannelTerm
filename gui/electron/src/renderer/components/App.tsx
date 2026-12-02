@@ -875,8 +875,8 @@ export function App() {
   const actionBusy = useRef(false);
   // Invalidate list snapshots and pending attachment results across Host changes.
   const generation = useRef(0);
-  // Manual refresh and periodic polling share one outstanding list request.
-  const refreshing = useRef(false);
+  // Skip background polls while an explicit or periodic refresh is pending.
+  const refreshing = useRef(0);
   const initialConnection = useRef(false);
   const current = sessions.find(
     (entry) => entry.session_id === attachment?.sessionId,
@@ -1043,8 +1043,7 @@ export function App() {
   );
 
   const refresh = useCallback(async () => {
-    if (refreshing.current) return;
-    refreshing.current = true;
+    refreshing.current++;
     const version = generation.current;
     try {
       const result = await unwrap(host.list());
@@ -1055,7 +1054,7 @@ export function App() {
     } catch (error) {
       if (version === generation.current) report(error as ClientError);
     } finally {
-      refreshing.current = false;
+      refreshing.current--;
     }
   }, [report]);
 
@@ -1147,7 +1146,7 @@ export function App() {
   useEffect(() => {
     if (!connected) return;
     const timer = setInterval(() => {
-      void refresh();
+      if (!refreshing.current) void refresh();
     }, 1500);
     return () => clearInterval(timer);
   }, [connected, refresh]);

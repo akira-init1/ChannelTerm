@@ -126,6 +126,9 @@ export class HostClient {
   private captures = new Map<string, AbortController>();
   private hostVersion?: string;
   private controls = new Map<string, ControlSnapshot & { reference: string }>();
+  private listSequence = 0;
+  private controlChangedAfterList = 0;
+  private publishedList?: { sequence: number; entries: SessionSummary[] };
   private client?: Client;
   private presence?: ClientPresence;
   private lifetime: HostInfo["lifetime"] = "unknown";
@@ -832,6 +835,8 @@ export class HostClient {
       throw new HostError("busy", "A control request is pending.");
     this.controlPending = true;
     const connection = this.connection;
+    const mutating = request.action !== "result";
+    if (mutating) this.controlChangedAfterList = this.listSequence;
     const observed = this.controls.get(request.session_id);
     // Disable queued input immediately; only a fresh Host snapshot can enable it.
     if (request.action === "takeover") {
@@ -897,6 +902,8 @@ export class HostClient {
       }
       throw error;
     } finally {
+      if (mutating && connection === this.connection)
+        this.controlChangedAfterList = this.listSequence;
       this.controlPending = false;
     }
   }
@@ -1102,8 +1109,11 @@ export class HostClient {
   }
 
   async list(): Promise<SessionSummary[]> {
+    const client = this.client;
+    const connection = this.connection;
+    const sequence = ++this.listSequence;
     const entries = sessions(
-      await this.call("terminal_list_sessions", {}),
+      await this.call("terminal_list_sessions", {}, connection.signal),
       controlSnapshot,
     );
     const detached = entries.find(
@@ -1112,8 +1122,7 @@ export class HostClient {
     if (detached && this.presence?.idlePolicyAvailable) {
       try {
         const observed = object(
-          (await this.call("host_idle_status", {}, this.connection.signal))
-            .policy,
+          (await this.call("host_idle_status", {}, connection.signal)).policy,
         ).sessions;
         if (Array.isArray(observed)) {
           const row = observed.find(
@@ -1131,6 +1140,27 @@ export class HostClient {
         /* Retention is optional; listing still reports the actual registration. */
       }
     }
+    if (
+      client !== this.client ||
+      connection.signal.aborted ||
+      connection !== this.connection
+    )
+      throw new HostError("cancelled", "Session observation ended.");
+    // Inventory, terminal views and post-control refreshes share this client.
+    // An older response must not overwrite a newer accepted observation or
+    // return stale writable controls to its waiting renderer.
+    if (
+      this.publishedList &&
+      sequence < this.publishedList.sequence &&
+      this.publishedList.sequence > this.controlChangedAfterList
+    )
+      return this.publishedList.entries;
+    if (sequence <= this.controlChangedAfterList)
+      throw new HostError(
+        "cancelled",
+        "Control changed during the Session list.",
+      );
+    this.publishedList = { sequence, entries };
     this.controls.clear();
     for (const entry of entries)
       if (entry.control)
@@ -2556,6 +2586,7 @@ export class HostClient {
 
   async disconnect(): Promise<void> {
     this.releases.reset();
+    this.publishedList = undefined;
     this.lastDetachedSession = undefined;
     for (const controller of this.captures.values()) controller.abort();
     this.captures.clear();

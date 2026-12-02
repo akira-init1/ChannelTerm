@@ -862,6 +862,11 @@ current views usable and surface a notice; malformed or oversized snapshots are 
 
 ## Default Session control snapshots
 
+Main orders overlapping Session list reads within a connection. A late read returns the newest
+published list if available. Control changes invalidate outstanding older reads and disconnect
+invalidates reads from that connection. Explicit refreshes after a control action can proceed
+while a background poll is pending.
+
 Main projects public control snapshots from Session lists, captures the generation before queuing
 input, and sends instance/control metadata to Host. Renderer invalidates queued input and pending
 paste on generation changes and disables input when Host reports it unavailable. No control proof
