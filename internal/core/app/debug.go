@@ -35,18 +35,35 @@ type DebugStartRequest struct {
 	PID       int      `json:"pid,omitempty"`
 }
 
+// DebugRecoveryError identifies the stage that failed while shell recovery was
+// unconfirmed. The original registration is isolated; the inferior's outcome is unknown.
+type DebugRecoveryError struct {
+	Stage string
+	Cause error
+}
+
+// Error includes the failing stage and its underlying diagnostic.
+func (e *DebugRecoveryError) Error() string {
+	return fmt.Sprintf("debug recovery failed (%s); shell unconfirmed: %v", e.Stage, e.Cause)
+}
+
+// Unwrap preserves the original MI, protocol, transport or deadline error.
+func (e *DebugRecoveryError) Unwrap() error { return e.Cause }
+
 // DebugStatus describes a debug operation without disclosing owner capabilities.
-// Closed means the shell probe succeeded and its lease was released; failed
-// means the Session was closed and must be reopened explicitly.
+// Closed means the shell probe succeeded and its lease was released.
+// RecoveryFailure identifies the failure stage when submitted shell input left
+// the original registration unsafe to reuse.
 type DebugStatus struct {
-	Control       ControlProof `json:"control"` // Fences follow-up calls to the admitted Session operation.
-	RecordWarning string       `json:"record_warning,omitempty"`
-	DebugID       string       `json:"debug_id"`
-	SessionID     string       `json:"session_id"`
-	State         string       `json:"state"`
-	Next          uint64       `json:"next"`
-	ExpiresAt     time.Time    `json:"expires_at"`
-	Error         string       `json:"error,omitempty"`
+	RecoveryFailure string       `json:"recovery_failure,omitempty"`
+	Control         ControlProof `json:"control"` // Fences follow-up calls to the admitted Session operation.
+	RecordWarning   string       `json:"record_warning,omitempty"`
+	DebugID         string       `json:"debug_id"`
+	SessionID       string       `json:"session_id"`
+	State           string       `json:"state"`
+	Next            uint64       `json:"next"`
+	ExpiresAt       time.Time    `json:"expires_at"`
+	Error           string       `json:"error,omitempty"`
 }
 
 // DebugCommandRequest selects one supported MI action. RequestID makes retrying
@@ -268,7 +285,7 @@ func (a *Application) StartDebug(ctx context.Context, request DebugStartRequest)
 		e = r.start(ctx)
 	}
 	if e != nil {
-		r.fail(e)
+		e = r.fail("setup", e)
 		return r.status(), e
 	}
 	r.transition("stopped", nil)
@@ -280,6 +297,10 @@ func (r *debugRun) statusLocked() DebugStatus {
 	s := DebugStatus{Control: r.control, RecordWarning: r.recordWarning, DebugID: r.id, SessionID: r.terminal.ID(), State: r.state, Next: r.next, ExpiresAt: r.expires}
 	if r.err != nil {
 		s.Error = r.err.Error()
+		var recovery *DebugRecoveryError
+		if errors.As(r.err, &recovery) {
+			s.RecoveryFailure = recovery.Stage
+		}
 	}
 	return s
 }
@@ -367,20 +388,20 @@ func (r *debugRun) monitor() {
 			}
 			if r.terminal.State() != session.StateOpen {
 				r.op.Lock()
-				r.fail(errors.New("terminal disconnected during debugging"))
+				r.fail("session", fmt.Errorf("terminal disconnected during debugging: %w", session.ErrNotOpen))
 				r.op.Unlock()
 				return
 			}
 			if time.Since(lastRenew) >= 10*time.Second {
 				if _, e := r.app.renewTaskLease(r.terminal.ID(), r.reference, r.owner); e != nil {
 					r.op.Lock()
-					r.fail(e)
+					r.fail("lease", e)
 					r.op.Unlock()
 					return
 				}
 				if e := r.heartbeat(); e != nil {
 					r.op.Lock()
-					r.fail(e)
+					r.fail("heartbeat", e)
 					r.op.Unlock()
 					return
 				}
@@ -416,14 +437,14 @@ func (r *debugRun) monitor() {
 				if cause == nil {
 					cause = errors.New("RSP peer disconnected before inferior exit")
 				}
-				r.fail(cause)
+				r.fail("rsp", cause)
 			}
 			r.op.Unlock()
 			return
 		case <-r.client.Done():
 			r.op.Lock()
 			if s := r.status(); s.State != "closed" && s.State != "failed" {
-				r.fail(errors.New("GDB exited unexpectedly"))
+				r.fail("mi", errors.New("GDB exited unexpectedly"))
 			}
 			r.op.Unlock()
 			return
@@ -482,7 +503,7 @@ func (a *Application) DebugCommand(ctx context.Context, q DebugCommandRequest) (
 	encoded, _ := json.Marshal(record)
 	r.commandBytes += len(encoded) + len(q.Argument) + len(q.RequestID)
 	if e != nil && !debugger.IsCommandError(e) {
-		r.fail(e)
+		e = r.fail("mi", e)
 	}
 	return record, e
 }
@@ -649,18 +670,28 @@ func (a *Application) StopDebug(ctx context.Context, id, owner string, terminate
 	return r.status(), e
 }
 
-func (r *debugRun) fail(cause error) {
+// fail runs under op. Fence the captured registration before publishing the
+// terminal result so event readers can rely on it independently of Stop.
+func (r *debugRun) fail(stage string, cause error) error {
 	if s := r.status(); s.State == "closed" || s.State == "failed" {
-		return
+		return r.err
+	}
+	var cleanupErr error
+	if r.touched {
+		cleanupErr = r.app.closeTaskRegistration(r.terminal.ID(), r.reference, "debug_failure")
+	} else {
+		cleanupErr = r.app.releaseTaskLease(r.terminal, r.reference, r.owner)
+	}
+	if cleanupErr != nil {
+		cause = errors.Join(cause, fmt.Errorf("debug registration cleanup: %w", cleanupErr))
+	}
+	if r.shellUnconfirmed {
+		cause = &DebugRecoveryError{Stage: stage, Cause: cause}
 	}
 	r.transition("failed", cause)
-	if r.touched {
-		_ = r.app.closeTaskRegistration(r.terminal.ID(), r.reference, "debug_failure")
-	} else {
-		_ = r.app.releaseTaskLease(r.terminal, r.reference, r.owner)
-	}
 	r.cleanup()
 	close(r.finished)
+	return cause
 }
 func (r *debugRun) cleanup() {
 	if r.server == nil && r.touched && r.dir != "" {

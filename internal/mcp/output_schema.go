@@ -377,8 +377,9 @@ func controlProofSchema() jsonSchema {
 func debugStatusSchema() jsonSchema {
 	return objectSchema(map[string]jsonSchema{
 		"debug_id": stringSchema(), "session_id": stringSchema(), "control": controlProofSchema(),
-		"state": stringSchema("starting", "stopped", "running", "exited", "recovering", "closed", "failed"),
-		"next":  integerSchema(), "expires_at": stringSchema(), "error": stringSchema(), "record_warning": stringSchema(),
+		"state":            stringSchema("starting", "stopped", "running", "exited", "recovering", "closed", "failed"),
+		"recovery_failure": stringSchema(),
+		"next":             integerSchema(), "expires_at": stringSchema(), "error": stringSchema(), "record_warning": stringSchema(),
 	}, "debug_id", "session_id", "state", "next", "expires_at")
 }
 

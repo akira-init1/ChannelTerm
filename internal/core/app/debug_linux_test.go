@@ -143,6 +143,11 @@ const fixtureDebugID = "DBG-0123456789abcdef01234567"
 
 func simulatedDebugRun(t *testing.T) *debugRun {
 	t.Helper()
+	return simulatedDebugRunWithReply(t, "^done")
+}
+
+func simulatedDebugRunWithReply(t *testing.T, reply string) *debugRun {
+	t.Helper()
 	manager := session.NewManager()
 	terminal := newFakeConnectedSession("simulated-debug")
 	if e := terminal.Connect(context.Background()); e != nil {
@@ -157,7 +162,7 @@ func simulatedDebugRun(t *testing.T) *debugRun {
 		t.Fatal(e)
 	}
 	path := filepath.Join(t.TempDir(), "fake-mi")
-	if e = os.WriteFile(path, []byte("#!/bin/sh\nwhile IFS= read -r line;do printf '%s\\n' \"$line\" >> \"$0.log\";token=${line%%-*};printf '%s^done\\n' \"$token\";done\n"), 0700); e != nil {
+	if e = os.WriteFile(path, []byte("#!/bin/sh\nwhile IFS= read -r line;do printf '%s\\n' \"$line\" >> \"$0.log\";token=${line%%-*};printf '%s%s\\n' \"$token\" "+quoteTerminalCommand(reply)+";done\n"), 0700); e != nil {
 		t.Fatal(e)
 	}
 	client, e := debugger.Start(path, nil)
@@ -230,7 +235,7 @@ func TestDebugBootstrapWriteFailureRecordsDeviceOutcome(t *testing.T) {
 			if !errors.Is(err, io.ErrClosedPipe) || len(original.writtenData()) != tc.accepted {
 				t.Fatal("fixture write", err, len(original.writtenData()))
 			}
-			r.fail(err)
+			r.fail("setup", err)
 			checkDebugRecord(t, r, tc.accepted > 0)
 		})
 	}
@@ -447,6 +452,62 @@ func TestDebugLostOutputClosesSession(t *testing.T) {
 	}
 }
 
+type debugFooterTimeout struct{ session.Session }
+
+func (debugFooterTimeout) ReadOutput(context.Context, session.OutputCursor, int) (session.OutputChunk, error) {
+	return session.OutputChunk{}, context.DeadlineExceeded
+}
+
+func TestDebugStopRetainsRecoveryStageAndCause(t *testing.T) {
+	for _, stage := range []string{"detach", "footer", "shell_probe"} {
+		t.Run(stage, func(t *testing.T) {
+			reply := "^done"
+			if stage == "detach" {
+				reply = `^error,msg="can't detach process: timeout"`
+			}
+			r := simulatedDebugRunWithReply(t, reply)
+			recordDebugFixture(t, r)
+			terminal := r.terminal.(*fakeConnectedSession)
+			switch stage {
+			case "footer":
+				r.protocol.terminal = debugFooterTimeout{terminal}
+			case "shell_probe":
+				terminal.emitOutput([]byte("\x1d\x1cfixture:0\x1c\x1d"))
+				terminal.onWrite = func(session.WriteRequest) { _ = terminal.Close() }
+			}
+			ctx := WithLocalOperator(t.Context())
+			status, err := r.app.StopDebug(ctx, r.id, r.request.Owner, false)
+			var failure *DebugRecoveryError
+			if !errors.As(err, &failure) || failure.Stage != stage || status.RecoveryFailure != stage || status.State != "failed" {
+				t.Fatalf("Stop = %+v, %v", status, err)
+			}
+			switch stage {
+			case "detach":
+				var mi *debugger.CommandError
+				if !errors.As(err, &mi) || mi.Record.Results["msg"] != "can't detach process: timeout" {
+					t.Fatal("lost MI response", err)
+				}
+			case "footer":
+				if !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatal("lost footer deadline", err)
+				}
+			case "shell_probe":
+				if !errors.Is(err, session.ErrNotOpen) {
+					t.Fatal("lost Session close", err)
+				}
+			}
+			if _, ok := r.app.manager.Reference(terminal.ID()); ok || terminal.State() != session.StateClosed {
+				t.Fatal("failed Stop retained the original registration")
+			}
+			again, retryErr := r.app.StopDebug(ctx, r.id, r.request.Owner, false)
+			if again != status || retryErr != err {
+				t.Fatal("retry changed the terminal result", again, retryErr)
+			}
+			checkDebugRecord(t, r, true)
+		})
+	}
+}
+
 func TestDebugMissingFinalACKCannotRestore(t *testing.T) {
 	r := simulatedDebugRun(t)
 	recordDebugFixture(t, r)
@@ -480,5 +541,5 @@ func TestDebugExpiredHeartbeatCannotBeResurrected(t *testing.T) {
 	if r.status().ExpiresAt.After(time.Now()) {
 		t.Fatal("event read resurrected expired heartbeat")
 	}
-	r.fail(context.DeadlineExceeded)
+	r.fail("mi", context.DeadlineExceeded)
 }

@@ -377,36 +377,34 @@ func (r *debugRun) stop(authorizeTermination func() error) error {
 	s := r.status()
 	if s.State == "running" {
 		if _, e := r.client.Command(ctx, "-exec-interrupt"); e != nil {
-			r.fail(e)
-			return e
+			return r.fail("interrupt", e)
 		}
 		if e := r.waitStopped(ctx); e != nil {
-			r.fail(e)
-			return e
+			return r.fail("interrupt", e)
 		}
 	}
 	var terminationErr error
 	terminate := false
 	if r.status().State != "exited" {
 		command := "-target-detach"
+		stage := "detach"
 		if authorizeTermination != nil {
 			terminationErr = authorizeTermination()
 			terminate = terminationErr == nil
 		}
 		if terminate {
 			command = `-interpreter-exec console "kill"`
+			stage = "terminate"
 		}
 		if _, e := r.client.Command(ctx, command); e != nil {
-			r.fail(e)
-			return e
+			return r.fail(stage, e)
 		}
 	}
 	if r.status().State == "exited" || terminate {
 		select {
 		case <-r.bridgeDone:
 		case <-ctx.Done():
-			r.fail(ctx.Err())
-			return ctx.Err()
+			return r.fail("final_ack", ctx.Err())
 		}
 		r.mu.Lock()
 		ack, bridgeErr := r.bridgeFinalACK, r.bridgeErr
@@ -414,10 +412,11 @@ func (r *debugRun) stop(authorizeTermination func() error) error {
 			ack = r.bridgeLastACK
 		}
 		r.mu.Unlock()
-		if !ack || bridgeErr != nil {
-			e := fmt.Errorf("final RSP exit ACK was not confirmed: %v", bridgeErr)
-			r.fail(e)
-			return e
+		if bridgeErr != nil {
+			return r.fail("final_ack", bridgeErr)
+		}
+		if !ack {
+			return r.fail("final_ack", errors.New("final RSP acknowledgement missing"))
 		}
 		// gdbserver stdio can wait forever for EOF after W/X. The inferior has
 		// exited and its final packet is acknowledged, so only this pidfd-owned
@@ -430,47 +429,36 @@ func (r *debugRun) stop(authorizeTermination func() error) error {
 	// Keep both bridge directions alive while gdbserver consumes the last ACK.
 	// Its shell footer is independent evidence of protocol termination. A socket
 	// EOF or a quiet interval alone is never accepted as successful restoration.
-	_, _, _, e := r.protocol.waitEnd(ctx)
-	if e != nil {
-		e = fmt.Errorf("gdbserver footer: %w", e)
+	if _, _, _, err := r.protocol.waitEnd(ctx); err != nil {
+		return r.fail("footer", err)
 	}
-	if e == nil {
-		if r.bridgeCancel != nil {
-			r.bridgeCancel()
-		}
-		if r.listener != nil {
-			_ = r.listener.Close()
-		}
-		if r.bridgeStarted {
-			select {
-			case <-r.bridgeDone:
-				r.mu.Lock()
-				bridgeErr := r.bridgeErr
-				r.mu.Unlock()
-				r.bridgeStarted = false
-				if bridgeErr != nil && !errors.Is(bridgeErr, context.Canceled) && !errors.Is(bridgeErr, net.ErrClosed) && !errors.Is(bridgeErr, io.EOF) {
-					e = bridgeErr
-				}
-			case <-ctx.Done():
-				e = ctx.Err()
+	if r.bridgeCancel != nil {
+		r.bridgeCancel()
+	}
+	if r.listener != nil {
+		_ = r.listener.Close()
+	}
+	if r.bridgeStarted {
+		select {
+		case <-r.bridgeDone:
+			r.mu.Lock()
+			bridgeErr := r.bridgeErr
+			r.mu.Unlock()
+			r.bridgeStarted = false
+			if bridgeErr != nil && !errors.Is(bridgeErr, context.Canceled) && !errors.Is(bridgeErr, net.ErrClosed) && !errors.Is(bridgeErr, io.EOF) {
+				return r.fail("rsp", bridgeErr)
 			}
+		case <-ctx.Done():
+			return r.fail("rsp", ctx.Err())
 		}
 	}
-	if e == nil {
-		e = r.probeShell(ctx)
-		if e != nil {
-			e = fmt.Errorf("shell probe: %w", e)
-		}
-	}
-	if e != nil {
-		r.fail(fmt.Errorf("debug recovery failed; Session closed: %w", e))
-		return r.err
+	if err := r.probeShell(ctx); err != nil {
+		return r.fail("shell_probe", err)
 	}
 	// The shell probe confirmed recovery, even if releasing local ownership fails.
 	r.shellUnconfirmed = false
-	if e = r.app.releaseTaskLease(r.terminal, r.reference, r.owner); e != nil {
-		r.fail(e)
-		return e
+	if err := r.app.releaseTaskLease(r.terminal, r.reference, r.owner); err != nil {
+		return r.fail("lease", err)
 	}
 	r.transition("closed", nil)
 	r.cleanup()

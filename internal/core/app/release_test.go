@@ -121,12 +121,18 @@ func TestReleaseInterruptsBlockedWriteAndRejectsStaleRegistration(t *testing.T) 
 		t.Fatalf("stale close: %v", err)
 	}
 	// A debugger can discover its broken stream after the endpoint reconnects.
-	run := &debugRun{app: a, terminal: original, reference: row.Reference, touched: true, state: "running", changed: make(chan struct{}), finished: make(chan struct{})}
-	run.fail(errors.New("old bridge disconnected"))
+	run := &debugRun{app: a, terminal: original, reference: row.Reference, touched: true, shellUnconfirmed: true, state: "running", changed: make(chan struct{}), finished: make(chan struct{})}
+	cause := errors.New("old bridge disconnected")
+	if err := run.fail("rsp", cause); !errors.Is(err, cause) || run.status().RecoveryFailure != "rsp" {
+		t.Fatal("late failure lost its original cause or recovery state", err)
+	}
 	if current, ok := m.Get(row.ID); !ok || current != next {
 		t.Fatal("old debugger removed replacement registration")
 	}
 	if next.State() != session.StateOpen {
 		t.Fatal("replacement closed")
+	}
+	if _, err := a.WriteSession(WithLocalOperator(t.Context()), row.ID, session.WriteRequest{Actor: session.ActorUser, Data: []byte("new")}); err != nil || string(next.writtenData()) != "new" {
+		t.Fatal("replacement cannot accept fresh input", err)
 	}
 }

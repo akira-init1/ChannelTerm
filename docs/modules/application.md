@@ -695,8 +695,11 @@ handshake. After interrupting a running inferior, Application rechecks the termi
 identity, endpoint policy, control and lease before sending the kill command. If that check fails,
 it detaches under the original run's bounded cleanup authority. All paths still require the shell
 footer, restoration of the exact saved TTY settings, and a fresh split-token `printf` probe before
-releasing the lease. A failure closes the Session;
-no timeout, silent period, or socket closure is accepted as proof of restoration.
+releasing the lease. If recovery is unconfirmed after shell input, Application fences the captured
+registration before publishing `failed`. Stop returns a `DebugRecoveryError` with the failing
+stage and the underlying cause, including any error reported while closing that registration.
+An authorized repeat Stop returns the retained failure. A later registration of the same Session
+ID remains independent. A timeout, silent period, or socket closure cannot prove restoration.
 
 Operation IDs and exact start requests remain retained for Host-lifetime retry deduplication, with
 at most 128 operations. Commands retain at most 4096 requests / approximately 16 MiB per operation;

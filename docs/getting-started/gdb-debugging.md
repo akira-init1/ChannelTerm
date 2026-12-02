@@ -130,8 +130,9 @@ Bundled CLI attachments suppress the leased RSP output range while independent r
 all bytes and their own cursors.
 
 If restoration cannot be proved, the tool returns an error and closes/removes the Session. A repeat
-stop still reports failure. Ordinary writing is never automatically reopened over an unverified
-shell. Reconnect explicitly and inspect the target. When a persistent Host submitted shell input and
+stop still reports failure. Read `debug_events` with the original debug ID, owner, and event cursor.
+Its status includes the failed stage in `recovery_failure` and the diagnostic in `error`.
+Reconnect explicitly and inspect the target. When a persistent Host submitted shell input and
 could not verify recovery, use `channelterm task interrupted` to find the `DBG-` record. Acknowledge
 it after reviewing the device outcome. On connection loss, GDB failure, lease expiry,
 or output-buffer loss, the Host closes the Session and kills only its pidfd-owned gdbserver;

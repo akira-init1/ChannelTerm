@@ -704,20 +704,45 @@ func TestGDBLocalRejectsUnsafeAttachAndMismatchedELF(t *testing.T) {
 func TestGDBLocalLostShellFailsClosed(t *testing.T) {
 	f := newDebugFixture(t)
 	f.start(t, 0)
-	// Leave the PTY slave open but remove the shell, so a successful detach cannot
-	// be mistaken for successful terminal recovery.
+	// Keep the PTY slave open. Depending on when gdbserver detects the lost
+	// shell, either detach or the subsequent shell verification can fail.
 	if e := f.shell.Process.Kill(); e != nil {
 		t.Fatal(e)
 	}
 	res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner})
-	if !res.IsError || !strings.Contains(resultText(t, res), "recovery failed") {
+	if !res.IsError {
 		t.Fatalf("missing shell falsely recovered: %s", resultText(t, res))
+	}
+	events := f.call(t, "debug_events", map[string]any{"debug_id": f.id, "owner": f.owner, "cursor": f.cursor})
+	status := events["status"].(map[string]any)
+	if status["state"] != "failed" || f.terminal.State() != session.StateClosed {
+		t.Fatal("missing shell left run or Session active", status, f.terminal.State())
+	}
+	switch status["recovery_failure"] {
+	case "detach", "footer", "shell_probe", "rsp", "session", "mi":
+	default:
+		t.Fatal("missing recovery failure stage", status)
+	}
+	cause, _ := status["error"].(string)
+	if cause == "" || !strings.Contains(resultText(t, res), cause) {
+		t.Fatal("Stop lost the retained diagnostic", status, resultText(t, res))
 	}
 	if _, e := f.app.WriteSession(app.WithLocalOperator(context.Background()), "debug-pty", session.WriteRequest{Actor: session.ActorUser, Data: []byte("printf should-not-run\n")}); e == nil {
 		t.Fatal("ordinary input reopened after failed recovery")
 	}
-	if res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner}); !res.IsError {
-		t.Fatal("repeat failed stop returned success")
+	if again := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner}); !again.IsError || resultText(t, again) != resultText(t, res) {
+		t.Fatal("repeat Stop changed the failure", resultText(t, again))
+	}
+	// A fresh Host can inspect the durable record without recreating the run.
+	manager := session.NewManager()
+	t.Cleanup(func() { manager.Close() })
+	fresh, err := app.New(app.Dependencies{Manager: manager, TaskInterruptions: f.records})
+	if err != nil {
+		t.Fatal(err)
+	}
+	overview, err := fresh.DebugOverview(app.WithLocalOperator(t.Context()))
+	if err != nil || len(overview.Operations) != 0 || len(fresh.ListSessions()) != 0 {
+		t.Fatal("fresh Application revived interrupted work", overview, err)
 	}
 	rows, err := f.records.List(t.Context())
 	if err != nil || len(rows) != 1 || rows[0].ID != f.id || rows[0].State != "interrupted" || rows[0].DeviceOutcome != "unknown" {
