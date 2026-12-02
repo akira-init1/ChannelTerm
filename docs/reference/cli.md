@@ -1266,6 +1266,7 @@ channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--con
 | `--listen` | `127.0.0.1:37099` | TCP listen address used only in HTTP mode. |
 | `--path` | `/mcp` | HTTP handler path; must start with `/`. |
 | `--connection-policy` | configuration, then `ask` | Explicit `ask`, `auto`, or `deny` override. |
+| `--executor-id` | unset | A separately launched HTTP service may reserve the `host_id` in its local `http-host.json` for this process lifetime. Requires a separate catalog. See [Host identity and catalog configuration](configuration.md#saved-channel-catalog). |
 
 Startup loads or creates `config.toml` and `state.json`, starts serial discovery, registers tools,
 and then serves until cancellation or client/process termination. Stdio writes no status text to

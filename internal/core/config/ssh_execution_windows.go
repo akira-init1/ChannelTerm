@@ -9,7 +9,7 @@ import (
 // The name, including across Windows login sessions, exists only while a
 // handle is held. No thread-affine mutex acquisition or abandoned-owner reset
 // is needed. The handle is private to this process and is never inherited.
-func reserveSSHExecution(name string) (func() error, error) {
+func reserveLocalExecution(name string) (func() error, error) {
 	wide, err := windows.UTF16PtrFromString(`Global\` + name)
 	if err != nil {
 		return nil, err

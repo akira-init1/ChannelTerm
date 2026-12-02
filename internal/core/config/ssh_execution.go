@@ -39,7 +39,7 @@ func (o *SSHExecutionOwner) Acquire(peerKey, address string) (func() error, erro
 			continue
 		}
 		name := fmt.Sprintf("channelterm-ssh-%x", sha256.Sum256([]byte(key)))
-		release, err := reserveSSHExecution(name)
+		release, err := reserveLocalExecution(name)
 		if err != nil {
 			return nil, errors.Join(err, o.releaseLocked(keys[:i]))
 		}

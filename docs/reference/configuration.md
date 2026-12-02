@@ -26,6 +26,8 @@ By default, `channels.json` lives beside `http-host.json`. Set `CHANNELTERM_CHAN
 
 The catalog holds up to 512 terminal definitions in creation order, each with a random ID, exact case-sensitive nickname, backend and endpoint. SSH also stores a port (default 22) and an optional `ssh_host_key`. Binding an SSH terminal requires the pin. It is the SHA-256 fingerprint of the exact SSH public key blob accepted during the handshake, including the certificate blob if a host certificate is presented. Confirm the expected value independently. A replacement key or certificate requires a new saved resource. Concurrent writers lock the catalog and publish the complete replacement atomically. [Catalog commands](cli.md#saved-channels).
 
+A service operator can designate one running HTTP Host with `mcp --transport http --executor-id H-…`. Use the exact public `host_id` from its private authentication directory. Both the authentication directory and the catalog directory must exist and be disjoint, including through symlinks. Keep the authentication directory private to its local service account. Another process selecting the same identity fails startup while the first holds it. Normal shutdown keeps the reservation through cleanup and process exit releases it. Reserving an identity grants no SSH login, Session access or device operation.
+
 Version 3 records retired nicknames and their previous Channel IDs in `retired_names`.
 Only the local catalog contains this history. A version 1 or 2 file stays untouched on read.
 Its first successful edit saves the exact original bytes as `channels.json.v1.bak` or

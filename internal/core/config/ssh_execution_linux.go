@@ -8,7 +8,7 @@ import (
 
 // A bound abstract socket reserves a name in the local network namespace. No
 // listener or filesystem entry exists, and process exit drops the reservation.
-func reserveSSHExecution(name string) (func() error, error) {
+func reserveLocalExecution(name string) (func() error, error) {
 	fd, err := unix.Socket(unix.AF_UNIX, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
 		return nil, err

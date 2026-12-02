@@ -465,6 +465,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(output)
 	transport := flags.String("transport", "stdio", "MCP transport: stdio or http")
+	executorID := flags.String("executor-id", "", "Reserve this existing HTTP Host ID as the designated local executor; requires a separate Channel catalog")
 	listen := flags.String("listen", defaultMCPListen, "HTTP listen address when --transport=http")
 	path := flags.String("path", defaultMCPPath, "HTTP endpoint path when --transport=http")
 	connectionPolicy := flags.String("connection-policy", "", "Discovery policy: ask, auto, or deny")
@@ -491,6 +492,9 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	selectedTransport := strings.ToLower(strings.TrimSpace(*transport))
 	if selectedTransport != "stdio" && selectedTransport != "http" {
 		return fmt.Errorf("unsupported MCP transport %q; use stdio or http", *transport)
+	}
+	if *executorID != "" && (selectedTransport != "http" || os.Getenv(internalTemporaryHostEnvVar) == "1") {
+		return errors.New("--executor-id requires a separately launched HTTP Host")
 	}
 	var lifecycle *hostLifecycle
 	parent := ctx
@@ -557,6 +561,25 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
+	var clientStore config.ClientStore
+	if selectedTransport == "http" {
+		clientStore, err = config.DefaultClientStore()
+		if err != nil {
+			return err
+		}
+	}
+	if *executorID != "" {
+		release, claimErr := clientStore.ClaimExecutor(*executorID, catalog)
+		if claimErr != nil {
+			return claimErr
+		}
+		// Registered before Host.Close so all device cleanup precedes release.
+		defer func() {
+			if releaseErr := release(); releaseErr != nil {
+				err = errors.Join(err, releaseErr)
+			}
+		}()
+	}
 	host, err := startTerminalHost(ctx, app.Dependencies{
 		Catalog: catalog,
 		Devices: devices, Policy: resolvedPolicy, ConfigPath: configPath, ManualOnly: file.ManualOnly,
@@ -578,10 +601,6 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	defer stopIdle()
 	if selectedTransport == "stdio" {
 		return mcp.Run(ctx, host.tools, version, &protocol.StdioTransport{})
-	}
-	clientStore, err := config.DefaultClientStore()
-	if err != nil {
-		return err
 	}
 	temporaryHost := os.Getenv(internalTemporaryHostEnvVar) == "1"
 	stage = "http_service"

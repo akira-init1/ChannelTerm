@@ -125,7 +125,7 @@ func TestRunMCPHelpAndRejectsInvalidHTTPOptions(t *testing.T) {
 	if !strings.Contains(output.String(), "HTTP defaults to 127.0.0.1:37099/mcp") {
 		t.Errorf("mcp help = %q, want default HTTP endpoint", output.String())
 	}
-	for _, option := range []string{"-transport", "-listen", "-path", "-connection-policy"} {
+	for _, option := range []string{"-transport", "-listen", "-path", "-connection-policy", "-executor-id"} {
 		if !strings.Contains(output.String(), option) {
 			t.Errorf("mcp help = %q, want %s", output.String(), option)
 		}
@@ -135,6 +135,7 @@ func TestRunMCPHelpAndRejectsInvalidHTTPOptions(t *testing.T) {
 		args []string
 		want string
 	}{
+		{args: []string{"--executor-id", "fixture"}, want: "separately launched HTTP Host"},
 		{args: []string{"--transport", "tcp"}, want: "unsupported MCP transport"},
 		{args: []string{"--transport", "http", "--path", "mcp"}, want: "path must start"},
 		{args: []string{"--connection-policy", "unexpected"}, want: "connection default policy is invalid"},
