@@ -369,7 +369,10 @@ codecs, cancellation and write queues belong to individual attachments, even for
 A process-wide startup coordinator reuses the same local Host; creating a window never creates a
 second Session or a second Host manager. New windows inherit the source language preference and,
 when connected, connect to the same configured Host. Later locale/layout changes are window-local.
-Display, shortcut and workbench defaults use local storage; live windows keep their own state. Workspace snapshots use independent bounded window slots.
+Display, shortcut and workbench defaults use local storage. Each window reserves its own bounded
+workspace slot. Connection actions become available after Renderer loads that slot and the
+window's incoming attachment metadata. An explicit retry after an initialization error reloads
+the metadata before connecting.
 
 **Move Tab to New Window** captures the clicked attachment, including a background tab. Main
 checks ownership and the source file-operation gate, blocks new source writes, and waits for accepted

@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { chooseSession } from "./session-picker.mjs";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile } from "node:fs/promises";
@@ -17,7 +18,24 @@ export async function checkSplits(environment) {
   const preload = resolve(profile, "profile.cjs");
   await writeFile(
     preload,
-    `const {app}=require('electron');app.setPath('userData',${JSON.stringify(profile)});app.setPath('sessionData',${JSON.stringify(profile)});`,
+    `const { app, ipcMain } = require("electron");
+app.setPath("userData", ${JSON.stringify(profile)});
+app.setPath("sessionData", ${JSON.stringify(profile)});
+// Hold the real reply so Connect cannot win the race against workspace setup.
+const gate = Promise.withResolvers();
+let holding = true;
+globalThis.releaseWindowInfo = (fail) => { holding = false; gate.resolve(fail); };
+const handle = ipcMain.handle.bind(ipcMain);
+ipcMain.handle = (channel, listener) => handle(channel, channel === "window:info"
+  ? async (...args) => {
+      const reply = await listener(...args);
+      if (holding) {
+        globalThis.windowInfoHeld = true;
+        if (await gate.promise) return { ok: false, error: { code: "busy", message: "Window information unavailable." } };
+      }
+      return reply;
+    }
+  : listener);`,
   );
   const options = {
     args: ["-r", preload, "--lang=en-US", "."],
@@ -30,38 +48,27 @@ export async function checkSplits(environment) {
   delete options.env.ELECTRON_RUN_AS_NODE;
   let desktop, page;
   const errors = [];
-  const native = async (id) => {
-    await page.bringToFront();
-    // CDP page activation alone does not guarantee OS focus after a window move.
-    // Native application-menu callbacks require their owning window to be focused.
-    const window = await desktop.browserWindow(page);
-    try {
-      await window.evaluate((window) => window.focus());
-      await expect
-        .poll(() => window.evaluate((window) => window.isFocused()))
-        .toBe(true);
-    } finally {
-      await window.dispose();
-    }
-    await expect
-      .poll(() =>
-        desktop.evaluate(
-          ({ Menu }, id) =>
-            Menu.getApplicationMenu()?.getMenuItemById(id)?.enabled,
-          id,
-        ),
-      )
-      .toBe(true);
-    await desktop.evaluate(
-      ({ Menu }, id) => Menu.getApplicationMenu().getMenuItemById(id).click(),
-      id,
-    );
-  };
-  const launch = async () => {
+  const native = (id) => clickNativeMenu(desktop, page, id);
+  const launch = async (failFirstRead = false) => {
     desktop = await electron.launch(options);
     page = await desktop.firstWindow();
     page.on("pageerror", (error) => errors.push(error.message));
     await expect(page.locator('[data-menu="window"]')).toBeVisible();
+    await expect
+      .poll(() => desktop.evaluate(() => !!globalThis.windowInfoHeld))
+      .toBe(true);
+    await expect(
+      page.locator(".host-panel button.primary").first(),
+    ).toBeDisabled();
+    await desktop.evaluate(
+      (_electron, fail) => globalThis.releaseWindowInfo(fail),
+      failFirstRead,
+    );
+    if (failFirstRead) {
+      await expect(
+        page.getByRole("button", { name: "Retry connection", exact: true }),
+      ).toBeEnabled();
+    }
   };
   const focusedAttachment = async (previousId) => {
     let attachment;
@@ -104,7 +111,7 @@ export async function checkSplits(environment) {
       label: "Split second",
     });
     const secondObserver = await observer.attach(second.sessionId);
-    await launch();
+    await launch(true);
     await native("host.connect");
     await chooseSession(page, "Isolated echo");
     const original = await focusedAttachment();

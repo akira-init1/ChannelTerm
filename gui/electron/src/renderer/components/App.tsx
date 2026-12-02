@@ -169,7 +169,11 @@ export function App() {
     initialPreferences.panelHeight,
   );
   const [preferenceError, setPreferenceError] = useState(false);
-  const [workspaceReady, setWorkspaceReady] = useState(false);
+  const [windowStartup, setWindowStartup] = useState<
+    "loading" | "ready" | "failed"
+  >("loading");
+  const [startupAttempt, setStartupAttempt] = useState(0);
+  const workspaceReady = windowStartup === "ready";
   const workspaceSlot = useRef<number | undefined>(undefined);
   const pendingWorkspace = useRef(false);
   const [sessionsKnown, setSessionsKnown] = useState(false);
@@ -298,7 +302,12 @@ export function App() {
   const [operation, setOperation] = useState<
     "connecting" | "disconnecting" | "attaching" | "detaching" | "opening"
   >();
-  const working = operation !== undefined || restoringWorkspace;
+  // A manual Connect must observe the window's slot and incoming attachment
+  // before it can create views or publish a workspace to local storage.
+  const working =
+    windowStartup === "loading" ||
+    operation !== undefined ||
+    restoringWorkspace;
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [renamingTab, setRenamingTab] = useState<string>();
   const [tabs, setTabState] = useState<TerminalTab[]>([]);
@@ -877,7 +886,6 @@ export function App() {
   const generation = useRef(0);
   // Skip background polls while an explicit or periodic refresh is pending.
   const refreshing = useRef(0);
-  const initialConnection = useRef(false);
   const current = sessions.find(
     (entry) => entry.session_id === attachment?.sessionId,
   );
@@ -1062,8 +1070,7 @@ export function App() {
     let active = true;
     void Promise.all([unwrap(host.info()), unwrap(host.windowInfo())])
       .then(async ([next, windowState]) => {
-        if (!active || initialConnection.current) return;
-        initialConnection.current = true;
+        if (!active) return;
         setInfo(next);
         setWindowCount(windowState.count);
         workspaceSlot.current = windowState.workspaceSlot;
@@ -1104,7 +1111,7 @@ export function App() {
             setPreferenceError(true);
           }
         }
-        setWorkspaceReady(true);
+        setWindowStartup("ready");
         if (windowState.languagePreference)
           setLanguagePreference(windowState.languagePreference);
         if (windowState.connected) {
@@ -1127,7 +1134,11 @@ export function App() {
             setSelectedTabId(id);
           }
           await refresh();
-        } else if (next.autoConnect || windowState.autoConnect) {
+        } else if (
+          next.autoConnect ||
+          windowState.autoConnect ||
+          startupAttempt > 0
+        ) {
           actionBusy.current = true;
           try {
             await connect();
@@ -1137,12 +1148,15 @@ export function App() {
         }
       })
       .catch((error: ClientError) => {
-        if (active) report(error);
+        if (active) {
+          setWindowStartup("failed");
+          report(error);
+        }
       });
     return () => {
       active = false;
     };
-  }, [report, refresh]);
+  }, [report, refresh, startupAttempt]);
   useEffect(() => {
     if (!connected) return;
     const timer = setInterval(() => {
@@ -1152,7 +1166,6 @@ export function App() {
   }, [connected, refresh]);
 
   async function connect() {
-    initialConnection.current = true;
     setOperation("connecting");
     setError(undefined);
     generation.current++;
@@ -2017,6 +2030,11 @@ export function App() {
           setHostSettingsOpen(true);
           break;
         case "host.connect":
+          if (windowStartup === "failed") {
+            setWindowStartup("loading");
+            setStartupAttempt((attempt) => attempt + 1);
+            break;
+          }
           await connect();
           break;
         case "host.disconnect":
