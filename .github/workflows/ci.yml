@@ -157,6 +157,10 @@ jobs:
       - run: go test -race go.bug.st/serial -run 'TestFlowControl|TestDiscovery|TestSerialAliasOwnership' -count=1
       - run: go test -race golang.org/x/crypto/ssh
       - run: ./scripts/build.sh
+      - name: Verify unattended SSH business after executor restart
+        run: |
+          export CHANNELTERM_TEST_EXECUTOR_CLI="$PWD/dist/channelterm-linux-$(go env GOARCH)"
+          go test -race ./internal/mcp -run '^TestSSHLoginAfterExecutorCrash$' -count=1
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
       - name: Check advisories for the pinned upstream SSH package
         shell: bash

@@ -32,7 +32,7 @@ func channelWrite(name string) bool {
 
 func (t authorizedTool) InputSchema() tool.InputSchema {
 	schema := t.Tool.InputSchema()
-	if channelRead(t.Name()) || channelWrite(t.Name()) {
+	if supportsChannelSelector(t.Name()) {
 		schema.Required = slices.DeleteFunc(slices.Clone(schema.Required), func(key string) bool { return key == "session_id" })
 		schema.Properties["channel"] = tool.InputProperty{Type: "string", Description: "Exact visible saved Channel nickname."}
 		schema.Properties["channel_id"] = tool.InputProperty{Type: "string", Description: "Immutable saved Channel ID."}
@@ -42,6 +42,10 @@ func (t authorizedTool) InputSchema() tool.InputSchema {
 		schema.OneOf = []tool.InputSchema{{Required: []string{"channel"}}, {Required: []string{"channel_id"}}, {Required: []string{"session_id"}}}
 	}
 	return schema
+}
+
+func supportsChannelSelector(name string) bool {
+	return channelRead(name) || channelWrite(name) || name == "terminal_exec"
 }
 
 type terminalTarget struct {
@@ -106,6 +110,8 @@ func (t authorizedTool) selectTerminal(ctx context.Context, raw json.RawMessage)
 	var err error
 	if channelRead(t.Name()) {
 		selected.reference, selected.generation, err = t.application.ResolveChannelRead(ctx, id, nickname)
+	} else if t.Name() == "terminal_exec" {
+		selected.ctx, selected.reference, err = t.application.ResolveChannelCommand(ctx, id, nickname)
 	} else {
 		selected.ctx, selected.reference, err = t.application.ResolveChannelWriter(ctx, id, nickname)
 	}

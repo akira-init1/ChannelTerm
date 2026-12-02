@@ -76,13 +76,14 @@ type TransferStatus struct {
 // Completed records are evicted oldest first only when admitting new requests.
 // No worker holds this mutex during filesystem, network or terminal operations.
 type transferCoordinator struct {
-	reload   sync.Mutex // serializes candidate reads through publication
-	mu       sync.Mutex
-	settings config.FileTransfer
-	live     map[string]fileGrant
-	profiles map[string]profileFileGrant
-	runs     map[string]*transferRun
-	closed   bool
+	reload     sync.Mutex // serializes candidate reads through publication
+	mu         sync.Mutex
+	settings   config.FileTransfer
+	live       map[string]fileGrant
+	manualLive map[string]fileGrant // last explicit file reload for each registration
+	profiles   map[string]profileFileGrant
+	runs       map[string]*transferRun
+	closed     bool
 }
 
 type transferRun struct {

@@ -611,9 +611,12 @@ func TestTerminalExecSchemaAndInputValidation(t *testing.T) {
 	tools := newTestApplicationTools(t, app.Dependencies{Manager: manager})
 	execute := findTool(t, tools, "terminal_exec")
 	schema := execute.InputSchema()
-	for _, required := range []string{"session_id", "command"} {
-		if !slices.Contains(schema.Required, required) {
-			t.Errorf("terminal_exec required fields = %v, want %q", schema.Required, required)
+	if !slices.Equal(schema.Required, []string{"command"}) || len(schema.OneOf) != 3 {
+		t.Errorf("terminal_exec requires a command and exactly one target: %+v", schema)
+	}
+	for i, key := range []string{"channel", "channel_id", "session_id"} {
+		if len(schema.OneOf) <= i || !slices.Equal(schema.OneOf[i].Required, []string{key}) {
+			t.Fatalf("missing target alternative %s", key)
 		}
 	}
 	if _, ok := schema.Properties["actor"]; ok {

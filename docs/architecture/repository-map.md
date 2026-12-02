@@ -125,7 +125,7 @@ The main ownership distinctions are deliberate:
   Session Manager retains each binding with the exact live registration. The established stream
   interface remains in `core/channel`.
   `config` also owns stable public HTTP Host identities, Agent identity and credential lifecycle, and
-  bounded, digest-only independent HTTP client registrations. Application
+  bounded, digest-only independent HTTP client registrations. Its isolated SSH authority stores login and business delegations for the designated executor. Application
   propagates authenticated public provenance through leases and operation events without adding
   a Session owner. Application owns request access checks; terminal/desktop adapters classify
   effects, and CLI composition owns HTTP authentication and local credential bootstrap.

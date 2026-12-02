@@ -24,8 +24,9 @@ type connectionAccess struct {
 	// bindings retains each verified target until its final independent use
 	// releases the OS claim. Both terminal and file policy use this identity.
 	bindings         map[string]channelBinding
-	terminalReload   sync.Mutex                // serializes terminal rule reads and publication
-	terminalPolicies map[string]terminalPolicy // a bound reference starts with an empty policy
+	terminalReload   sync.Mutex                                // serializes terminal rule reads and publication
+	terminalPolicies map[string]terminalPolicy                 // a bound reference starts with an empty policy
+	business         map[string]map[string]activeBusinessGrant // verified reference -> Agent ID
 }
 
 type channelBinding struct {

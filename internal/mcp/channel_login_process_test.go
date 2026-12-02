@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	}
 	t.Setenv("CHANNELTERM_HTTP_AUTH_TOKEN", "")
 	t.Setenv("CHANNELTERM_TEST_EXECUTOR_CLI", "")
-	ssh, peer := liveFilePeer(t, "publickey", 3)
+	ssh, peer := liveFilePeerWithShell(t, "publickey", 3, nil, businessTestShell(t))
 	store, err := config.DefaultClientStore()
 	if err != nil {
 		t.Fatal(err)
@@ -75,6 +76,22 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	}
 	q := app.ChannelLoginPolicy{ChannelID: saved.ID, AgentID: agent.ID, ExecutorID: identity.ID, Generation: config.CredentialGenerationTag(token), Mode: "persistent",
 		Login: &config.SSHLoginGrant{Endpoint: saved.Endpoint, Port: ssh.Port, HostKey: peer.hostFingerprint, ClientKey: gossh.FingerprintSHA256(signer.PublicKey()), PrivateKey: ssh.PrivateKeyPath, KnownHosts: ssh.KnownHostsPath}}
+	if err := store.SetWriteAllowed(agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	settingsPath, err := config.DefaultPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.Save(settingsPath, config.File{FileTransfer: config.FileTransfer{Root: root}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "source"), fixtureBody, 0600); err != nil {
+		t.Fatal(err)
+	}
+	business := config.SSHBusinessPolicy{ChannelID: saved.ID, AgentID: agent.ID, Generation: q.Generation, ExecutorID: identity.ID,
+		Grant: &config.SSHBusinessGrant{Endpoint: saved.Endpoint, Port: ssh.Port, HostKey: peer.hostFingerprint, Root: root, Read: true, Write: true, Exec: true, SFTPSend: true}}
 	listen := "127.0.0.1:0"
 	start := func() (string, func()) {
 		t.Helper()
@@ -150,10 +167,28 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 		}
 	}
 	publish()
+	businessPath := filepath.Join(t.TempDir(), "business.json")
+	setBusiness := func() {
+		t.Helper()
+		data, err := json.Marshal(business)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(businessPath, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := call(operator, "set-business", businessPath); err != nil {
+			t.Fatalf("publish business: %v, %s", err, out)
+		}
+	}
+	setBusiness()
+	if _, err := call(token, "set-business", businessPath); err == nil {
+		t.Fatal("Agent published business authority")
+	}
 	// Capture ordinary configuration while the grant is live. The separate
 	// authorization store must retain a later withdrawal across this restore.
 	snapshot := make(map[string][]byte)
-	for _, path := range []string{store.Path, filepath.Join(filepath.Dir(store.Path), "http-host.json"), catalog.Path, policy} {
+	for _, path := range []string{store.Path, filepath.Join(filepath.Dir(store.Path), "http-host.json"), catalog.Path, policy, businessPath, settingsPath} {
 		contents, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -163,6 +198,10 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	open(false)
 	<-peer.pty
 	open(true)
+	first := newBusinessAgent(t, ctx, endpoint, token, saved.ID)
+	before := first.exercise("before")
+	interrupted := first.blockTransfer("crash", peer)
+	first.close()
 	crash()
 	endpoint, crash = start()
 	if peer.authenticated.Load() != 1 {
@@ -170,6 +209,36 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	}
 	open(false)
 	<-peer.pty
+	after := newBusinessAgent(t, ctx, endpoint, token, saved.ID)
+	if next := after.exercise("after"); next == before {
+		t.Fatal("registration generation reused after crash")
+	}
+	checkInterruptedBusinessTask(t, ctx, interrupted)
+	running := after.blockTransfer("revoke", peer)
+	business.Grant.SFTPSend, business.Grant.Root = false, ""
+	setBusiness()
+	status := after.status(running)
+	if status.State != "cancelled" || status.StopReason != "permission_revoked" {
+		t.Fatal("file withdrawal", status)
+	}
+	after.transfer("withdrawn", "sftp", "send", false)
+	after.tool("terminal_read", map[string]any{"channel_id": saved.ID}, true)
+	business.Grant.Read, business.Grant.Write = false, false
+	setBusiness()
+	after.tool("terminal_read", map[string]any{"channel_id": saved.ID}, false)
+	after.tool("terminal_write", map[string]any{"channel_id": saved.ID, "data": "x", "actor": "agent"}, false)
+	after.tool("terminal_control", map[string]any{"action": "status", "channel_id": saved.ID}, true)
+	if runtime.GOOS == "linux" {
+		cmd := after.tool("terminal_exec", map[string]any{"channel_id": saved.ID, "command": "printf command-only", "timeout_ms": 5000}, true)
+		if cmd["exit_code"] != float64(0) {
+			t.Fatal(cmd)
+		}
+	}
+	business.Grant = nil
+	setBusiness()
+	after.tool("terminal_read", map[string]any{"channel_id": saved.ID}, false)
+	after.close()
+	login := q.Login
 	q.Mode, q.Login = "manual", nil
 	publish()
 	crash()
@@ -182,4 +251,31 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	if _, err := call(token, "connect", saved.ID); err == nil || peer.authenticated.Load() != 2 {
 		t.Fatal("withdrawn permission survived a second crash", err)
 	}
+	// Re-approve only login after restoring ordinary files. Neither the
+	// protected business revocation nor credential retirement can be rolled back.
+	q.Mode, q.Login = "persistent", login
+	publish()
+	open(false)
+	<-peer.pty
+	last := newBusinessAgent(t, ctx, endpoint, token, saved.ID)
+	defer last.close()
+	last.tool("terminal_read", map[string]any{"channel_id": saved.ID}, false)
+	last.transfer("restored", "sftp", "send", false)
+	business.Grant = &config.SSHBusinessGrant{Endpoint: saved.Endpoint, Port: ssh.Port, HostKey: peer.hostFingerprint, Read: true}
+	setBusiness()
+	open(true)
+	last.tool("terminal_read", map[string]any{"channel_id": saved.ID}, true)
+	rows := last.tool("terminal_list_sessions", map[string]any{}, true)["sessions"].([]any)
+	if len(rows) != 1 {
+		t.Fatal("expected one readable registration", len(rows))
+	}
+	sessionID := rows[0].(map[string]any)["session_id"]
+	if _, _, err := store.RotateAgent(agent.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, snapshot[store.Path], 0600); err != nil {
+		t.Fatal(err)
+	}
+	last.tool("terminal_read", map[string]any{"channel_id": saved.ID}, false)
+	last.tool("terminal_read", map[string]any{"session_id": sessionID}, false)
 }

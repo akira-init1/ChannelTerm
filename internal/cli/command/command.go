@@ -696,7 +696,7 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 		if application != nil && path != LocalSSHFilePath {
 			mux.Handle(LocalSSHFilePath, authenticate(requireDesktopManagement(NewLocalSSHFileHandler(application))))
 		}
-		for _, route := range []string{guiapi.SSHPath, guiapi.SSHConfirmPath, guiapi.SerialProfilesPath, guiapi.ResizePath, guiapi.BackgroundPath, guiapi.ReleasePath, guiapi.FileTransferReloadPath, guiapi.ChannelBindingPath, guiapi.ChannelTerminalAccessPath, guiapi.ChannelLoginPolicyPath} {
+		for _, route := range []string{guiapi.SSHPath, guiapi.SSHConfirmPath, guiapi.SerialProfilesPath, guiapi.ResizePath, guiapi.BackgroundPath, guiapi.ReleasePath, guiapi.FileTransferReloadPath, guiapi.ChannelBindingPath, guiapi.ChannelTerminalAccessPath, guiapi.ChannelLoginPolicyPath, guiapi.ChannelBusinessPolicyPath} {
 			if path != route {
 				mux.Handle(route, authenticate(requireDesktopManagement(gui)))
 			}

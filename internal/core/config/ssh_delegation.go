@@ -36,14 +36,16 @@ func (g SSHLoginGrant) Validate(id string) error {
 	return nil
 }
 
-// SSHLoginAuthority contains the continuity marker and durable SSH grants for an issuance.
+// SSHLoginAuthority contains the continuity marker and independent login and
+// business grants for one credential issuance.
 // A separate file per issuance lets credential retirement invalidate every
-// persistent login before returning, including when the executor is offline.
-// Restoring an older client registration alone cannot restore those logins.
+// persistent grant before returning, including when the executor is offline.
+// Restoring an older client registration alone cannot restore these grants.
 type SSHLoginAuthority struct {
-	Version int                      `json:"version"`
-	Epoch   string                   `json:"epoch,omitempty"`
-	Grants  map[string]SSHLoginGrant `json:"channels"`
+	Version  int                          `json:"version"`
+	Epoch    string                       `json:"epoch,omitempty"`
+	Grants   map[string]SSHLoginGrant     `json:"channels"`
+	Business map[string]SSHBusinessPolicy `json:"business,omitempty"`
 }
 
 // Keep the authoritative file outside the restorable HTTP configuration.
@@ -83,12 +85,17 @@ func (s ClientStore) readDelegations(tag string) (SSHLoginAuthority, error) {
 	var file SSHLoginAuthority
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
-	if d.Decode(&file) != nil || d.Decode(new(any)) != io.EOF || file.Version != 1 || file.Grants == nil || len(file.Grants) > 512 {
+	if d.Decode(&file) != nil || d.Decode(new(any)) != io.EOF || file.Version != 1 || file.Grants == nil || len(file.Grants) > 512 || len(file.Business) > 512 {
 		return SSHLoginAuthority{}, errors.New("invalid SSH login delegation file")
 	}
 	for id, grant := range file.Grants {
 		if err := grant.Validate(id); err != nil {
 			return SSHLoginAuthority{}, err
+		}
+	}
+	for id, policy := range file.Business {
+		if policy.ChannelID != id || policy.Generation != tag || policy.Grant == nil || policy.Validate() != nil {
+			return SSHLoginAuthority{}, errors.New("invalid SSH business delegation")
 		}
 	}
 	return file, nil
@@ -182,14 +189,14 @@ func (s ClientStore) updateLoginAuthority(ctx context.Context, agent, expected s
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if len(file.Grants) == 0 && file.Epoch == "" {
+		if len(file.Grants) == 0 && len(file.Business) == 0 && file.Epoch == "" {
 			return s.removeDelegations(expected)
 		}
 		data, err := json.Marshal(file)
 		if err != nil {
 			return err
 		}
-		if len(data) > maxCatalogBytes || len(file.Grants) > 512 {
+		if len(data) > maxCatalogBytes || len(file.Grants) > 512 || len(file.Business) > 512 {
 			return errors.New("SSH delegation limit reached for this issuance")
 		}
 		path, err := s.delegationPath(expected)

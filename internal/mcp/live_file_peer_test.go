@@ -68,6 +68,10 @@ func liveFilePeer(t *testing.T, auth string, logins int) (sshtransport.Config, *
 // Both keys are trusted at the SSH layer so a different peer on the same
 // listener must be detected independently by saved Channel binding.
 func liveFilePeerWithNextKey(t *testing.T, auth string, logins int, next gossh.Signer) (sshtransport.Config, *filePeer) {
+	return liveFilePeerWithShell(t, auth, logins, next, func(ch gossh.Channel) { _, _ = io.Copy(ch, ch) })
+}
+
+func liveFilePeerWithShell(t *testing.T, auth string, logins int, next gossh.Signer, shell func(gossh.Channel)) (sshtransport.Config, *filePeer) {
 	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -154,7 +158,7 @@ func liveFilePeerWithNextKey(t *testing.T, auth string, logins int, next gossh.S
 					case "shell":
 						peerState.pty <- ch
 						req.Reply(true, nil)
-						io.Copy(ch, ch)
+						shell(ch)
 						return
 					case "subsystem":
 						if gossh.Unmarshal(req.Payload, &arg) != nil || arg.Value != "sftp" {

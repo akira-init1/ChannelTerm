@@ -239,7 +239,7 @@ Set `CHANNELTERM_TEST_EXECUTOR_CLI` to the absolute path of a freshly built Chan
 `go test ./internal/mcp -run '^TestSSHLoginAfterExecutorCrash$' -count=1 -v` to test delegated SSH
 login through the management and Agent CLIs. The test uses an ephemeral loopback SSH peer and
 private test directories. It kills its own executor processes and checks that only a fresh
-request can log in after a restart, subject to the current delegation.
+request can log in after a restart, subject to the current delegation. The Agent then performs terminal I/O and a checksummed SFTP upload. Linux also exercises `terminal_exec` through an interactive Bash PTY and requires util-linux `script`. The test checks interruption records, in-flight withdrawal, forbidden protocol/direction pairs and restoration of ordinary files.
 
 Ordinary package tests also verify password fallback/retry, explicit first-host trust persistence,
 rejected changed/revoked keys, cancellation, and concurrent trust writes using ephemeral credentials.

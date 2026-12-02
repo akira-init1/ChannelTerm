@@ -125,6 +125,8 @@ browser origin receives 403. [CLI workflow](cli.md#temporary-session-terminal-ac
 
 ## Saved SSH connection delegation
 
+`POST /gui/v1/channels/business-policy` accepts the `channel set-business` request under the same management authentication, JSON limits and status codes as the login-policy endpoint. A successful replacement acknowledges policy publication and requests cancellation of work that lost authority. Task status reports subsequent cleanup. [Business policy fields](cli.md#saved-channels).
+
 `POST /gui/v1/channels/login-policy` publishes the management request used by `channel set-login`. It requires a non-delegated human management credential and rejects an Origin header, query parameters and unknown JSON fields. HTTP 204 acknowledges publication. HTTP 403 rejects the caller, 400 rejects malformed input, and 422 indicates an unusable policy or executor. The desktop directory submits a separate `channel_connect` MCP call only when the user selects an authorized SSH resource. [Request fields and modes](cli.md#saved-channels).
 
 ## Saved Channel binding

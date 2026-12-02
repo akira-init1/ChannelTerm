@@ -21,6 +21,11 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 	if err := app.CheckClientAccess(ctx, effect); err != nil {
 		return nil, err
 	}
+	if t.application != nil && app.ClientIdentityFromContext(ctx).Kind == "agent" {
+		if err := t.application.RecheckBusinessAccess(ctx); err != nil {
+			return nil, err
+		}
+	}
 	// Host-wide inventory and retained results can have no Session guard.
 	// Fence a response prepared while its credential was being retired.
 	defer func(authenticated context.Context) {
@@ -44,7 +49,7 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		}
 		_ = json.Unmarshal(input, &target)
 		callTarget := target.SessionID
-		if channelRead(t.Name()) || channelWrite(t.Name()) {
+		if supportsChannelSelector(t.Name()) {
 			selected, err := t.selectTerminal(ctx, input)
 			if err != nil {
 				return nil, err

@@ -69,6 +69,14 @@ Persistent authority lives in a protected sibling of the resolved HTTP authentic
 
 Publishing `manual` withdraws the selected issuance's connection permission and cancels its pending setup. The management response acknowledges publication. An SSH login that had already completed can have real effects. Independent work on an established registration keeps its own lifetime. Explicit disconnect closes the original connection under the normal cleanup contract. [Policy publication and requests](cli.md#saved-channels).
 
+### Persistent SSH business authority
+
+A designated executor stores explicitly approved business operations alongside the issuing Agent credential's SSH login authority. The administrator pins the executor ID, Channel ID, credential ID and generation, SSH account, port and server key. File permissions pin the absolute Host transfer root and each protocol/direction pair. Keep the root and its parent directories under trusted Host administration. Old catalogs, ordinary configuration and login delegations contain no implicit business approval.
+
+An Agent with login permission calls `channel_connect` to activate its business policy on the verified registration. Each Agent must make its own call. A file permission is effective only under its approved root. The Host write ceiling, human takeover, control proofs and ordinary task admission continue to apply. Activation creates no task. An interrupted task retains its recorded outcome.
+
+TOML reloads publish independent permissions for the current registration. Either source can authorize an operation. To withdraw it completely, remove it from every source that granted it. The designated executor immediately fences lost permissions and requests cancellation. A task can report partial effects until cleanup finishes. A removed persistent grant stays withdrawn when ordinary files are restored. Retiring a credential also deletes the protected grants for that issuance. Older Hosts reject an issuance file containing the new `business` field. Withdraw its business policies with the current executor before running an older binary against the same authority. [Publish or withdraw a business policy](cli.md#saved-channels).
+
 ## Saved Channel terminal permissions
 
 An Agent needs an explicit terminal read permission to inspect a bound Channel's
@@ -92,7 +100,7 @@ read = { "CL-0123456789abcdef0123456789abcdef" = "<64 lowercase hex digits>" }
 For SSH, set `endpoint` to the saved `USER@HOST` and include the exact saved
 `ssh_port` and verified `ssh_host_key`. Each Channel accepts up to 128 credential references per terminal operation. After verifying and binding the registration, publish with
 `channelterm channel reload-terminal CHANNEL_ID` on its executing Host.
-Repeat publication after each new binding. Removing a reader or the entire rule
+Repeat publication of this TOML rule after each new binding. Removing a reader or the entire rule
 and publishing again cancels that reader's pending observations. A failed
 publication leaves the current permission in force. Credential rotation requires
 a fresh entry. Human management and local operator access remain available.
@@ -248,7 +256,7 @@ allow = [
 
 For serial, specify the saved serial endpoint and use `protocol = "serial"`. Omit both SSH fields.
 Verify the new registration, bind it to the saved Channel, then run `channelterm file reload`
-on its executing Host. Each new binding starts with no published Channel file permissions.
+on its executing Host. A new binding receives TOML file permissions only through management reload.
 The Host checks the rule against both the catalog and the target it verified at binding.
 A Channel rule and a live Session rule for the same binding cause the reload to fail.
 To change only this Channel, save the rule and run `channelterm file reload --channel-id CHANNEL_ID`

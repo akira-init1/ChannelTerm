@@ -147,6 +147,12 @@ func (l *channelLogins) admission(ctx context.Context, key loginSubject, tag str
 	if err != nil {
 		return nil, ErrClientPermissionDenied
 	}
+	return l.admitSnapshotLocked(key, tag, authority)
+}
+
+// The same snapshot can attest both the connecting issuance and a separately
+// approved business scope at final registration publication.
+func (l *channelLogins) admitSnapshotLocked(key loginSubject, tag string, authority config.SSHLoginAuthority) (*publishedLogin, error) {
 	if p := l.current[key]; p != nil && p.mode == "on-demand" && p.generation == tag && p.epoch != "" && p.epoch == authority.Epoch {
 		return p, nil
 	}
@@ -324,6 +330,9 @@ func (a *Application) openBoundSSH(ctx context.Context, saved config.SavedChanne
 		return false, session.ErrResourceBindingConflict
 	}
 	if err := check(ctx); err != nil {
+		return false, err
+	}
+	if err := a.activateSSHBusiness(ctx, binding(info), permit); err != nil {
 		return false, err
 	}
 	return !created, nil

@@ -97,6 +97,10 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	candidate.ProfileGrants = nil
 	candidate.ChannelGrants = nil
 	c.settings = candidate
+	c.manualLive = maps.Clone(live)
+	for ref, active := range a.access.business {
+		live[ref] = combinedFileGrant(live[ref], active, candidate.Root)
+	}
 	c.live = live
 	c.profiles = profiles
 	c.cancelRevokedLocked(previous, "")
@@ -166,17 +170,25 @@ func (a *Application) publishChannelFileGrant(ctx context.Context, binding chann
 	if allowed != nil && (!c.fileServiceEnabledLocked() || filepath.Clean(root) != filepath.Clean(c.settings.Root)) {
 		return errors.New("publish the Host transfer root before granting Channel file access")
 	}
-	// Observers may still hold the old immutable map after dropping the lock.
-	next := make(map[string]fileGrant, len(c.live)+1)
-	maps.Copy(next, c.live)
-	if allowed == nil {
-		delete(next, binding.reference)
-	} else {
-		next[binding.reference] = allowed
+	if c.manualLive == nil {
+		c.manualLive = make(map[string]fileGrant)
 	}
-	c.live = next
+	c.manualLive[binding.reference] = allowed
+	c.replaceLiveGrantLocked(binding.reference, combinedFileGrant(allowed, a.access.business[binding.reference], c.settings.Root))
 	c.cancelRevokedLocked(c.settings, binding.reference)
 	return nil
+}
+
+// Observers may still hold the old immutable map after dropping the lock.
+func (c *transferCoordinator) replaceLiveGrantLocked(ref string, allowed fileGrant) {
+	next := make(map[string]fileGrant, len(c.live)+1)
+	maps.Copy(next, c.live)
+	if len(allowed) == 0 {
+		delete(next, ref)
+	} else {
+		next[ref] = allowed
+	}
+	c.live = next
 }
 
 // Admission and permission changes share this lock. Cleanup runs on the workers.

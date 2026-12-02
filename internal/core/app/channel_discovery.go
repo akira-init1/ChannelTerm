@@ -120,8 +120,8 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 		return info
 	}
 	a.access.mu.Lock()
-	canRead := owner.credential != "" && a.access.terminalPolicies[ref].rule.Read[owner.clientID] == owner.credential
 	policy := a.access.terminalPolicies[ref]
+	canRead := policy.grant(owner.clientID, owner.credential, terminalObservation) != nil
 	writeAllowed := CheckClientAccess(ctx, ClientWrite) == nil
 	canWrite := writeAllowed && policy.grant(owner.clientID, owner.credential, rawTerminalInput) != nil
 	canExec := writeAllowed && policy.grant(owner.clientID, owner.credential, managedTerminalCommand) != nil
@@ -222,13 +222,18 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 // use and clears only the original registration.
 func (a *Application) releaseBinding(b channelBinding, connection *sshtransport.Connection, release func() error) error {
 	return a.releaseChannelExecution(b.reference, connection, func() error {
+		a.transfers.mu.Lock()
 		a.access.mu.Lock()
+		delete(a.access.business, b.reference)
+		a.transfers.replaceLiveGrantLocked(b.reference, nil)
+		delete(a.transfers.manualLive, b.reference)
 		a.access.publishTerminalPolicyLocked(b.reference, config.TerminalAccessRule{}, nil)
 		delete(a.access.terminalPolicies, b.reference)
 		if a.access.bindings[b.channel.ID].reference == b.reference {
 			delete(a.access.bindings, b.channel.ID)
 		}
 		a.access.mu.Unlock()
+		a.transfers.mu.Unlock()
 		return release()
 	})
 }
@@ -332,7 +337,7 @@ func (a *Application) fileCheckpointTarget(ctx context.Context, id, reference st
 }
 
 // ChannelControlProof returns only the control generation for a verified saved
-// Channel. A terminal writer or an authorized file client may request it. Each
+// Channel. A terminal writer, command runner or authorized file client may request it. Each
 // device operation must independently establish its own permission.
 func (a *Application) ChannelControlProof(ctx context.Context, id, nickname string) (proof ControlProof, err error) {
 	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
@@ -358,17 +363,24 @@ func (a *Application) ChannelControlProof(ctx context.Context, id, nickname stri
 		}
 	}
 	writer, writeErr := a.admitRawWriter(guarded, ref)
+	var command *terminalGrant
 	if writeErr != nil {
-		a.transfers.mu.Lock()
-		defer a.transfers.mu.Unlock()
-		if !a.transfers.fileServiceEnabledLocked() || len(a.transfers.live[ref].permissionsFor(owner)) == 0 {
-			return ControlProof{}, ErrClientPermissionDenied
+		command = a.businessCommandGrant(guarded, ref)
+		if command == nil {
+			a.transfers.mu.Lock()
+			defer a.transfers.mu.Unlock()
+			if !a.transfers.fileServiceEnabledLocked() || len(a.transfers.live[ref].permissionsFor(owner)) == 0 {
+				return ControlProof{}, ErrClientPermissionDenied
+			}
 		}
 	}
 	if err := a.checkTransferPause(guarded, a.connectionFor(ref), ref); err != nil {
 		return ControlProof{}, err
 	}
 	status, err := a.SessionControl(guarded, ref)
+	if command.revoked() {
+		return ControlProof{}, ErrTerminalExecGrantRequired
+	}
 	if writeErr == nil && requestTerminalGrant(writer).revoked() {
 		return ControlProof{}, ErrTerminalWriteGrantRequired
 	}

@@ -186,6 +186,19 @@ func TestSavedSSHLoginLifecycle(t *testing.T) {
 	deny(b, caller)
 	q.Mode = "persistent"
 	publish(b, admin, q)
+	business := config.SSHBusinessPolicy{ExecutorID: executor, ChannelID: channel.ID, AgentID: agent.ID, Generation: q.Generation,
+		Grant: &config.SSHBusinessGrant{Endpoint: key.Endpoint, Port: key.Port, HostKey: key.HostKey, Read: true}}
+	for _, bad := range []config.SSHBusinessPolicy{
+		{ExecutorID: "another-executor", ChannelID: channel.ID, AgentID: agent.ID, Generation: q.Generation, Grant: business.Grant},
+		{ExecutorID: executor, ChannelID: channel.ID, AgentID: agent.ID, Generation: q.Generation, Grant: &config.SSHBusinessGrant{Endpoint: "wrong@target.example", Port: key.Port, HostKey: key.HostKey, Read: true}},
+	} {
+		if err := b.SetSSHBusinessPolicy(admin, bad); err == nil {
+			t.Fatal("accepted wrong executor or target")
+		}
+	}
+	if err := b.SetSSHBusinessPolicy(admin, business); err != nil {
+		t.Fatal(err)
+	}
 	if err := b.Shutdown(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -200,9 +213,21 @@ func TestSavedSSHLoginLifecycle(t *testing.T) {
 	if next := c.ListSessions()[0]; next.Generation == first.Generation || peer.authenticated.Load() != 2 {
 		t.Fatal("old registration survived restart")
 	}
+	requireRead := func(a *app.Application, caller context.Context, want bool) {
+		t.Helper()
+		_, finish, err := a.GuardTerminalReadCall(caller, a.ListSessions()[0].ID)
+		if err == nil {
+			err = finish()
+		}
+		if (err == nil) != want {
+			t.Fatalf("read allowed=%t: %v", want, err)
+		}
+	}
+	requireRead(c, caller, true)
 	q.Mode, q.Login = "manual", nil
 	publish(c, admin, q)
 	deny(c, caller)
+	requireRead(c, caller, true)
 	if len(c.ListSessions()) != 1 {
 		t.Fatal("login withdrawal destroyed an established registration")
 	}
@@ -240,10 +265,46 @@ func TestSavedSSHLoginLifecycle(t *testing.T) {
 	peer.hold.Store(false)
 	q.Mode, q.Login = "on-demand", &key
 	publish(d, admin, q)
-	if reused, err := d.ConnectSavedSSH(caller, channel.ID); err != nil || reused {
-		t.Fatal("cancelled setup retained the resource", err)
+	// Withdraw business after authentication while the peer holds the new
+	// channel open. The separately authorized login must still complete.
+	peer.hold.Store(true)
+	go func() {
+		reused, err := d.ConnectSavedSSH(caller, channel.ID)
+		if reused {
+			err = errors.New("cancelled setup retained the resource")
+		}
+		done <- err
+	}()
+	var pending gossh.NewChannel
+	select {
+	case pending = <-peer.pending:
+	case <-time.After(5 * time.Second):
+		t.Fatal("new SSH setup did not reach the peer")
 	}
-	<-peer.pty
+	business.Grant = nil
+	if err := d.SetSSHBusinessPolicy(admin, business); err != nil {
+		t.Fatal(err)
+	}
+	peer.hold.Store(false)
+	ch, requests, err := pending.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ch.Close() })
+	go func() {
+		for req := range requests {
+			_ = req.Reply(req.Type == "pty-req" || req.Type == "shell", nil)
+		}
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal("independent login failed", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("login did not complete")
+	}
+	requireRead(d, caller, false)
 	// A running Host still has its transient grant in memory during an
 	// offline rotation and restore of the ordinary credential registry.
 	prior, err := os.ReadFile(store.Path)

@@ -22,6 +22,11 @@ func TestPersistentLoginRetirementSurvivesRegistryRestore(t *testing.T) {
 			if err := store.SetLoginDelegation(t.Context(), agent.ID, tag, channel, &grant); err != nil {
 				t.Fatal(err)
 			}
+			business := SSHBusinessPolicy{ExecutorID: "H-fixture", ChannelID: channel, AgentID: agent.ID, Generation: tag,
+				Grant: &SSHBusinessGrant{Endpoint: grant.Endpoint, Port: grant.Port, HostKey: grant.HostKey, Read: true}}
+			if err := store.SetBusinessDelegation(t.Context(), business); err != nil {
+				t.Fatal(err)
+			}
 			original, err := os.ReadFile(store.Path)
 			if err != nil {
 				t.Fatal(err)
@@ -31,7 +36,7 @@ func TestPersistentLoginRetirementSurvivesRegistryRestore(t *testing.T) {
 				var fresh string
 				fresh, _, err = store.RotateAgent(agent.ID)
 				if err == nil {
-					if grants, readErr := store.LoginDelegations(t.Context(), agent.ID, CredentialGenerationTag(fresh)); readErr != nil || len(grants.Grants) != 0 {
+					if grants, readErr := store.LoginDelegations(t.Context(), agent.ID, CredentialGenerationTag(fresh)); readErr != nil || len(grants.Grants) != 0 || len(grants.Business) != 0 {
 						t.Fatal("new issuance inherited the login", readErr)
 					}
 				}
@@ -51,7 +56,7 @@ func TestPersistentLoginRetirementSurvivesRegistryRestore(t *testing.T) {
 			if _, ok, err := store.Authenticate(token); err != nil || !ok {
 				t.Fatal("fixture did not restore old authentication", err)
 			}
-			if grants, err := store.LoginDelegations(t.Context(), agent.ID, tag); err != nil || len(grants.Grants) != 0 {
+			if grants, err := store.LoginDelegations(t.Context(), agent.ID, tag); err != nil || len(grants.Grants) != 0 || len(grants.Business) != 0 {
 				t.Fatal("old registry restored a retired login", err)
 			}
 		})

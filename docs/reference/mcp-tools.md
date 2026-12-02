@@ -40,7 +40,7 @@ Each row includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), `c
 
 `permissions` starts with `channel.discover`. A verified open binding can also report the exact protocol and direction independently granted to this credential issuance on this registration. For example, `file.sftp.send` only covers SFTP uploads. The Host withholds file permissions when the service is disabled, the credential lacks write access, or an operator has blocked Agent operations on that endpoint. An unbound resource reports `unbound` and `no_bound_session`. A bound resource reports `connected`. Its availability is `file_granted` when a file permission is effective, `terminal_granted` when a terminal permission is effective without a file grant, and `discovery_only` otherwise. `terminal.exec` permits a managed command subject to the Host write setting and current control checks. `terminal.read` permits inspection of the bound terminal. `terminal.write` permits raw input when the Host write ceiling and live control checks also allow it. Starting a task still requires a fresh control proof and admission. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted.
 
-`channel_connect` accepts only `{"channel_id":"CH-<id>"}`. Register a root client instance on the authenticated Agent HTTP route and send its instance proof. The executing Host verifies an independent connection delegation. Success returns `channel_id` and a boolean `reused`. A new connection takes ownership and opens the pinned account's PTY. Reuse checks the live connection against current trust and approved credentials. The receipt carries no terminal data or control proof. Discovery can advertise `channel.connect` for a visible, eligible SSH Channel. Reading the directory never initiates SSH. A new request after Host restart requires a persistent delegation. [Administrator setup](cli.md#saved-channels).
+`channel_connect` accepts only `{"channel_id":"CH-<id>"}`. Register a root client instance on the authenticated Agent HTTP route and send its instance proof. The executing Host verifies an independent connection delegation. Success returns `channel_id` and a boolean `reused`. A new connection takes ownership and opens the pinned account's PTY. Reuse checks the live connection against current trust and approved credentials. The receipt carries no terminal data or control proof. Discovery can advertise `channel.connect` for a visible, eligible SSH Channel. Reading the directory never initiates SSH. A new request after Host restart requires a persistent delegation. A verified connect also activates any separately approved persistent business operations for this caller on the current registration. Inspect `channel_info` for effective permissions and obtain fresh control proofs before starting work. [Administrator setup](cli.md#saved-channels).
 
 The SSH host key fingerprint stays in the operator's catalog. Agent discovery does not expose it.
 
@@ -896,7 +896,7 @@ same archive under the originating credential with `channelterm diagnostics --di
 Purpose: execute one non-interactive command through an idle interactive Bash prompt without adding
 the command or ChannelTerm's bootstrap to Bash history.
 
-- Required input: `session_id`, `command`.
+- Supply `command` and exactly one of `session_id`, `channel_id` or an exact visible `channel` nickname. An Agent with an activated persistent SSH command grant can use its approved immutable Channel ID after reconnecting and obtain a fresh proof with `terminal_control action=status`.
 - Optional input: `timeout_ms` (default `30000`, maximum `86400000`).
 - Result: canonical `session_id`, `command_id`, `exit_code`, `output_start`, and `output_end`.
 
@@ -908,7 +908,7 @@ the command or ChannelTerm's bootstrap to Bash history.
 {"session_id":"8f6f3c76a3903ca393b6ace8812f91fe","command_id":"CMD-0123456789abcdef01234567","exit_code":0,"output_start":420,"output_end":512}
 ```
 
-An Agent needs Host write access and an explicit `exec` grant for the live registration and credential issuance. Withdrawing that grant cancels its active command and fences further device writes. A fresh grant never resumes the earlier command. [Terminal permissions](configuration.md#saved-channel-terminal-permissions).
+An Agent needs Host write access and an explicit `exec` grant for the live registration and credential issuance. A manually published command grant uses the Session selector. An activated persistent SSH command grant also accepts a saved Channel selector. Withdrawing that grant cancels its active command and fences further device writes. A fresh grant never resumes the earlier command. [Terminal permissions](configuration.md#saved-channel-terminal-permissions).
 
 The command must be one non-empty UTF-8 line of at most 64 KiB and cannot contain control
 characters. ChannelTerm acquires a `terminal` lease, checks retained write activity for unsubmitted
@@ -1548,7 +1548,7 @@ not a credential. Debug/bridge ID-based mutations carry the same Session generat
 must be captured for that request, never silently refreshed after rejection. New connection creation
 has no existing Session generation; authentication/instance and connection grants still apply.
 
-`terminal_control` returns `action` on success. A writer with a matching published terminal or file permission can select a saved `channel_id` or an exact visible `channel` nickname for `status`. The response contains only `action` and `proof`. A terminal writer can `begin`, `renew` and `end` standalone control with the same selector and the captured proof fields. Use the returned `proof` in the metadata of subsequent raw writes. Client lease acquisition also accepts the idle proof directly and returns `control` for that lease. Host-managed scopes follow the lifecycle of their owning task.
+`terminal_control` returns `action` on success. An Agent with a matching raw-write, activated persistent SSH command, or file permission can select a saved `channel_id` or an exact visible `channel` nickname for `status`. The response contains only `action` and `proof`. A terminal writer can `begin`, `renew` and `end` standalone control with the same selector and the captured proof fields. Use the returned `proof` in the metadata of subsequent raw writes. Client lease acquisition also accepts the idle proof directly and returns `control` for that lease. Host-managed scopes follow the lifecycle of their owning task.
 
 The following table describes calls addressed by `session_id`.
 

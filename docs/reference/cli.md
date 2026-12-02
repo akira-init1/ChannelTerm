@@ -63,6 +63,29 @@ To publish an Agent login policy, use `channelterm channel set-login policy.json
 
 Use `on-demand` to limit permission to the present process. Omit `executor_id` on an undesignated Host. To withdraw this issuance's login, submit the same identifiers with `mode` set to `manual` and omit `login`. With its own registered Agent credential the client runs `channelterm channel connect CHANNEL_ID [--endpoint MCP_URL]` against the executing Host. The JSON receipt identifies the Channel and whether the connection was reused. Opening a terminal view requires its own permission. [Connection policy storage and lifecycle](configuration.md#ssh-login-delegation).
 
+To approve new work after a restart, publish an independent policy with `channelterm channel set-business business.json --endpoint MCP_URL`. Use the same four identifiers as the persistent login delegation. For example, an Agent that reads terminal output and uploads into the pinned SSH account can use this policy:
+
+```json
+{
+  "executor_id": "H-<id>",
+  "channel_id": "CH-<id>",
+  "agent_id": "CL-<id>",
+  "credential_generation": "<issuance>",
+  "grant": {
+    "endpoint": "operator@board.example",
+    "port": 22,
+    "host_key": "SHA256:<server-key>",
+    "terminal_read": true,
+    "sftp_send": true,
+    "root": "/srv/channelterm/transfer"
+  }
+}
+```
+
+The other independent switches are `terminal_write`, `terminal_exec`, `sftp_receive`, `scp_send` and `scp_receive`. Omitted switches default to false. Include the exact configured absolute Host transfer root whenever selecting a file operation. The SSH account controls remote paths. Raw input can run commands in its shell. Keep the Agent's Host write ceiling enabled only for operations that require it.
+
+Each publication replaces this issuance's whole business policy for the Channel. Submit the four identifiers with `"grant": null` to withdraw it. Rights removed from an active registration take effect immediately. After adding rights, the Agent calls `channel connect` again. A persistent login alone continues to permit only connection. [Policy lifetime and manual grants](configuration.md#persistent-ssh-business-authority).
+
 On the Host account, save a terminal endpoint and inspect it offline:
 
 ```sh

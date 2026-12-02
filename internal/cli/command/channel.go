@@ -32,6 +32,7 @@ func runChannel(ctx context.Context, args []string, output io.Writer) error {
   bind CHANNEL_ID SESSION_ID REGISTRATION_GENERATION [--endpoint MCP_URL]
   reload-terminal CHANNEL_ID [--endpoint MCP_URL]
   set-login POLICY_JSON_FILE [--endpoint MCP_URL]
+  set-business POLICY_JSON_FILE [--endpoint MCP_URL]
   connect CHANNEL_ID [--endpoint MCP_URL]
 
 Manage the saved catalog of the local Host account. Create, list and info return JSON.
@@ -70,14 +71,17 @@ For bind, take session_id and registration_generation from list --json on the Ho
 		}
 		return json.NewEncoder(output).Encode(reply)
 	}
-	if args[0] == "set-login" {
+	if args[0] == "set-login" || args[0] == "set-business" {
 		var endpoint string
 		if len(args) == 4 && args[2] == "--endpoint" && args[3] != "" {
 			endpoint = args[3]
 		} else if len(args) != 2 {
-			return errors.New("channel set-login requires POLICY_JSON_FILE [--endpoint MCP_URL]")
+			return fmt.Errorf("channel %s requires POLICY_JSON_FILE [--endpoint MCP_URL]", args[0])
 		}
-		return setChannelLogin(ctx, endpoint, args[1])
+		if args[0] == "set-business" {
+			return setChannelPolicy(ctx, endpoint, args[1], guiapi.ChannelBusinessPolicyPath, new(config.SSHBusinessPolicy))
+		}
+		return setChannelPolicy(ctx, endpoint, args[1], guiapi.ChannelLoginPolicyPath, new(app.ChannelLoginPolicy))
 	}
 	if args[0] == "bind" {
 		if len(args) == 4 {
@@ -182,7 +186,7 @@ For bind, take session_id and registration_generation from list --json on the Ho
 	return errors.New("invalid channel arguments; see channel --help")
 }
 
-func setChannelLogin(ctx context.Context, endpoint, path string) error {
+func setChannelPolicy(ctx context.Context, endpoint, path, route string, policy any) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -194,15 +198,21 @@ func setChannelLogin(ctx context.Context, endpoint, path string) error {
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
-	var q app.ChannelLoginPolicy
-	if len(data) > 32<<10 || d.Decode(&q) != nil || d.Decode(new(any)) != io.EOF {
-		return errors.New("invalid Channel login policy JSON")
+	kind := "login"
+	if route == guiapi.ChannelBusinessPolicyPath {
+		kind = "business"
 	}
-	status, err := postChannelManagement(ctx, endpoint, guiapi.ChannelLoginPolicyPath, q)
+	if len(data) > 32<<10 || d.Decode(policy) != nil || d.Decode(new(any)) != io.EOF {
+		return fmt.Errorf("invalid Channel %s policy JSON", kind)
+	}
+	status, err := postChannelManagement(ctx, endpoint, route, policy)
 	if err != nil {
 		return err
 	}
 	if status != http.StatusNoContent {
+		if kind == "business" {
+			return fmt.Errorf("publish Channel business policy: HTTP %d; check executor identity, issuance, pinned target and file root", status)
+		}
 		return fmt.Errorf("publish Channel login policy: HTTP %d; check executor identity, issuance and pinned target", status)
 	}
 	return nil

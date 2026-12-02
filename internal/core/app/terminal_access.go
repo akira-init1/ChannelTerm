@@ -32,7 +32,6 @@ var ErrRSPGrantRequired = fmt.Errorf("%w: RSP bridge permission required on this
 
 // Each continuously authorized issuance has one lifetime on this registration.
 type terminalGrant struct {
-	issuance string
 	lifetime context.Context
 	revoke   context.CancelFunc
 }
@@ -87,8 +86,8 @@ func (effect terminalEffect) denied() error {
 }
 
 func (p terminalPolicy) grant(client, issuance string, effect terminalEffect) *terminalGrant {
-	grant := p.grants[effect][client]
-	if issuance == "" || grant == nil || grant.issuance != issuance || grant.revoked() {
+	grant := p.grants[effect][terminalSubject{client, issuance}]
+	if issuance == "" || grant == nil || grant.revoked() {
 		return nil
 	}
 	return grant
@@ -119,9 +118,11 @@ func (a *Application) ResolveChannelWriter(ctx context.Context, id, nickname str
 
 type terminalPolicy struct {
 	rule      config.TerminalAccessRule
-	grants    map[terminalEffect]map[string]*terminalGrant
+	grants    map[terminalEffect]map[terminalSubject]*terminalGrant
 	temporary context.Context // non-nil for the lifetime of an unbound registration
 }
+
+type terminalSubject struct{ id, issuance string }
 
 // Registration references are unique within a Host. Recording even an empty
 // permission set makes binding a fence for waits admitted on the temporary Session.
@@ -131,13 +132,23 @@ func (p *connectionAccess) publishTerminalPolicyLocked(ref string, rule config.T
 	}
 	old := p.terminalPolicies[ref]
 	policy := terminalPolicy{rule: rule, temporary: temporary,
-		grants: map[terminalEffect]map[string]*terminalGrant{
-			terminalObservation:    publishTerminalGrants(old.grants[terminalObservation], rule.Read, old.temporary, temporary),
-			rawTerminalInput:       publishTerminalGrants(old.grants[rawTerminalInput], rule.Write, old.temporary, temporary),
-			managedTerminalCommand: publishTerminalGrants(old.grants[managedTerminalCommand], rule.Exec, old.temporary, temporary),
-			externalRSPBridge:      publishTerminalGrants(old.grants[externalRSPBridge], rule.RSP, old.temporary, temporary),
-			bootEntry:              publishTerminalGrants(old.grants[bootEntry], rule.UBoot, old.temporary, temporary),
-		},
+		grants: make(map[terminalEffect]map[terminalSubject]*terminalGrant),
+	}
+	for effect, manual := range map[terminalEffect]map[string]string{
+		terminalObservation: rule.Read, rawTerminalInput: rule.Write, managedTerminalCommand: rule.Exec,
+		externalRSPBridge: rule.RSP, bootEntry: rule.UBoot,
+	} {
+		allowed := make(map[terminalSubject]bool, len(manual))
+		for id, tag := range manual {
+			allowed[terminalSubject{id, tag}] = true
+		}
+		for id, active := range p.business[ref] {
+			g := active.grant
+			if effect == terminalObservation && g.Read || effect == rawTerminalInput && g.Write || effect == managedTerminalCommand && g.Exec {
+				allowed[terminalSubject{id, active.generation}] = true
+			}
+		}
+		policy.grants[effect] = publishTerminalGrants(old.grants[effect], allowed, old.temporary, temporary)
 	}
 	p.terminalPolicies[ref] = policy
 	for call := range p.calls {
@@ -145,7 +156,7 @@ func (p *connectionAccess) publishTerminalPolicyLocked(ref string, rule config.T
 			// Local stdio observation of an unbound Session has its own admission.
 			continue
 		}
-		if call.issuance == "" || policy.rule.Read[call.readerID] != call.issuance {
+		if policy.grant(call.readerID, call.issuance, terminalObservation) == nil {
 			call.revoked = ErrClientPermissionDenied
 			call.cancel(call.revoked)
 		}
@@ -154,13 +165,13 @@ func (p *connectionAccess) publishTerminalPolicyLocked(ref string, rule config.T
 
 // Keep a grant's identity across an uninterrupted publication. Cancellation only
 // signals users of that operation on this registration.
-func publishTerminalGrants(old map[string]*terminalGrant, allowed map[string]string, before, temporary context.Context) map[string]*terminalGrant {
+func publishTerminalGrants(old map[terminalSubject]*terminalGrant, allowed map[terminalSubject]bool, before, temporary context.Context) map[terminalSubject]*terminalGrant {
 	if len(old) == 0 && len(allowed) == 0 {
 		return nil
 	}
-	grants := make(map[string]*terminalGrant, len(allowed))
+	grants := make(map[terminalSubject]*terminalGrant, len(allowed))
 	for id, writer := range old {
-		if temporary == before && allowed[id] == writer.issuance {
+		if temporary == before && allowed[id] {
 			grants[id] = writer
 		} else {
 			// Cancellation marks the grant immediately. Cleanup callbacks run
@@ -168,7 +179,7 @@ func publishTerminalGrants(old map[string]*terminalGrant, allowed map[string]str
 			writer.revoke()
 		}
 	}
-	for id, issuance := range allowed {
+	for id := range allowed {
 		if grants[id] != nil {
 			continue
 		}
@@ -177,7 +188,7 @@ func publishTerminalGrants(old map[string]*terminalGrant, allowed map[string]str
 			parent = context.Background()
 		}
 		lifetime, revoke := context.WithCancel(parent)
-		grants[id] = &terminalGrant{issuance: issuance, lifetime: lifetime, revoke: revoke}
+		grants[id] = &terminalGrant{lifetime: lifetime, revoke: revoke}
 	}
 	return grants
 }
@@ -204,7 +215,7 @@ func (a *Application) checkTerminalReadPolicyLocked(ctx context.Context, ref str
 		return nil // explicitly declared local stdio observer
 	}
 	tag := credentialGeneration(ctx)
-	if tag == "" || policy.rule.Read[client.ID] != tag || policy.temporary != nil && policy.temporary.Err() != nil {
+	if policy.grant(client.ID, tag, terminalObservation) == nil || policy.temporary != nil && policy.temporary.Err() != nil {
 		return ErrClientPermissionDenied
 	}
 	return nil

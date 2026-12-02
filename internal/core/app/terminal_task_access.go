@@ -15,6 +15,41 @@ type requiredTerminalGrant struct {
 
 type terminalTaskAccess []requiredTerminalGrant
 
+// ResolveChannelCommand captures an exact registration and its continuous
+// command permission before MCP starts presence or control accounting.
+func (a *Application) ResolveChannelCommand(ctx context.Context, id, nickname string) (context.Context, string, error) {
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return nil, "", err
+	}
+	ref := a.BoundChannelReference(ctx, id, nickname)
+	if ref == "" || !a.matchesRequestRegistration(ctx, ref) {
+		return nil, "", ErrClientPermissionDenied
+	}
+	if terminalAdministrator(ctx) {
+		return ctx, ref, nil
+	}
+	grant := a.businessCommandGrant(ctx, ref)
+	if grant == nil {
+		return nil, "", ErrTerminalExecGrantRequired
+	}
+	task := terminalTaskAccess{{managedTerminalCommand, grant}}
+	return context.WithValue(ctx, terminalTaskAccessKey{}, task), ref, nil
+}
+
+// Only the persistent SSH command workflow needs to discover a new command
+// target without a readable Session. A manual exec-only grant retains its
+// operator-selected Session target and existing control visibility.
+func (a *Application) businessCommandGrant(ctx context.Context, ref string) *terminalGrant {
+	id, tag := ClientIdentityFromContext(ctx).ID, credentialGeneration(ctx)
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	active := a.access.business[ref][id]
+	if !active.grant.Exec || active.generation != tag {
+		return nil
+	}
+	return a.access.terminalPolicies[ref].grant(id, tag, managedTerminalCommand)
+}
+
 func terminalTaskFrom(ctx context.Context) terminalTaskAccess {
 	task, _ := ctx.Value(terminalTaskAccessKey{}).(terminalTaskAccess)
 	return task
@@ -76,6 +111,9 @@ func (task terminalTaskAccess) watch(ctx context.Context) (context.Context, func
 func (a *Application) guardTerminalTask(ctx context.Context, id, ref, owner string, effects ...terminalEffect) (context.Context, func(*error), error) {
 	task, err := a.captureTerminalTask(ctx, ref, effects...)
 	if err != nil {
+		return nil, nil, err
+	}
+	if err := terminalTaskFrom(ctx).denied(); err != nil {
 		return nil, nil, err
 	}
 	if len(task) == 0 {
