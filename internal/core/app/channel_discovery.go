@@ -99,17 +99,8 @@ func (a *Application) visibleChannels(ctx context.Context) ([]config.SavedChanne
 func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel, ref string, grant fileGrant, owner resultOwner) ChannelInfo {
 	info := ChannelInfo{
 		ID: saved.ID, Name: saved.Name, Type: "terminal", Backend: saved.Backend,
-		Capabilities: []string{"terminal.read", "terminal.write", "terminal.exec"}, Permissions: []string{"channel.discover"},
+		Capabilities: channelOperations(saved.Backend), Permissions: []string{"channel.discover"},
 		State: "unbound", Availability: "no_bound_session",
-	}
-	protocols := []string{"serial"}
-	if saved.Backend == "ssh" {
-		protocols = []string{"scp", "sftp"}
-	} else if saved.Backend == "serial" {
-		info.Capabilities = append(info.Capabilities, "terminal.uboot", "terminal.rsp")
-	}
-	for _, protocol := range protocols {
-		info.Capabilities = append(info.Capabilities, "file."+protocol+".receive", "file."+protocol+".send")
 	}
 	if ref == "" || a.verifyChannelTarget(saved, ref) != nil {
 		return info
@@ -157,6 +148,32 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 		info.Availability = "file_granted"
 	}
 	return info
+}
+
+// ErrChannelDisconnected means the caller may discover a saved Channel but
+// there is no current verified binding on this Host.
+var ErrChannelDisconnected = errors.New("Channel has no verified connection on this Host")
+
+// ExplainChannelDenial discloses missing connections only to identities with
+// explicit catalog visibility. A racing disconnect can change this diagnostic
+// snapshot but can never authorize a request.
+func (a *Application) ExplainChannelDenial(ctx context.Context, id, nickname string) error {
+	if (id == "") == (nickname == "") {
+		return ErrClientPermissionDenied
+	}
+	rows, err := a.visibleChannels(ctx)
+	if err == nil {
+		for _, row := range rows {
+			if row.ID == id || row.Name == nickname && nickname != "" {
+				ref := a.manager.ResourceReference(row.ID)
+				if ref == "" || a.verifyChannelTarget(row, ref) != nil {
+					return ErrChannelDisconnected
+				}
+				break
+			}
+		}
+	}
+	return ErrClientPermissionDenied
 }
 
 // BindSavedChannel records a human-confirmed association with this generation

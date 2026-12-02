@@ -190,7 +190,7 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	reload := func(token string, extra ...string) error {
 		t.Helper()
 		t.Setenv(httpAuthTokenEnvVar, token)
-		return Run(ctx, append([]string{"file", "reload", "--endpoint", endpoint}, extra...), nil, io.Discard, io.Discard)
+		return Run(ctx, append([]string{"file", "reload", "--import-grants", "--endpoint", endpoint}, extra...), nil, io.Discard, io.Discard)
 	}
 	if err := reload(agent); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatalf("write-enabled Agent reload: %v", err)

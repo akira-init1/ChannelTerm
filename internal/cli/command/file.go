@@ -1220,7 +1220,7 @@ func splitLocalFilenameExtension(filename string) (string, string) {
 func writeFileUsage(output io.Writer) {
 	fmt.Fprintln(output, "Usage: channelterm file send LOCAL_PATH [REMOTE_PATH] [options]")
 	fmt.Fprintln(output, "       channelterm file preferences [--directory-mode ask|tar|files] [--config PATH] [--json]")
-	fmt.Fprintln(output, "       channelterm file reload [--channel-id CHANNEL_ID] [--endpoint MCP_URL] (apply file transfer grants)")
+	fmt.Fprintln(output, "       channelterm file reload [--import-grants [--channel-id CHANNEL_ID]] [--endpoint MCP_URL] (apply file service settings or explicitly import grants)")
 	fmt.Fprintln(output, "       channelterm file receive REMOTE_PATH LOCAL_PATH [options]")
 	fmt.Fprintln(output, "       channelterm file browse [REMOTE_DIRECTORY] [options] (JSON directory snapshot)")
 	fmt.Fprintln(output, "       channelterm file jobs [--json] [--session SESSION] [--endpoint URL]")

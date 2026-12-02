@@ -17,6 +17,7 @@ func runFileReload(ctx context.Context, args []string, output io.Writer) error {
 	flags := flag.NewFlagSet("file reload", flag.ContinueOnError)
 	flags.SetOutput(output)
 	endpoint := flags.String("endpoint", "", "target Host MCP URL (HTTPS or loopback HTTP); requires an explicit management credential")
+	importGrants := flags.Bool("import-grants", false, "replace temporary file permissions from the Host's reviewed TOML")
 	var channelID string
 	flags.Func("channel-id", "apply only this saved Channel's file rule on its executing Host", func(id string) error {
 		if channelID != "" || !config.ValidChannelID(id) {
@@ -26,8 +27,8 @@ func runFileReload(ctx context.Context, args []string, output io.Writer) error {
 		return nil
 	})
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm file reload [--channel-id CHANNEL_ID] [--endpoint MCP_URL]")
-		fmt.Fprintln(output, "Apply [file_transfer] from the running HTTP Host's config.toml and cancel transfers whose grants were revoked.")
+		fmt.Fprintln(output, "Usage: channelterm file reload [--import-grants [--channel-id CHANNEL_ID]] [--endpoint MCP_URL]")
+		fmt.Fprintln(output, "Apply the Host's file service settings. --import-grants also replaces temporary file permissions.")
 		fmt.Fprintln(output, "For saved Channels, bind the verified registration first, then reload on its executing Host.")
 		flags.PrintDefaults()
 	}
@@ -40,7 +41,13 @@ func runFileReload(ctx context.Context, args []string, output io.Writer) error {
 	if flags.NArg() != 0 {
 		return errors.New("file reload takes no positional arguments")
 	}
-	u, token, err := hostManagementTarget(*endpoint, guiapi.FileTransferReloadPath)
+	path := guiapi.FileTransferReloadPath
+	if *importGrants {
+		path = guiapi.FileGrantImportPath
+	} else if channelID != "" {
+		return errors.New("--channel-id requires --import-grants")
+	}
+	u, token, err := hostManagementTarget(*endpoint, path)
 	if err != nil {
 		return err
 	}
@@ -64,6 +71,10 @@ func runFileReload(ctx context.Context, args []string, output io.Writer) error {
 	case http.StatusNoContent:
 		if channelID != "" {
 			_, err := fmt.Fprintf(output, "Executing Host published file permissions for %s. Check affected tasks for cleanup status.\n", channelID)
+			return err
+		}
+		if *importGrants {
+			_, err := fmt.Fprintln(output, "Host replaced temporary file permissions from the reviewed configuration. Check affected tasks for cleanup status.")
 			return err
 		}
 		_, err := fmt.Fprintln(output, "Host file transfer configuration reloaded.")

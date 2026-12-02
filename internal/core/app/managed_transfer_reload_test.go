@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +40,94 @@ func TestRestartDoesNotPublishProfilePermissionsFromOrdinaryConfig(t *testing.T)
 	_, err = a.StartFileTransfer(ctx, TransferRequest{SSHProfile: "board", RequestID: "restored", Transport: "sftp", Direction: "send", Sources: []string{"fixture"}, Destination: "/out"})
 	if !errors.Is(err, ErrClientPermissionDenied) {
 		t.Fatalf("restored profile permission admitted a new task: %v", err)
+	}
+}
+
+func TestScopedManagementRevokesImportedProfileWithoutRepublishingOnReload(t *testing.T) {
+	root := t.TempDir()
+	a := managedTestApplication(t, root, managedFileServer(t, 1<<30, false))
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "auth", "agents.json")}
+	agent, token, err := store.AddAgent("fixture", "profile user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetWriteAllowed(agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	a.logins.clients = store
+	ctx := WithCredentialGeneration(WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{Kind: "agent", ID: agent.ID}), ClientAccess{Write: true}), config.CredentialGenerationTag(token))
+	grantTestProfileUpload(t, a, ctx)
+	operator := transferOperator(t.Context())
+	q := BusinessGrantRequest{SSHProfile: "board", AgentID: agent.ID, Action: "inspect"}
+	view, err := a.ManageBusinessGrants(operator, q)
+	if err != nil || !slices.Equal(view.Effective, []string{"file.sftp.send"}) || view.ProfileTarget.HostKey == "" {
+		t.Fatal(view, err)
+	}
+	pin := *view.ProfileTarget
+	q.Action, q.Generation, q.Lifetime, q.Operation = "revoke", view.Generation, "all", "all"
+	view, err = a.ManageBusinessGrants(operator, q)
+	if err != nil || len(view.Effective)+len(view.Temporary) != 0 {
+		t.Fatal(view, err)
+	}
+	if err := a.ReloadFileTransferConfig(operator); err != nil {
+		t.Fatal(err)
+	}
+	transfer := TransferRequest{RequestID: "denied", Direction: "send", Transport: "sftp", SSHProfile: "board", Sources: []string{"fixture"}, Destination: "/out"}
+	if _, err := a.StartFileTransfer(ctx, transfer); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatal("settings reload restored imported grant", err)
+	}
+	q.Action, q.Lifetime, q.Operation, q.Root, q.ProfileTarget = "grant", "temporary", "file.scp.receive", root, &pin
+	view, err = a.ManageBusinessGrants(operator, q)
+	if err != nil || !slices.Equal(view.Effective, []string{"file.scp.receive"}) {
+		t.Fatal(view, err)
+	}
+	q.Root = t.TempDir()
+	if _, err := a.ManageBusinessGrants(operator, q); err == nil {
+		t.Fatal("accepted a different file root")
+	}
+}
+
+func TestUnboundSessionGrantManagementFencesOldReader(t *testing.T) {
+	manager := session.NewManager()
+	defer manager.Close()
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "auth", "agents.json")}
+	agent, token, err := store.AddAgent("fixture", "observer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := New(Dependencies{Manager: manager, LoginClients: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	board := newFakeConnectedSession("bench")
+	if err := board.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.RegisterWithMetadata(board, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	_, ref, _ := manager.GetWithReference(board.ID())
+	gen, _ := manager.RegistrationIdentity(board.ID(), ref)
+	q := BusinessGrantRequest{Action: "grant", Lifetime: "temporary", Operation: "terminal.read", SessionID: board.ID(), Registration: gen, AgentID: agent.ID, Generation: config.CredentialGenerationTag(token)}
+	operator := transferOperator(t.Context())
+	view, err := a.ManageBusinessGrants(operator, q)
+	if err != nil || !slices.Equal(view.Effective, []string{"terminal.read"}) {
+		t.Fatal(view, err)
+	}
+	agentCtx := WithCredentialGeneration(WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{Kind: "agent", ID: agent.ID}), ClientAccess{}), q.Generation)
+	_, finish, err := a.GuardTerminalReadCall(agentCtx, board.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Action, q.Lifetime, q.Operation = "revoke", "all", "all"
+	view, err = a.ManageBusinessGrants(operator, q)
+	if err != nil || len(view.Effective) != 0 || !errors.Is(finish(), ErrClientPermissionDenied) {
+		t.Fatal(view, err)
+	}
+	q.Action, q.Lifetime, q.Operation = "grant", "temporary", "terminal.read"
+	q.Registration = "stale"
+	if _, err := a.ManageBusinessGrants(operator, q); !errors.Is(err, ErrChannelNotOwned) {
+		t.Fatal("granted stale registration", err)
 	}
 }
 
@@ -157,7 +246,7 @@ func TestRevocationPublishesDuringCleanupAndPreservesOtherProfile(t *testing.T) 
 			t.Fatal(err)
 		}
 		result := make(chan error, 1)
-		go func() { result <- a.ReloadFileTransferConfig(transferOperator(t.Context())) }()
+		go func() { result <- a.ImportFileGrants(transferOperator(t.Context())) }()
 		select {
 		case err := <-result:
 			if err != nil {
@@ -199,7 +288,7 @@ func TestProfileReloadWithdrawsOneDirectionFromActiveJobs(t *testing.T) {
 		if err := config.Save(a.configPath, file); err != nil {
 			t.Fatal(err)
 		}
-		return a.ReloadFileTransferConfig(transferOperator(t.Context()))
+		return a.ImportFileGrants(transferOperator(t.Context()))
 	}
 	if err := publish(); err != nil {
 		t.Fatal(err)
@@ -281,7 +370,7 @@ func TestReloadCancelsOnlySerialJobsLosingTheirDirection(t *testing.T) {
 		if err := config.Save(a.configPath, config.File{FileTransfer: config.FileTransfer{Root: root, LiveSessions: permissions}}); err != nil {
 			t.Fatal(err)
 		}
-		if err := a.ReloadFileTransferConfig(transferOperator(t.Context())); err != nil {
+		if err := a.ImportFileGrants(transferOperator(t.Context())); err != nil {
 			t.Fatal(err)
 		}
 	}

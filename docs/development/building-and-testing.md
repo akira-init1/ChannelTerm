@@ -449,6 +449,24 @@ surviving full-screen programs. Separately test real terminals with interactive 
 `Ctrl+] q`, EOF and connection failure. Record emulator/OS/version, expected versus actual output,
 and use `--status-bar=false` as the ordinary-presentation recovery path.
 
+## Grant management and unattended SSH acceptance
+
+Build the CLI first. Set `CHANNELTERM_TEST_EXECUTOR_CLI` to its absolute path for this command.
+
+```sh
+go test -race ./internal/mcp -run '^TestSSHLoginAfterExecutorCrash$' -count=2
+```
+
+The test launches isolated HTTP Host processes, uses generated credentials and a loopback SSH
+peer, kills the active executor, and requires the same Agent to finish new work on a fresh
+registration. Linux also exercises managed Bash commands. Run
+`go test -race ./internal/core/config -run '^TestBusinessPublicationProcessDeath$'` to check a
+writer killed before and after protected grant replacement.
+
+From `gui/electron`, `npm run test:desktop` exercises the production permissions dialog with
+a local Host fixture. A temporary read immediately changes the Agent's MCP result. An offline
+SSH Channel can have a persistent business approval and a separately configured login mode.
+
 ## Native packaged-device release gate
 
 Use the [desktop native-device checklist](electron-gui.md#native-device-acceptance) in addition to

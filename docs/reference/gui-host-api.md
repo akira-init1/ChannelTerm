@@ -32,14 +32,18 @@ SSH creation when unavailable; existing shared SSH Sessions can still be attache
 ## Managed transfer configuration
 
 `POST /gui/v1/file-transfer/reload` accepts an empty request with a non-delegated human management
-credential on the standalone HTTP Host. Without a query it publishes Host-wide settings.
-To publish one saved Channel's file rule, supply exactly one `channel_id=CH-...` query
+credential on the standalone HTTP Host. It publishes service settings and rejects queries.
+`POST /gui/v1/file-transfer/import-grants` explicitly imports the temporary file permissions from the Host's reviewed configuration. To publish one saved Channel's file rule, supply exactly one `channel_id=CH-...` query
 parameter. An absent rule withdraws this binding's file permissions. The current owner
 returns 204 after publication and cancellation requests for affected jobs. A Host without
 the original binding returns 409. Read job status for cleanup completion. Unauthenticated
 requests receive 401, browser origins and unauthorized callers receive 403, invalid
 selectors or bodies receive 400, and an invalid configuration returns 422.
 See the [managed transfer grants](configuration.md#managed-file-transfer-grants).
+
+## Business grant management
+
+`POST /gui/v1/grants` accepts the same JSON as the CLI grant manager. A non-delegated human management credential is required for inspection and edits. Browser origins are forbidden. The Host rejects queries, unknown fields, multiple JSON values and bodies over 32 KiB. A 200 response carries the resulting business grant snapshot, including tracked transfers still stopping. HTTP 409 identifies a registration or ownership conflict. A 422 rejects an invalid subject, scope or issuance. Check task status for the outcome of previously admitted work. [Request fields and examples](cli.md#business-grants).
 
 ## Agent identities
 

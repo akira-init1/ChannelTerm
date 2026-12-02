@@ -314,6 +314,10 @@ func (a *Application) checkTransferPause(ctx context.Context, key config.ManualC
 	}
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
+	return a.transferPauseLocked(key, reference)
+}
+
+func (a *Application) transferPauseLocked(key config.ManualConnection, reference string) error {
 	for _, r := range a.leases.controls.entries {
 		if r.view.AIPaused && (r.reference == reference || key.Transport == "ssh" && a.connectionFor(r.reference) == key) {
 			return ErrAgentPaused

@@ -1356,11 +1356,6 @@ msgstr "綁定至工作階段"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "catalog.verify"
-msgstr "請先核對已連線的裝置，再綁定此通道。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "catalog.choose"
 msgstr "選取已核對的工作階段"
 
@@ -1383,6 +1378,11 @@ msgstr "已儲存的通道"
 #: src/shared/menu-messages.ts
 msgid "catalog.unbound"
 msgstr "未綁定工作階段"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "請先核對已連線的裝置，再綁定此通道。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2786,6 +2786,91 @@ msgstr "傳輸編碼"
 #: src/shared/menu-messages.ts
 msgid "file.wireHint"
 msgstr "Base64 需要裝置提供 base64 和 tr。Raw 僅適用於不使用 XON/XOFF 的相容 8 位元連線。檔案內容保持不變。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.allow"
+msgstr "授權此操作"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.effective"
+msgstr "目前生效"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.key"
+msgstr "Host 私密金鑰路徑"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.lifetime"
+msgstr "授權期限"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.login"
+msgstr "連線策略"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.operation"
+msgstr "操作"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.persistent"
+msgstr "持久"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.pin"
+msgstr "用戶端公鑰指紋"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.refresh"
+msgstr "重新整理權限"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.root"
+msgstr "Host 檔案根目錄"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.saveLogin"
+msgstr "儲存連線策略"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.stopping"
+msgstr "正在停止的傳輸"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.temporary"
+msgstr "臨時"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.title"
+msgstr "Channel 權限"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdraw"
+msgstr "撤銷選取的授權"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawAll"
+msgstr "撤銷全部業務授權"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawOperation"
+msgstr "撤銷此操作的全部授權"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

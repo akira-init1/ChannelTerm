@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -499,7 +500,11 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	code := "tool_error"
 	var classified interface{ ErrorCode() string }
 	switch {
-	case name == "terminal_session_attach" && errors.Is(err, app.ErrSessionNotFound):
+	case errors.Is(err, app.ErrChannelDisconnected):
+		code = "channel_disconnected"
+	case errors.Is(err, app.ErrSessionBusy), errors.Is(err, config.ErrChannelOwned):
+		code = "resource_busy"
+	case errors.Is(err, app.ErrSessionNotFound):
 		code = "session_not_found"
 	case errors.Is(err, app.ErrManualOnly):
 		code = "manual_only"
@@ -536,6 +541,8 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	}
 	message := err.Error()
 	switch {
+	case errors.Is(err, app.ErrChannelDisconnected):
+		message += ". Check channel_info for connection permission or ask the operator to connect and bind this Channel."
 	case errors.Is(err, app.ErrManagedDebugTargetRequired):
 		message = "Local managed GDB requires a local operator or an unscoped human manager. Agent target-scoped debugging is unavailable."
 	case errors.Is(err, app.ErrRSPGrantRequired):
@@ -556,8 +563,12 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 			message += ". Ask the operator to verify terminal write permission for this credential and registration on the executing Host."
 		case "terminal_read", "terminal_wait", "terminal_read_activity", "terminal_wait_activity", "terminal_session_events", "terminal_session_attach", "terminal_session_detach", "terminal_wait_file_transfer", "terminal_read_diagnostic":
 			message += ". Ask the operator to verify the current registration and grant terminal read permission for this credential on the executing Host."
+		case "file_transfer":
+			message += ". Verify the Agent issuance, selected resource, file root, protocol and direction on the executing Host."
+		case "channel_connect":
+			message += ". Verify the Agent credential and the connection policy for the pinned SSH account on the designated Host."
 		default:
-			message += ". This action requires a human operator with Host management access."
+			message += ". Verify the current credential, resource registration and operation grant on the executing Host."
 		}
 	case errors.Is(err, app.ErrAgentPaused), errors.Is(err, app.ErrControlInterrupted):
 		message += ". The controlling human can resume AI operations in the Session status bar or with Ctrl+] a in their CLI attachment."

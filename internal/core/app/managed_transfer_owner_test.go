@@ -86,7 +86,7 @@ func TestSerialFilesRequireTheCurrentRegistrationAndDirection(t *testing.T) {
 		if err := config.Save(a.configPath, cfg); err != nil {
 			t.Fatal(err)
 		}
-		return a.ReloadFileTransferConfig(transferOperator(t.Context()))
+		return a.ImportFileGrants(transferOperator(t.Context()))
 	}
 	if err := publish(registration, grant); err != nil {
 		t.Fatal(err)

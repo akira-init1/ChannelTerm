@@ -26,7 +26,7 @@ async function openDirectoryBackground(page) {
 
 /** Real isolated Hosts deliberately publish the same Session ID and short reference. */
 export async function checkDirectory(environment) {
-  const local = await startFixture(),
+  const local = await startFixture({ executor: true }),
     peer = await startFixture();
   const profile = await mkdtemp(resolve("test-results/directory-"));
   const tokenFile = resolve(profile, "peer.token"),
@@ -91,11 +91,11 @@ export async function checkDirectory(environment) {
     await chooseSession(page, undefined, "electron-fixture");
     await expect(page.locator(".xterm-screen")).toBeVisible();
     const catalog = page.locator(".saved-channels");
-    await catalog.locator("summary").click();
+    await catalog.locator(":scope > summary").click();
     await expect(catalog).toContainText("No saved Channels are visible.");
-    await catalog.locator("summary").click();
+    await catalog.locator(":scope > summary").click();
     const saved = await local.command("save-channel", "Bench catalog");
-    await catalog.locator("summary").click();
+    await catalog.locator(":scope > summary").click();
     await expect(catalog.locator("li")).toContainText("Bench catalog");
     await expect(catalog.locator("li")).toContainText("No bound Session");
     await expect(catalog.locator("code")).toHaveText(saved.data);
@@ -115,6 +115,7 @@ export async function checkDirectory(environment) {
       timeout: 12000,
     });
     await expect(catalog.locator("li")).not.toContainText("Discovery only");
+    await checkChannelPermissions(page, local, saved.data);
     const tabs = page.locator(".terminal-tab");
     const beforeAttach = await tabs.count();
     await catalog
@@ -143,7 +144,7 @@ export async function checkDirectory(environment) {
         timeout: 12000,
       },
     );
-    await catalog.locator("summary").click();
+    await catalog.locator(":scope > summary").click();
     const native = async (id) => {
       await page.bringToFront();
       await desktop.evaluate(
@@ -653,4 +654,169 @@ export async function checkDirectory(environment) {
     await local.stop();
     await peer.stop();
   }
+}
+
+/** A GUI edit must change actual Agent admission on the same Go Host. */
+async function checkChannelPermissions(page, fixture, channelID) {
+  const registration = await fetch(
+    new URL("/gui/v1/agents", fixture.endpoint),
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + fixture.token,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        action: "add",
+        agent_type: "fixture",
+        display_name: "Channel permission test",
+      }),
+    },
+  );
+  assert.equal(registration.status, 200);
+  const { identity, credential } = await registration.json();
+  const client = new Client({ name: "channel-permissions", version: "test" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(fixture.endpoint), {
+      requestInit: { headers: { Authorization: "Bearer " + credential } },
+    }),
+  );
+  try {
+    const instance = await client.callTool({
+      name: "client_instance",
+      arguments: {
+        action: "register",
+        name: "channel-permissions",
+        entry: "test",
+      },
+    });
+    const read = () =>
+      client.callTool({
+        name: "terminal_read",
+        arguments: { channel_id: channelID },
+        _meta: {
+          "io.channelterm/instance": instance.structuredContent.credential,
+        },
+      });
+    assert.equal((await read()).isError, true);
+    const panel = page.locator(".saved-channels details").filter({
+      has: page.locator("summary").filter({ hasText: "Channel permissions" }),
+    });
+    await panel.locator(":scope > summary").click();
+    await expect(
+      panel.getByRole("option", { name: new RegExp(identity.agent_id) }),
+    ).toBeAttached();
+    await panel
+      .getByLabel("Agent", { exact: true })
+      .selectOption(identity.agent_id);
+    await panel
+      .getByRole("button", { name: "Grant operation", exact: true })
+      .click();
+    await expect(
+      panel.locator("dt").filter({ hasText: "Effective now" }).locator("+ dd"),
+    ).toHaveText("terminal.read");
+    assert.ok(!(await read()).isError);
+    await panel
+      .getByRole("button", { name: "Revoke all business access" })
+      .click();
+    await expect(
+      panel.locator("dt").filter({ hasText: "Effective now" }).locator("+ dd"),
+    ).toHaveText("—");
+    assert.equal((await read()).isError, true);
+    await panel.locator(":scope > summary").click();
+    await checkPersistentGrantEditor(page, fixture, identity.agent_id);
+  } finally {
+    await client.close();
+  }
+}
+
+async function checkPersistentGrantEditor(page, fixture, agentID) {
+  // Enable the fixture's isolated transfer root with no file grant.
+  await fixture.command("catalog-file-access", "revoke");
+  const { data: id } = await fixture.command(
+    "save-pinned-ssh",
+    "Persistent grant fixture",
+  );
+  const row = page.locator(".saved-channels li").filter({ hasText: id });
+  try {
+    await row
+      .getByText("Channel permissions", { exact: true })
+      .click({ timeout: 12000 });
+    await row.getByLabel("Agent", { exact: true }).selectOption(agentID);
+    await row.getByLabel("Grant lifetime").selectOption("persistent");
+    await row
+      .getByRole("button", { name: "Grant operation", exact: true })
+      .click();
+    await expect(
+      row
+        .locator("dt")
+        .filter({ hasText: /^Persistent$/ })
+        .locator("+ dd"),
+    ).toContainText("terminal.read");
+    await expect(
+      row
+        .locator("dt")
+        .filter({ hasText: /^Effective now$/ })
+        .locator("+ dd"),
+    ).toHaveText("—");
+    const operation = row.getByRole("combobox", { name: /^Operation\b/ });
+    await operation.selectOption("file.sftp.send");
+    const root = await row
+      .locator("p")
+      .filter({ hasText: "Host file root" })
+      .locator("code")
+      .innerText();
+    assert.ok(root && root !== "—");
+    const records = row
+      .locator("dt")
+      .filter({ hasText: /^Persistent$/ })
+      .locator("+ dd");
+    await row
+      .getByRole("button", { name: "Grant operation", exact: true })
+      .click();
+    await expect(records).toContainText("file.sftp.send");
+    await expect(records).toContainText(root);
+    await expect(records).not.toContainText("file.sftp.receive");
+    await expect(records).not.toContainText("file.scp.send");
+    await row.getByRole("button", { name: "Revoke selected grant" }).click();
+    await expect(records).not.toContainText("file.sftp.send");
+    await expect(records).toContainText("terminal.read");
+    await operation.selectOption("terminal.read");
+    await row
+      .getByLabel("Connection policy", { exact: true })
+      .selectOption("persistent");
+    await row
+      .getByLabel("Host private key path")
+      .fill(resolve("test-results", "unused-fixture-key"));
+    await row.getByLabel("known_hosts").fill(fixture.knownHosts);
+    await row
+      .getByLabel("Client key fingerprint")
+      .fill("SHA256:" + "A".repeat(43));
+    await row.getByRole("button", { name: "Save connection policy" }).click();
+    await expect(
+      row.locator("legend").filter({ hasText: "Connection policy" }),
+    ).toContainText("persistent");
+    await row
+      .getByRole("button", { name: "Revoke operation for all lifetimes" })
+      .click();
+    await expect(
+      row
+        .locator("dt")
+        .filter({ hasText: /^Persistent$/ })
+        .locator("+ dd"),
+    ).toHaveText("—");
+    await expect(
+      row.locator("legend").filter({ hasText: "Connection policy" }),
+    ).toContainText("persistent");
+    await row
+      .getByLabel("Connection policy", { exact: true })
+      .selectOption("manual");
+    await row.getByRole("button", { name: "Save connection policy" }).click();
+    await expect(
+      row.locator("legend").filter({ hasText: "Connection policy" }),
+    ).toContainText("manual");
+  } finally {
+    await fixture.command("remove-channel", id);
+  }
+  await expect(row).toHaveCount(0, { timeout: 12000 });
 }

@@ -1356,11 +1356,6 @@ msgstr "Bind to Session"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "catalog.verify"
-msgstr "Verify the connected device before binding this Channel."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "catalog.choose"
 msgstr "Select the verified Session"
 
@@ -1383,6 +1378,11 @@ msgstr "Saved Channels"
 #: src/shared/menu-messages.ts
 msgid "catalog.unbound"
 msgstr "No bound Session"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "Verify the connected device before binding this Channel."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2786,6 +2786,91 @@ msgstr "Transfer encoding"
 #: src/shared/menu-messages.ts
 msgid "file.wireHint"
 msgstr "Base64 requires base64 and tr on the device. Raw is for compatible 8-bit links without XON/XOFF. File contents are unchanged."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.allow"
+msgstr "Grant operation"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.effective"
+msgstr "Effective now"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.key"
+msgstr "Host private key path"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.lifetime"
+msgstr "Grant lifetime"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.login"
+msgstr "Connection policy"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.operation"
+msgstr "Operation"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.persistent"
+msgstr "Persistent"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.pin"
+msgstr "Client key fingerprint"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.refresh"
+msgstr "Refresh permissions"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.root"
+msgstr "Host file root"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.saveLogin"
+msgstr "Save connection policy"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.stopping"
+msgstr "Transfers stopping"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.temporary"
+msgstr "Temporary"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.title"
+msgstr "Channel permissions"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdraw"
+msgstr "Revoke selected grant"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawAll"
+msgstr "Revoke all business access"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawOperation"
+msgstr "Revoke operation for all lifetimes"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

@@ -83,9 +83,15 @@ func TestSavedSSHLoginLifecycle(t *testing.T) {
 	if err := a.SetChannelLoginPolicy(caller, q); !errors.Is(err, app.ErrClientPermissionDenied) {
 		t.Fatal("Agent could publish its own login", err)
 	}
+	if err := a.ExplainChannelDenial(caller, channel.ID, ""); !errors.Is(err, app.ErrClientPermissionDenied) {
+		t.Fatal("undiscoverable Channel leaked connection status", err)
+	}
 	publish(a, admin, q)
 	if err := catalog.SetVisibility(t.Context(), store, channel.ID, agent.ID, true); err != nil {
 		t.Fatal(err)
+	}
+	if err := a.ExplainChannelDenial(caller, channel.ID, ""); !errors.Is(err, app.ErrChannelDisconnected) {
+		t.Fatal("visible disconnected Channel misclassified", err)
 	}
 	view, err := a.DiscoverChannels(caller)
 	if err != nil || len(view) != 1 || !slices.Contains(view[0].Permissions, "channel.connect") || peer.authenticated.Load() != 0 {
@@ -230,6 +236,41 @@ func TestSavedSSHLoginLifecycle(t *testing.T) {
 	requireRead(c, caller, true)
 	if len(c.ListSessions()) != 1 {
 		t.Fatal("login withdrawal destroyed an established registration")
+	}
+	// A subject can hold the same operation under both lifetimes. Revoking
+	// that operation must fence an admitted reader and the next registration.
+	viewRequest := app.BusinessGrantRequest{Action: "inspect", ChannelID: channel.ID, AgentID: agent.ID}
+	grants, err := c.ManageBusinessGrants(admin, viewRequest)
+	if err != nil || !slices.Contains(grants.Persistent, "terminal.read") || !slices.Contains(grants.Effective, "terminal.read") {
+		t.Fatal("persistent read missing from management view", grants, err)
+	}
+	edit := viewRequest
+	edit.Action, edit.Lifetime, edit.Operation = "grant", "temporary", "terminal.read"
+	edit.ExecutorID, edit.Generation, edit.Registration = executor, q.Generation, grants.Registration
+	edit.Target = &grants.Channel
+	if _, err := c.ManageBusinessGrants(caller, edit); !errors.Is(err, app.ErrClientPermissionDenied) {
+		t.Fatal("Agent managed its own grant", err)
+	}
+	grants, err = c.ManageBusinessGrants(admin, edit)
+	if err != nil || !slices.Contains(grants.Temporary, "terminal.read") {
+		t.Fatal("registration grant missing", grants, err)
+	}
+	_, finish, err := c.GuardTerminalReadCall(caller, c.ListSessions()[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit.Action, edit.Lifetime, edit.Target, edit.Registration = "revoke", "all", nil, ""
+	grants, err = c.ManageBusinessGrants(admin, edit)
+	if err != nil || len(grants.Persistent)+len(grants.Temporary)+len(grants.Effective) != 0 {
+		t.Fatal("incomplete revoke", grants, err)
+	}
+	if !errors.Is(finish(), app.ErrClientPermissionDenied) {
+		t.Fatal("withdrawn operation retained an admitted read")
+	}
+	requireRead(c, caller, false)
+	// Restore the precondition for the independent delayed-connect test below.
+	if err := c.SetSSHBusinessPolicy(admin, business); err != nil {
+		t.Fatal(err)
 	}
 	if err := c.Shutdown(t.Context()); err != nil {
 		t.Fatal(err)

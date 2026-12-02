@@ -1356,11 +1356,6 @@ msgstr "Привязать к сеансу"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "catalog.verify"
-msgstr "Проверьте подключённое устройство перед привязкой канала."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "catalog.choose"
 msgstr "Выберите проверенный сеанс"
 
@@ -1383,6 +1378,11 @@ msgstr "Сохранённые каналы"
 #: src/shared/menu-messages.ts
 msgid "catalog.unbound"
 msgstr "Нет привязанного сеанса"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "Проверьте подключённое устройство перед привязкой канала."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2786,6 +2786,91 @@ msgstr "Кодирование передачи"
 #: src/shared/menu-messages.ts
 msgid "file.wireHint"
 msgstr "Base64 требует base64 и tr на устройстве. Raw предназначен для совместимых 8-битных соединений без XON/XOFF. Содержимое файла не меняется."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.allow"
+msgstr "Разрешить операцию"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.effective"
+msgstr "Действующие разрешения"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.key"
+msgstr "Путь к закрытому ключу на Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.lifetime"
+msgstr "Срок действия разрешения"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.login"
+msgstr "Политика подключения"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.operation"
+msgstr "Операция"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.persistent"
+msgstr "Постоянные"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.pin"
+msgstr "Отпечаток ключа клиента"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.refresh"
+msgstr "Обновить разрешения"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.root"
+msgstr "Корневой каталог на Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.saveLogin"
+msgstr "Сохранить политику подключения"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.stopping"
+msgstr "Останавливаемые передачи"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.temporary"
+msgstr "Временные"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.title"
+msgstr "Разрешения Channel"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdraw"
+msgstr "Отозвать выбранное разрешение"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawAll"
+msgstr "Отозвать все разрешения на операции"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawOperation"
+msgstr "Отозвать все разрешения на операцию"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

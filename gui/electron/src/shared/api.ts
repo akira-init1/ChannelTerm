@@ -6,6 +6,7 @@ import type {
   AgentPermission,
 } from "./agents";
 import type { AgentHandoffReply, AgentHandoffRequest } from "./agent-handoff";
+import type { ChannelGrantIntent, ChannelGrantView } from "./channel-grants";
 import type {
   SavedChannelBinding,
   SavedChannelTarget,
@@ -266,6 +267,7 @@ export interface DesktopAPI {
   savedChannels(): Promise<Result<SavedChannelSummary[]>>;
   connectSavedChannel(request: SavedChannelTarget): Promise<Result<void>>;
   bindSavedChannel(request: SavedChannelBinding): Promise<Result<void>>;
+  channelGrants(request: ChannelGrantIntent): Promise<Result<ChannelGrantView>>;
   windowInfo(): Promise<Result<WindowInfo>>;
   openProjectHomepage(): Promise<Result<void>>;
   openProjectDocumentation(): Promise<Result<void>>;
@@ -428,6 +430,7 @@ export const channels = {
   debugOverview: "host:debug-overview",
   savedChannels: "host:saved-channels",
   bindSavedChannel: "host:bind-saved-channel",
+  channelGrants: "host:channel-grants",
   connectSavedChannel: "host:connect-saved-channel",
   serialProfiles: "host:serial-profiles",
   changeSerialProfile: "host:change-serial-profile",

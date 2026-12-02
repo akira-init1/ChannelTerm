@@ -180,34 +180,46 @@ func (a *Application) RecheckBusinessAccess(ctx context.Context) error {
 // Both admission locks are held in transfer-before-access order. The same
 // publication fences queued terminal writes and signals affected file workers.
 func (a *Application) publishBusinessLocked(b channelBinding, id, tag string, g *config.SSHBusinessGrant) {
-	active := a.access.business[b.reference]
+	if a.access.setActiveBusinessLocked(b.reference, id, tag, g) {
+		a.publishChannelGrantsLocked(b.reference, a.access.terminalPolicies[b.reference].rule)
+	}
+}
+
+// Change the protected projection without publishing an intermediate union.
+// A management revocation may also remove a registration grant in the same change.
+func (p *connectionAccess) setActiveBusinessLocked(ref, id, tag string, g *config.SSHBusinessGrant) bool {
+	active := p.business[ref]
 	prior, exists := active[id]
 	if g == nil {
 		if !exists || prior.generation != tag {
-			return
+			return false
 		}
 		delete(active, id)
 		if len(active) == 0 {
-			delete(a.access.business, b.reference)
+			delete(p.business, ref)
 		}
 	} else {
 		next := activeBusinessGrant{tag, *g}
 		if prior == next {
-			return
+			return false
 		}
 		if active == nil {
 			active = make(map[string]activeBusinessGrant)
-			if a.access.business == nil {
-				a.access.business = make(map[string]map[string]activeBusinessGrant)
+			if p.business == nil {
+				p.business = make(map[string]map[string]activeBusinessGrant)
 			}
-			a.access.business[b.reference] = active
+			p.business[ref] = active
 		}
 		active[id] = next
 	}
-	a.access.publishTerminalPolicyLocked(b.reference, a.access.terminalPolicies[b.reference].rule, nil)
+	return true
+}
+
+func (a *Application) publishChannelGrantsLocked(ref string, rule config.TerminalAccessRule) {
+	a.access.publishTerminalPolicyLocked(ref, rule, nil)
 	c := &a.transfers
-	c.replaceLiveGrantLocked(b.reference, combinedFileGrant(c.manualLive[b.reference], active, c.settings.Root))
-	c.cancelRevokedLocked(c.settings, b.reference)
+	c.replaceLiveGrantLocked(ref, combinedFileGrant(c.manualLive[ref], a.access.business[ref], c.settings.Root))
+	c.cancelRevokedLocked(c.settings, ref)
 }
 
 func combinedFileGrant(manual fileGrant, active map[string]activeBusinessGrant, root string) fileGrant {

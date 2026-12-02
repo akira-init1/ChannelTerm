@@ -225,30 +225,30 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	deny()
 	humanCtx := testControlContext(t.Context())
 	publish(id, "SSH-stale", []config.FilePermission{permit(issued.ID, "scp", "send")})
-	if err := a.ReloadFileTransferConfig(humanCtx); err == nil {
+	if err := a.ImportFileGrants(humanCtx); err == nil {
 		t.Fatal("granted stale connection reference")
 	}
 	grant(opened.Info.Metadata.Reference, issued.ID)
-	if err := a.ReloadFileTransferConfig(humanCtx); err == nil {
+	if err := a.ImportFileGrants(humanCtx); err == nil {
 		t.Fatal("granted a short reference")
 	}
 	grant(id, "CL-other")
-	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+	if err := a.ImportFileGrants(humanCtx); err != nil {
 		t.Fatal(err)
 	}
 	deny()
 	// An unrelated protocol or direction for this same credential cannot authorize SCP send.
 	publish(id, generation, []config.FilePermission{permit(issued.ID, "sftp", "send"), permit(issued.ID, "scp", "receive")})
-	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+	if err := a.ImportFileGrants(humanCtx); err != nil {
 		t.Fatal(err)
 	}
 	deny()
 	grant(id, issued.ID)
-	if err := a.ReloadFileTransferConfig(agent); !errors.Is(err, app.ErrClientPermissionDenied) {
+	if err := a.ImportFileGrants(agent); !errors.Is(err, app.ErrClientPermissionDenied) {
 		t.Fatal("agent changed grant", err)
 	}
 	deny()
-	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+	if err := a.ImportFileGrants(humanCtx); err != nil {
 		t.Fatal(err)
 	}
 	rotated, closeRotated := connectTestClientAs(t, registry, app.WithCredentialGeneration(agent, config.CredentialGenerationTag("replacement-fixture-token")))
@@ -372,7 +372,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		t.Fatalf("automatic SSH transfer with both protocols granted: %v", s)
 	}
 	saveChannelPolicy(permit(issued.ID, "scp", "receive"))
-	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+	if err := a.ImportFileGrants(humanCtx); err != nil {
 		t.Fatal(err)
 	}
 	if retry := start(auto); retry != first {
@@ -397,7 +397,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		t.Fatal("automatic protocol selection crossed the direction grant")
 	}
 	grant(id, issued.ID)
-	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+	if err := a.ImportFileGrants(humanCtx); err != nil {
 		t.Fatal(err)
 	}
 	peer.reject.Store(true)
@@ -431,7 +431,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 			if err := a.ReloadChannelFileGrant(humanCtx, saved.ID); err != nil {
 				t.Fatalf("owner failed to revoke active permission: %v", err)
 			}
-		} else if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+		} else if err := a.ImportFileGrants(humanCtx); err != nil {
 			t.Fatalf("active grant reload returned %v", err)
 		}
 		observation := action
@@ -493,12 +493,12 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		t.Fatalf("authenticated connections %d", peer.authenticated.Load())
 	}
 	grant(id, "CL-other")
-	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+	if err := a.ImportFileGrants(humanCtx); err != nil {
 		t.Fatal(err)
 	}
 	deny()
 	grant(id, issued.ID)
-	if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+	if err := a.ImportFileGrants(humanCtx); err != nil {
 		t.Fatal(err)
 	}
 	peer.hold.Store(true)
@@ -522,7 +522,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 			}
 			time.Sleep(time.Millisecond)
 		}
-		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+		if err := a.ImportFileGrants(humanCtx); err != nil {
 			t.Fatal(err)
 		}
 		deny()
@@ -562,7 +562,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		t.Fatal(state)
 	}
 	grant(id, issued.ID)
-	if err := a.ReloadFileTransferConfig(humanCtx); err == nil {
+	if err := a.ImportFileGrants(humanCtx); err == nil {
 		t.Fatal("closed Session grant accepted")
 	}
 	if terminalExit {
@@ -597,7 +597,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 			t.Fatal("new login inherited the previous file grant")
 		}
 		grant(id, issued.ID)
-		if err := a.ReloadFileTransferConfig(humanCtx); err != nil {
+		if err := a.ImportFileGrants(humanCtx); err != nil {
 			t.Fatal(err)
 		}
 		if s := finish(start(fresh), "status"); s["state"] != "completed" {

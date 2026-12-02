@@ -797,6 +797,10 @@ live Session by endpoint, reference and full ID, then confirm. The Host checks t
 registration, configured endpoint and any required SSH host key. Reconnecting requires a
 fresh selection. Binding grants no file or terminal permissions.
 
+Open **Channel permissions** on a saved row and choose an active Agent. The Host reports temporary, persistent and currently effective operations. Select the lifetime and operation, review the displayed SSH peer or verified registration and the Host root for file access, then grant it. The three revocation controls remove the selected record, all grants for that operation, or all business access on this Channel. **Refresh permissions** reads the current Host state. Transfer IDs under **Transfers stopping** identify workers still cleaning up.
+
+SSH rows also offer **Connection policy**. Choose manual, on-demand or persistent, and review the account, port and peer fingerprint. Automatic login requires the Host-local private key path, the client public-key fingerprint and the known-hosts path. Saving the connection policy changes login eligibility independently of business grants. After adding persistent rights the Agent can request a verified connection and start new work. [Grant lifetimes](configuration.md#persistent-ssh-business-authority).
+
 On a connected row, **Attach Session** opens a terminal tab for the Channel selected by
 nickname. A management credential or a current terminal read grant is required. Closing the
 tab releases its attachment. Another observer, active work or an explicit retention policy

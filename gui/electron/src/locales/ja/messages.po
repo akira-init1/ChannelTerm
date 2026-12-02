@@ -1356,11 +1356,6 @@ msgstr "セッションに紐付け"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "catalog.verify"
-msgstr "このチャネルを紐付ける前に、接続先の機器を確認してください。"
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "catalog.choose"
 msgstr "確認済みのセッションを選択"
 
@@ -1383,6 +1378,11 @@ msgstr "保存済みチャネル"
 #: src/shared/menu-messages.ts
 msgid "catalog.unbound"
 msgstr "関連付けられたセッションなし"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "このチャネルを紐付ける前に、接続先の機器を確認してください。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2786,6 +2786,91 @@ msgstr "転送エンコーディング"
 #: src/shared/menu-messages.ts
 msgid "file.wireHint"
 msgstr "Base64 にはデバイス側の base64 と tr が必要です。Raw は XON/XOFF を使わない互換性のある 8 ビット接続用です。ファイル内容は変更しません。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.allow"
+msgstr "操作を許可"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.effective"
+msgstr "現在有効な権限"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.key"
+msgstr "Host 上の秘密鍵のパス"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.lifetime"
+msgstr "権限の有効期間"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.login"
+msgstr "接続ポリシー"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.operation"
+msgstr "操作"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.persistent"
+msgstr "永続"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.pin"
+msgstr "クライアント鍵の指紋"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.refresh"
+msgstr "権限を更新"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.root"
+msgstr "Host のファイルルート"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.saveLogin"
+msgstr "接続ポリシーを保存"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.stopping"
+msgstr "停止処理中の転送"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.temporary"
+msgstr "一時"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.title"
+msgstr "Channel の権限"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdraw"
+msgstr "選択した権限を取り消す"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawAll"
+msgstr "すべての業務権限を取り消す"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawOperation"
+msgstr "この操作のすべての権限を取り消す"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

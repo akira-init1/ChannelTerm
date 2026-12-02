@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -139,7 +140,11 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	}
 	endpoint, crash := start()
 	call := func(credential, action, arg string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, binary, "channel", action, arg, "--endpoint", endpoint)
+		args := []string{action, arg, "--endpoint", endpoint}
+		if action != "grants" {
+			args = append([]string{"channel"}, args...)
+		}
+		cmd := exec.CommandContext(ctx, binary, args...)
 		cmd.Env = append(os.Environ(), "CHANNELTERM_HTTP_AUTH_TOKEN="+credential)
 		return cmd.CombinedOutput()
 	}
@@ -217,8 +222,33 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	}
 	checkInterruptedBusinessTask(t, ctx, interrupted)
 	running := after.blockTransfer("revoke", peer)
+	manage := func(edit app.BusinessGrantRequest) app.BusinessGrantView {
+		t.Helper()
+		edit.AgentID, edit.ChannelID = agent.ID, saved.ID
+		data, err := json.Marshal(edit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "grants.json")
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := call(operator, "grants", path)
+		var view app.BusinessGrantView
+		if err != nil || json.Unmarshal(out, &view) != nil || view.Generation != q.Generation {
+			t.Fatal("management CLI", err, string(out))
+		}
+		return view
+	}
+	state := manage(app.BusinessGrantRequest{Action: "inspect"})
+	edit := app.BusinessGrantRequest{Action: "grant", ExecutorID: state.ExecutorID, Generation: state.Generation, Lifetime: "temporary", Operation: "file.sftp.send", Registration: state.Registration, Root: root, Target: &state.Channel}
+	manage(edit)
+	edit.Action, edit.Lifetime, edit.Registration, edit.Root, edit.Target = "revoke", "all", "", "", nil
+	state = manage(edit)
+	if slices.Contains(state.Persistent, edit.Operation) || slices.Contains(state.Temporary, edit.Operation) || slices.Contains(state.Effective, edit.Operation) {
+		t.Fatal("file scope survived complete operation revocation", state)
+	}
 	business.Grant.SFTPSend, business.Grant.Root = false, ""
-	setBusiness()
 	status := after.status(running)
 	if status.State != "cancelled" || status.StopReason != "permission_revoked" {
 		t.Fatal("file withdrawal", status)
@@ -237,8 +267,25 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 		}
 	}
 	business.Grant = nil
-	setBusiness()
+	edit.Operation = "all"
+	if state = manage(edit); len(state.Persistent)+len(state.Temporary)+len(state.Effective) != 0 {
+		t.Fatal("resource revocation", state)
+	}
 	after.tool("terminal_read", map[string]any{"channel_id": saved.ID}, false)
+	tempExec := app.BusinessGrantRequest{Action: "grant", ExecutorID: state.ExecutorID, Generation: state.Generation, Lifetime: "temporary", Operation: "terminal.exec", Registration: state.Registration, Target: &state.Channel}
+	state = manage(tempExec)
+	if !slices.Contains(state.Effective, tempExec.Operation) {
+		t.Fatal("temporary command grant missing", state)
+	}
+	after.tool("terminal_control", map[string]any{"action": "status", "channel_id": saved.ID}, true)
+	if runtime.GOOS == "linux" {
+		cmd := after.tool("terminal_exec", map[string]any{"channel_id": saved.ID, "command": "printf temporary-command", "timeout_ms": 5000}, true)
+		if cmd["exit_code"] != float64(0) {
+			t.Fatal(cmd)
+		}
+	}
+	after.tool("terminal_read", map[string]any{"channel_id": saved.ID}, false)
+	manage(edit)
 	after.close()
 	login := q.Login
 	q.Mode, q.Login = "manual", nil

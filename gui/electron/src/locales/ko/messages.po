@@ -1356,11 +1356,6 @@ msgstr "세션에 연결"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "catalog.verify"
-msgstr "이 채널을 연결하기 전에 연결된 장치를 확인하세요."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "catalog.choose"
 msgstr "확인한 세션 선택"
 
@@ -1383,6 +1378,11 @@ msgstr "저장된 채널"
 #: src/shared/menu-messages.ts
 msgid "catalog.unbound"
 msgstr "연결된 세션 없음"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "이 채널을 연결하기 전에 연결된 장치를 확인하세요."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2786,6 +2786,91 @@ msgstr "전송 인코딩"
 #: src/shared/menu-messages.ts
 msgid "file.wireHint"
 msgstr "Base64는 장치에 base64와 tr이 필요합니다. Raw는 XON/XOFF를 사용하지 않는 호환 8비트 연결용입니다. 파일 내용은 변경되지 않습니다."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.allow"
+msgstr "작업 허용"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.effective"
+msgstr "현재 유효한 권한"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.key"
+msgstr "Host 개인 키 경로"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.lifetime"
+msgstr "권한 유효 기간"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.login"
+msgstr "연결 정책"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.operation"
+msgstr "작업"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.persistent"
+msgstr "영구"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.pin"
+msgstr "클라이언트 키 지문"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.refresh"
+msgstr "권한 새로 고침"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.root"
+msgstr "Host 파일 루트"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.saveLogin"
+msgstr "연결 정책 저장"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.stopping"
+msgstr "중지 중인 전송"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.temporary"
+msgstr "임시"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.title"
+msgstr "Channel 권한"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdraw"
+msgstr "선택한 권한 취소"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawAll"
+msgstr "모든 업무 권한 취소"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawOperation"
+msgstr "이 작업의 모든 권한 취소"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

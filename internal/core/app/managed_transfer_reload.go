@@ -7,16 +7,25 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
-// ReloadFileTransferConfig replaces only the managed transfer grant from the
-// Host's startup path. Only authenticated human management requests qualify.
-// Publication fences new admissions and requests cancellation of affected workers.
-// Their status remains observable while cleanup proceeds independently.
+// ReloadFileTransferConfig applies service settings. Existing temporary grants
+// survive only while their root and dedicated profile still match.
 func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
+	return a.reloadFileTransfer(ctx, false)
+}
+
+// ImportFileGrants replaces the Host's temporary file grants from its own
+// configuration as an explicit human authorization, including service settings.
+func (a *Application) ImportFileGrants(ctx context.Context) error {
+	return a.reloadFileTransfer(ctx, true)
+}
+
+func (a *Application) reloadFileTransfer(ctx context.Context, importGrants bool) error {
 	if err := CheckHostManagement(ctx); err != nil {
 		return err
 	}
@@ -34,6 +43,11 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 	candidate, err := config.LoadFileTransfer(a.configPath)
 	if err != nil {
 		return fmt.Errorf("read file transfer configuration: %w", err)
+	}
+	if !importGrants {
+		candidate.LiveSessions = nil
+		candidate.ProfileGrants = nil
+		candidate.ChannelGrants = nil
 	}
 	if candidate.Root != "" {
 		if !filepath.IsAbs(candidate.Root) {
@@ -93,6 +107,14 @@ func (a *Application) ReloadFileTransferConfig(ctx context.Context) error {
 		live[binding.reference] = allowed
 	}
 	previous := c.settings
+	if !importGrants && previous.Root == candidate.Root && previous.Root != "" {
+		maps.Copy(live, c.manualLive)
+		for name, grant := range c.profiles {
+			if profile, ok := candidate.SSH[name]; ok && effectiveFileProfile(profile) == effectiveFileProfile(previous.SSH[name]) {
+				profiles[name] = grant
+			}
+		}
+	}
 	candidate.LiveSessions = nil
 	candidate.ProfileGrants = nil
 	candidate.ChannelGrants = nil
@@ -170,13 +192,38 @@ func (a *Application) publishChannelFileGrant(ctx context.Context, binding chann
 	if allowed != nil && (!c.fileServiceEnabledLocked() || filepath.Clean(root) != filepath.Clean(c.settings.Root)) {
 		return errors.New("publish the Host transfer root before granting Channel file access")
 	}
-	if c.manualLive == nil {
-		c.manualLive = make(map[string]fileGrant)
-	}
-	c.manualLive[binding.reference] = allowed
+	c.setTemporaryFileGrantLocked(binding.reference, allowed)
 	c.replaceLiveGrantLocked(binding.reference, combinedFileGrant(allowed, a.access.business[binding.reference], c.settings.Root))
 	c.cancelRevokedLocked(c.settings, binding.reference)
 	return nil
+}
+
+func (c *transferCoordinator) setTemporaryFileGrantLocked(ref string, allowed fileGrant) {
+	if len(allowed) == 0 {
+		delete(c.manualLive, ref)
+		return
+	}
+	if c.manualLive == nil {
+		c.manualLive = make(map[string]fileGrant)
+	}
+	c.manualLive[ref] = allowed
+}
+
+func (c *transferCoordinator) stoppingTransfersLocked(id, tag, ref, profile string) []string {
+	stopping := []string{}
+	if ref == "" && profile == "" {
+		return stopping
+	}
+	for _, run := range c.runs {
+		if run.request.SSHProfile != profile || run.request.SessionID != ref || run.owner.clientID != id || run.owner.credential != tag {
+			continue
+		}
+		if s := run.snapshot(); s.State == "running" && s.StopReason == "permission_revoked" {
+			stopping = append(stopping, s.ID)
+		}
+	}
+	slices.Sort(stopping)
+	return stopping
 }
 
 // Observers may still hold the old immutable map after dropping the lock.

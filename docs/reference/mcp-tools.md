@@ -34,6 +34,11 @@ by opening a port. Check ownership/permissions before retrying; ChannelTerm does
 
 ## Saved Channel discovery
 
+For a saved Channel selector, `channel_disconnected` identifies a discoverable resource
+without a verified connection on this Host. A hidden resource retains a generic permission
+denial. `resource_busy` identifies a conflicting resource holder and `control_busy` an
+active control operation. An invalid or retired HTTP bearer receives HTTP 401 before dispatch.
+
 `channel_list` takes `{}` and returns `channels` in creation order. `channel_info` takes an exact nickname, for example `{"channel":"board-console"}`, and returns a single `channel`. The authenticated standalone HTTP Host filters both results using the credential's discovery grants. A management credential can inspect all definitions. Unregistered stdio, delegated operations and Hosts without a catalog see an empty list. Absent, retired and undisclosed nicknames produce the same lookup error. When a human explicitly reassigns a retired nickname, its new owner retains its own discovery grants.
 
 Each row includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), `capabilities`, `permissions`, `state` and `availability`. Backend capabilities include `terminal.read`, `terminal.write`, `terminal.exec` and the supported `file.<protocol>.<direction>` operations. Serial uses `serial`; SSH uses `scp` and `sftp`. `send` means upload to the device and `receive` means download to the Host. These describe backend support. They do not authorize an operation.
@@ -908,7 +913,7 @@ the command or ChannelTerm's bootstrap to Bash history.
 {"session_id":"8f6f3c76a3903ca393b6ace8812f91fe","command_id":"CMD-0123456789abcdef01234567","exit_code":0,"output_start":420,"output_end":512}
 ```
 
-An Agent needs Host write access and an explicit `exec` grant for the live registration and credential issuance. A manually published command grant uses the Session selector. An activated persistent SSH command grant also accepts a saved Channel selector. Withdrawing that grant cancels its active command and fences further device writes. A fresh grant never resumes the earlier command. [Terminal permissions](configuration.md#saved-channel-terminal-permissions).
+An Agent needs Host write access and an explicit `exec` grant for the live registration and credential issuance. A command grant imported for the registration uses the Session selector. A temporary command grant explicitly approved on a saved Channel and an activated persistent SSH command grant also accept that Channel selector. Withdrawing that grant cancels its active command and fences further device writes. A fresh grant never resumes the earlier command. [Terminal permissions](configuration.md#saved-channel-terminal-permissions).
 
 The command must be one non-empty UTF-8 line of at most 64 KiB and cannot contain control
 characters. ChannelTerm acquires a `terminal` lease, checks retained write activity for unsubmitted

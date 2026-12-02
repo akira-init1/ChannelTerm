@@ -36,18 +36,18 @@ func (a *Application) ResolveChannelCommand(ctx context.Context, id, nickname st
 	return context.WithValue(ctx, terminalTaskAccessKey{}, task), ref, nil
 }
 
-// Only the persistent SSH command workflow needs to discover a new command
-// target without a readable Session. A manual exec-only grant retains its
-// operator-selected Session target and existing control visibility.
+// A saved-Channel command approval permits obtaining control metadata without
+// terminal history. Registration-only imports retain their Session selector.
 func (a *Application) businessCommandGrant(ctx context.Context, ref string) *terminalGrant {
 	id, tag := ClientIdentityFromContext(ctx).ID, credentialGeneration(ctx)
 	a.access.mu.Lock()
 	defer a.access.mu.Unlock()
 	active := a.access.business[ref][id]
-	if !active.grant.Exec || active.generation != tag {
+	policy := a.access.terminalPolicies[ref]
+	if !policy.channelCommands[terminalSubject{id, tag}] && (!active.grant.Exec || active.generation != tag) {
 		return nil
 	}
-	return a.access.terminalPolicies[ref].grant(id, tag, managedTerminalCommand)
+	return policy.grant(id, tag, managedTerminalCommand)
 }
 
 func terminalTaskFrom(ctx context.Context) terminalTaskAccess {

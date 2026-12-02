@@ -87,7 +87,7 @@ func grantTestProfileUpload(t *testing.T, a *Application, ctx context.Context) {
 	if err := config.Save(a.configPath, config.File{FileTransfer: settings}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ReloadFileTransferConfig(transferOperator(t.Context())); err != nil {
+	if err := a.ImportFileGrants(transferOperator(t.Context())); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -571,7 +571,7 @@ func TestManagedFileTransferBySavedChannelUsesExactLiveGrant(t *testing.T) {
 	if err := config.Save(a.configPath, config.File{FileTransfer: config.FileTransfer{Root: root, LiveSessions: map[string]config.LiveFilePolicy{base.ID(): policy}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ReloadFileTransferConfig(operator); err != nil {
+	if err := a.ImportFileGrants(operator); err != nil {
 		t.Fatal(err)
 	}
 	receive := TransferRequest{ChannelID: saved.ID, RequestID: "download", Transport: "serial", Direction: "receive", Sources: []string{"/in"}, Destination: "received"}

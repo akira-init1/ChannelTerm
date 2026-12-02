@@ -3,7 +3,7 @@
 Managed transfer follows `MCP file_transfer -> Application task -> existing serial transfer or
 authorized SSH file client`. Application owns rooted Host selection, private staging, mode
 selection, verification and cancellation. Serial uses the existing leased Session; SFTP/SCP selects a profile-backed connection or a file client bound to one authenticated SSH Session. Its SCP exec and SFTP subsystem channels are separate from the PTY. The human CLI can ask the standalone HTTP
-Host's management adapter to reload transfer grants. Application validates the Host file and
+Host's management adapter to import temporary transfer grants. Application validates the Host file and
 replaces the grant under the same lock it uses to admit tasks. Composition cancels and joins
 tasks before closing the Manager. See [Application](../modules/application.md#managed-file-transfer-tasks) and
 [the public contract](../reference/mcp-tools.md#file_transfer).
@@ -482,3 +482,23 @@ authenticated desktop API to Application. The setting adjusts idle exit for that
 Closing a tab releases its monitor. Other monitors and admitted operations retain their Session.
 
 For an explicitly delegated saved SSH login, the requesting client sends only the immutable Channel ID. Application checks the current issuance and the designated Host's grant. Only the owner of the coordinated opening dials the independently pinned target. Manager publishes the resulting Session already bound to the resource. After verifying the new or reused SSH connection, Application activates the requesting issuance’s protected business policy on that exact registration. Restart, catalog discovery and policy publication each initiate zero SSH logins. [Application admission](../modules/application.md#delegated-saved-ssh-login).
+
+## Business grant management and operation admission
+
+```mermaid
+flowchart TD
+    CLI[CLI manager] --> Auth[Core business grant management]
+    GUI[Desktop manager] --> Auth
+    Auth --> Temp[Temporary registration or Host profile grant]
+    Auth --> Durable[Protected SSH grant on designated executor]
+    Temp --> Effective[Effective grants for credential and resource]
+    Durable -->|verified connect| Effective
+    Effective --> Admit[Operation admission]
+    Agent[MCP Agent] --> Admit
+    Admit --> Runtime[Ownership / Lease / Control]
+    Runtime --> Terminal[Terminal]
+    Runtime --> Files[File transfer]
+    Runtime --> Debug[Approved debug operations]
+```
+
+The manager serializes edits with grant imports and verified connection publication. The terminal and file gates retain continuously approved operations. A full revocation removes both lifetimes for the selected scope and signals affected workers at the same publication. Worker cleanup runs independently on its original resource. [Grant management contract](../reference/cli.md#business-grants).

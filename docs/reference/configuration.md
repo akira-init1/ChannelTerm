@@ -75,7 +75,11 @@ A designated executor stores explicitly approved business operations alongside t
 
 An Agent with login permission calls `channel_connect` to activate its business policy on the verified registration. Each Agent must make its own call. A file permission is effective only under its approved root. The Host write ceiling, human takeover, control proofs and ordinary task admission continue to apply. Activation creates no task. An interrupted task retains its recorded outcome.
 
-TOML reloads publish independent permissions for the current registration. Either source can authorize an operation. To withdraw it completely, remove it from every source that granted it. The designated executor immediately fences lost permissions and requests cancellation. A task can report partial effects until cleanup finishes. A removed persistent grant stays withdrawn when ordinary files are restored. Retiring a credential also deletes the protected grants for that issuance. Older Hosts reject an issuance file containing the new `business` field. Withdraw its business policies with the current executor before running an older binary against the same authority. [Publish or withdraw a business policy](cli.md#saved-channels).
+An explicit management import turns reviewed TOML entries into temporary records on the addressed Host. A saved Channel record lasts for its verified registration. A dedicated file profile record lasts for the Host process and its approved root and profile. Startup loads service settings with an empty temporary grant set. An ordinary `file reload` preserves only scopes whose root and target remain unchanged. Explicit bulk file imports replace the temporary file records, including records created interactively. The original TOML stays on disk until its owner edits it.
+
+Use `channelterm grants` to inspect both lifetimes and revoke one operation or all business permissions across them. A successful revocation fences admission and schedules cleanup. The protected store retains the withdrawal when ordinary files are restored. Only another explicit approval can create a new record. Rotation, removal and revocation also record the successor issuance or retirement in this domain. Rolling back that authority together with the ordinary registry exceeds this protection. [Management requests](cli.md#business-grants) and [credential recovery](../getting-started/http-authentication-migration.md#agent-credential-retirement-and-backups).
+
+Existing installations have no protected retirement history for actions taken before this version. Rotating an existing identity or revoking its active issuance on the upgraded Host establishes its protected continuity record.
 
 ## Saved Channel terminal permissions
 
@@ -159,7 +163,7 @@ paths, credentials or authority to replay a task. [Operator commands](cli.md#tas
 
 Managed MCP transfers are disabled until the Host's `config.toml` contains an absolute existing
 `file_transfer.root`. On a running standalone HTTP Host, save the file and run
-`channelterm file reload` with human management credentials. The Host reads its own startup
+`channelterm file reload --import-grants` with human management credentials to import reviewed grants. To update only service settings, use `channelterm file reload`. The Host reads its own startup
 configuration path and applies only `[file_transfer]`. Removing the section or clearing the
 root disables new managed transfers. A disabled service also withholds saved-Channel file
 permissions and control proofs, even if the rule entries remain in the file.
@@ -198,7 +202,7 @@ The grant names a configured profile and must match its account. The Host checks
 the pinned key and `known_hosts` before client authentication. Existing profiles remain
 readable. Profile permissions last for the current Host process. After each restart
 an administrator must review the profile rules and explicitly publish them with
-`channelterm file reload`. Restoring an older configuration and starting the Host
+`channelterm file reload --import-grants`. Restoring an older configuration and starting the Host
 leaves Agent profile access disabled.
 Removing a permission cancels active jobs that require it. Credential rotation requires
 a new grant for the replacement credential.
@@ -213,7 +217,7 @@ bearer token in its private credential file.
 This example permits an SFTP download from the board into the Host root. Replace the
 Session ID, registration generation, client ID and credential generation with the actual values. Add one
 `allow` entry for each intended protocol (`scp` or `sftp`) and direction (`send` or
-`receive`). Publish the saved configuration with `channelterm file reload`.
+`receive`). Publish the saved configuration with `channelterm file reload --import-grants`.
 
 ```toml
 [file_transfer.live_sessions."0123456789abcdef0123456789abcdef"]
@@ -258,11 +262,11 @@ allow = [
 ```
 
 For serial, specify the saved serial endpoint and use `protocol = "serial"`. Omit both SSH fields.
-Verify the new registration, bind it to the saved Channel, then run `channelterm file reload`
+Verify the new registration, bind it to the saved Channel, then run `channelterm file reload --import-grants`
 on its executing Host. A new binding receives TOML file permissions only through management reload.
 The Host checks the rule against both the catalog and the target it verified at binding.
 A Channel rule and a live Session rule for the same binding cause the reload to fail.
-To change only this Channel, save the rule and run `channelterm file reload --channel-id CHANNEL_ID`
+To change only this Channel, save the rule and run `channelterm file reload --import-grants --channel-id CHANNEL_ID`
 on the executing Host. Removing the rule revokes its published file permissions. A Host
 without this binding rejects the scoped request. Granting requires the configured root
 to match the published Host root. Removing the rule can proceed with a pending root edit.
@@ -276,7 +280,7 @@ never put key contents in TOML or pass credentials to an AI.
 
 Standalone Host startup and grant reload both reject unknown fields anywhere in `[file_transfer]`,
 including individual permission entries. Correct the file and retry if validation fails.
-Startup reads other Host settings and the grant from the same TOML snapshot.
+Startup reads service settings from TOML. Publishing the permission tables requires an explicit management import after startup.
 
 Reload requires a valid TOML document. The Host checks the root directory
 and validates every named SSH profile, including its local key and trust files,
@@ -287,7 +291,7 @@ its jobs. Removing a live permission cancels jobs that need that registration, c
 generation, direction and protocol. Choosing a protocol automatically for a saved Channel uses
 these same grants. A reload never moves an existing task to another protocol.
 Other jobs continue. Cleanup proceeds asynchronously and partial files can remain.
-Stdio Hosts read grants at startup.
+Stdio Hosts load file service settings at startup. Explicit grant management requires a standalone HTTP Host.
 
 An omitted section stays omitted when saving configuration. Foreground `channelterm ssh` sharing
 Hosts do not enable these grants; use a standalone MCP Host. HTTP write grants are additionally

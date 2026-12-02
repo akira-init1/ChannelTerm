@@ -143,6 +143,41 @@ The desktop invokes `sftp --via-local-host` or `scp --via-local-host` with priva
 stdin and a one-time local invitation. The executing Host verifies the original
 registration and independently authenticates the file connection.
 
+## Business grants
+
+Run `channelterm grants request.json [--endpoint MCP_URL]` as a human manager on the executing Host. It prints a JSON snapshot. To inspect one Agent and saved Channel, put the following object in the request file.
+
+```json
+{"action":"inspect","channel_id":"CH-<id>","agent_id":"CL-<id>"}
+```
+
+The response identifies the current credential generation, executor, reviewed Channel target, verified registration, transfer root, supported operations, temporary and persistent records, and effective business operations. It also reports the independent login mode. A configured persistent operation becomes effective after the Agent's own verified connection. Disconnected registrations and expired temporary records contribute no effective operations. A revoked record disappears from its lifetime's list. `stopping_transfers` contains affected workers still cleaning up. `fenced_terminal`, when present, reports the terminal grant lifetimes that ended during publication. Task and Control status own the final outcomes.
+
+For a grant, copy `agent_id`, `credential_generation` and `executor_id` from that inspection. Specify `action: "grant"`, one `operation` from `supported`, and a `lifetime` of `temporary` or `persistent`. Copy the inspected `channel` object to `target`. Temporary Channel grants also require `registration_generation`. File operations require the exact absolute `root`. Protocol and direction are separate approvals, for example `file.sftp.send`. Persistent grants require a designated SSH executor and a pinned peer. Raw terminal writes can submit shell commands.
+
+For revocation, select a lifetime and an operation. The following example withdraws every approval for SFTP upload on one Channel. Replace `file.sftp.send` with `all` to revoke all of this Agent's business access there. A login delegation and other Agents' tasks have separate lifetimes.
+
+```json
+{
+  "action": "revoke",
+  "channel_id": "CH-<id>",
+  "agent_id": "CL-<id>",
+  "credential_generation": "<issuance>",
+  "executor_id": "<designated Host ID>",
+  "lifetime": "all",
+  "operation": "file.sftp.send"
+}
+```
+
+The same command manages two temporary resource types. Select exactly one resource per request.
+
+| Resource | Selection and grant requirements |
+| --- | --- |
+| Unbound Session | Supply `session_id` and `registration_generation` from the same live Host list entry, including on inspection. Reconfirm the actual device. A bound Session uses its Channel ID. |
+| Dedicated SSH file profile | Supply `ssh_profile` naming a configured profile. Inspect its account, host, port and root. For a grant, echo `profile_target` with its independently verified `host_key` and the exact `root`. The first explicit approval pins the peer. Withdraw existing profile records before selecting a different key. |
+
+An ordinary Host has an empty executor ID. A conflict calls for a fresh inspection on the current owner. If the result of an edit is uncertain, inspect before acting. Only a new explicit authorization can approve future work after complete revocation. [Storage and backup boundary](configuration.md#persistent-ssh-business-authority).
+
 ## Runtime presence
 
 Host-backed CLI commands discover `client_instance` and register one runtime instance per invocation
@@ -1073,7 +1108,7 @@ place of `transfer_id`. Existing transfer records stay in the same directory.
 
 ## `file`
 
-`channelterm file reload` applies profile, live Session and saved Channel file grants on the running standalone HTTP Host. Add `--channel-id CHANNEL_ID` to publish only that Channel's saved file rule on its current owner. See its
+`channelterm file reload --import-grants` applies profile, live Session and saved Channel file grants on the running standalone HTTP Host. Add `--channel-id CHANNEL_ID` to publish only that Channel's saved file rule on its current owner. See its
 [managed transfer grants](configuration.md#managed-file-transfer-grants). The default target uses
 the existing local management credential unless `CHANNELTERM_HTTP_AUTH_TOKEN` is set.
 An explicit endpoint requires that variable to contain a human management credential and accepts
@@ -1297,8 +1332,8 @@ command failure.
 
 ## `mcp`
 
-The standalone Host loads optional managed file-transfer grants from `config.toml`. If a grant
-contains an unrecognized field, startup returns an error before serving stdio or HTTP. See
+The standalone Host reads its file service settings from `config.toml`. Reviewed grant entries
+require explicit publication by a human manager on the executing HTTP Host. See
 [configuration](configuration.md#managed-file-transfer-grants). Shutdown cancels and joins accepted
 transfers before closing terminal Sessions. Existing CLI file commands retain their own path access.
 

@@ -117,12 +117,28 @@ func (a *Application) ResolveChannelWriter(ctx context.Context, id, nickname str
 }
 
 type terminalPolicy struct {
-	rule      config.TerminalAccessRule
-	grants    map[terminalEffect]map[terminalSubject]*terminalGrant
-	temporary context.Context // non-nil for the lifetime of an unbound registration
+	rule   config.TerminalAccessRule
+	grants map[terminalEffect]map[terminalSubject]*terminalGrant
+	// An explicit temporary grant on a Channel also approves selecting the
+	// command by Channel ID. Imported Session-only command grants keep their
+	// existing target visibility. This scope alone cannot authorize a command.
+	channelCommands map[terminalSubject]bool
+	temporary       context.Context // non-nil for the lifetime of an unbound registration
 }
 
 type terminalSubject struct{ id, issuance string }
+
+// revokedOperations reports the observed cancellation of a captured grant
+// lifetime. Individual workers report their own completion and partial effects.
+func (p terminalPolicy) revokedOperations(id, tag string) []string {
+	var fenced []string
+	for _, effect := range []terminalEffect{terminalObservation, rawTerminalInput, managedTerminalCommand, bootEntry, externalRSPBridge} {
+		if p.grants[effect][terminalSubject{id, tag}].revoked() {
+			fenced = append(fenced, "terminal."+string(effect))
+		}
+	}
+	return fenced
+}
 
 // Registration references are unique within a Host. Recording even an empty
 // permission set makes binding a fence for waits admitted on the temporary Session.
@@ -133,6 +149,14 @@ func (p *connectionAccess) publishTerminalPolicyLocked(ref string, rule config.T
 	old := p.terminalPolicies[ref]
 	policy := terminalPolicy{rule: rule, temporary: temporary,
 		grants: make(map[terminalEffect]map[terminalSubject]*terminalGrant),
+	}
+	for subject := range old.channelCommands {
+		if rule.Exec[subject.id] == subject.issuance {
+			if policy.channelCommands == nil {
+				policy.channelCommands = make(map[terminalSubject]bool)
+			}
+			policy.channelCommands[subject] = true
+		}
 	}
 	for effect, manual := range map[terminalEffect]map[string]string{
 		terminalObservation: rule.Read, rawTerminalInput: rule.Write, managedTerminalCommand: rule.Exec,
@@ -259,21 +283,10 @@ func (a *Application) SetTemporaryTerminalAccess(ctx context.Context, id, genera
 	}
 	previous := p.terminalPolicies[ref]
 	rule := previous.rule
-	selected := &rule.Read
-	switch operation {
-	case "write":
-		selected = &rule.Write
-	case "exec":
-		selected = &rule.Exec
-	case "uboot", "rsp":
-		if issuance != "" && a.connectionFor(ref).Transport != "serial" {
-			return fmt.Errorf("%s access requires a serial registration", operation)
-		}
-		selected = &rule.UBoot
-		if operation == "rsp" {
-			selected = &rule.RSP
-		}
+	if (operation == "uboot" || operation == "rsp") && issuance != "" && a.connectionFor(ref).Transport != "serial" {
+		return fmt.Errorf("%s access requires a serial registration", operation)
 	}
+	selected := terminalRuleOperation(&rule, "terminal."+operation)
 	grants := maps.Clone(*selected)
 	if issuance == "" {
 		if _, found := grants[clientID]; !found {
@@ -296,7 +309,12 @@ func (a *Application) SetTemporaryTerminalAccess(ctx context.Context, id, genera
 	if lifetime.Err() != nil {
 		return session.ErrResourceBindingConflict
 	}
-	if previous.temporary == nil {
+	p.publishTemporaryPolicyLocked(ref, rule, lifetime)
+	return nil
+}
+
+func (p *connectionAccess) publishTemporaryPolicyLocked(ref string, rule config.TerminalAccessRule, lifetime context.Context) {
+	if p.terminalPolicies[ref].temporary == nil {
 		// A delayed removal callback must leave a subsequent saved policy intact.
 		context.AfterFunc(lifetime, func() {
 			p.mu.Lock()
@@ -308,7 +326,6 @@ func (a *Application) SetTemporaryTerminalAccess(ctx context.Context, id, genera
 		})
 	}
 	p.publishTerminalPolicyLocked(ref, rule, lifetime)
-	return nil
 }
 
 // GuardTerminalReadCall admits an adapter's observation before it registers

@@ -12,7 +12,7 @@ func TestPermissionRecoveryGuidance(t *testing.T) {
 		err   error
 		hint  string
 		grant bool
-	}{{app.ErrDevicePermissionDenied, "AI Integration", true}, {app.ErrClientPermissionDenied, "management", false}, {app.ErrAgentPaused, "Ctrl+] a", false}, {app.ErrLeaseNotOwned, "holder", false}} {
+	}{{app.ErrDevicePermissionDenied, "AI Integration", true}, {app.ErrClientPermissionDenied, "operation grant", false}, {app.ErrAgentPaused, "Ctrl+] a", false}, {app.ErrLeaseNotOwned, "holder", false}} {
 		r := errorResult("terminal_exec", c.err)
 		e := r.StructuredContent.(map[string]any)["error"].(map[string]any)
 		message := e["message"].(string)

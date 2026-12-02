@@ -97,7 +97,7 @@ func newManagedProfileTestApp(t *testing.T, manager *session.Manager, settings c
 		t.Fatal(err)
 	}
 	operator := app.WithClientIdentity(t.Context(), session.ClientIdentity{Kind: "user", ID: "fixture-operator"})
-	if err := a.ReloadFileTransferConfig(app.WithClientAccess(operator, app.ClientAccess{Manage: true})); err != nil {
+	if err := a.ImportFileGrants(app.WithClientAccess(operator, app.ClientAccess{Manage: true})); err != nil {
 		t.Fatal(err)
 	}
 	return a

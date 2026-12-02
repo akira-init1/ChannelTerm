@@ -176,6 +176,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "clients" {
 		return runClients(args[1:], output)
 	}
+	if len(args) > 0 && args[0] == "grants" {
+		return runGrants(ctx, args[1:], output)
+	}
 	if len(args) > 0 && args[0] == "channel" {
 		return runChannel(ctx, args[1:], output)
 	}
@@ -203,6 +206,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "A shared terminal-session core for human and AI access.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Commands:")
+		fmt.Fprintln(output, "  grants  Manage Agent business permissions on the executing Host")
 		fmt.Fprintln(output, "  channel Manage saved Channels and request authorized SSH login")
 		fmt.Fprintln(output, "  clients Manage independent local Host client credentials")
 		fmt.Fprintln(output, "  agent   Manage Agent identities and access, and monitor MCP tool calls")
@@ -696,7 +700,7 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 		if application != nil && path != LocalSSHFilePath {
 			mux.Handle(LocalSSHFilePath, authenticate(requireDesktopManagement(NewLocalSSHFileHandler(application))))
 		}
-		for _, route := range []string{guiapi.SSHPath, guiapi.SSHConfirmPath, guiapi.SerialProfilesPath, guiapi.ResizePath, guiapi.BackgroundPath, guiapi.ReleasePath, guiapi.FileTransferReloadPath, guiapi.ChannelBindingPath, guiapi.ChannelTerminalAccessPath, guiapi.ChannelLoginPolicyPath, guiapi.ChannelBusinessPolicyPath} {
+		for _, route := range []string{guiapi.SSHPath, guiapi.SSHConfirmPath, guiapi.SerialProfilesPath, guiapi.ResizePath, guiapi.BackgroundPath, guiapi.ReleasePath, guiapi.FileTransferReloadPath, guiapi.FileGrantImportPath, guiapi.ChannelBindingPath, guiapi.ChannelTerminalAccessPath, guiapi.ChannelLoginPolicyPath, guiapi.ChannelBusinessPolicyPath, guiapi.BusinessGrantsPath} {
 			if path != route {
 				mux.Handle(route, authenticate(requireDesktopManagement(gui)))
 			}

@@ -48,7 +48,7 @@ silent on stdout until protocol traffic; HTTP prints its listening endpoint to s
 MCP client and use `file_transfer` for all actions. Existing CLI transfers still work.
 
 To add a board or change the root while a standalone HTTP Host is running, edit the Host's
-`config.toml`, save it, and run `channelterm file reload` from the Host account. Keep the current
+`config.toml`, save it, and run `channelterm file reload --import-grants` from the Host account. Keep the current
 MCP connection and terminal Sessions open. After a successful reload, start a new request with
 the updated profile or a path relative to the updated root. Check affected jobs with
 `file_transfer status` to see when cleanup finishes and inspect any partial results.
@@ -61,13 +61,13 @@ See the [live SSH grant example](../reference/configuration.md#grant-configurati
 
 To reuse a file permission across separate logins, save it under the immutable Channel ID.
 After each reconnect, verify and bind the new registration, then run
-`channelterm file reload --channel-id CHANNEL_ID` on its executing Host. Use the same
+`channelterm file reload --import-grants --channel-id CHANNEL_ID` on its executing Host. Use the same
 command after removing its rule to receive confirmation from the owner. Check the
 affected tasks for cleanup completion. See [persistent Channel file permissions](../reference/configuration.md#persistent-channel-file-permissions).
 
 For the serial upload below, confirm the board on the current connection, grant the
 client `protocol = "serial"` and `direction = "send"` on that registration, and run
-`channelterm file reload`. Place `firmware.bin` and `configs/` under the configured Host root.
+`channelterm file reload --import-grants`. Place `firmware.bin` and `configs/` under the configured Host root.
 
 ```json
 {"action":"start","request_id":"deploy-001","direction":"send","transport":"serial","session_id":"SER-1","sources":["firmware.bin","configs"],"destination":"/tmp/release","mode":"auto"}

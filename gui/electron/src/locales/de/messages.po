@@ -1356,11 +1356,6 @@ msgstr "Mit Sitzung verknüpfen"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
-msgid "catalog.verify"
-msgstr "Prüfen Sie das verbundene Gerät, bevor Sie diesen Kanal verknüpfen."
-
-#. js-lingui-explicit-id
-#: src/shared/menu-messages.ts
 msgid "catalog.choose"
 msgstr "Geprüfte Sitzung auswählen"
 
@@ -1383,6 +1378,11 @@ msgstr "Gespeicherte Kanäle"
 #: src/shared/menu-messages.ts
 msgid "catalog.unbound"
 msgstr "Keine gebundene Sitzung"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "Prüfen Sie das verbundene Gerät, bevor Sie diesen Kanal verknüpfen."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -2786,6 +2786,91 @@ msgstr "Übertragungskodierung"
 #: src/shared/menu-messages.ts
 msgid "file.wireHint"
 msgstr "Base64 benötigt base64 und tr auf dem Gerät. Raw ist für kompatible 8-Bit-Verbindungen ohne XON/XOFF vorgesehen. Der Dateiinhalt bleibt unverändert."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.allow"
+msgstr "Vorgang erlauben"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.effective"
+msgstr "Aktuell wirksam"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.key"
+msgstr "Pfad zum privaten Schlüssel auf dem Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.lifetime"
+msgstr "Gültigkeitsdauer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.login"
+msgstr "Verbindungsrichtlinie"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.operation"
+msgstr "Vorgang"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.persistent"
+msgstr "Dauerhaft"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.pin"
+msgstr "Fingerabdruck des Client-Schlüssels"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.refresh"
+msgstr "Berechtigungen aktualisieren"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.root"
+msgstr "Dateistamm des Hosts"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.saveLogin"
+msgstr "Verbindungsrichtlinie speichern"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.stopping"
+msgstr "Transfers werden beendet"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.temporary"
+msgstr "Temporär"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.title"
+msgstr "Channel-Berechtigungen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdraw"
+msgstr "Ausgewählte Freigabe entziehen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawAll"
+msgstr "Alle Vorgangsberechtigungen entziehen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawOperation"
+msgstr "Alle Freigaben für diesen Vorgang entziehen"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

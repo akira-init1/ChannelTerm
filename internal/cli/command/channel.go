@@ -39,6 +39,7 @@ Manage the saved catalog of the local Host account. Create, list and info return
 Use the ID returned by create for changes. Removing a definition leaves live Sessions alone.
 Retired names remain reserved. Reassignment requires both the new and previous resource IDs.
 Pin an SSH resource to its independently verified host key before binding it.
+Use channelterm grants to inspect, grant or revoke business operations. The result is JSON.
 After binding, reload-terminal publishes this Channel's [terminal_access] rule on its executing Host.
 For bind, take session_id and registration_generation from list --json on the Host where you verified the device.`)
 		return err
@@ -81,6 +82,7 @@ For bind, take session_id and registration_generation from list --json on the Ho
 		if args[0] == "set-business" {
 			return setChannelPolicy(ctx, endpoint, args[1], guiapi.ChannelBusinessPolicyPath, new(config.SSHBusinessPolicy))
 		}
+
 		return setChannelPolicy(ctx, endpoint, args[1], guiapi.ChannelLoginPolicyPath, new(app.ChannelLoginPolicy))
 	}
 	if args[0] == "bind" {
@@ -187,6 +189,20 @@ For bind, take session_id and registration_generation from list --json on the Ho
 }
 
 func setChannelPolicy(ctx context.Context, endpoint, path, route string, policy any) error {
+	if err := readChannelRequest(path, policy); err != nil {
+		return err
+	}
+	status, err := postChannelManagement(ctx, endpoint, route, policy)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusNoContent {
+		return fmt.Errorf("publish Channel policy: HTTP %d; check executor identity, issuance, pinned target and file root", status)
+	}
+	return nil
+}
+
+func readChannelRequest(path string, policy any) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
@@ -198,22 +214,8 @@ func setChannelPolicy(ctx context.Context, endpoint, path, route string, policy 
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
-	kind := "login"
-	if route == guiapi.ChannelBusinessPolicyPath {
-		kind = "business"
-	}
 	if len(data) > 32<<10 || d.Decode(policy) != nil || d.Decode(new(any)) != io.EOF {
-		return fmt.Errorf("invalid Channel %s policy JSON", kind)
-	}
-	status, err := postChannelManagement(ctx, endpoint, route, policy)
-	if err != nil {
-		return err
-	}
-	if status != http.StatusNoContent {
-		if kind == "business" {
-			return fmt.Errorf("publish Channel business policy: HTTP %d; check executor identity, issuance, pinned target and file root", status)
-		}
-		return fmt.Errorf("publish Channel login policy: HTTP %d; check executor identity, issuance and pinned target", status)
+		return errors.New("invalid Channel management JSON")
 	}
 	return nil
 }
@@ -230,25 +232,61 @@ func bindChannel(ctx context.Context, endpoint, id, sessionID, generation string
 }
 
 func postChannelManagement(ctx context.Context, endpoint, path string, request any) (int, error) {
-	u, token, err := hostManagementTarget(endpoint, path)
-	if err != nil {
-		return 0, err
-	}
-	body, err := json.Marshal(request)
-	if err != nil {
-		return 0, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "application/json")
-	client := http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := client.Do(req)
+	resp, err := channelManagementRequest(ctx, endpoint, path, request)
 	if err != nil {
 		return 0, err
 	}
 	defer resp.Body.Close()
 	return resp.StatusCode, nil
+}
+
+func channelManagementRequest(ctx context.Context, endpoint, path string, request any) (*http.Response, error) {
+	u, token, err := hostManagementTarget(endpoint, path)
+	if err != nil {
+		return nil, err
+	}
+	body, err := json.Marshal(request)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	client := http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return client.Do(req)
+}
+
+// runGrants addresses the selected execution Host for every resource lifetime.
+func runGrants(ctx context.Context, args []string, output io.Writer) error {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
+		_, err := fmt.Fprintln(output, "Usage: channelterm grants REQUEST_JSON_FILE [--endpoint MCP_URL]\nInspect, grant or revoke an Agent's business operations on this Host. Results are JSON. Select one channel_id, session_id or ssh_profile.")
+		return err
+	}
+	var endpoint string
+	if len(args) == 3 && args[1] == "--endpoint" && args[2] != "" {
+		endpoint = args[2]
+	} else if len(args) != 1 {
+		return errors.New("expected grants REQUEST_JSON_FILE [--endpoint MCP_URL]")
+	}
+	var request app.BusinessGrantRequest
+	if err := readChannelRequest(args[0], &request); err != nil {
+		return err
+	}
+	response, err := channelManagementRequest(ctx, endpoint, guiapi.BusinessGrantsPath, request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("Channel grant request rejected (HTTP %d). Verify the executing Host, management identity, reviewed subject and grant scope", response.StatusCode)
+	}
+	var state app.BusinessGrantView
+	decoder := json.NewDecoder(io.LimitReader(response.Body, 64<<10))
+	if decoder.Decode(&state) != nil || decoder.Decode(new(any)) != io.EOF || state.Channel.ID != request.ChannelID || state.SessionID != request.SessionID || state.SSHProfile != request.SSHProfile || state.AgentID != request.AgentID || !config.ValidCredentialGeneration(state.Generation) || state.Effective == nil {
+		return errors.New("invalid Channel grant response")
+	}
+	return json.NewEncoder(output).Encode(state)
 }

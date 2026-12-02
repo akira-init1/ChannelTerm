@@ -9,8 +9,11 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
-// FileTransferReloadPath reloads the standalone HTTP Host's managed transfer grant.
+// FileTransferReloadPath reloads service settings without importing grants.
 const FileTransferReloadPath = "/gui/v1/file-transfer/reload"
+
+// FileGrantImportPath explicitly publishes reviewed temporary file grants.
+const FileGrantImportPath = "/gui/v1/file-transfer/import-grants"
 
 func fileTransferReloadHandler(application *app.Application) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -30,11 +33,15 @@ func fileTransferReloadHandler(application *app.Application) http.HandlerFunc {
 		}
 		var err error
 		if r.URL.RawQuery == "" {
-			err = application.ReloadFileTransferConfig(r.Context())
+			if r.URL.Path == FileGrantImportPath {
+				err = application.ImportFileGrants(r.Context())
+			} else {
+				err = application.ReloadFileTransferConfig(r.Context())
+			}
 		} else {
 			query, parseErr := url.ParseQuery(r.URL.RawQuery)
 			ids := query["channel_id"]
-			if parseErr != nil || len(query) != 1 || len(ids) != 1 || !config.ValidChannelID(ids[0]) {
+			if r.URL.Path != FileGrantImportPath || parseErr != nil || len(query) != 1 || len(ids) != 1 || !config.ValidChannelID(ids[0]) {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}

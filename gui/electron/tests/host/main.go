@@ -75,10 +75,44 @@ func run() error {
 		idle = app.IdlePolicy{ReleaseOnDetach: true, SessionTimeout: time.Second, ExitTimeout: app.DesktopIdleExitTimeout, Origin: "desktop"}
 	}
 	catalog := config.ChannelCatalog{Path: filepath.Join(configDirectory, "channels.json")}
+	store := config.ClientStore{Path: filepath.Join(configDirectory, "auth", "agents.json")}
+	settingsPath := filepath.Join(configDirectory, "config.toml")
+	executor := ""
+	if os.Getenv("CHANNELTERM_FIXTURE_EXECUTOR") == "1" {
+		// Use the production identity check and OS reservation even in this
+		// fixture. An ordinary desktop fixture has no durable authority.
+		if err := os.Setenv(config.HostConfigDirectoryEnv, filepath.Dir(store.Path)); err != nil {
+			return err
+		}
+		store, err = config.DefaultClientStore()
+		if err != nil {
+			return err
+		}
+		manifest, err := os.ReadFile(filepath.Join(filepath.Dir(store.Path), "http-host.json"))
+		var identity struct {
+			ID string `json:"host_id"`
+		}
+		if err != nil || json.Unmarshal(manifest, &identity) != nil {
+			return errors.New("invalid fixture identity")
+		}
+		executor = identity.ID
+		catalog.Path = filepath.Join(configDirectory, "catalog", "channels.json")
+		settingsPath = filepath.Join(configDirectory, "settings", "config.toml")
+		for _, path := range []string{settingsPath, catalog.Path} {
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				return err
+			}
+		}
+		release, err := store.ClaimExecutor(executor, catalog, settingsPath)
+		if err != nil {
+			return err
+		}
+		defer release()
+	}
 	records := config.TaskInterruptions{Directory: filepath.Join(configDirectory, "transfer-interruptions-v1")}
-	application, err := app.New(app.Dependencies{Manager: manager, TaskInterruptions: records, Catalog: catalog, ConfigPath: filepath.Join(configDirectory, "config.toml"),
-		Devices: discovery.registry,
-		Idle:    idle,
+	application, err := app.New(app.Dependencies{Manager: manager, TaskInterruptions: records, Catalog: catalog, ConfigPath: settingsPath, ExecutorID: executor,
+		Devices: discovery.registry, LoginClients: store,
+		Idle: idle,
 		ListSerialPorts: func() ([]serialtransport.Port, error) {
 			return []serialtransport.Port{
 				{Name: "COM-FIXTURE", DeviceMetadata: serialtransport.DeviceMetadata{Product: "USB-SERIAL CH340"}},
@@ -86,7 +120,7 @@ func run() error {
 			}, nil
 		},
 		Serial: app.SerialDependencies{
-			ConfigPath: func() (string, error) { return filepath.Join(configDirectory, "config.toml"), nil },
+			ConfigPath: func() (string, error) { return settingsPath, nil },
 			OpenSession: func(_ context.Context, id string, c serialtransport.Config) (session.Session, error) {
 				if err := discovery.opening(); err != nil {
 					return nil, err
@@ -170,7 +204,6 @@ func run() error {
 	defer stopSSH()
 	sshHandler := guiapi.NewHandler(application)
 	localFiles := command.NewLocalSSHFileHandler(application)
-	store := config.ClientStore{Path: filepath.Join(configDirectory, "agents.json")}
 	credentials := app.NewHostCredentials(store)
 	agents := guiapi.AgentHandler(credentials)
 	activityTracker := app.NewAgentActivityTracker()
@@ -223,7 +256,7 @@ func run() error {
 			agentActivity.ServeHTTP(w, r)
 			return
 		}
-		if r.URL.Path == guiapi.ChannelBindingPath || r.URL.Path == guiapi.ReleasePath || r.URL.Path == guiapi.SSHPath || r.URL.Path == guiapi.SSHConfirmPath || r.URL.Path == guiapi.SerialProfilesPath || r.URL.Path == guiapi.ResizePath || r.URL.Path == guiapi.BackgroundPath {
+		if r.URL.Path == guiapi.BusinessGrantsPath || r.URL.Path == guiapi.ChannelLoginPolicyPath || r.URL.Path == guiapi.ChannelBindingPath || r.URL.Path == guiapi.ReleasePath || r.URL.Path == guiapi.SSHPath || r.URL.Path == guiapi.SSHConfirmPath || r.URL.Path == guiapi.SerialProfilesPath || r.URL.Path == guiapi.ResizePath || r.URL.Path == guiapi.BackgroundPath {
 			sshHandler.ServeHTTP(w, r)
 			return
 		}
@@ -293,6 +326,15 @@ func run() error {
 			var saved config.SavedChannel
 			saved, actionErr = catalog.Create(operator, command.Data, "serial", "in-memory", 0)
 			data = saved.ID
+		case "save-pinned-ssh":
+			var saved config.SavedChannel
+			saved, actionErr = catalog.Create(operator, command.Data, "ssh", "fixture@127.0.0.1", 22)
+			if actionErr == nil {
+				actionErr = catalog.PinSSHHostKey(operator, saved.ID, "SHA256:"+strings.Repeat("A", 43))
+			}
+			data = saved.ID
+		case "remove-channel":
+			actionErr = catalog.Remove(operator, command.Data)
 		case "catalog-file-access":
 			settings := config.FileTransfer{Root: configDirectory}
 			switch command.Data {
@@ -308,11 +350,11 @@ func run() error {
 				actionErr = fmt.Errorf("unknown fixture permission")
 			}
 			if actionErr == nil {
-				actionErr = config.Save(filepath.Join(configDirectory, "config.toml"), config.File{FileTransfer: settings})
+				actionErr = config.Save(settingsPath, config.File{FileTransfer: settings})
 			}
 			if actionErr == nil {
 				admin := app.WithClientIdentity(operator, session.ClientIdentity{ID: "CL-fixture", Kind: "user"})
-				actionErr = application.ReloadFileTransferConfig(app.WithClientAccess(admin, app.ClientAccess{Manage: true}))
+				actionErr = application.ImportFileGrants(app.WithClientAccess(admin, app.ClientAccess{Manage: true}))
 			}
 		case "devices":
 			actionErr = discovery.configure(command.Data)

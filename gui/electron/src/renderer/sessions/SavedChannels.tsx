@@ -6,6 +6,7 @@ import type {
   SavedChannelTarget,
 } from "../../shared/saved-channels";
 import { host, unwrap } from "../host";
+import { ChannelPermissions } from "./ChannelPermissions";
 
 const terminalPermissionLabels = {
   read: "activityMonitor.tool.terminal_read",
@@ -110,6 +111,14 @@ export function SavedChannels({
                     <small>{t("catalog.discoveryOnly")}</small>
                   )}
                 <code>{row.id}</code>
+                {canManage && (
+                  <ChannelPermissions
+                    key={endpoint + row.id}
+                    endpoint={endpoint}
+                    id={row.id}
+                    t={t}
+                  />
+                )}
                 {row.state === "connected" &&
                   (canManage || row.terminalPermissions.includes("read")) && (
                     <button

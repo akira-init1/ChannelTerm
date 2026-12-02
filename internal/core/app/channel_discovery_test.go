@@ -59,7 +59,7 @@ func TestPersistentChannelFileGrantRequiresPublicationOnCurrentOwner(t *testing.
 	}
 	reload := func(a *Application) {
 		t.Helper()
-		if err := a.ReloadFileTransferConfig(operator); err != nil {
+		if err := a.ImportFileGrants(operator); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -123,14 +123,14 @@ func TestPersistentChannelFileGrantRequiresPublicationOnCurrentOwner(t *testing.
 	// Invalid competing sources or a retargeted policy must leave publication intact.
 	file.FileTransfer.LiveSessions = map[string]config.LiveFilePolicy{fresh.ID: {RegistrationGeneration: fresh.Generation, Allow: policy.Allow}}
 	write()
-	if err := second.ReloadFileTransferConfig(operator); err == nil {
+	if err := second.ImportFileGrants(operator); err == nil {
 		t.Fatal("accepted two permission sources")
 	}
 	file.FileTransfer.LiveSessions = nil
 	policy.Endpoint = "other-board"
 	file.FileTransfer.ChannelGrants[saved.ID] = policy
 	write()
-	if err := second.ReloadFileTransferConfig(operator); err == nil {
+	if err := second.ImportFileGrants(operator); err == nil {
 		t.Fatal("accepted a different pinned endpoint")
 	}
 	// A matching edit in both shared files still cannot retarget an existing binding.
@@ -149,7 +149,7 @@ func TestPersistentChannelFileGrantRequiresPublicationOnCurrentOwner(t *testing.
 	if err != nil || !policy.MatchesTarget(retargeted) {
 		t.Fatalf("retargeted catalog fixture: %v, %v", retargeted, err)
 	}
-	if err := second.ReloadFileTransferConfig(operator); err == nil {
+	if err := second.ImportFileGrants(operator); err == nil {
 		t.Fatal("published a rule for a different target on the original registration")
 	}
 	check(second, fresh, true)
@@ -211,7 +211,7 @@ func TestReloadLiveFileGrantRequiresObservedRegistrationAfterRestart(t *testing.
 	}
 	first, prior := open()
 	save(prior.Generation)
-	if err := first.ReloadFileTransferConfig(operator); err != nil {
+	if err := first.ImportFileGrants(operator); err != nil {
 		t.Fatal(err)
 	}
 	if err := first.manager.Close(); err != nil {
@@ -227,7 +227,7 @@ func TestReloadLiveFileGrantRequiresObservedRegistrationAfterRestart(t *testing.
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := second.ReloadFileTransferConfig(operator); err == nil {
+		if err := second.ImportFileGrants(operator); err == nil {
 			t.Fatal("published a stale grant")
 		}
 		after, err := os.ReadFile(path)
@@ -236,7 +236,7 @@ func TestReloadLiveFileGrantRequiresObservedRegistrationAfterRestart(t *testing.
 		}
 	}
 	save(next.Generation)
-	if err := second.ReloadFileTransferConfig(operator); err != nil {
+	if err := second.ImportFileGrants(operator); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -350,7 +350,7 @@ func TestReusedChannelNicknameCannotCarryFileControlToAnotherRegistration(t *tes
 	if err := config.Save(a.configPath, config.File{FileTransfer: config.FileTransfer{Root: root, LiveSessions: policies}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ReloadFileTransferConfig(operator); err != nil {
+	if err := a.ImportFileGrants(operator); err != nil {
 		t.Fatal(err)
 	}
 	proof, err := a.ChannelControlProof(ctx, "", first.Name)
@@ -438,7 +438,7 @@ func TestChannelDiscoveryAndControlUsePublishedFilePermissions(t *testing.T) {
 		if err := config.Save(a.configPath, config.File{FileTransfer: settings}); err != nil {
 			t.Fatal(err)
 		}
-		if err := a.ReloadFileTransferConfig(operator); err != nil {
+		if err := a.ImportFileGrants(operator); err != nil {
 			t.Fatal(err)
 		}
 	}

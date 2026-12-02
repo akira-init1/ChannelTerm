@@ -80,7 +80,7 @@ type transferCoordinator struct {
 	mu         sync.Mutex
 	settings   config.FileTransfer
 	live       map[string]fileGrant
-	manualLive map[string]fileGrant // last explicit file reload for each registration
+	manualLive map[string]fileGrant // explicitly granted temporary file operations per registration
 	profiles   map[string]profileFileGrant
 	runs       map[string]*transferRun
 	closed     bool

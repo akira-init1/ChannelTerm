@@ -6,7 +6,7 @@
 
 ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：讀取相同的裝置輸出、查看 AI 的終端機命令，並輪流操作開發板。支援 Windows、Linux 與 macOS，透過 MCP 接入外部 AI 用戶端。
 
-可以為序列埠或 SSH 目標命名並儲存，再指定哪些 Agent 憑證可以查詢它。Host 確認綁定後，Agent 可以使用暱稱讀取終端輸出、傳送原始輸入或傳輸檔案，各項操作分別授權。預設由使用者手動連線。管理員可以允許 Agent 在目前 Host 執行期間，或在指定 Host 重新啟動後，按需連線至已驗證的 SSH 目標。管理員也可分別預先授權終端操作，以及指定通訊協定和方向的檔案傳輸，讓 Agent 在 Host 重新啟動後發起新的工作。裝置工作不會重新執行。 [管理已儲存的通道](docs/reference/cli.md#saved-channels)。
+可以為序列埠或 SSH 目標命名並儲存，再指定哪些 Agent 憑證可以查詢它。Host 確認綁定後，Agent 可以使用暱稱讀取終端輸出、傳送原始輸入或傳輸檔案，各項操作分別授權。預設由使用者手動連線。管理員可以允許 Agent 在目前 Host 執行期間，或在指定 Host 重新啟動後，按需連線至已驗證的 SSH 目標。管理員也可分別預先授權終端操作，以及指定通訊協定和方向的檔案傳輸，讓 Agent 在 Host 重新啟動後發起新的工作。裝置工作不會重新執行。 管理員可在已儲存的 Channel 中查看各 Agent 的有效權限，一次撤銷某項操作的臨時與持久授權。無 GUI 時可使用 `channelterm grants`。 [管理已儲存的通道](docs/reference/cli.md#saved-channels)。
 
 也可以讓 AI 使用 GDB 設定中斷點、逐步執行 Linux 程式、檢查變數。Windows 連序列埠、WSL2 跑 GDB；或保留共享序列埠主控台，讓 GDB 走開發板網路。Agent 要開啟外部 GDB 橋接，需取得目前序列埠登記的 `rsp` 授權。[選擇除錯方案](#gdb-debugging)。
 

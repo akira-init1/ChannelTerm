@@ -79,6 +79,11 @@ import type {
 import { HostError } from "./errors";
 import { hostEndpoint, isManagementToken } from "./config";
 import {
+  isChannelGrantIntent,
+  isChannelGrantView,
+  type ChannelGrantView,
+} from "../../shared/channel-grants";
+import {
   isConnectionRequest,
   type OpenedConnection,
 } from "../../shared/connections";
@@ -1009,6 +1014,75 @@ export class HostClient {
     } finally {
       if (this.catalogRead?.result === result) this.catalogRead = undefined;
     }
+  }
+
+  async channelGrants(request: unknown): Promise<ChannelGrantView> {
+    const connection = this.connection;
+    if (!this.client || connection.signal.aborted)
+      throw new HostError("disconnected", "Connect to the Host first.");
+    if (!isManagementToken(this.token))
+      throw new HostError(
+        "unauthorized",
+        "Human management access is required.",
+      );
+    if (
+      !isChannelGrantIntent(request) ||
+      request.endpoint !== this.endpoint.href
+    )
+      throw new HostError("invalid_input", "Invalid Channel grant request.");
+    const { endpoint: _endpoint, ...intent } = request;
+    const post = async (path: string, data: unknown) => {
+      const response = await fetch(new URL(path, this.endpoint), {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+          "Content-Type": "application/json",
+        },
+        redirect: "error",
+        body: JSON.stringify(data),
+        signal: AbortSignal.any([
+          connection.signal,
+          AbortSignal.timeout(10000),
+        ]),
+      });
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new HostError(
+          response.status === 403 || response.status === 401
+            ? "unauthorized"
+            : "tool_error",
+          "The executing Host rejected the reviewed grant request.",
+        );
+      }
+      return response;
+    };
+    let body: unknown = intent;
+    if (intent.action === "login") {
+      const { action: _action, ...login } = intent;
+      const ack = await post("/gui/v1/channels/login-policy", login);
+      if (ack.status !== 204) {
+        await ack.body?.cancel();
+        throw incompatible();
+      }
+      body = {
+        action: "inspect",
+        channel_id: intent.channel_id,
+        agent_id: intent.agent_id,
+        credential_generation: intent.credential_generation,
+      };
+    }
+    const response = await post("/gui/v1/grants", body);
+    const view = await boundedHostJSON(response);
+    if (
+      connection.signal.aborted ||
+      !isChannelGrantView(view) ||
+      view.channel.id !== intent.channel_id ||
+      view.agent_id !== intent.agent_id ||
+      (intent.action !== "inspect" &&
+        view.credential_generation !== intent.credential_generation)
+    )
+      throw incompatible();
+    return view;
   }
 
   private debugPending = false;

@@ -4,7 +4,9 @@ import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
 /** Run the real Go protocol stack with a disposable token and in-memory terminal. */
-export async function startFixture(options: { idle?: boolean } = {}) {
+export async function startFixture(
+  options: { idle?: boolean; executor?: boolean } = {},
+) {
   const agentToken = randomBytes(32).toString("base64url");
   const token = "ctm_" + randomBytes(32).toString("hex");
   const process = spawn(
@@ -21,6 +23,7 @@ export async function startFixture(options: { idle?: boolean } = {}) {
         CHANNELTERM_HTTP_AUTH_TOKEN: token,
         CHANNELTERM_FIXTURE_AGENT: agentToken,
         CHANNELTERM_FIXTURE_IDLE_TEST: options.idle ? "1" : "0",
+        CHANNELTERM_FIXTURE_EXECUTOR: options.executor ? "1" : "0",
       },
     },
   );

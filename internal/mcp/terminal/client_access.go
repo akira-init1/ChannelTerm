@@ -48,6 +48,13 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 			BridgeID  string `json:"bridge_id"`
 		}
 		_ = json.Unmarshal(input, &target)
+		if (supportsChannelSelector(t.Name()) || t.Name() == "terminal_control" || t.Name() == "file_transfer") && (target.ChannelID != "" || target.Channel != "") {
+			defer func(identity context.Context) {
+				if callErr == app.ErrClientPermissionDenied {
+					callErr = t.application.ExplainChannelDenial(identity, target.ChannelID, target.Channel)
+				}
+			}(ctx)
+		}
 		callTarget := target.SessionID
 		if supportsChannelSelector(t.Name()) {
 			selected, err := t.selectTerminal(ctx, input)
