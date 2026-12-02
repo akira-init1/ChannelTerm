@@ -274,7 +274,8 @@ export class AgentDialogs {
               "invalid_input",
               "Executable path preview expired.",
             );
-          if (input.action === "copyPath") clipboard.writeText(displayed.path);
+          if (input.action === "copyPath")
+            await clipboard.writeText(displayed.path);
           else if (await shell.openPath(dirname(displayed.path)))
             throw new HostError(
               "invalid_input",
@@ -303,7 +304,7 @@ export class AgentDialogs {
           if (input.action === "guide") return display;
           if (input.action === "guideDocs") await shell.openExternal(docs);
           else if (input.action === "copyGuide" && display.config)
-            clipboard.writeText(display.config);
+            await clipboard.writeText(display.config);
           else if (input.action === "openGuide" && display.file) {
             const dir = await existingDirectory(display.file);
             this.ensureTarget(target);
@@ -479,7 +480,7 @@ export class AgentDialogs {
       if (!target.valid() || input.endpoint !== target.endpoint)
         throw new HostError("cancelled", "Host selection changed.");
       if (input.action === "copyEndpoint") {
-        clipboard.writeText(target.endpoint);
+        await clipboard.writeText(target.endpoint);
         return { kind: "complete", completed: true };
       }
       if (!target.manage)
@@ -545,10 +546,10 @@ export class AgentDialogs {
     this.ensureTarget(handoff.target);
     switch (input.action) {
       case "copyToken":
-        clipboard.writeText(handoff.token);
+        await clipboard.writeText(handoff.token);
         break;
       case "copyConfig":
-        clipboard.writeText(
+        await clipboard.writeText(
           agentConfig(handoff.target.endpoint, input.format, handoff.token),
         );
         break;

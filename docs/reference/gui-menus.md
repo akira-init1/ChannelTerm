@@ -653,7 +653,8 @@ Open **AI Integration** on the welcome page to inspect the endpoint, Host connec
 authentication state. **Connect a third-party Agent** is available in **Agents** even when local
 detection finds no agents. The dialog uses the selected Host and issues an independent `private`
 credential. Its preview stays masked. Main offers JSON, YAML, TOML, and
-HTTP examples, copy actions, and optional configuration export. See the
+HTTP examples, copy actions, and optional configuration export. The dialog confirms a copy
+after the system clipboard accepts the write. A rejected write returns an error. See the
 [manual MCP client setup](../getting-started/mcp-server.md#connect-a-third-party-mcp-client-manually).
 
 **Agent identities** lists public IDs and credential status from the selected Host. Third-party

@@ -38,7 +38,9 @@ export async function checkAgentHandoff(
       const filePath = globalThis.handoffTest.path;
       return filePath ? { canceled: false, filePath } : { canceled: true };
     };
-    clipboard.writeText = (text) => {
+    clipboard.writeText = async (text) => {
+      if (globalThis.handoffTest.rejectWrite)
+        throw new Error("Fixture clipboard unavailable");
       globalThis.handoffTest.clipboard = text;
     };
   });
@@ -62,6 +64,18 @@ export async function checkAgentHandoff(
     await expect(formatDialog).toContainText(
       "loopback addresses work only on the Host machine",
     );
+    await desktop.evaluate(() => {
+      globalThis.handoffTest.rejectWrite = true;
+    });
+    const unavailable = await page.evaluate(
+      (endpoint) =>
+        window.channelterm.agentHandoff({ action: "copyEndpoint", endpoint }),
+      fixture.endpoint,
+    );
+    assert.equal(unavailable.ok, false, "Failed clipboard write acknowledged");
+    await desktop.evaluate(() => {
+      globalThis.handoffTest.rejectWrite = false;
+    });
     await formatDialog.getByRole("button", { name: "Copy address" }).click();
     await expect(formatDialog.getByText("MCP address copied")).toBeVisible();
     assert.equal(await copied(), fixture.endpoint);
