@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { SearchAddon } from "@xterm/addon-search";
 import type { Terminal } from "@xterm/xterm";
 
@@ -18,12 +18,18 @@ export function TerminalSearch({
   focusVersion,
   hex,
   t,
+  onSelectAll,
+  paused,
+  onResume,
   onClose,
 }: {
   terminal: Terminal;
   focusVersion: number;
   hex: boolean;
   t: (id: string) => string;
+  onSelectAll: () => void;
+  paused: boolean;
+  onResume: () => void;
   onClose: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -32,7 +38,8 @@ export function TerminalSearch({
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [composing, setComposing] = useState(false);
   const [result, setResult] = useState({ resultIndex: -1, resultCount: 0 });
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (paused) return;
     const search = new SearchAddon({ highlightLimit: limit });
     terminal.loadAddon(search);
     addon.current = search;
@@ -51,13 +58,13 @@ export function TerminalSearch({
       search.dispose();
       addon.current = undefined;
     };
-  }, [terminal]);
+  }, [terminal, paused]);
   useEffect(() => {
     input.current?.focus();
     input.current?.select();
   }, [focusVersion]);
   useEffect(() => {
-    if (composing) return;
+    if (composing || paused) return;
     const timer = setTimeout(() => {
       // The pinned addon caches highlighting by term; invalidate it when options
       // change too so case sensitivity cannot retain a stale count or markers.
@@ -70,7 +77,7 @@ export function TerminalSearch({
       });
     }, 100);
     return () => clearTimeout(timer);
-  }, [query, caseSensitive, composing]);
+  }, [query, caseSensitive, composing, paused]);
   function navigate(previous: boolean) {
     if (composing || !query) return;
     const options = { caseSensitive, regex: false, decorations };
@@ -83,6 +90,7 @@ export function TerminalSearch({
       className="terminal-search"
       role="search"
       aria-label={t("terminal.find")}
+      onFocusCapture={paused ? onResume : undefined}
       onKeyDown={(event) => {
         if (
           event.nativeEvent.isComposing ||
@@ -137,14 +145,7 @@ export function TerminalSearch({
       >
         ↓
       </button>
-      <button
-        type="button"
-        onClick={() => {
-          addon.current?.clearActiveDecoration();
-          terminal.selectAll();
-          terminal.focus();
-        }}
-      >
+      <button type="button" onClick={onSelectAll}>
         {t("search.selectAll")}
       </button>
       <button
@@ -156,7 +157,7 @@ export function TerminalSearch({
         ×
       </button>
       <span role="status" className="search-result">
-        {!query
+        {paused || !query
           ? t(hex ? "search.hexScope" : "search.scope")
           : result.resultCount === 0
             ? t("search.none")

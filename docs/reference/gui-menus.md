@@ -379,10 +379,11 @@ discards the search. Opening Find expands folded output before looking for match
 
 Queries are limited to 256 characters, updates debounce for 100 ms, and highlights stop at 1000
 matches with an explicit limit notice; this is not an exact count beyond the cap. **Select all
-retained text** selects the current buffer for ordinary terminal copying. Query text and navigation
-never write to the device. Ctrl+Shift+F may refocus the search input; other editors, menus, dialogs,
-IME composition and AltGr keep their existing key handling. Ordinary terminal clipboard shortcuts
-remain scoped to terminal focus.
+retained text** selects the current buffer for ordinary terminal copying. Find keeps its query
+and pauses match updates while the selection is in use. Returning to Find resumes the search.
+Query text and navigation never write to the device. Ctrl+Shift+F may refocus the search input.
+Other editors, menus, dialogs, IME composition and AltGr keep their existing key handling.
+Ordinary terminal clipboard shortcuts remain scoped to terminal focus.
 
 ## Terminal display
 

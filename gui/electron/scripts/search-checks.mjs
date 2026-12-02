@@ -1,3 +1,4 @@
+import { clickNativeMenu } from "./native-menu.mjs";
 import { chooseSession } from "./session-picker.mjs";
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
@@ -114,15 +115,26 @@ export async function checkTerminalSearch(
   await search
     .getByRole("button", { name: "Select all retained text" })
     .click();
+  await expect(search).toBeVisible();
+  await expect(markers).toHaveCount(0);
   await expect(terminal).toBeFocused();
   const previousClipboard = await desktop.evaluate(({ clipboard }) =>
     clipboard.readText(),
   );
   try {
     await page.keyboard.press("Control+Shift+c");
+    // Compare inside Main so a failure cannot print unrelated OS clipboard text.
     await expect
-      .poll(() => desktop.evaluate(({ clipboard }) => clipboard.readText()))
-      .toContain("Needle needle NEEDLE");
+      .poll(() =>
+        desktop.evaluate(async ({ clipboard }) => {
+          const copied = await clipboard.readText();
+          return (
+            copied.includes("Needle needle NEEDLE") &&
+            copied.includes("中文针 中文针")
+          );
+        }),
+      )
+      .toBe(true);
   } finally {
     await desktop.evaluate(
       ({ clipboard }, text) => clipboard.writeText(text),
@@ -131,6 +143,8 @@ export async function checkTerminalSearch(
   }
   await page.keyboard.press("Control+Shift+f");
   await expect(query).toBeFocused();
+  await expect(query).toHaveValue("needle");
+  await expect(status).toHaveText(/^[123]\/3$/);
   await query.press("Escape");
   await expect(search).toHaveCount(0);
   await expect(markers).toHaveCount(0);
@@ -159,9 +173,7 @@ export async function checkTerminalSearch(
   await query.fill("capword");
   await expect(status).toContainText("≥1000");
   await expect(status).toContainText("Result limit reached");
-  await desktop.evaluate(({ Menu }) =>
-    Menu.getApplicationMenu().getMenuItemById("tab.close").click(),
-  );
+  await clickNativeMenu(desktop, page, "tab.close");
   await expect(search).toHaveCount(0);
   await chooseSession(page, /SER-1/);
   await expect(terminal).toBeVisible();

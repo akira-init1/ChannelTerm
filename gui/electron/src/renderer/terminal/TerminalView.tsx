@@ -10,6 +10,7 @@ import {
   type MouseEvent,
 } from "react";
 import { Terminal } from "@xterm/xterm";
+import { flushSync } from "react-dom";
 import { FitAddon } from "@xterm/addon-fit";
 import type { Attachment, ClientError } from "../../shared/api";
 import { host, unwrap } from "../host";
@@ -157,7 +158,9 @@ export function TerminalView({
     epoch: number;
     target: Terminal;
   }>();
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchMode, setSearchMode] = useState<"closed" | "find" | "selection">(
+    "closed",
+  );
   const [searchFocus, setSearchFocus] = useState(0);
   const selectedText = () =>
     fold.current?.selection() || local.current?.getSelection();
@@ -213,6 +216,15 @@ export function TerminalView({
       clipboardBusy.current = false;
     }
   }
+  function selectAll() {
+    // SearchAddon reselects a match after a resize or parsed output. Dispose
+    // the search and its scheduled callback before giving selection to Copy.
+    flushSync(() =>
+      setSearchMode((mode) => (mode === "closed" ? mode : "selection")),
+    );
+    local.current?.selectAll();
+    local.current?.focus();
+  }
   useImperativeHandle(
     ref,
     () => ({
@@ -225,7 +237,7 @@ export function TerminalView({
       focus: () => local.current?.focus(),
       copy: () => void copy(),
       hasSelection: () => !!selectedText(),
-      selectAll: () => local.current?.selectAll(),
+      selectAll,
       scrollBottom: () => local.current?.scrollToBottom(),
       paste: () => void paste(),
       insertSizeCommand: () => {
@@ -247,7 +259,7 @@ export function TerminalView({
       find: () => {
         if (!local.current || !visibility.current) return;
         fold.current?.clear();
-        setSearchOpen(true);
+        setSearchMode("find");
         setSearchFocus((version) => version + 1);
       },
     }),
@@ -330,7 +342,7 @@ export function TerminalView({
         surface.current!,
         (id) => lineState.current.t(id),
         () => lines.schedule(),
-        () => setSearchOpen(false),
+        () => setSearchMode("closed"),
       );
     let stopped = false;
     // Earliest receipt in the bounded presentation tail. Mixed historical/live tails stay unknown.
@@ -582,7 +594,7 @@ export function TerminalView({
 
   useEffect(() => {
     if (!visible) {
-      setSearchOpen(false);
+      setSearchMode("closed");
       return;
     }
     fitting.current?.fit();
@@ -650,14 +662,18 @@ export function TerminalView({
           </button>
         </div>
       )}
-      {searchOpen && visible && local.current && (
+      {searchMode !== "closed" && visible && local.current && (
         <TerminalSearch
           terminal={local.current}
           focusVersion={searchFocus}
+          onSelectAll={selectAll}
+          paused={searchMode === "selection"}
+          onResume={() => setSearchMode("find")}
           hex={settings.view === "hex"}
           t={t}
           onClose={() => {
-            setSearchOpen(false);
+            setSearchMode("closed");
+            local.current?.clearSelection();
             if (visibility.current) local.current?.focus();
           }}
         />
