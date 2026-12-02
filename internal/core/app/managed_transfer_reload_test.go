@@ -19,6 +19,29 @@ func transferOperator(ctx context.Context) context.Context {
 	return WithClientAccess(WithClientIdentity(ctx, session.ClientIdentity{ID: "operator", Kind: "user"}), ClientAccess{Manage: true})
 }
 
+func TestRestartDoesNotPublishProfilePermissionsFromOrdinaryConfig(t *testing.T) {
+	manager := session.NewManager()
+	defer manager.Close()
+	tag := config.CredentialGenerationTag("fixture-issuance")
+	permission := config.FilePermission{ClientID: "CL-fixture", CredentialGeneration: tag, Protocol: "sftp", Direction: "send"}
+	settings := config.FileTransfer{
+		Root: t.TempDir(), SSH: map[string]config.FileTransferSSH{"board": {User: "fixture"}},
+		ProfileGrants: map[string]config.ProfileFilePolicy{"board": {
+			User: "fixture", HostKey: "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", Allow: []config.FilePermission{permission},
+		}},
+	}
+	a, err := New(Dependencies{Manager: manager, FileTransfer: settings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := WithClientIdentity(t.Context(), session.ClientIdentity{Kind: "agent", ID: permission.ClientID})
+	ctx := WithCredentialGeneration(WithClientAccess(agent, ClientAccess{Write: true}), tag)
+	_, err = a.StartFileTransfer(ctx, TransferRequest{SSHProfile: "board", RequestID: "restored", Transport: "sftp", Direction: "send", Sources: []string{"fixture"}, Destination: "/out"})
+	if !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatalf("restored profile permission admitted a new task: %v", err)
+	}
+}
+
 func TestReloadFileTransferRevokesActiveAndPublishesWholeGrant(t *testing.T) {
 	oldRoot, newRoot := t.TempDir(), t.TempDir()
 	mustWriteDirectoryTestFile(t, filepath.Join(oldRoot, "old.txt"), []byte("old"))

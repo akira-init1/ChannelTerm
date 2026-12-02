@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
@@ -59,10 +58,7 @@ func TestManagedOpenSSHLoopback(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := testProtocolFilePolicy(cfg.User, gossh.FingerprintSHA256(key))
-	a, err := app.New(app.Dependencies{Manager: mgr, FileTransfer: config.FileTransfer{Root: root, SSH: map[string]config.FileTransferSSH{"fixture": {User: cfg.User, Host: cfg.Host, Port: cfg.Port, PrivateKey: cfg.Identity, KnownHosts: cfg.Trust}}, ProfileGrants: map[string]config.ProfileFilePolicy{"fixture": policy}}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := newManagedProfileTestApp(t, mgr, config.FileTransfer{Root: root, SSH: map[string]config.FileTransferSSH{"fixture": {User: cfg.User, Host: cfg.Host, Port: cfg.Port, PrivateKey: cfg.Identity, KnownHosts: cfg.Trust}}, ProfileGrants: map[string]config.ProfileFilePolicy{"fixture": policy}})
 	defer a.CloseFileTransfers(context.Background())
 	registry := tool.NewRegistry()
 	all, err := terminal.NewTools(a)

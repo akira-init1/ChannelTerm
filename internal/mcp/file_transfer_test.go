@@ -2,6 +2,8 @@ package mcp
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
@@ -15,10 +17,15 @@ func TestFileTransferMCPTaskStatusSchemaAndExactRetry(t *testing.T) {
 	manager := session.NewManager()
 	defer manager.Close()
 	policy := testProtocolFilePolicy("fixture", "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
-	a, err := app.New(app.Dependencies{Manager: manager, FileTransfer: config.FileTransfer{Root: t.TempDir(), SSH: map[string]config.FileTransferSSH{"fixture": {User: "fixture"}}, ProfileGrants: map[string]config.ProfileFilePolicy{"fixture": policy}}})
-	if err != nil {
+	root := t.TempDir()
+	_, key := liveFixtureIdentity(t)
+	trust := filepath.Join(t.TempDir(), "known_hosts")
+	if err := os.WriteFile(trust, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
+	a := newManagedProfileTestApp(t, manager, config.FileTransfer{Root: root, SSH: map[string]config.FileTransferSSH{"fixture": {
+		User: "fixture", Host: "127.0.0.1", PrivateKey: key, KnownHosts: trust,
+	}}, ProfileGrants: map[string]config.ProfileFilePolicy{"fixture": policy}})
 	defer a.CloseFileTransfers(context.Background())
 	registry := tool.NewRegistry()
 	all, err := terminal.NewTools(a)
@@ -77,4 +84,21 @@ func testProtocolFilePolicy(user, pin string) config.ProfileFilePolicy {
 		}
 	}
 	return policy
+}
+
+func newManagedProfileTestApp(t *testing.T, manager *session.Manager, settings config.FileTransfer) *app.Application {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := config.Save(path, config.File{FileTransfer: settings}); err != nil {
+		t.Fatal(err)
+	}
+	a, err := app.New(app.Dependencies{Manager: manager, ConfigPath: path, FileTransfer: settings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	operator := app.WithClientIdentity(t.Context(), session.ClientIdentity{Kind: "user", ID: "fixture-operator"})
+	if err := a.ReloadFileTransferConfig(app.WithClientAccess(operator, app.ClientAccess{Manage: true})); err != nil {
+		t.Fatal(err)
+	}
+	return a
 }

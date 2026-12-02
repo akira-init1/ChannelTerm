@@ -159,11 +159,8 @@ func New(dependencies Dependencies) (*Application, error) {
 	application.leases.onLoss = application.publishLeaseLoss
 	application.idle.policy = dependencies.Idle
 	application.transfers.settings = dependencies.FileTransfer
-	profiles, err := compileProfileGrants(dependencies.FileTransfer)
-	if err != nil {
-		return nil, err
-	}
-	application.transfers.profiles = profiles
+	// Ordinary Host configuration is restorable. Only an explicit management
+	// publication may grant an Agent access to a dedicated SSH profile.
 	application.transfers.settings.ProfileGrants = nil
 	application.interruptions = dependencies.TaskInterruptions
 	// Live grants require an explicit reload after the target Session exists.

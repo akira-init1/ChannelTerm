@@ -196,7 +196,10 @@ allow = [
 
 The grant names a configured profile and must match its account. The Host checks both
 the pinned key and `known_hosts` before client authentication. Existing profiles remain
-readable. Add explicit permissions and reload to authorize a client after upgrading.
+readable. Profile permissions last for the current Host process. After each restart
+an administrator must review the profile rules and explicitly publish them with
+`channelterm file reload`. Restoring an older configuration and starting the Host
+leaves Agent profile access disabled.
 Removing a permission cancels active jobs that require it. Credential rotation requires
 a new grant for the replacement credential.
 
