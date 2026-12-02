@@ -10,6 +10,68 @@ import (
 	"testing"
 )
 
+func TestSharedCatalogKeepsHostCredentialsIndependent(t *testing.T) {
+	primary, secondary, shared := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv(HostConfigDirectoryEnv, primary)
+	t.Setenv(ChannelCatalogDirectoryEnv, "")
+	catalog, err := DefaultChannelCatalog()
+	if err != nil || catalog.Path != filepath.Join(primary, "channels.json") {
+		t.Fatal("default catalog", catalog, err)
+	}
+	t.Setenv(ChannelCatalogDirectoryEnv, "relative")
+	if _, err := DefaultChannelCatalog(); err == nil {
+		t.Fatal("accepted a working-directory-dependent catalog")
+	}
+	t.Setenv(ChannelCatalogDirectoryEnv, shared)
+	catalog, err = DefaultChannelCatalog()
+	if err != nil || catalog.Path != filepath.Join(shared, "channels.json") {
+		t.Fatal("shared catalog", catalog, err)
+	}
+	first, err := DefaultClientStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, token, err := first.Register("fixture", "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	channel, err := catalog.Create(t.Context(), "bench", "ssh", "fixture@target.test", 22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.SetVisibility(t.Context(), first, channel.ID, agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := os.ReadFile(catalog.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(HostConfigDirectoryEnv, secondary)
+	otherCatalog, err := DefaultChannelCatalog()
+	if err != nil || otherCatalog != catalog {
+		t.Fatal("other Host lost the shared catalog", otherCatalog, err)
+	}
+	second, err := DefaultClientStore()
+	if err != nil || second.Path == first.Path {
+		t.Fatal("Host credential stores overlap", err)
+	}
+	if _, ok, err := second.Authenticate(token); err != nil || ok {
+		t.Fatal("second Host accepted the first Host's credential", err)
+	}
+	if _, err := first.RevokeAgent(agent.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.SetVisibility(t.Context(), first, channel.ID, agent.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(catalog.Path, snapshot, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := first.Authenticate(token); err != nil || ok {
+		t.Fatal("restoring a shared catalog restored a revoked credential", err)
+	}
+}
+
 func TestChannelCatalogPreservesV1BeforeExplicitEdit(t *testing.T) {
 	const id = "CH-0123456789abcdef0123456789abcdef"
 	const agent = "CL-0123456789abcdef0123456789abcdef"

@@ -39,6 +39,8 @@ Confirmation captures the Host instance and exact registrations. A newly opened 
 
 ## Saved Channels
 
+Local catalog commands and serving Hosts can select the same local catalog with `CHANNELTERM_CHANNEL_CATALOG_DIR`. Each Host authenticates its own clients. See [saved Channel configuration](configuration.md).
+
 On the Host account, save a terminal endpoint and inspect it offline:
 
 ```sh

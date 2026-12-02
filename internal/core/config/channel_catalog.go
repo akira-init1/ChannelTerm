@@ -37,9 +37,19 @@ type SavedChannel struct {
 // directory. Its transactions never open transports or retain live Sessions.
 type ChannelCatalog struct{ Path string }
 
-// DefaultChannelCatalog resolves the operator's selected Host directory
-// without creating a Host identity, credential or file.
+// ChannelCatalogDirectoryEnv selects a local directory shared only for Channel
+// definitions, discovery grants and execution locks.
+const ChannelCatalogDirectoryEnv = "CHANNELTERM_CHANNEL_CATALOG_DIR"
+
+// DefaultChannelCatalog resolves the catalog without creating files. An
+// explicit catalog lets Hosts share definitions across authentication domains.
 func DefaultChannelCatalog() (ChannelCatalog, error) {
+	if dir := os.Getenv(ChannelCatalogDirectoryEnv); dir != "" {
+		if !filepath.IsAbs(dir) {
+			return ChannelCatalog{}, fmt.Errorf("%s must be an absolute directory", ChannelCatalogDirectoryEnv)
+		}
+		return ChannelCatalog{Path: filepath.Join(dir, "channels.json")}, nil
+	}
 	path, err := DefaultHTTPHostPath()
 	if err != nil {
 		return ChannelCatalog{}, err
