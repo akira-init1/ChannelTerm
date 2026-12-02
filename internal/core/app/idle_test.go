@@ -457,6 +457,34 @@ func TestIdleCloseRunsOutsideAdmissionAndPreventsConcurrentExit(t *testing.T) {
 	}
 }
 
+func TestIdleExitWaitsForRegistrationClaimedByAnotherCloser(t *testing.T) {
+	a, _, now := idleFixture(t)
+	a.idle.policy.ExitTimeout = time.Second
+	if _, err := a.CloseSession(WithLocalOperator(t.Context()), "other"); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := a.manager.Reference("board")
+	removed, ok := a.manager.TakeRegistrationForClose("board", ref)
+	if !ok {
+		t.Fatal("missing registration")
+	}
+	// A reader failure or explicit disconnect owns this close. Its Session
+	// has left lookup, but the Host must not start its exit grace yet.
+	sweepIdle(t, a)
+	*now = now.Add(a.idle.policy.ExitTimeout)
+	early := sweepIdle(t, a)
+	if err := a.manager.CloseRemoved(removed, ref, "channel_read_failed"); err != nil {
+		t.Fatal(err)
+	}
+	if early || sweepIdle(t, a) {
+		t.Fatal("pending registration close counted toward Host exit grace")
+	}
+	*now = now.Add(a.idle.policy.ExitTimeout)
+	if !sweepIdle(t, a) {
+		t.Fatal("completed registration close retained Host")
+	}
+}
+
 func TestIdleExternalDebugRegistrationRetainsSessionOnlyWhileFresh(t *testing.T) {
 	a, ctx, now := idleFixture(t)
 	ctx = WithCredentialGeneration(ctx, "fixture-observer-issuance")

@@ -51,6 +51,13 @@ func (m *Manager) CloseRemoved(s Session, ref, reason string) error {
 	if finalize != nil {
 		err = errors.Join(err, finalize(s.ID(), ref))
 	}
+	event := "session_closed"
+	if err != nil {
+		event = "session_close_error"
+	}
+	// A joining shutdown may publish the Host's final event as soon as done
+	// closes. Finish the original registration's notification first.
+	m.notifyLifecycle(event, ref, reason)
 	m.mu.Lock()
 	if pending := m.closing[ref]; pending != nil {
 		pending.err = err
@@ -58,10 +65,5 @@ func (m *Manager) CloseRemoved(s Session, ref, reason string) error {
 		delete(m.closing, ref)
 	}
 	m.mu.Unlock()
-	event := "session_closed"
-	if err != nil {
-		event = "session_close_error"
-	}
-	m.notifyLifecycle(event, ref, reason)
 	return err
 }

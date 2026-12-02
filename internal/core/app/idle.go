@@ -426,7 +426,7 @@ func (a *Application) SweepIdle(ctx context.Context) (exit bool, err error) {
 			delete(a.idle.detached, ref)
 		}
 	}
-	busy := len(a.idle.work) != 0 || a.idle.closing != 0 || len(removed) != 0 || len(a.manager.ListInfo()) != 0 || len(debug) != 0
+	busy := len(a.idle.work) != 0 || a.idle.closing != 0 || a.manager.HasLiveOrClosingSessions() || len(debug) != 0
 	busy = busy || len(a.leases.leases) != 0 || len(a.leases.recovering) != 0
 	for _, active := range a.leases.activeWrites {
 		busy = busy || active != 0

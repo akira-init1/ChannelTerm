@@ -297,7 +297,13 @@ func TestManagerShutdownJoinsRegistrationCleanup(t *testing.T) {
 	for _, cause := range []string{"channel read failure", "operator disconnect"} {
 		t.Run(cause, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				manager := NewManager()
+				reporting, reported := make(chan struct{}), make(chan struct{})
+				manager := NewObservedManager(func(event, ref, reason string) {
+					if event == "session_close_error" {
+						close(reporting)
+						<-reported
+					}
+				})
 				transport := newBlockedWriteTransport()
 				s, err := New("board", transport)
 				if err != nil {
@@ -336,6 +342,12 @@ func TestManagerShutdownJoinsRegistrationCleanup(t *testing.T) {
 				default:
 				}
 				close(release)
+				<-reporting
+				synctest.Wait()
+				if len(done) != 0 {
+					t.Error("shutdown returned before the close error observer finished")
+				}
+				close(reported)
 				for _, err := range []error{<-done, manager.Close()} {
 					if !errors.Is(err, cleanupErr) {
 						t.Fatalf("shutdown lost registration cleanup error: %v", err)

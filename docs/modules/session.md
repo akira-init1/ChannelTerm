@@ -163,7 +163,8 @@ that arrive after shutdown completes.
 
 The Host claims a registration for closure by its opaque ID and immutable reference.
 This immediately removes it from lookup. Manager tracks the closer through stream closure,
-release of the registration's resources, and the Host's lease cleanup. A Channel read
+release of the registration's resources, the Host's lease cleanup, and the lifecycle observer's
+return after reporting the outcome. The observer runs outside Manager locks. A Channel read
 failure uses the same path. Shutdown joins every close already in progress when shutdown
 began and includes its cleanup error. A later registration with the same ID has a new reference.
 

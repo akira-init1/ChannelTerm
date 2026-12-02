@@ -1025,7 +1025,9 @@ its target under the presence lock. New work and completion advance an admission
 debug snapshots taken before owner locks; sweeps never acquire debug/transfer owner locks while
 holding lease/presence locks. Countdown keys are never-reused Manager references. The final idle
 check and registration removal occur under admission locks; blocking Close and event publication
-run afterward. Pending closes prevent concurrent exit. Write/lease control admission also rechecks
+run afterward. Pending closes, including a Channel read failure or explicit disconnect, keep the
+Host busy until the closer has reported its outcome. The next fully idle sweep starts the exit
+grace. Write/lease control admission also rechecks
 exact registration identity, rejecting a caller that resolved a target before its removal.
 
 An `OPERATION_STATE` event records `operation=idle_release`, `state=closing`, and

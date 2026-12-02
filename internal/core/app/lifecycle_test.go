@@ -14,7 +14,6 @@ func TestLifecycleReportsFinalUseExpiryAndReclamationOnce(t *testing.T) {
 	var events []LifecycleEvent
 	observe := func(e LifecycleEvent) { mu.Lock(); defer mu.Unlock(); events = append(events, e) }
 	m := session.NewObservedManager(func(event, ref, reason string) { observe(LifecycleEvent{Type: event, Reference: ref, Reason: reason}) })
-	t.Cleanup(func() { _ = m.Close() })
 	board := newFakeConnectedSession("untrusted-terminal-label")
 	if err := board.Connect(context.Background()); err != nil {
 		t.Fatal(err)
@@ -26,24 +25,49 @@ func TestLifecycleReportsFinalUseExpiryAndReclamationOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if err := a.Shutdown(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
 	now := time.Now()
 	a.instances.now = func() time.Time { return now }
 	ctx := WithClientIdentity(context.Background(), session.ClientIdentity{ID: "test", Kind: "agent"})
 	ctx = grantFixtureRead(t, a, WithClientAccess(ctx, ClientAccess{}), board.ID())
 	_, first := registerInstance(t, a, ctx)
 	_, second := registerInstance(t, a, ctx)
-	for _, p := range []InstanceProof{first, second} {
-		if _, err := a.SetClientUse(ctx, p, "private-label", "SER-1", "monitor"); err != nil {
-			t.Fatal(err)
-		}
+	firstUse, err := a.SetClientUse(ctx, first, "private-label", "SER-1", "monitor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondUse, err := a.SetClientUse(ctx, second, "private-label", "SER-1", "monitor")
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := a.EndClientInstance(ctx, first); err != nil {
 		t.Fatal(err)
 	}
+	// Removing an observation can invalidate a concurrent sweep's admission
+	// snapshot. Advance the clock only after the corresponding cleanup finishes.
+	waitObservationCleanup(t, firstUse)
 	now = now.Add(ClientInstanceTTL)
-	for range 5 {
-		sweepIdle(t, a)
-		now = now.Add(time.Second)
+	if sweepIdle(t, a) {
+		t.Fatal("exit on instance expiry")
+	}
+	waitObservationCleanup(t, secondUse)
+	now = now.Add(a.idle.policy.SessionTimeout)
+	if sweepIdle(t, a) || board.State() != session.StateClosed {
+		t.Fatal("expected Session reclamation before Host exit")
+	}
+	if sweepIdle(t, a) {
+		t.Fatal("exit before Host grace")
+	}
+	now = now.Add(a.idle.policy.ExitTimeout)
+	if !sweepIdle(t, a) || !sweepIdle(t, a) {
+		t.Fatal("expected an irreversible Host exit decision after grace")
+	}
+	if err := a.Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 	mu.Lock()
 	defer mu.Unlock()

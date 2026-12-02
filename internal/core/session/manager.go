@@ -234,7 +234,8 @@ func NewManager() *Manager {
 }
 
 // NewObservedManager reports Session registration and closure outside Manager locks.
-// The optional observer must be safe for concurrent calls.
+// The optional observer must be safe for concurrent calls and must not wait
+// for Manager shutdown, which joins close notifications.
 func NewObservedManager(observe func(event, reference, reason string)) *Manager {
 	openingContext, cancelOpenings := context.WithCancel(context.Background())
 	manager := &Manager{
@@ -560,6 +561,15 @@ func (m *Manager) ListInfo() []SessionInfo {
 		infos = append(infos, entry.info())
 	}
 	return infos
+}
+
+// HasLiveOrClosingSessions reports whether a registration is still in lookup
+// or its closer is finishing cleanup and reporting the outcome. Taking a
+// registration for close moves it between these states under the same lock.
+func (m *Manager) HasLiveOrClosingSessions() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return len(m.sessions) != 0 || len(m.closing) != 0
 }
 
 // Remove unregisters and returns the Session under identifier without closing it.
