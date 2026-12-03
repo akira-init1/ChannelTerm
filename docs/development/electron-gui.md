@@ -850,6 +850,8 @@ npm.cmd run package -- --arch=arm64
 
 Packaging requires the native OS toolchain, Node/npm, Go and the Python icon tools. End users
 can run the packaged application without these build dependencies.
+On Linux, Chromium requires `libasound.so.2` at startup. APT resolves the ALSA runtime
+when installing the Debian package. Tarball users need the shared library on the target.
 The command uses pinned electron-builder 26.18.0 and the pinned Electron runtime; runtime/tool
 downloads require network access. All three modes accept `--arch=x64|arm64`. The script builds for the
 current OS, and writes to `release/<go-os>-<go-arch>/build-<id>-<timestamp>/artifacts/`.

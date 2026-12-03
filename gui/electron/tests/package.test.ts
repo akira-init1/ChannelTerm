@@ -143,6 +143,11 @@ test("packages include the separate distribution archive only with --all", () =>
         "45.0.0",
       );
       assert.equal(options.directory, false);
+      if (platform === "linux")
+        assert.deepEqual(config.deb.fpm, [
+          "--depends",
+          "libasound2t64 | libasound2",
+        ]);
       assert.deepEqual(
         [...config[key].target].sort(),
         args.includes("--all") ? [installer, archive].sort() : [installer],
