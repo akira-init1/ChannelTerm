@@ -73,6 +73,8 @@ go build ./cmd/channelterm
 [설정 경로](docs/reference/configuration.md)와
 [빌드 및 테스트](docs/development/building-and-testing.md)를 참고하십시오.
 
+서명되지 않은 릴리스 후보는 Windows amd64와 Linux amd64(WSL2)에서 제한된 사용을 위한 검증을 통과했습니다. [플랫폼별 검증 범위와 남은 항목](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc).
+
 ## 빠른 시작: 명령 하나, 터미널 하나
 
 감지된 시리얼 장치, 저장된 Profile, 그리고 기본 HTTP Host를 사용할 수 있을 때 그 안의 Session을

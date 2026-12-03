@@ -73,6 +73,8 @@ HTTP 認証情報を削除します。
 [設定パス](docs/reference/configuration.md)、および
 [ビルドとテスト](docs/development/building-and-testing.md)を参照してください。
 
+署名なしのリリース候補は、Windows amd64 と Linux amd64（WSL2）で限定利用向けの検証を通過しました。[プラットフォーム別の検証範囲と未検証項目](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc)。
+
 ## クイックスタート：1 コマンド、1 端末
 
 検出されたシリアルデバイス、保存済み Profile、および既定の HTTP Host が利用可能な場合はその

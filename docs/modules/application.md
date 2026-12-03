@@ -40,8 +40,9 @@ also acquire the runtime's peer reservation before opening any device channel. M
 clients may use separately authorized connections or file views in the executing Host.
 
 `StartFileTransfer`, `FileTransferStatus` and `CloseFileTransfers` own bounded jobs over the existing
-serial and SSH copy use cases. MCP only translates arguments/results. Composition passes explicit
-configuration grants and cancels/joins tasks before closing the Session Manager. Accepted task
+serial and SSH copy use cases. MCP only translates arguments/results. Composition supplies file service settings at startup. A human manager publishes temporary grants;
+a designated SSH executor can activate separately approved persistent operations on a verified login.
+Shutdown cancels and joins tasks before closing the Session Manager. Accepted task
 lifetime survives its starting request; client identity and exact retry fingerprints bind admission,
 observation and cancellation. A supplied terminal instance must still be live. Application intersects
 its operation scope with the enclosing request's captured registration before exposing any retained
@@ -72,8 +73,9 @@ Host starts with fresh runtime state. Inspecting or acknowledging a record perfo
 or cleanup on the device. An optional `record_warning` in a final status reports a failure
 to clear the local marker independently of the verified device result.
 
-`ReloadFileTransferConfig` reads only managed transfer grants from the startup configuration
-path for an authenticated human manager. Candidate reads and validation are serialized with
+`ReloadFileTransferConfig` reads file service settings from the Host's startup configuration
+path. Existing temporary permissions survive only for unchanged scopes. `ImportFileGrants`
+explicitly replaces temporary file permissions from reviewed rules. Both require human management. Candidate reads and validation are serialized with
 other reloads. Admission stays available during local validation. Publication and admission
 share the coordinator lock. A worker captures its root and endpoint at admission. Publication
 cancels workers that lost either grant. Each worker releases its operation and connection

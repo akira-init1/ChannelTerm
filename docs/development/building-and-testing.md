@@ -208,6 +208,28 @@ GitHub Release workflow described above.
 Report exact commands and results. Do not claim real hardware, another OS, or external MCP client
 verification based only on unit tests or cross-compilation.
 
+### Release candidate validation at 7b30bbc
+
+The unsigned candidate passed controlled-use acceptance on Windows amd64 and Linux amd64.
+The evidence below applies to artifacts built from this commit.
+
+| Target | Evidence | Boundaries |
+| --- | --- | --- |
+| Windows amd64 | CLI ZIP, desktop ZIP and per-user NSIS installation and launch, Companion reuse and shutdown | Authenticode and upgrades from earlier desktop installers remain unverified. |
+| Linux amd64 | CLI and desktop under WSL2 Ubuntu 24.04, deb installation and tar launch with X11 | Physical Linux desktops, Wayland and other distributions remain unverified. |
+| Windows and Linux arm64 | CLI and desktop artifacts inspected | Native installation and execution remain unverified. |
+| macOS amd64 and arm64 | CLI cross-build and archive inspection | Native execution, desktop packaging, signing, notarization and Gatekeeper remain unverified. |
+
+A Windows amd64 Host and one embedded Linux board passed three-client serial sharing, human
+takeover, bidirectional serial/SCP/SFTP integrity checks, selective revocation and resource release.
+After forced executor process exit, the same Agent established a fresh SSH registration and started
+new work. The old task remained interrupted with unknown outcome. The board stayed powered during
+this check. Physical reboot, RTS/CTS and service-manager boot/crash recovery remain unverified.
+
+The candidate's Go binary scans found no matches at scan time. Build-time npm and Python image-tool
+advisories remain in scope for release review. Mutable CI action and toolchain references can change
+later builds. Review the actual artifacts and signing status for each distribution.
+
 ### Same-board interface ownership
 
 Use a board with an authorized serial console and SSH login. Verify its current network address

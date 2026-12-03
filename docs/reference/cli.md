@@ -678,8 +678,8 @@ Shared mode uses the Host API's bounded advanced settings (whole-second timeouts
 initial PTY dimensions. Subsequent resizes follow ordinary CLI attachment semantics.
 Unknown keys require interactive approval. `--ask-password` and `--ask-passphrase`
 read hidden credentials for shared creation. No creation request is automatically retried.
-After an interrupted response check `list` before retrying. SSH does not add MCP tools.
-Existing generic Session tools provide access to the already-open shell.
+After an interrupted response check `list` before retrying. Generic MCP Session tools can access
+the open shell. The separate `channel_connect` tool accepts an authorized saved SSH Channel ID.
 
 In the default mode the foreground command owns the Host and Manager. `Ctrl+] q`, input EOF, or process cancellation
 closes its Sessions and listener. In a secondary `attach`, `Ctrl+] q` detaches only that client.

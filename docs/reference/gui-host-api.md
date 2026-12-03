@@ -1,8 +1,9 @@
 # Desktop Host API
 
-The standalone HTTP Host mounts `/gui/v1/ssh`, `/gui/v1/ssh/confirm`, `/gui/v1/serial-profiles`, `/gui/v1/resize` and `/gui/v1/background-mcp` beside its configured MCP endpoint.
-This is a separate authenticated HTTP adapter, not an MCP tool. Existing MCP names,
-schemas and stdio behavior are unchanged. `internal/guiapi` calls the same
+The standalone HTTP Host mounts authenticated desktop and management routes beside its MCP
+endpoint. These include interactive SSH creation, PTY resize, profile management, business
+grants and login policies. A saved SSH connection request uses the separate MCP tool
+`channel_connect`. `internal/guiapi` calls the same
 Application connection/configuration use cases and Session Manager used by the Host's CLI/MCP adapters.
 
 ## Exposure and authentication

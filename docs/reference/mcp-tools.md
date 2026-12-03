@@ -349,10 +349,10 @@ do not replace authorization.
 Session-addressed tools accept either an opaque `session_id` or a current short Session reference
 such as `SER-1` in the property named `session_id`. Their schemas describe this transport-neutral
 input as an active Session ID or short reference. These tools are transport-neutral once a Session
-is active; `terminal_open_serial` is currently the only MCP tool that creates a Session.
-The CLI `ssh` command can host SSH Sessions accessible through the existing generic Session
-tools, including `SSH-N` references. There is no MCP tool for opening SSH connections. Labels and
-`device_id` values are not Session addresses.
+is active. `terminal_open_serial` opens or reuses a serial Session. For SSH, `channel_connect`
+opens or reuses a shell for an authorized saved Channel ID. Interactive SSH creation through the
+CLI or desktop also produces a Session accessible by its ID or `SSH-N` reference. Labels and
+`device_id` values are not Session addresses. [Saved Channel discovery](#saved-channel-discovery).
 
 Dedicated `sftp`/`scp` CLI operations do not create terminal Sessions and are not new MCP tools.
 They use independent authenticated file connections rather than `terminal_write` protocol bytes.

@@ -775,8 +775,9 @@ or arm64 compatibility. See [GUI development](../development/electron-gui.md) fo
 
 ## Current gaps
 
-No MCP SSH-open, remote PTY resize, or client-file transfer orchestration API exists. SSH creation
-uses the separate desktop Host API. The serial file UI invokes the existing CLI and observes Host
+Interactive SSH creation uses the desktop Host API. For a saved SSH target, Main can request
+`channel_connect` with the current Agent's login delegation. PTY resizing and client-local file
+transfer orchestration use their desktop-specific paths. The serial file UI invokes the existing CLI and observes Host
 events; it adds no upload API. Authorized SSH views forward local fitting through the desktop size-control route. The debug sidebar
 is observational; the global status bar can request managed recovery. Serial transfer
 cancellation uses existing Host control tools.

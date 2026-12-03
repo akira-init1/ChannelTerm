@@ -74,6 +74,8 @@ Unterstützte Desktop-Ziele sind Windows, Linux und macOS auf amd64/arm64. Weite
 [Konfigurationspfade](docs/reference/configuration.md) sowie
 [Build und Tests](docs/development/building-and-testing.md).
 
+Der unsignierte Release-Kandidat wurde für den kontrollierten Einsatz unter Windows amd64 und Linux amd64 (WSL2) geprüft. [Prüfumfang und offene Punkte je Plattform](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc).
+
 ## Schnellstart: ein Befehl, ein Terminal
 
 Listen Sie erkannte serielle Geräte, gespeicherte Profile und bei verfügbarem Standard-HTTP-Host

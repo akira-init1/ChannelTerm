@@ -69,6 +69,8 @@ Supported desktop targets are Windows, Linux, and macOS on amd64/arm64. See [Bui
 [configuration locations](docs/reference/configuration.md). Repository checks and cross-build
 scripts are covered by [Building and testing](docs/development/building-and-testing.md).
 
+The unsigned release candidate was validated for controlled use on Windows amd64 and Linux amd64 (WSL2). [Platform validation and remaining checks](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc).
+
 ## Quick Start: One Command, One Terminal
 
 List detected serial devices, saved profiles, and Sessions from the default HTTP Host when it is

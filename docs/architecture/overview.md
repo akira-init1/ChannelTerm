@@ -102,12 +102,16 @@ Multiple Clients can share a Session within one owning Manager. Readers keep ind
 activity, and structured-event cursors. Session serializes complete write payloads so concurrent
 bytes do not interleave, but the Session layer has no ownership, transaction, priority, arbitration,
 or shell-state model. Application-level leases provide temporary exclusive writing for selected
-operations such as terminal command execution and file transfer.
+operations such as terminal command execution and serial file transfer. Application checks each
+operation against the caller, grant and exact registration. Control determines which client
+instance may act now. Long operations have use-case-specific workers, cancellation and cleanup.
+On Host loss, an interruption record preserves the task ID and unknown device outcome. Only a
+new authorized request can start further work. [Task interruption records](../reference/configuration.md#device-task-interruption-records).
 
 ## Shared Session arbitration and GUI integration
 
-The owning Host keeps Sessions in its Manager. Its `newMCPRegistryWithPolicy` composition
-creates one Application and passes it to `terminal.NewTools`. Ordinary and leased writes,
+The owning Host keeps Sessions in its Manager. `startTerminalHost` creates the Manager and
+Application, then builds the MCP registry for that same Application. Ordinary and leased writes,
 lease acquisition/renewal/release, file-transfer cancellation/checkpoints, and lease summaries
 in `terminal_list_sessions` all reach that Application's lease coordinator. The MCP HTTP
 handler reuses the registry across clients; a new protocol connection does not create another
@@ -144,16 +148,20 @@ The Electron client and any future GUI must preserve these boundaries:
   ownership or change Session close policy.
 
 The [Electron GUI](electron-gui.md) attaches to existing Sessions through authenticated MCP HTTP,
-with integration coverage using a disposable Go Host and in-memory terminal. Existing interfaces
-do not supply an MCP SSH-open or resize tool, or a tool that starts CLI file-send/receive orchestration; those
-operations use CLI/Core entry points and the narrow [desktop Host API](../reference/gui-host-api.md).
+with integration coverage using a disposable Go Host and in-memory terminal. The desktop uses the [desktop Host API](../reference/gui-host-api.md) for interactive SSH setup and PTY resize.
+MCP clients with a login delegation can use `channel_connect` for a pinned, saved SSH Channel.
+Client-local file transfers use the CLI companion.
 Electron retains its own trusted adapters for file selection and companion CLI orchestration;
 there is no reusable public client SDK or second arbitration authority.
 
 ## Current implementation boundaries
 
-Serial and SSH PTY shells are concrete Transports. SSH is opened by the CLI and shared through
-the existing authenticated HTTP Host and Session tools; no SSH-specific MCP tool is added.
+Serial and SSH PTY shells are concrete Transports. An attachment owns its view and cursors.
+For SSH, the executing Host owns the authenticated connection. The PTY and each admitted file
+task hold separate references until cleanup. A saved Channel identifies the durable target;
+a live binding identifies its verified registration in one Host instance. A designated executor
+can activate a persistent grant on a fresh registration after a new authorized connection request.
+See [SSH login and business authority](../reference/configuration.md#ssh-login-delegation).
 Stream Channel categories such as file and debug/JTAG are representable but not implemented. The
 repository has no public Go SDK, TUI adapter, or persistent terminal log. The Electron frontend is
 independent of the CLI build; Qt is a possible future frontend, not an implementation. Session
@@ -164,9 +172,8 @@ multiplexer or a persistent event log.
 
 The Channel boundary permits future debug/JTAG or remote-network streams without adding protocol
 assumptions to Session. Arbitrary SSH exec, Telnet, OpenOCD, and a dedicated file Transport/Channel remain
-architectural directions, not current features or commitments. The current CLI file transfer is an
-application-layer Linux shell protocol carried over an existing serial Session; it is not another
-Transport.
+architectural directions, not current features or commitments. Serial file transfers use an application-layer Linux shell protocol over a leased Session.
+SSH file transfers use SFTP subsystem or SCP exec channels.
 
 ## Managed user-space debugging
 

@@ -73,6 +73,8 @@ go build ./cmd/channelterm
 [расположения конфигурации](docs/reference/configuration.md) и
 [сборка и тестирование](docs/development/building-and-testing.md).
 
+Неподписанный релиз-кандидат прошёл проверку для контролируемого использования в Windows amd64 и Linux amd64 (WSL2). [Объём проверки по платформам и оставшиеся проверки](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc).
+
 ## Быстрый старт: одна команда, один терминал
 
 Выведите обнаруженные последовательные устройства, сохранённые Profile и, если доступен HTTP Host

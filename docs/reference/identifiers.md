@@ -13,6 +13,8 @@ event cursors. See [diagnostic tools](mcp-tools.md#terminal_export_diagnostics).
 
 | Value | Identifies | Example |
 | --- | --- | --- |
+| `host_id` | Persistent HTTP identity in the Host authentication directory; the designated executor reserves this identity while running | `H-…` |
+| `host_instance` in a retirement result | The running Host instance reporting credential retirement | Opaque instance identifier |
 | Saved Channel ID | A durable resource across restarts and renames | `CH-0123456789abcdef0123456789abcdef` |
 | Channel nickname | Case-sensitive catalog lookup, reserved to its last owner after rename or removal | `board-console` |
 | Native serial target | A currently discoverable local endpoint | `COM8`, `/dev/ttyUSB0` |
@@ -21,7 +23,8 @@ event cursors. See [diagnostic tools](mcp-tools.md#terminal_export_diagnostics).
 | Opaque `session_id` | One live Manager registration | `0123456789abcdef0123456789abcdef` |
 | `device_id` | A Device Registry identity record | `dev_0123456789abcdef0123456789abcdef` |
 | `debug_id` | One managed user-space debug operation | `DBG-example` |
-| `transfer_id` | One file-transfer lease and its events | `FL-KP2FK32MS3WMAY7CX3EY2DRZ7A` |
+| `transfer_id` in lease events | One file-transfer lease and its events | `FL-KP2FK32MS3WMAY7CX3EY2DRZ7A` |
+| `transfer_id` in managed file-task status | One Host-managed file job, used for status and cancellation | `FT-…` |
 
 ## Native serial target
 

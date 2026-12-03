@@ -69,6 +69,8 @@ go build ./cmd/channelterm
 [`install` / `uninstall` 完整契約](docs/reference/cli.md#install-and-uninstall)、
 [設定位置](docs/reference/configuration.md)與[建置及測試](docs/development/building-and-testing.md)。
 
+未簽署的候選版本已在 Windows amd64 和 Linux amd64（WSL2）通過受控試用驗證。[各平台驗證範圍與待驗項目](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc)。
+
 ## 快速開始：一條命令，一個終端機
 
 列出偵測到的序列埠裝置、已儲存的 Profile，以及預設 HTTP Host 可用時其中的 Session：

@@ -687,9 +687,9 @@ pairs and physical serial transfers remain separate validation.
 | Window will not launch | Check Electron download completion and native display availability. Scripts clear inherited `ELECTRON_RUN_AS_NODE` for the child process. |
 | Race tests fail before compilation | Install the supported C compiler and enable CGO for race testing; ordinary production Go builds remain CGO-free. |
 
-Targets are Windows/Linux/macOS, x64/arm64. Native Windows x64 desktop testing is separate from
-cross-compilation; each other native OS/architecture still needs runtime validation. Real serial
-settings and hardware are not involved in the fixture. Local unsigned packaging is described below;
+Desktop targets are Windows, Linux and macOS on x64 and arm64. The fixture exercises desktop
+behavior independently of real serial hardware. For native installation and launch results,
+WSL2 coverage and unverified targets, see the [candidate validation matrix](building-and-testing.md#release-candidate-validation-at-7b30bbc). Local unsigned packaging is described below;
 signing/notarization, update delivery, and desktop release automation remain unimplemented.
 
 ### Remote SSH size checks

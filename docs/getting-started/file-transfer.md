@@ -43,9 +43,10 @@ Host-verified evidence. Older checkpoints and independent SFTP prefix resumes ma
 original sources. An ended/expired instance does not prove its accepted operation has stopped.
 
 Configure a [Host transfer root and optional SSH profiles](../reference/configuration.md#managed-file-transfer-grants),
-then start `channelterm mcp` with its usual stdio or authenticated HTTP transport. Stdio remains
-silent on stdout until protocol traffic; HTTP prints its listening endpoint to stderr. Connect the
-MCP client and use `file_transfer` for all actions. Existing CLI transfers still work.
+then start `channelterm mcp --transport http`. The Host prints its endpoint to stderr. Connect
+with a registered client credential and instance; an Agent also needs Host write access and the
+file permission for the selected target, protocol and direction. Unregistered stdio cannot start
+a managed transfer. [MCP transfer contract](../reference/mcp-tools.md#file_transfer).
 
 To add a board or change the root while a standalone HTTP Host is running, edit the Host's
 `config.toml`, save it, and run `channelterm file reload --import-grants` from the Host account. Keep the current
@@ -59,11 +60,21 @@ required protocol and direction for that login, then reload. For instance, grant
 `sftp` with `receive` allows a download through SFTP. An upload needs `send`.
 See the [live SSH grant example](../reference/configuration.md#grant-configuration).
 
-To reuse a file permission across separate logins, save it under the immutable Channel ID.
+For a manually published TOML file rule, save it under the immutable Channel ID.
 After each reconnect, verify and bind the new registration, then run
 `channelterm file reload --import-grants --channel-id CHANNEL_ID` on its executing Host. Use the same
 command after removing its rule to receive confirmation from the owner. Check the
 affected tasks for cleanup completion. See [persistent Channel file permissions](../reference/configuration.md#persistent-channel-file-permissions).
+
+For unattended SSH, the administrator can instead approve specific protocol/direction pairs and
+the Host root on a designated executor. The Agent activates that policy on its verified registration
+with `channel_connect`. A new upload needs a new request. [Persistent SSH business authority](../reference/configuration.md#persistent-ssh-business-authority).
+
+For **managed SCP**, choose an existing, searchable remote parent directory with no symlink
+components. Even a familiar temporary directory may be a link on an embedded system. In a trusted
+shell on the target, enter the intended parent and run `pwd -P`. Verify the resulting physical path
+and use it explicitly in the request. Check the reported outcome before starting another transfer.
+[Managed file protocol requirements](../reference/mcp-tools.md#file_transfer).
 
 For the serial upload below, confirm the board on the current connection, grant the
 client `protocol = "serial"` and `direction = "send"` on that registration, and run

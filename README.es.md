@@ -74,6 +74,8 @@ Los destinos de escritorio compatibles son Windows, Linux y macOS en amd64/arm64
 [ubicaciones de configuración](docs/reference/configuration.md) y
 [Compilación y pruebas](docs/development/building-and-testing.md).
 
+La versión candidata sin firmar se validó para uso controlado en Windows amd64 y Linux amd64 (WSL2). [Alcance de la validación por plataforma y comprobaciones pendientes](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc).
+
 ## Inicio rápido: un comando, un terminal
 
 Enumera los dispositivos serie detectados, los Profile guardados y, cuando esté disponible el Host

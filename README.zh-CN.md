@@ -69,6 +69,8 @@ go build ./cmd/channelterm
 [`install` / `uninstall` 完整契约](docs/reference/cli.md#install-and-uninstall)、
 [配置位置](docs/reference/configuration.md)和[构建与测试](docs/development/building-and-testing.md)。
 
+未签名候选版已在 Windows amd64 和 Linux amd64（WSL2）通过受控试用验收。[各平台验证范围与待验项](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc)。
+
 ## 快速开始：一条命令，一个终端
 
 列出检测到的串口设备、已保存的 Profile，以及默认 HTTP Host 可用时其中的 Session：

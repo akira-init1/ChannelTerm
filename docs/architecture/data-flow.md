@@ -159,7 +159,9 @@ channelterm ssh USER@HOST
 ```mermaid
 flowchart TB
     manager["Manager.Open<br/>(ssh, user@host:port)"] -->|"New connection"| transport["SSH Transport setup"]
-    transport --> channel["Private SSH Channel"]
+    transport --> login["Host-owned authenticated SSH connection"]
+    login --> channel["PTY reference and shell byte stream"]
+    login --> files["Independent references for admitted SFTP / SCP tasks"]
     channel --> session["Shared Session"]
     manager -->|"Reuse active Session"| session
     session --> foreground["Foreground CLI attachment"]
@@ -186,7 +188,7 @@ trust receive a challenge tied to the pending handshake. Channel and Session rem
 Standalone HTTP, attachment-started HTTP, stdio, and foreground SSH share one Host constructor.
 It creates the Session Manager, Application, and tool registry for the process and supplies
 the [task interruption store](../reference/configuration.md#device-task-interruption-records). The standalone
-and attachment-started hosts and stdio supply device discovery and configured transfer grants.
+and attachment-started hosts and stdio supply device discovery and file service settings. An administrator explicitly publishes temporary file grants.
 Foreground SSH supplies the configuration path and manual access policy. On shutdown the Host
 cancels foreground device work and managed transfers, detaches managed debuggers, and closes
 external RSP bridges. After a 30-second recovery interval it closes remaining Sessions to
@@ -199,7 +201,9 @@ closing a secondary attachment only detaches that client. The default sharing li
 `127.0.0.1:37099`; an occupied listener fails before connecting to SSH. `--listen` can select a
 separate loopback Host. With `--shared` the CLI acts as a management client of the existing
 Host's SSH HTTP route. The Host opens and owns the shell; the CLI attaches by ID through
-MCP and detaches on exit. SSH does not add discovery, saved profiles, or MCP opening tools.
+MCP and detaches on exit. For a saved SSH Channel, an authorized Agent may instead request
+`channel_connect` on the executing Host. It verifies the pinned login before activating any
+separate business grant on that registration.
 
 Dedicated file operations follow a separate path:
 

@@ -75,6 +75,8 @@ Les cibles de bureau prises en charge sont Windows, Linux et macOS sur amd64/arm
 [emplacements de configuration](docs/reference/configuration.md) et le guide
 [Compilation et tests](docs/development/building-and-testing.md).
 
+La version candidate non signée a été validée pour un usage encadré sous Windows amd64 et Linux amd64 (WSL2). [Périmètre de validation par plateforme et vérifications restantes](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc).
+
 ## Démarrage rapide : une commande, un terminal
 
 Listez les périphériques série détectés, les Profile enregistrés et, lorsque le Host HTTP par défaut

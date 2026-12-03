@@ -50,6 +50,18 @@ and an already-trusted server. Cancel a prompt with Ctrl+C, Ctrl+D, or Ctrl+Z. T
 mode is restored on success and failure. Authentication allows up to three password attempts,
 subject to the server's own limits. Connection profiles and remembered passwords are not added.
 
+### When the server rejects a public key
+
+First confirm the server fingerprint through a trusted channel. If the server is recognized but
+refuses the client key, verify the login account and its actual home directory on the target. Check
+that the matching **public** key appears in the authorized-keys file used by that SSH server.
+Inspect the ownership and modes of the home directory, `.ssh` and `authorized_keys`. A server may
+reject a correct key if another user can write the home directory or key files. Common per-user
+settings are an account-owned home with no group or other write access, `.ssh` mode `0700` and
+`authorized_keys` mode `0600`. Check the server's account policy and authentication log before
+changing permissions. On the Host, verify that the executor's service account can read the approved
+private key and trust file and that both fingerprints match the delegation.
+
 ## Open and share a shell
 
 With the default local sharing port free:
@@ -239,5 +251,19 @@ SSH server implementation. Repeat the shared-shell workflow with the real remote
 those deployment boundaries.
 
 ## Unattended saved SSH connections
+
+To keep a designated executor available between requests, run a separately launched HTTP Host under
+a stable service account. Set `CHANNELTERM_HOST_CONFIG_DIR` and `CHANNELTERM_CHANNEL_CATALOG_DIR`
+to separate, existing absolute directories. Use the actual `host_id` from that authentication domain
+in place of `H-EXAMPLE`. Keep the same account, directories and identity on restart.
+
+```sh
+channelterm mcp --transport http --executor-id H-EXAMPLE --idle-session-timeout=0s --idle-exit-timeout=0s
+```
+
+This example keeps both idle Sessions and the idle Host alive until explicitly released or stopped.
+To reclaim idle Sessions while keeping the listener available, set a finite Session timeout and
+keep the exit timeout at zero. The service manager is responsible for launching the process at boot
+or after a crash. Startup alone initiates no SSH login. [Identity, directory and trust requirements](../reference/configuration.md#ssh-login-delegation).
 
 Use a dedicated key and verify the public fingerprints of both the board and the client key. A manager publishes a login grant with `channel set-login`. An authorized Agent then requests `channel_connect` through MCP or runs `channelterm channel connect CHANNEL_ID`. An Agent using the desktop can select **Connect Saved SSH Channel** on a visible disconnected resource. The Host verifies the current grant before opening the shell. For unattended work after a restart, publish `channel set-business` on the designated Host with the Agent’s issuance, pinned target and required operations. To inspect or revoke both temporary and persistent approvals, use `channelterm grants` or open **Channel permissions** on the saved row. After each restart the Agent calls `channel_connect`, checks `channel_info`, and starts a new command or file transfer using its own current control proof. [Configuration and example policy](../reference/cli.md#saved-channels).

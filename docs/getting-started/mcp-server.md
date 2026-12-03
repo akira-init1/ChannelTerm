@@ -115,7 +115,8 @@ The repository includes these independently installable Agent Skills-compatible 
 They recognize `cterm` as an alias for ChannelTerm. File transfer requires CLI access to the local
 files; installing the Skill does not add an MCP upload tool. The serial skill reserves
 `terminal_exec` for a known idle Bash prompt and uses raw writes for bare MCUs.
-The SSH skill opens connections through `channelterm ssh`; no MCP SSH-open tool is added.
+Use `channelterm ssh` for an interactive login. An authenticated Agent with a login delegation can
+request `channel_connect` for a saved, pinned target. [Unattended saved SSH connections](ssh-terminal.md#unattended-saved-ssh-connections).
 The GDB skill requires the tools for its selected path: external local GDB needs process execution
 in addition to MCP, while remote interactive GDB can use an existing shared SSH shell. It does not
 turn the serial-only RSP bridge into an SSH or general TCP backend.
