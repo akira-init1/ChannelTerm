@@ -149,7 +149,7 @@ separately opt-in through `CHANNELTERM_TEST_RSP_LONG=1`.
 tag is `v` followed by a SemVer version, strips the `v` for the embedded CLI version, tests and
 cross-builds with `CGO_ENABLED=0`, and packages all six supported targets. Windows archives are ZIP
 files containing `channelterm.exe`; Linux and macOS archives are tarballs containing `channelterm`.
-All executable archives also include `THIRD_PARTY_NOTICES` for the SSH dependency.
+All executable archives also include the project `LICENSE` and `THIRD_PARTY_NOTICES`.
 Public macOS archives use `macos` in their filenames, such as
 `channelterm_0.1.0_macos_arm64.tar.gz`; the underlying Go build target and intermediate artifact
 names retain the toolchain's `darwin` identifier.
