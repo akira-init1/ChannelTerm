@@ -44,7 +44,13 @@ func (s *mcpAttachSession) controlAction(ctx context.Context, request attachCont
 	if !ok || request.target.SessionID != s.id {
 		return attachControlReply{}, app.ErrControlRequired
 	}
-	err := c.controlCall(ctx, map[string]any{"action": request.action, "session_id": s.reference, "version": request.target.Version, "operation_id": request.target.OperationID}, &out)
+	sessionTarget := s.reference
+	if request.action == "result" {
+		// Retained outcomes use the captured Session ID and proof even after its
+		// registration disappears. Mutations still require the live reference.
+		sessionTarget = request.target.SessionID
+	}
+	err := c.controlCall(ctx, map[string]any{"action": request.action, "session_id": sessionTarget, "version": request.target.Version, "operation_id": request.target.OperationID}, &out)
 	if err == nil {
 		if request.action == "allow" {
 			if out.Control.SessionID != request.target.SessionID {

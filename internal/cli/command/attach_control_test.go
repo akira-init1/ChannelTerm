@@ -18,6 +18,31 @@ type controlAttachFixture struct {
 	commandActive bool
 }
 
+func TestMCPAttachReadsTakeoverOutcomeByCapturedSessionID(t *testing.T) {
+	host := newAttachTestHost(t)
+	defer host.close()
+	view, err := newMCPAttachSession(t.Context(), host.server.URL, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = view.Close() }()
+	client := view.(*mcpAttachSession)
+	target, err := client.controlStatus(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.SessionID == client.reference {
+		t.Fatal("fixture needs a live registration distinct from the Session ID")
+	}
+	if _, err := client.controlAction(t.Context(), attachControlRequest{action: "takeover", target: target}); err != nil {
+		t.Fatal(err)
+	}
+	reply, err := client.controlAction(t.Context(), attachControlRequest{action: "result", target: target})
+	if err != nil || reply.result.SessionID != target.SessionID {
+		t.Fatalf("captured outcome: %+v, %v", reply.result, err)
+	}
+}
+
 func (f *controlAttachFixture) controlStatus(context.Context) (app.ControlStatus, error) {
 	return f.status, nil
 }
