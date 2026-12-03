@@ -122,9 +122,9 @@ export function builderConfiguration(
       maintainer: "ChannelTerm contributors",
     },
     deb: {
-      // Append ALSA to electron-builder's default dependencies. Chromium links
-      // libasound.so.2 even when the desktop does not play audio.
-      fpm: ["--depends", "libasound2t64 | libasound2"],
+      // Chromium links ALSA and GBM at startup, including on minimal desktops.
+      // FPM appends both requirements to electron-builder's default dependencies.
+      fpm: ["--depends", "libasound2t64 | libasound2", "--depends", "libgbm1"],
     },
     // Archive and disk-image users copy the app to a stable directory before starting
     // a persistent Host. No self-extracting portable runtime with temporary helpers.

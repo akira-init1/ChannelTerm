@@ -147,6 +147,8 @@ test("packages include the separate distribution archive only with --all", () =>
         assert.deepEqual(config.deb.fpm, [
           "--depends",
           "libasound2t64 | libasound2",
+          "--depends",
+          "libgbm1",
         ]);
       assert.deepEqual(
         [...config[key].target].sort(),
