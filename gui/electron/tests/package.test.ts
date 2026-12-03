@@ -168,6 +168,7 @@ test("packaging allowlist excludes development settings and preserves profile id
   };
   const metadata = appMetadata(source);
   assert.equal(metadata.productName, source.name);
+  assert.equal(metadata.homepage, "https://github.com/akira-init1/ChannelTerm");
   assert.equal(metadata.main, "dist/main/index.cjs");
   assert.equal(JSON.stringify(metadata).includes("fake-private"), false);
   assert.equal("dependencies" in metadata, false);

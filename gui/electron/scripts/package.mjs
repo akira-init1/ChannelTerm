@@ -54,6 +54,8 @@ export function appMetadata(source) {
     version: source.version,
     description: source.description,
     license: source.license,
+    // Debian packaging requires a homepage even when built from a local Git mirror.
+    homepage: "https://github.com/akira-init1/ChannelTerm",
     main: "dist/main/index.cjs",
     desktopName: "channelterm-desktop.desktop",
     // Preserve the development application's user-data identity after packaging.
