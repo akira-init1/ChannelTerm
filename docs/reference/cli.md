@@ -461,6 +461,13 @@ before deciding whether to send more input.
 
 ### Monitor Agent activity
 
+To inspect a takeover from a separate operator terminal, use
+`channelterm control result [--endpoint MCP_URL] SESSION_ID CONTROL_GENERATION [OPERATION_ID]`.
+Copy the identifiers shown for the original takeover. The JSON receipt includes its
+status and recovery outcome, including pending or failed cleanup. Lookup works after
+the original registration closes, subject to the Host's five-minute retention and
+capacity limit. Expiration requires independent verification of device state.
+
 `channelterm agent activity` reads the live snapshot from the authenticated HTTP Host. It shows
 running calls, recent call outcomes, elapsed time, available transfer progress, and recent Channel
 use. With no endpoint specified it queries `http://127.0.0.1:37099/mcp` using the local Host

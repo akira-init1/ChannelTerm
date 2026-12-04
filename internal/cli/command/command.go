@@ -182,6 +182,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "valve" {
 		return runValve(ctx, args[1:], output)
 	}
+	if len(args) > 0 && args[0] == "control" {
+		return runControl(ctx, args[1:], output)
+	}
 	if len(args) > 0 && args[0] == "channel" {
 		return runChannel(ctx, args[1:], output)
 	}
@@ -211,6 +214,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "Commands:")
 		fmt.Fprintln(output, "  grants  Manage Agent business permissions on the executing Host")
 		fmt.Fprintln(output, "  valve   Inspect, open or close AI device access on the executing Host")
+		fmt.Fprintln(output, "  control Inspect the original takeover and cleanup receipt")
 		fmt.Fprintln(output, "  channel Manage saved Channels and request authorized SSH login")
 		fmt.Fprintln(output, "  clients Manage independent local Host client credentials")
 		fmt.Fprintln(output, "  agent   Manage Agent identities and access, and monitor MCP tool calls")

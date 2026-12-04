@@ -3,6 +3,7 @@ package command
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -42,6 +43,20 @@ func TestMCPAttachReadsTakeoverOutcomeByCapturedSessionID(t *testing.T) {
 	reply, err := client.controlAction(t.Context(), attachControlRequest{action: "result", target: target})
 	if err != nil || reply.result.SessionID != target.SessionID {
 		t.Fatalf("captured outcome: %+v, %v", reply.result, err)
+	}
+	t.Setenv(httpAuthTokenEnvVar, "ctm_fixture")
+	args := []string{"result", "--endpoint", host.server.URL, target.SessionID, target.Version, target.OperationID}
+	var receipt bytes.Buffer
+	if err := runControl(t.Context(), args, &receipt); err != nil {
+		t.Fatal(err)
+	}
+	var observed app.ControlResult
+	if err := json.Unmarshal(receipt.Bytes(), &observed); err != nil || observed != reply.result {
+		t.Fatalf("standalone receipt %+v, want %+v: %v", observed, reply.result, err)
+	}
+	args[4] = "incorrect-generation"
+	if err := runControl(t.Context(), args, &receipt); err == nil {
+		t.Fatal("an unknown generation returned a receipt")
 	}
 }
 
