@@ -56,14 +56,24 @@ func (t *clientInstanceTool) Call(ctx context.Context, input json.RawMessage) (r
 		return tool.Result{"instance": view, "credential": proof}, err
 	case "renew":
 		view, err := t.application.RenewClientInstance(ctx, q.Credential)
-		return tool.Result{"instance": view}, err
+		return tool.Result{"instance": t.application.VisibleInstanceUses(ctx, view)}, err
 	case "end":
 		return tool.Result{"ended": true}, t.application.EndClientInstance(ctx, q.Credential)
 	case "list":
 		views, err := t.application.ListClientInstances(ctx)
+		for i := range views {
+			views[i] = t.application.VisibleInstanceUses(ctx, views[i])
+		}
 		return tool.Result{"instances": views}, err
 	case "use":
+		ctx, finish, err := t.application.GuardSessionCall(ctx, q.SessionID)
+		if err != nil {
+			return nil, err
+		}
 		use, err := t.application.SetClientUse(ctx, q.Credential, q.Key, q.SessionID, q.Kind)
+		if denied := finish(); denied != nil {
+			return nil, denied
+		}
 		return tool.Result{"use": use}, err
 	case "unuse":
 		return tool.Result{"ended": true}, t.application.EndClientUse(ctx, q.Credential, q.UseID)

@@ -91,6 +91,17 @@ func (a *Application) visibleChannels(ctx context.Context) ([]config.SavedChanne
 	if err != nil {
 		return nil, errors.New("Host Channel catalog unavailable")
 	}
+	if !manualClient(ctx) {
+		a.access.mu.Lock()
+		visible := saved[:0]
+		for _, row := range saved {
+			if a.access.channelAdmissionLocked(ctx, row.ID, connectionKey(row.Backend, savedEndpoint(row))) == nil {
+				visible = append(visible, row)
+			}
+		}
+		a.access.mu.Unlock()
+		saved = visible
+	}
 	return saved, nil
 }
 

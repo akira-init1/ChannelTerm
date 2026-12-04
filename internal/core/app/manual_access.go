@@ -17,10 +17,12 @@ import (
 var ErrManualOnly = errors.New("this connection is restricted to manual use")
 
 type connectionAccess struct {
-	mu      sync.Mutex
-	update  sync.Mutex
-	blocked map[config.ManualConnection]bool
-	calls   map[*protectedCall]config.ManualConnection
+	mu            sync.Mutex
+	update        sync.Mutex
+	blocked       map[config.ManualConnection]bool
+	channelValves map[string]channelVeto
+	valveRevision uint64
+	calls         map[*protectedCall]config.ManualConnection
 	// bindings retains each verified target until its final independent use
 	// releases the OS claim. Both terminal and file policy use this identity.
 	bindings         map[string]channelBinding
@@ -36,6 +38,8 @@ type channelBinding struct {
 	generation string
 }
 type protectedCall struct {
+	filteredInventory  bool   // each returned row separately passed resource authorization
+	channelID          string // original verified ownership, independent of a later rebind
 	cancel             context.CancelCauseFunc
 	revoked            error  // guarded by connectionAccess.mu, including after a later allow
 	readRef            string // set only for observations of terminal data
@@ -117,7 +121,7 @@ func (a *Application) checkConnectionAccess(ctx context.Context, key config.Manu
 	if a.access.blocked[key] {
 		return ErrManualOnly
 	}
-	return nil
+	return a.access.channelAdmissionLocked(ctx, a.access.callChannelLocked(ctx, ""), key)
 }
 
 // VisibleSessions returns the inventory an observer can inspect. Each row is
@@ -166,6 +170,12 @@ func (a *Application) guardConnection(ctx context.Context, key config.ManualConn
 }
 
 func (a *Application) trackAccessLocked(ctx context.Context, key config.ManualConnection, call *protectedCall) (context.Context, func() error, error) {
+	call.channelID = a.access.callChannelLocked(ctx, call.readRef)
+	if !call.manual && !call.filteredInventory {
+		if err := a.access.channelAdmissionLocked(ctx, call.channelID, key); err != nil {
+			return nil, nil, err
+		}
+	}
 	// Each caller owns its cancellation registration. An independent worker
 	// may keep request values after the originating request has finished.
 	child, cancel := context.WithCancelCause(ctx)

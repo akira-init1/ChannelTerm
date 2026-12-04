@@ -663,7 +663,7 @@ func (a *Application) instanceLeaseUses() map[string][]InstanceUse {
 		if id == "" || len(result[id]) > maxInstanceUses {
 			return
 		}
-		result[id] = append(result[id], InstanceUse{ID: "lease:" + lease.SessionID, SessionID: lease.SessionID, Kind: "operation", Label: string(lease.Type) + " lease", Active: true})
+		result[id] = append(result[id], InstanceUse{ID: "lease:" + lease.SessionID, SessionID: lease.SessionID, reference: lease.sessionReference, Kind: "operation", Label: string(lease.Type) + " lease", Active: true})
 	}
 	for _, lease := range a.leases.leases {
 		add(lease)

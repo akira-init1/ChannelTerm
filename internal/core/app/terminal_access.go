@@ -147,6 +147,13 @@ func (p *connectionAccess) publishTerminalPolicyLocked(ref string, rule config.T
 		p.terminalPolicies = make(map[string]terminalPolicy)
 	}
 	old := p.terminalPolicies[ref]
+	closed := false
+	for id, v := range p.channelValves {
+		if v.closed && p.bindings[id].reference == ref {
+			closed = true
+			break
+		}
+	}
 	policy := terminalPolicy{rule: rule, temporary: temporary,
 		grants: make(map[terminalEffect]map[terminalSubject]*terminalGrant),
 	}
@@ -171,6 +178,9 @@ func (p *connectionAccess) publishTerminalPolicyLocked(ref string, rule config.T
 			if effect == terminalObservation && g.Read || effect == rawTerminalInput && g.Write || effect == managedTerminalCommand && g.Exec {
 				allowed[terminalSubject{id, active.generation}] = true
 			}
+		}
+		if closed {
+			allowed = nil
 		}
 		policy.grants[effect] = publishTerminalGrants(old.grants[effect], allowed, old.temporary, temporary)
 	}
@@ -229,6 +239,11 @@ func (a *Application) checkTerminalObservationLocked(ctx context.Context, id, re
 func (a *Application) checkTerminalReadPolicyLocked(ctx context.Context, ref string, key config.ManualConnection) error {
 	if !manualClient(ctx) && a.access.blocked[key] {
 		return ErrManualOnly
+	}
+	if !manualClient(ctx) {
+		if err := a.access.channelAdmissionLocked(ctx, a.access.callChannelLocked(ctx, ref), key); err != nil {
+			return err
+		}
 	}
 	if terminalAdministrator(ctx) {
 		return nil

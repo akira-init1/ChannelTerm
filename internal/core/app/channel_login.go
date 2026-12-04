@@ -227,6 +227,7 @@ func (a *Application) ConnectSavedSSH(ctx context.Context, channelID string) (re
 	}
 	user, host, _ := strings.Cut(saved.Endpoint, "@")
 	endpoint := connectionKey("ssh", savedEndpoint(saved))
+	ctx = context.WithValue(ctx, verifiedChannelKey{}, saved.ID)
 	ctx, endAccess, err := a.guardConnection(ctx, endpoint)
 	if err != nil {
 		return false, err

@@ -30,6 +30,28 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 			return nil, err
 		}
 		defer release()
+		// Classify by the reviewed tool contract. A session_id typed into an
+		// inventory request cannot turn the response into a single-resource read.
+		var inventory, filtered bool
+		switch t.Name() {
+		case "channel_info", "channel_list", "terminal_list_sessions", "file_transfer_list", "client_instance":
+			inventory, filtered = true, true
+		case "terminal_list_serial_ports", "terminal_list_devices", "terminal_read_device_events", "terminal_get_connection_decision",
+			"host_idle_status", "debug_overview", "debug_bridge_list", "terminal_read_diagnostic":
+			inventory = true
+		}
+		if inventory {
+			var finish func() error
+			ctx, finish, err = t.application.GuardValveInventory(ctx, filtered)
+			if err != nil {
+				return nil, err
+			}
+			defer func() {
+				if denied := finish(); denied != nil {
+					result, callErr = nil, denied
+				}
+			}()
+		}
 	}
 	if t.application != nil && app.ClientIdentityFromContext(ctx).Kind == "agent" {
 		if err := t.application.RecheckBusinessAccess(ctx); err != nil {
@@ -181,7 +203,8 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 // valve. Terminal output, operation details and retired-credential results
 // remain fenced even if the adapter had already prepared them.
 func fencedResult(name string, original tool.Result, denied error) (tool.Result, error) {
-	if errors.Is(denied, app.ErrValveClosed) && (name == "terminal_write" || name == "terminal_write_leased") {
+	valveClosed := errors.Is(denied, app.ErrValveClosed) || errors.Is(denied, app.ErrChannelValveClosed)
+	if valveClosed && (name == "terminal_write" || name == "terminal_write_leased") {
 		if n, ok := original["bytes_written"].(int); ok && n > 0 {
 			return tool.Result{"bytes_written": n}, denied
 		}

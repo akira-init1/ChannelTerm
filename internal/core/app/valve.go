@@ -61,12 +61,18 @@ func (a *Application) CaptureMasterValve(ctx context.Context) context.Context {
 		return ctx
 	}
 	a.masterValve.mu.Lock()
+	a.access.mu.Lock()
 	window := a.masterValve.window
+	revision := a.access.valveRevision
+	a.access.mu.Unlock()
 	a.masterValve.mu.Unlock()
-	return context.WithValue(ctx, masterValveKey{}, valveCapture{window})
+	return context.WithValue(ctx, masterValveKey{}, valveCapture{window: window, channelRevision: revision})
 }
 
-type valveCapture struct{ window context.Context }
+type valveCapture struct {
+	window          context.Context
+	channelRevision uint64
+}
 
 // GuardMasterValve ties device calls to their original window. HTTP workers
 // that outlive the request inherit the veto through retained credential uses.

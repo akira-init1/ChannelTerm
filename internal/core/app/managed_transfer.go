@@ -281,6 +281,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		}
 		q.SessionID = ref
 		sessionID = target.ID()
+		ctx = context.WithValue(ctx, guardedRegistrationKey{}, guardedRegistration{a.manager, ref})
 		key = registeredConnectionKey(metadata.Transport, endpoint)
 	} else {
 		if _, pinned := ctx.Value(controlProofKey{}).(ControlProof); pinned {
