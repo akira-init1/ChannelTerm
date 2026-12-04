@@ -88,6 +88,7 @@ const (
 )
 
 type sessionControl struct {
+	fileSubmission    *serialFileSubmission
 	operationUse      string // empty for instance-wide control
 	closeResult       *session.RegistrationClose
 	owner             resultOwner // credential which started the current operation
@@ -413,7 +414,11 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
 		return err
 	}
-	if accepted, _ := ctx.Value(controlWorkerKey{}).(bool); !accepted {
+	submission, _ := ctx.Value(serialFileSubmissionKey{}).(*serialFileSubmission)
+	if submission != nil && (submission.reference != ref || submission.version != r.view.Version) {
+		return ErrControlStale
+	}
+	if accepted, _ := ctx.Value(controlWorkerKey{}).(bool); !accepted && submission == nil {
 		if err := a.validateControlIdentity(ctx, t.ID()); err != nil {
 			return err
 		}
@@ -433,7 +438,8 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 		return ErrControlBusy
 	}
 	if r.view.State == "active" {
-		if !ownsControlUse(ctx, r.view.Client, r.operationUse) {
+		fileWorker := submission != nil && submission == r.fileSubmission
+		if !fileWorker && !ownsControlUse(ctx, r.view.Client, r.operationUse) {
 			return ErrControlBusy
 		}
 		if !time.Now().Before(r.view.ExpiresAt) {
@@ -592,6 +598,7 @@ func (a *Application) retireClientControl(r *sessionControl, version string) {
 func (a *Application) startControlLocked(r *sessionControl, ctx context.Context, lifetime scopeLifetime) {
 	r.view.State = "active"
 	r.view.Client = ClientIdentityFromContext(ctx)
+	r.fileSubmission, _ = ctx.Value(serialFileSubmissionKey{}).(*serialFileSubmission)
 	r.operationUse = explicitUseID(ctx)
 	r.owner, _ = resultOwnerFromContext(ctx)
 	r.view.OperationID = "OC-" + rand.Text()
@@ -665,6 +672,7 @@ func (a *Application) EndControl(ctx context.Context, id string, p ControlProof)
 }
 
 func finishControlLocked(r *sessionControl) {
+	r.fileSubmission = nil
 	r.operationUse = ""
 	r.finishCredential()
 	r.owner = resultOwner{}

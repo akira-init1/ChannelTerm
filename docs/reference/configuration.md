@@ -241,7 +241,7 @@ replace each old list with the intended permissions, then reload. An invalid can
 leaves the running policy in force. To withdraw all live grants, remove the live tables and reload.
 An admitted file task can outlive the remote shell. Its original grant can be retained or
 revoked on reload while that connection still exists. New starts require an open Session.
-Remove stale live entries before granting new Sessions. Agents need Host write access and the applicable protocol, direction and root authorization. Serial file transfers also need a live instance and control on the shared stream. Independent SFTP/SCP uses a task-scoped connection reference and needs no PTY control proof. Remote filesystem access is limited by the logged-in account.
+Remove stale live entries before granting new Sessions. Agents need Host write access and the applicable protocol, direction and root authorization. For a registered HTTP Agent's serial file request the Host claims the idle stream for the original registration and holds it through worker cleanup. Clients supplying instance metadata must also supply the corresponding control proof. Independent SFTP/SCP uses a task-scoped connection reference and needs no PTY control proof. Remote filesystem access is limited by the logged-in account.
 
 ### Persistent Channel file permissions
 

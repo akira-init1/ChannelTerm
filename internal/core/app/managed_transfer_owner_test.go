@@ -135,6 +135,76 @@ func TestSerialFilesRequireTheCurrentRegistrationAndDirection(t *testing.T) {
 	}
 }
 
+func TestOrdinarySerialFileStartOwnsOnlyItsOriginalTask(t *testing.T) {
+	root := t.TempDir()
+	a := managedTestApplication(t, root, managedFileServer(t, 0, false))
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+	agent, token, err := store.AddAgent("test", "serial files")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetWriteAllowed(agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	ctx, finish, err := NewHostCredentials(store).Authenticate(t.Context(), token)
+	if err != nil || ctx == nil {
+		t.Fatal(err)
+	}
+	defer finish()
+	ctx = ExternalControl(ctx)
+	peer := newFileTransferTestSession(nil)
+	peer.wire = FileTransferWireBase64
+	board := managedSerialFixture{newFakeConnectedSession("board"), peer}
+	if err := board.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.RegisterWithMetadata(board, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := a.manager.Reference(board.ID())
+	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("fixture"))
+	q := TransferRequest{RequestID: "standard", SessionID: ref, Direction: "send", Transport: "serial", Sources: []string{"source"}, Destination: "/out"}
+	if _, err := a.StartFileTransfer(ctx, q); !errors.Is(err, ErrClientPermissionDenied) {
+		t.Fatal("missing direction grant", err)
+	}
+	grant := config.FilePermission{ClientID: agent.ID, CredentialGeneration: credentialGeneration(ctx), Protocol: "serial", Direction: "send"}
+	a.transfers.live = map[string]fileGrant{ref: {grant: true}}
+	if _, err := a.StartFileTransfer(WithControlProof(ctx, ControlProof{Version: "obsolete"}), q); err == nil {
+		t.Fatal("discarded an explicit constraint")
+	}
+	if err := a.CheckSessionControl(ctx, ref); !errors.Is(err, ErrControlRequired) {
+		t.Fatal("file grant authorized terminal control", err)
+	}
+	user := controlTestClient(t, a, "human", "user")
+	changeGeneration := func(ctx context.Context, key config.ManualConnection) (context.Context, func() error, error) {
+		idle, err := a.SessionControl(user, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, err := a.BeginControl(user, ref, controlProof(idle))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.EndControl(user, ref, controlProof(active)); err != nil {
+			t.Fatal(err)
+		}
+		return a.guardConnection(ctx, key)
+	}
+	if r, err := a.reserveFileTransfer(ctx, q, "queued", changeGeneration); !errors.Is(err, ErrControlStale) || r != nil {
+		t.Fatal("queued file submission crossed a control generation", r, err)
+	}
+	status := managedWait(t, a, ctx, q)
+	if status.State != "completed" || status.Client.ID != agent.ID || status.Client.InstanceID != "" || status.SHA256 == "" {
+		t.Fatalf("ordinary file task: %+v", status)
+	}
+	if got, err := a.StartFileTransfer(ctx, q); err != nil || got.ID != status.ID {
+		t.Fatal("unexpected replay", got, err)
+	}
+	if _, held, err := a.LeaseStatus(ref); err != nil || held || peer.shellActive {
+		t.Fatal("file worker failed to release its stream", err)
+	}
+}
+
 func TestRotatedCredentialCannotReadRetainedTransfer(t *testing.T) {
 	a := managedTestApplication(t, t.TempDir(), managedFileServer(t, 1<<30, false))
 	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}

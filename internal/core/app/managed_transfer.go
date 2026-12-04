@@ -106,6 +106,15 @@ type transferRun struct {
 	lastProgress   time.Time
 }
 
+// serialFileSubmission is created only after checking the direction grant for
+// an authenticated file request. It stays inside the Host and pins the original
+// registration and idle generation through preparation and the worker's lease.
+type serialFileSubmission struct {
+	reference string
+	version   string
+}
+type serialFileSubmissionKey struct{}
+
 var errUnknownTransfer = errors.New("unknown file transfer for this client")
 
 func (r *transferRun) snapshot() TransferStatus {
@@ -215,6 +224,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	var key config.ManualConnection
 	var sessionID string
 	var live *sshtransport.Connection
+	var submission *serialFileSubmission
 	if (q.ChannelID != "" || q.Channel != "") && q.SessionID == "" {
 		return nil, ErrClientPermissionDenied
 	}
@@ -243,7 +253,28 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		}
 		// An explicit terminal proof is an earlier submission constraint, even
 		// for an SSH task that could otherwise start without terminal control.
-		if _, pinned := ctx.Value(controlProofKey{}).(ControlProof); pinned || q.Transport == "serial" {
+		_, pinned := ctx.Value(controlProofKey{}).(ControlProof)
+		client := ClientIdentityFromContext(ctx)
+		if q.Transport == "serial" && controlExternal(ctx) && !pinned && ctx.Value(instanceProofKey{}) == nil &&
+			client.Kind == "agent" && client.InstanceID == "" && requestCredentialUse(ctx) != nil {
+			a.leases.mu.Lock()
+			control, err := a.controlLocked(target, ref)
+			if err == nil {
+				switch {
+				case control.view.AIPaused:
+					err = ErrAgentPaused
+				case control.view.State != "idle":
+					err = ErrControlBusy
+				default:
+					submission = &serialFileSubmission{reference: ref, version: control.view.Version}
+				}
+			}
+			a.leases.mu.Unlock()
+			if err != nil {
+				return nil, err
+			}
+			ctx = context.WithValue(ctx, serialFileSubmissionKey{}, submission)
+		} else if pinned || q.Transport == "serial" {
 			if err := a.CheckSessionControl(ctx, ref); err != nil {
 				return nil, err
 			}
@@ -284,7 +315,7 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	var operationContext context.Context
 	var finishUse func()
 	var presenceErr error
-	if q.Transport != "serial" && ClientIdentityFromContext(ctx).InstanceID == "" {
+	if submission != nil || q.Transport != "serial" && ClientIdentityFromContext(ctx).InstanceID == "" {
 		operationContext, finishUse, presenceErr = a.beginHostWork(ctx, q.SessionID)
 	} else {
 		operationContext, finishUse, presenceErr = a.BeginClientCall(ctx, q.SessionID, "file_transfer", true)
@@ -317,6 +348,9 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	var preparation ControlProof
 	if q.Transport == "serial" && controlExternal(ctx) {
 		p, _ := ctx.Value(controlProofKey{}).(ControlProof)
+		if submission != nil {
+			p = ControlProof{Version: submission.version}
+		}
 		scope, err := a.beginControl(ctx, q.SessionID, p, managedScope)
 		if err != nil {
 			cancel()

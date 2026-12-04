@@ -98,7 +98,7 @@ SSH account, host key, protocol and direction. To reuse a password or private-ke
 standalone Host, authorize the agent for that Session in the
 [Host configuration](../reference/configuration.md#managed-file-transfer-grants), then supply
 its `session_id` and omit `ssh_profile`. The agent can send or receive with the same arguments
-as serial, using its current Session control metadata. File channels share the authenticated
+as serial. An HTTP Agent with the serial direction grant can submit just the business arguments when the stream is idle. The Host reserves it until the serial worker finishes cleanup. Independent SSH file channels share the authenticated
 connection while the PTY remains interactive. If the remote shell exits, poll the existing task
 ID for its result. Explicitly disconnecting that login also stops its active file tasks.
 Verify the board's shell, `stat`

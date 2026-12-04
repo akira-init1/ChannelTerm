@@ -697,7 +697,10 @@ func (a *Application) leaseMutationCheck(ctx context.Context, terminal session.S
 			if lease.authorityRevoked() {
 				return ErrClientPermissionDenied
 			}
-			if controlExternal(ctx) && !ownsControlUse(ctx, lease.Client, lease.operationUse) {
+			// The file worker already passed its private submission check above.
+			// All mutation callers also check the exact lease owner token.
+			fileWorker := lease.taskOwned && ctx.Value(serialFileSubmissionKey{}) != nil
+			if controlExternal(ctx) && !fileWorker && !ownsControlUse(ctx, lease.Client, lease.operationUse) {
 				return ErrLeaseNotOwned
 			}
 		}

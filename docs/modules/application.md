@@ -939,6 +939,8 @@ operation ID without permission to inspect terminal history or controller identi
 retains the registration reference, endpoint policy key and initiating credential ownership with
 each recovery result, so reusing a Session ID cannot transfer access to an earlier result.
 
+For an authenticated HTTP Agent with a serial file direction grant, Application can capture an idle control generation on the original registration and assign it to the file worker. The worker checks that generation after admission and claims a private file lease. This path grants no raw input or terminal observation. If the caller supplies an instance or control proof, Application enforces the original constraints.
+
 Host-managed commands and serial transfers use their existing bounded shell recovery. Managed debug
 matches the captured registration and private lease owner to its GDB run, then detaches under
 that run's operation lock. Only verified shell restoration permits handoff to the human instance.

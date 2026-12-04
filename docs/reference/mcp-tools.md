@@ -107,7 +107,7 @@ For an operation that needs instance ownership, or a read explicitly made under 
 ```
 
 Metadata is limited to 512 encoded bytes. An optional `use_id` must refer to this instance's
-operation use and the call’s Session. Bounded reads and independent authorized SSH file tasks can omit instance metadata. A delegated saved SSH login can also omit instance metadata. Controlled stream input and serial file transfers need instance and control proofs. Invalid, foreign, ended or expired proofs fail before device work.
+operation use and the call’s Session. Bounded reads and independent authorized SSH file tasks can omit instance metadata. A delegated saved SSH login can also omit instance metadata. A registered HTTP Agent can start a direction-authorized serial file task on an idle stream with business arguments alone. Controlled raw input requires instance and control proofs. Invalid, foreign, ended or expired proofs fail before device work.
 Malformed metadata returns `invalid_input`. Never retry without metadata to bypass a failure.
 Reconnect/register explicitly and do not replay uncertain writes.
 
@@ -251,8 +251,7 @@ It does not upload bytes from another MCP client's computer. Enable the
   `sources` (1..128 literal paths) and `destination`. Select one target. Use `channel` for an exact visible nickname, `channel_id` for an immutable saved ID, or `session_id` for a live Session. A saved Channel needs a verified open binding. Resolving a nickname requires catalog visibility for this credential.
   With a saved Channel, omit `transport` to use serial or the first authorized SSH protocol for this direction (SFTP, then SCP). An explicit protocol must be authorized. The task fixes its protocol before device I/O; a service or transfer failure ends that attempt. Live Session and dedicated profile starts require `transport=serial|sftp|scp` as appropriate.
   A saved Channel file rule becomes effective after the executing Host binds the verified registration and publishes the rule. See [persistent Channel file permissions](configuration.md#persistent-channel-file-permissions).
-  For serial, obtain the original registration's control proof with `terminal_control action=status`
-  and supply it with the instance metadata on start. SFTP/SCP on a verified SSH registration or
+  For a registered HTTP Agent's serial start, the Host binds the request to the authorized direction, original registration and current idle control generation. The worker owns exclusive stream control and a private file lease through cleanup. A caller using an explicit instance must submit its original control proof on start. SFTP/SCP on a verified SSH registration or
   dedicated `ssh_profile` needs only the business arguments and the corresponding file grant.
   An explicitly supplied instance or control proof still constrains the request; a rejected
   request must not be resubmitted with its constraints removed.
@@ -301,7 +300,7 @@ reports `session_transfer_id`, correlating the existing Session events; use the 
 this tool's status/cancel. Existing CLI events, waits and cancellation tools remain compatible.
 
 Start/cancel require write access, even for downloads. Status requires read access and the same
-authenticated client. Unregistered stdio is read-only under default Session control; start requires a verified credential and configured grants. Serial also requires its live instance and control proof. At most four tasks run concurrently and 128 retry records are retained; admission evicts
+authenticated client. Unregistered stdio is read-only under default Session control; start requires a verified credential and configured grants. Serial starts with explicit instance metadata also require the matching control proof. At most four tasks run concurrently and 128 retry records are retained; admission evicts
 the oldest completed record. Exact `request_id` retries are deduplicated only while retained in
 this Host process; conflicting reuse fails. No persistent resume/replay survives Host restart.
 On a standalone Host, a start that cannot record the transfer ID fails before device work.
