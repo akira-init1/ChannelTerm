@@ -1582,6 +1582,16 @@ msgstr "Ask before taking over"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.close_failed"
+msgstr "Original Session isolated. Cleanup failed."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.close_unknown"
+msgstr "Original Session isolated. Cleanup outcome unknown."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.confirm"
 msgstr "Confirm"
 
@@ -1598,7 +1608,7 @@ msgstr "Dismiss"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "control.failed"
-msgstr "Recovery failed · original Session closed; remote work may continue"
+msgstr "Recovery failed"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1659,6 +1669,16 @@ msgstr "Query original result"
 #: src/shared/menu-messages.ts
 msgid "control.resume"
 msgstr "Resume AI operations"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closed"
+msgstr "Recovery failed · original Session closed; remote work may continue"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closing"
+msgstr "Original Session isolated. Cleanup in progress."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

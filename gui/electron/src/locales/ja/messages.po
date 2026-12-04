@@ -1582,6 +1582,16 @@ msgstr "引き継ぎ前に確認"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.close_failed"
+msgstr "元のセッションは隔離されています。クリーンアップに失敗しました。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.close_unknown"
+msgstr "元のセッションは隔離されています。クリーンアップの結果は不明です。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.confirm"
 msgstr "確認"
 
@@ -1598,7 +1608,7 @@ msgstr "取り消し"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "control.failed"
-msgstr "復旧失敗 · 元のセッションは閉鎖済み。リモート処理は継続する可能性があります"
+msgstr "復旧に失敗しました"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1659,6 +1669,16 @@ msgstr "元の結果を照会"
 #: src/shared/menu-messages.ts
 msgid "control.resume"
 msgstr "AI 操作を再開"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closed"
+msgstr "復旧失敗 · 元のセッションは閉鎖済み。リモート処理は継続する可能性があります"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closing"
+msgstr "元のセッションは隔離されています。クリーンアップ中です。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

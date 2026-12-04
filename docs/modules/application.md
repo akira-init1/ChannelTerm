@@ -940,7 +940,9 @@ Host-managed commands and serial transfers use their existing bounded shell reco
 matches the captured registration and private lease owner to its GDB run, then detaches under
 that run's operation lock. Only verified shell restoration permits handoff to the human instance.
 Unknown raw work, external executors, failed recovery and abandoned
-scopes close the captured registration instead of declaring the shell safe. An already admitted
+scopes isolate the captured registration. The retained result follows its Manager close completion
+through stream close, resource release and finalization, including release deferred by independent
+file workers. A reused Session ID cannot supply that evidence. See the [receipt states](../reference/mcp-tools.md#session-control). An already admitted
 transport call cannot be recalled. Recovery cannot prove that a reboot or background remote job
 stopped. A verified end marker accounts for the writes of a completed, automatically scoped terminal command, so a later idle takeover keeps the Session open. Known command/transfer recovery waits at most ten seconds before closing. A successful
 human takeover pins control to that instance. Releasing the pause requires the controller or its valid target-bound delegate and advances the generation. No operation or input is automatically replayed.

@@ -1086,6 +1086,22 @@ export const menuMessages = [
   },
   /* i18n */ {
     id: "control.failed",
+    message: "Recovery failed",
+  },
+  /* i18n */ {
+    id: "control.session_closing",
+    message: "Original Session isolated. Cleanup in progress.",
+  },
+  /* i18n */ {
+    id: "control.close_failed",
+    message: "Original Session isolated. Cleanup failed.",
+  },
+  /* i18n */ {
+    id: "control.close_unknown",
+    message: "Original Session isolated. Cleanup outcome unknown.",
+  },
+  /* i18n */ {
+    id: "control.session_closed",
     message:
       "Recovery failed \u00b7 original Session closed; remote work may continue",
   },

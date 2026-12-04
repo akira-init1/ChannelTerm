@@ -942,6 +942,27 @@ func assertStructuredResultMatchesOutputSchema(t *testing.T, name string, result
 	}
 }
 
+func TestControlOutputSchemaRequiresConsistentCleanupEvidence(t *testing.T) {
+	schema, _ := terminalOutputSchema("terminal_control")
+	contract := resolveOutputSchema(t, "terminal_control", schema)
+	for _, tc := range []struct {
+		status, recovery string
+		retry, valid     bool
+	}{
+		{"stopping", "pending", false, true}, {"stopping", "session_closing", false, true},
+		{"taken_over", "restored", false, true}, {"failed", "session_closed", false, true},
+		{"failed", "close_failed", false, true}, {"failed", "close_unknown", false, true},
+		{"failed", "restored", false, false}, {"taken_over", "close_unknown", false, false},
+		{"failed", "close_failed", true, false}, {"stopping", "other", false, false},
+	} {
+		result := map[string]any{"session_id": "board", "version": "original", "status": tc.status, "reason": "user_interrupted", "recovery": tc.recovery, "retry_allowed": tc.retry}
+		err := contract.Validate(map[string]any{"action": "result", "result": result})
+		if (err == nil) != tc.valid {
+			t.Fatalf("receipt %#v: %v", result, err)
+		}
+	}
+}
+
 func resolveOutputSchema(t *testing.T, name string, schema any) *jsonschema.Resolved {
 	t.Helper()
 	encoded, err := json.Marshal(schema)

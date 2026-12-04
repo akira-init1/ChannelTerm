@@ -9,7 +9,10 @@ the Session ID, short reference and generation from that registration. A caller 
 a saved Channel supplies the observed generation. The Manager checks it while publishing
 the binding, so reusing a Session ID or short reference cannot transfer a confirmation.
 After removal, the Manager retains the Host's binding cleanup until the original stream
-closes successfully. It invokes cleanup outside the registration lock. A temporary
+closes successfully. It invokes cleanup outside the registration lock. A captured close completion
+follows that exact registration through stream close, resource release and finalization. Host
+shutdown joins tracked cleanup, including deferred claim release. Transferring a stream out of
+Manager ownership without a tracked close leaves its cleanup unconfirmed. A temporary
 registration can supply a lifetime to an authorized reader. Binding the Session,
 removing the registration or starting Manager shutdown invalidates that lifetime.
 Application checks terminal read permission on the original registration when

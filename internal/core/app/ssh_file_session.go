@@ -35,15 +35,12 @@ func (a *Application) releaseChannelExecution(ref string, connection *sshtranspo
 	if len(pending) == 0 {
 		return release()
 	}
-	go func() {
+	return a.manager.DeferResourceRelease(ref, func() error {
 		for _, done := range pending {
 			<-done
 		}
-		if err := release(); err != nil && a.observe != nil {
-			a.observe(LifecycleEvent{Type: "session_close_error", Reference: ref, Reason: "channel_execution_release"})
-		}
-	}()
-	return nil
+		return release()
+	})
 }
 
 // closeDisconnectedRegistration preserves explicit disconnect semantics. The
@@ -54,7 +51,7 @@ func (a *Application) closeDisconnectedRegistration(t session.Session, ref, reas
 	if connection := a.sshConnections.connection(ref); connection != nil {
 		err = a.disconnectSSH(connection, ref)
 	}
-	return errors.Join(err, a.manager.CloseRemoved(t, ref, reason))
+	return a.manager.CloseRemoved(t, ref, reason, err)
 }
 
 func (a *Application) disconnectSSH(c *sshtransport.Connection, ref string) error {

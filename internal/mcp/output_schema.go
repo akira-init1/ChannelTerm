@@ -10,6 +10,7 @@ import (
 // jsonSchema is the recursive JSON Schema subset required to describe every
 // structured ChannelTerm Tool result exposed over MCP.
 type jsonSchema struct {
+	Const      any                   `json:"const,omitempty"`
 	AnyOf      []jsonSchema          `json:"anyOf,omitempty"`
 	Type       string                `json:"type"`
 	Properties map[string]jsonSchema `json:"properties,omitempty"`
@@ -42,11 +43,21 @@ func terminalOutputSchema(name string) (jsonSchema, bool) {
 			"sessions": arraySchema(objectSchema(map[string]jsonSchema{"session_id": stringSchema(), "reference": stringSchema(), "reason": stringSchema(), "idle_since": stringSchema()}, "session_id", "reference", "reason")),
 		}, "mode", "origin", "session_timeout_ms", "exit_timeout_ms", "draining", "sessions", "truncated")}, "policy")
 	case "terminal_control":
+		result := objectSchema(map[string]jsonSchema{
+			"session_id": stringSchema(), "version": stringSchema(), "operation_id": stringSchema(),
+			"status": stringSchema(), "reason": stringSchema("user_interrupted", "control_expired"), "recovery": stringSchema(),
+			"requested_by": clientIdentitySchema(), "retry_allowed": {Type: "boolean", Const: false},
+		}, "session_id", "version", "status", "reason", "recovery", "retry_allowed")
+		result.AnyOf = []jsonSchema{
+			objectSchema(map[string]jsonSchema{"status": stringSchema("stopping"), "recovery": stringSchema("pending", "session_closing")}),
+			objectSchema(map[string]jsonSchema{"status": stringSchema("taken_over"), "recovery": stringSchema("restored")}),
+			objectSchema(map[string]jsonSchema{"status": stringSchema("failed"), "recovery": stringSchema("session_closed", "close_failed", "close_unknown")}),
+		}
 		schema = objectSchema(map[string]jsonSchema{
 			"action":  stringSchema(),
 			"proof":   controlProofSchema(),
 			"control": objectSchema(map[string]jsonSchema{"session_id": stringSchema(), "version": stringSchema(), "operation_id": stringSchema(), "state": stringSchema(), "client": clientIdentitySchema(), "ai_paused": booleanSchema(), "writable": booleanSchema(), "manual_only": booleanSchema(), "waiting": booleanSchema(), "expires_at": stringSchema()}, "version"),
-			"result":  objectSchema(map[string]jsonSchema{"session_id": stringSchema(), "version": stringSchema(), "operation_id": stringSchema(), "status": stringSchema(), "reason": stringSchema(), "recovery": stringSchema(), "requested_by": clientIdentitySchema(), "retry_allowed": booleanSchema()}, "session_id", "version", "status", "reason", "recovery", "retry_allowed"),
+			"result":  result,
 		}, "action")
 	case "file_transfer_list":
 		schema = objectSchema(map[string]jsonSchema{"transfers": arraySchema(objectSchema(map[string]jsonSchema{

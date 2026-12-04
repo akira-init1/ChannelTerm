@@ -1582,6 +1582,16 @@ msgstr "接管前询问"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.close_failed"
+msgstr "原会话已隔离，资源清理失败。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.close_unknown"
+msgstr "原会话已隔离，资源清理结果未知。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.confirm"
 msgstr "确认"
 
@@ -1598,7 +1608,7 @@ msgstr "取消"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "control.failed"
-msgstr "恢复失败 · 原会话已关闭；远端工作可能继续运行"
+msgstr "恢复失败"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1659,6 +1669,16 @@ msgstr "查询原请求结果"
 #: src/shared/menu-messages.ts
 msgid "control.resume"
 msgstr "恢复 AI 操作"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closed"
+msgstr "恢复失败 · 原会话已关闭；远端工作可能继续运行"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closing"
+msgstr "原会话已隔离，正在清理资源。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

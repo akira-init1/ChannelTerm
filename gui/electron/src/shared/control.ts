@@ -22,10 +22,28 @@ export interface ControlTarget {
 export interface ControlOutcome extends ControlTarget {
   status: "stopping" | "taken_over" | "failed";
   reason: "user_interrupted" | "control_expired";
-  recovery: "pending" | "restored" | "session_closed";
+  recovery:
+    | "pending"
+    | "session_closing"
+    | "restored"
+    | "session_closed"
+    | "close_failed"
+    | "close_unknown";
   retry_allowed: false;
   source?: OperationSource;
 }
+/** Display the evidence carried by the receipt, including cleanup still in progress. */
+export function controlResultMessage(result: ControlOutcome): string {
+  switch (result.recovery) {
+    case "pending":
+      return "control.stopping";
+    case "restored":
+      return "control.taken_over";
+    default:
+      return "control." + result.recovery;
+  }
+}
+
 export type ControlRequest = ControlTarget & {
   action: "takeover" | "allow" | "result" | "protect" | "unprotect";
   locale?: string;

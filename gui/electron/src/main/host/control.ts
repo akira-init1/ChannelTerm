@@ -106,14 +106,17 @@ export function controlOutcome(value: unknown): ControlOutcome {
   if (
     !["stopping", "taken_over", "failed"].includes(text(r.status)) ||
     !["user_interrupted", "control_expired"].includes(text(r.reason)) ||
-    !["pending", "restored", "session_closed"].includes(text(r.recovery)) ||
     r.retry_allowed !== false
   )
     throw incompatible();
   if (
-    (r.status === "stopping" && r.recovery !== "pending") ||
+    (r.status === "stopping" &&
+      !["pending", "session_closing"].includes(text(r.recovery))) ||
     (r.status === "taken_over" && r.recovery !== "restored") ||
-    (r.status === "failed" && r.recovery !== "session_closed")
+    (r.status === "failed" &&
+      !["session_closed", "close_failed", "close_unknown"].includes(
+        text(r.recovery),
+      ))
   )
     throw incompatible();
   return {

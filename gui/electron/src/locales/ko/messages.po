@@ -1582,6 +1582,16 @@ msgstr "제어권 인수 전 확인"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.close_failed"
+msgstr "원래 세션이 격리되었습니다. 정리에 실패했습니다."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.close_unknown"
+msgstr "원래 세션이 격리되었습니다. 정리 결과를 확인할 수 없습니다."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.confirm"
 msgstr "확인"
 
@@ -1598,7 +1608,7 @@ msgstr "취소"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "control.failed"
-msgstr "복구 실패 · 원래 세션 닫힘, 원격 작업은 계속될 수 있음"
+msgstr "복구 실패"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1659,6 +1669,16 @@ msgstr "원래 결과 조회"
 #: src/shared/menu-messages.ts
 msgid "control.resume"
 msgstr "AI 조작 재개"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closed"
+msgstr "복구 실패 · 원래 세션 닫힘, 원격 작업은 계속될 수 있음"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closing"
+msgstr "원래 세션이 격리되었습니다. 정리 중입니다."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

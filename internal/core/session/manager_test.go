@@ -358,6 +358,33 @@ func TestManagerShutdownJoinsRegistrationCleanup(t *testing.T) {
 	}
 }
 
+func TestRegistrationCloseIncludesFinalizerFailure(t *testing.T) {
+	events := make(chan string, 2)
+	m := NewObservedManager(func(event, ref, reason string) { events <- event })
+	finalErr := errors.New("fixture finalizer failure")
+	if err := m.BindRegistrationFinalizer(func(id, ref string) error { return finalErr }); err != nil {
+		t.Fatal(err)
+	}
+	stream, err := New("board", newFakeTransport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Register(stream); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := m.Reference("board")
+	observed := m.ObserveRegistrationClose("board", ref)
+	if err := m.Close(); !errors.Is(err, finalErr) {
+		t.Fatalf("shutdown: %v", err)
+	}
+	if err := observed.Wait(); !errors.Is(err, finalErr) {
+		t.Fatalf("original receipt: %v", err)
+	}
+	if <-events != "session_created" || <-events != "session_close_error" {
+		t.Fatal("incorrect lifecycle evidence")
+	}
+}
+
 func TestRegistrationFinalizerHasOneRuntimeOwner(t *testing.T) {
 	manager := NewManager()
 	if err := manager.BindRegistrationFinalizer(nil); err == nil {

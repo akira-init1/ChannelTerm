@@ -838,7 +838,9 @@ func (a *Application) publishLeaseLoss(lease SessionLease, abortSession bool) {
 // closeTaskRegistration quarantines a task's terminal when recovery is
 // uncertain. The closer that removes this exact registration also releases
 // its lease exclusion after Close has interrupted any blocked stream write.
-// Independent SSH file tasks retain their own references to the connection.
+// Independent SSH file tasks retain their own references to the connection. A nil
+// result includes loss of close ownership; takeover receipts must join the
+// captured registration completion to confirm cleanup.
 func (a *Application) closeTaskRegistration(id, ref, reason string) error {
 	terminal, ok := a.manager.TakeRegistrationForClose(id, ref)
 	if !ok {

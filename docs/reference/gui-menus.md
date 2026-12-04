@@ -906,7 +906,7 @@ an unsubmitted confirmation. A submitted request remains bound to the captured t
 Successful actions show a temporary notification. Session information contains the public
 controller and last result. **Query original result** reads the captured outcome, including
 after reconnecting to the same Host. While recovery is unconfirmed, input remains paused.
-Failed recovery can close the Session and remote background work may continue.
+After isolation, the captured result distinguishes cleanup in progress, confirmed closure, cleanup failure and an unknown outcome. Input stays paused. Remote background work may continue.
 
 The controlling human can resume new AI operations, subject to Lease and manual-only restrictions.
 Another human instance, including a reconnected window, must explicitly take control in

@@ -1522,7 +1522,8 @@ a persistent human pause. Finish recovery before a later Session takeover. Direc
 input reports these shared-control shortcuts unavailable.
 
 Managed command, serial-transfer and debug takeover follows the Host recovery contract. Unknown
-external work or unconfirmed recovery can close the original Session; neither closure nor a
+external work or unconfirmed recovery can isolate the original Session. Attach reports cleanup in
+progress, confirmed closure, failure or unknown outcome and keeps input paused on failure. Neither closure nor a
 recovery result proves that remote background jobs or a reboot stopped. Dedicated SFTP/SCP
 commands retain their existing process cancellation on their private connection and never send
 Ctrl+C into the shared terminal.

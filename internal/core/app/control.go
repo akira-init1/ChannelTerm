@@ -49,6 +49,7 @@ type ControlStatus struct {
 }
 
 // ControlResult retains the outcome for the exact pre-takeover version/operation.
+// Cleanup states describe the original registration, without underlying device errors.
 // Restored means ChannelTerm's recovery completed, never that all remote jobs stopped.
 type ControlResult struct {
 	SessionID    string                 `json:"session_id"`
@@ -87,6 +88,7 @@ const (
 )
 
 type sessionControl struct {
+	closeResult       *session.RegistrationClose
 	owner             resultOwner // credential which started the current operation
 	connection        config.ManualConnection
 	wait              *interruptedTask
@@ -167,7 +169,16 @@ func (a *Application) controlLocked(t session.Session, reference string) (*sessi
 	if len(c.entries) >= 256 {
 		return nil, errors.New("Session control capacity reached")
 	}
-	r := &sessionControl{connection: registeredConnectionKey(metadata.Transport, endpoint), reference: reference, view: ControlStatus{SessionID: t.ID(), Version: "CV-" + rand.Text(), State: "idle"}}
+	closeResult := a.manager.ObserveRegistrationClose(t.ID(), reference)
+	if closeResult == nil {
+		return nil, ErrSessionNotFound
+	}
+	r := &sessionControl{
+		closeResult: closeResult,
+		connection:  registeredConnectionKey(metadata.Transport, endpoint),
+		reference:   reference,
+		view:        ControlStatus{SessionID: t.ID(), Version: "CV-" + rand.Text(), State: "idle"},
+	}
 	c.entries[reference] = r
 	return r, nil
 }
@@ -867,7 +878,7 @@ func (a *Application) fenceTakeover(ctx context.Context, t session.Session, ref 
 		if cancel != nil {
 			cancel(ErrControlInterrupted)
 		}
-		go a.recoverControl(r, lease, result)
+		go a.recoverControl(t, r, lease, result)
 	}, nil
 }
 
@@ -899,17 +910,18 @@ func (a *Application) expireControl(r *sessionControl, version, operation string
 	}
 	result := a.stopControlLocked(r, session.ClientIdentity{}, "control_expired")
 	lease, cancel := a.leases.leases[r.view.SessionID], r.cancel
+	original, _ := a.manager.Get(r.reference)
 	a.leases.mu.Unlock()
 	if cancel != nil {
 		cancel(ErrControlStale)
 	}
-	go a.recoverControl(r, lease, result)
+	go a.recoverControl(original, r, lease, result)
 }
 
 // recoverControl never forwards caller-selected bytes or kills external processes.
 // Known managed workers restore through their own private path. Unknown raw or
 // external execution is fenced and closed rather than falsely marked safe.
-func (a *Application) recoverControl(r *sessionControl, lease SessionLease, result ControlResult) {
+func (a *Application) recoverControl(original session.Session, r *sessionControl, lease SessionLease, result ControlResult) {
 	// The expiry timer can outlive its registration. A lease that arrived
 	// under the same Session ID belongs to an independent operation.
 	if lease.sessionReference != r.reference {
@@ -953,10 +965,27 @@ func (a *Application) recoverControl(r *sessionControl, lease SessionLease, resu
 		restored = false
 	}
 	if !restored {
-		_ = a.closeTaskRegistration(result.SessionID, r.reference, "control_recovery")
+		terminal, claimed := a.manager.TakeRegistrationForClose(result.SessionID, r.reference)
+		if claimed || a.manager.RegistrationClosing(r.reference) {
+			result.Recovery = "session_closing"
+			a.leases.mu.Lock()
+			a.retainControlResultLocked(r, result)
+			a.leases.mu.Unlock()
+		}
+		if claimed {
+			_ = a.manager.CloseRemoved(terminal, r.reference, "control_recovery")
+		}
+		switch err := r.closeResult.Wait(); {
+		case err == nil:
+			result.Recovery = "session_closed"
+		case errors.Is(err, session.ErrCloseUnconfirmed):
+			result.Recovery = "close_unknown"
+		default:
+			result.Recovery = "close_failed"
+		}
 	}
 	a.leases.mu.Lock()
-	if restored && result.RequestedBy.ID != "" {
+	if restored {
 		r.view.State = "human"
 		r.view.Client = result.RequestedBy
 		r.humanOwner = result.RequestedBy
@@ -968,7 +997,6 @@ func (a *Application) recoverControl(r *sessionControl, lease SessionLease, resu
 		if r.wait != nil {
 			r.wait.finish("recovery_failed")
 		}
-		result.Recovery = "session_closed"
 	}
 	r.view.OperationID = ""
 	r.view.ExpiresAt = time.Time{}
@@ -977,8 +1005,8 @@ func (a *Application) recoverControl(r *sessionControl, lease SessionLease, resu
 	a.retainControlResultLocked(r, result)
 	r.owner = resultOwner{}
 	a.leases.mu.Unlock()
-	if t != nil {
-		t.PublishEvent(session.Event{Type: session.EventOperationState, Actor: "system", Client: result.RequestedBy, Metadata: map[string]any{"operation": "control", "result": result}})
+	if original != nil {
+		original.PublishEvent(session.Event{Type: session.EventOperationState, Actor: "system", Client: result.RequestedBy, Metadata: map[string]any{"operation": "control", "result": result}})
 	}
 }
 

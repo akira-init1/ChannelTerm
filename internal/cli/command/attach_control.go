@@ -135,14 +135,19 @@ func (d *attachInputDispatcher) startControlRequest(client attachControlClient, 
 	}
 	d.controlInputPaused = true
 	d.mode = attachInputModeControlWait
-	done := make(chan attachControlReply, 1)
+	done := make(chan attachControlReply, 2) // at most one progress update and one final reply
 	d.controlDone = done
 	d.controlNotice("Control request pending; input remains paused. Ctrl+] q detaches.")
 	go func() {
 		ctx, cancel := context.WithTimeout(d.ctx, 12*time.Second)
 		defer cancel()
 		reply, err := client.controlAction(ctx, request)
+		reportedClosing := false
 		for err == nil && reply.result.Status == "stopping" {
+			if reply.result.Recovery == "session_closing" && !reportedClosing {
+				done <- reply
+				reportedClosing = true
+			}
 			timer := time.NewTimer(200 * time.Millisecond)
 			select {
 			case <-ctx.Done():
@@ -161,6 +166,10 @@ func (d *attachInputDispatcher) startControlRequest(client attachControlClient, 
 	}()
 }
 func (d *attachInputDispatcher) finishControlRequest(reply attachControlReply) {
+	if reply.err == nil && reply.result.Status == "stopping" && reply.result.Recovery == "session_closing" {
+		d.controlNotice("Original Session isolated; cleanup in progress. Input remains paused.")
+		return
+	}
 	d.controlDone = nil
 	d.mode = attachInputModeAttach
 	d.discardControlInput()
@@ -173,12 +182,16 @@ func (d *attachInputDispatcher) finishControlRequest(reply attachControlReply) {
 		d.controlNotice("AI pause removed; no work restarted.")
 		return
 	}
-	switch reply.result.Status {
-	case "taken_over":
+	switch {
+	case reply.result.Status == "taken_over" && reply.result.Recovery == "restored":
 		d.confirmControlWritable()
 		d.controlNotice("Recovery confirmed; AI remains paused. Current Host authority determines input access.")
-	case "failed":
+	case reply.result.Status == "failed" && reply.result.Recovery == "session_closed":
 		d.controlNotice("Recovery failed; original Session closed. Remote background work may continue.")
+	case reply.result.Status == "failed" && reply.result.Recovery == "close_failed":
+		d.controlNotice("Original Session isolated; cleanup failed. Input remains paused.")
+	case reply.result.Status == "failed" && reply.result.Recovery == "close_unknown":
+		d.controlNotice("Original Session isolated; cleanup outcome unknown. Input remains paused.")
 	default:
 		d.controlNotice("Recovery pending or unknown; keep input paused. Ctrl+] r queries the original result.")
 	}

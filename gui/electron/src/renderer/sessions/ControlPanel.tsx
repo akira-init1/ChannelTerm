@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { SessionSummary } from "../../shared/api";
-import type { ControlRequest } from "../../shared/control";
+import {
+  controlResultMessage,
+  type ControlRequest,
+} from "../../shared/control";
 import { host, unwrap } from "../host";
 import { OperationSource } from "../components/OperationSource";
 
@@ -109,13 +112,17 @@ export function ControlPanel({
       if (!live.current) return;
       const message =
         "result" in reply
-          ? "control." + reply.result.status
+          ? controlResultMessage(reply.result)
           : "control.allowed";
       setResult(message);
-      if (message === "control.failed") setProblem(true);
+      if ("result" in reply && reply.result.status === "failed")
+        setProblem(true);
       else onSuccess(message, target.endpoint, request.session_id);
       await refresh();
-      if (live.current && message !== "control.stopping")
+      if (
+        live.current &&
+        (!("result" in reply) || reply.result.recovery === "restored")
+      )
         pauseInput(request.session_id, request.version, false);
     } catch (e) {
       if (!live.current) return;

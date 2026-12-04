@@ -28,7 +28,7 @@ type Manager struct {
 	// A removed registration can still own I/O until CloseRemoved finishes.
 	resourceCleanup      map[string]func() error
 	finalizeRegistration func(id, reference string) error
-	closing              map[string]*registrationClose
+	closing              map[string]*RegistrationClose
 	nextReferences       map[string]uint64
 	openings             map[string]*endpointOpening
 	closeDone            chan struct{} // non-nil once shutdown has taken ownership
@@ -68,6 +68,7 @@ type SessionInfo struct {
 // same map entry. Keeping metadata beside, rather than inside, a Transport
 // preserves the protocol-neutral Session boundary.
 type registeredSession struct {
+	closeResult  *RegistrationClose
 	generation   string // random per registration, including after a Manager restart
 	independent  bool
 	reuseKey     string
@@ -241,6 +242,7 @@ func NewObservedManager(observe func(event, reference, reason string)) *Manager 
 	manager := &Manager{
 		observe:        observe,
 		sessions:       make(map[string]registeredSession),
+		closing:        make(map[string]*RegistrationClose),
 		nextReferences: make(map[string]uint64),
 		openings:       make(map[string]*endpointOpening),
 		openingContext: openingContext,
@@ -277,7 +279,7 @@ func (m *Manager) RegisterWithMetadata(s Session, metadata SessionMetadata) erro
 		return err
 	}
 	metadata.Reference = m.nextReferenceLocked(metadata.Transport)
-	m.sessions[s.ID()] = registeredSession{generation: rand.Text(), session: s, metadata: metadata, reuseKey: metadata.Endpoint}
+	m.sessions[s.ID()] = registeredSession{closeResult: newRegistrationClose(), generation: rand.Text(), session: s, metadata: metadata, reuseKey: metadata.Endpoint}
 	m.mu.Unlock()
 	m.publishSessionCreated(s, metadata)
 	m.watchLifecycle(s, metadata.Reference)
@@ -403,7 +405,7 @@ func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, 
 			err = ctx.Err()
 		} else if err = m.checkOpenCandidateLocked(candidate.ID(), claim); err == nil {
 			metadata.Reference = m.nextReferenceLocked(metadata.Transport)
-			entry := registeredSession{generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
+			entry := registeredSession{closeResult: newRegistrationClose(), generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
 			info = entry.info()
 			if claim != nil {
 				entry.resourceID = claim.ID
@@ -588,6 +590,9 @@ func (m *Manager) RemoveWithReference(identifier string) (Session, string, bool)
 	id, registered, ok := m.sessionIDLocked(identifier)
 	if ok {
 		m.removeEntryLocked(id, registered)
+		// The new owner may close the stream outside Manager.
+		registered.closeResult.err = ErrCloseUnconfirmed
+		close(registered.closeResult.done)
 	}
 	return registered.session, registered.metadata.Reference, ok
 }
@@ -602,10 +607,7 @@ func (m *Manager) TakeRegistrationForClose(id, reference string) (Session, bool)
 	if m.closeDone != nil || !ok || entry.metadata.Reference != reference {
 		return nil, false
 	}
-	if m.closing == nil {
-		m.closing = make(map[string]*registrationClose)
-	}
-	m.closing[reference] = &registrationClose{done: make(chan struct{})}
+	m.closing[reference] = entry.closeResult
 	m.removeEntryLocked(id, entry)
 	return entry.session, true
 }
@@ -624,7 +626,7 @@ func (m *Manager) Close() error {
 		return m.closeErr
 	}
 	m.closeDone = make(chan struct{})
-	pending := make([]*registrationClose, 0, len(m.closing))
+	pending := make([]*RegistrationClose, 0, len(m.closing))
 	for _, job := range m.closing {
 		pending = append(pending, job)
 	}
@@ -633,19 +635,20 @@ func (m *Manager) Close() error {
 	m.openingDone.Wait()
 	m.mu.Lock()
 	sessions := m.sessions
+	for _, entry := range sessions {
+		m.closing[entry.metadata.Reference] = entry.closeResult
+		pending = append(pending, entry.closeResult)
+	}
 	m.sessions = make(map[string]registeredSession)
 	m.mu.Unlock()
 
 	var errs []error
 	for _, registered := range sessions {
-		if err := m.CloseRemoved(registered.session, registered.metadata.Reference, "host_shutdown"); err != nil {
-			errs = append(errs, err)
-		}
+		_ = m.CloseRemoved(registered.session, registered.metadata.Reference, "host_shutdown")
 	}
 	for _, job := range pending {
-		<-job.done
-		if job.err != nil {
-			errs = append(errs, job.err)
+		if err := job.Wait(); err != nil {
+			errs = append(errs, err)
 		}
 	}
 	m.closeErr = errors.Join(errs...)

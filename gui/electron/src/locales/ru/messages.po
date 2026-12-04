@@ -1582,6 +1582,16 @@ msgstr "Запрашивать подтверждение перехвата"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.close_failed"
+msgstr "Исходный сеанс изолирован. Не удалось освободить ресурсы."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.close_unknown"
+msgstr "Исходный сеанс изолирован. Результат освобождения ресурсов неизвестен."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.confirm"
 msgstr "Подтвердить"
 
@@ -1598,7 +1608,7 @@ msgstr "Отмена"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "control.failed"
-msgstr "Сбой восстановления · исходный сеанс закрыт; удалённые задачи могут продолжить работу"
+msgstr "Не удалось восстановить управление"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1659,6 +1669,16 @@ msgstr "Запросить исходный результат"
 #: src/shared/menu-messages.ts
 msgid "control.resume"
 msgstr "Возобновить ИИ"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closed"
+msgstr "Сбой восстановления · исходный сеанс закрыт; удалённые задачи могут продолжить работу"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closing"
+msgstr "Исходный сеанс изолирован. Идёт освобождение ресурсов."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

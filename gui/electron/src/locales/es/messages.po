@@ -1582,6 +1582,16 @@ msgstr "Preguntar antes de tomar el control"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.close_failed"
+msgstr "Sesión original aislada. Falló la limpieza."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.close_unknown"
+msgstr "Sesión original aislada. Se desconoce el resultado de la limpieza."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.confirm"
 msgstr "Confirmar"
 
@@ -1598,7 +1608,7 @@ msgstr "Descartar"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "control.failed"
-msgstr "Recuperación fallida · sesión original cerrada; el trabajo remoto puede continuar"
+msgstr "Falló la recuperación"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1659,6 +1669,16 @@ msgstr "Consultar resultado original"
 #: src/shared/menu-messages.ts
 msgid "control.resume"
 msgstr "Reanudar la IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closed"
+msgstr "Recuperación fallida · sesión original cerrada; el trabajo remoto puede continuar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closing"
+msgstr "Sesión original aislada. Limpieza en curso."
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts

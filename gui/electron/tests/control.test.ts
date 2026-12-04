@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { controlResultMessage } from "../src/shared/control";
 import { HostClient } from "../src/main/host/client";
 import {
   controlSnapshot,
@@ -184,6 +185,24 @@ test("control requests reject unknown capabilities and outcomes cannot claim unc
     secret: "private",
   };
   assert.ok(!JSON.stringify(controlOutcome(result)).includes("private"));
+  for (const [status, recovery] of [
+    ["stopping", "session_closing"],
+    ["failed", "session_closed"],
+    ["failed", "close_failed"],
+    ["failed", "close_unknown"],
+  ]) {
+    assert.equal(
+      controlOutcome({ ...result, status, recovery }).recovery,
+      recovery,
+    );
+    assert.equal(
+      controlResultMessage(controlOutcome({ ...result, status, recovery })),
+      "control." + recovery,
+    );
+    assert.throws(() =>
+      controlOutcome({ ...result, status: "taken_over", recovery }),
+    );
+  }
   for (const change of [
     { recovery: "pending" },
     { retry_allowed: true },

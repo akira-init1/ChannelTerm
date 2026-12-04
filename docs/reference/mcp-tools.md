@@ -1595,11 +1595,22 @@ the sequence finishes. End explicit monitor/operation uses with `client_instance
 end the instance when finished. Human-initiated scopes retain their explicit end semantics.
 
 `result` contains `session_id`, original `version`/`operation_id`, `status` (`stopping`, `taken_over`,
-`failed`), `reason` (`user_interrupted`, `control_expired`), `recovery` (`pending`, `restored`,
-`session_closed`), optional public `requested_by`, and `retry_allowed: false`. Poll the exact captured
+`failed`), `reason` (`user_interrupted`, `control_expired`), `recovery` (see below), optional public `requested_by`, and `retry_allowed: false`. Poll the exact captured
 key; never substitute the current operation. Outcomes last up to five minutes, with at most 128
 retained entries and earlier capacity eviction. Completion also publishes `OPERATION_STATE` with
 `metadata.operation: "control"` and `metadata.result`. This is bounded observation, not an audit log.
+
+| Status | Recovery | Evidence for the original registration |
+| --- | --- | --- |
+| `stopping` | `pending` | The old operation is fenced. Restoration is being assessed. |
+| `stopping` | `session_closing` | The registration has left lookup. Its close or resource release is in progress. |
+| `taken_over` | `restored` | Recovery is confirmed. The requesting human holds control. |
+| `failed` | `session_closed` | The stream closed and its registration cleanup completed successfully. |
+| `failed` | `close_failed` | The registration was isolated. Stream close, resource release or finalization reported an error. |
+| `failed` | `close_unknown` | The registration left Manager ownership without a verifiable cleanup result. |
+
+Only `restored` permits handoff. Cleanup receipts carry no device error text and cannot authorize
+input, device reuse or replay. Independent SSH file work can delay release of a saved Channel claim.
 
 The Host checks the original registration and its endpoint protection on each lookup. Its
 authorized observers and the operator can read the full result. The credential issuance that

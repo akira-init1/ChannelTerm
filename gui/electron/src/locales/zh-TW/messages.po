@@ -1582,6 +1582,16 @@ msgstr "接管前詢問"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
+msgid "control.close_failed"
+msgstr "原工作階段已隔離，資源清理失敗。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.close_unknown"
+msgstr "原工作階段已隔離，資源清理結果未知。"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
 msgid "control.confirm"
 msgstr "確認"
 
@@ -1598,7 +1608,7 @@ msgstr "取消"
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
 msgid "control.failed"
-msgstr "復原失敗 · 原工作階段已關閉；遠端工作可能繼續執行"
+msgstr "復原失敗"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
@@ -1659,6 +1669,16 @@ msgstr "查詢原請求結果"
 #: src/shared/menu-messages.ts
 msgid "control.resume"
 msgstr "恢復 AI 操作"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closed"
+msgstr "復原失敗 · 原工作階段已關閉；遠端工作可能繼續執行"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closing"
+msgstr "原工作階段已隔離，正在清理資源。"
 
 #. js-lingui-explicit-id
 #: src/shared/menu-messages.ts
