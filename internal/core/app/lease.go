@@ -77,7 +77,8 @@ func taskLeaseOwner(token string) leaseOwner   { return leaseOwner{token: token,
 // Owner is an opaque caller-selected capability and must not be presented as a
 // human identity.
 type SessionLease struct {
-	taskOwned bool
+	operationUse string // explicit operation that acquired the client lease
+	taskOwned    bool
 	// CheckpointTarget is returned to the acquiring file client for manual resume.
 	CheckpointTarget CheckpointTarget
 	// Client-executed file leases own their interruption marker. Managed workers

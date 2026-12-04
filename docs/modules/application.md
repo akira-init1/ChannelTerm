@@ -1068,6 +1068,12 @@ authority. An interrupted operation retains its original authenticated instance,
 deadline. One live request may wait for explicit release. Timeout never grants writes.
 See [the protocol](../reference/mcp-tools.md#session-control).
 
+An instance can select a persistent operation use in its instance proof. A control scope or
+client lease acquired under that use stays bound to it. Another use on the same instance cannot
+renew the scope, release the lease or receive the interrupted operation's wait. A child delegated
+by the owning use can act within its original target. Per-request IDs remain provenance. Retained
+file-task results continue to use their credential and delegation ownership rules.
+
 ### First trusted submission
 
 A client that can bind an intent to its target and control generation before queuing it must

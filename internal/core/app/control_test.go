@@ -261,6 +261,77 @@ func TestAgentOperationHandsControlBackBeforeNextWrite(t *testing.T) {
 	}
 }
 
+func TestExplicitOperationControlsOnlyItsOwnScopeAndWait(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	root := controlTestWriter(t, a, "board")
+	proof := root.Value(instanceProofKey{}).(InstanceProof)
+	bind := func(label string) (context.Context, InstanceUse) {
+		t.Helper()
+		use, err := a.SetClientUse(root, proof, label, "board", "operation")
+		if err != nil {
+			t.Fatal(err)
+		}
+		captured := proof
+		captured.UseID = use.ID
+		ctx, err := a.BindClientInstance(WithInstanceProof(root, captured), "mcp")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ctx, use
+	}
+	first, use := bind("first")
+	sibling, _ := bind("sibling")
+	human := controlTestClient(t, a, "CL-human", "user")
+	initial, err := a.SessionControl(human, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	active, err := a.BeginControl(first, "board", controlProof(initial))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := controlProof(active)
+	if _, err := a.RenewControl(sibling, "board", key); err == nil {
+		t.Error("sibling renewed another operation's control")
+	}
+	ticket, err := a.DelegateClientInstance(root, proof, use.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, child, err := a.RegisterClientInstance(root, InstanceRegistration{Name: "child", Entry: "cli", Delegation: ticket})
+	if err != nil {
+		t.Fatal(err)
+	}
+	delegated, err := a.BindClientInstance(WithInstanceProof(root, child), "mcp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.CheckSessionControl(WithControlProof(delegated, key), "board"); err != nil {
+		t.Fatal("valid parent delegation", err)
+	}
+	lease, err := a.AcquireLease(WithControlProof(first, key), "board", "original-owner", LeaseTypeTerminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ReleaseLease(WithControlProof(sibling, key), "board", lease.Owner); err == nil {
+		t.Error("sibling released original lease")
+	} else if err := a.ReleaseLease(WithControlProof(first, key), "board", lease.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.TakeControl(human, "board", key); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.InterruptedTaskNotice(sibling, "board", key); ok {
+		t.Error("sibling received original wait")
+	}
+	if _, err := a.WaitForHuman(sibling, "board", key); !errors.Is(err, ErrControlStale) {
+		t.Fatal("sibling subscribed to wait", err)
+	}
+	if _, ok := a.InterruptedTaskNotice(first, "board", key); !ok {
+		t.Error("original operation lost wait")
+	}
+}
+
 func TestControlTakeoverPinsHumanAndRequiresExplicitAllow(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	user := controlTestClient(t, a, "CL-human", "user")

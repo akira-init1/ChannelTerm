@@ -26,19 +26,20 @@ func WithWaitOptions(ctx context.Context, o WaitOptions) (context.Context, error
 // All interruptedTask fields except immutable metadata are guarded by leases.mu.
 // Keeping the completed signal handles a human releasing before registration.
 type interruptedTask struct {
-	original  ControlProof
-	owner     session.ClientIdentity
-	deadline  time.Time
-	options   WaitOptions
-	done      chan struct{}
-	outcome   string
-	pending   bool
-	delivered bool
+	operationUse string
+	original     ControlProof
+	owner        session.ClientIdentity
+	deadline     time.Time
+	options      WaitOptions
+	done         chan struct{}
+	outcome      string
+	pending      bool
+	delivered    bool
 }
 
 func (w *interruptedTask) owns(ctx context.Context) bool {
 	client := ClientIdentityFromContext(ctx)
-	return client.ID == w.owner.ID && client.InstanceID == w.owner.InstanceID
+	return client.ID == w.owner.ID && client.InstanceID == w.owner.InstanceID && (w.operationUse == "" || w.operationUse == explicitUseID(ctx))
 }
 
 func (w *interruptedTask) finish(outcome string) {
@@ -79,7 +80,7 @@ func (w *interruptedTask) notice(endpoint string) WaitNotice {
 // original proof identifies one task even after a later control generation.
 func (a *Application) InterruptedTaskNotice(ctx context.Context, id string, p ControlProof) (WaitNotice, bool) {
 	_, ref, err := a.controlTarget(ctx, id)
-	if err != nil {
+	if err != nil || a.validateControlIdentity(ctx, ref) != nil {
 		return WaitNotice{}, false
 	}
 	_, metadata, _ := a.manager.LookupRegistration(ref)

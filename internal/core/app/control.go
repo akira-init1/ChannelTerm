@@ -88,6 +88,7 @@ const (
 )
 
 type sessionControl struct {
+	operationUse      string // empty for instance-wide control
 	closeResult       *session.RegistrationClose
 	owner             resultOwner // credential which started the current operation
 	connection        config.ManualConnection
@@ -147,6 +148,22 @@ func RequireControlIdentity(ctx context.Context) error {
 func sameController(a, b session.ClientIdentity) bool {
 	// Parent links only come from validated, single-use, target-bound delegation.
 	return a.ID != "" && a.ID == b.ID && a.InstanceID != "" && (a.InstanceID == b.InstanceID || a.ParentInstanceID != "" && a.ParentInstanceID == b.InstanceID)
+}
+
+// A target-bound child may act for the operation that issued its delegation.
+func ownsControlUse(ctx context.Context, owner session.ClientIdentity, use string) bool {
+	client := ClientIdentityFromContext(ctx)
+	if !sameController(client, owner) {
+		return false
+	}
+	if use == "" {
+		return true
+	}
+	if client.InstanceID == owner.InstanceID {
+		return explicitUseID(ctx) == use
+	}
+	parent, _ := ctx.Value(parentOperationKey{}).(string)
+	return parent == use
 }
 
 // controlLocked runs under leases.mu. Registration references fence reused IDs.
@@ -349,7 +366,7 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	if owner != "" && (!leased || !lease.heldBy(writer) || lease.sessionReference != ref) {
 		return ErrLeaseNotOwned
 	}
-	if owner != "" && !writer.task && controlExternal(ctx) && !sameController(ClientIdentityFromContext(ctx), lease.Client) {
+	if owner != "" && !writer.task && controlExternal(ctx) && !ownsControlUse(ctx, lease.Client, lease.operationUse) {
 		return ErrLeaseNotOwned
 	}
 	if denied := terminalTaskFrom(ctx).denied(); denied != nil {
@@ -416,7 +433,7 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 		return ErrControlBusy
 	}
 	if r.view.State == "active" {
-		if !sameController(client, r.view.Client) {
+		if !ownsControlUse(ctx, r.view.Client, r.operationUse) {
 			return ErrControlBusy
 		}
 		if !time.Now().Before(r.view.ExpiresAt) {
@@ -575,6 +592,7 @@ func (a *Application) retireClientControl(r *sessionControl, version string) {
 func (a *Application) startControlLocked(r *sessionControl, ctx context.Context, lifetime scopeLifetime) {
 	r.view.State = "active"
 	r.view.Client = ClientIdentityFromContext(ctx)
+	r.operationUse = explicitUseID(ctx)
 	r.owner, _ = resultOwnerFromContext(ctx)
 	r.view.OperationID = "OC-" + rand.Text()
 	r.lifetime = lifetime
@@ -647,6 +665,7 @@ func (a *Application) EndControl(ctx context.Context, id string, p ControlProof)
 }
 
 func finishControlLocked(r *sessionControl) {
+	r.operationUse = ""
 	r.finishCredential()
 	r.owner = resultOwner{}
 	if r.timer != nil {
@@ -872,7 +891,7 @@ func (a *Application) fenceTakeover(ctx context.Context, t session.Session, ref 
 		if opts.Seconds == 0 {
 			opts.Seconds = 180
 		}
-		r.wait = &interruptedTask{original: p, owner: r.view.Client, deadline: time.Now().Add(time.Duration(opts.Seconds) * time.Second), options: opts, done: make(chan struct{})}
+		r.wait = &interruptedTask{original: p, owner: r.view.Client, operationUse: r.operationUse, deadline: time.Now().Add(time.Duration(opts.Seconds) * time.Second), options: opts, done: make(chan struct{})}
 	}
 	result := a.stopControlLocked(r, ClientIdentityFromContext(ctx), "user_interrupted")
 	lease := a.leases.leases[t.ID()]

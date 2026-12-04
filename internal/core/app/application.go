@@ -608,6 +608,7 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 		return SessionLease{}, err
 	}
 	draft.taskOwned = client == nil
+	draft.operationUse = explicitUseID(ctx)
 	if typ == LeaseTypeFileTransfer {
 		// The Session gate excludes other writers throughout inspection and
 		// storage. No control scope or expiry timer exists for an unissued lease.
@@ -696,7 +697,7 @@ func (a *Application) leaseMutationCheck(ctx context.Context, terminal session.S
 			if lease.authorityRevoked() {
 				return ErrClientPermissionDenied
 			}
-			if controlExternal(ctx) && !sameController(ClientIdentityFromContext(ctx), lease.Client) {
+			if controlExternal(ctx) && !ownsControlUse(ctx, lease.Client, lease.operationUse) {
 				return ErrLeaseNotOwned
 			}
 		}

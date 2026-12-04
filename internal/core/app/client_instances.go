@@ -42,6 +42,14 @@ type InstanceProof struct {
 }
 
 type instanceProofKey struct{}
+type parentOperationKey struct{}
+
+// explicitUseID is the durable operation selected in a validated instance proof.
+// Per-call use IDs provide provenance and expire when the request returns.
+func explicitUseID(ctx context.Context) string {
+	proof, _ := ctx.Value(instanceProofKey{}).(InstanceProof)
+	return proof.UseID
+}
 
 // WithInstanceProof carries untrusted adapter input for Application validation.
 func WithInstanceProof(ctx context.Context, proof InstanceProof) context.Context {
@@ -500,6 +508,9 @@ func (a *Application) BindClientInstance(ctx context.Context, entry string) (con
 		return ctx, err
 	}
 	client := e.view.Client
+	if e.view.ParentOperationID != "" {
+		ctx = context.WithValue(ctx, parentOperationKey{}, e.view.ParentOperationID)
+	}
 	client.InstanceID, client.ParentInstanceID, client.OperationID = e.view.ID, e.view.ParentInstanceID, e.view.ParentOperationID
 	client.Entry, client.DeclaredEntry = entry, e.view.DeclaredEntry
 	ref, err := e.proofTarget(proof)
