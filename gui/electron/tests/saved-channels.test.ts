@@ -9,6 +9,7 @@ test("saved Channel discovery projects only metadata visible to the current cred
   const user = new HostClient(fixture.endpoint, fixture.token);
   const agent = new HostClient(fixture.endpoint, fixture.agentToken);
   try {
+    await fixture.openMasterValve();
     const [info] = await Promise.all([user.connect(), agent.connect()]);
     assert.equal(info.savedChannels, true);
     assert.deepEqual(await user.savedChannels(), []);

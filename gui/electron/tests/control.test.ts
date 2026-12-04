@@ -280,6 +280,7 @@ test("authenticated agent waits for the operator, then a protected port rejects 
   const human = new HostClient(f.endpoint, f.token);
   const agent = new Client({ name: "operator-flow", version: "1" });
   try {
+    await f.openMasterValve();
     await human.connect();
     await agent.connect(
       new StreamableHTTPClientTransport(new URL(f.endpoint), {

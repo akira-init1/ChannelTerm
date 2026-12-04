@@ -124,6 +124,18 @@ export async function startFixture(
     knownHosts: ready.known_hosts!,
     taskRecords: ready.task_records!,
     process,
+    async openMasterValve() {
+      const reply = await fetch(new URL("/gui/v1/valve", ready.endpoint), {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action: "open" }),
+      });
+      if (!reply.ok || (await reply.json()).open !== true)
+        throw new Error("Fixture operator could not open the Master Valve");
+    },
     async grantSessionAccess(
       row: { session_id: string; registration_generation?: string },
       operation: "read" | "write",

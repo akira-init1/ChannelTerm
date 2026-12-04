@@ -257,6 +257,10 @@ func run() error {
 			agents.ServeHTTP(w, r)
 			return
 		}
+		if r.URL.Path == guiapi.ValvePath {
+			guiapi.ValveHandler(application).ServeHTTP(w, r)
+			return
+		}
 		if r.URL.Path == guiapi.AgentActivityPath {
 			agentActivity.ServeHTTP(w, r)
 			return
