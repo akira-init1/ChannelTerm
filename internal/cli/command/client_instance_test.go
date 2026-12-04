@@ -173,6 +173,64 @@ func TestCLIInstanceDelegationPreservesAgentAndRejectsForgery(t *testing.T) {
 	}
 }
 
+func TestIndependentCLIClientsEndOnlyTheirOwnInstance(t *testing.T) {
+	host := newAttachTestHost(t)
+	defer host.close()
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+	_, token, err := store.Register("Shared Agent credential", "agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(requireClientToken(app.NewHostCredentials(store), host.server.Config.Handler))
+	defer server.Close()
+	t.Setenv(httpAuthTokenEnvVar, token)
+	t.Setenv("CHANNELTERM_CLIENT_DELEGATION", "")
+	ctx := t.Context()
+	first, _, err := connectMCPClient(ctx, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, _, err := connectMCPClient(ctx, server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	if first.proof.ID == second.proof.ID {
+		t.Fatal("independent clients shared an instance")
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Use the surviving transport for both renewals so a closed socket cannot
+	// be mistaken for the Host rejecting the ended instance.
+	renew := func(proof app.InstanceProof) (*protocol.CallToolResult, error) {
+		return second.ClientSession.CallTool(ctx, &protocol.CallToolParams{
+			Name: "client_instance", Arguments: map[string]any{"action": "renew", "credential": proof},
+		})
+	}
+	rejected, err := renew(first.proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failure struct {
+		Error struct{ Code string }
+	}
+	if err := decodeMCPContent("client_instance", rejected.StructuredContent, &failure); err != nil {
+		t.Fatal(err)
+	}
+	if !rejected.IsError || failure.Error.Code != "instance_unavailable" {
+		t.Fatalf("ended instance renewal: isError=%t code=%q", rejected.IsError, failure.Error.Code)
+	}
+	live, err := renew(second.proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if live.IsError {
+		t.Fatal("closing one client prevented its peer from renewing")
+	}
+}
+
 func TestCLICommandSharesOneInstanceAcrossInternalConnections(t *testing.T) {
 	host := newAttachTestHost(t)
 	defer host.close()

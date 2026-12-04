@@ -87,6 +87,15 @@ is read-only. A caller-supplied `actor` never bypasses this restriction.
 | Takeover | User + management; exact operation/version; verified recovery pins the requesting instance |
 | Explicit allowance | Advances generation and permits new AI work; never replays interrupted work |
 
+For an HTTP Agent, `channel_list` can show a connected Channel with
+`terminal.exec` permission even when `terminal_exec` returns `control_required`.
+The permission belongs to the authenticated Agent on the bound resource. The
+command also needs proof of the calling client instance and its observed control
+version. Registering the Host URL and bearer token in a standard MCP client
+configures authentication alone. Granting additional device permissions does
+not resolve this error. Each independent client needs its own instance, including
+when two clients use the same bearer on the same machine or over the LAN.
+
 Upgrade third-party writers before using device operations. If `control_stale`, `control_busy`,
 `ai_paused` or `user_interrupted` occurs, discard queued input and inspect the retained result. Do not
 refresh the version and retry the same command. Scope expiry or unverified recovery can close the
