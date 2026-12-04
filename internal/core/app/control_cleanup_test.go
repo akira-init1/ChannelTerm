@@ -76,39 +76,39 @@ func TestTakeoverReportsOriginalRegistrationCleanup(t *testing.T) {
 			release, started := make(chan struct{}), make(chan struct{})
 			unblock := sync.OnceFunc(func() { close(release) })
 			defer unblock()
-			switch tc.name {
-			case "release error", "competing release", "deferred release":
-				finish := func() error { close(started); <-release; return injected }
-				err = manager.BindResource("board", info.Generation, "fixture", func() error {
-					if tc.name == "deferred release" {
-						return a.manager.DeferResourceRelease(ref, finish)
-					}
-					return finish()
-				})
-				if err != nil {
-					t.Fatal(err)
-				}
-			}
-			if tc.name == "competing release" || tc.name == "untracked removal" {
-				// Cancellation runs after fencing and before the recovery worker.
-				a.leases.mu.Lock()
-				a.leases.controls.entries[ref].cancel = func(error) {
-					if tc.name == "untracked removal" {
-						removed, ok := manager.Remove(ref)
-						if !ok {
-							t.Fatal("lost original")
+			// Binding invalidates an unbound writer grant. Install the release
+			// fault only after takeover fences that grant, so this test exercises
+			// the selected closer rather than racing a separate revocation.
+			a.leases.mu.Lock()
+			a.leases.controls.entries[ref].cancel = func(error) {
+				switch tc.name {
+				case "release error", "competing release", "deferred release":
+					finish := func() error { close(started); <-release; return injected }
+					err := manager.BindResource("board", info.Generation, "fixture", func() error {
+						if tc.name == "deferred release" {
+							return manager.DeferResourceRelease(ref, finish)
 						}
-						_ = removed.Close()
-					} else {
-						removed, ok := manager.TakeRegistrationForClose("board", ref)
-						if !ok {
-							t.Fatal("lost close ownership")
-						}
-						go manager.CloseRemoved(removed, ref, "operator_release")
+						return finish()
+					})
+					if err != nil {
+						t.Fatal(err)
 					}
 				}
-				a.leases.mu.Unlock()
+				if tc.name == "untracked removal" {
+					removed, ok := manager.Remove(ref)
+					if !ok {
+						t.Fatal("lost original")
+					}
+					_ = removed.Close()
+				} else if tc.name == "competing release" {
+					removed, ok := manager.TakeRegistrationForClose("board", ref)
+					if !ok {
+						t.Fatal("lost close ownership")
+					}
+					go manager.CloseRemoved(removed, ref, "operator_release")
+				}
 			}
+			a.leases.mu.Unlock()
 			pending, err := a.TakeControl(user, ref, key)
 			if err != nil || pending.Status != "stopping" || pending.Recovery != "pending" || pending.RetryAllowed {
 				t.Fatal(pending, err)
