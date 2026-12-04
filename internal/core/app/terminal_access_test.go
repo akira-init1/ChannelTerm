@@ -46,7 +46,8 @@ func TestQueuedRawWriterCannotUseRepublishedGrant(t *testing.T) {
 			_, err := a.WriteSession(ctx, ref, session.WriteRequest{Actor: session.ActorAgent, Data: []byte("fixture")})
 			return err
 		}
-		gate := a.leases.gate("board")
+		gate, releaseGate := a.leases.borrowGate("board")
+		defer releaseGate()
 		gate.Lock()
 		writes := make(chan error, 1)
 		leases := make(chan error, 1)

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -13,7 +14,8 @@ import (
 
 // Coordinator unit fixtures have no Manager registration.
 func (c *leaseCoordinator) acquire(id, owner string, typ LeaseType) (SessionLease, error) {
-	gate := c.gate(id)
+	gate, releaseGate := c.borrowGate(id)
+	defer releaseGate()
 	gate.Lock()
 	defer gate.Unlock()
 	lease, err := c.prepareUnderGate(id, owner, typ, "", session.ClientIdentity{}, nil)
@@ -24,7 +26,8 @@ func (c *leaseCoordinator) acquire(id, owner string, typ LeaseType) (SessionLeas
 }
 
 func (c *leaseCoordinator) release(id, ref, owner string, check func() error) (SessionLease, bool, *FileTransferCancelResolution, error) {
-	gate := c.gate(id)
+	gate, releaseGate := c.borrowGate(id)
+	defer releaseGate()
 	gate.Lock()
 	defer gate.Unlock()
 	return c.releaseUnderGate(id, ref, clientLeaseOwner(owner), check)
@@ -58,7 +61,8 @@ func TestLeasePublicationExcludesOnlySuccessorWritesOnItsSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := WithLocalOperator(t.Context())
-	gate := a.leases.gate(first.ID())
+	gate, releaseGate := a.leases.borrowGate(first.ID())
+	defer releaseGate()
 	var published []session.EventType
 	first.observe = func(event session.Event) {
 		if event.Type != session.EventLeaseAcquired && event.Type != session.EventLeaseReleased {
@@ -85,6 +89,74 @@ func TestLeasePublicationExcludesOnlySuccessorWritesOnItsSession(t *testing.T) {
 	}
 	if len(published) != 2 || published[0] != session.EventLeaseAcquired || published[1] != session.EventLeaseReleased || string(second.writtenData()) != "xx" {
 		t.Fatalf("published=%v independent output=%q", published, second.writtenData())
+	}
+}
+
+func TestWriteGatesReclaimedAcrossRegistrations(t *testing.T) {
+	manager := session.NewManager()
+	a, err := New(Dependencies{Manager: manager})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithLocalOperator(t.Context())
+	for i := 0; i < 300; i++ {
+		id := fmt.Sprintf("board-%d", i)
+		if err := manager.Register(newFakeConnectedSession(id)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.WriteSession(ctx, id, session.WriteRequest{Actor: session.ActorUser, Data: []byte("x")}); err != nil {
+			t.Fatal(err)
+		}
+		ref, _ := manager.Reference(id)
+		stream, ok := manager.TakeRegistrationForClose(id, ref)
+		if !ok {
+			t.Fatal("lost current registration")
+		}
+		if err := manager.CloseRemoved(stream, ref, "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(a.leases.gates); n != 0 {
+		t.Fatalf("%d write gates retained after closure", n)
+	}
+}
+
+func TestReplacementSharesGateWithOriginalWaiter(t *testing.T) {
+	manager := session.NewManager()
+	a, err := New(Dependencies{Manager: manager})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Register(newFakeConnectedSession("board")); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := manager.Reference("board")
+	held, dropHeld := a.leases.borrowGate("board")
+	held.Lock()
+	waiting, dropWaiting := a.leases.borrowGate("board")
+	stream, ok := manager.TakeRegistrationForClose("board", ref)
+	if !ok {
+		t.Fatal("original missing")
+	}
+	if err := manager.CloseRemoved(stream, ref, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Register(newFakeConnectedSession("board")); err != nil {
+		t.Fatal(err)
+	}
+	held.Unlock()
+	dropHeld()
+	next, dropNext := a.leases.borrowGate("board")
+	waiting.Lock()
+	if next.TryLock() {
+		next.Unlock()
+		t.Fatal("successor overtook original waiter")
+	}
+	waiting.Unlock()
+	dropWaiting()
+	dropNext()
+	if len(a.leases.gates) != 0 {
+		t.Fatal("idle gate retained")
 	}
 }
 

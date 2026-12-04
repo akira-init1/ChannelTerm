@@ -176,7 +176,8 @@ func TestQueuedBridgeRenewalCannotChangeDeadlinesAfterRevocation(t *testing.T) {
 	}
 	// Hold the same gate used by a competing Session write. Publish and lift
 	// the manual-only policy before allowing the queued renewal to enter.
-	gate := a.leases.gate(target.ID())
+	gate, releaseGate := a.leases.borrowGate(target.ID())
+	defer releaseGate()
 	gate.Lock()
 	done := make(chan error, 1)
 	go func() {

@@ -384,7 +384,9 @@ subsequently chooses the same token.
 
 Acquire, renew and release require a declared writer. Credentialed requests present a live
 instance and current control proof. Renewal and release also check the lease initiator or
-its validated delegate under the write gate. A queued request that has been cancelled cannot
+its validated delegate under the write gate. Holders and waiters for one Session ID share the
+same gate across registration replacement. The coordinator releases it after the final borrower
+leaves, and Host shutdown waits for outstanding borrowers. A queued request that has been cancelled cannot
 change the lease. An admitted worker can release its own captured registration during cleanup
 after the initiating request ends.
 

@@ -508,7 +508,8 @@ func (a *Application) beginControl(ctx context.Context, id string, expected Cont
 			return ControlStatus{}, err
 		}
 	}
-	gate := a.leases.gate(t.ID())
+	gate, releaseGate := a.leases.borrowGate(t.ID())
+	defer releaseGate()
 	if !gate.TryLock() {
 		return ControlStatus{}, ErrControlBusy
 	}
@@ -620,7 +621,8 @@ func (a *Application) EndControl(ctx context.Context, id string, p ControlProof)
 	if err != nil {
 		return ControlStatus{}, err
 	}
-	gate := a.leases.gate(t.ID())
+	gate, releaseGate := a.leases.borrowGate(t.ID())
+	defer releaseGate()
 	if !gate.TryLock() {
 		return ControlStatus{}, ErrControlBusy
 	}
@@ -695,7 +697,8 @@ func (a *Application) AllowAI(ctx context.Context, id string, p ControlProof) (C
 	if err != nil {
 		return ControlStatus{}, err
 	}
-	gate := a.leases.gate(t.ID())
+	gate, releaseGate := a.leases.borrowGate(t.ID())
+	defer releaseGate()
 	if !gate.TryLock() {
 		return ControlStatus{}, ErrControlBusy
 	}
@@ -929,7 +932,8 @@ func (a *Application) recoverControl(original session.Session, r *sessionControl
 	}
 	restored := false
 	if lease.Owner == "" {
-		gate := a.leases.gate(result.SessionID)
+		gate, releaseGate := a.leases.borrowGate(result.SessionID)
+		defer releaseGate()
 		if gate.TryLock() {
 			a.leases.mu.Lock()
 			restored = !r.touched

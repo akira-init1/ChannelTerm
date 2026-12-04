@@ -191,7 +191,7 @@ type leaseCoordinator struct {
 	mu            sync.Mutex
 	leases        map[string]SessionLease
 	timers        map[string]*time.Timer
-	gates         map[string]sessionWriteGate
+	gates         map[string]*sharedWriteGate
 	fileTransfers map[string]*fileTransferControl
 	activeWrites  map[string]int
 	recovering    map[string]SessionLease
@@ -207,7 +207,7 @@ func newLeaseCoordinatorWithTTL(ttl time.Duration) *leaseCoordinator {
 	return &leaseCoordinator{
 		leases:        make(map[string]SessionLease),
 		timers:        make(map[string]*time.Timer),
-		gates:         make(map[string]sessionWriteGate),
+		gates:         make(map[string]*sharedWriteGate),
 		fileTransfers: make(map[string]*fileTransferControl),
 		activeWrites:  make(map[string]int),
 		recovering:    make(map[string]SessionLease),
@@ -317,7 +317,8 @@ func (lease SessionLease) finishCredential() {
 
 func (c *leaseCoordinator) renew(sessionID, reference string, owner leaseOwner, check func() error) (SessionLease, error) {
 	owner.token = strings.TrimSpace(owner.token)
-	gate := c.gate(sessionID)
+	gate, releaseGate := c.borrowGate(sessionID)
+	defer releaseGate()
 	gate.Lock()
 	defer gate.Unlock()
 	c.mu.Lock()
@@ -739,7 +740,8 @@ func fileTransferMetadataFloat64(metadata map[string]any, key string) float64 {
 }
 
 func (c *leaseCoordinator) status(sessionID string) (SessionLease, bool) {
-	gate := c.gate(sessionID)
+	gate, releaseGate := c.borrowGate(sessionID)
+	defer releaseGate()
 	gate.Lock()
 	defer gate.Unlock()
 	c.mu.Lock()
@@ -756,7 +758,8 @@ func (c *leaseCoordinator) status(sessionID string) (SessionLease, bool) {
 
 func (c *leaseCoordinator) write(ctx context.Context, sessionID string, owner leaseOwner, displayID string, operation func() (int, error)) (int, error) {
 	requireLease := owner.task || strings.TrimSpace(owner.token) != ""
-	gate := c.gate(sessionID)
+	gate, releaseGate := c.borrowGate(sessionID)
+	defer releaseGate()
 	if err := gate.lockForWrite(ctx); err != nil {
 		return 0, err
 	}
@@ -829,11 +832,12 @@ func (c *leaseCoordinator) removeRegistration(sessionID, reference string) error
 	ownsState := live && active.sessionReference == reference ||
 		expired && recovering.sessionReference == reference ||
 		file != nil && file.reference == reference
-	gate := c.gates[sessionID]
 	c.mu.Unlock()
 	if !ownsState {
 		return nil
 	}
+	gate, releaseGate := c.borrowGate(sessionID)
+	defer releaseGate()
 	gate.Lock()
 	defer gate.Unlock()
 	c.mu.Lock()
@@ -904,18 +908,35 @@ func (g sessionWriteGate) lockForWrite(ctx context.Context) error {
 	}
 }
 
-// gate returns a stable per-Session operation gate. Holding it over a complete
-// Application write makes acquiring a lease atomic with respect to the final
-// pre-lease writer without serializing unrelated Sessions.
-func (c *leaseCoordinator) gate(sessionID string) sessionWriteGate {
+// A borrower holds its reference from lookup through its last unlock, including
+// time spent waiting. Thus a reused ID cannot acquire a second gate alongside
+// an old waiter. Lease and registration authority are checked under the gate.
+type sharedWriteGate struct {
+	gate      sessionWriteGate
+	borrowers int
+	drained   chan struct{} // allocated only when shutdown joins this group
+}
+
+func (c *leaseCoordinator) borrowGate(sessionID string) (sessionWriteGate, func()) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	gate := c.gates[sessionID]
-	if gate == nil {
-		gate = make(sessionWriteGate, 1)
-		c.gates[sessionID] = gate
+	entry := c.gates[sessionID]
+	if entry == nil {
+		entry = &sharedWriteGate{gate: make(sessionWriteGate, 1)}
+		c.gates[sessionID] = entry
 	}
-	return gate
+	entry.borrowers++
+	c.mu.Unlock()
+	return entry.gate, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		entry.borrowers--
+		if entry.borrowers == 0 {
+			delete(c.gates, sessionID)
+			if entry.drained != nil {
+				close(entry.drained)
+			}
+		}
+	}
 }
 
 // writeClient is called with the Session write gate held after owner validation.

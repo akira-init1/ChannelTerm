@@ -121,7 +121,8 @@ func TestCancelledLeaseMutationCannotPassWriteGate(t *testing.T) {
 			ctx, cancel := context.WithCancel(operator)
 			defer cancel()
 			checked := &checkedLeaseContext{Context: ctx, checked: make(chan struct{})}
-			gate := a.leases.gate("board")
+			gate, releaseGate := a.leases.borrowGate("board")
+			defer releaseGate()
 			gate.Lock()
 			done := make(chan error, 1)
 			go func() {

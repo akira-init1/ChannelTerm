@@ -175,7 +175,8 @@ func (a *Application) ResizeSession(ctx context.Context, identifier, owner strin
 	}
 	// Share the write gate so recovery cannot report an idle terminal while a
 	// previously admitted resize is still in flight.
-	gate := a.leases.gate(terminal.ID())
+	gate, releaseGate := a.leases.borrowGate(terminal.ID())
+	defer releaseGate()
 	if !gate.TryLock() {
 		return ErrControlBusy
 	}

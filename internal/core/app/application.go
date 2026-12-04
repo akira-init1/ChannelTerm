@@ -596,7 +596,8 @@ type clientLeaseResources struct {
 func (a *Application) acquireSessionLease(ctx context.Context, terminal session.Session, reference, owner string, typ LeaseType, client *clientLeaseResources) (SessionLease, error) {
 	// Publish the acquisition and its output cursor before a competing writer
 	// or normal release can use this Session gate.
-	gate := a.leases.gate(terminal.ID())
+	gate, releaseGate := a.leases.borrowGate(terminal.ID())
+	defer releaseGate()
 	if err := gate.lockForWrite(ctx); err != nil {
 		return SessionLease{}, err
 	}
@@ -740,7 +741,8 @@ func (a *Application) releaseTaskLease(terminal session.Session, reference, owne
 func (a *Application) releaseLease(terminal session.Session, reference string, owner leaseOwner, check func() error) error {
 	// Keep successor output outside this lease's release cursor. Publication
 	// runs without the global lease lock and never waits for an observer.
-	gate := a.leases.gate(terminal.ID())
+	gate, releaseGate := a.leases.borrowGate(terminal.ID())
+	defer releaseGate()
 	gate.Lock()
 	defer gate.Unlock()
 	lease, released, cancelled, err := a.leases.releaseUnderGate(terminal.ID(), reference, owner, check)

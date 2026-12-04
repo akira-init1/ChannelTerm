@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"maps"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -73,10 +72,15 @@ func finishTaskRecord(record *config.ActiveTaskRecord, unconfirmed bool) error {
 func (a *Application) waitLeaseOperations() {
 	c := a.leases
 	c.mu.Lock()
-	gates := maps.Clone(c.gates)
+	var drains []<-chan struct{}
+	for _, entry := range c.gates {
+		if entry.drained == nil {
+			entry.drained = make(chan struct{})
+		}
+		drains = append(drains, entry.drained)
+	}
 	c.mu.Unlock()
-	for _, gate := range gates {
-		gate.Lock()
-		gate.Unlock()
+	for _, drained := range drains {
+		<-drained
 	}
 }
