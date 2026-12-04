@@ -105,6 +105,17 @@ Protocol details and limits are in [Session control](../reference/mcp-tools.md#s
 
 ## Readers on reclaiming Hosts
 
+### Check whether a client identifies separate runs
+
+On an isolated Host, start two independent MCP clients with the same Agent
+registration and query `client_instance` with `{"action":"list"}` from each.
+Use a fresh Host without other registered instances. The query has no device
+effect. If both lists are empty, the Host has no registered run for an
+operator to select. Identical bearer permissions and separate client processes
+alone provide no run-specific authorization. If instances do appear, their
+display names or public IDs alone are insufficient: the client must keep each
+private proof isolated and bind normal requests to the selected live run.
+
 Standalone HTTP Hosts reclaim unused Sessions by default. On a reclaiming Host, an authorized bounded read retains its registration
 for the request. Write access requires a separate grant.
 Register an authorized observe or monitor use for each Session that must survive polling or
