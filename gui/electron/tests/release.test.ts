@@ -44,6 +44,8 @@ test("CLI port release and desktop snapshot refer only to original registrations
     await assert.rejects(desktop.releases.confirm(abandoned.ticket));
     const batch = await desktop.releases.preview(null);
     const later = await serial("COM9");
+    await assert.rejects(cli("COM8", fixture.agentToken), /access is closed/);
+    await fixture.openMasterValve();
     await assert.rejects(cli("COM8", fixture.agentToken), /403/);
     assert.match((await cli("COM8")).stdout, /COM8.*released/);
     const result = await desktop.releases.confirm(batch.ticket);

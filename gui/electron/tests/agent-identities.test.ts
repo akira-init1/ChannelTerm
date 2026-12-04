@@ -8,6 +8,7 @@ test("Host identity operations issue once and isolate two installations of the s
   const admin = new HostClient(fixture.endpoint, fixture.token);
   const clients: HostClient[] = [];
   try {
+    await fixture.openMasterValve();
     await admin.connect();
     const [board] = await admin.list();
     assert.ok(board);
