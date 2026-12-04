@@ -155,9 +155,10 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		return result, err
 	}
 	startCursor := sessionOutputCursor(terminal)
+	actor := clientActor(ctx, session.ActorUser)
 	terminal.PublishEvent(session.Event{
 		Type:  session.EventTerminalCommandStarted,
-		Actor: string(session.ActorAgent),
+		Actor: string(actor),
 		Metadata: map[string]any{
 			"command_id":    commandID,
 			"command":       command,
@@ -212,7 +213,7 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 	a.controlRecovered(terminal.ID(), reference, owner)
 	terminal.PublishEvent(session.Event{
 		Type:  session.EventTerminalCommandCompleted,
-		Actor: string(session.ActorAgent),
+		Actor: string(actor),
 		Metadata: map[string]any{
 			"command_id":    commandID,
 			"exit_code":     exitCode,

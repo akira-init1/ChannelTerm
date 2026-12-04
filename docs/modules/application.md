@@ -512,7 +512,8 @@ Application checks an independent managed-command grant for the current credenti
 
 Terminal command execution publishes `TERMINAL_COMMAND_STARTED`, `TERMINAL_COMMAND_OUTPUT_STARTED`,
 `TERMINAL_COMMAND_COMPLETED`, or `TERMINAL_COMMAND_FAILED`. Lease events still delimit exclusive
-writer ownership. The command event contains the display command and output cursor but never the
+writer ownership. Start and completion report the initiating user or authenticated Agent as the
+actor. Protocol writes, output markers and recovery report the system actor. The command event contains the display command and output cursor but never the
 lease owner capability. On a command startup write error, Application retains the
 confirmed byte count. After any confirmed input it closes the original registration
 before releasing ownership and keeps the command record with an unknown outcome.

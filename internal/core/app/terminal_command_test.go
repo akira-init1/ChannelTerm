@@ -17,8 +17,15 @@ import (
 )
 
 func TestExecuteTerminalCommandUsesIsolatedHistoryFreeShell(t *testing.T) {
+	for _, actor := range []session.Actor{session.ActorUser, session.ActorAgent} {
+		t.Run(string(actor), func(t *testing.T) { testCommandProvenance(t, actor) })
+	}
+}
+
+func testCommandProvenance(t *testing.T, actor session.Actor) {
+	t.Helper()
 	manager := session.NewManager()
-	terminal := newFakeConnectedSession("session-1")
+	terminal := newFakeConnectedSession("board")
 	if err := terminal.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -44,11 +51,20 @@ func TestExecuteTerminalCommandUsesIsolatedHistoryFreeShell(t *testing.T) {
 		terminal.emitOutput(append(append(append([]byte{}, request.Data...), []byte(startMarker)...), []byte("command output\r\n"+endMarker+"root# ")...))
 	}
 
-	result, err := application.ExecuteTerminalCommand(WithLocalOperator(t.Context()), "SER-1", "printf command-output")
+	ctx := WithLocalOperator(t.Context())
+	if actor == session.ActorAgent {
+		ctx = controlTestCommandAgent(t, application)
+		proof, err := application.SessionControlProof(ctx, "board")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx = WithControlProof(ctx, proof)
+	}
+	result, err := application.ExecuteTerminalCommand(ctx, "SER-1", "printf command-output")
 	if err != nil {
 		t.Fatalf("ExecuteTerminalCommand() error = %v", err)
 	}
-	if result.SessionID != "session-1" || result.ExitCode != 7 || result.OutputStart == 0 || result.OutputEnd <= result.OutputStart {
+	if result.SessionID != "board" || result.ExitCode != 7 || result.OutputStart == 0 || result.OutputEnd <= result.OutputStart {
 		t.Fatalf("ExecuteTerminalCommand() = %#v, want completed command cursor range and exit 7", result)
 	}
 	written := terminal.writtenData()
@@ -76,6 +92,18 @@ func TestExecuteTerminalCommandUsesIsolatedHistoryFreeShell(t *testing.T) {
 	for index, want := range wantTypes {
 		if events[index].Type != want {
 			t.Errorf("event[%d] = %s, want %s", index, events[index].Type, want)
+		}
+	}
+	for _, event := range events {
+		switch event.Type {
+		case session.EventTerminalCommandStarted, session.EventTerminalCommandCompleted:
+			if event.Actor != string(actor) || event.Client != ClientIdentityFromContext(ctx) || event.Metadata["command_id"] != result.CommandID {
+				t.Fatalf("incorrect command origin: %+v", event)
+			}
+		case session.EventTerminalCommandOutputStarted:
+			if event.Actor != string(session.ActorSystem) {
+				t.Fatalf("protocol event actor = %s", event.Actor)
+			}
 		}
 	}
 	if got := events[2].Metadata["command"]; got != "printf command-output" {
