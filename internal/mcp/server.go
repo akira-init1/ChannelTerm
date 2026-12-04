@@ -28,7 +28,7 @@ var (
 	ErrRequiredCursor = errors.New("cursor is required for wait tools")
 )
 
-const serverInstructions = `cterm means ChannelTerm. terminal_list_sessions finds Sessions. Writers: register client_instance; use terminal_control and current version metadata. Agent raw keys need begin/renew/end; never retry interrupted input. Idle Bash: terminal_exec; keys: terminal_write. Files: file_transfer; CLI: terminal_wait_file_transfer. For discovered devices: terminal_get_connection_decision; ask requires approval. terminal_close closes the Session for all clients. Lease and file-transfer controls are not for normal use.`
+const serverInstructions = `cterm means ChannelTerm. terminal_list_sessions lists Sessions. Terminal writers: client_instance + captured terminal_control. Reads/SSH files: ordinary arguments. Raw keys: begin/renew/end; never retry interrupted input. Bash: terminal_exec; keys: terminal_write. Files: file_transfer; CLI: terminal_wait_file_transfer. For discovered devices: terminal_get_connection_decision; ask requires approval. terminal_close closes the Session for all clients. Lease and file-transfer controls are not for normal use.`
 
 // NewServer creates an MCP Server backed by registry and reports version in
 // protocol implementation metadata. An empty version is reported as devel.
@@ -408,7 +408,10 @@ func (a *adapter) handler(exposed exposedTool, httpTransport bool) protocol.Tool
 		ctx, finish := app.BeginAgentActivity(ctx, exposed.name)
 		var callErr error
 		defer func() { finish(activityOutcome(response, responseErr, callErr)) }()
-		if exposed.name == "terminal_enter_uboot" || exposed.name == "terminal_control" {
+		switch exposed.name {
+		case "terminal_enter_uboot", "terminal_control", "terminal_read", "terminal_wait",
+			"terminal_read_activity", "terminal_wait_activity", "terminal_session_events",
+			"terminal_read_device_events", "terminal_wait_device_event", "terminal_wait_file_transfer", "file_transfer":
 			if original, ok := ctx.Value(httpRequestContextKey{}).(context.Context); ok {
 				// Cancellation notifications cannot find a different ephemeral
 				// stateless session. Tie only this operation to its original HTTP

@@ -15,7 +15,7 @@ ChannelTerm 让你和 AI 客户端共享真实的串口或 SSH 终端：读取�
 
 对于短暂的启动窗口，可由 Host 打断 U-Boot 并确认提示符。排查失败时可导出诊断 ZIP，按需包含原始字节。Agent 需要当前串口登记上的 `uboot` 授权。 [U-Boot 与诊断操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
 
-所有 Session 现在默认采用经过身份验证的操作控制。新版 CLI/Electron 自动适配；旧写入客户端和无身份 stdio 需要迁移。人工接管先撤销旧操作的写入，再执行恢复，并持续暂停 AI，直到明确允许。无法确认恢复时可能关闭 Session；不重放被打断的输入。参见[迁移指南](docs/getting-started/http-authentication-migration.md#default-controlled-sessions)。
+所有 Session 现在默认采用经过身份验证的操作控制。新版 CLI/Electron 自动适配；旧写入客户端和无身份 stdio 需要迁移。人工接管先阻止冲突的终端操作，再执行恢复。该终端的 Agent 输入暂停，直到人工明确放行。单独获准的 SSH 文件传输在接管期间可以继续，也可以新建。无法确认恢复时可能关闭 Session；不重放被打断的输入。参见[迁移指南](docs/getting-started/http-authentication-migration.md#default-controlled-sessions)。
 
 在 Electron 中，「禁止 AI 访问」可持续保护已保存的连接，重连后仍然生效。临时接管后，原 Agent 默认最多等待三分钟，由用户明确交还。详见[终端列表与控制](docs/reference/gui-menus.md#terminal-directory-and-naming)。
 

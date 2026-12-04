@@ -107,6 +107,14 @@ func TestLastHumanMonitorClosesOriginalSessionWithoutSweep(t *testing.T) {
 }
 
 func TestDetachDuringActiveCallClosesWhenCallCompletes(t *testing.T) {
+	for _, bounded := range []bool{false, true} {
+		t.Run(map[bool]string{false: "instance-owned", true: "request-owned"}[bounded], func(t *testing.T) {
+			checkDetachDuringCall(t, bounded)
+		})
+	}
+}
+
+func checkDetachDuringCall(t *testing.T, bounded bool) {
 	a, ctx, _ := idleFixture(t)
 	a.idle.policy.ReleaseOnDetach = true
 	human := WithClientAccess(WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-human", Kind: "user"}), ClientAccess{Manage: true})
@@ -115,12 +123,17 @@ func TestDetachDuringActiveCallClosesWhenCallCompletes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, q := registerInstance(t, a, ctx)
-	bound, err := a.BindClientInstance(WithInstanceProof(ctx, q), "mcp")
-	if err != nil {
-		t.Fatal(err)
+	var done func()
+	if bounded {
+		_, done, err = a.BeginBoundedRead(ExternalControl(ctx), "board", "terminal_read")
+	} else {
+		_, q := registerInstance(t, a, ctx)
+		bound, bindErr := a.BindClientInstance(WithInstanceProof(ctx, q), "mcp")
+		if bindErr != nil {
+			t.Fatal(bindErr)
+		}
+		_, done, err = a.BeginClientCall(bound, "board", "active-work", true)
 	}
-	_, done, err := a.BeginClientCall(bound, "board", "active-work", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -349,6 +362,31 @@ func TestIdleExitFencesAdmissionAndWaitsForIndependentWork(t *testing.T) {
 	}
 	if _, _, err := a.beginHostWork(ctx, ""); !errors.Is(err, ErrHostDraining) {
 		t.Fatal(err)
+	}
+}
+
+func TestBoundedReadRetainsOnlyItsOriginalRegistration(t *testing.T) {
+	a, ctx, now := idleFixture(t)
+	sweepIdle(t, a)
+	read, done, err := a.BeginBoundedRead(ExternalControl(ctx), "board", "terminal_read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Minute)
+	sweepIdle(t, a)
+	if _, ok := a.manager.Get("other"); ok {
+		t.Fatal("bounded read kept another registration alive")
+	}
+	if _, ok := a.manager.Get("board"); !ok || read.Err() != nil {
+		t.Fatal("target reclaimed during the read")
+	}
+	done()
+	done()
+	sweepIdle(t, a)
+	*now = now.Add(time.Minute)
+	sweepIdle(t, a)
+	if _, ok := a.manager.Get("board"); ok {
+		t.Fatal("finished read retained the registration")
 	}
 }
 

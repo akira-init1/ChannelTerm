@@ -17,8 +17,8 @@ no GUI-specific lifecycle or authentication policy is added to Core.
 The standalone Host supplies its saved resource catalog to Application. Discovery projects the public fields using the resource grants and the credential generation verified at request authentication. A list captures one immutable file-grant publication, then filters by the original verified registration, credential write ceiling and current endpoint restrictions. The caller sees the authorized protocol/direction pairs. Each task still goes through live admission. It does not enumerate hardware, acquire leases or retain Sessions. [Discovery contract](../reference/mcp-tools.md#saved-channel-discovery).
 
 For a managed transfer, an immutable saved ID or an exact nickname visible to the credential resolves to the confirmed live registration. The Host captures that registration for execution. Renaming or reusing the nickname cannot retarget the task. Both
-Channel and Session selectors pass through the same file grant, Session control and worker
-admission checks. Renaming a Channel preserves its ID. A removed or disconnected Channel cannot
+Channel and Session selectors pass through the same file grant and worker admission checks.
+Serial transfers also need control of the terminal stream. Renaming a Channel preserves its ID. A removed or disconnected Channel cannot
 start a new transfer. A saved Channel request can omit its protocol. Application chooses from the verified backend and this credential's grants for the requested direction under the transfer admission lock. SSH prefers SFTP and can select SCP when only SCP is granted. An exact retry returns the original task and protocol to its owner.
 
 Human management can associate an exact saved ID with an open registration for the verified
@@ -929,7 +929,7 @@ CLI and Electron are narrow consumers of this same application snapshot.
 
 ## Default Session control and recovery
 
-Application owns control alongside its existing lease coordinator. Every protocol writer needs an
+Application owns control alongside its existing lease coordinator. Every client writing the shared terminal stream needs an
 authenticated user/agent, a registered instance and a captured control generation. Agent raw writes
 also need an explicit operation scope. Scope/lease admission shares the write gate; each payload
 and each short-write continuation rechecks control. Reader cursors remain independent. Ordinary
@@ -946,9 +946,11 @@ transport call cannot be recalled. Recovery cannot prove that a reboot or backgr
 stopped. A verified end marker accounts for the writes of a completed, automatically scoped terminal command, so a later idle takeover keeps the Session open. Known command/transfer recovery waits at most ten seconds before closing. A successful
 human takeover pins control to that instance. Releasing the pause requires the controller or its valid target-bound delegate and advances the generation. No operation or input is automatically replayed.
 
-SSH takeover captures the Agent file tasks on the original login when the pause takes effect.
-It dispatches their cancellation after releasing the admission locks. Reconnecting during
-cleanup cannot redirect that cancellation or publish recovery events on the replacement Session.
+A terminal takeover fences the captured stream registration. A serial file worker uses that
+stream and participates in recovery. SFTP/SCP workers use independent SSH channels. Tasks in
+flight and new transfers on a verified login remain subject to their own file grants. Revoking
+a file permission stops its matching workers. Endpoint-wide manual protection also fences file
+admission. An explicit connection release affects dependent workers on that registration.
 
 Control records are volatile and limited to 256 live Session registrations. Dead registrations are
 pruned; live human pauses are never evicted. Scopes have a 30-second TTL. Accepted Host-managed
@@ -1042,9 +1044,8 @@ A fully idle exit additionally requires no Sessions, live non-agent instances, a
 work, debug operations, leases, active writes, recovery or pending closes. After its separate grace,
 Application irreversibly fences new registration/setup/call admission and asks the composition root
 to cancel its server context. HTTP performs its existing bounded graceful shutdown. A new operation
-that wins admission prevents exit; a late one receives `host_draining`. Session reads on a reclaiming
-Host require a registered instance (`instance_required` for old clients); retained monitoring should
-also declare a Session use across polling/thinking gaps. Existing write authorization is unchanged.
+that wins admission prevents exit; a late one receives `host_draining`. A bounded terminal read holds its captured registration until the request ends. Retained monitoring
+uses a registered instance and explicit Session use across polling gaps. Existing write authorization is unchanged.
 
 Raw output, activity and structured event reads require a declared reader at the Application
 boundary. Application captures the stream and policy endpoint together. A compound request
@@ -1062,6 +1063,16 @@ connection and discards their results upon revocation. Session aliases and view 
 authority. An interrupted operation retains its original authenticated instance, generation and
 deadline. One live request may wait for explicit release. Timeout never grants writes.
 See [the protocol](../reference/mcp-tools.md#session-control).
+
+### First trusted submission
+
+A client that can bind an intent to its target and control generation before queuing it must
+preserve that earlier binding. A third-party HTTP client can hold a private draft beyond a
+takeover and subsequent release. The Host cannot determine when an intent first submitted
+after release was composed. It can check the presenting credential, original registration,
+operation grant and applicable control at submission. Known stale proofs, interrupted workers
+and uncertain results must never be renewed or replayed. Generic managed terminal commands
+still require a participating client to present the current instance and captured control.
 
 ## Agent administration
 

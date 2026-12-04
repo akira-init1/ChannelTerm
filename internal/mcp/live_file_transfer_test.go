@@ -280,9 +280,11 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		t.Fatal("read-only credential started a transfer after receiving a live file grant")
 	}
 	closeReader()
+	plain, _, closePlain := connectFixtureClient(t, registry, agent, false)
+	defer closePlain()
 	start := func(q map[string]any) string {
 		t.Helper()
-		res := callTool(t, client, "file_transfer", q)
+		res := callTool(t, plain, "file_transfer", q)
 		if res.IsError {
 			t.Fatal(resultText(t, res))
 		}
@@ -413,7 +415,12 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	peer.reject.Store(false)
 	echo()
 	for _, action := range []string{"cancel", "status", "takeover", "revoke"} {
-		peer.hold.Store(true)
+		pause := &channelPause{arrived: make(chan struct{}), resume: make(chan struct{})}
+		if action == "takeover" {
+			peer.pauseNext.Store(pause)
+		} else {
+			peer.hold.Store(true)
+		}
 		q := args("sftp", "blocked-"+action, "receive", "/target", "blocked-"+action)
 		if action == "status" {
 			q["timeout_seconds"] = 1
@@ -421,6 +428,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		task := start(q)
 		var pending gossh.NewChannel
 		select {
+		case <-pause.arrived:
 		case pending = <-peer.pending:
 		case <-time.After(3 * time.Second):
 			t.Fatal("missing blocked channel")
@@ -469,9 +477,29 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 			if state["state"] != "human" {
 				t.Fatal(state)
 			}
-			deny()
+			stale, err := plain.CallTool(t.Context(), &protocol.CallToolParams{
+				Name: "file_transfer", Arguments: args("sftp", "old-scope", "receive", "/target", "old-scope"),
+				Meta: protocol.Meta{"io.channelterm/control": proof},
+			})
+			if err != nil || !stale.IsError {
+				t.Fatal("accepted a file request carrying an invalidated terminal proof", err)
+			}
+			close(pause.resume)
+			for _, item := range []struct{ id, path string }{
+				{task, "blocked-takeover"},
+				{start(args("sftp", "after-takeover", "receive", "/target", "after-takeover")), "after-takeover"},
+			} {
+				if s := finish(item.id, "status"); s["state"] != "completed" {
+					t.Fatal("PTY takeover interrupted independent file task", s)
+				}
+				body, err := os.ReadFile(filepath.Join(root, item.path))
+				if err != nil || !bytes.Equal(body, fixtureBody) {
+					t.Fatal("download after PTY takeover differs", err)
+				}
+			}
 			changeControl("allow", state)
-			observation = "status"
+			echo()
+			continue
 		}
 		s := finish(task, observation)
 		if action == "revoke" && (s["state"] != "cancelled" || s["stop_reason"] != "permission_revoked") {
@@ -481,7 +509,7 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 		if err := pending.Reject(gossh.ResourceShortage, "late reply"); err != nil {
 			t.Fatal(err)
 		}
-		if (action == "cancel" || action == "takeover") && s["state"] != "cancelled" || action == "status" && (s["state"] != "failed" || !strings.Contains(fmt.Sprint(s["error"]), "deadline")) {
+		if action == "cancel" && s["state"] != "cancelled" || action == "status" && (s["state"] != "failed" || !strings.Contains(fmt.Sprint(s["error"]), "deadline")) {
 			t.Fatal(s)
 		}
 		echo()

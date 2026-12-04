@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -105,14 +106,28 @@ func listMCPBridges(ctx context.Context, endpoint string) ([]app.BridgeSummary, 
 	var result struct {
 		Bridges []app.BridgeSummary `json:"bridges"`
 	}
-	err := queryDebugInventory(ctx, endpoint, "debug_bridge_list", &result)
+	err := queryMCPInventory(ctx, endpoint, "debug_bridge_list", &result)
 	return result.Bridges, err
 }
 
-// queryDebugInventory owns a short-lived authenticated connection. Keep the
+// queryMCPInventory owns a short-lived authenticated connection. Keep the
 // query deadline active through response reads and detached SDK cleanup.
-func queryDebugInventory(ctx context.Context, endpoint, tool string, result any) error {
+func queryMCPInventory(ctx context.Context, endpoint, tool string, result any) error {
+	// A delegated child reuses its command-scoped instance. A new registration
+	// cannot redeem the same single-use delegation, and omitting the proof
+	// would turn a scoped request into an account-wide query.
+	if os.Getenv("CHANNELTERM_CLIENT_DELEGATION") != "" {
+		client, _, err := connectMCPClient(ctx, endpoint)
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		return callMCPTool(ctx, client, tool, map[string]any{}, result)
+	}
 	token, err := loadHTTPClientToken()
+	if owned, ok := ctx.Value(localHTTPTokenKey{}).(string); ok {
+		token, err = owned, nil
+	}
 	if err != nil {
 		return err
 	}
@@ -130,13 +145,8 @@ func queryDebugInventory(ctx context.Context, endpoint, tool string, result any)
 	if err != nil {
 		return err
 	}
-	wrapped, presenceErr := newInstanceMCPClient(ctx, client, endpoint)
-	if presenceErr != nil {
-		_ = client.Close()
-		return presenceErr
-	}
-	defer wrapped.Close()
-	return callMCPTool(ctx, wrapped, tool, map[string]any{}, result)
+	defer client.Close()
+	return callMCPTool(ctx, client, tool, map[string]any{}, result)
 }
 
 // queryHTTPTransport bounds every request by both its own context and the

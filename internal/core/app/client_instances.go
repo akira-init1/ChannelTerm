@@ -531,6 +531,38 @@ func (e *instanceRecord) proofTarget(proof InstanceProof) (string, error) {
 	return use.reference, nil
 }
 
+// BeginBoundedRead holds the resolved registration only for this observation.
+// Supplied instance or delegation restrictions still apply. An absent instance
+// has no persistent use and cannot keep the registration between requests.
+func (a *Application) BeginBoundedRead(ctx context.Context, target, label string) (context.Context, func(), error) {
+	if err := CheckClientAccess(ctx, ClientRead); err != nil {
+		return ctx, nil, err
+	}
+	if ctx.Value(instanceProofKey{}) != nil && ClientIdentityFromContext(ctx).InstanceID == "" {
+		return ctx, nil, ErrClientInstance
+	}
+	if ClientIdentityFromContext(ctx).InstanceID != "" {
+		return a.BeginClientCall(ctx, target, label, false)
+	}
+	ref, ok := a.manager.Reference(target)
+	if !ok || !a.matchesRequestRegistration(ctx, ref) {
+		return ctx, nil, ErrSessionNotFound
+	}
+	work, finish, err := a.beginHostWork(ctx, ref)
+	if err != nil {
+		return ctx, nil, err
+	}
+	return work, sync.OnceFunc(func() {
+		finish()
+		a.instances.mu.Lock()
+		_, pending := a.idle.detached[ref]
+		a.instances.mu.Unlock()
+		if pending {
+			_ = a.reclaimDetached(context.WithoutCancel(ctx), ref)
+		}
+	}), nil
+}
+
 // BeginClientCall tracks a request against its resolved Session until completion.
 // Its cleanup is idempotent, and does not clear captured provenance used by async work.
 func (a *Application) BeginClientCall(ctx context.Context, target, label string, operation bool) (context.Context, func(), error) {

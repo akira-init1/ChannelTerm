@@ -403,15 +403,10 @@ func isLocalMCPEndpoint(endpoint string) bool {
 // closes its client immediately after the snapshot. It never attaches to or
 // changes a remote Session.
 func listMCPSessions(ctx context.Context, endpoint string) ([]mcpListedSession, error) {
-	client, _, err := connectMCPClient(ctx, strings.TrimSpace(endpoint))
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = client.Close() }()
 	var result struct {
 		Sessions []mcpListedSession `json:"sessions"`
 	}
-	if err := callMCPTool(ctx, client, "terminal_list_sessions", map[string]any{}, &result); err != nil {
+	if err := queryMCPInventory(ctx, strings.TrimSpace(endpoint), "terminal_list_sessions", &result); err != nil {
 		return nil, err
 	}
 	if result.Sessions == nil {

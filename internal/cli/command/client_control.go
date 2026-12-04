@@ -36,7 +36,10 @@ func (c controlProofClient) CallTool(ctx context.Context, q *protocol.CallToolPa
 }
 
 func (c *instanceMCPClient) controlMetadata(ctx context.Context, q *protocol.CallToolParams) (string, error) {
-	if q.Name == "terminal_control" || q.Name == "client_instance" {
+	// Reads never start/renew scopes or require generation metadata.
+	switch q.Name {
+	case "debug_start", "debug_command", "debug_stop", "debug_events", "debug_bridge_start", "debug_bridge_renew", "debug_bridge_close", "debug_bridge_restore", "debug_bridge_report", "terminal_write", "terminal_write_leased", "terminal_acquire_lease", "terminal_renew_lease", "terminal_release_lease", "terminal_report_file_transfer", "terminal_file_transfer_checkpoint", "terminal_exec", "terminal_enter_uboot", "terminal_close", "terminal_begin_file_transfer_cancel", "terminal_resolve_file_transfer_cancel", "terminal_export_diagnostics":
+	default:
 		return "", nil
 	}
 	encoded, err := json.Marshal(q.Arguments)
@@ -60,12 +63,6 @@ func (c *instanceMCPClient) controlMetadata(ctx context.Context, q *protocol.Cal
 		c.controls.mu.Unlock()
 	}
 	if args.SessionID == "" {
-		return "", nil
-	}
-	// Reads never start/renew scopes or require generation metadata.
-	switch q.Name {
-	case "debug_start", "debug_command", "debug_stop", "debug_events", "debug_bridge_start", "debug_bridge_renew", "debug_bridge_close", "debug_bridge_restore", "debug_bridge_report", "terminal_write", "terminal_write_leased", "terminal_acquire_lease", "terminal_renew_lease", "terminal_release_lease", "terminal_report_file_transfer", "terminal_file_transfer_checkpoint", "terminal_exec", "terminal_enter_uboot", "terminal_close", "terminal_begin_file_transfer_cancel", "terminal_resolve_file_transfer_cancel", "terminal_export_diagnostics":
-	default:
 		return "", nil
 	}
 	if captured, ok := ctx.Value(capturedInputControlKey{}).(app.ControlProof); ok {

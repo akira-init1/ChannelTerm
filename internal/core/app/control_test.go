@@ -312,7 +312,7 @@ func TestControlTakeoverPinsHumanAndRequiresExplicitAllow(t *testing.T) {
 	}
 }
 
-func TestTakeoverCancelsOnlySSHWorkersPresentAtFence(t *testing.T) {
+func TestPTYTakeoverPreservesSSHWorkersAcrossRegistrationReplacement(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	user := controlTestClient(t, a, "CL-human", "user")
 	const id = "ssh-board"
@@ -368,8 +368,8 @@ func TestTakeoverCancelsOnlySSHWorkersPresentAtFence(t *testing.T) {
 	if _, err := a.TakeControl(user, ref, controlProof(scope)); err != nil {
 		t.Fatal(err)
 	}
-	if first.Err() == nil || unrelated.Err() != nil || later == nil || later.Err() != nil {
-		t.Fatal("takeover cancellation did not match the workers present at the fence")
+	if first.Err() != nil || unrelated.Err() != nil || later == nil || later.Err() != nil {
+		t.Fatal("terminal takeover interrupted an independent SSH worker")
 	}
 }
 

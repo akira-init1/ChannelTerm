@@ -94,7 +94,7 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 			if denied := finish(); denied != nil {
 				result = nil
 				callErr = denied
-			} else if callErr != nil {
+			} else if callErr != nil && t.Name() != "file_transfer" {
 				if notice, ok := t.application.InterruptedNoticeForRequest(guarded, callTarget); ok && notice.Status != "allowed" {
 					reply := localizeWait(notice)
 					result = tool.Result{"wait": reply}
@@ -117,8 +117,18 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 				return nil, err
 			}
 		}
+		// File actions bind their own worker or retained task in Application.
+		// A second Session use here would tie admission to a foreground instance.
+		if t.Name() == "file_transfer" {
+			return t.Tool.Call(ctx, input)
+		}
 		var done func()
-		ctx, done, err = t.application.BeginClientCall(ctx, callTarget, t.Name(), effect != app.ClientRead)
+		switch t.Name() {
+		case "terminal_read", "terminal_read_activity", "terminal_session_events", "terminal_wait_file_transfer":
+			ctx, done, err = t.application.BeginBoundedRead(ctx, callTarget, t.Name())
+		default:
+			ctx, done, err = t.application.BeginClientCall(ctx, callTarget, t.Name(), effect != app.ClientRead)
+		}
 		if err != nil {
 			return nil, err
 		}

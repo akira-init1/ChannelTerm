@@ -57,7 +57,7 @@ func (a *Application) DiscoverChannels(ctx context.Context) ([]ChannelInfo, erro
 			info.Capabilities = append(info.Capabilities, "channel.connect")
 			if g, ok := logins[c.ID]; ok && g.Matches(c) {
 				key := connectionKey(c.Backend, savedEndpoint(c))
-				if a.checkConnectionAccess(ctx, key) == nil && a.checkTransferPause(ctx, key, ref) == nil {
+				if a.checkConnectionAccess(ctx, key) == nil && a.checkLoginPause(ctx, key) == nil {
 					info.Permissions = append(info.Permissions, "channel.connect")
 				}
 			}
@@ -143,7 +143,7 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 	if len(permissions) == 0 {
 		return info
 	}
-	if a.checkTransferPause(ctx, key, ref) == nil {
+	if saved.Backend == "ssh" || manualClient(ctx) || !a.sessionPaused(ref) {
 		info.Permissions = append(info.Permissions, permissions...)
 		info.Availability = "file_granted"
 	}
@@ -391,8 +391,8 @@ func (a *Application) ChannelControlProof(ctx context.Context, id, nickname stri
 			}
 		}
 	}
-	if err := a.checkTransferPause(guarded, a.connectionFor(ref), ref); err != nil {
-		return ControlProof{}, err
+	if !manualClient(guarded) && a.sessionPaused(ref) {
+		return ControlProof{}, ErrAgentPaused
 	}
 	status, err := a.SessionControl(guarded, ref)
 	if command.revoked() {

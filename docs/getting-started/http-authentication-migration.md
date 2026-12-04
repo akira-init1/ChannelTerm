@@ -69,9 +69,9 @@ and selecting among duplicate names.
 ## Default controlled Sessions
 
 All current Sessions require the control protocol; there is no opt-in compatibility mode. Upgrade
-CLI and Electron together with the Host. Generic MCP writers must register `client_instance`, renew
+CLI and Electron together with the Host. Generic MCP terminal writers must register `client_instance`, renew
 presence, read `terminal_control status`, and attach the captured instance/control metadata to each
-mutation. An agent's default `begin` now covers one raw payload or one lease. Clients using a
+controlled terminal mutation. Independent SSH file tasks use their own grants and task-scoped references. An agent's default `begin` now covers one raw payload or one lease. Clients using a
 single proof across multiple operations must pass `multi_call: true`, renew during the sequence
 and end as soon as it finishes. Use an independent
 registered HTTP agent credential with a write grant; local stdio has no authenticated user/agent and
@@ -104,8 +104,8 @@ Protocol details and limits are in [Session control](../reference/mcp-tools.md#s
 
 ## Readers on reclaiming Hosts
 
-Standalone HTTP Hosts reclaim unused Sessions by default. On a reclaiming Host, old Session
-readers must migrate to `client_instance` proofs. Write access requires a separate grant.
+Standalone HTTP Hosts reclaim unused Sessions by default. On a reclaiming Host, an authorized bounded read retains its registration
+for the request. Write access requires a separate grant.
 Register an authorized observe or monitor use for each Session that must survive polling or
 thinking gaps, renew the instance, and explicitly unuse/end on exit. An operation scope
 allows delegation. The Session can become idle while that scope has no admitted work.

@@ -40,12 +40,19 @@ type filePeer struct {
 	hostFingerprint                       string
 	socket                                atomic.Pointer[net.TCPConn]
 	hold, reject                          atomic.Bool
+	pauseNext                             atomic.Pointer[channelPause]
 	refused                               atomic.Int32
 	pending                               chan gossh.NewChannel
 	pty                                   chan gossh.Channel
 	authenticated, channels, keyExchanges atomic.Int32
 	mu                                    sync.Mutex
 	stored                                []byte
+}
+
+// channelPause holds one real SSH channel open until the test permits admission.
+type channelPause struct {
+	arrived chan struct{}
+	resume  chan struct{}
 }
 
 type fixtureHostSigner struct {
@@ -131,6 +138,14 @@ func liveFilePeerWithShell(t *testing.T, auth string, logins int, next gossh.Sig
 			if open.ChannelType() != "session" {
 				open.Reject(gossh.UnknownChannelType, "fixture session only")
 				continue
+			}
+			if pause := peerState.pauseNext.Swap(nil); pause != nil {
+				close(pause.arrived)
+				select {
+				case <-pause.resume:
+				case <-t.Context().Done():
+					return
+				}
 			}
 			if peerState.hold.Load() {
 				peerState.pending <- open

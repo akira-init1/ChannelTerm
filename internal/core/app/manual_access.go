@@ -306,24 +306,31 @@ func (a *Application) SetSavedConnectionPolicy(ctx context.Context, transport, e
 	return a.setConnectionPolicy(ctx, key, enabled)
 }
 
-// checkTransferPause checks the original registration and, for SSH, other
-// paused shells at the same login. A dedicated SSH target has no registration.
-func (a *Application) checkTransferPause(ctx context.Context, key config.ManualConnection, reference string) error {
+// A delegated login may open a shell. Preserve its existing endpoint pause
+// during connection setup, independently of file subsystem admission.
+func (a *Application) checkLoginPause(ctx context.Context, key config.ManualConnection) error {
 	if manualClient(ctx) {
 		return nil
 	}
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
-	return a.transferPauseLocked(key, reference)
-}
-
-func (a *Application) transferPauseLocked(key config.ManualConnection, reference string) error {
 	for _, r := range a.leases.controls.entries {
-		if r.view.AIPaused && (r.reference == reference || key.Transport == "ssh" && a.connectionFor(r.reference) == key) {
+		if r.view.AIPaused && a.connectionFor(r.reference) == key {
 			return ErrAgentPaused
 		}
 	}
 	return nil
+}
+
+func (a *Application) sessionPaused(ref string) bool {
+	a.leases.mu.Lock()
+	defer a.leases.mu.Unlock()
+	return a.sessionPausedLocked(ref)
+}
+
+func (a *Application) sessionPausedLocked(ref string) bool {
+	r := a.leases.controls.entries[ref]
+	return r != nil && r.view.AIPaused
 }
 
 func (a *Application) setConnectionPolicy(ctx context.Context, key config.ManualConnection, enabled bool) error {

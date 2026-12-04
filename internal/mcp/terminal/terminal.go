@@ -1636,6 +1636,10 @@ func decodeInput(input json.RawMessage, destination any) error {
 // caller validates before invoking this helper.
 func waitContext(parent context.Context, timeoutMS *int64) (context.Context, context.CancelFunc, error) {
 	if timeoutMS == nil {
+		if app.ClientIdentityFromContext(parent).InstanceID == "" {
+			ctx, cancel := context.WithTimeout(parent, maxWaitTimeout)
+			return ctx, cancel, nil
+		}
 		return parent, func() {}, nil
 	}
 	if *timeoutMS <= 0 {

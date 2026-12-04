@@ -1284,6 +1284,8 @@ mismatch, and cancellation. See the focused
 
 ## `list`
 
+Session and debugger inventory queries use the authenticated request without creating or renewing a client instance. A delegated CLI invocation retains its original scope.
+
 Purpose: combine local serial discovery, saved profiles, and an optional MCP Session snapshot
 without opening a port or changing configuration.
 
@@ -1382,8 +1384,8 @@ companion. Persistent HTTP Hosts may explicitly select `--idle-session-timeout 3
 are in [Host idle policy](configuration.md#host-idle-policy). Attachment-owned Hosts retain their
 original owner-driven lifetime. The source label does not authenticate a user or client.
 
-CLI attach already registers a monitor use; active commands and leases remain protected. Legacy
-readers on a reclaiming Host must register an instance and retain an explicit use between reads.
+CLI attach registers a monitor use. Active commands and leases remain protected. A bounded read
+holds the registration for that call. To keep it open between reads, register an instance and an explicit use.
 Plain `list` does not keep devices open. A reclaimed Session cannot be reattached: explicitly open
 its endpoint again. A Host that exits does not wake on HTTP traffic. No input or interrupted command
 is replayed by cleanup, reconnection or a later launch.

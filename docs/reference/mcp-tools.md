@@ -11,7 +11,7 @@ distinguish single non-interactive Bash commands from raw or interactive writes,
 output or file-transfer wait tool, apply the discovery connection decision before a discovery-driven
 open, obtain explicit approval for an `ask` decision, treat Session close as shared-client
 destructive, reserve lease and file-transfer control tools for managed multi-step operations, and
-require registered instances and control versions for writers. Tool descriptions retain the native Linux GDB routing guidance.
+require registered instances and control versions for terminal writers. Tool descriptions retain the native Linux GDB routing guidance.
 
 Every tool advertised by `tools/list` includes an `outputSchema` for its structured result. Required
 properties are present on every successful result; optional properties describe conditional data,
@@ -43,7 +43,7 @@ active control operation. An invalid or retired HTTP bearer receives HTTP 401 be
 
 Each row includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), `capabilities`, `permissions`, `state` and `availability`. Backend capabilities include `terminal.read`, `terminal.write`, `terminal.exec` and the supported `file.<protocol>.<direction>` operations. Serial uses `serial`; SSH uses `scp` and `sftp`. `send` means upload to the device and `receive` means download to the Host. These describe backend support. They do not authorize an operation.
 
-`permissions` starts with `channel.discover`. A verified open binding can also report the exact protocol and direction independently granted to this credential issuance on this registration. For example, `file.sftp.send` only covers SFTP uploads. The Host withholds file permissions when the service is disabled, the credential lacks write access, or an operator has blocked Agent operations on that endpoint. An unbound resource reports `unbound` and `no_bound_session`. A bound resource reports `connected`. Its availability is `file_granted` when a file permission is effective, `terminal_granted` when a terminal permission is effective without a file grant, and `discovery_only` otherwise. `terminal.exec` permits a managed command subject to the Host write setting and current control checks. `terminal.read` permits inspection of the bound terminal. `terminal.write` permits raw input when the Host write ceiling and live control checks also allow it. Starting a task still requires a fresh control proof and admission. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted.
+`permissions` starts with `channel.discover`. A verified open binding can also report the exact protocol and direction independently granted to this credential issuance on this registration. For example, `file.sftp.send` only covers SFTP uploads. The Host withholds file permissions when the service is disabled, the credential lacks write access, or an operator has blocked Agent operations on that endpoint. An unbound resource reports `unbound` and `no_bound_session`. A bound resource reports `connected`. Its availability is `file_granted` when a file permission is effective, `terminal_granted` when a terminal permission is effective without a file grant, and `discovery_only` otherwise. `terminal.exec` permits a managed command subject to the Host write setting and current control checks. `terminal.read` permits inspection of the bound terminal. `terminal.write` permits raw input when the Host write ceiling and live control checks also allow it. Serial transfers require current terminal control. Independent SSH transfers require file admission on the verified connection or approved profile. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted.
 
 `channel_connect` accepts only `{"channel_id":"CH-<id>"}`. Register a root client instance on the authenticated Agent HTTP route and send its instance proof. The executing Host verifies an independent connection delegation. Success returns `channel_id` and a boolean `reused`. A new connection takes ownership and opens the pinned account's PTY. Reuse checks the live connection against current trust and approved credentials. The receipt carries no terminal data or control proof. Discovery can advertise `channel.connect` for a visible, eligible SSH Channel. Reading the directory never initiates SSH. A new request after Host restart requires a persistent delegation. A verified connect also activates any separately approved persistent business operations for this caller on the current registration. Inspect `channel_info` for effective permissions and obtain fresh control proofs before starting work. [Administrator setup](cli.md#saved-channels).
 
@@ -51,7 +51,7 @@ The SSH host key fingerprint stays in the operator's catalog. Agent discovery do
 
 ## Client instance presence
 
-`client_instance` is presence bookkeeping, required for protocol writers and for Session readers on Hosts that enable idle reclamation; it remains optional for readers on keep-mode Hosts.
+`client_instance` is presence bookkeeping, used by terminal writers and persistent monitors. Bounded terminal reads and independent SSH file tasks can use a credential without registering an instance.
 It grants no device writes, management authority, lease or cross-call control scope. The existing
 per-request credential/grant checks continue to apply. All successful results include `action`.
 
@@ -252,10 +252,11 @@ It does not upload bytes from another MCP client's computer. Enable the
   `sources` (1..128 literal paths) and `destination`. Select one target. Use `channel` for an exact visible nickname, `channel_id` for an immutable saved ID, or `session_id` for a live Session. A saved Channel needs a verified open binding. Resolving a nickname requires catalog visibility for this credential.
   With a saved Channel, omit `transport` to use serial or the first authorized SSH protocol for this direction (SFTP, then SCP). An explicit protocol must be authorized. The task fixes its protocol before device I/O; a service or transfer failure ends that attempt. Live Session and dedicated profile starts require `transport=serial|sftp|scp` as appropriate.
   A saved Channel file rule becomes effective after the executing Host binds the verified registration and publishes the rule. See [persistent Channel file permissions](configuration.md#persistent-channel-file-permissions).
-  For a saved Channel, first call `terminal_control` with `action=status` and the same `channel` or `channel_id`.
-  A client with a current file grant on an enabled service receives a `proof` containing the current version and any operation ID. Disabling the service or pausing the Agent withholds the proof. Pass it in the start call's
-  `_meta["io.channelterm/control"]`. SSH also accepts `ssh_profile` for a dedicated connection. Both live selectors require current
-  Session control, instance metadata and a grant for this credential issuance, protocol and direction.
+  For serial, obtain the original registration's control proof with `terminal_control action=status`
+  and supply it with the instance metadata on start. SFTP/SCP on a verified SSH registration or
+  dedicated `ssh_profile` needs only the business arguments and the corresponding file grant.
+  An explicitly supplied instance or control proof still constrains the request; a rejected
+  request must not be resubmitted with its constraints removed.
   The Host checks the saved endpoint and SSH peer against the captured registration. An admitted
   SSH task can finish after the remote shell exits. Explicit disconnect or loss of the physical
   connection interrupts its file tasks. No credentials, key paths, globs or
@@ -301,8 +302,7 @@ reports `session_transfer_id`, correlating the existing Session events; use the 
 this tool's status/cancel. Existing CLI events, waits and cancellation tools remain compatible.
 
 Start/cancel require write access, even for downloads. Status requires read access and the same
-authenticated client. Unregistered stdio is read-only under default Session control; start requires a registered
-identity/instance and configured grants. At most four tasks run concurrently and 128 retry records are retained; admission evicts
+authenticated client. Unregistered stdio is read-only under default Session control; start requires a verified credential and configured grants. Serial also requires its live instance and control proof. At most four tasks run concurrently and 128 retry records are retained; admission evicts
 the oldest completed record. Exact `request_id` retries are deduplicated only while retained in
 this Host process; conflicting reuse fails. No persistent resume/replay survives Host restart.
 On a standalone Host, a start that cannot record the transfer ID fails before device work.
@@ -1547,10 +1547,10 @@ automatic re-execution. Manual shell GDB that has no registered structured obser
 
 ## Session control
 
-All Sessions are controlled by default. This is a breaking change for old writers: missing registered
+All Sessions are controlled by default. For terminal writers, missing registered
 identity, live instance proof or control version returns `control_required`. Unregistered stdio is
-read-only; use a registered HTTP credential for writes. `client_instance` is optional for readers on keep-mode Hosts,
-but required for writers. See [migration](../getting-started/http-authentication-migration.md#default-controlled-sessions).
+read-only. Bounded reads can use ordinary arguments on both reclaiming and keep-mode Hosts.
+Independent SSH file tasks use their own operation grants and resource references. See [migration](../getting-started/http-authentication-migration.md#default-controlled-sessions).
 
 Each mutating Session request carries both `_meta["io.channelterm/instance"] = {id, secret}` and
 `_meta["io.channelterm/control"] = {version, operation_id?}`. Control metadata is public fencing data,
@@ -1627,7 +1627,7 @@ underlying complete decision. A source label describes composition, not authenti
 The tool requires Host-wide read access. It does not renew instances, acquire control, alter policy or open devices.
 See [configuration](configuration.md#host-idle-policy) and
 [reclamation semantics](../modules/application.md#host-idle-reclamation). On reclaiming Hosts,
-old Session readers receive `instance_required` and must register/use/renew explicitly. Once an
+a bounded read holds its registration until that call finishes. Without a registered instance, stream waits default to the existing 24-hour maximum. Closing the HTTP request cancels its wait. Persistent monitoring requires an explicit instance and Session use. Once an
 idle Host exit commits, new work receives `host_draining`. Neither error permits automatic input
 replay. `OPERATION_STATE` with `operation=idle_release`, `state=closing` and
 `reason=no_registered_use` records removal before ordinary Session Close.

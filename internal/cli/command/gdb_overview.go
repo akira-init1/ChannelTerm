@@ -14,7 +14,7 @@ import (
 
 func listMCPDebugOverview(ctx context.Context, endpoint string) (app.DebugOverview, error) {
 	var result app.DebugOverview
-	err := queryDebugInventory(ctx, endpoint, "debug_overview", &result)
+	err := queryMCPInventory(ctx, endpoint, "debug_overview", &result)
 	return result, err
 }
 

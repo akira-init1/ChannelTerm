@@ -776,12 +776,8 @@ func (a *Application) TakeControl(ctx context.Context, id string, p ControlProof
 	return result, err
 }
 
-// File admission takes the transfer lock before the lease lock. Publish the
-// pause and capture exactly the workers it affects in that same lock order.
-// The caller dispatches cancellation after releasing both locks.
+// Fence the original stream under the same lock as its control and lease.
 func (a *Application) fenceTakeover(ctx context.Context, t session.Session, ref string, p ControlProof) (ControlResult, func(), error) {
-	a.transfers.mu.Lock()
-	defer a.transfers.mu.Unlock()
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
 	r, err := a.controlLocked(t, ref)
@@ -814,13 +810,9 @@ func (a *Application) fenceTakeover(ctx context.Context, t session.Session, ref 
 	result := a.stopControlLocked(r, ClientIdentityFromContext(ctx), "user_interrupted")
 	lease := a.leases.leases[t.ID()]
 	cancel := r.cancel
-	fileCancels := a.transfers.agentCancellationsLocked(r.connection)
 	return result, func() {
 		if cancel != nil {
 			cancel(ErrControlInterrupted)
-		}
-		for _, stop := range fileCancels {
-			stop()
 		}
 		go a.recoverControl(r, lease, result)
 	}, nil

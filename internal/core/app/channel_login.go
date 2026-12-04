@@ -236,7 +236,7 @@ func (a *Application) ConnectSavedSSH(ctx context.Context, channelID string) (re
 			reused, err = false, denied
 		}
 	}()
-	if err := a.checkTransferPause(ctx, endpoint, ""); err != nil {
+	if err := a.checkLoginPause(ctx, endpoint); err != nil {
 		return false, err
 	}
 	check := func(ctx context.Context) error {
@@ -248,7 +248,7 @@ func (a *Application) ConnectSavedSSH(ctx context.Context, channelID string) (re
 		if err != nil || !permit.grant.Matches(row) {
 			return ErrClientPermissionDenied
 		}
-		if err := a.checkTransferPause(ctx, endpoint, ""); err != nil {
+		if err := a.checkLoginPause(ctx, endpoint); err != nil {
 			return err
 		}
 		return ctx.Err()

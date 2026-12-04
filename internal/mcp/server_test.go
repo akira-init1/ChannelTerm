@@ -855,6 +855,12 @@ func connectTestClientAs(t *testing.T, registry *tool.Registry, identity context
 
 func connectTestClientWithProof(t *testing.T, registry *tool.Registry, identity context.Context) (*protocol.ClientSession, app.InstanceProof, func()) {
 	t.Helper()
+	return connectFixtureClient(t, registry, identity, true)
+}
+
+// Plain SDK calls exercise business arguments without the interactive client's middleware.
+func connectFixtureClient(t *testing.T, registry *tool.Registry, identity context.Context, interactive bool) (*protocol.ClientSession, app.InstanceProof, func()) {
+	t.Helper()
 	server, err := NewServer(registry, "test")
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
@@ -865,13 +871,19 @@ func connectTestClientWithProof(t *testing.T, registry *tool.Registry, identity 
 		t.Fatalf("server Connect() error = %v", err)
 	}
 	client := protocol.NewClient(&protocol.Implementation{Name: "test-client", Version: "1.0"}, nil)
-	configureControl := configureControlTestClient(t, client)
+	var configureControl func(*protocol.ClientSession) app.InstanceProof
+	if interactive {
+		configureControl = configureControlTestClient(t, client)
+	}
 	clientSession, err := client.Connect(context.Background(), clientTransport, nil)
 	if err != nil {
 		_ = serverSession.Close()
 		t.Fatalf("client Connect() error = %v", err)
 	}
-	proof := configureControl(clientSession)
+	var proof app.InstanceProof
+	if configureControl != nil {
+		proof = configureControl(clientSession)
+	}
 	return clientSession, proof, func() {
 		_ = clientSession.Close()
 		_ = serverSession.Close()

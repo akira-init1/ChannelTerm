@@ -108,21 +108,6 @@ type transferRun struct {
 
 var errUnknownTransfer = errors.New("unknown file transfer for this client")
 
-// The caller holds the admission lock while capturing workers. A later
-// reconnect or request on the same login cannot join an earlier cancellation.
-func (c *transferCoordinator) agentCancellationsLocked(key config.ManualConnection) []context.CancelFunc {
-	if key.Transport != "ssh" {
-		return nil
-	}
-	var stops []context.CancelFunc
-	for _, run := range c.runs {
-		if run.connection == key && run.snapshot().Client.Kind == "agent" {
-			stops = append(stops, run.cancel)
-		}
-	}
-	return stops
-}
-
 func (r *transferRun) snapshot() TransferStatus {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -142,9 +127,6 @@ func (r *transferRun) update(f func(*TransferStatus)) {
 // required for trusted internal callers. Unregistered stdio is read-only.
 // Host shutdown joins admitted tasks through worker cleanup.
 func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) (TransferStatus, error) {
-	if err := RequireControlIdentity(ctx); err != nil {
-		return TransferStatus{}, err
-	}
 	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
 		return TransferStatus{}, err
 	}
@@ -259,13 +241,21 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 				return nil, ErrClientPermissionDenied
 			}
 		}
-		if err := a.CheckSessionControl(ctx, ref); err != nil {
-			return nil, err
+		// An explicit terminal proof is an earlier submission constraint, even
+		// for an SSH task that could otherwise start without terminal control.
+		if _, pinned := ctx.Value(controlProofKey{}).(ControlProof); pinned || q.Transport == "serial" {
+			if err := a.CheckSessionControl(ctx, ref); err != nil {
+				return nil, err
+			}
 		}
 		q.SessionID = ref
 		sessionID = target.ID()
 		key = registeredConnectionKey(metadata.Transport, endpoint)
 	} else {
+		if _, pinned := ctx.Value(controlProofKey{}).(ControlProof); pinned {
+			// A dedicated connection cannot satisfy a submitted terminal constraint.
+			return nil, ErrControlStale
+		}
 		if !owner.local && !c.profiles[q.SSHProfile].allowed.allows(owner, q.Transport, q.Direction) {
 			return nil, ErrClientPermissionDenied
 		}
@@ -289,7 +279,16 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	if q.TimeoutSeconds == 0 {
 		q.TimeoutSeconds = 3600
 	}
-	operationContext, finishUse, presenceErr := a.BeginClientCall(ctx, q.SessionID, "file_transfer", true)
+	// A credential-owned file worker holds its own usage reference. Preserve
+	// an explicitly supplied instance and its delegation restrictions.
+	var operationContext context.Context
+	var finishUse func()
+	var presenceErr error
+	if q.Transport != "serial" && ClientIdentityFromContext(ctx).InstanceID == "" {
+		operationContext, finishUse, presenceErr = a.beginHostWork(ctx, q.SessionID)
+	} else {
+		operationContext, finishUse, presenceErr = a.BeginClientCall(ctx, q.SessionID, "file_transfer", true)
+	}
 	if presenceErr != nil {
 		return nil, presenceErr
 	}
@@ -313,10 +312,10 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		}
 		key = connectionKey("ssh", profile.User+"@"+net.JoinHostPort(profile.Host, strconv.Itoa(port)))
 	}
-	if err := a.checkTransferPause(ctx, key, q.SessionID); err != nil {
+	if q.Transport == "serial" && !manualClient(ctx) && a.sessionPaused(q.SessionID) {
 		cancel()
 		finishUse()
-		return nil, err
+		return nil, ErrAgentPaused
 	}
 	worker, finishAccess, accessErr := a.guardConnection(worker, key)
 	if accessErr != nil {

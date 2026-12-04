@@ -142,7 +142,7 @@ func (a *Application) manageTemporaryResource(ctx context.Context, q BusinessGra
 	// These records grant only admission. Hardware ownership and Control
 	// remain live constraints checked again when actual work begins.
 	canAccess := open && !a.access.blocked[key]
-	fileEnabled := canAccess && c.fileServiceEnabledLocked() && writeAllowed && a.transferPauseLocked(key, ref) == nil
+	fileEnabled := canAccess && c.fileServiceEnabledLocked() && writeAllowed && (key.Transport == "ssh" || !a.sessionPausedLocked(ref))
 	for _, op := range view.Supported {
 		if m := terminalRuleOperation(&rule, op); m != nil {
 			if (*m)[q.AgentID] != q.Generation {

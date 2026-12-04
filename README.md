@@ -12,7 +12,7 @@ Use GDB to let AI set breakpoints, step through Linux programs, and inspect vari
 
 For short boot windows, let the Host interrupt U-Boot and verify the prompt. Export a diagnostic ZIP with optional raw bytes when investigating failures. Agents need the `uboot` grant on the serial registration. [U-Boot and diagnostic workflow](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
-All Sessions now use authenticated operation control. Current CLI/Electron clients adapt automatically; older writers and unregistered stdio must migrate. Human takeover fences old operations before recovery and keeps AI paused until explicitly allowed. Unknown recovery can close the Session; interrupted input is never replayed. See the [migration guide](docs/getting-started/http-authentication-migration.md#default-controlled-sessions).
+All Sessions now use authenticated operation control. Current CLI/Electron clients adapt automatically; older writers and unregistered stdio must migrate. Human takeover stops conflicting terminal operations before recovery. Agent input on that terminal stays paused until explicitly allowed. Separately authorized SSH file transfers can continue or start during takeover. Unknown recovery can close the Session; interrupted input is never replayed. See the [migration guide](docs/getting-started/http-authentication-migration.md#default-controlled-sessions).
 
 In Electron, **Block AI access** protects a saved connection across reconnects. After a temporary takeover, an interrupted agent can wait up to three minutes by default for explicit release. See the [terminal directory and controls](docs/reference/gui-menus.md#terminal-directory-and-naming).
 

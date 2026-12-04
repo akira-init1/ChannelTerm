@@ -61,14 +61,20 @@ func TestUBootCancellationCapabilityOnlyAdvertisedByHTTPComposition(t *testing.T
 	}
 }
 
-func TestUBootHTTPContextCancellationIsRequestScoped(t *testing.T) {
+func TestHTTPContextCancellationIsRequestScoped(t *testing.T) {
+	for _, name := range []string{"terminal_enter_uboot", "terminal_wait", "terminal_read_activity", "terminal_wait_file_transfer", "file_transfer"} {
+		t.Run(name, func(t *testing.T) { checkRequestCancellation(t, name) })
+	}
+}
+
+func checkRequestCancellation(t *testing.T, name string) {
 	registry := tool.NewRegistry()
 	boot := &waitingBootTool{started: make(chan struct{}, 2)}
 	if err := registry.Register(boot); err != nil {
 		t.Fatal(err)
 	}
 	a := &adapter{registry: registry}
-	handler := a.handler(exposedTool{name: boot.Name(), target: boot.Name()}, true)
+	handler := a.handler(exposedTool{name: name, target: boot.Name()}, true)
 	first, cancelFirst := context.WithCancel(context.Background())
 	second, cancelSecond := context.WithCancel(context.Background())
 	defer cancelFirst()
@@ -93,7 +99,7 @@ func TestUBootHTTPContextCancellationIsRequestScoped(t *testing.T) {
 	select {
 	case <-firstDone:
 	case <-time.After(time.Second):
-		t.Fatal("HTTP cancellation did not reach U-Boot")
+		t.Fatal("HTTP cancellation did not reach the handler")
 	}
 	select {
 	case <-secondDone:
@@ -104,6 +110,6 @@ func TestUBootHTTPContextCancellationIsRequestScoped(t *testing.T) {
 	select {
 	case <-secondDone:
 	case <-time.After(time.Second):
-		t.Fatal("second HTTP cancellation did not reach U-Boot")
+		t.Fatal("second HTTP cancellation did not reach the handler")
 	}
 }
