@@ -594,7 +594,8 @@ separate from remote terminal output.
 ```
 
 The current operation is `write`; event data is always Base64 and contains only bytes confirmed
-written by the Transport.
+written by the Transport. Disabling echo on the target only affects target output. An authorized
+activity reader can still retrieve retained input bytes, including sensitive input.
 
 Important errors: missing/unknown Session, Session not open, invalid limit or timeout, timeout
 without cursor, cancellation, deadline, EOF, or activity-buffer failure. Safety: reading activity
