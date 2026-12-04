@@ -1003,6 +1003,9 @@ func newAttachTestHostWithLifetime(t *testing.T, temporary bool) *attachTestHost
 	const agentID = "CL-abcdef0123456789abcdef0123456789"
 	const agentToken = "fixture-attach-agent"
 	grantTestSessionAccess(t, application, "board", agentID, agentToken, "read", "write")
+	if _, err := application.ManageMasterValve(testManagementContext(t), "open"); err != nil {
+		t.Fatal(err)
+	}
 	registry, err := newMCPRegistryForApplication(application)
 	if err != nil {
 		t.Fatalf("newMCPRegistry() error = %v", err)

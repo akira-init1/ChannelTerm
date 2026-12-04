@@ -83,6 +83,7 @@ type Dependencies struct {
 // host stdin/stdout, or Host process lifetime. The Composition Root owns the
 // supplied Manager and Registry.
 type Application struct {
+	masterValve     masterValve
 	shutdownOnce    sync.Once
 	shutdownErr     error
 	interruptions   config.TaskInterruptions

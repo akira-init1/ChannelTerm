@@ -808,6 +808,9 @@ func newRuntimeTestRegistry(t *testing.T, manager *session.Manager, devices *dev
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := application.ManageMasterValve(testControlContext(t.Context()), "open"); err != nil {
+		t.Fatal(err)
+	}
 	tools, err := terminal.NewTools(application)
 	if err != nil {
 		t.Fatal(err)

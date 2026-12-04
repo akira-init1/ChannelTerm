@@ -185,6 +185,9 @@ func TestChannelCatalogDiscoveryThroughAuthenticatedHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := application.ManageMasterValve(testManagementContext(t), "open"); err != nil {
+		t.Fatal(err)
+	}
 	registry, err := newMCPRegistryForApplication(application)
 	if err != nil {
 		t.Fatal(err)

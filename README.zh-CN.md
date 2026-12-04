@@ -86,6 +86,8 @@ Profile。
 
 Agent 接入为可选步骤。仅人工使用时，可直接执行下方对应平台的终端命令。 选择 HTTP 可为已安装的 Agent 注册独立身份。按提示从私有凭据文件设置对应环境变量，再重新加载 Agent。手动接入或接入远程 Agent 可使用 `channelterm agent add`。写入需要显式授权。 [MCP](docs/getting-started/http-authentication-migration.md).
 
+每次启动 Host 时总阀门均关闭。人工运行 `channelterm valve open` 可放行已经获准的 AI 设备访问，运行 `channelterm valve close` 可再次阻断。
+
 ```bash
 channelterm init --mcp
 ```

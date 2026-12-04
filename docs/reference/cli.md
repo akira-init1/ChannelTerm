@@ -5,6 +5,7 @@ help. Run the following against the binary you are using whenever exact flags or
 
 ```powershell
 channelterm --help
+channelterm valve --help
 channelterm attach --help
 channelterm events --help
 channelterm diagnostics --help
@@ -20,6 +21,18 @@ channelterm uninstall --help
 ```
 
 Top-level help ends with the project's GitHub URL.
+
+### Master Valve
+
+Use `channelterm valve status|open|close [--endpoint MCP_URL]` as a human
+operator. An explicit endpoint requires its explicit management credential.
+The JSON response identifies the scope (`host`) and the boolean admission
+state (`open`). The initial state on every Host start is closed. Opening the
+valve leaves all Agent grants, terminal control and leases subject to their
+usual checks. Closing fences existing AI device submissions, including reads,
+and requests cancellation of retained work. Consult the original operation,
+activity or task receipt for confirmed effects and cleanup. The valve receipt
+describes admission only. An open after close admits fresh work.
 The current parser also implements `channelterm connect --help`, although `connect` is not listed in
 the current top-level help text.
 

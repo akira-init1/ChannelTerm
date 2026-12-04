@@ -92,6 +92,8 @@ Consulta la [referencia de CLI](docs/reference/cli.md#list) para ver el contrato
 
 Configuración opcional del agente. Para uso sin IA, pase al comando de su plataforma. Elija HTTP para registrar un agente instalado con su propia identidad. Defina la variable de entorno indicada con el archivo privado de credenciales y vuelva a cargar el agente. Para la configuración manual o remota, use `channelterm agent add`. La escritura requiere autorización explícita. [MCP](docs/getting-started/http-authentication-migration.md).
 
+El Master Valve del Host se inicia cerrado. El operador usa `channelterm valve open` para permitir el acceso de IA ya autorizado y `channelterm valve close` para bloquearlo.
+
 ```bash
 channelterm init --mcp
 ```

@@ -136,6 +136,9 @@ func checkLiveFileTransfer(t *testing.T, terminalExit bool) {
 	if err = os.WriteFile(filepath.Join(root, "source"), fixtureBody, 0600); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := a.ManageMasterValve(testControlContext(t.Context()), "open"); err != nil {
+		t.Fatal(err)
+	}
 	all, err := terminal.NewTools(a)
 	if err != nil {
 		t.Fatal(err)

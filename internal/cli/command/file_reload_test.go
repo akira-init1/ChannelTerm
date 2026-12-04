@@ -151,6 +151,9 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := a.ManageMasterValve(testManagementContext(t), "open"); err != nil {
+		t.Fatal(err)
+	}
 	registry, err := newMCPRegistryForApplication(a)
 	if err != nil {
 		t.Fatal(err)

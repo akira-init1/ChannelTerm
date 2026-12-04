@@ -509,6 +509,8 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 		code = "resource_busy"
 	case errors.Is(err, app.ErrSessionNotFound):
 		code = "session_not_found"
+	case errors.Is(err, app.ErrValveClosed):
+		code = "valve_closed"
 	case errors.Is(err, app.ErrManualOnly):
 		code = "manual_only"
 	case errors.Is(err, app.ErrHostDraining):

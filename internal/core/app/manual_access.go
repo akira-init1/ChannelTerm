@@ -197,6 +197,9 @@ func (a *Application) trackAccessLocked(ctx context.Context, key config.ManualCo
 		if denied == nil && call.temporary != nil && call.temporary.Err() != nil {
 			denied = ErrClientPermissionDenied
 		}
+		if denied == nil {
+			denied = checkCapturedValve(ctx)
+		}
 		if denied == nil && errors.Is(context.Cause(child), ErrManualOnly) {
 			denied = ErrManualOnly
 		}

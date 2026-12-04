@@ -93,6 +93,8 @@ Consultez la [référence CLI](docs/reference/cli.md#list) pour le contrat compl
 
 Configuration facultative d’un agent. Pour travailler sans IA, passez directement à la commande de votre plateforme. Choisissez HTTP pour inscrire un agent installé avec sa propre identité. Définissez la variable d’environnement indiquée à partir du fichier privé de jeton, puis rechargez l’agent. Pour une configuration manuelle ou distante, utilisez `channelterm agent add`. L’écriture exige une autorisation explicite. [MCP](docs/getting-started/http-authentication-migration.md).
 
+À chaque démarrage, la Master Valve du Host est fermée. L’opérateur utilise `channelterm valve open` pour permettre les accès IA déjà autorisés et `channelterm valve close` pour les bloquer.
+
 ```bash
 channelterm init --mcp
 ```

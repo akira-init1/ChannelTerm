@@ -179,6 +179,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "grants" {
 		return runGrants(ctx, args[1:], output)
 	}
+	if len(args) > 0 && args[0] == "valve" {
+		return runValve(ctx, args[1:], output)
+	}
 	if len(args) > 0 && args[0] == "channel" {
 		return runChannel(ctx, args[1:], output)
 	}
@@ -207,6 +210,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Commands:")
 		fmt.Fprintln(output, "  grants  Manage Agent business permissions on the executing Host")
+		fmt.Fprintln(output, "  valve   Inspect, open or close AI device access on the executing Host")
 		fmt.Fprintln(output, "  channel Manage saved Channels and request authorized SSH login")
 		fmt.Fprintln(output, "  clients Manage independent local Host client credentials")
 		fmt.Fprintln(output, "  agent   Manage Agent identities and access, and monitor MCP tool calls")
@@ -676,7 +680,11 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 	mux := http.NewServeMux()
 	tracker := app.NewAgentActivityTracker()
 	observed := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		handler.ServeHTTP(w, r.WithContext(app.WithAgentActivityTracker(r.Context(), tracker)))
+		ctx := r.Context()
+		if application != nil {
+			ctx = application.CaptureMasterValve(ctx)
+		}
+		handler.ServeHTTP(w, r.WithContext(app.WithAgentActivityTracker(ctx, tracker)))
 	})
 	terminal := advertiseHostLifetime(temporaryHost, observed)
 	mux.Handle(path, requireHTTPIdentity(credentials, "Bearer", "agent", terminal))
@@ -686,6 +694,9 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 	}
 	if application != nil && path != guiapi.SessionAccessPath {
 		mux.Handle(guiapi.SessionAccessPath, authenticate(guiapi.SessionAccessHandler(application, store)))
+	}
+	if application != nil && path != guiapi.ValvePath {
+		mux.Handle(guiapi.ValvePath, authenticate(guiapi.ValveHandler(application)))
 	}
 	if path != guiapi.AgentActivityPath {
 		var listTransfers func(context.Context) ([]app.TransferSummary, error)

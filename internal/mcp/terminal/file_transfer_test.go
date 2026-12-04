@@ -44,6 +44,10 @@ func TestFileTransferListAllowsReadersAndRejectsUnexpectedArguments(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
+	operator := app.WithClientAccess(app.WithClientIdentity(t.Context(), session.ClientIdentity{ID: "fixture", Kind: "user"}), app.ClientAccess{Manage: true})
+	if _, err := a.ManageMasterValve(operator, "open"); err != nil {
+		t.Fatal(err)
+	}
 	tool := authorizedTool{Tool: &listFileTransfersTool{application: a}, application: a}
 	ctx := app.WithClientAccess(app.WithClientIdentity(t.Context(), session.ClientIdentity{ID: "reader", Kind: "agent"}), app.ClientAccess{})
 	result, err := tool.Call(ctx, json.RawMessage(`{}`))

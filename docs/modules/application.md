@@ -925,6 +925,15 @@ CLI and Electron are narrow consumers of this same application snapshot.
 
 ## Default Session control and recovery
 
+The executing Application owns a volatile Master Valve for automated device
+access. Its closed state is the startup default. A newly opened window is
+distinct from every previous one. Admission captures that window before
+dispatch, and retained credential uses inherit its cancellation through the
+existing worker, control and lease lifetimes. A closed window fences result
+delivery as well as new admissions. A confirmed raw-write count can be
+reported independently of terminal output. The management receipt reports
+admission state; the original operation owns recovery and its evidence.
+
 Application owns control alongside its existing lease coordinator. Every client writing the shared terminal stream needs an
 authenticated user/agent, a registered instance and a captured control generation. Agent raw writes
 also need an explicit operation scope. Scope/lease admission shares the write gate; each payload

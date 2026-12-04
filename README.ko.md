@@ -91,6 +91,8 @@ Host가 실행 중일 필요는 없습니다. 연결할 수 없으면 `list`는 
 
 에이전트 설정은 선택 사항입니다. AI 없이 사용하려면 아래의 플랫폼별 명령으로 이동하세요. HTTP를 선택하여 설치된 에이전트를 독립 ID로 등록하세요. 전용 자격 증명 파일에서 지정된 환경 변수를 설정한 뒤 에이전트를 다시 로드하세요. 수동 또는 원격 설정에는 `channelterm agent add`를 사용하세요. 쓰기에는 명시적인 권한 부여가 필요합니다. [MCP](docs/getting-started/http-authentication-migration.md).
 
+Host를 시작할 때마다 총 밸브는 닫혀 있습니다. 운영자는 `channelterm valve open`으로 이미 승인된 AI 장치 접근을 허용하고 `channelterm valve close`로 차단할 수 있습니다.
+
 ```bash
 channelterm init --mcp
 ```

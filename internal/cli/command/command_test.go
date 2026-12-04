@@ -435,6 +435,10 @@ func newMCPRegistry(manager *session.Manager, devices *device.Registry) (*tool.R
 	if err != nil {
 		return nil, err
 	}
+	operator := app.WithClientAccess(app.WithClientIdentity(context.Background(), session.ClientIdentity{ID: "fixture-operator", Kind: "user"}), app.ClientAccess{Manage: true})
+	if _, err := application.ManageMasterValve(operator, "open"); err != nil {
+		return nil, err
+	}
 	return newMCPRegistryForApplication(application)
 }
 

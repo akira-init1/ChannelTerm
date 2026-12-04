@@ -134,6 +134,9 @@ func TestSavedSSHLoginLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := a.ManageMasterValve(testControlContext(t.Context()), "open"); err != nil {
+		t.Fatal(err)
+	}
 	tools, err := terminal.NewTools(a)
 	if err != nil {
 		t.Fatal(err)

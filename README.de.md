@@ -92,6 +92,8 @@ Den vollständigen Optionsvertrag finden Sie in der [CLI-Referenz](docs/referenc
 
 Optionale Agent-Einrichtung. Für den rein manuellen Betrieb gehen Sie direkt zum Befehl für Ihre Plattform. Wählen Sie HTTP, um einen installierten Agenten mit eigener Identität zu registrieren. Setzen Sie die angegebene Umgebungsvariable aus der privaten Zugangsdaten-Datei und laden Sie den Agenten neu. Für manuelle oder entfernte Einrichtung verwenden Sie `channelterm agent add`. Schreiben erfordert eine ausdrückliche Freigabe. [MCP](docs/getting-started/http-authentication-migration.md).
 
+Nach jedem Start ist das Master Valve des Hosts geschlossen. Mit `channelterm valve open` gibt der Bediener bereits autorisierte KI-Gerätezugriffe frei. `channelterm valve close` sperrt sie wieder.
+
 ```bash
 channelterm init --mcp
 ```

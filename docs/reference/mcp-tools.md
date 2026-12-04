@@ -1,5 +1,14 @@
 # MCP Tool Reference
 
+## Host AI access
+
+A newly started Host denies automated device tools until a human opens its
+Master Valve. A closed valve can return `valve_closed` on reads and writes.
+An Agent cannot open the valve. A subsequent opening permits a new request
+under the original authorization rules. Never replay an interrupted write.
+Standalone stdio starts a separate Host and has no authenticated operator
+management route. Use the managed HTTP Host for operator-controlled access.
+
 The MCP adapter exposes terminal, command execution, discovery, lease, activity, file-transfer, user-space debug, and
 structured Session-event tools. It also provides cursor-required wait tools for raw output,
 activity, device events, and file-transfer terminal results.

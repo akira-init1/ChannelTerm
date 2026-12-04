@@ -91,6 +91,8 @@ Host は実行中でなくてもかまいません。接続できない場合、
 
 Agent の設定は任意です。人だけで使う場合は、下のプラットフォーム別コマンドに進んでください。 HTTP を選ぶと、インストール済みのエージェントに個別の登録 ID が発行されます。専用の認証情報ファイルから指定された環境変数を設定し、エージェントを再読み込みしてください。手動設定やリモート環境には `channelterm agent add` を使います。書き込みには明示的な許可が必要です。 [MCP](docs/getting-started/http-authentication-migration.md).
 
+Host 起動時は総バルブが閉じています。操作者は `channelterm valve open` で許可済みの AI デバイスアクセスを有効にし、`channelterm valve close` で遮断できます。
+
 ```bash
 channelterm init --mcp
 ```

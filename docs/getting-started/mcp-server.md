@@ -170,6 +170,11 @@ streams. When the process ends, its Manager closes remaining Sessions.
 
 ## Streamable HTTP
 
+After starting the Host, use the human CLI to inspect its Master Valve with
+`channelterm valve status`. Use `channelterm valve open` to permit otherwise
+authorized Agent access. Close it with `channelterm valve close`. Human
+management and the device connection keep their existing lifetimes.
+
 ```powershell
 channelterm mcp --transport http
 ```

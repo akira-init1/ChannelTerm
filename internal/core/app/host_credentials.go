@@ -26,6 +26,8 @@ func NewHostCredentials(store config.ClientStore) *HostCredentials {
 
 type credentialUseKey struct{}
 type credentialUse struct {
+	window     context.Context // immutable for the original device submission and all retained children
+	stopWindow func() bool
 	host       *HostCredentials
 	generation string
 	cancel     context.CancelCauseFunc
@@ -79,13 +81,23 @@ func (h *HostCredentials) Authenticate(ctx context.Context, token string) (conte
 // Guarded work can outlive the original HTTP call. Acquire its own entry
 // before releasing the parent so retirement and ownership transfer serialize.
 func (u *credentialUse) retain(cancel context.CancelCauseFunc) (*credentialUse, error) {
+	return u.retainWindow(cancel, u.window)
+}
+
+func (u *credentialUse) retainWindow(cancel context.CancelCauseFunc, window context.Context) (*credentialUse, error) {
 	h := u.host
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if _, held := h.uses[u]; !held || !u.admitted || u.retired {
 		return nil, ErrClientPermissionDenied
 	}
-	child := &credentialUse{host: h, generation: u.generation, cancel: cancel, admitted: true}
+	if window != nil && window.Err() != nil {
+		return nil, ErrValveClosed
+	}
+	child := &credentialUse{host: h, generation: u.generation, cancel: cancel, admitted: true, window: window}
+	if window != nil {
+		child.stopWindow = context.AfterFunc(window, func() { cancel(ErrValveClosed) })
+	}
 	h.uses[child] = struct{}{}
 	return child, nil
 }
@@ -95,10 +107,19 @@ func (u *credentialUse) finish() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	delete(h.uses, u)
+	if u.stopWindow != nil {
+		u.stopWindow()
+	}
 	return u.retired
 }
 
 func (u *credentialUse) accessDenied() bool {
+	return u.credentialDenied() || u.window != nil && u.window.Err() != nil
+}
+
+// The caller may still receive its own confirmed input count after the valve
+// closed, but a retired issuance cannot receive any of the guarded response.
+func (u *credentialUse) credentialDenied() bool {
 	u.host.mu.Lock()
 	defer u.host.mu.Unlock()
 	_, held := u.host.uses[u]

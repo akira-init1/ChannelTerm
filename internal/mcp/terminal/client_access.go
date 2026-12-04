@@ -3,6 +3,7 @@ package terminal
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
@@ -21,6 +22,15 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 	if err := app.CheckClientAccess(ctx, effect); err != nil {
 		return nil, err
 	}
+	if t.application != nil {
+		var err error
+		var release func()
+		ctx, release, err = t.application.GuardMasterValve(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+	}
 	if t.application != nil && app.ClientIdentityFromContext(ctx).Kind == "agent" {
 		if err := t.application.RecheckBusinessAccess(ctx); err != nil {
 			return nil, err
@@ -30,7 +40,7 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 	// Fence a response prepared while its credential was being retired.
 	defer func(authenticated context.Context) {
 		if err := app.CheckClientAccess(authenticated, effect); err != nil {
-			result, callErr = nil, err
+			result, callErr = fencedResult(t.Name(), result, err)
 		}
 	}(ctx)
 	if t.application != nil && t.Name() != "client_instance" {
@@ -110,8 +120,7 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		guarded := ctx
 		defer func() {
 			if denied := finish(); denied != nil {
-				result = nil
-				callErr = denied
+				result, callErr = fencedResult(t.Name(), result, denied)
 				if statusQuery {
 					callErr = hiddenTarget
 				}
@@ -166,6 +175,18 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		result["registration_generation"] = generation
 	}
 	return result, callErr
+}
+
+// A write receipt can report a confirmed prefix after an operator closes the
+// valve. Terminal output, operation details and retired-credential results
+// remain fenced even if the adapter had already prepared them.
+func fencedResult(name string, original tool.Result, denied error) (tool.Result, error) {
+	if errors.Is(denied, app.ErrValveClosed) && (name == "terminal_write" || name == "terminal_write_leased") {
+		if n, ok := original["bytes_written"].(int); ok && n > 0 {
+			return tool.Result{"bytes_written": n}, denied
+		}
+	}
+	return nil, denied
 }
 
 // clientEffect admits only tools whose minimum access has been reviewed.

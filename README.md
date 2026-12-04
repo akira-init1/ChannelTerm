@@ -87,6 +87,8 @@ See the [CLI reference](docs/reference/cli.md#list) for the complete option cont
 
 Optional Agent setup. For human-only use, skip directly to the platform command below. Choose HTTP below to register an installed Agent with its own identity. Set the indicated environment variable from its private credential file, then reload the Agent. For manual or remote setup, use `channelterm agent add`. Writing requires an explicit grant. [MCP](docs/getting-started/http-authentication-migration.md).
 
+The Host starts with its Master Valve closed. An operator can run `channelterm valve open` to permit already-authorized AI device access and `channelterm valve close` to block it.
+
 ```bash
 channelterm init --mcp
 ```
