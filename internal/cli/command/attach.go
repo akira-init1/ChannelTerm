@@ -439,6 +439,9 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 			outputMu.Lock()
 			codec.resetOutput()
 			outputMu.Unlock()
+			if err := writeLocalStatus([]byte("\r\n[Output history gap: earlier device output was overwritten]\r\n")); err != nil {
+				return err
+			}
 		}
 		if len(chunk.Data) == 0 {
 			continue
@@ -1189,11 +1192,12 @@ func (s *mcpAttachSession) readActivity(ctx context.Context, toolName string, cu
 	}
 	var result struct {
 		Events []struct {
-			Timestamp string `json:"timestamp"`
-			Actor     string `json:"actor"`
-			Operation string `json:"operation"`
-			Data      string `json:"data"`
-			Encoding  string `json:"encoding"`
+			Client    session.ClientIdentity `json:"client"`
+			Timestamp string                 `json:"timestamp"`
+			Actor     string                 `json:"actor"`
+			Operation string                 `json:"operation"`
+			Data      string                 `json:"data"`
+			Encoding  string                 `json:"encoding"`
 		} `json:"events"`
 		Next    uint64 `json:"next"`
 		Dropped bool   `json:"dropped"`
@@ -1214,7 +1218,7 @@ func (s *mcpAttachSession) readActivity(ctx context.Context, toolName string, cu
 		if err != nil {
 			return session.ActivityChunk{}, fmt.Errorf("decode %s event data: %w", toolName, err)
 		}
-		events = append(events, session.SessionEvent{Timestamp: timestamp, Actor: session.Actor(encoded.Actor), Operation: session.Operation(encoded.Operation), Data: data})
+		events = append(events, session.SessionEvent{Client: encoded.Client, Timestamp: timestamp, Actor: session.Actor(encoded.Actor), Operation: session.Operation(encoded.Operation), Data: data})
 	}
 	return session.ActivityChunk{Events: events, Next: session.ActivityCursor(result.Next), Dropped: result.Dropped}, nil
 }
@@ -1245,6 +1249,11 @@ func forwardAgentActivity(ctx context.Context, attached attachSession, cursor se
 			return
 		}
 		cursor = chunk.Next
+		if chunk.Dropped {
+			if writeOutput([]byte("\r\n[Activity history gap: earlier input events were overwritten]\r\n")) != nil {
+				return
+			}
+		}
 		for _, event := range chunk.Events {
 			block := renderAgentActivity(event)
 			if len(block) == 0 {
@@ -1272,7 +1281,12 @@ func renderAgentActivity(event session.SessionEvent) []byte {
 	if truncated {
 		payload += fmt.Sprintf("\r\n[%d bytes; preview truncated; full data: terminal_read_activity]", len(event.Data))
 	}
-	return []byte(fmt.Sprintf("\r\n──────── AI ────────\r\n[%s] >> %s\r\n────────────────────\r\n", event.Timestamp.Format("15:04:05"), payload))
+	source := ""
+	if event.Client.Kind == "agent" && event.Client.ID != "" {
+		id, _ := previewTerminalText(event.Client.ID, 128, 1)
+		source = " [" + id + "]"
+	}
+	return []byte(fmt.Sprintf("\r\n──────── AI ────────\r\n[%s]%s >> %s\r\n────────────────────\r\n", event.Timestamp.Format("15:04:05"), source, payload))
 }
 
 // isLineEnding reports whether data consists exclusively of CR and LF bytes.

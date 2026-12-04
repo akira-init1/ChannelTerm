@@ -937,7 +937,7 @@ for an already listed Session.
 
 The initial attach read returns recent retained output, then uses private cursors to wait for later
 output and activity. New non-empty Agent writes are shown as local `AI` activity blocks; prior
-activity and CR/LF-only writes are not rendered. Raw Agent-write previews are limited to 512
+activity and CR/LF-only writes are not rendered. Input previews show the public Agent ID when the Host supplies one. The CLI reports a history gap independently for overwritten output and input activity. Raw Agent-write previews are limited to 512
 rendered bytes and four lines, with control/invalid bytes escaped. Truncation reports the original
 byte count; `terminal_read_activity` still returns the complete retained payload. Target-side echo settings do not redact this local input preview. This is a local
 display limit, not a write limit or a filter on board output. A `terminal_exec` event renders its original

@@ -725,6 +725,39 @@ func TestRenderAgentActivityShowsCommandsButSkipsUserAndLineEndings(t *testing.T
 	}
 }
 
+// Exercise the CLI observer over HTTP with a non-echoing simulated device.
+// The writer populates Session history directly so the test measures observation only.
+func TestAttachObserverReportsLostInputAndConfirmedAgentSource(t *testing.T) {
+	host := newAttachTestHost(t)
+	defer host.close()
+	observer := newAttachedForTest(t, host.server.URL)
+	defer observer.Close()
+	board, ok := host.manager.Get("board")
+	if !ok {
+		t.Fatal("fixture registration missing")
+	}
+	const agent = "CL-abcdef0123456789abcdef0123456789"
+	input := session.WriteRequest{Client: session.ClientIdentity{ID: agent, Kind: "agent"}, Actor: session.ActorAgent, Data: []byte("x")}
+	for i := 0; i <= session.DefaultActivityBufferCapacity; i++ {
+		if n, err := board.Write(input); n != 1 || err != nil {
+			t.Fatalf("simulated write returned %d, %v", n, err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var notices []string
+	forwardAgentActivity(ctx, observer, 0, func(p []byte) error {
+		notices = append(notices, string(p))
+		if len(notices) == 2 {
+			return io.EOF
+		}
+		return nil
+	})
+	if len(notices) != 2 || !strings.Contains(notices[0], "Activity history gap") || !strings.Contains(notices[1], "["+agent+"] >> x") {
+		t.Fatalf("unexpected observer records %q", notices)
+	}
+}
+
 func TestRenderAgentActivityBoundsAndEscapesPreview(t *testing.T) {
 	for _, tc := range []struct {
 		name, payload, want string
