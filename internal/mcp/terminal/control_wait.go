@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 )
 
 // pauseReply keeps protocol fields stable while localizing operator instructions.
@@ -20,6 +21,21 @@ type pausedTaskError struct{ reply pauseReply }
 
 func (e *pausedTaskError) Error() string { return e.reply.Message }
 func (e *pausedTaskError) Unwrap() error { return app.ErrAgentPaused }
+
+func interruptedToolResult(name string, original tool.Result, notice app.WaitNotice) (tool.Result, error) {
+	reply := localizeWait(notice)
+	result := tool.Result{"wait": reply}
+	paused := &pausedTaskError{reply}
+	// An interrupted writer may already have submitted a prefix. Forward only
+	// its confirmed count, keeping other tool results out of the wait notice.
+	if name == "terminal_write" || name == "terminal_write_leased" {
+		if n, ok := original["bytes_written"].(int); ok && n > 0 {
+			result["bytes_written"] = n
+			return result, fmt.Errorf("confirmed byte count %d before interruption: %w", n, paused)
+		}
+	}
+	return result, paused
+}
 
 type waitMessages struct{ pending, allowed, ended string }
 

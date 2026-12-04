@@ -117,9 +117,7 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 				}
 			} else if callErr != nil && t.Name() != "file_transfer" && !statusQuery {
 				if notice, ok := t.application.InterruptedNoticeForRequest(guarded, callTarget); ok && notice.Status != "allowed" {
-					reply := localizeWait(notice)
-					result = tool.Result{"wait": reply}
-					callErr = &pausedTaskError{reply}
+					result, callErr = interruptedToolResult(t.Name(), result, notice)
 				}
 			}
 		}()

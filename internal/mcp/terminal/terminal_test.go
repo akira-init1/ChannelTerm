@@ -470,6 +470,33 @@ func TestRawWritesReportConfirmedPrefixOnFailure(t *testing.T) {
 	}
 }
 
+func TestTakeoverWaitReportsConfirmedRawWritePrefix(t *testing.T) {
+	notice := app.WaitNotice{Status: "user_takeover", Endpoint: "fixture"}
+	prefix, _ := rawWriteResult(t.Context(), "board", 1, io.ErrUnexpectedEOF)
+	for _, tc := range []struct {
+		name   string
+		result tool.Result
+		count  bool
+	}{
+		{"terminal_write", prefix, true},
+		{"terminal_write_leased", prefix, true},
+		{"terminal_write", nil, false},
+		{"terminal_exec", tool.Result{"bytes_written": 1, "output": "private"}, false},
+	} {
+		result, err := interruptedToolResult(tc.name, tc.result, notice)
+		if !errors.Is(err, app.ErrAgentPaused) || result["wait"] != localizeWait(notice) {
+			t.Fatalf("%s: lost takeover notice: %v, %v", tc.name, result, err)
+		}
+		want := tool.Result{"wait": localizeWait(notice)}
+		if tc.count {
+			want["bytes_written"] = 1
+		}
+		if !reflect.DeepEqual(result, want) || strings.Contains(err.Error(), "confirmed byte count 1") != tc.count {
+			t.Errorf("%s: receipt %v, text %q", tc.name, result, err)
+		}
+	}
+}
+
 func TestTerminalWriteDecodesEncodingsBeforeWriting(t *testing.T) {
 	manager := session.NewManager()
 	terminal := newFakeSession("session-1")

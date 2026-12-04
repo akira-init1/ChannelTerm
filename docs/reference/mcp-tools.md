@@ -958,6 +958,11 @@ Purpose: write an explicitly encoded payload to an active Session without adding
   `agent`, or `system`; default `agent`).
 - Result: `bytes_written`. If the write fails after the Channel accepts a prefix, the error reports that count in `result.bytes_written`. The count measures submitted bytes. Inspect the target before sending further input.
 
+When human takeover interrupts a write and the caller can still receive its wait notice,
+the reply includes the confirmed prefix count alongside `result.wait`. This also applies to
+`terminal_write_leased`. A bounded payload can leave a partial line or an interactive program
+waiting for more input.
+
 ```json
 {"session_id":"SER-1","data":"status\r","encoding":"utf8","actor":"agent"}
 ```
