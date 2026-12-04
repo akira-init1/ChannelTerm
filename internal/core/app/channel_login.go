@@ -240,6 +240,11 @@ func (a *Application) ConnectSavedSSH(ctx context.Context, channelID string) (re
 		return false, err
 	}
 	check := func(ctx context.Context) error {
+		// A login needs no interactive instance, but a request that supplied
+		// one remains constrained by its original lifetime and delegation.
+		if scope, err := a.retainedRegistrationScope(ctx); err != nil || scope != "" {
+			return ErrClientPermissionDenied
+		}
 		current, err := a.logins.admission(ctx, key, tag)
 		if err != nil || current != permit || permit.lifetime.Err() != nil || CheckClientAccess(ctx, ClientConnect) != nil {
 			return ErrClientPermissionDenied

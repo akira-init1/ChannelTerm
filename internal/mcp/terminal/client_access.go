@@ -123,6 +123,11 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 				}
 			}
 		}()
+		// Saved SSH login owns a bounded Host work reference. Application checks
+		// its independent connection delegation and any supplied instance scope.
+		if t.Name() == "channel_connect" {
+			return t.Tool.Call(ctx, input)
+		}
 		if t.Name() != "terminal_control" && effect != app.ClientRead {
 			if err = app.RequireControlIdentity(ctx); err != nil {
 				return nil, err

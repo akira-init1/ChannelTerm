@@ -82,7 +82,7 @@ is read-only. A caller-supplied `actor` never bypasses this restriction.
 | Old reader or unknown stdio | Reads remain available under the existing access boundary |
 | Shared-stream writer missing instance or generation | Rejected before device work; no automatic retry |
 | Agent with an authorized bounded read or independent SSH file task | Ordinary business arguments work without registering a foreground instance |
-| Agent requesting a saved SSH login | Supply a live root instance and the connection delegation; each business operation is authorized separately |
+| Agent requesting a saved SSH login | Supply the saved Channel ID under its connection delegation. An optional instance must be a live unrestricted root; each business operation is authorized separately |
 | Current CLI/Electron | Automatically carries instance and captured generation metadata |
 | Agent raw workflow | Requires an explicit live scope; a write grant alone is insufficient |
 | Human input | Current generation; blocked during another scope or recovery |

@@ -141,13 +141,47 @@ func TestSavedSSHLoginLifecycle(t *testing.T) {
 	for _, tool := range tools {
 		if tool.Name() == "channel_connect" {
 			input, _ := json.Marshal(map[string]string{"channel_id": channel.ID})
+			plain := app.ExternalControl(caller)
+			result, err := tool.Call(plain, input)
+			if err != nil || result["reused"] != true || len(result) != 2 {
+				t.Fatalf("authenticated connection without instance: %v, %v", result, err)
+			}
+			stale := app.WithInstanceProof(plain, app.InstanceProof{ID: "CI-missing", Secret: "fixture"})
+			if _, err := tool.Call(stale, input); err == nil {
+				t.Fatal("stale instance downgraded to plain login")
+			}
 			ctx := app.ExternalControl(app.WithInstanceProof(caller, proof))
-			result, err := tool.Call(ctx, input)
+			result, err = tool.Call(ctx, input)
 			if err != nil || result["reused"] != true || len(result) != 2 {
 				t.Fatal("public connect tool", result, err)
 			}
 			if _, err := tool.Call(ctx, json.RawMessage(`{"host":"arbitrary.invalid"}`)); err == nil {
 				t.Fatal("accepted a client-selected endpoint")
+			}
+			use, err := a.SetClientUse(caller, proof, "private-use", a.ListSessions()[0].ID, "operation")
+			if err != nil {
+				t.Fatal(err)
+			}
+			scoped := proof
+			scoped.UseID = use.ID
+			ticket, err := a.DelegateClientInstance(caller, proof, use.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, child, err := a.RegisterClientInstance(caller, app.InstanceRegistration{Name: "fixture-child", Entry: "test", Delegation: ticket})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, restricted := range []app.InstanceProof{scoped, child} {
+				if _, err := tool.Call(app.WithInstanceProof(plain, restricted), input); err == nil {
+					t.Fatal("restricted instance admitted a login")
+				}
+			}
+			if err := a.EndClientInstance(caller, proof); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tool.Call(ctx, input); err == nil {
+				t.Fatal("ended instance admitted a login")
 			}
 		}
 	}
