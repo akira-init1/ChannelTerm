@@ -67,13 +67,11 @@ export function checkpointResult(value: unknown): TransferCheckpoint[] {
 export class TransferConfirmation {
   private pending?: {
     id: string;
-    host: Pick<HostClient, "beginTransferCancel" | "resolveTransferCancel">;
-    sessionId: string;
-    requestId?: string;
+    answer?: (confirm: boolean) => Promise<void>;
   };
 
   async begin(
-    host: Pick<HostClient, "beginTransferCancel" | "resolveTransferCancel">,
+    host: Pick<HostClient, "beginTransferCancel">,
     sessionId: string,
     transferId: string,
   ): Promise<string> {
@@ -83,14 +81,12 @@ export class TransferConfirmation {
       throw new HostError("busy", "A transfer confirmation is already open.");
     const pending: NonNullable<TransferConfirmation["pending"]> = {
       id: randomUUID(),
-      host,
-      sessionId,
     };
     this.pending = pending;
     try {
-      pending.requestId = await host.beginTransferCancel(sessionId, transferId);
+      pending.answer = await host.beginTransferCancel(sessionId, transferId);
       if (this.pending !== pending) {
-        await host.resolveTransferCancel(sessionId, pending.requestId, false);
+        await pending.answer(false);
         throw new HostError("cancelled", "Confirmation was dismissed.");
       }
       return pending.id;
@@ -105,25 +101,19 @@ export class TransferConfirmation {
     if (typeof confirm !== "boolean")
       throw new HostError("invalid_input", "Invalid confirmation answer.");
     const pending = this.pending;
-    if (!pending || pending.id !== id || !pending.requestId)
+    if (!pending || pending.id !== id || !pending.answer)
       throw new HostError("closed", "Confirmation is no longer active.");
     // Consume before awaiting so duplicate clicks cannot send a second answer.
     this.pending = undefined;
-    await pending.host.resolveTransferCancel(
-      pending.sessionId,
-      pending.requestId,
-      confirm,
-    );
+    await pending.answer(confirm);
   }
 
   dismiss(): void {
     const pending = this.pending;
     this.pending = undefined;
-    if (pending?.requestId) {
+    if (pending?.answer) {
       // Reload/close is a negative answer; Host expiry handles an unreachable owner.
-      void pending.host
-        .resolveTransferCancel(pending.sessionId, pending.requestId, false)
-        .catch(() => {});
+      void pending.answer(false).catch(() => {});
     }
   }
 }

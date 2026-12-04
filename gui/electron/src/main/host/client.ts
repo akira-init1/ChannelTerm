@@ -359,22 +359,36 @@ export class HostClient {
   async beginTransferCancel(
     sessionId: string,
     transferId: string,
-  ): Promise<string> {
+  ): Promise<(confirm: boolean) => Promise<void>> {
     identifier(transferId);
+    const connection = this.connection;
     const { session_ref: reference, control } =
       await this.transferSession(sessionId);
     const jobs = (await this.events(sessionId, reference)).snapshots();
     if (!jobs.some((job) => job.id === transferId && !job.released))
       throw new HostError("closed", "Transfer is no longer active.");
+    connection.signal.throwIfAborted();
     const result = await this.call(
       "terminal_begin_file_transfer_cancel",
       { session_id: reference },
-      undefined,
+      connection.signal,
       control,
     );
     if (result.active !== true)
       throw new HostError("closed", "Transfer is no longer active.");
     const requestId = text(result.request_id);
+    identifier(requestId);
+    // Confirmation and dismissal use the original connection, registration and
+    // control snapshot, including after a window or Session list refresh.
+    const answer = async (confirm: boolean) => {
+      connection.signal.throwIfAborted();
+      await this.call(
+        "terminal_resolve_file_transfer_cancel",
+        { session_id: reference, request_id: requestId, cancel: confirm },
+        connection.signal,
+        control,
+      );
+    };
     try {
       if (
         (await this.events(sessionId, reference, true)).activeTransferId !==
@@ -382,36 +396,10 @@ export class HostClient {
       )
         throw new HostError("closed", "Transfer changed before confirmation.");
     } catch (error) {
-      await this.resolveTransferCancel(
-        reference,
-        requestId,
-        false,
-        control,
-      ).catch(() => {});
+      await answer(false).catch(() => {});
       throw error;
     }
-    // The Host binds request_id to the exact lease, so late confirmation cannot cancel its replacement.
-    return requestId;
-  }
-
-  async resolveTransferCancel(
-    sessionId: string,
-    requestId: string,
-    confirm: boolean,
-    control?: ControlSnapshot,
-  ): Promise<void> {
-    identifier(sessionId);
-    identifier(requestId);
-    await this.call(
-      "terminal_resolve_file_transfer_cancel",
-      {
-        session_id: sessionId,
-        request_id: requestId,
-        cancel: confirm,
-      },
-      undefined,
-      control,
-    );
+    return answer;
   }
 
   readonly releases: HostReleases;
@@ -743,16 +731,11 @@ export class HostClient {
     name: string,
     args: Record<string, unknown>,
     signal?: AbortSignal,
-    capturedControl?: ControlSnapshot,
+    control?: ControlSnapshot,
   ): Promise<Record<string, unknown>> {
     const client = this.client;
     if (!client || this.connection.signal.aborted)
       throw new HostError("disconnected", "Connect to a Host first.");
-    const control =
-      capturedControl ??
-      (typeof args.session_id === "string"
-        ? this.controls.get(args.session_id)
-        : undefined);
     const result = await client.callTool(
       {
         name,

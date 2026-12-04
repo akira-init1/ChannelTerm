@@ -26,7 +26,7 @@ revoking the identity in the desktop app, or five minutes of elapsed time invali
 The detached companion owns its bounded lifecycle journal. Main records the latest observed child PID, exit code and signal independently, without a pipe or IPC dependency. See [Host lifecycle diagnostics](../reference/configuration.md#host-lifecycle-diagnostics).
 
 Each connected window's Main-owned Host Client registers its own volatile instance on capable
-Hosts. Attachments declare distinct monitor uses under that instance. Main owns renewal and
+Hosts. Attachments declare distinct monitor uses under that instance. Bounded terminal reads carry their original registration and cursor independently of the window's cached write-control generation. A file-cancellation confirmation retains its original connection, registration, request ID and generation through dismissal or confirmation. Main owns renewal and
 best-effort end; proof secrets never cross IPC or enter saved preferences. A failed renewal blocks
 new calls until explicit reconnect and never retries input. Older Hosts remain instance-unknown.
 

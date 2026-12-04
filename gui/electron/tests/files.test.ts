@@ -178,11 +178,10 @@ test("custom cancellation confirmation is single-use and retains its original Ho
   const confirmation = new TransferConfirmation();
   const answers: unknown[][] = [];
   const host = {
-    beginTransferCancel: async (session: string, transfer: string) =>
-      `${session}-${transfer}`,
-    resolveTransferCancel: async (...args: [string, string, boolean]) => {
-      answers.push(args);
-    },
+    beginTransferCancel:
+      async (session: string, transfer: string) => async (confirm: boolean) => {
+        answers.push([session, `${session}-${transfer}`, confirm]);
+      },
   };
   const id = await confirmation.begin(
     host,
@@ -231,23 +230,22 @@ test("custom cancellation confirmation is single-use and retains its original Ho
 
 test("disconnect during confirmation startup withdraws the late Host request", async () => {
   const confirmation = new TransferConfirmation();
-  let ready!: (id: string) => void;
+  let ready!: (answer: (confirm: boolean) => Promise<void>) => void;
   const answers: boolean[] = [];
   const pending = confirmation.begin(
     {
       beginTransferCancel: () =>
-        new Promise<string>((resolve) => {
+        new Promise<(confirm: boolean) => Promise<void>>((resolve) => {
           ready = resolve;
         }),
-      resolveTransferCancel: async (_session, _request, confirm) => {
-        answers.push(confirm);
-      },
     },
     "s",
     "transfer",
   );
   confirmation.dismiss();
-  ready("host-request");
+  ready(async (confirm) => {
+    answers.push(confirm);
+  });
   await assert.rejects(pending, { code: "cancelled" });
   assert.deepEqual(answers, [false]);
 });
@@ -468,7 +466,7 @@ test("another client's transfer reaches GUI events without exposing payload in x
     const jobs = await client.transfers(id);
     assert.equal(jobs[0]?.transferred, 512);
     const cancellation = await client.beginTransferCancel(id, jobs[0]!.id);
-    await client.resolveTransferCancel(id, cancellation, false);
+    await cancellation(false);
     assert.equal((await client.transfers(id))[0]?.released, false);
     await assert.rejects(client.write(attachment.id, "do-not-replay"), {
       code: "busy",
@@ -485,11 +483,37 @@ test("another client's transfer reaches GUI events without exposing payload in x
     await fixture.command("transfer-start");
     const replacement = (await client.transfers(id)).at(-1)!;
     const request = await client.beginTransferCancel(id, replacement.id);
-    const resolved = client.resolveTransferCancel(id, request, true);
+    const resolved = request(true);
     await fixture.command("transfer-cancel");
     await resolved;
     assert.equal((await client.transfers(id)).at(-1)?.state, "cancelled");
     assert.equal((await client.transfers(id)).at(-1)?.released, true);
+  } finally {
+    await client.disconnect();
+    await fixture.stop();
+  }
+});
+
+test("a transfer confirmation cannot cross a HostClient reconnect", async () => {
+  const fixture = await startFixture();
+  const client = new HostClient(fixture.endpoint, fixture.token);
+  try {
+    await client.connect();
+    const session = (await client.list())[0]!;
+    await fixture.command("transfer-start");
+    const transfer = (await client.transfers(session.session_id))[0]!;
+    const confirm = await client.beginTransferCancel(
+      session.session_id,
+      transfer.id,
+    );
+    await client.disconnect();
+    await client.connect();
+    await assert.rejects(confirm(true), { name: "AbortError" });
+    const current = await client.transfers(session.session_id);
+    assert.equal(
+      current.find((job) => job.id === transfer.id)?.released,
+      false,
+    );
   } finally {
     await client.disconnect();
     await fixture.stop();
