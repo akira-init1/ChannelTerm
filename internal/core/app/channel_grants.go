@@ -52,6 +52,7 @@ type BusinessGrantView struct {
 	Temporary          []string              `json:"temporary"`
 	Persistent         []string              `json:"persistent"`
 	Effective          []string              `json:"effective"`
+	BlockedBy          string                `json:"blocked_by,omitempty"`
 	StoppingTransfers  []string              `json:"stopping_transfers"`
 	FencedTerminal     []string              `json:"fenced_terminal,omitempty"`
 }
@@ -267,9 +268,19 @@ func (a *Application) ManageBusinessGrants(ctx context.Context, q BusinessGrantR
 	}
 	view.AgentID, view.Generation, view.ExecutorID = q.AgentID, snapshot.Generation, l.executor
 	if q.ChannelID == "" {
-		return a.manageTemporaryResource(ctx, q, view, snapshot.WriteAllowed)
+		view, err = a.manageTemporaryResource(ctx, q, view, snapshot.WriteAllowed)
+	} else {
+		view, err = a.manageSavedGrants(ctx, q, view, snapshot)
 	}
-	return a.manageSavedGrants(ctx, q, view, snapshot)
+	if err == nil {
+		a.masterValve.mu.Lock()
+		if a.masterValve.window == nil {
+			view.Effective = []string{}
+			view.BlockedBy = "master_valve_closed"
+		}
+		a.masterValve.mu.Unlock()
+	}
+	return view, err
 }
 
 // Management holds the login publication and import locks. Durable edits never

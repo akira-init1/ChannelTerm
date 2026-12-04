@@ -32,6 +32,10 @@ SSH creation when unavailable; existing shared SSH Sessions can still be attache
 
 ## Managed transfer configuration
 
+Business grant receipts report an empty `effective` array and
+`blocked_by: "master_valve_closed"` while the Master Valve is closed.
+The temporary and persistent arrays continue to show the configured records.
+
 `POST /gui/v1/file-transfer/reload` accepts an empty request with a non-delegated human management
 credential on the standalone HTTP Host. It publishes service settings and rejects queries.
 `POST /gui/v1/file-transfer/import-grants` explicitly imports the temporary file permissions from the Host's reviewed configuration. To publish one saved Channel's file rule, supply exactly one `channel_id=CH-...` query

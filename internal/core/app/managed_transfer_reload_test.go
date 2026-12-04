@@ -60,6 +60,13 @@ func TestScopedManagementRevokesImportedProfileWithoutRepublishingOnReload(t *te
 	operator := transferOperator(t.Context())
 	q := BusinessGrantRequest{SSHProfile: "board", AgentID: agent.ID, Action: "inspect"}
 	view, err := a.ManageBusinessGrants(operator, q)
+	if err != nil || view.BlockedBy != "master_valve_closed" || len(view.Effective) != 0 || !slices.Contains(view.Temporary, "file.sftp.send") {
+		t.Fatalf("closed valve must preserve the record and suppress effective access: %+v, %v", view, err)
+	}
+	if _, err := a.ManageMasterValve(operator, "open"); err != nil {
+		t.Fatal(err)
+	}
+	view, err = a.ManageBusinessGrants(operator, q)
 	if err != nil || !slices.Equal(view.Effective, []string{"file.sftp.send"}) || view.ProfileTarget.HostKey == "" {
 		t.Fatal(view, err)
 	}
@@ -110,6 +117,9 @@ func TestUnboundSessionGrantManagementFencesOldReader(t *testing.T) {
 	gen, _ := manager.RegistrationIdentity(board.ID(), ref)
 	q := BusinessGrantRequest{Action: "grant", Lifetime: "temporary", Operation: "terminal.read", SessionID: board.ID(), Registration: gen, AgentID: agent.ID, Generation: config.CredentialGenerationTag(token)}
 	operator := transferOperator(t.Context())
+	if _, err := a.ManageMasterValve(operator, "open"); err != nil {
+		t.Fatal(err)
+	}
 	view, err := a.ManageBusinessGrants(operator, q)
 	if err != nil || !slices.Equal(view.Effective, []string{"terminal.read"}) {
 		t.Fatal(view, err)

@@ -277,6 +277,9 @@ func TestSavedSSHLoginLifecycle(t *testing.T) {
 	// A subject can hold the same operation under both lifetimes. Revoking
 	// that operation must fence an admitted reader and the next registration.
 	viewRequest := app.BusinessGrantRequest{Action: "inspect", ChannelID: channel.ID, AgentID: agent.ID}
+	if _, err := c.ManageMasterValve(admin, "open"); err != nil {
+		t.Fatal(err)
+	}
 	grants, err := c.ManageBusinessGrants(admin, viewRequest)
 	if err != nil || !slices.Contains(grants.Persistent, "terminal.read") || !slices.Contains(grants.Effective, "terminal.read") {
 		t.Fatal("persistent read missing from management view", grants, err)

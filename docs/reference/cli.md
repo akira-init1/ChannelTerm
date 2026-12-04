@@ -461,6 +461,10 @@ before deciding whether to send more input.
 
 ### Monitor Agent activity
 
+When the Master Valve is closed, `channelterm grants` reports
+`"blocked_by":"master_valve_closed"` and an empty effective operation list.
+Grant records can still be inspected or revoked by the operator.
+
 To inspect a takeover from a separate operator terminal, use
 `channelterm control result [--endpoint MCP_URL] SESSION_ID CONTROL_GENERATION [OPERATION_ID]`.
 Copy the identifiers shown for the original takeover. The JSON receipt includes its
