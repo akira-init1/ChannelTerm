@@ -1569,14 +1569,20 @@ device. A new connection receives a fresh control proof.
 
 | Action | Additional input | Successful result |
 | --- | --- | --- |
-| `status` | None | `control` |
+| `status` | None | `control` with the full snapshot for a terminal observer, or only fencing fields for an authorized device operation |
 | `begin` | Captured `version`, current `operation_id` if any, optional `multi_call` | `control` for one agent operation by default |
 | `renew`, `end` | Exact scope `version` and `operation_id` | `control` |
 | `takeover` | Exact observed `version` and `operation_id` if active | `result`; requires user + management |
 | `allow` | Exact current `version` and `operation_id` if present | `control`; requires user + management |
 | `result` | Original takeover/expired `version` and `operation_id` | Retained `result`, including after Session closure |
 
-`control` has `session_id`, `version`, `state` (`idle`, `active`, `stopping`, `human`, `failed`),
+Session-addressed business clients can continue reading `control.version` and the optional
+`control.operation_id`. A live instance with the corresponding raw-write, command, boot, RSP
+or file permission can obtain these fields without terminal read permission. Discovery alone
+does not permit either control query. A hidden Session and an absent Session return the same
+lookup error. A full snapshot requires observation rights on the original registration.
+
+The full `control` snapshot has `session_id`, `version`, `state` (`idle`, `active`, `stopping`, `human`, `failed`),
 `writable`, `ai_paused`, and optional `operation_id`, public `client`, `expires_at`. `writable` is a
 human-input hint for the requesting instance, never authorization. Session lists include the same
 snapshot. Scope TTL is 30 seconds; renew before expiry. Reading does not renew it. Agent raw writes
@@ -1595,6 +1601,13 @@ end the instance when finished. Human-initiated scopes retain their explicit end
 key; never substitute the current operation. Outcomes last up to five minutes, with at most 128
 retained entries and earlier capacity eviction. Completion also publishes `OPERATION_STATE` with
 `metadata.operation: "control"` and `metadata.result`. This is bounded observation, not an audit log.
+
+The Host checks the original registration and its endpoint protection on each lookup. Its
+authorized observers and the operator can read the full result. The credential issuance that
+started an operation can also retrieve its own receipt after closure or loss of terminal read
+permission. In that case the Host omits `requested_by`. A target-bound human delegate can poll
+the takeover it requested while its instance and management permission remain valid. Read
+permission on a replacement Session does not unlock the old result.
 
 Takeover revokes old writes before recovery. Only verified recovery grants the requesting human
 instance input; another human must explicitly take over. Only the controlling human instance or its valid target-bound delegate can directly release a human takeover. AI remains paused until `allow`, which

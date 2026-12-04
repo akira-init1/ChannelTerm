@@ -390,11 +390,11 @@ func TestClientInstanceOfflineLeaseAndHostRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	bound = WithClientAccess(bound, ClientAccess{Write: true})
-	idle, err := a.SessionControl(bound, "board")
+	idle, err := a.SessionControlProof(bound, "board")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = a.AcquireLease(WithControlProof(bound, controlProof(idle)), "board", "test-owner", LeaseTypeTerminal); err != nil {
+	if _, err = a.AcquireLease(WithControlProof(bound, idle), "board", "test-owner", LeaseTypeTerminal); err != nil {
 		t.Fatal(err)
 	}
 	if err = a.EndClientInstance(ctx, proof); err != nil {

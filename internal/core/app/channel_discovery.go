@@ -356,50 +356,75 @@ func (a *Application) fileCheckpointTarget(ctx context.Context, id, reference st
 // ChannelControlProof returns only the control generation for a verified saved
 // Channel. A terminal writer, command runner or authorized file client may request it. Each
 // device operation must independently establish its own permission.
-func (a *Application) ChannelControlProof(ctx context.Context, id, nickname string) (proof ControlProof, err error) {
+func (a *Application) ChannelControlProof(ctx context.Context, id, nickname string) (ControlProof, error) {
 	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
 		return ControlProof{}, err
 	}
-	owner, ok := resultOwnerFromContext(ctx)
 	ref := a.BoundChannelReference(ctx, id, nickname)
-	if !ok || ref == "" {
+	return a.operationControlProof(ctx, ref, true)
+}
+
+// SessionControlProof returns only fencing fields for an authorized operation
+// on this registration, including a command granted solely by Session ID.
+func (a *Application) SessionControlProof(ctx context.Context, id string) (ControlProof, error) {
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return ControlProof{}, err
+	}
+	if a == nil || a.manager == nil {
+		return ControlProof{}, ErrNilApplicationManager
+	}
+	ref, _ := a.manager.Reference(strings.TrimSpace(id))
+	return a.operationControlProof(ctx, ref, false)
+}
+
+func (a *Application) operationControlProof(ctx context.Context, ref string, saved bool) (ControlProof, error) {
+	owner, ok := resultOwnerFromContext(ctx)
+	if !ok || ref == "" || !a.matchesRequestRegistration(ctx, ref) {
 		return ControlProof{}, ErrClientPermissionDenied
 	}
-	guarded, finish, err := a.GuardSessionCall(ctx, ref)
+	t, _, err := a.controlTarget(ctx, ref)
+	if err != nil || !owner.local && a.validateControlIdentity(ctx, ref) != nil {
+		return ControlProof{}, ErrClientPermissionDenied
+	}
+	// Keep grant publication and generation capture in one snapshot. A
+	// denied caller cannot distinguish a protected or paused registration.
+	a.transfers.mu.Lock()
+	defer a.transfers.mu.Unlock()
+	a.leases.mu.Lock()
+	defer a.leases.mu.Unlock()
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return ControlProof{}, err
+	}
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return ControlProof{}, err
+	}
+	if CheckClientAccess(ctx, ClientManage) != nil {
+		policy := a.access.terminalPolicies[ref]
+		writer := policy.grant(owner.clientID, owner.credential, rawTerminalInput)
+		prior := requestTerminalGrant(ctx)
+		allowed := writer != nil && (prior == nil || prior == writer)
+		if saved {
+			allowed = allowed || a.businessCommandGrantLocked(ctx, ref) != nil
+		} else {
+			for _, effect := range []terminalEffect{managedTerminalCommand, bootEntry, externalRSPBridge} {
+				allowed = allowed || policy.grant(owner.clientID, owner.credential, effect) != nil
+			}
+		}
+		if !allowed && (!a.transfers.fileServiceEnabledLocked() || len(a.transfers.live[ref].permissionsFor(owner)) == 0) {
+			return ControlProof{}, ErrClientPermissionDenied
+		}
+	}
+	if !manualClient(ctx) && a.access.blocked[a.connectionFor(ref)] {
+		return ControlProof{}, ErrManualOnly
+	}
+	r, err := a.controlLocked(t, ref)
 	if err != nil {
 		return ControlProof{}, err
 	}
-	defer func() {
-		if denied := finish(); denied != nil {
-			proof, err = ControlProof{}, denied
-		}
-	}()
-	if !owner.local {
-		if err := a.validateControlIdentity(ctx, ref); err != nil {
-			return ControlProof{}, err
-		}
-	}
-	writer, writeErr := a.admitRawWriter(guarded, ref)
-	var command *terminalGrant
-	if writeErr != nil {
-		command = a.businessCommandGrant(guarded, ref)
-		if command == nil {
-			a.transfers.mu.Lock()
-			defer a.transfers.mu.Unlock()
-			if !a.transfers.fileServiceEnabledLocked() || len(a.transfers.live[ref].permissionsFor(owner)) == 0 {
-				return ControlProof{}, ErrClientPermissionDenied
-			}
-		}
-	}
-	if !manualClient(guarded) && a.sessionPaused(ref) {
+	if !manualClient(ctx) && r.view.AIPaused {
 		return ControlProof{}, ErrAgentPaused
 	}
-	status, err := a.SessionControl(guarded, ref)
-	if command.revoked() {
-		return ControlProof{}, ErrTerminalExecGrantRequired
-	}
-	if writeErr == nil && requestTerminalGrant(writer).revoked() {
-		return ControlProof{}, ErrTerminalWriteGrantRequired
-	}
-	return ControlProof{Version: status.Version, OperationID: status.OperationID}, err
+	return ControlProof{Version: r.view.Version, OperationID: r.view.OperationID}, nil
 }

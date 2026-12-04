@@ -54,6 +54,75 @@ func TestTaskInterruptedCLIObservesAndAcknowledgesOneLocalRecord(t *testing.T) {
 	}
 }
 
+func TestControlResultOverHTTPUsesOriginalRegistration(t *testing.T) {
+	host := newAttachTestHost(t)
+	defer host.close()
+	human, closeHuman := newAttachTestPeer(t, host.server.URL, "user")
+	defer closeHuman()
+	agent, closeAgent := newAttachTestAgent(t, host.server.URL)
+	defer closeAgent()
+
+	ctx := t.Context()
+	var status struct{ Control app.ControlStatus }
+	if err := human.controlCall(ctx, map[string]any{"action": "status", "session_id": "board"}, &status); err != nil {
+		t.Fatal(err)
+	}
+	args := map[string]any{"action": "begin", "session_id": "board", "version": status.Control.Version}
+	if err := human.controlCall(ctx, args, &status); err != nil || status.Control.OperationID == "" {
+		t.Fatal("operator did not acquire control", status, err)
+	}
+	const agentID = "CL-abcdef0123456789abcdef0123456789"
+	generation := host.application.ListSessions()[0].Generation
+	if err := host.application.SetTemporaryTerminalAccess(testManagementContext(t), "board", generation, "read", agentID, ""); err != nil {
+		t.Fatal(err)
+	}
+	var business struct{ Control map[string]any }
+	if err := agent.controlCall(ctx, map[string]any{"action": "status", "session_id": "board"}, &business); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"version": status.Control.Version, "operation_id": status.Control.OperationID}
+	if !reflect.DeepEqual(business.Control, want) {
+		t.Fatal("write-only caller received unexpected control fields", business.Control)
+	}
+	grantTestSessionAccess(t, host.application, "board", agentID, "fixture-attach-agent", "read")
+	args["action"], args["version"], args["operation_id"] = "takeover", status.Control.Version, status.Control.OperationID
+	var reply struct{ Result app.ControlResult }
+	if err := human.controlCall(ctx, args, &reply); err != nil {
+		t.Fatal(err)
+	}
+	args["action"] = "result"
+	for deadline := time.Now().Add(3 * time.Second); ; {
+		if err := agent.controlCall(ctx, args, &reply); err != nil {
+			t.Fatal("original reader lost its receipt", err)
+		}
+		if reply.Result.Status == "taken_over" && reply.Result.RequestedBy.ID != "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("takeover did not finish", reply)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	original := reply.Result
+	if _, err := host.application.CloseSession(app.WithLocalOperator(ctx), "board"); err != nil {
+		t.Fatal(err)
+	}
+	if err := human.controlCall(ctx, args, &reply); err != nil || reply.Result != original {
+		t.Fatal("missing closed-registration receipt", reply, err)
+	}
+	registerArbitrationSession(t, host.manager, "board")
+	grantTestSessionAccess(t, host.application, "board", agentID, "fixture-attach-agent", "read")
+	if err := agent.controlCall(ctx, map[string]any{"action": "status", "session_id": "board"}, &status); err != nil || status.Control.Version == original.Version {
+		t.Fatal("missing successor control", status, err)
+	}
+	hidden := agent.controlCall(ctx, args, &reply)
+	args["version"] = "unknown"
+	absent := agent.controlCall(ctx, args, &reply)
+	if hidden == nil || absent == nil || hidden.Error() != absent.Error() {
+		t.Fatalf("successor grant exposed original result: hidden=%v absent=%v", hidden, absent)
+	}
+}
+
 func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.toml")
@@ -516,6 +585,10 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	sessionProof := func() app.ControlProof {
 		t.Helper()
 		status := call("terminal_control", map[string]any{"session_id": replacement.ID(), "action": "status"}, app.ControlProof{}, true)
+		fields := status.StructuredContent.(map[string]any)["control"].(map[string]any)
+		if len(fields) != 1 || fields["version"] == nil {
+			t.Fatalf("business-only idle proof contains unexpected fields: %v", fields)
+		}
 		var current struct{ Control app.ControlProof }
 		if err := decodeMCPContent("terminal_control", status.StructuredContent, &current); err != nil || current.Control.Version == "" {
 			t.Fatal("missing Session control proof", err)
@@ -556,6 +629,7 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if code := bootCode(); code != "permission_denied" {
 		t.Fatal("boot-only registration submitted a command", code)
 	}
+	lastProof := sessionProof()
 	if err := config.Save(path, config.File{FileTransfer: config.FileTransfer{Root: "relative"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -564,6 +638,14 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	}
 	if err := read(); err == nil || len(list()) != 1 {
 		t.Fatal("existing MCP client retained the withdrawn observation", err)
+	}
+	statusDenial := func(id string) any {
+		t.Helper()
+		reply := call("terminal_control", map[string]any{"action": "status", "session_id": id}, app.ControlProof{}, false)
+		return reply.StructuredContent
+	}
+	if hidden, absent := statusDenial(replacement.ID()), statusDenial("absent"); !reflect.DeepEqual(hidden, absent) {
+		t.Fatalf("withdrawn Session differs from an absent target: %v, %v", hidden, absent)
 	}
 	if _, err := streamRead("terminal_read", map[string]any{"channel": saved.Name}); err == nil {
 		t.Fatal("discoverable nickname bypassed withdrawal")
@@ -576,7 +658,7 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 		t.Fatalf("invalid candidate: %v", err)
 	}
 	bridge := map[string]any{"session_id": replacement.ID(), "request_id": "fixture-rsp", "owner": "EXAMPLE-ONLY-BRIDGE-CONTROL-FIXTURE", "acknowledge_unverified_target": true, "listen_address": "127.0.0.1:0"}
-	denied = call("debug_bridge_start", bridge, sessionProof(), false)
+	denied = call("debug_bridge_start", bridge, lastProof, false)
 	var failure struct{ Error struct{ Code string } }
 	if err := decodeMCPContent("debug_bridge_start", denied.StructuredContent, &failure); err != nil || failure.Error.Code != "permission_denied" {
 		t.Fatal("missing RSP grant denial", failure, err)

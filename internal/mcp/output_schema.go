@@ -45,7 +45,7 @@ func terminalOutputSchema(name string) (jsonSchema, bool) {
 		schema = objectSchema(map[string]jsonSchema{
 			"action":  stringSchema(),
 			"proof":   controlProofSchema(),
-			"control": objectSchema(map[string]jsonSchema{"session_id": stringSchema(), "version": stringSchema(), "operation_id": stringSchema(), "state": stringSchema(), "client": clientIdentitySchema(), "ai_paused": booleanSchema(), "writable": booleanSchema(), "expires_at": stringSchema()}, "session_id", "version", "state", "ai_paused"),
+			"control": objectSchema(map[string]jsonSchema{"session_id": stringSchema(), "version": stringSchema(), "operation_id": stringSchema(), "state": stringSchema(), "client": clientIdentitySchema(), "ai_paused": booleanSchema(), "writable": booleanSchema(), "manual_only": booleanSchema(), "waiting": booleanSchema(), "expires_at": stringSchema()}, "version"),
 			"result":  objectSchema(map[string]jsonSchema{"session_id": stringSchema(), "version": stringSchema(), "operation_id": stringSchema(), "status": stringSchema(), "reason": stringSchema(), "recovery": stringSchema(), "requested_by": clientIdentitySchema(), "retry_allowed": booleanSchema()}, "session_id", "version", "status", "reason", "recovery", "retry_allowed"),
 		}, "action")
 	case "file_transfer_list":

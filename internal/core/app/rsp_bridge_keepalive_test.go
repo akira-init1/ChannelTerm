@@ -151,11 +151,11 @@ func TestQueuedBridgeRenewalCannotChangeDeadlinesAfterRevocation(t *testing.T) {
 	a, target := bridgeFixture(t)
 	agent := controlTestWriter(t, a, target.ID())
 	setFixtureBridgeGrant(t, a, agent, target.ID(), credentialGeneration(agent))
-	idle, err := a.SessionControl(agent, target.ID())
+	idle, err := a.SessionControlProof(agent, target.ID())
 	if err != nil {
 		t.Fatal(err)
 	}
-	active, err := a.BeginControl(agent, target.ID(), controlProof(idle))
+	active, err := a.BeginControl(agent, target.ID(), idle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestQueuedBridgeRenewalCannotChangeDeadlinesAfterRevocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := a.bridges.runs[start.Status.BridgeID]
-	for _, denied := range []context.Context{t.Context(), WithClientAccess(writer, ClientAccess{}), WithControlProof(agent, controlProof(idle))} {
+	for _, denied := range []context.Context{t.Context(), WithClientAccess(writer, ClientAccess{}), WithControlProof(agent, idle)} {
 		if status, err := a.RenewRSPBridge(denied, run.id, bridgeTestOwner); err == nil || status != (BridgeStatus{}) {
 			t.Fatalf("denied renewal: %+v, %v", status, err)
 		}

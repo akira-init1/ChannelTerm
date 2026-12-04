@@ -173,11 +173,11 @@ func credentialTestWriter(t *testing.T, a *Application, target string) (*HostCre
 	}
 	ctx = ExternalControl(ctx)
 	grantFixtureWriter(t, a, ctx, target)
-	idle, err := a.SessionControl(ctx, target)
+	idle, err := a.SessionControlProof(ctx, target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	active, err := a.BeginControl(ctx, target, controlProof(idle))
+	active, err := a.BeginControl(ctx, target, idle)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -342,11 +342,11 @@ func TestClientProvenanceRetainedDuringDetachedLeaseCleanup(t *testing.T) {
 	}
 	ctx := controlTestWriter(t, application, "board")
 	client := ClientIdentityFromContext(ctx)
-	idle, err := application.SessionControl(ctx, "board")
+	idle, err := application.SessionControlProof(ctx, "board")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx = WithControlProof(ctx, controlProof(idle))
+	ctx = WithControlProof(ctx, idle)
 	lease, err := application.AcquireLease(ctx, "board", "example-owner", LeaseTypeTerminal)
 	if err != nil {
 		t.Fatal(err)

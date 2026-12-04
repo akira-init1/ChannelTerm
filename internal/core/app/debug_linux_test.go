@@ -262,7 +262,7 @@ func TestDebugWithdrawalDuringInterruptDetachesWithoutTerminating(t *testing.T) 
 		t.Fatal(err)
 	}
 	agent := controlTestClient(t, r.app, fixtureWriterID, "agent")
-	idle, err := r.app.SessionControl(agent, terminal.ID())
+	idle, err := r.app.SessionControl(WithLocalOperator(t.Context()), terminal.ID())
 	if err != nil {
 		t.Fatal(err)
 	}

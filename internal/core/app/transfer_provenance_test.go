@@ -61,11 +61,11 @@ func TestTransferReporterKeepsLeaseInitiatorAcrossRequests(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	ctx := controlTestWriter(t, a, "board")
 	origin := ClientIdentityFromContext(ctx)
-	idle, err := a.SessionControl(ctx, "board")
+	idle, err := a.SessionControlProof(ctx, "board")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx = WithControlProof(ctx, controlProof(idle))
+	ctx = WithControlProof(ctx, idle)
 	lease, err := a.AcquireLease(ctx, "board", "owner", LeaseTypeFileTransfer)
 	if err != nil {
 		t.Fatal(err)

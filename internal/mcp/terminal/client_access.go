@@ -41,6 +41,7 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		}
 		// Lists and discovery do not implicitly keep every device in use.
 		var target struct {
+			Action    string `json:"action"`
 			SessionID string `json:"session_id"`
 			Channel   string `json:"channel"`
 			ChannelID string `json:"channel_id"`
@@ -48,6 +49,20 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 			BridgeID  string `json:"bridge_id"`
 		}
 		_ = json.Unmarshal(input, &target)
+		if t.Name() == "terminal_control" && target.Action == "result" {
+			// A retained receipt owns its original registration. Resolving the
+			// live Session here would pin presence and policy to a successor.
+			return t.Tool.Call(ctx, input)
+		}
+		statusQuery := t.Name() == "terminal_control" && target.Action == "status"
+		hiddenTarget := app.ErrClientPermissionDenied
+		if target.SessionID != "" {
+			hiddenTarget = app.ErrSessionNotFound
+		} else if statusQuery && (target.ChannelID != "" || target.Channel != "") {
+			if err := app.CheckClientAccess(ctx, app.ClientWrite); err != nil {
+				return nil, err
+			}
+		}
 		if (supportsChannelSelector(t.Name()) || t.Name() == "terminal_control" || t.Name() == "file_transfer") && (target.ChannelID != "" || target.Channel != "") {
 			defer func(identity context.Context) {
 				if callErr == app.ErrClientPermissionDenied {
@@ -87,6 +102,9 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		}
 		ctx, finish, err = guard(ctx, callTarget)
 		if err != nil {
+			if statusQuery {
+				return nil, hiddenTarget
+			}
 			return nil, err
 		}
 		guarded := ctx
@@ -94,7 +112,10 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 			if denied := finish(); denied != nil {
 				result = nil
 				callErr = denied
-			} else if callErr != nil && t.Name() != "file_transfer" {
+				if statusQuery {
+					callErr = hiddenTarget
+				}
+			} else if callErr != nil && t.Name() != "file_transfer" && !statusQuery {
 				if notice, ok := t.application.InterruptedNoticeForRequest(guarded, callTarget); ok && notice.Status != "allowed" {
 					reply := localizeWait(notice)
 					result = tool.Result{"wait": reply}
@@ -130,6 +151,9 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 			ctx, done, err = t.application.BeginClientCall(ctx, callTarget, t.Name(), effect != app.ClientRead)
 		}
 		if err != nil {
+			if statusQuery {
+				return nil, hiddenTarget
+			}
 			return nil, err
 		}
 		defer done()

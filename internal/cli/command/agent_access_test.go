@@ -140,7 +140,9 @@ func TestAgentAccessUpdatesLiveHostPermission(t *testing.T) {
 		result, err := peer.CallTool(ctx, &protocol.CallToolParams{
 			Name: "terminal_write", Arguments: map[string]any{"session_id": "board", "data": "test\n"},
 		})
-		if wantDenied && err != nil && strings.Contains(err.Error(), app.ErrClientPermissionDenied.Error()) {
+		// CLI proof acquisition conceals an ungranted registration before
+		// the write is sent. A later admission can still deny the write.
+		if wantDenied && err != nil && (strings.Contains(err.Error(), app.ErrSessionNotFound.Error()) || strings.Contains(err.Error(), app.ErrClientPermissionDenied.Error())) {
 			return
 		}
 		if err != nil || result.IsError != wantDenied {

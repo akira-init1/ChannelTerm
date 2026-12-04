@@ -39,9 +39,13 @@ func (a *Application) ResolveChannelCommand(ctx context.Context, id, nickname st
 // A saved-Channel command approval permits obtaining control metadata without
 // terminal history. Registration-only imports retain their Session selector.
 func (a *Application) businessCommandGrant(ctx context.Context, ref string) *terminalGrant {
-	id, tag := ClientIdentityFromContext(ctx).ID, credentialGeneration(ctx)
 	a.access.mu.Lock()
 	defer a.access.mu.Unlock()
+	return a.businessCommandGrantLocked(ctx, ref)
+}
+
+func (a *Application) businessCommandGrantLocked(ctx context.Context, ref string) *terminalGrant {
+	id, tag := ClientIdentityFromContext(ctx).ID, credentialGeneration(ctx)
 	active := a.access.business[ref][id]
 	policy := a.access.terminalPolicies[ref]
 	if !policy.channelCommands[terminalSubject{id, tag}] && (!active.grant.Exec || active.generation != tag) {

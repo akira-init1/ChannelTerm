@@ -23,7 +23,7 @@ func (*controlTool) InputSchema() tool.InputSchema {
 		"locale":       {Type: "string", Description: "Human takeover interface language; defaults to English."},
 		"wait_seconds": {Type: "integer", Description: "Human takeover wait limit, 1..3600 seconds (default 180)."},
 		"action":       {Type: "string", Enum: []string{"status", "begin", "renew", "end", "takeover", "allow", "result", "wait", "protect", "unprotect", "policies", "protect_saved", "unprotect_saved"}},
-		"session_id":   {Type: "string", Description: "Full opaque Session ID; result lookup also works after closure."},
+		"session_id":   {Type: "string", Description: "Full opaque Session ID. Status returns a full snapshot to a terminal observer or only version/operation_id for a permitted device operation. Result lookup uses the original registration even after closure."},
 		"channel":      {Type: "string", Description: "Exact visible saved Channel nickname for status or raw terminal control (begin, renew, end)."},
 		"channel_id":   {Type: "string", Description: "Verified saved Channel ID for a control proof or raw terminal control (begin, renew, end)."},
 		"version":      {Type: "string", Description: "Exact version returned by status; required except for status."},
@@ -113,7 +113,7 @@ func (t *controlTool) Call(ctx context.Context, input json.RawMessage) (tool.Res
 	var err error
 	switch q.Action {
 	case "status":
-		status, err = t.application.SessionControl(ctx, q.SessionID)
+		return t.sessionStatus(ctx, q.SessionID, q.ControlProof)
 	case "begin":
 		if q.MultiCall {
 			status, err = t.application.BeginControl(ctx, q.SessionID, q.ControlProof)
@@ -140,7 +140,10 @@ func (t *controlTool) Call(ctx context.Context, input json.RawMessage) (tool.Res
 		return tool.Result{"action": q.Action, "result": result}, e
 	case "result":
 		result, e := t.application.ControlOutcome(ctx, q.SessionID, q.ControlProof)
-		return tool.Result{"action": q.Action, "result": result}, e
+		if e != nil {
+			return nil, e
+		}
+		return tool.Result{"action": q.Action, "result": result}, nil
 	default:
 		return nil, errors.New("invalid control action")
 	}
@@ -150,14 +153,41 @@ func (t *controlTool) Call(ctx context.Context, input json.RawMessage) (tool.Res
 		}
 		return tool.Result{"action": q.Action, "proof": app.ControlProof{Version: status.Version, OperationID: status.OperationID}}, nil
 	}
-	if q.Action == "status" || errors.Is(err, app.ErrAgentPaused) || errors.Is(err, app.ErrControlStale) {
+	if errors.Is(err, app.ErrAgentPaused) || errors.Is(err, app.ErrControlStale) {
 		if notice, ok := t.application.InterruptedTaskNotice(ctx, q.SessionID, q.ControlProof); ok {
 			pause := localizeWait(notice)
-			if err != nil {
-				return tool.Result{"wait": pause}, &pausedTaskError{pause}
-			}
-			return tool.Result{"action": q.Action, "control": status, "wait": pause}, nil
+			return tool.Result{"wait": pause}, &pausedTaskError{pause}
 		}
 	}
 	return tool.Result{"action": q.Action, "control": status}, err
+}
+
+func (t *controlTool) sessionStatus(ctx context.Context, id string, original app.ControlProof) (tool.Result, error) {
+	reply := tool.Result{"action": "status"}
+	status, err := t.application.SessionControl(ctx, id)
+	if err == nil {
+		reply["control"] = status
+	} else if errors.Is(err, app.ErrSessionNotFound) {
+		// Preserve control.version and control.operation_id for existing
+		// business clients without disclosing the rest of the snapshot.
+		var proof app.ControlProof
+		proof, err = t.application.SessionControlProof(ctx, id)
+		if errors.Is(err, app.ErrClientPermissionDenied) || errors.Is(err, app.ErrControlRequired) {
+			return nil, app.ErrSessionNotFound
+		}
+		if err == nil {
+			reply["control"] = proof
+		}
+	}
+	if err != nil && !errors.Is(err, app.ErrAgentPaused) {
+		return nil, err
+	}
+	if notice, ok := t.application.InterruptedTaskNotice(ctx, id, original); ok {
+		reply["wait"] = localizeWait(notice)
+		return reply, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return reply, nil
 }

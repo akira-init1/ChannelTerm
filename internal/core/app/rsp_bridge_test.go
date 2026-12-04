@@ -94,11 +94,11 @@ func TestBridgeManagementRequiresOriginalWriterAndPreservesRetainedOutcome(t *te
 	}
 	agent := controlTestWriter(t, a, target.ID())
 	setFixtureBridgeGrant(t, a, agent, target.ID(), credentialGeneration(agent))
-	idle, err := a.SessionControl(agent, target.ID())
+	idle, err := a.SessionControlProof(agent, target.ID())
 	if err != nil {
 		t.Fatal(err)
 	}
-	active, err := a.BeginControl(agent, target.ID(), controlProof(idle))
+	active, err := a.BeginControl(agent, target.ID(), idle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +124,7 @@ func TestBridgeManagementRequiresOriginalWriterAndPreservesRetainedOutcome(t *te
 			{WithLocalOperator(t.Context()), ErrClientPermissionDenied},
 			{WithCredentialGeneration(writer, "other-issuance"), ErrClientPermissionDenied},
 			{WithInstanceProof(writer, InstanceProof{}), ErrClientInstance},
-			{WithControlProof(agent, controlProof(idle)), ErrControlStale},
+			{WithControlProof(agent, idle), ErrControlStale},
 		} {
 			if status, err := act(tc.ctx); !errors.Is(err, tc.want) || status != (BridgeStatus{}) {
 				t.Fatalf("management denial: %+v, %v; want %v", status, err, tc.want)
@@ -197,11 +197,11 @@ func TestRSPGrantWithdrawalFencesDetachedRelayAndStartReplay(t *testing.T) {
 	a, original := bridgeFixture(t)
 	a.interruptions.Directory = t.TempDir()
 	agent := controlTestWriter(t, a, original.ID())
-	view, err := a.SessionControl(agent, original.ID())
+	view, err := a.SessionControlProof(agent, original.ID())
 	if err != nil {
 		t.Fatal(err)
 	}
-	caller := WithControlProof(agent, controlProof(view))
+	caller := WithControlProof(agent, view)
 	if got, err := a.StartRSPBridge(caller, bridgeRequest()); !errors.Is(err, ErrRSPGrantRequired) || got.Connection != nil || len(a.bridges.runs) != 0 {
 		t.Fatal("raw writer started a bridge", got.Status, err)
 	}
@@ -277,11 +277,11 @@ func TestRSPWithdrawalUnblocksSerialWriteWhileRenewalHoldsManagement(t *testing.
 	defer blocked.Close()
 	agent := controlTestWriter(t, a, first.ID())
 	setFixtureBridgeGrant(t, a, agent, first.ID(), credentialGeneration(agent))
-	idle, err := a.SessionControl(agent, first.ID())
+	idle, err := a.SessionControlProof(agent, first.ID())
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := a.StartRSPBridge(WithControlProof(agent, controlProof(idle)), bridgeRequest())
+	result, err := a.StartRSPBridge(WithControlProof(agent, idle), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}

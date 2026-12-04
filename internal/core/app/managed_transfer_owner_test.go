@@ -64,11 +64,6 @@ func TestSerialFilesRequireTheCurrentRegistrationAndDirection(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx = ExternalControl(ctx)
-	idle, err := a.SessionControl(ctx, "board")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx = WithControlProof(ctx, controlProof(idle))
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("serial fixture"))
 	q := TransferRequest{RequestID: "ungranted", Direction: "send", Transport: "serial", SessionID: "board", Sources: []string{"source"}, Destination: "/out"}
 	for _, target := range []string{"absent", "board"} {
@@ -91,6 +86,11 @@ func TestSerialFilesRequireTheCurrentRegistrationAndDirection(t *testing.T) {
 	if err := publish(registration, grant); err != nil {
 		t.Fatal(err)
 	}
+	idle, err := a.SessionControlProof(ctx, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx = WithControlProof(ctx, idle)
 	wrong := grant
 	wrong.Protocol = "sftp"
 	if err := publish(registration, wrong); err == nil {

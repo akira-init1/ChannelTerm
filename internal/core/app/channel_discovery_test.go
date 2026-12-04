@@ -459,6 +459,20 @@ func TestChannelDiscoveryAndControlUsePublishedFilePermissions(t *testing.T) {
 			t.Errorf("catalog = %+v, want permissions %v and availability %s", rows[0], permissions, availability)
 		}
 		proof, err := a.ChannelControlProof(ctx, saved.ID, "")
+		bySession, sessionErr := a.SessionControlProof(ctx, terminal.ID())
+		if bySession != proof || !errors.Is(sessionErr, wantErr) {
+			t.Errorf("Session proof = %+v, %v; Channel proof = %+v, %v", bySession, sessionErr, proof, err)
+		}
+		// Discovery and independent file operations never imply observation
+		// of the controller, even if the caller already knows both selectors.
+		for _, target := range []string{terminal.ID(), ref, "absent"} {
+			if view, err := a.SessionControl(ctx, target); view != (ControlStatus{}) || !errors.Is(err, ErrSessionNotFound) {
+				t.Errorf("full snapshot for %q = %+v, %v", target, view, err)
+			}
+		}
+		if visible, err := a.VisibleSessions(ctx); err != nil || len(visible) != 0 {
+			t.Errorf("file-only inventory = %+v, %v", visible, err)
+		}
 		if wantErr == nil {
 			if err != nil || proof.Version == "" {
 				t.Errorf("granted control proof: %+v %v", proof, err)

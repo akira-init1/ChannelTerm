@@ -226,8 +226,8 @@ func TestAgentOperationHandsControlBackBeforeNextWrite(t *testing.T) {
 		a, _, _ := instanceFixture(t)
 		agent := controlTestWriter(t, a, "board")
 		human := controlTestClient(t, a, "CL-human", "user")
-		idle, _ := a.SessionControl(agent, "board")
-		active, err := a.BeginOperationControl(agent, "board", controlProof(idle))
+		idle, _ := a.SessionControlProof(agent, "board")
+		active, err := a.BeginOperationControl(agent, "board", idle)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -377,8 +377,8 @@ func TestControlUnknownRawRecoveryClosesOnlyCapturedSession(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	user := controlTestClient(t, a, "CL-human", "user")
 	agent := controlTestWriter(t, a, "board")
-	v, _ := a.SessionControl(agent, "board")
-	active, err := a.BeginControl(agent, "board", controlProof(v))
+	v, _ := a.SessionControlProof(agent, "board")
+	active, err := a.BeginControl(agent, "board", v)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -396,8 +396,42 @@ func TestControlUnknownRawRecoveryClosesOnlyCapturedSession(t *testing.T) {
 	if err != nil || result.Recovery != "session_closed" || result.Status != "failed" {
 		t.Fatalf("false recovery: %+v %v", result, err)
 	}
+	original := controlProof(active)
+	receipt, err := a.ControlOutcome(agent, "board", original)
+	if err != nil || receipt.Recovery != result.Recovery || receipt.RequestedBy != (session.ClientIdentity{}) {
+		t.Fatalf("original writer's receipt = %+v, %v", receipt, err)
+	}
+	next := newFakeConnectedSession("board")
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = a.SessionControl(user, "board"); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatal("unknown shell was re-enabled", err)
+	}
+	if err := a.manager.Register(next); err != nil {
+		t.Fatal(err)
+	}
+	reader := grantFixtureRead(t, a, WithClientAccess(WithClientIdentity(t.Context(), session.ClientIdentity{Kind: "agent"}), ClientAccess{}), "board")
+	if view, err := a.SessionControl(reader, "board"); err != nil || view.State != "idle" || view.Version == original.Version {
+		t.Fatal("successor observer did not receive its own snapshot", view, err)
+	}
+	for _, denied := range []context.Context{reader, WithCredentialGeneration(agent, "replacement-issuance")} {
+		for _, key := range []ControlProof{original, {Version: "absent"}} {
+			if got, err := a.ControlOutcome(denied, "board", key); err != errControlResultUnavailable || got != (ControlResult{}) {
+				t.Fatal("foreign result distinguishable from unknown key", got, err)
+			}
+		}
+	}
+	scoped, finish, err := a.GuardSessionCall(user, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer finish()
+	if _, err := a.ControlOutcome(scoped, "board", original); err != errControlResultUnavailable {
+		t.Fatal("successor scope inspected original outcome", err)
+	}
+	if got, err := a.ControlOutcome(user, "board", original); err != nil || got != result {
+		t.Fatal("successor displaced original operator receipt", got, err)
 	}
 }
 
@@ -448,10 +482,10 @@ func TestControlManagedCommandTakeoverRestoresBeforeHumanWrites(t *testing.T) {
 		fake.emitOutput([]byte("\x1e\x1f" + token + "\x1f\x1e"))
 		close(started)
 	}
-	initial, _ := a.SessionControl(agent, "board")
+	initial, _ := a.SessionControlProof(agent, "board")
 	done := make(chan error, 1)
 	go func() {
-		_, err := a.ExecuteTerminalCommand(WithControlProof(agent, controlProof(initial)), "board", "sleep 60")
+		_, err := a.ExecuteTerminalCommand(WithControlProof(agent, initial), "board", "sleep 60")
 		done <- err
 	}()
 	select {
@@ -492,8 +526,8 @@ func TestTakeoverAfterCompletedManagedCommandKeepsSessionOpen(t *testing.T) {
 		token := strings.TrimPrefix(event.Metadata["command_id"].(string), "CMD-")
 		fake.emitOutput([]byte("\x1e\x1f" + token + "\x1f\x1e" + "1.0\n" + "\x1d\x1c" + token + ":0\x1c\x1d"))
 	}
-	initial, _ := a.SessionControl(agent, "board")
-	if _, err := a.ExecuteTerminalCommand(WithControlProof(agent, controlProof(initial)), "board", "uname -r"); err != nil {
+	initial, _ := a.SessionControlProof(agent, "board")
+	if _, err := a.ExecuteTerminalCommand(WithControlProof(agent, initial), "board", "uname -r"); err != nil {
 		t.Fatal(err)
 	}
 	idle, _ := a.SessionControl(user, "board")
@@ -511,8 +545,8 @@ func TestTakeoverAfterCompletedManagedCommandKeepsSessionOpen(t *testing.T) {
 func TestControlExpiryClosesEvenUntouchedScopeAndCannotRenew(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	agent := controlTestWriter(t, a, "board")
-	v, _ := a.SessionControl(agent, "board")
-	active, err := a.BeginControl(agent, "board", controlProof(v))
+	v, _ := a.SessionControlProof(agent, "board")
+	active, err := a.BeginControl(agent, "board", v)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -642,11 +676,11 @@ func TestControlDelegatedExecutorReturnsHumanOwnershipToParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	current, _ := a.SessionControl(child, "board")
-	if !current.Writable {
+	current, _ := a.SessionControlProof(child, "board")
+	if current.Version == "" {
 		t.Fatal("validated child cannot execute parent intent")
 	}
-	lease, err := a.AcquireLease(WithControlProof(child, controlProof(current)), "board", "child-owner", LeaseTypeTerminal)
+	lease, err := a.AcquireLease(WithControlProof(child, current), "board", "child-owner", LeaseTypeTerminal)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -667,15 +701,23 @@ func TestControlDelegatedExecutorReturnsHumanOwnershipToParent(t *testing.T) {
 	if _, err = a.AllowAI(child, "other", controlProof(other)); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatal("delegate resumed another target", err)
 	}
-	if status, err := a.AllowAI(child, "board", controlProof(final)); err != nil || status.AIPaused {
+	status, err := a.AllowAI(child, "board", controlProof(final))
+	if err != nil || status.AIPaused {
 		t.Fatal("valid delegate could not resume its parent target", err)
+	}
+	takeover := controlProof(status)
+	if _, err := a.TakeControl(child, "board", takeover); err != nil {
+		t.Fatal("delegate could not take control of its target", err)
+	}
+	if got := waitControlOutcome(t, a, child, takeover); got.RequestedBy.InstanceID != childProof.ID {
+		t.Fatal("delegate could not retrieve its own takeover receipt", got)
 	}
 }
 
 func TestControlPrivateDebugRecoveryCannotWriteThroughReplacementLease(t *testing.T) {
 	a, _, _ := instanceFixture(t)
 	agent := controlTestClient(t, a, "CL-agent", "agent")
-	v, _ := a.SessionControl(agent, "board")
+	v, _ := a.SessionControl(WithLocalOperator(t.Context()), "board")
 	terminal, ref, _ := a.manager.GetWithReference("board")
 	lease, err := a.acquireSessionLease(WithControlProof(agent, controlProof(v)), terminal, ref, "debug-owner", LeaseTypeDebug, nil)
 	if err != nil {

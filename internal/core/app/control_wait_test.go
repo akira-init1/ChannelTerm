@@ -150,11 +150,11 @@ func TestGuardedManualPolicyStopsOnlyRegistrationsOnConfirmedEndpoint(t *testing
 		}
 		if tc.id != "selected" {
 			grantFixtureWriter(t, a, agent, tc.id)
-			idle, err := a.SessionControl(agent, tc.id)
+			idle, err := a.SessionControlProof(agent, tc.id)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := a.BeginControl(agent, tc.id, controlProof(idle)); err != nil {
+			if _, err := a.BeginControl(agent, tc.id, idle); err != nil {
 				t.Fatal(err)
 			}
 		}

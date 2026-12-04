@@ -27,12 +27,12 @@ func TestQueuedRawWriterCannotUseRepublishedGrant(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		tag := credentialGeneration(agent)
+		set("read", tag)
 		idle, err := a.SessionControl(agent, ref)
 		if err != nil {
 			t.Fatal(err)
 		}
-		tag := credentialGeneration(agent)
-		set("read", tag)
 		if _, err := a.BeginControl(agent, ref, controlProof(idle)); !errors.Is(err, ErrClientPermissionDenied) {
 			t.Fatal("read-only grant reserved control", err)
 		}
@@ -90,11 +90,11 @@ func TestWriterWithdrawalRetiresOnlyItsOriginalLease(t *testing.T) {
 		grantFixtureWriter(t, a, writer, "other")
 		acquire := func(target string) SessionLease {
 			t.Helper()
-			idle, err := a.SessionControl(writer, target)
+			idle, err := a.SessionControlProof(writer, target)
 			if err != nil {
 				t.Fatal(err)
 			}
-			lease, err := a.AcquireLease(WithControlProof(writer, controlProof(idle)), target, "same-token", LeaseTypeTerminal)
+			lease, err := a.AcquireLease(WithControlProof(writer, idle), target, "same-token", LeaseTypeTerminal)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -170,11 +170,11 @@ func checkPhysicalShortWrite(t *testing.T, mode string) {
 			t.Fatal(err)
 		}
 	}
-	idle, err := a.SessionControl(writer, ref)
+	idle, err := a.SessionControlProof(writer, ref)
 	if err != nil {
 		t.Fatal(err)
 	}
-	active, err := a.BeginOperationControl(writer, ref, controlProof(idle))
+	active, err := a.BeginOperationControl(writer, ref, idle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,11 +207,11 @@ func TestWriterWithdrawalInterruptsBlockedSingleWrite(t *testing.T) {
 	writer := controlTestWriter(t, a, terminal.ID())
 	ref, _ := a.manager.Reference(terminal.ID())
 	generation, _ := a.manager.RegistrationIdentity(terminal.ID(), ref)
-	idle, err := a.SessionControl(writer, ref)
+	idle, err := a.SessionControlProof(writer, ref)
 	if err != nil {
 		t.Fatal(err)
 	}
-	active, err := a.BeginOperationControl(writer, ref, controlProof(idle))
+	active, err := a.BeginOperationControl(writer, ref, idle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,16 +259,16 @@ func TestCommandGrantWithdrawalAllowsVerifiedCleanup(t *testing.T) {
 		board.emitOutput([]byte("\x1e\x1f" + token + "\x1f\x1e"))
 		close(started)
 	}
-	idle, err := a.SessionControl(ctx, ref)
+	idle, err := a.SessionControlProof(ctx, ref)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.BeginControl(ctx, ref, controlProof(idle)); !errors.Is(err, ErrTerminalWriteGrantRequired) {
+	if _, err := a.BeginControl(ctx, ref, idle); !errors.Is(err, ErrTerminalWriteGrantRequired) {
 		t.Fatal("command grant allowed raw control", err)
 	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := a.ExecuteTerminalCommand(WithControlProof(ctx, controlProof(idle)), ref, "pwd")
+		_, err := a.ExecuteTerminalCommand(WithControlProof(ctx, idle), ref, "pwd")
 		done <- err
 	}()
 	select {
@@ -314,11 +314,11 @@ func checkBlockedTaskWithdrawal(t *testing.T, boot bool) {
 		writer := controlTestWriter(t, a, board.ID())
 		ref, _ := a.manager.Reference(board.ID())
 		generation, _ := a.manager.RegistrationIdentity(board.ID(), ref)
-		idle, err := a.SessionControl(writer, ref)
+		idle, err := a.SessionControlProof(writer, ref)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ctx := WithControlProof(writer, controlProof(idle))
+		ctx := WithControlProof(writer, idle)
 		if _, err := a.ExecuteTerminalCommand(ctx, ref, "pwd"); !errors.Is(err, ErrTerminalExecGrantRequired) {
 			t.Fatal("raw write granted command access", err)
 		}
@@ -393,7 +393,7 @@ func TestRevokingRequiredBootPermissionCancelsOriginalTask(t *testing.T) {
 				set(effect, tag)
 				request.Capture = true
 			}
-			idle, err := a.SessionControl(ctx, ref)
+			idle, err := a.SessionControlProof(ctx, ref)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -401,7 +401,7 @@ func TestRevokingRequiredBootPermissionCancelsOriginalTask(t *testing.T) {
 			done := make(chan error, 1)
 			go func() {
 				var runErr error
-				result, runErr = a.EnterUBoot(WithControlProof(ctx, controlProof(idle)), ref, request)
+				result, runErr = a.EnterUBoot(WithControlProof(ctx, idle), ref, request)
 				done <- runErr
 			}()
 			waitBootReady(t, board)
@@ -488,7 +488,7 @@ func TestSavedChannelWriteRequiresPublicationForVerifiedTarget(t *testing.T) {
 		}
 	}
 	save(rule)
-	idle, err := a.SessionControl(writer, ref)
+	idle, err := a.SessionControl(human, ref)
 	if err != nil {
 		t.Fatal(err)
 	}

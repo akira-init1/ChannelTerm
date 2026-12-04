@@ -87,6 +87,7 @@ const (
 )
 
 type sessionControl struct {
+	owner             resultOwner // credential which started the current operation
 	connection        config.ManualConnection
 	wait              *interruptedTask
 	view              ControlStatus
@@ -105,8 +106,11 @@ type sessionControl struct {
 }
 
 type retainedControlResult struct {
-	result ControlResult
-	at     time.Time
+	owner      resultOwner
+	result     ControlResult
+	at         time.Time
+	reference  string
+	connection config.ManualConnection
 }
 
 // controlStore uses the lease coordinator's mutex and write gate. It is not a
@@ -179,25 +183,29 @@ func (a *Application) controlTarget(ctx context.Context, id string) (session.Ses
 	return t, ref, nil
 }
 
-// SessionControl reads current control without creating an operation or heartbeat.
+// SessionControl returns the full snapshot only to an observer of the original
+// registration. Hidden and absent registrations have the same lookup result.
 func (a *Application) SessionControl(ctx context.Context, id string) (ControlStatus, error) {
-	if err := CheckClientAccess(ctx, ClientRead); err != nil {
-		return ControlStatus{}, err
-	}
-	t, ref, err := a.controlTarget(ctx, id)
+	t, ref, key, err := a.observerTarget(ctx, id)
 	if err != nil {
+		if errors.Is(err, ErrClientInstance) || errors.Is(err, ErrControlRequired) && CheckClientAccess(ctx, ClientRead) == nil {
+			return ControlStatus{}, ErrSessionNotFound
+		}
 		return ControlStatus{}, err
 	}
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	if t.State() != session.StateOpen || a.checkTerminalObservationLocked(ctx, t.ID(), ref, key) != nil {
+		return ControlStatus{}, ErrSessionNotFound
+	}
 	r, err := a.controlLocked(t, ref)
 	if err != nil {
 		return ControlStatus{}, err
 	}
 	view := r.view
-	a.access.mu.Lock()
 	view.ManualOnly = a.access.blocked[r.connection]
-	a.access.mu.Unlock()
 	view.Waiting = r.wait != nil && r.wait.pending && time.Now().Before(r.wait.deadline)
 	client := ClientIdentityFromContext(ctx)
 	view.Writable = a.validateControlIdentity(ctx, t.ID()) == nil && CheckClientAccess(ctx, ClientWrite) == nil && client.Kind == "user" && (view.State == "idle" || view.State == "human" && sameController(client, view.Client))
@@ -523,7 +531,7 @@ func (a *Application) beginControl(ctx context.Context, id string, expected Cont
 		r.writer = grant
 		r.stopWriter = context.AfterFunc(grant.lifetime, func() { a.retireClientControl(r, version) })
 	}
-	a.startControlLocked(r, ClientIdentityFromContext(ctx), lifetime)
+	a.startControlLocked(r, ctx, lifetime)
 	return r.view, nil
 }
 
@@ -552,9 +560,10 @@ func (a *Application) retireClientControl(r *sessionControl, version string) {
 	}
 }
 
-func (a *Application) startControlLocked(r *sessionControl, client session.ClientIdentity, lifetime scopeLifetime) {
+func (a *Application) startControlLocked(r *sessionControl, ctx context.Context, lifetime scopeLifetime) {
 	r.view.State = "active"
-	r.view.Client = client
+	r.view.Client = ClientIdentityFromContext(ctx)
+	r.owner, _ = resultOwnerFromContext(ctx)
 	r.view.OperationID = "OC-" + rand.Text()
 	r.lifetime = lifetime
 	r.touched = false
@@ -626,6 +635,7 @@ func (a *Application) EndControl(ctx context.Context, id string, p ControlProof)
 
 func finishControlLocked(r *sessionControl) {
 	r.finishCredential()
+	r.owner = resultOwner{}
 	if r.timer != nil {
 		r.timer.Stop()
 		r.timer = nil
@@ -718,7 +728,7 @@ func controlResultKey(id string, p ControlProof) string {
 	return id + "\x00" + p.Version + "\x00" + p.OperationID
 }
 
-func (a *Application) retainControlResultLocked(result ControlResult) {
+func (a *Application) retainControlResultLocked(r *sessionControl, result ControlResult) {
 	s := &a.leases.controls
 	for key, item := range s.results {
 		if time.Since(item.at) > 5*time.Minute {
@@ -735,20 +745,63 @@ func (a *Application) retainControlResultLocked(result ControlResult) {
 		}
 		delete(s.results, oldest)
 	}
-	s.results[controlResultKey(result.SessionID, ControlProof{Version: result.Version, OperationID: result.OperationID})] = retainedControlResult{result: result, at: time.Now()}
+	key := controlResultKey(result.SessionID, ControlProof{Version: result.Version, OperationID: result.OperationID})
+	s.results[key] = retainedControlResult{
+		result: result, at: time.Now(), reference: r.reference, connection: r.connection, owner: r.owner,
+	}
 }
 
+var errControlResultUnavailable = errors.New("control result unavailable or expired")
+
 // ControlOutcome reads retained results even after Session closure. Results expire
-// after five minutes or capacity pressure and carry no cancellation capability.
+// after five minutes or capacity pressure. The original registration and endpoint
+// govern observation even when the opaque Session ID has been reused.
 func (a *Application) ControlOutcome(ctx context.Context, id string, p ControlProof) (ControlResult, error) {
 	if err := CheckClientAccess(ctx, ClientRead); err != nil {
 		return ControlResult{}, err
 	}
+	client := ClientIdentityFromContext(ctx)
+	stdio := client.ID == "" && !localOperator(ctx)
+	var scope string
+	var err error
+	if stdio {
+		// Stdio can observe a live unbound Session, including through a
+		// registered observer instance. Its implicit grant ends at closure.
+		_, scope, _, err = a.observerTarget(ctx, id)
+	} else {
+		scope, err = a.retainedRegistrationScope(ctx)
+	}
+	if err != nil {
+		return ControlResult{}, errControlResultUnavailable
+	}
 	a.leases.mu.Lock()
 	defer a.leases.mu.Unlock()
 	r, ok := a.leases.controls.results[controlResultKey(id, p)]
-	if !ok || time.Since(r.at) > 5*time.Minute {
-		return ControlResult{}, errors.New("control result unavailable or expired")
+	if !ok || time.Since(r.at) > 5*time.Minute || scope != "" && scope != r.reference {
+		return ControlResult{}, errControlResultUnavailable
+	}
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	if stdio {
+		err = a.checkTerminalObservationLocked(ctx, id, r.reference, r.connection)
+	} else {
+		err = a.checkTerminalReadPolicyLocked(ctx, r.reference, r.connection)
+	}
+	if err != nil {
+		// A target-bound human delegate may poll the takeover it requested.
+		requester := r.result.RequestedBy
+		if requester.InstanceID != "" && client.InstanceID == requester.InstanceID && client.ID == requester.ID && requireHumanControl(ctx) == nil {
+			return r.result, nil
+		}
+		// Like a task receipt, the original operator can still learn how
+		// its operation ended. This grants no visibility of other clients.
+		owner, identified := resultOwnerFromContext(ctx)
+		if !identified || owner != r.owner || errors.Is(err, ErrManualOnly) {
+			return ControlResult{}, errControlResultUnavailable
+		}
+		result := r.result
+		result.RequestedBy = session.ClientIdentity{}
+		return result, nil
 	}
 	return r.result, nil
 }
@@ -784,7 +837,7 @@ func (a *Application) fenceTakeover(ctx context.Context, t session.Session, ref 
 	if err != nil {
 		return ControlResult{}, nil, err
 	}
-	if old, ok := a.leases.controls.results[controlResultKey(t.ID(), p)]; ok {
+	if old, ok := a.leases.controls.results[controlResultKey(t.ID(), p)]; ok && old.reference == ref && time.Since(old.at) <= 5*time.Minute && terminalAdministrator(ctx) {
 		return old.result, nil, nil
 	}
 	if r.view.Version != p.Version || r.view.OperationID != p.OperationID {
@@ -827,7 +880,7 @@ func (a *Application) stopControlLocked(r *sessionControl, requester session.Cli
 		r.timer.Stop()
 		r.timer = nil
 	}
-	a.retainControlResultLocked(result)
+	a.retainControlResultLocked(r, result)
 	return result
 }
 
@@ -921,7 +974,8 @@ func (a *Application) recoverControl(r *sessionControl, lease SessionLease, resu
 	r.view.ExpiresAt = time.Time{}
 	r.cancel = nil
 	r.finishCredential()
-	a.retainControlResultLocked(result)
+	a.retainControlResultLocked(r, result)
+	r.owner = resultOwner{}
 	a.leases.mu.Unlock()
 	if t != nil {
 		t.PublishEvent(session.Event{Type: session.EventOperationState, Actor: "system", Client: result.RequestedBy, Metadata: map[string]any{"operation": "control", "result": result}})

@@ -52,17 +52,17 @@ func TestFileTransferConfirmationRequiresCurrentManagementAndOriginalRegistratio
 	operator := WithLocalOperator(t.Context())
 	writer := controlTestWriter(t, a, "board")
 	human := controlTestClient(t, a, "operator", "user")
-	idle, err := a.SessionControl(writer, "board")
+	idle, err := a.SessionControlProof(writer, "board")
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease, err := a.AcquireLease(WithControlProof(writer, controlProof(idle)), "board", "owner", LeaseTypeFileTransfer)
+	lease, err := a.AcquireLease(WithControlProof(writer, idle), "board", "owner", LeaseTypeFileTransfer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	writer = WithControlProof(writer, lease.Control)
 	human = WithControlProof(human, lease.Control)
-	for _, denied := range []context.Context{t.Context(), writer, WithClientAccess(human, ClientAccess{Write: true}), WithControlProof(human, controlProof(idle))} {
+	for _, denied := range []context.Context{t.Context(), writer, WithClientAccess(human, ClientAccess{Write: true}), WithControlProof(human, idle)} {
 		if _, err := a.BeginFileTransferCancel(denied, "board"); err == nil {
 			t.Fatal("unadmitted caller paused the file task")
 		}

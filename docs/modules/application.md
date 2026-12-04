@@ -937,6 +937,12 @@ human input is permitted while idle; active scopes exclude other instances. Huma
 user identity and management permission, fences the generation first, and cancels the captured
 worker outside the coordinator mutex. Duplicate/late requests cannot interrupt a successor.
 
+Full control snapshots use the same observation policy as Session inventory on the exact
+registration. A separately authorized device operation can obtain its version and active
+operation ID without permission to inspect terminal history or controller identity. Application
+retains the registration reference, endpoint policy key and initiating credential ownership with
+each recovery result, so reusing a Session ID cannot transfer access to an earlier result.
+
 Host-managed commands and serial transfers use their existing bounded shell recovery. Managed debug
 matches the captured registration and private lease owner to its GDB run, then detaches under
 that run's operation lock. Only verified shell restoration permits handoff to the human instance.

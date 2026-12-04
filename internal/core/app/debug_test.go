@@ -105,11 +105,11 @@ func TestDebugOwnerAndLostEventCursor(t *testing.T) {
 func TestManagedDebugCallsRecheckWriterBeforeCommandRetryOrStop(t *testing.T) {
 	a, target := bridgeFixture(t)
 	agent := controlTestWriter(t, a, target.ID())
-	idle, err := a.SessionControl(agent, target.ID())
+	idle, err := a.SessionControlProof(agent, target.ID())
 	if err != nil {
 		t.Fatal(err)
 	}
-	active, err := a.BeginControl(agent, target.ID(), controlProof(idle))
+	active, err := a.BeginControl(agent, target.ID(), idle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestManagedDebugCallsRecheckWriterBeforeCommandRetryOrStop(t *testing.T) {
 		{WithCredentialGeneration(writer, "new-issuance"), ErrClientPermissionDenied},
 		{WithClientAccess(writer, ClientAccess{}), ErrDevicePermissionDenied},
 		{controlTestClient(t, a, fixtureWriterID, "agent"), ErrClientInstance},
-		{WithControlProof(writer, controlProof(idle)), ErrControlStale},
+		{WithControlProof(writer, idle), ErrControlStale},
 	} {
 		if got, err := a.DebugCommand(tc.ctx, q); !errors.Is(err, tc.want) || got.Class != "" {
 			t.Fatalf("cached command: %+v, %v; want %v", got, err, tc.want)

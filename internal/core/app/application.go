@@ -639,7 +639,7 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 		if controlExternal(ctx) {
 			r := a.leases.controls.entries[reference]
 			if r.view.State != "active" {
-				a.startControlLocked(r, ClientIdentityFromContext(ctx), managedScope)
+				a.startControlLocked(r, ctx, managedScope)
 			}
 			lease.controlVersion = r.view.Version
 			lease.Control = ControlProof{Version: r.view.Version, OperationID: r.view.OperationID}

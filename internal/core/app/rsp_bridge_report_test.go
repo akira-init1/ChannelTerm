@@ -121,11 +121,11 @@ func TestBridgeReportRequiresCurrentWriterAfterWaiting(t *testing.T) {
 	a, target := bridgeFixture(t)
 	agent := controlTestWriter(t, a, target.ID())
 	setFixtureBridgeGrant(t, a, agent, target.ID(), credentialGeneration(agent))
-	idle, err := a.SessionControl(agent, target.ID())
+	idle, err := a.SessionControlProof(agent, target.ID())
 	if err != nil {
 		t.Fatal(err)
 	}
-	active, err := a.BeginControl(agent, target.ID(), controlProof(idle))
+	active, err := a.BeginControl(agent, target.ID(), idle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestBridgeReportRequiresCurrentWriterAfterWaiting(t *testing.T) {
 	check(t.Context(), ErrControlRequired)
 	check(WithClientAccess(writer, ClientAccess{}), ErrDevicePermissionDenied)
 	check(WithCredentialGeneration(writer, "new-issuance"), ErrClientPermissionDenied)
-	check(WithControlProof(agent, controlProof(idle)), ErrControlStale)
+	check(WithControlProof(agent, idle), ErrControlStale)
 	check(WithControlProof(agent, ControlProof{Version: active.Version, OperationID: "other-operation"}), ErrControlStale)
 	run := a.bridges.runs[report.BridgeID]
 	run.op.Lock()
@@ -179,7 +179,7 @@ func TestBridgeReportRequiresCurrentWriterAfterWaiting(t *testing.T) {
 	if _, err := a.ReportRSPBridge(writer, report); err != nil {
 		t.Fatal(err)
 	}
-	check(WithControlProof(agent, controlProof(idle)), ErrControlStale)
+	check(WithControlProof(agent, idle), ErrControlStale)
 	if _, err := a.CloseRSPBridge(writer, run.id, bridgeTestOwner); err != nil {
 		t.Fatal(err)
 	}
