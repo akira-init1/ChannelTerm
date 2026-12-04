@@ -461,6 +461,12 @@ before deciding whether to send more input.
 
 ### Monitor Agent activity
 
+`channelterm agent instances [--agent ID] [--endpoint MCP_URL]` lists registered
+Agent instances on the selected Host as JSON. The human operator can inspect
+public identifiers, declared labels, presence expiry and recorded uses. An empty
+array means that no matching Agent runtime has registered. Presence alone cannot
+establish the origin of a later collaboration request.
+
 When the Master Valve is closed, `channelterm grants` reports
 `"blocked_by":"master_valve_closed"` and an empty effective operation list.
 Grant records can still be inspected or revoked by the operator.

@@ -37,20 +37,9 @@ func runControl(ctx context.Context, args []string, output io.Writer) error {
 	if flags.NArg() < 2 || flags.NArg() > 3 || flags.Arg(0) == "" || flags.Arg(1) == "" {
 		return errors.New(usage)
 	}
-	_, token, err := hostManagementTarget(*endpoint, "")
-	if err != nil {
-		return err
-	}
-	if !config.IsManagementToken(token) {
-		return errors.New("control result requires the original Host's operator credential")
-	}
-	address := *endpoint
-	if address == "" {
-		address = defaultMCPEndpoint
-	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	client, _, err := connectMCPClient(context.WithValue(ctx, localHTTPTokenKey{}, token), address)
+	client, err := connectOperatorMCP(ctx, *endpoint)
 	if err != nil {
 		return err
 	}
@@ -67,4 +56,22 @@ func runControl(ctx context.Context, args []string, output io.Writer) error {
 		return errors.New("Host returned an invalid control result")
 	}
 	return json.NewEncoder(output).Encode(r)
+}
+
+// connectOperatorMCP keeps explicit targets separate from the default local
+// credential and selects the Host's authenticated human operator audience.
+func connectOperatorMCP(ctx context.Context, endpoint string) (*instanceMCPClient, error) {
+	_, token, err := hostManagementTarget(endpoint, "")
+	if err != nil {
+		return nil, err
+	}
+	if !config.IsManagementToken(token) {
+		return nil, errors.New("this command requires the executing Host's operator credential")
+	}
+	address := endpoint
+	if address == "" {
+		address = defaultMCPEndpoint
+	}
+	client, _, err := connectMCPClient(context.WithValue(ctx, localHTTPTokenKey{}, token), address)
+	return client, err
 }
