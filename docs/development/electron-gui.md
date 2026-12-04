@@ -417,9 +417,11 @@ and [Claude Code branding terms](https://code.claude.com/docs/en/legal-and-compl
 respective logo permissions.
 
 From `gui/electron`, run `npm run test:prepared` for fixtures and automated checks. With Codex
-installed, run `node --import tsx scripts/test-agent-codex.mjs` for opt-in acceptance. It starts
-an isolated Host, uses a disposable Codex home and passes a test-only environment to a fresh Codex
-app-server. It calls `terminal_list_sessions` without a model turn and removes the registration.
+installed, run `npm run files:build` and then `node --import tsx scripts/test-agent-codex.mjs` for
+opt-in acceptance. A fresh Codex app-server uses a disposable registration on a standalone Host.
+A loopback SSH peer supplies terminal output and file storage. The check exercises read grants,
+PTY takeover, file transfer, revocation, credential isolation and Host restart through production
+interfaces, then removes both registrations. It requires no model turn or physical device.
 Use a disposable `CLAUDE_CONFIG_DIR` or `PI_CODING_AGENT_DIR` for equivalent CLI acceptance.
 Confirm the argument forms with `mcp add --help` and the status and removal commands with CLI help.
 Check correct and rejected Bearer values and call `terminal_list_sessions` against an isolated Host.

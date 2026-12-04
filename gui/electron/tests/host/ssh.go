@@ -71,6 +71,7 @@ func startSSHFixture() (port, trust string, cleanup func(), err error) {
 	var connections []net.Conn
 	var workers sync.WaitGroup
 	files := sftp.InMemHandler()
+	files.FileCmd = memoryFileSpace{files.FileCmd.(sftp.PosixRenameFileCmder)}
 	fileHandles := fixtureFileHandles{files.FileGet, files.FilePut}
 	files.FileGet, files.FilePut = fileHandles, fileHandles
 	accepted := make(chan struct{})
@@ -103,42 +104,11 @@ func startSSHFixture() (port, trust string, cleanup func(), err error) {
 					if err != nil {
 						return
 					}
-					for req := range requests {
-						if req.Type == "subsystem" {
-							var subsystem struct{ Name string }
-							valid := gossh.Unmarshal(req.Payload, &subsystem) == nil && subsystem.Name == "sftp"
-							_ = req.Reply(valid, nil)
-							if valid {
-								go gossh.DiscardRequests(requests)
-								fileServer := sftp.NewRequestServer(slowFileStream{stream}, files)
-								_ = fileServer.Serve()
-								_ = fileServer.Close()
-								break
-							}
-							continue
-						}
-						ok := req.Type == "pty-req" || req.Type == "shell"
-						_ = req.Reply(ok, nil)
-						if req.Type == "shell" {
-							go func() {
-								for resize := range requests {
-									valid := resize.Type == "window-change" && len(resize.Payload) == 16
-									if valid {
-										_, _ = fmt.Fprintf(stream, "\r\nPTY SIZE %d %d\r\n", binary.BigEndian.Uint32(resize.Payload[:4]), binary.BigEndian.Uint32(resize.Payload[4:8]))
-									}
-									_ = resize.Reply(valid, nil)
-								}
-							}()
-							_, _ = stream.Write([]byte("SSH fixture ready\r\n"))
-							if server.User() == "fixture-cwd" {
-								serveWorkingDirectory(stream, directory)
-							} else {
-								_, _ = io.Copy(stream, stream)
-							}
-							_ = stream.Close()
-							break
-						}
-					}
+					workers.Add(1)
+					go func() {
+						defer workers.Done()
+						serveSSHChannel(stream, requests, files, server.User(), directory)
+					}()
 				}
 			}()
 		}
@@ -155,6 +125,54 @@ func startSSHFixture() (port, trust string, cleanup func(), err error) {
 		_ = os.RemoveAll(directory)
 	}
 	return port, trust, cleanup, nil
+}
+
+// serveSSHChannel allows the PTY and SFTP subsystems to make progress independently.
+func serveSSHChannel(stream gossh.Channel, requests <-chan *gossh.Request, files sftp.Handlers, user, directory string) {
+	defer stream.Close()
+	for req := range requests {
+		if req.Type == "subsystem" {
+			var subsystem struct{ Name string }
+			valid := gossh.Unmarshal(req.Payload, &subsystem) == nil && subsystem.Name == "sftp"
+			_ = req.Reply(valid, nil)
+			if valid {
+				go gossh.DiscardRequests(requests)
+				fileServer := sftp.NewRequestServer(slowFileStream{stream}, files)
+				_ = fileServer.Serve()
+				_ = fileServer.Close()
+				break
+			}
+			continue
+		}
+		ok := req.Type == "pty-req" || req.Type == "shell"
+		_ = req.Reply(ok, nil)
+		if req.Type == "shell" {
+			go func() {
+				for resize := range requests {
+					valid := resize.Type == "window-change" && len(resize.Payload) == 16
+					if valid {
+						_, _ = fmt.Fprintf(stream, "\r\nPTY SIZE %d %d\r\n", binary.BigEndian.Uint32(resize.Payload[:4]), binary.BigEndian.Uint32(resize.Payload[4:8]))
+					}
+					_ = resize.Reply(valid, nil)
+				}
+			}()
+			_, _ = stream.Write([]byte("SSH fixture ready\r\n"))
+			if user == "fixture-cwd" {
+				serveWorkingDirectory(stream, directory)
+			} else {
+				_, _ = io.Copy(stream, stream)
+			}
+			break
+		}
+	}
+}
+
+// memoryFileSpace reports the capacity of the disposable in-memory peer.
+// Its virtual paths have no corresponding host filesystem to query.
+type memoryFileSpace struct{ sftp.PosixRenameFileCmder }
+
+func (memoryFileSpace) StatVFS(*sftp.Request) (*sftp.StatVFS, error) {
+	return &sftp.StatVFS{Bavail: 100000, Frsize: 4096, Files: 100000, Favail: 99999}, nil
 }
 
 // serveWorkingDirectory starts a real disposable shell and accepts only two
