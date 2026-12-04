@@ -24,13 +24,37 @@ func ValveHandler(application *app.Application) http.Handler {
 			http.Error(w, "expected POST", http.StatusMethodNotAllowed)
 			return
 		}
+		if r.URL.RawQuery != "" || r.URL.ForceQuery {
+			http.Error(w, "valve selectors belong in the request body", http.StatusBadRequest)
+			return
+		}
 		var request struct {
-			Action string `json:"action"`
+			Action    string          `json:"action"`
+			ChannelID json.RawMessage `json:"channel_id"`
 		}
 		d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 		d.DisallowUnknownFields()
 		if d.Decode(&request) != nil || d.Decode(new(any)) != io.EOF {
 			http.Error(w, "invalid valve request", http.StatusBadRequest)
+			return
+		}
+		if request.Action == "channel_status" {
+			var id string
+			if json.Unmarshal(request.ChannelID, &id) != nil || id == "" {
+				http.Error(w, "expected a saved Channel ID", http.StatusBadRequest)
+				return
+			}
+			status, err := application.InspectChannelValve(r.Context(), id)
+			if err != nil {
+				http.Error(w, "saved Channel unavailable", http.StatusBadRequest)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(status)
+			return
+		}
+		if request.ChannelID != nil {
+			http.Error(w, "unexpected Channel selector for Host action", http.StatusBadRequest)
 			return
 		}
 		status, err := application.ManageMasterValve(r.Context(), request.Action)

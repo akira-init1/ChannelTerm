@@ -22,6 +22,9 @@ original registration and treats an unbound call on a matching endpoint as
 ambiguous. Filterable inventories check their rows and discard a prepared
 response on closure. The single-Channel publication primitive is internal.
 The operator management endpoint currently controls only the Master Valve.
+An operator can inspect a saved Channel's runtime valve, the Host Master Valve,
+and the endpoint manual-only rule together. The lookup uses the immutable ID
+and does not require a live registration.
 
 The standalone Host supplies its saved resource catalog to Application. Discovery projects the public fields using the resource grants and the credential generation verified at request authentication. A list captures one immutable file-grant publication, then filters by the original verified registration, credential write ceiling and current endpoint restrictions. The caller sees the authorized protocol/direction pairs. Each task still goes through live admission. It does not enumerate hardware, acquire leases or retain Sessions. [Discovery contract](../reference/mcp-tools.md#saved-channel-discovery).
 

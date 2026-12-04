@@ -105,6 +105,48 @@ func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
 	}
 	check("unbound")
 	t.Setenv(httpAuthTokenEnvVar, operator)
+	t.Run("operator inspects offline valve scope without opening the Host", func(t *testing.T) {
+		endpoint := "http://" + listener.Addr().String() + "/custom"
+		args := []string{"status", "--channel", resource.ID, "--endpoint", endpoint}
+		var out bytes.Buffer
+		if err := runValve(ctx, args, &out); err != nil {
+			t.Fatal(err)
+		}
+		var scope app.ChannelValveStatus
+		if err := json.Unmarshal(out.Bytes(), &scope); err != nil || scope.ChannelID != resource.ID || scope.Scope != "channel" || !scope.Open || scope.MasterOpen || scope.ManualOnly {
+			t.Fatalf("unexpected valve snapshot %s (%v)", out.Bytes(), err)
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+listener.Addr().String()+guiapi.ValvePath+"?channel_id="+resource.ID, bytes.NewBufferString(`{"action":"open"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+operator)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("Host accepted scoped mutation with HTTP %d", resp.StatusCode)
+		}
+		for _, selector := range []any{nil, "", resource.ID} {
+			resp, err := channelManagementRequest(ctx, endpoint, guiapi.ValvePath, map[string]any{"action": "open", "channel_id": selector})
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Fatal("Host accepted a scoped open", resp.StatusCode)
+			}
+		}
+		if status, err := a.ManageMasterValve(testManagementContext(t), "status"); err != nil || status.Open {
+			t.Fatal("invalid target opened the Host", status, err)
+		}
+		t.Setenv(httpAuthTokenEnvVar, token)
+		if err := runValve(ctx, args, io.Discard); err == nil {
+			t.Fatal("Agent inspected human-only valve state")
+		}
+	})
 	wrong, err := catalog.Create(ctx, "other", "serial", "different-port", 0)
 	if err != nil || bind(wrong.ID, first) == nil || bind(resource.ID, "stale") == nil {
 		t.Fatal("endpoint or registration mismatch accepted", err)

@@ -18,6 +18,43 @@ type channelVeto struct {
 	endpoint config.ManualConnection
 }
 
+// ChannelValveStatus reports the current Host's independent vetoes for a saved
+// Channel. Business grants and control of an individual operation are separate.
+type ChannelValveStatus struct {
+	Scope      string `json:"scope"`
+	ChannelID  string `json:"channel_id"`
+	Open       bool   `json:"open"`
+	MasterOpen bool   `json:"master_open"`
+	ManualOnly bool   `json:"endpoint_manual_only"`
+}
+
+// InspectChannelValve reads the saved endpoint and snapshots its three local
+// restrictions without establishing a connection or taking control.
+func (a *Application) InspectChannelValve(ctx context.Context, id string) (ChannelValveStatus, error) {
+	if err := CheckHostManagement(ctx); err != nil {
+		return ChannelValveStatus{}, err
+	}
+	if !config.ValidChannelID(id) || a.catalog.Path == "" {
+		return ChannelValveStatus{}, errors.New("expected a saved Channel ID on this Host")
+	}
+	saved, err := a.catalog.ByID(id)
+	if err != nil {
+		return ChannelValveStatus{}, err
+	}
+	key := connectionKey(saved.Backend, savedEndpoint(saved))
+	a.masterValve.mu.Lock()
+	defer a.masterValve.mu.Unlock()
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	return ChannelValveStatus{
+		Scope:      "channel",
+		ChannelID:  id,
+		Open:       !a.access.channelValves[id].closed,
+		MasterOpen: a.masterValve.window != nil,
+		ManualOnly: a.access.blocked[key],
+	}, nil
+}
+
 // A saved login receives this ID only after its separately authorized target
 // has matched the catalog. Session callers use the captured registration.
 type verifiedChannelKey struct{}

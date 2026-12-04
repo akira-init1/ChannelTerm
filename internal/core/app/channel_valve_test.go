@@ -73,6 +73,10 @@ func TestChannelValveFencesOriginalBindingAndOverlappingUnboundWork(t *testing.T
 	if err := a.publishChannelValve(operator, saved, true); err != nil {
 		t.Fatal(err)
 	}
+	closed, err := a.InspectChannelValve(operator, saved.ID)
+	if err != nil || closed.Open || !closed.MasterOpen || closed.ManualOnly {
+		t.Fatal("incorrect scoped receipt after closing Channel", closed, err)
+	}
 	if !errors.Is(context.Cause(call), ErrChannelValveClosed) {
 		t.Fatal("original call was not fenced", context.Cause(call))
 	}
@@ -119,5 +123,12 @@ func TestChannelValveFencesOriginalBindingAndOverlappingUnboundWork(t *testing.T
 	}
 	if gen, id := manager.RegistrationIdentity(info.ID, info.Metadata.Reference); gen != info.Generation || id != saved.ID {
 		t.Fatal("closing a Channel Valve changed its physical registration")
+	}
+	if err := a.setConnectionPolicy(operator, key, true); err != nil {
+		t.Fatal(err)
+	}
+	peer, err := a.InspectChannelValve(operator, sibling.ID)
+	if err != nil || !peer.Open || !peer.MasterOpen || !peer.ManualOnly {
+		t.Fatal("sibling should have its own open Valve and shared endpoint veto", peer, err)
 	}
 }
