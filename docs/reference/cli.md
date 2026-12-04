@@ -180,12 +180,11 @@ An ordinary Host has an empty executor ID. A conflict calls for a fresh inspecti
 
 ## Runtime presence
 
-Host-backed CLI commands discover `client_instance` and register one runtime instance per invocation
-and Host/credential. Internal connections reuse it; attach declares a monitor use, detach removes
+Interactive Host-backed CLI operations register one runtime instance per invocation and Host/credential. Session and debugger inventory can use the authenticated request alone. Internal interactive connections reuse the instance; attach declares a monitor use, detach removes
 that use, and command exit best-effort ends the instance. Heartbeats renew presence only. A failed
 renewal rejects subsequent calls, requiring explicit reconnection without replaying input. Commands
 that never contact a Host, including independent SSH file connections, do not start a Host merely
-to advertise presence. Host-backed MCP commands require `client_instance` and `terminal_control`
+to advertise presence. Controlled Host-backed terminal commands require `client_instance` and `terminal_control`
 with single-operation support (`multi_call`). If the Host lacks either, update and restart it
 before reconnecting. The CLI rejects the connection before registration or terminal work.
 

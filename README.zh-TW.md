@@ -2,9 +2,9 @@
 
 # ChannelTerm
 
-**讓 AI 幫你除錯開發板，你始終在同一個終端機裡。**
+**用於日常操作與裝置除錯的序列埠及 SSH 終端機**
 
-ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：讀取相同的裝置輸出、查看 AI 的終端機命令，並輪流操作開發板。支援 Windows、Linux 與 macOS，透過 MCP 接入外部 AI 用戶端。
+在 Windows、Linux 和 macOS 上，無須 AI 用戶端即可使用 GUI 或 CLI。獲授權的 Agent 可透過 MCP 自動讀取終端機輸出或執行獨立的 SSH 檔案傳輸。使用者可觀察裝置輸出並接管共用終端機。多個 Agent 可各自使用獨立憑證，分別授權與撤銷權限。
 
 可以為序列埠或 SSH 目標命名並儲存，再指定哪些 Agent 憑證可以查詢它。Host 確認綁定後，Agent 可以使用暱稱讀取終端輸出、傳送原始輸入或傳輸檔案，各項操作分別授權。預設由使用者手動連線。管理員可以允許 Agent 在目前 Host 執行期間，或在指定 Host 重新啟動後，按需連線至已驗證的 SSH 目標。管理員也可分別預先授權終端操作，以及指定通訊協定和方向的檔案傳輸，讓 Agent 在 Host 重新啟動後發起新的工作。裝置工作不會重新執行。 管理員可在已儲存的 Channel 中查看各 Agent 的有效權限，一次撤銷某項操作的臨時與持久授權。無 GUI 時可使用 `channelterm grants`。 [管理已儲存的通道](docs/reference/cli.md#saved-channels)。
 
@@ -33,12 +33,12 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-各用戶端獨立讀取輸出，AI 的讀取不會消耗你正在看的資料。ChannelTerm 會在已連接終端機中顯示 AI 的終端機寫入；外部除錯器輸出的[顯示範圍](#gdb-debugging)另有說明。
+每個觀察者都有獨立的輸出游標。已連線的 CLI 會預覽 Agent 的新輸入。Electron 顯示裝置輸出，活動面板顯示寫入來源與位元組數。 [外部除錯器的可見範圍](#gdb-debugging).
 
 ## 支援的能力
 
 - **共享主控台：**人類 CLI 與 AI/MCP 用戶端共用一個序列埠或 SSH Session。
-- **跟隨操作：**在裝置輸出旁看到 AI 執行的終端機命令。
+- **跟隨操作：** 在已連線的 CLI 中對照 Agent 輸入與裝置輸出。
 - **除錯 Linux 程式：**支援託管 GDB、序列埠橋接或網路 GDB 流程。
 - **傳輸檔案：**透過共享序列埠 Session 傳輸並驗證 SHA-256，也可使用獨立的 SFTP/SCP 連線。
 - **一條命令接入：**`channelterm attach` 可自動建立本機共享 Host。
@@ -84,7 +84,7 @@ Profile。
 
 完整參數契約請參閱 [CLI 參考](docs/reference/cli.md#list)。
 
-選擇 HTTP 可為已安裝的 Agent 註冊獨立身分。依提示從私有憑證檔案設定對應環境變數，再重新載入 Agent。手動設定或遠端 Agent 可使用 `channelterm agent add`。寫入需要明確授權。 [MCP](docs/getting-started/http-authentication-migration.md).
+Agent 接入為選用步驟。僅由人操作時，可直接執行下方對應平台的終端機指令。 選擇 HTTP 可為已安裝的 Agent 註冊獨立身分。依提示從私有憑證檔案設定對應環境變數，再重新載入 Agent。手動設定或遠端 Agent 可使用 `channelterm agent add`。寫入需要明確授權。 [MCP](docs/getting-started/http-authentication-migration.md).
 
 ```bash
 channelterm init --mcp
@@ -168,6 +168,8 @@ HTTP Host 要求已註冊的 Bearer 憑據，預設僅監聽回環位址。本�
 ## 共用終端機實際範例
 
 執行此範例前，請在 Host 上允許該 Agent 寫入，核實終端登錄後再授予它 `exec` 權限。
+
+本例使用可傳送終端機控制中繼資料的用戶端。僅傳送目標與命令的標準 MCP 用戶端，目前無法執行 `terminal_exec`。
 
 已連線的 CLI 會將 Agent 命令顯示為本機 `AI` 活動區塊。`terminal_exec` 不會將該命令寫入閒置 Bash 提示符的歷程記錄；區塊之後的內容仍是裝置的原始終端機輸出，短期命令租約釋放後，人類即可繼續輸入：
 

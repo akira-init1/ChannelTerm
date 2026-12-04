@@ -241,9 +241,7 @@ replace each old list with the intended permissions, then reload. An invalid can
 leaves the running policy in force. To withdraw all live grants, remove the live tables and reload.
 An admitted file task can outlive the remote shell. Its original grant can be retained or
 revoked on reload while that connection still exists. New starts require an open Session.
-Remove stale live entries before granting new Sessions. The agent still needs device write
-permission, a registered instance and current Session control metadata. File operations
-share the logged-in account's remote filesystem privileges.
+Remove stale live entries before granting new Sessions. Agents need Host write access and the applicable protocol, direction and root authorization. Serial file transfers also need a live instance and control on the shared stream. Independent SFTP/SCP uses a task-scoped connection reference and needs no PTY control proof. Remote filesystem access is limited by the logged-in account.
 
 ### Persistent Channel file permissions
 
@@ -695,11 +693,11 @@ See [GUI preferences and workspace recovery](gui-menus.md#preferences-and-worksp
 and [recent connections](gui-menus.md#recent-and-saved-connections) for keys, limits and
 excluded sensitive/runtime state.
 
-Session control is default-on and volatile; no opt-in configuration field is available. Registered
-write grants remain necessary but do not replace instance/scope/version validation. Unregistered
-stdio cannot use file-transfer grants to write. See [control migration](../getting-started/http-authentication-migration.md#default-controlled-sessions).
+Session control is default-on and volatile. A grant to write the shared stream still requires the applicable instance, scope and generation checks. Bounded reads and independent authorized SSH file tasks can use ordinary arguments. Unregistered stdio is read-only. See [control migration](../getting-started/http-authentication-migration.md#default-controlled-sessions).
 
 ## Host idle policy
+
+For unattended access, keep an HTTP Host reachable between requests. A saved Channel, persistent grant or Agent credential alone does not keep the listener running. Listener availability is independent of idle Session reclamation and fresh login authorization after restart.
 
 Persistent HTTP Hosts read optional settings from the existing `config.toml`:
 

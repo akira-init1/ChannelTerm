@@ -59,12 +59,7 @@ For a saved Channel rule, reload verifies the pinned target against both the cat
 the binding held by this Host. It publishes the rule into the same registration permission
 table used for live grants. The binding stays valid through cleanup of admitted work.
 Binding a replacement registration requires a fresh permission publication on its owner.
-A live SSH task validates the current
-Session control proof and its credential issuance's grant for the requested direction and
-protocol, then reserves a file use on the exact
-registered connection. The worker keeps that reference through cleanup, including when the
-remote shell exits during preflight. New starts require an open terminal. Takeover cancels
-matching agent jobs.
+A live SSH file task checks the credential issuance, protocol, direction and authorized Host root, then reserves a file use on the verified connection. New starts on a live registration need an open terminal. The worker retains its own reference through cleanup even if the PTY closes. A PTY takeover permits both existing and newly authorized independent SSH file tasks. Revocation, endpoint protection and explicit disconnect apply at their own scopes.
 
 The standalone Host records terminal commands, U-Boot operations, managed transfers, client-executed
 Session file leases and debugging tasks before device I/O. Managed-transfer retries wait for the same admission result. Record I/O runs outside
@@ -836,8 +831,7 @@ Unregistered callers without instance metadata retain empty identity. See the
 The HTTP Host composes one volatile tracker for authenticated Agent MCP invocations. Dispatch
 assigns a call ID and retains the original public tool name. Application use cases supply the
 actual resolved target, including short references and authorized operation records. Pure inventory
-calls and independent SSH file transfers have no terminal target. Agent–Channel relationships
-record the latest observed use for each Agent, runtime Session and observed saved Channel. A Session-only observation has no saved ID. The tracker captures a binding using the original registration and preserves it through call completion and paging.
+calls can omit a target. A managed file task can report the Session and saved Channel captured at admission even when its data uses an independent SSH channel. The tracker keeps the latest observed use and preserves the original binding through completion and paging.
 
 Running records are retained until dispatch returns and have bounded fields. Ended records are
 kept in a 512-entry ring. The 2,048-entry relationship cache expires after 24 hours and evicts
@@ -902,8 +896,7 @@ Manager and registration reference captured by the request. Reconnecting with th
 same opaque ID requires a fresh request for the new stream.
 Application defines read/write/management checks; terminal tool adapters classify the actual use
 case before invocation. Unclassified tools are denied for every caller. Desktop routes apply the
-same checks before mutation. Grants are snapshots for one accepted request, not leases or
-cancellation tokens; revocation affects subsequent requests and does not stop accepted work.
+same checks before mutation. A request grant snapshot supplies admission evidence. Revoking a business grant fences new effects and requests cancellation from affected workers; their own terminal states report cleanup or partial effects.
 
 ## Unified debug observations
 

@@ -2,9 +2,9 @@
 
 # ChannelTerm
 
-**Déboguez votre carte avec l’IA. Restez dans le même terminal.**
+**Des terminaux série et SSH pour le travail quotidien et le débogage de périphériques**
 
-ChannelTerm vous permet de partager un vrai terminal série ou SSH avec votre client IA. Lisez la même sortie, suivez les commandes de terminal de l’IA et utilisez la carte à tour de rôle. Il fonctionne sous Windows, Linux et macOS et connecte les clients IA externes via MCP.
+Utilisez l’interface graphique ou la ligne de commande sous Windows, Linux ou macOS sans client IA. Via MCP, un agent autorisé peut lire un terminal ou effectuer des transferts de fichiers SSH indépendants sans intervention humaine. Vous pouvez suivre la sortie du périphérique et reprendre la main sur le terminal partagé. Chaque agent peut disposer de ses propres identifiants et autorisations révocables séparément.
 
 Enregistrez un port série ou une destination SSH sous un nom et choisissez quels agents peuvent le voir avec leurs identifiants actuels. Une fois que le Host a vérifié l’association, l’agent peut utiliser ce nom pour lire la sortie du terminal, envoyer des données au terminal ou transférer des fichiers. Chaque opération nécessite sa propre autorisation. Les connexions sont manuelles par défaut. Un administrateur peut autoriser un Agent à demander une connexion SSH avec une clé de serveur vérifiée pendant l’exécution du Host ou après le redémarrage du Host désigné. L’administrateur peut autoriser séparément les opérations de terminal et les transferts par protocole et par sens pour que l’Agent lance de nouvelles tâches après le redémarrage. Les tâches de l’appareil ne sont jamais rejouées. Dans les Channels enregistrés, un administrateur peut consulter les droits effectifs de chaque Agent et révoquer ensemble les autorisations temporaires et persistantes d’une opération. La commande `channelterm grants` permet aussi de le faire sans GUI. [Gérer les canaux enregistrés](docs/reference/cli.md#saved-channels).
 
@@ -33,12 +33,12 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-Chaque client lit indépendamment : l’IA ne consomme pas la sortie que vous observez. ChannelTerm affiche les écritures de terminal de l’IA ; les débogueurs externes ont leurs propres [règles de visibilité](#gdb-debugging).
+Chaque observateur a son propre curseur de lecture. La ligne de commande affiche un aperçu des nouvelles entrées de l’agent. Electron affiche la sortie du périphérique ainsi que la source et le nombre d’octets écrits dans le panneau d’activité. [Visibilité du débogueur externe](#gdb-debugging).
 
 ## Ce que permet ChannelTerm
 
 - **Partager la console :** humains et IA/MCP utilisent une Session série ou SSH.
-- **Suivre le travail :** voyez les commandes de terminal de l’IA à côté de la sortie de l’appareil.
+- **Suivre le travail :** Suivez les entrées de l’agent et la sortie du périphérique dans la CLI connectée.
 - **Déboguer Linux :** avec GDB géré, un pont série ou GDB par le réseau.
 - **Transférer des fichiers :** sur la Session série partagée avec SHA-256, ou par des connexions SFTP/SCP dédiées.
 - **Démarrer avec un attach :** `channelterm attach` peut créer automatiquement le Host local partagé.
@@ -91,7 +91,7 @@ continuant d’afficher les périphériques et Profile locaux.
 
 Consultez la [référence CLI](docs/reference/cli.md#list) pour le contrat complet des options.
 
-Choisissez HTTP pour inscrire un agent installé avec sa propre identité. Définissez la variable d’environnement indiquée à partir du fichier privé de jeton, puis rechargez l’agent. Pour une configuration manuelle ou distante, utilisez `channelterm agent add`. L’écriture exige une autorisation explicite. [MCP](docs/getting-started/http-authentication-migration.md).
+Configuration facultative d’un agent. Pour travailler sans IA, passez directement à la commande de votre plateforme. Choisissez HTTP pour inscrire un agent installé avec sa propre identité. Définissez la variable d’environnement indiquée à partir du fichier privé de jeton, puis rechargez l’agent. Pour une configuration manuelle ou distante, utilisez `channelterm agent add`. L’écriture exige une autorisation explicite. [MCP](docs/getting-started/http-authentication-migration.md).
 
 ```bash
 channelterm init --mcp
@@ -185,6 +185,8 @@ Le Host HTTP exige des identifiants Bearer enregistrés et écoute uniquement su
 ## Un terminal partagé en pratique
 
 Pour cet exemple, autorisez l’agent à écrire sur le Host et accordez-lui le droit `exec` sur le terminal dont vous avez vérifié l’enregistrement.
+
+Cet exemple nécessite un client qui transmet les métadonnées de contrôle du terminal. Un client MCP standard qui envoie uniquement la cible et la commande ne peut pas encore exécuter `terminal_exec`.
 
 Un CLI connecté affiche une commande de l’agent dans un bloc local d’activité `AI`. `terminal_exec` évite d’inscrire cette commande dans l’historique d’une invite Bash inactive. Les lignes suivantes restent la sortie brute du terminal de l’appareil, et l’utilisateur peut de nouveau saisir du texte une fois le court bail de commande libéré :
 

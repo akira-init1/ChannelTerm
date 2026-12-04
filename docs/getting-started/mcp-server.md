@@ -115,8 +115,7 @@ The repository includes these independently installable Agent Skills-compatible 
 They recognize `cterm` as an alias for ChannelTerm. File transfer requires CLI access to the local
 files; installing the Skill does not add an MCP upload tool. The serial skill reserves
 `terminal_exec` for a known idle Bash prompt and uses raw writes for bare MCUs.
-Use `channelterm ssh` for an interactive login. An authenticated Agent with a login delegation can
-request `channel_connect` for a saved, pinned target. [Unattended saved SSH connections](ssh-terminal.md#unattended-saved-ssh-connections).
+An interactive operator can use `channelterm ssh`. Saved SSH login through `channel_connect` currently requires a reachable Host, an authorized root Agent instance and a login delegation. See [unattended saved SSH connections](ssh-terminal.md#unattended-saved-ssh-connections).
 The GDB skill requires the tools for its selected path: external local GDB needs process execution
 in addition to MCP, while remote interactive GDB can use an existing shared SSH shell. It does not
 turn the serial-only RSP bridge into an SSH or general TCP backend.
@@ -245,8 +244,7 @@ See [CLI options](../reference/cli.md#monitor-agent-activity) and
 
 ## Execute Bash commands without shell history
 
-At a known idle Bash prompt, an AI should use `terminal_exec` rather than `terminal_write` for an
-ordinary non-interactive command:
+At a known idle Bash prompt, a client with the managed-command grant and the required instance/control metadata can submit one non-interactive command. A standard client sending just the following business arguments receives `control_required` on an authorized target. Raw input has separate permissions and control requirements. The successful response carries an exit code and output cursors. Reading the output bytes requires terminal read permission.
 
 ```json
 {"session_id":"SER-1","command":"uname -a","timeout_ms":30000}

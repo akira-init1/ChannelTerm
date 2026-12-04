@@ -1,8 +1,8 @@
 # Architecture Overview
 
-ChannelTerm is shared terminal-session infrastructure for human and AI access to terminal-like
-transports. The current implementation is serial-first and is primarily focused on hardware,
-embedded-system, and terminal debugging, while the Core remains transport-neutral.
+ChannelTerm is a general-purpose terminal and device debugger with native support for authorized Agent automation, observation and human takeover. GUI and CLI support independent human use. MCP exposes supported operations to independently authenticated Agents. People and Agents can share one device Session with separate cursors. Core owns admission, resources and execution. Serial and SSH are the current terminal transports; embedded debugging is a primary workflow.
+
+An Agent identity and its credential issuance identify the caller. One Agent may submit several independent operations against a Channel. Core checks the target and the operation’s effect. A lease coordinates a conflicting resource. A client instance or attachment carries ongoing interaction only where the operation needs it; sharing an identity does not transfer another operation’s private control. A Terminal Session belongs to the device. External AI chats, windows and threads have no role in authorization.
 
 ```mermaid
 flowchart TB

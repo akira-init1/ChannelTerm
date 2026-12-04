@@ -2,9 +2,9 @@
 
 # ChannelTerm
 
-**Debug your board with AI. Stay in the same terminal.**
+**Serial and SSH terminals for everyday work and device debugging**
 
-ChannelTerm lets you and your AI client share a live serial or SSH terminal. Read the same device output, follow AI terminal commands, and take turns operating the board. It runs on Windows, Linux, and macOS and connects external AI clients through MCP.
+Use the GUI or CLI on Windows, Linux or macOS without an AI client. Through MCP, an authorized Agent can read a terminal or run independent SSH file transfers unattended. People can observe device output and take over a shared terminal. Multiple Agents can have separate credentials, grants and revocation.
 
 Save a serial or SSH endpoint under a nickname and choose which Agent credentials may discover it. Once the Host verifies the binding, an Agent can use the nickname to read terminal output, send raw input, or transfer files according to its separate permissions. Connections are manual by default. An administrator can let an Agent request a pinned SSH login for this Host lifetime or after the designated Host restarts. The administrator can separately approve terminal operations and specific file transfers so the Agent can start new work after that restart. Device tasks are never replayed. In Saved Channels, an administrator can inspect each Agent’s effective permissions and revoke an operation across temporary and persistent grants. The same controls are available headless with `channelterm grants`. [Manage saved Channels](docs/reference/cli.md#saved-channels).
 
@@ -30,12 +30,12 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-Each client reads independently, so an AI reader does not consume the output you are watching. ChannelTerm displays AI terminal writes in your attachment; external debugger output has its own [visibility rules](#gdb-debugging).
+Each observer has an independent output cursor. An attached CLI previews new Agent input. Electron shows device output and identifies the source and byte count of writes in its Activity panel. [External debugger visibility](#gdb-debugging).
 
 ## What It Enables
 
 - **Share the console:** human CLI and AI/MCP clients use one serial or SSH Session.
-- **Follow the work:** see AI terminal commands alongside the device's output.
+- **Follow the work:** Follow Agent input in the attached CLI alongside device output.
 - **Debug Linux programs:** use managed GDB, a serial bridge, or GDB over the network.
 - **Move files:** transfer over a shared serial Session with SHA-256 checks, or use dedicated SFTP/SCP connections.
 - **Start with one attachment:** `channelterm attach` can create the local shared Host automatically.
@@ -85,7 +85,7 @@ local devices and profiles.
 
 See the [CLI reference](docs/reference/cli.md#list) for the complete option contract.
 
-Choose HTTP below to register an installed Agent with its own identity. Set the indicated environment variable from its private credential file, then reload the Agent. For manual or remote setup, use `channelterm agent add`. Writing requires an explicit grant. [MCP](docs/getting-started/http-authentication-migration.md).
+Optional Agent setup. For human-only use, skip directly to the platform command below. Choose HTTP below to register an installed Agent with its own identity. Set the indicated environment variable from its private credential file, then reload the Agent. For manual or remote setup, use `channelterm agent add`. Writing requires an explicit grant. [MCP](docs/getting-started/http-authentication-migration.md).
 
 ```bash
 channelterm init --mcp
@@ -177,6 +177,8 @@ The HTTP server requires registered Bearer credentials and defaults to a loopbac
 ## A Shared Terminal in Practice
 
 For this example, enable Host writes for the Agent and grant `exec` on the verified terminal registration.
+
+This example uses a client that supplies the required terminal control metadata. A standard MCP client sending only the target and command cannot currently run `terminal_exec`.
 
 An attached CLI renders an Agent command as a local `AI` activity block. `terminal_exec` keeps that
 command out of an idle Bash prompt's history; the lines after the block are still the device's raw

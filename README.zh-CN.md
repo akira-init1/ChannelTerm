@@ -2,9 +2,9 @@
 
 # ChannelTerm
 
-**让 AI 帮你调试开发板，你始终在同一个终端里。**
+**用于日常操作和设备调试的串口与 SSH 终端**
 
-ChannelTerm 让你和 AI 客户端共享真实的串口或 SSH 终端：读取同一份设备输出、看到 AI 的终端命令，并轮流操作开发板。支持 Windows、Linux 和 macOS，通过 MCP 接入外部 AI 客户端。
+在 Windows、Linux 和 macOS 上，无需 AI 客户端即可使用 GUI 或 CLI。获授权的 Agent 可以通过 MCP 无人值守地读取终端或执行独立 SSH 文件传输。人工可观察设备输出并接管共享终端。多个 Agent 可各用独立凭据，分别授权和撤权。
 
 可以给串口或 SSH 目标起名并保存，再选择哪些 Agent 凭据可以查询它。Host 核实绑定后，Agent 可以按昵称读取终端输出、发送原始输入或传输文件，各项操作分别授权。默认由人工建连。管理员可以允许 Agent 在当前 Host 运行期间，或在指定 Host 重启后，按需连接已核验的 SSH 目标。管理员还可分别预授终端操作及指定协议和方向的文件传输权限，指定 Host 重启后，Agent 即可发起获准的新任务。设备任务不会重放。 管理员可在已保存的 Channel 中查看每个 Agent 的有效权限，一次撤销某项操作的临时和持久授权。无 GUI 时可使用 `channelterm grants`。 [管理已保存的通道](docs/reference/cli.md#saved-channels)。
 
@@ -33,12 +33,12 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-各客户端独立读取输出，AI 的读取不会消耗你正在看的数据。ChannelTerm 会在已连接终端中显示 AI 的终端写入；外部调试器输出的[显示范围](#gdb-debugging)另有说明。
+每个观察者使用独立的输出游标。连接中的 CLI 会预览 Agent 的新输入。Electron 显示设备输出，活动面板显示写入来源和字节数。 [外部调试器的可见范围](#gdb-debugging).
 
 ## 支持的能力
 
 - **共享控制台：**人类 CLI 与 AI/MCP 客户端共用一个串口或 SSH Session。
-- **跟随操作：**在设备输出旁看到 AI 执行的终端命令。
+- **跟随操作：** 在连接中的 CLI 对照 Agent 输入与设备输出。
 - **调试 Linux 程序：**支持托管 GDB、串口桥接或网口 GDB 流程。
 - **传输文件：**通过共享串口 Session 传输并校验 SHA-256，也可使用独立的 SFTP/SCP 连接。
 - **一条命令接入：**`channelterm attach` 可自动创建本地共享 Host。
@@ -84,7 +84,7 @@ Profile。
 
 完整参数契约见 [CLI 参考](docs/reference/cli.md#list)。
 
-选择 HTTP 可为已安装的 Agent 注册独立身份。按提示从私有凭据文件设置对应环境变量，再重新加载 Agent。手动接入或接入远程 Agent 可使用 `channelterm agent add`。写入需要显式授权。 [MCP](docs/getting-started/http-authentication-migration.md).
+Agent 接入为可选步骤。仅人工使用时，可直接执行下方对应平台的终端命令。 选择 HTTP 可为已安装的 Agent 注册独立身份。按提示从私有凭据文件设置对应环境变量，再重新加载 Agent。手动接入或接入远程 Agent 可使用 `channelterm agent add`。写入需要显式授权。 [MCP](docs/getting-started/http-authentication-migration.md).
 
 ```bash
 channelterm init --mcp
@@ -168,6 +168,8 @@ HTTP Host 要求已注册的 Bearer 凭据，默认仅监听回环地址。本�
 ## 共享终端实际示例
 
 运行此示例前，在 Host 上允许该 Agent 写入，核实终端登记后再为它授予 `exec` 权限。
+
+本例使用能够提交终端控制元数据的客户端。普通标准 MCP 客户端仅传目标和命令时，目前无法执行 `terminal_exec`。
 
 已连接的 CLI 会把 Agent 命令显示为本地 `AI` 活动块。`terminal_exec` 不会将该命令写入空闲 Bash 提示符的历史记录；活动块之后的内容仍是设备的原始终端输出，短期命令租约释放后，人类即可继续输入：
 

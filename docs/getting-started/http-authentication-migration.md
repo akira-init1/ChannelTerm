@@ -80,7 +80,9 @@ is read-only. A caller-supplied `actor` never bypasses this restriction.
 | Client/request | Current behavior |
 | --- | --- |
 | Old reader or unknown stdio | Reads remain available under the existing access boundary |
-| Old writer, missing instance or generation | Rejected with a migration error; no automatic retry |
+| Shared-stream writer missing instance or generation | Rejected before device work; no automatic retry |
+| Agent with an authorized bounded read or independent SSH file task | Ordinary business arguments work without registering a foreground instance |
+| Agent requesting a saved SSH login | Supply a live root instance and the connection delegation; each business operation is authorized separately |
 | Current CLI/Electron | Automatically carries instance and captured generation metadata |
 | Agent raw workflow | Requires an explicit live scope; a write grant alone is insufficient |
 | Human input | Current generation; blocked during another scope or recovery |
@@ -93,8 +95,7 @@ The permission belongs to the authenticated Agent on the bound resource. The
 command also needs proof of the calling client instance and its observed control
 version. Registering the Host URL and bearer token in a standard MCP client
 configures authentication alone. Granting additional device permissions does
-not resolve this error. Each independent client needs its own instance, including
-when two clients use the same bearer on the same machine or over the LAN.
+not resolve this error. Each participating controlled writer needs its own valid instance proof. Register independent Agents with separate credentials, including on the LAN. An Agent credential does not confer another operation’s private control state.
 
 Upgrade third-party writers before using device operations. If `control_stale`, `control_busy`,
 `ai_paused` or `user_interrupted` occurs, discard queued input and inspect the retained result. Do not

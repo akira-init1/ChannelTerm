@@ -133,7 +133,7 @@ After attachment, the CLI watches new activity from the current tail and renders
 writes as local `AI` activity blocks. It does not replay older activity, and writes containing only
 carriage-return or line-feed bytes are not rendered as blocks. This local view does not add bytes to
 Session output or change another client's cursor. Large raw Agent writes use a bounded preview
-instead of printing the entire payload; see the [CLI contract](../reference/cli.md#attach).
+instead of printing the entire payload. The Electron Activity panel shows source and byte count; raw input may be invisible in the terminal when device echo is off. Activity reads can contain typed secrets even with echo off, and a managed-command start event can include command text before the first device write. Restrict access to observers authorized to see this data. See the [CLI contract](../reference/cli.md#attach).
 File uploads should use the existing [file transfer](file-transfer.md) workflow, which renders
 progress and verification rather than file bytes. Manual shell uploads can still echo board output.
 

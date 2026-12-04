@@ -2,9 +2,9 @@
 
 # ChannelTerm
 
-**Depure su placa con IA. Siga en el mismo terminal.**
+**Terminales serie y SSH para el trabajo diario y la depuración de dispositivos**
 
-ChannelTerm permite compartir un terminal serie o SSH real con su cliente de IA. Lea la misma salida del dispositivo, siga los comandos de terminal de la IA y túrnese para operar la placa. Funciona en Windows, Linux y macOS y conecta clientes de IA externos mediante MCP.
+Use la GUI o la CLI en Windows, Linux o macOS sin un cliente de IA. Mediante MCP, un agente autorizado puede leer un terminal o realizar transferencias SSH independientes sin supervisión. Una persona puede observar la salida del dispositivo y tomar el control del terminal compartido. Cada agente puede tener credenciales y permisos que se revocan por separado.
 
 Guarda un puerto serie o un destino SSH con un alias y elige qué credenciales de agente pueden verlo. Una vez que el Host verifica la vinculación, el agente puede usar ese alias para leer la salida del terminal, enviar datos de entrada o transferir archivos. Cada operación requiere su propio permiso. Las conexiones son manuales por defecto. Un administrador puede permitir que un agente solicite una conexión SSH con clave de servidor verificada durante la ejecución del Host actual o después de reiniciar el Host designado. El administrador puede autorizar por separado operaciones de terminal y transferencias por protocolo y sentido para que el agente inicie tareas nuevas tras el reinicio. Las tareas del dispositivo nunca se repiten automáticamente. En los Channels guardados, el administrador puede consultar los permisos efectivos de cada Agent y revocar a la vez los permisos temporales y persistentes de una operación. Sin GUI puede usar `channelterm grants`. [Gestionar canales guardados](docs/reference/cli.md#saved-channels).
 
@@ -34,12 +34,12 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-Cada cliente lee de forma independiente, por lo que la IA no consume la salida que está observando. ChannelTerm muestra las escrituras de terminal de la IA; los depuradores externos tienen sus propias [reglas de visibilidad](#gdb-debugging).
+Cada observador tiene su propio cursor de salida. La CLI conectada muestra una vista previa de las entradas del agente. Electron muestra la salida del dispositivo y el origen y número de bytes de cada escritura en el panel de actividad. [Visibilidad del depurador externo](#gdb-debugging).
 
 ## Qué permite hacer
 
 - **Comparta la consola:** personas e IA/MCP usan una Session serie o SSH.
-- **Siga el trabajo:** vea los comandos de terminal de la IA junto a la salida del dispositivo.
+- **Siga el trabajo:** Vea la entrada del agente junto a la salida del dispositivo en la CLI conectada.
 - **Depure programas Linux:** con GDB administrado, puente serie o GDB por red.
 - **Transfiera archivos:** por la Session serie compartida con SHA-256 o mediante conexiones SFTP/SCP dedicadas.
 - **Empiece con un attach:** `channelterm attach` puede crear automáticamente el Host local compartido.
@@ -90,7 +90,7 @@ offline y sigue mostrando los dispositivos y Profile locales.
 
 Consulta la [referencia de CLI](docs/reference/cli.md#list) para ver el contrato completo de opciones.
 
-Elija HTTP para registrar un agente instalado con su propia identidad. Defina la variable de entorno indicada con el archivo privado de credenciales y vuelva a cargar el agente. Para la configuración manual o remota, use `channelterm agent add`. La escritura requiere autorización explícita. [MCP](docs/getting-started/http-authentication-migration.md).
+Configuración opcional del agente. Para uso sin IA, pase al comando de su plataforma. Elija HTTP para registrar un agente instalado con su propia identidad. Defina la variable de entorno indicada con el archivo privado de credenciales y vuelva a cargar el agente. Para la configuración manual o remota, use `channelterm agent add`. La escritura requiere autorización explícita. [MCP](docs/getting-started/http-authentication-migration.md).
 
 ```bash
 channelterm init --mcp
@@ -184,6 +184,8 @@ El Host HTTP exige credenciales Bearer registradas y escucha solo en loopback de
 ## Un terminal compartido en la práctica
 
 Para este ejemplo, habilita la escritura del agente en el Host y concédele el permiso `exec` en el registro verificado del terminal.
+
+Este ejemplo requiere un cliente que envíe los metadatos de control del terminal. Un cliente MCP estándar que solo envíe el destino y el comando aún no puede ejecutar `terminal_exec`.
 
 Una CLI conectada muestra un comando del agente como un bloque local de actividad `AI`. `terminal_exec` evita que el comando entre en el historial de un prompt Bash inactivo. Las líneas siguientes siguen siendo la salida sin procesar del dispositivo, y la persona puede volver a escribir cuando se libera la breve concesión del comando:
 

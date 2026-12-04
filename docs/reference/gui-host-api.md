@@ -116,7 +116,7 @@ Each call has `call_id`, `agent_id`, `display_name`, `tool_name`, `operation_det
 has a `session_id`. An observed binding also supplies the immutable saved `channel_id`. A call without a terminal target omits both fields. Older clients that used `channel_id` as a Session filter must use `session_id`.
 Optional `progress` has `bytes`, known positive `total_bytes`, and an optional `job_state`
 separate from call status. Each use has `agent_id`, `session_id`, optional saved `channel_id`, and
-`last_active_at`. See the [Application lifecycle](../modules/application.md#agent-activity-monitor).
+`last_active_at`. A completed call can have a still-running file job or a nonzero command exit code. This management snapshot contains bounded operation summaries. The attached terminal has separate output and activity cursors; its GUI activity rows expose source and byte count. Host-observed debugger state and explicitly labelled external reports are available through the debug overview. See the [Application lifecycle](../modules/application.md#agent-activity-monitor).
 
 ## Temporary Session terminal access
 

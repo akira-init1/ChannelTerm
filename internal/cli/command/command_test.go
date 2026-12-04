@@ -91,7 +91,7 @@ func TestRunHelpDescribesSharedHumanAndAIAccess(t *testing.T) {
 		t.Fatalf("run(--help) error = %v", err)
 	}
 	got := output.String()
-	if !strings.Contains(got, "A shared terminal-session core for human and AI access.") {
+	if !strings.Contains(got, "A serial and SSH terminal for everyday use, device debugging and authorized Agent access.") {
 		t.Errorf("run(--help) output = %q, want shared human and AI access description", got)
 	}
 	if !strings.Contains(got, "ssh     Open and share an SSH interactive shell") {

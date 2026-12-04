@@ -45,7 +45,7 @@ Each row includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), `c
 
 `permissions` starts with `channel.discover`. A verified open binding can also report the exact protocol and direction independently granted to this credential issuance on this registration. For example, `file.sftp.send` only covers SFTP uploads. The Host withholds file permissions when the service is disabled, the credential lacks write access, or an operator has blocked Agent operations on that endpoint. An unbound resource reports `unbound` and `no_bound_session`. A bound resource reports `connected`. Its availability is `file_granted` when a file permission is effective, `terminal_granted` when a terminal permission is effective without a file grant, and `discovery_only` otherwise. `terminal.exec` permits a managed command subject to the Host write setting and current control checks. `terminal.read` permits inspection of the bound terminal. `terminal.write` permits raw input when the Host write ceiling and live control checks also allow it. Serial transfers require current terminal control. Independent SSH transfers require file admission on the verified connection or approved profile. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted.
 
-`channel_connect` accepts only `{"channel_id":"CH-<id>"}`. Register a root client instance on the authenticated Agent HTTP route and send its instance proof. The executing Host verifies an independent connection delegation. Success returns `channel_id` and a boolean `reused`. A new connection takes ownership and opens the pinned account's PTY. Reuse checks the live connection against current trust and approved credentials. The receipt carries no terminal data or control proof. Discovery can advertise `channel.connect` for a visible, eligible SSH Channel. Reading the directory never initiates SSH. A new request after Host restart requires a persistent delegation. A verified connect also activates any separately approved persistent business operations for this caller on the current registration. Inspect `channel_info` for effective permissions and obtain fresh control proofs before starting work. [Administrator setup](cli.md#saved-channels).
+`channel_connect` accepts only `{"channel_id":"CH-<id>"}`. Register a root client instance on the authenticated Agent HTTP route and send its instance proof. The executing Host verifies an independent connection delegation. Success returns `channel_id` and a boolean `reused`. A new connection takes ownership and opens the pinned account's PTY. Reuse checks the live connection against current trust and approved credentials. The receipt carries no terminal data or control proof. Discovery can advertise `channel.connect` for a visible, eligible SSH Channel. Reading the directory never initiates SSH. A new request after Host restart requires a persistent delegation. A verified connect also activates any separately approved persistent business operations for this caller on the current registration. Inspect `channel_info` for effective permissions and obtain control proofs for operations that require them. Bounded reads and independent SSH file tasks can use ordinary arguments. [Administrator setup](cli.md#saved-channels).
 
 The SSH host key fingerprint stays in the operator's catalog. Agent discovery does not expose it.
 
@@ -96,7 +96,7 @@ active Host uses cannot be removed by that action. Under the default persistent 
 reclaims the original Session if idle. Other users, work and explicit retention policy take
 precedence. See [Host idle policy](configuration.md#host-idle-policy).
 
-For other tools, pass the returned private proof in MCP call metadata, outside business arguments:
+For an operation that needs instance ownership, or a read explicitly made under an instance, the private proof travels in MCP request metadata. This example shows an instance-bound read; an ordinary bounded read can omit the metadata.
 
 ```json
 {
@@ -107,8 +107,7 @@ For other tools, pass the returned private proof in MCP call metadata, outside b
 ```
 
 Metadata is limited to 512 encoded bytes. An optional `use_id` must refer to this instance's
-operation use and the call's Session. Missing metadata preserves legacy instance-unknown reads; writes require it;
-invalid, foreign, ended or expired proofs fail with `instance_unavailable` before device work.
+operation use and the call’s Session. Bounded reads and independent authorized SSH file tasks can omit instance metadata. A root instance is required for `channel_connect`; controlled stream input and serial file transfers need instance and control proofs. Invalid, foreign, ended or expired proofs fail before device work.
 Malformed metadata returns `invalid_input`. Never retry without metadata to bypass a failure.
 Reconnect/register explicitly and do not replay uncertain writes.
 
@@ -901,9 +900,9 @@ same archive under the originating credential with `channelterm diagnostics --di
 Purpose: execute one non-interactive command through an idle interactive Bash prompt without adding
 the command or ChannelTerm's bootstrap to Bash history.
 
-- Supply `command` and exactly one of `session_id`, `channel_id` or an exact visible `channel` nickname. An Agent with an activated persistent SSH command grant can use its approved immutable Channel ID after reconnecting and obtain a fresh proof with `terminal_control action=status`.
+- Supply `command` and exactly one of `session_id`, `channel_id` or an exact visible `channel` nickname. A participating client supplies its live instance and captured control proof in request metadata. On an otherwise authorized target, a standard client sending business arguments alone receives `control_required`. The example below shows business arguments only.
 - Optional input: `timeout_ms` (default `30000`, maximum `86400000`).
-- Result: canonical `session_id`, `command_id`, `exit_code`, `output_start`, and `output_end`.
+- A successful call returns the canonical `session_id`, `command_id`, `exit_code`, `output_start` and `output_end`. These cursors delimit device output. Reading the bytes requires separate terminal read permission on the original registration. A nonzero exit code is a command result.
 
 ```json
 {"session_id":"SER-1","command":"sha256sum /tmp/app.bin","timeout_ms":30000}

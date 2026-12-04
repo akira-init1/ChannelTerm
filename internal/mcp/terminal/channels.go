@@ -21,7 +21,7 @@ func (channelConnectTool) Name() string { return "channel_connect" }
 
 // Description specifies the connection-only effect.
 func (channelConnectTool) Description() string {
-	return "Request a fresh or existing SSH connection to an explicitly authorized saved Channel. Terminal operations require separate grants."
+	return "Request a fresh or existing SSH connection to an explicitly authorized saved Channel. Supply a live root Agent instance proof in request metadata. The connection receipt grants no terminal or file access."
 }
 
 // InputSchema accepts only an immutable saved ID.

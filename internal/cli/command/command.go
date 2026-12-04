@@ -203,7 +203,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm [options] [command]")
 		fmt.Fprintln(output)
-		fmt.Fprintln(output, "A shared terminal-session core for human and AI access.")
+		fmt.Fprintln(output, "A serial and SSH terminal for everyday use, device debugging and authorized Agent access.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Commands:")
 		fmt.Fprintln(output, "  grants  Manage Agent business permissions on the executing Host")

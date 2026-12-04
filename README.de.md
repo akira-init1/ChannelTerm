@@ -2,9 +2,9 @@
 
 # ChannelTerm
 
-**Debuggen Sie Ihr Board mit KI – bleiben Sie im selben Terminal.**
+**Serielle und SSH-Terminals für den Alltag und die Gerätefehlersuche**
 
-ChannelTerm lässt Sie und Ihren KI-Client ein echtes serielles oder SSH-Terminal teilen. Lesen Sie dieselbe Geräteausgabe, verfolgen Sie KI-Terminalbefehle und bedienen Sie das Board abwechselnd. Es läuft unter Windows, Linux und macOS und bindet externe KI-Clients über MCP an.
+GUI und CLI lassen sich unter Windows, Linux und macOS ohne KI nutzen. Über MCP können autorisierte Agenten unbeaufsichtigt ein Terminal lesen oder unabhängige SSH-Dateiübertragungen ausführen. Menschen können die Geräteausgabe verfolgen und das gemeinsame Terminal übernehmen. Jeder Agent kann eigene Zugangsdaten und einzeln widerrufbare Berechtigungen erhalten.
 
 Speichere einen seriellen oder SSH-Endpunkt unter einem Namen und lege fest, welche Agent-Zugangsdaten ihn sichtbar machen. Sobald der Host die Zuordnung bestätigt hat, kann der Agent unter diesem Namen Terminalausgaben lesen, Eingaben senden oder Dateien übertragen. Für diese Vorgänge gelten eigene Berechtigungen. Verbindungen werden standardmäßig manuell hergestellt. Administratoren können einem Agenten erlauben, während der Laufzeit dieses Hosts oder nach einem Neustart des festgelegten Hosts eine SSH-Verbindung mit geprüftem Hostschlüssel anzufordern. Administratoren können Terminaloperationen und einzelne Übertragungsrichtungen je Dateiprotokoll gesondert freigeben, damit der Agent nach dem Neustart neue Aufgaben beginnen kann. Geräteaufgaben werden dabei nie erneut ausgeführt. Unter „Gespeicherte Channels“ können Administratoren die wirksamen Berechtigungen jedes Agents prüfen und temporäre sowie dauerhafte Freigaben für einen Vorgang gemeinsam entziehen. Ohne GUI steht dafür `channelterm grants` bereit. [Gespeicherte Kanäle verwalten](docs/reference/cli.md#saved-channels).
 
@@ -34,12 +34,12 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-Jeder Client liest unabhängig; die KI verbraucht keine Ausgabe, die Sie beobachten. ChannelTerm zeigt KI-Terminaleingaben in Ihrem Terminal an; für externe Debugger gelten eigene [Sichtbarkeitsregeln](#gdb-debugging).
+Jeder Beobachter liest mit eigener Ausgabeposition. Die verbundene CLI zeigt neue Agent-Eingaben als Vorschau. Electron zeigt die Geräteausgabe sowie Quelle und Bytezahl der Schreibvorgänge im Aktivitätsbereich. [Sichtbarkeit externer Debugger](#gdb-debugging).
 
 ## Möglichkeiten
 
 - **Konsole teilen:** Mensch und KI/MCP verwenden eine serielle oder SSH-Session.
-- **Arbeit verfolgen:** KI-Terminalbefehle erscheinen neben der Geräteausgabe.
+- **Arbeit verfolgen:** Agent-Eingaben neben der Geräteausgabe in der verbundenen CLI verfolgen.
 - **Linux-Programme debuggen:** mit verwaltetem GDB, serieller Brücke oder Netzwerk-GDB.
 - **Dateien übertragen:** über die gemeinsame serielle Session mit SHA-256-Prüfung oder über eigene SFTP/SCP-Verbindungen.
 - **Mit einem Attach starten:** `channelterm attach` kann den lokalen gemeinsamen Host automatisch erstellen.
@@ -90,7 +90,7 @@ Geräte und Profile weiterhin an.
 
 Den vollständigen Optionsvertrag finden Sie in der [CLI-Referenz](docs/reference/cli.md#list).
 
-Wählen Sie HTTP, um einen installierten Agenten mit eigener Identität zu registrieren. Setzen Sie die angegebene Umgebungsvariable aus der privaten Zugangsdaten-Datei und laden Sie den Agenten neu. Für manuelle oder entfernte Einrichtung verwenden Sie `channelterm agent add`. Schreiben erfordert eine ausdrückliche Freigabe. [MCP](docs/getting-started/http-authentication-migration.md).
+Optionale Agent-Einrichtung. Für den rein manuellen Betrieb gehen Sie direkt zum Befehl für Ihre Plattform. Wählen Sie HTTP, um einen installierten Agenten mit eigener Identität zu registrieren. Setzen Sie die angegebene Umgebungsvariable aus der privaten Zugangsdaten-Datei und laden Sie den Agenten neu. Für manuelle oder entfernte Einrichtung verwenden Sie `channelterm agent add`. Schreiben erfordert eine ausdrückliche Freigabe. [MCP](docs/getting-started/http-authentication-migration.md).
 
 ```bash
 channelterm init --mcp
@@ -184,6 +184,8 @@ Der HTTP-Host verlangt registrierte Bearer-Zugangsdaten und lauscht standardmä�
 ## Ein gemeinsames Terminal in der Praxis
 
 Für dieses Beispiel muss der Host Schreibzugriffe des Agenten erlauben. Erteile dem Agenten außerdem die Berechtigung `exec` für die geprüfte Terminalregistrierung.
+
+Dieses Beispiel setzt einen Client voraus, der die erforderlichen Steuerungsmetadaten mitsendet. Ein Standard-MCP-Client kann `terminal_exec` derzeit nicht allein mit Ziel und Befehl ausführen.
 
 Eine verbundene CLI zeigt einen Agent-Befehl als lokalen `AI`-Aktivitätsblock an. `terminal_exec` hält diesen Befehl aus der History eines inaktiven Bash-Prompts heraus. Die folgenden Zeilen bleiben die rohe Terminalausgabe des Geräts. Sobald die kurze Befehls-Lease freigegeben wird, kann der Mensch wieder tippen:
 
