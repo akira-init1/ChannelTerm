@@ -148,7 +148,7 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 		// fingerprint so an exact retry can still retrieve its existing result.
 		q.SessionID = a.BoundChannelReference(ctx, q.ChannelID, q.Channel)
 	}
-	r, err := a.reserveFileTransfer(ctx, q, string(encoded))
+	r, err := a.reserveFileTransfer(ctx, q, string(encoded), a.guardConnection)
 	if err != nil {
 		return TransferStatus{}, err
 	}
@@ -171,7 +171,7 @@ func (a *Application) StartFileTransfer(ctx context.Context, q TransferRequest) 
 	}
 }
 
-func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest, fingerprint string) (*transferRun, error) {
+func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest, fingerprint string, guard func(context.Context, config.ManualConnection) (context.Context, func() error, error)) (*transferRun, error) {
 	c := &a.transfers
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -292,17 +292,6 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 	if presenceErr != nil {
 		return nil, presenceErr
 	}
-	var preparation ControlProof
-	if q.Transport == "serial" && controlExternal(ctx) {
-		p, _ := ctx.Value(controlProofKey{}).(ControlProof)
-		scope, err := a.beginControl(ctx, q.SessionID, p, managedScope)
-		if err != nil {
-			finishUse()
-			return nil, err
-		}
-		preparation = ControlProof{Version: scope.Version, OperationID: scope.OperationID}
-		operationContext = context.WithValue(WithControlProof(operationContext, preparation), controlWorkerKey{}, true)
-	}
 	worker, cancel := context.WithTimeout(context.WithoutCancel(operationContext), time.Duration(q.TimeoutSeconds)*time.Second)
 	if q.SessionID == "" {
 		profile := settings.SSH[q.SSHProfile]
@@ -317,11 +306,26 @@ func (a *Application) reserveFileTransfer(ctx context.Context, q TransferRequest
 		finishUse()
 		return nil, ErrAgentPaused
 	}
-	worker, finishAccess, accessErr := a.guardConnection(worker, key)
+	worker, finishAccess, accessErr := guard(worker, key)
 	if accessErr != nil {
 		cancel()
 		finishUse()
 		return nil, accessErr
+	}
+	// Obtain the worker's connection permission before publishing a preparation
+	// scope. A rejected submission cannot own control or consume an earlier scope.
+	var preparation ControlProof
+	if q.Transport == "serial" && controlExternal(ctx) {
+		p, _ := ctx.Value(controlProofKey{}).(ControlProof)
+		scope, err := a.beginControl(ctx, q.SessionID, p, managedScope)
+		if err != nil {
+			cancel()
+			finishAccess()
+			finishUse()
+			return nil, err
+		}
+		preparation = ControlProof{Version: scope.Version, OperationID: scope.OperationID}
+		worker = context.WithValue(WithControlProof(worker, preparation), controlWorkerKey{}, true)
 	}
 	id := "FT-" + rand.Text()
 	var use *sshtransport.FileUse

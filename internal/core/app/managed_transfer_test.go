@@ -158,6 +158,82 @@ func TestManagedTransferRecordsBeforeReturningAndDropsMarkerAfterCleanup(t *test
 	}
 }
 
+func TestSerialTransferAdmissionFailureReleasesOnlyItsPreparation(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		t.Run(fmt.Sprintf("existing-explicit-%t", existing), func(t *testing.T) {
+			manager := session.NewManager()
+			t.Cleanup(func() { _ = manager.Close() })
+			stream := newFakeConnectedSession("board")
+			if err := manager.RegisterWithMetadata(stream, session.SessionMetadata{Transport: "serial", Endpoint: "fixture"}); err != nil {
+				t.Fatal(err)
+			}
+			a, err := New(Dependencies{Manager: manager})
+			if err != nil {
+				t.Fatal(err)
+			}
+			agent := controlTestWriter(t, a, "board")
+			user := controlTestClient(t, a, "CL-human", "user")
+			ref, _ := manager.Reference("board")
+			owner, _ := resultOwnerFromContext(agent)
+			a.transfers.settings.Root = t.TempDir()
+			perm := config.FilePermission{ClientID: owner.clientID, CredentialGeneration: owner.credential, Protocol: "serial", Direction: "send"}
+			a.transfers.live = map[string]fileGrant{ref: {perm: true}}
+			before, err := a.SessionControl(user, "board")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if existing {
+				before, err = a.BeginControl(agent, "board", controlProof(before))
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			var reached bool
+			deny := func(context.Context, config.ManualConnection) (context.Context, func() error, error) {
+				reached = true
+				return nil, nil, ErrManualOnly
+			}
+			task, err := a.reserveFileTransfer(WithControlProof(agent, controlProof(before)), TransferRequest{SessionID: ref, Transport: "serial", RequestID: "fixture", Direction: "send"}, "fixture", deny)
+			if !reached || task != nil || !errors.Is(err, ErrManualOnly) {
+				t.Fatalf("worker admission reached=%t task=%v err=%v", reached, task, err)
+			}
+			after, err := a.SessionControl(user, "board")
+			if err != nil || after.State != before.State || after.OperationID != before.OperationID || after.AIPaused != before.AIPaused {
+				t.Fatal("preparation changed control", before, after, err)
+			}
+			if len(stream.writtenData()) != 0 || len(a.transfers.runs) != 0 {
+				t.Fatal("failed admission published work")
+			}
+			if _, held, err := a.LeaseStatus(ref); err != nil || held {
+				t.Fatal("failed admission retained lease", err)
+			}
+			next := newFakeConnectedSession("board")
+			released := false
+			replace := func(ctx context.Context, _ config.ManualConnection) (context.Context, func() error, error) {
+				old, ok := manager.TakeRegistrationForClose("board", ref)
+				if !ok {
+					t.Fatal("original registration missing")
+				}
+				if err := manager.CloseRemoved(old, ref, "replacement"); err != nil {
+					t.Fatal(err)
+				}
+				if err := manager.Register(next); err != nil {
+					t.Fatal(err)
+				}
+				return ctx, func() error { released = true; return nil }, nil
+			}
+			task, err = a.reserveFileTransfer(WithControlProof(agent, controlProof(before)), TransferRequest{SessionID: ref, Transport: "serial", RequestID: "replacement", Direction: "send"}, "replacement", replace)
+			if task != nil || err == nil || !released || len(next.writtenData()) != 0 || len(a.transfers.runs) != 0 {
+				t.Fatal("replacement received stale preparation", task, err, released)
+			}
+			status, err := a.SessionControl(user, "board")
+			if err != nil || status.State != "idle" || status.Version == before.Version {
+				t.Fatal(status, err)
+			}
+		})
+	}
+}
+
 func TestManagedTransferRefusesWorkWhenInterruptionStorageFails(t *testing.T) {
 	root := t.TempDir()
 	mustWriteDirectoryTestFile(t, filepath.Join(root, "source"), []byte("fixture"))
