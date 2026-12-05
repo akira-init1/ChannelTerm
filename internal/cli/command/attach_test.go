@@ -834,17 +834,18 @@ func TestRunAttachKeepsEscapePendingWhileSessionOutputArrives(t *testing.T) {
 	defer inputReader.Close()
 	defer inputWriter.Close()
 	output := newSignalBuffer()
-	outputDelivered := make(chan struct{})
+	outputBuffered := make(chan struct{})
+	reads := 0
 	client := &fakeAttachSession{
 		nextOutput: []byte("device output\r\n"),
 		onReadOutput: func() {
-			select {
-			case <-output.firstWrite:
-			case <-time.After(time.Second):
+			reads++
+			switch reads {
+			case 1:
+				waitForSignal(t, output.firstWrite, "local menu")
+			case 2:
+				close(outputBuffered) // The display gate accepted the first chunk.
 			}
-		},
-		onOutputDelivered: func() {
-			close(outputDelivered)
 		},
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -859,7 +860,10 @@ func TestRunAttachKeepsEscapePendingWhileSessionOutputArrives(t *testing.T) {
 		t.Fatalf("write escape prefix: %v", err)
 	}
 	waitForSignal(t, output.firstWrite, "local escape feedback")
-	waitForSignal(t, outputDelivered, "remote Session output")
+	waitForSignal(t, outputBuffered, "Session reader advanced while menu was open")
+	if strings.Contains(output.String(), "device output") {
+		t.Fatal("remote output crossed into the local menu")
+	}
 	if _, err := inputWriter.Write([]byte{']'}); err != nil {
 		t.Fatalf("write literal escape command: %v", err)
 	}

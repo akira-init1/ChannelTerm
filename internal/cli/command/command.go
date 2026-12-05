@@ -949,6 +949,11 @@ func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, ne
 		}
 		return promptTimestamps.Flush()
 	}
+	paused := &pausedOutput{device: writeTerminalOutput, notice: writeLocalOutput, reset: func() {
+		outputMu.Lock()
+		codec.resetOutput()
+		outputMu.Unlock()
+	}}
 	togglePromptTimestamps := func() error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
@@ -1020,7 +1025,7 @@ func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, ne
 	inputDone = inputFinished
 	go func() {
 		defer close(inputFinished)
-		forwardInputWithPromptTimestampContext(sessionCtx, input, encodedTerminalWriter{target: terminal, codec: codec}, originalOutput, writeLocalOutput, togglePromptTimestamps, cancel)
+		forwardInputWithPromptTimestampContext(sessionCtx, input, encodedTerminalWriter{target: terminal, codec: codec}, originalOutput, writeLocalOutput, togglePromptTimestamps, cancel, paused)
 	}()
 
 	cursor := session.OutputCursor(0)
@@ -1050,14 +1055,14 @@ func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, ne
 		}
 		cursor = chunk.Next
 		if chunk.Dropped {
-			outputMu.Lock()
-			codec.resetOutput()
-			outputMu.Unlock()
+			if err := paused.historyGap(); err != nil {
+				return err
+			}
 		}
 		if len(chunk.Data) == 0 {
 			continue
 		}
-		if err := writeTerminalOutput(chunk.Data); err != nil {
+		if err := paused.terminal(chunk.Data); err != nil {
 			return fmt.Errorf("write serial output: %w", err)
 		}
 		lastOutputEndedLine = chunk.Data[len(chunk.Data)-1] == '\n'
@@ -1256,7 +1261,7 @@ func rootCause(err error) error {
 func forwardInput(input io.Reader, terminal interface {
 	Write(session.WriteRequest) (int, error)
 }, writeLocal func([]byte) error, cancel context.CancelFunc) {
-	forwardInputWithPromptTimestampContext(context.Background(), input, terminal, nil, writeLocal, nil, cancel)
+	forwardInputWithPromptTimestampContext(context.Background(), input, terminal, nil, writeLocal, nil, cancel, nil)
 }
 
 // forwardInputWithPromptTimestamp adds local prompt-timestamp control to the
@@ -1265,7 +1270,7 @@ func forwardInput(input io.Reader, terminal interface {
 func forwardInputWithPromptTimestamp(input io.Reader, terminal interface {
 	Write(session.WriteRequest) (int, error)
 }, writeLocal func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc) {
-	forwardInputWithPromptTimestampContext(context.Background(), input, terminal, nil, writeLocal, togglePromptTimestamp, cancel)
+	forwardInputWithPromptTimestampContext(context.Background(), input, terminal, nil, writeLocal, togglePromptTimestamp, cancel, nil)
 }
 
 // forwardInputWithPromptTimestampContext stops dispatching as soon as ctx is
@@ -1274,7 +1279,7 @@ func forwardInputWithPromptTimestamp(input io.Reader, terminal interface {
 // ownership.
 func forwardInputWithPromptTimestampContext(ctx context.Context, input io.Reader, terminal interface {
 	Write(session.WriteRequest) (int, error)
-}, console io.Writer, writeLocal func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc) {
+}, console io.Writer, writeLocal func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc, paused *pausedOutput) {
 	controller := interactive.NewController(interactive.DefaultEscapeByte)
 	pump := newAttachInputPumpContext(ctx, input)
 	for {
@@ -1302,6 +1307,7 @@ func forwardInputWithPromptTimestampContext(ctx context.Context, input io.Reader
 					continue
 				}
 			case interactive.ActionEscapePending:
+				paused.pause()
 				if writeLocal == nil || writeLocal(escapePendingText) != nil {
 					cancel()
 					return
@@ -1338,6 +1344,12 @@ func forwardInputWithPromptTimestampContext(ctx context.Context, input io.Reader
 					cancel()
 					return
 				}
+			}
+		}
+		if !controller.MenuOpen() {
+			if err := paused.resume(); err != nil {
+				cancel()
+				return
 			}
 		}
 	}

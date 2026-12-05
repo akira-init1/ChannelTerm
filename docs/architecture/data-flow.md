@@ -102,6 +102,11 @@ payload bytes do not interleave. This does not coordinate writer intent: Session
 ownership, exclusive lease, transaction, priority, arbitration, or shell-state coordination.
 Activity records actor and confirmed bytes but actor metadata is not sent to the device.
 
+Each CLI view buffers its own paused display after file/debug filtering and before character
+decoding. Its output and event cursors continue to advance while the operator uses a local
+menu. Other readers retain independent cursors. The [CLI reference](../reference/cli.md)
+describes replay limits and recovery after a gap.
+
 ## Session events
 
 ```text

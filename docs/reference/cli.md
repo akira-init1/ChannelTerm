@@ -629,6 +629,12 @@ Side effects and lifecycle:
   not ordinary output lines. This feedback is not Session output.
   Lines containing cursor controls bypass timestamp recognition through the next line boundary,
   so a split prompt or subsequent key echo is forwarded without waiting for Enter.
+- Opening the local escape menu pauses this view's display while its Session reader continues.
+  On return, visible text and activity notices replay in arrival order, up to 64 KiB and 256
+  alternating device/notice fragments. If the buffer fills, device control data arrives, or the
+  Session reports overwritten history, the CLI drops that paused interval, resets its decoder,
+  and reports the known number of skipped display bytes. Hidden transfer data never enters this
+  buffer. The CLI sends no redraw keystroke to the device.
 - Received Session bytes remain raw. Highlighting is enabled by default only for a color-capable
   terminal output and prompt timestamps are applied only while writing this CLI's output.
 - Minimal shell prompts such as `sh-5.1# `, `bash-5.2# `, `/ # `, and `[root@board ~]# `

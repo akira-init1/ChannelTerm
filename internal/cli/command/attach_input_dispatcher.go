@@ -60,6 +60,7 @@ type terminalCommandActivity interface {
 // attachInputPump is its sole stdin/Console reader; menu, path, and transfer
 // modes consume only the pump's ordered results and never read stdin directly.
 type attachInputDispatcher struct {
+	paused             *pausedOutput
 	keepCheckpoint     bool
 	listingCheckpoints bool
 	controlInputPaused bool
@@ -131,6 +132,12 @@ func newAttachInputDispatcherWithPumpAndInterrupts(ctx context.Context, pump *at
 func (d *attachInputDispatcher) run() {
 	defer d.abandonExternalTransferCancellation()
 	for {
+		if d.mode == attachInputModeAttach && !d.controller.MenuOpen() {
+			if err := d.paused.resume(); err != nil {
+				d.cancelAttach()
+				return
+			}
+		}
 		if d.transferDone != nil {
 			select {
 			case answer := <-d.directoryRequests:
@@ -350,6 +357,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 			case interactive.ActionRemote:
 				remote = append(remote, action.Data...)
 			case interactive.ActionEscapePending:
+				d.paused.pause()
 				if !flushRemote() || d.writeLocal == nil || d.writeLocal(escapePendingText) != nil {
 					d.cancelAttach()
 					return false

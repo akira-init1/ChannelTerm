@@ -339,6 +339,11 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 		}
 		return promptTimestamps.Flush()
 	}
+	paused := &pausedOutput{device: writeTerminalOutput, notice: writeLocalStatus, reset: func() {
+		outputMu.Lock()
+		codec.resetOutput()
+		outputMu.Unlock()
+	}}
 	togglePromptTimestamps := func() error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
@@ -367,11 +372,11 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 		ownerInputDone = make(chan struct{})
 		go func() {
 			defer close(ownerInputDone)
-			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, onInputEnd)
+			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, onInputEnd, paused)
 		}()
 	} else {
 		writer := encodedTerminalWriter{target: attached, codec: codec}
-		go forwardAttachInputWithPresentation(attachCtx, input, attached, originalOutput, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, func(data []byte) error {
+		go forwardAttachInputWithPresentation(attachCtx, input, attached, originalOutput, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, paused, func(data []byte) error {
 			return writeSession(writer, session.ActorUser, data)
 		})
 	}
@@ -387,14 +392,14 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 			// notifications for an attachment that has just joined.
 			_ = presentation.handle(event, true, nil)
 		}
-		if err := writeDebugReportHistory(eventChunk.Events, writeLocalStatus); err != nil {
+		if err := writeDebugReportHistory(eventChunk.Events, paused.event); err != nil {
 			return fmt.Errorf("write retained debug reports: %w", err)
 		}
 		eventCursor := eventChunk.Next
 		eventWait.Add(1)
 		go func() {
 			defer eventWait.Done()
-			forwardFileTransferEvents(attachCtx, events, eventCursor, attached, presentation, writeLocalStatus)
+			forwardFileTransferEvents(attachCtx, events, eventCursor, attached, presentation, paused.event)
 		}()
 	}
 
@@ -406,7 +411,7 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 	activityWait.Add(1)
 	go func() {
 		defer activityWait.Done()
-		forwardAgentActivity(attachCtx, attached, activityCursor, writeLocalOutput)
+		forwardAgentActivity(attachCtx, attached, activityCursor, paused.event)
 	}()
 
 	chunk, err := attached.ReadRecent(attachCtx, session.DefaultAIReadLimit)
@@ -416,10 +421,10 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 	cursor := chunk.Next
 	lastOutputEndedLine := true
 	if len(chunk.Data) > 0 {
-		if err := refreshFileTransferPresentation(events, presentation, writeLocalStatus); err != nil {
+		if err := refreshFileTransferPresentation(events, presentation, paused.event); err != nil {
 			return err
 		}
-		rendered, err := writeAttachedTerminalOutputAt(presentation, writeTerminalOutput, chunk.Next, chunk.Data)
+		rendered, err := writeAttachedTerminalOutputAt(presentation, paused.terminal, chunk.Next, chunk.Data)
 		if err != nil {
 			return fmt.Errorf("write attached session output: %w", err)
 		}
@@ -454,17 +459,17 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 			outputMu.Lock()
 			codec.resetOutput()
 			outputMu.Unlock()
-			if err := writeLocalStatus([]byte("\r\n[Output history gap: earlier device output was overwritten]\r\n")); err != nil {
+			if err := paused.event([]byte("\r\n[Output history gap: earlier device output was overwritten]\r\n")); err != nil {
 				return err
 			}
 		}
 		if len(chunk.Data) == 0 {
 			continue
 		}
-		if err := refreshFileTransferPresentation(events, presentation, writeLocalStatus); err != nil {
+		if err := refreshFileTransferPresentation(events, presentation, paused.event); err != nil {
 			return err
 		}
-		rendered, err := writeAttachedTerminalOutputAt(presentation, writeTerminalOutput, chunk.Next, chunk.Data)
+		rendered, err := writeAttachedTerminalOutputAt(presentation, paused.terminal, chunk.Next, chunk.Data)
 		if err != nil {
 			return fmt.Errorf("write attached session output: %w", err)
 		}

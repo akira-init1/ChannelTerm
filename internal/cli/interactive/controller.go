@@ -73,6 +73,9 @@ func NewController(escapeByte byte) *Controller {
 	return &Controller{escapeByte: escapeByte}
 }
 
+// MenuOpen reports whether the next byte belongs to the local escape menu.
+func (c *Controller) MenuOpen() bool { return c.pending }
+
 // EscapeByte returns the configured local escape prefix.
 func (c *Controller) EscapeByte() byte {
 	if c.escapeByte == 0 {
