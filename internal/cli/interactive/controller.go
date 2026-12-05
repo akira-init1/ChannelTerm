@@ -108,7 +108,6 @@ func (c *Controller) Process(data []byte) []Action {
 		case '?':
 			return append(actions, Action{Kind: ActionHelp})
 		case 'f':
-			c.pending = false
 			return append(actions, Action{Kind: ActionFileTransfer})
 		case 'p', 'g', 'v', 'c', 'u', 'l', 's', 'i':
 			return append(actions, Action{Kind: ActionLocalPage, Command: key})

@@ -19,7 +19,7 @@ func TestControllerProcessesTerminalInput(t *testing.T) {
 			kind ActionKind
 			open bool
 		}{
-			{'q', ActionQuit, true}, {'?', ActionHelp, true}, {'f', ActionFileTransfer, false}, {']', ActionRemote, false}, {3, ActionCancelEscape, false}, {27, ActionCancelEscape, false}, {'x', ActionUnknownEscape, true},
+			{'q', ActionQuit, true}, {'?', ActionHelp, true}, {'f', ActionFileTransfer, true}, {']', ActionRemote, false}, {3, ActionCancelEscape, false}, {27, ActionCancelEscape, false}, {'x', ActionUnknownEscape, true},
 		} {
 			c := NewController(prefix)
 			got := c.Process([]byte{'a', prefix, test.key, 't', 'a', 'i', 'l'})

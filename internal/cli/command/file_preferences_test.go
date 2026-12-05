@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -88,7 +87,7 @@ func TestDirectoryChoiceRememberCancelAndLocalInput(t *testing.T) {
 		requests := make(chan chan string)
 		result := make(chan error, 1)
 		go func() {
-			mode, err := choosePreferredDirectory(ctx, requests)
+			mode, err := choosePreferredDirectory(ctx, "", requests)
 			if err == nil && mode != "tar" && mode != "files" {
 				err = errors.New("invalid resolved mode")
 			}
@@ -132,7 +131,7 @@ func TestDirectoryPromptDisconnectCancelsWorker(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	requests := make(chan chan string)
 	done := make(chan error, 1)
-	go func() { _, err := choosePreferredDirectory(ctx, requests); done <- err }()
+	go func() { _, err := choosePreferredDirectory(ctx, "", requests); done <- err }()
 	<-requests
 	cancel()
 	select {
@@ -150,14 +149,28 @@ func TestDirectoryPromptDisconnectCancelsWorker(t *testing.T) {
 	}
 }
 
-func TestPreferredShortcutKeepsExistingExplicitChoices(t *testing.T) {
-	for key, want := range map[string]string{"s": "tar", "r": "tar", "u": "files", "d": "files", "f": "preferred", "g": "preferred"} {
-		var output bytes.Buffer
-		d := newAttachInputDispatcherWithPump(context.Background(), &attachInputPump{}, &fakeAttachSession{}, func(b []byte) error { _, err := output.Write(b); return err }, nil, func() {}, nil)
-		d.dispatch([]byte("\x1df" + key))
-		if d.directoryMode != want || !strings.Contains(output.String(), "path:") {
-			t.Fatalf("%s: %s %s", key, d.directoryMode, output.String())
+func TestDirectoryPreferenceReviewRejectsConcurrentChange(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "custom.toml")
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	requests := make(chan chan string)
+	done := make(chan error, 1)
+	go func() { _, err := choosePreferredDirectory(ctx, path, requests); done <- err }()
+	select {
+	case reply := <-requests:
+		if err := config.SaveTransferPreferences(ctx, path, config.TransferPreferences{DirectoryMode: "tar"}); err != nil {
+			t.Fatal(err)
 		}
+		reply <- "F"
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if err := <-done; !errors.Is(err, config.ErrRevisionConflict) {
+		t.Fatalf("saving stale choice: %v", err)
+	}
+	current, err := config.LoadTransferPreferences(path)
+	if err != nil || current.DirectoryMode != "tar" {
+		t.Fatalf("concurrent preference lost: %+v, %v", current, err)
 	}
 }
 

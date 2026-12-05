@@ -575,9 +575,7 @@ func TestMCPAttachLocalCancellationAfterExternalCancellationInterruptsProtocolWa
 		dispatcher.run()
 		close(dispatchDone)
 	}()
-	if _, err := inputWriter.Write([]byte("\x1dfssources.bin\n\n")); err != nil {
-		t.Fatal(err)
-	}
+	startMatrixUpload(t, inputWriter, &output, "sources.bin")
 	waitForSignal(t, localStarted, "local transfer protocol wait")
 	if _, err := inputWriter.Write([]byte{0x03}); err != nil {
 		t.Fatal(err)

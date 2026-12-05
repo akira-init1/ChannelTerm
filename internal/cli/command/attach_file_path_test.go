@@ -78,11 +78,12 @@ func TestAttachFileShortcutQuotedLocalPath(t *testing.T) {
 				_, err := output.Write(data)
 				return err
 			}, func() error { return nil }, func() {}, runner)
-			input := "\x1dfs\"" + localPath + "\"\r\n\r\n"
+			choice := "s"
 			if direction == "receive" {
-				input = "\x1dfr" + remotePath + "\r\n\"" + localPath + "\"\r\n"
+				choice = "r"
 			}
-			if !dispatcher.dispatch([]byte(input)) || dispatcher.transferDone == nil {
+			dispatcher.pump = filePageInput(choice+"\r", "l=\""+localPath+"\"\r", "d="+remotePath+"\r", "a\r", "y\r")
+			if !dispatcher.dispatch([]byte("\x1df")) || dispatcher.transferDone == nil {
 				t.Fatal("quoted path did not start a transfer")
 			}
 			select {
@@ -94,7 +95,7 @@ func TestAttachFileShortcutQuotedLocalPath(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("transfer worker did not finish")
 			}
-			if direction == "send" && !strings.Contains(output.String(), "Remote path ["+remotePath+"]:") {
+			if direction == "send" && !strings.Contains(output.String(), remotePath) {
 				t.Fatalf("default remote path contains pasted quotes: %q", output.String())
 			}
 			if len(attached.writtenData()) != 0 {
@@ -116,7 +117,8 @@ func TestAttachFileShortcutQuotedMissingSourceRestoresInput(t *testing.T) {
 		_, err := output.Write(data)
 		return err
 	}, func() error { return nil }, func() {}, runAttachShortcutFileTransfer)
-	if !dispatcher.dispatch([]byte("\x1dfs\""+localPath+"\"\n\n")) || dispatcher.transferDone == nil {
+	dispatcher.pump = filePageInput("s\r", "l=\""+localPath+"\"\r", "a\r", "y\r")
+	if !dispatcher.dispatch([]byte("\x1df")) || dispatcher.transferDone == nil {
 		t.Fatal("quoted path did not start a transfer")
 	}
 	select {
@@ -132,6 +134,7 @@ func TestAttachFileShortcutQuotedMissingSourceRestoresInput(t *testing.T) {
 	if len(attached.writtenData()) != 0 || !strings.Contains(output.String(), "File transfer failed:") {
 		t.Fatal("missing source must fail locally before writing to the Session")
 	}
+	dispatcher.dispatch([]byte("\x1b"))
 	if !dispatcher.dispatch([]byte("echo ok\r")) || string(attached.writtenData()) != "echo ok\r" {
 		t.Fatal("normal terminal input did not resume after failure")
 	}

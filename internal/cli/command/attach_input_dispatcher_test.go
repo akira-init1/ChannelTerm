@@ -49,12 +49,7 @@ func TestAttachInputDispatcherRoutesControlCByMode(t *testing.T) {
 		close(dispatchDone)
 	}()
 
-	if _, err := inputWriter.Write([]byte{0x1d, 'f', 's'}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := inputWriter.Write([]byte("firmware.bin\n\n")); err != nil {
-		t.Fatal(err)
-	}
+	startMatrixUpload(t, inputWriter, &output, "firmware.bin")
 	waitForSignal(t, transferStarted, "file-transfer worker start")
 	if _, err := inputWriter.Write([]byte{0x03, 'y', 'x'}); err != nil {
 		t.Fatal(err)
@@ -83,6 +78,7 @@ func TestAttachInputDispatcherRoutesControlCByMode(t *testing.T) {
 		t.Fatalf("output = %q, want completed cancellation status", output.String())
 	}
 	time.Sleep(controlCRecoveryWindow)
+	leaveFiles(t, inputWriter, &output)
 	if _, err := inputWriter.Write([]byte{0x03}); err != nil {
 		t.Fatal(err)
 	}
@@ -126,9 +122,7 @@ func TestAttachInputDispatcherConfirmedCancellationInterruptsProtocolWait(t *tes
 		close(done)
 	}()
 
-	if _, err := inputWriter.Write([]byte("\x1dfssources.bin\n\n")); err != nil {
-		t.Fatal(err)
-	}
+	startMatrixUpload(t, inputWriter, &output, "sources.bin")
 	waitForSignal(t, started, "blocked protocol wait")
 	if _, err := inputWriter.Write([]byte{0x03}); err != nil {
 		t.Fatal(err)
@@ -288,9 +282,7 @@ func TestAttachInputDispatcherDeclinesCancellationAndResumesAtBoundary(t *testin
 				close(done)
 			}()
 
-			if _, err := inputWriter.Write([]byte("\x1dfssources.bin\n\n")); err != nil {
-				t.Fatal(err)
-			}
+			startMatrixUpload(t, inputWriter, &output, "sources.bin")
 			waitForSignal(t, started, "file-transfer worker start")
 			if _, err := inputWriter.Write([]byte{0x03}); err != nil {
 				t.Fatal(err)
@@ -616,9 +608,7 @@ func TestAttachInputDispatcherIgnoresNormalInputDuringFileTransferOnce(t *testin
 		close(done)
 	}()
 
-	if _, err := inputWriter.Write([]byte("\x1dfssources.bin\n\n")); err != nil {
-		t.Fatal(err)
-	}
+	startMatrixUpload(t, inputWriter, &output, "sources.bin")
 	waitForSignal(t, started, "file-transfer worker start")
 	if _, err := inputWriter.Write([]byte("x\r\ny")); err != nil {
 		t.Fatal(err)
@@ -644,6 +634,7 @@ func TestAttachInputDispatcherIgnoresNormalInputDuringFileTransferOnce(t *testin
 	for !strings.Contains(output.String(), "File transfer completed") && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
+	leaveFiles(t, inputWriter, &output)
 	if _, err := inputWriter.Write([]byte("z\n")); err != nil {
 		t.Fatal(err)
 	}
@@ -709,9 +700,7 @@ func TestAttachInputDispatcherDeduplicatesRawAndProcessControlCForTransfer(t *te
 		dispatcher.run()
 		close(done)
 	}()
-	if _, err := inputWriter.Write([]byte("\x1dfsources.bin\n\n")); err != nil {
-		t.Fatal(err)
-	}
+	startMatrixUpload(t, inputWriter, &output, "sources.bin")
 	waitForSignal(t, started, "file-transfer worker start")
 	if _, err := inputWriter.Write([]byte{0x03}); err != nil {
 		t.Fatal(err)
@@ -767,9 +756,7 @@ func TestAttachInputDispatcherDropsDelayedDuplicateControlCAfterTransfer(t *test
 		dispatcher.run()
 		close(done)
 	}()
-	if _, err := inputWriter.Write([]byte("\x1dfsources.bin\n\n")); err != nil {
-		t.Fatal(err)
-	}
+	startMatrixUpload(t, inputWriter, &output, "sources.bin")
 	waitForSignal(t, started, "file-transfer worker start")
 	if _, err := inputWriter.Write([]byte{0x03}); err != nil {
 		t.Fatal(err)
@@ -831,9 +818,7 @@ func TestAttachInputDispatcherDropsControlCAfterSlowTransferCleanup(t *testing.T
 		close(done)
 	}()
 
-	if _, err := inputWriter.Write([]byte("\x1dfsources.bin\n\n")); err != nil {
-		t.Fatal(err)
-	}
+	startMatrixUpload(t, inputWriter, &output, "sources.bin")
 	waitForSignal(t, started, "file-transfer worker start")
 	if _, err := inputWriter.Write([]byte{0x03}); err != nil {
 		t.Fatal(err)
@@ -870,56 +855,39 @@ func TestAttachInputDispatcherDropsControlCAfterSlowTransferCleanup(t *testing.T
 	waitForSignal(t, done, "dispatcher exit")
 }
 
-func TestAttachInputDispatcherUsesSingleReaderForMenuAndPaths(t *testing.T) {
-	input := &countingInputReader{data: []byte{0x1d, 'f', 's', 'a', '.', 'b', 'i', 'n', '\r', '\n', 0x1b}}
-	pump := newAttachInputPump(input)
-	var output lockedBuffer
-	writeLocal := func(data []byte) error {
-		_, err := output.Write(data)
-		return err
-	}
-	dispatcher := newAttachInputDispatcherWithPump(context.Background(), &pump, &fakeAttachSession{}, writeLocal, func() error { return nil }, func() {}, nil)
-	dispatcher.run()
-	if got := input.maxConcurrentReads(); got != 1 {
-		t.Errorf("concurrent stdin reads = %d, want 1", got)
-	}
-	for _, want := range []string{"Select: s\r\nLocal path: a.bin\r\n", "Remote path [/tmp/cterm/user-files/a.bin]:", "File transfer cancelled"} {
-		if got := output.String(); !strings.Contains(got, want) {
-			t.Errorf("output = %q, want %q", got, want)
+func startMatrixUpload(t *testing.T, w io.Writer, out *lockedBuffer, path string) {
+	t.Helper()
+	for _, line := range []string{"\x1df", "s\r", "l=" + path + "\r", "a\r"} {
+		if _, err := io.WriteString(w, line); err != nil {
+			t.Fatal(err)
 		}
 	}
-}
-
-func TestAttachInputDispatcherFileMenuSingleKeyChoices(t *testing.T) {
-	tests := []struct {
-		name  string
-		input []byte
-		want  string
-	}{
-		{name: "send", input: []byte("\x1dfsa.bin\n\x1b"), want: "Select: s\r\nLocal path: a.bin\r\nRemote path [/tmp/cterm/user-files/a.bin]:"},
-		{name: "receive", input: []byte("\x1dfr/var/log/app.log\n\x1b"), want: "Select: r\r\nRemote path: /var/log/app.log\r\nLocal path [" + defaultLocalTransferPath("/var/log/app.log") + "]:"},
-		{name: "escape", input: []byte{0x1d, 'f', 0x1b}, want: "File transfer cancelled"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			pump := newAttachInputPump(bytes.NewReader(tt.input))
-			var output lockedBuffer
-			writeLocal := func(data []byte) error {
-				_, err := output.Write(data)
-				return err
-			}
-			dispatcher := newAttachInputDispatcherWithPump(context.Background(), &pump, &fakeAttachSession{}, writeLocal, func() error { return nil }, func() {}, nil)
-			dispatcher.run()
-			if got := output.String(); !strings.Contains(got, tt.want) {
-				t.Errorf("output = %q, want %q", got, tt.want)
-			}
-			if got := output.String(); strings.Contains(got, "\r\ns\r\n") || strings.Contains(got, "\r\nr\r\n") {
-				t.Errorf("output = %q, choice must not be echoed on its own line", got)
-			}
-		})
+	waitSSHOutput(t, out, "Existing files may be replaced after verification. [y/N] ")
+	if _, err := io.WriteString(w, "y\r"); err != nil {
+		t.Fatal(err)
 	}
 }
-
+func leaveFiles(t *testing.T, w io.Writer, out *lockedBuffer) {
+	t.Helper()
+	if _, err := io.WriteString(w, "q\r"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(w, "\x1b"); err != nil {
+		t.Fatal(err)
+	}
+	waitSSHOutput(t, out, "[ChannelTerm] Escape cancelled")
+}
+func TestAttachInputDispatcherUsesSingleReaderForMenuAndPaths(t *testing.T) {
+	input := &countingInputReader{data: []byte("\x1dfs\rl=a.bin\r\x1bq\r\x1b")}
+	pump := newAttachInputPump(input)
+	var out bytes.Buffer
+	terminal := &fakeAttachSession{}
+	d := newAttachInputDispatcherWithPump(t.Context(), &pump, terminal, func(p []byte) error { _, err := out.Write(p); return err }, nil, nil, nil)
+	d.run()
+	if input.maxConcurrentReads() != 1 || !strings.Contains(out.String(), "a.bin") || !strings.Contains(out.String(), "ChannelTerm:file:send>") || len(terminal.writtenData()) != 0 {
+		t.Fatal(out.String())
+	}
+}
 func TestAttachInputDispatcherIgnoresInputDuringTerminalCommand(t *testing.T) {
 	attached := &activeTerminalCommandAttachSession{fakeAttachSession: &fakeAttachSession{}, active: true}
 	var output bytes.Buffer
@@ -1012,15 +980,15 @@ func (r *countingInputReader) Read(data []byte) (int, error) {
 	r.mu.Lock()
 	r.active++
 	r.maxActive = max(r.maxActive, r.active)
+	r.mu.Unlock()
+	defer func() { r.mu.Lock(); r.active--; r.mu.Unlock() }()
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if len(r.data) == 0 {
-		r.active--
-		r.mu.Unlock()
 		return 0, io.EOF
 	}
-	count := copy(data, r.data)
+	count := copy(data, r.data[:1])
 	r.data = r.data[count:]
-	r.active--
-	r.mu.Unlock()
 	return count, nil
 }
 

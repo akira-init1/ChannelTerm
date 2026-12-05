@@ -1040,31 +1040,16 @@ cancellation confirmation rather than writing to the Session. Entering that tran
 `[ChannelTerm] Terminal input locked. Ctrl+C to cancel.`; ordinary keys, including Enter, are
 discarded before `terminal_write` and produce
 `[ChannelTerm] Input ignored during file transfer. Ctrl+C to cancel.` at most once per transfer.
-Completion, failure, or cancellation resets that local hint state, so normal input resumes and a
-later transfer can show it again. Pressing `Ctrl+]` enters local escape mode and displays the
+Completion, failure, or cancellation resets that local hint state, so the next transfer can show it again. Pressing `Ctrl+]` enters local escape mode and displays the
 available escape commands locally; press `Esc` to cancel that local mode without sending a byte.
 Cancellation reports `[ChannelTerm] Escape cancelled` locally and returns the next input to normal
 remote forwarding. Local status output resets the prompt presentation boundary, so later prompts
 remain eligible for timestamps and highlighting. `Ctrl+] s` opens Settings. Use `t+` or `t-` to change local-only prompt timestamps for
 this attachment, off by default; it does not change the shared Session or MCP output. `Ctrl+] f`
-opens a local file-transfer menu with a `Select:` prompt. Press `f`/`g` to send/receive using the
-[shared directory preference](configuration.md#toml-schema). The default asks only after detecting
-a directory: Enter/`t` selects TAR, `f` selects per-file copy, uppercase `T`/`F` also saves the choice,
-and Escape/Ctrl+C cancels locally. `channelterm file preferences` reads or changes the preference;
-its help documents `--config`, `--directory-mode` and `--json`. Press `s`/`r` for send/receive with TAR
-directories, or `u`/`d` for send/receive with per-file directory verification. The choice applies to
-this transfer only; the key is echoed locally after `Select:` and no Enter is needed. Invalid keys
-and menu `Esc` remain local. Send defaults to POSIX `/tmp/cterm/user-files/<local-basename>` and
-receive defaults to local `./<remote-basename>`. On Windows, the local path prompt accepts a single
-enclosing pair of double quotes added by terminal file drag-and-drop. It removes that pair before
-deriving defaults or accessing files, preserving spaces and backslashes without shell expansion.
-Remote path input and local paths on other platforms remain literal.
-For a shared serial Session, `k` toggles checkpoint retention for the next transfer. It starts off
-each time the menu opens; enabling it uses TAR for directories, including `f`/`g`, and rejects
-per-file `u`/`d`. `j` lists retained jobs for this Host/serial endpoint and then prompts for an
-explicit checkpoint ID. Empty input or Escape cancels locally, including the remaining bytes of
-that input batch. Private connections cannot use this checkpoint menu; SSH uses the independent
-`sftp --resume` command. These choices never reconnect, retry, or select a job automatically.
+opens Files. Enter `s` or `r` to edit a send or receive draft. Set `l` (local path), `d` (remote path), `w` (base64 or raw) and `m` (preferred, tar or files). `k+` requests checkpoint retention for this serial transfer. Enter `a`, review the resolved paths and confirm. Sending defaults to `/tmp/cterm/user-files/<local-basename>`; receiving defaults to `./<remote-basename>`. Windows local paths accept the enclosing quotes added by drag-and-drop.
+
+Files also offers saved directory preferences, an explicit leased serial directory listing, and a list of retained serial checkpoints. Selecting a checkpoint shows a fresh confirmation before the worker validates its original target. Retained directory transfers use TAR. Entering Files or refreshing the checkpoint list does not scan the device filesystem. On completion or cancellation, Files reopens. Return to the main menu and press Esc to resume terminal input.
+
 Transfers perform storage preflight before payload and again before directory extraction. Unknown
 or insufficient capacity fails with an actionable error; see the
 [file-transfer workflow](../getting-started/file-transfer.md) for required tools and estimates.

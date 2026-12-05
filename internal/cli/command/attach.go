@@ -677,7 +677,7 @@ func writeAttachTargetUsage(output io.Writer) {
 	fmt.Fprintln(output, "Use channelterm serial PORT to open a serial connection.")
 	fmt.Fprintln(output, "attach SER-1 or a full session_id joins an existing shared Session.")
 	fmt.Fprintln(output, "Ctrl+C is sent to the remote session. Use Ctrl+] q to leave this CLI window; Ctrl+] f opens file transfer; Ctrl+] s opens local display settings.")
-	fmt.Fprintln(output, "In the file menu, k toggles checkpoint retention (off initially); j lists retained jobs for explicit resume on this shared serial Session.")
+	fmt.Fprintln(output, "In Files, enter s or r for a transfer draft, k+ in the draft to retain a serial checkpoint, or j in Files to review retained jobs.")
 }
 
 // isNativeSerialTarget recognizes operating-system serial endpoint forms on

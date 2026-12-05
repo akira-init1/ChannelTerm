@@ -2,7 +2,6 @@ package command
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"reflect"
 	"strings"
@@ -28,29 +27,16 @@ func TestFileDirectoryModeValidation(t *testing.T) {
 }
 
 func TestAttachPerFileChoicesStayLocal(t *testing.T) {
-	for _, choice := range []string{"u", "d"} {
-		t.Run(choice, func(t *testing.T) {
-			attached := &fakeAttachSession{}
-			var output bytes.Buffer
-			d := newAttachInputDispatcherWithPump(context.Background(), &attachInputPump{}, attached, func(b []byte) error { _, err := output.Write(b); return err }, func() error { return nil }, func() {}, nil)
-			if !d.dispatch([]byte("\x1df" + choice)) {
-				t.Fatal("menu exited")
-			}
-			if d.directoryMode != "files" {
-				t.Fatal("per-file mode was not selected")
-			}
-			if len(attached.writtenData()) != 0 {
-				t.Fatal("local choice reached board")
-			}
-			if !d.dispatch([]byte{0x1b}) || !strings.Contains(output.String(), "File transfer cancelled") {
-				t.Fatal("escape did not cancel path input")
-			}
-			d.enterFileMenu()
-			if d.directoryMode != "tar" {
-				t.Fatal("next menu inherited previous selection")
-			}
-		})
+	for _, choice := range []string{"s", "r"} {
+		attached := &fakeAttachSession{}
+		var output bytes.Buffer
+		pump := filePageInput(choice+"\r", "m=files\r", "q\r", "q\r")
+		d := newAttachInputDispatcherWithPump(t.Context(), pump, attached, func(b []byte) error { _, err := output.Write(b); return err }, nil, nil, nil)
+		if !d.dispatch([]byte("\x1df")) || len(attached.writtenData()) != 0 || !strings.Contains(output.String(), "files") {
+			t.Fatal(output.String())
+		}
 	}
+
 	wrapped := nonClosingAttachSession{attachSession: nonClosingAttachSession{attachSession: &fakeAttachSession{}, directoryMode: "files"}}
 	if args := shortcutTransferArguments(wrapped, "source", "target"); !reflect.DeepEqual(args, []string{"source", "target", "--session", "attached", "--directory-mode", "files"}) {
 		t.Fatal(args)

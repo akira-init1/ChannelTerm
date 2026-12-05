@@ -236,10 +236,9 @@ channelterm file preferences --directory-mode files
 
 Choose one command: `ask` is the default, `tar` always packs and extracts, and `files` always
 copies individual files. Both methods produce a destination folder, not a retained archive.
-In an attached CLI, press `Ctrl+] f`, then `f` to send or `g` to receive using this preference.
+In an attached CLI, press `Ctrl+] f`, then enter `s` to send or `r` to receive using this preference.
 For directories with `ask`, Enter/`t` chooses TAR and `f` chooses individual files. Uppercase `T`/`F`
-also remembers the choice for CLI and GUI. Escape/Ctrl+C cancels locally. Existing `s`/`r` TAR
-and `u`/`d` per-file shortcuts retain their explicit behavior. Standalone commands never prompt;
+also remembers the choice for CLI and GUI. Escape/Ctrl+C cancels locally. Set `m=tar` or `m=files` to override the preference in this draft. Standalone commands never prompt;
 `ask` resolves to TAR, and `--directory-mode` overrides the saved value. A `files` preference with
 `--resumable` is rejected; explicitly choose `--directory-mode tar` to keep a checkpoint.
 
@@ -287,13 +286,7 @@ desktop companion, require the original open Session.
 The GUI progress bar uses Host events for these operations, including transfers initiated by CLI/MCP
 clients using the CLI workflow.
 
-In a shared serial CLI attachment, press `Ctrl+] f`, then `k` to enable retention for the next
-send/receive. The menu starts with retention off each time. Retained directories always use TAR;
-`f`/`g` use TAR while retention is enabled, and per-file `u`/`d` fail before transferring. After an
-interruption, check the board, the attached registration and its shell, then press
-`Ctrl+] f`, `j`. Read the filtered job list and enter the intended checkpoint ID; Enter on an empty
-line or Escape cancels. This menu is unavailable on private connections and SSH. It uses the same
-checkpoint validation and file-transfer lease as `file resume`.
+In the shared serial send or receive draft, enter `k+` to retain a checkpoint. Each new draft starts with retention off. Retained directory transfers use TAR. To resume, verify the board and shell, open Files with Ctrl+] f, enter `j`, select the checkpoint row and confirm. The worker revalidates the source, target and lease before continuing. A publishing checkpoint requires independent inspection.
 
 Failed/cancelled retained attempts report the saved phase and confirmed byte count. When applicable,
 they also print a copyable command labelled for PowerShell or a POSIX shell. Check its Session and
@@ -426,23 +419,16 @@ While attached, press `Ctrl+] f` to open a local file-transfer menu. It uses the
 Session, Application transfer implementation, 8 KiB streaming, SHA-256 verification, and Host-side
 `file-transfer` lease as the `channelterm file` command.
 
+For example, to send a local file, enter each line at the indicated prompt:
+
 ```text
-Ctrl+] f
-File transfer:
-  s  Send PC -> Board (directories: TAR)
-  r  Receive Board -> PC (directories: TAR)
-  u  Send PC -> Board (directories: per-file verification)
-  d  Receive Board -> PC (directories: per-file verification)
-  Esc  Cancel
-Select:
+ChannelTerm:file> s
+ChannelTerm:file:send> l=build/firmware.bin
+ChannelTerm:file:send> d=/tmp/test/firmware.bin
+ChannelTerm:file:send> a
 ```
 
-Press `s`/`r` for TAR or `u`/`d` for per-file send/receive; no Enter is required. The selection
-applies only to this transfer. Invalid keys remain local, and `Esc` closes only the menu.
-Send prompts for a local path and defaults the board destination to
-`/tmp/cterm/user-files/<local-basename>`. Receive prompts for a board path and defaults the local
-destination to `./<remote-basename>` relative to the directory where `attach` started. Board paths
-use POSIX syntax; local paths use the current platform's rules.
+Review the source, destination and wire encoding, then confirm the new prompt. For a receive operation, enter `r` and specify the remote source. The draft shows the proposed destination. An empty remote send destination resolves under `/tmp/cterm/user-files/`. An empty local receive destination uses the remote basename in the current directory. Esc leaves the draft without starting it.
 
 On Windows, you can drag a file into the local path prompt even when the terminal wraps its path
 in double quotes, for example `"C:\build files\firmware.bin"`. The prompt accepts paths with or

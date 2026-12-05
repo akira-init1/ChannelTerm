@@ -339,6 +339,7 @@ func (c *fileTransferCancellation) signalStateChangeLocked() {
 // nonClosingAttachSession lets the existing file CLI implementation operate
 // on the current attachment without turning a completed shortcut into a detach.
 type nonClosingAttachSession struct {
+	wire string
 	attachSession
 	keepCheckpoint  bool
 	cancellation    *fileTransferCancellation
@@ -451,7 +452,6 @@ func (s nonClosingAttachSession) FileTransferCancellationCheckpoint(ctx context.
 	return nil
 }
 
-var fileTransferMenuText = []byte("\r\nFile transfer:\r\n  f  Send PC -> Board (shared directory preference)\r\n  g  Receive Board -> PC (shared directory preference)\r\n  s  Send PC -> Board (directories: TAR)\r\n  r  Receive Board -> PC (directories: TAR)\r\n  u  Send PC -> Board (directories: per-file verification)\r\n  d  Receive Board -> PC (directories: per-file verification)\r\n  k  Toggle checkpoint retention for next serial transfer (default OFF; directories use TAR)\r\n  j  List retained serial checkpoints and resume explicitly\r\n  Esc  Cancel\r\nSelect: ")
 var fileTransferInputIgnoredText = []byte("\r\n[ChannelTerm] Input ignored during file transfer. Ctrl+C to cancel.\r\n")
 
 var terminalCommandInputIgnoredText = []byte("\r\n[ChannelTerm] Input ignored while an AI command is running. Cancel it from the MCP client.\r\n")
@@ -460,10 +460,6 @@ var fileTransferResumedText = []byte("\r\n[ChannelTerm] File transfer resumed\r\
 
 func fileTransferStatusPrefix(now time.Time) string {
 	return "[" + now.In(time.Local).Format("15:04:05") + "] [ChannelTerm] "
-}
-
-func fileTransferCancelledText(now time.Time) []byte {
-	return []byte(fileTransferStatusPrefix(now) + "File transfer cancelled\r\n")
 }
 
 func fileTransferCancelledSummaryText(now time.Time, progress fileTransferCancellationSnapshot) []byte {
@@ -487,4 +483,11 @@ func fileTransferStartedText(now time.Time, direction, firstPath, secondPath str
 		localPath, remotePath = secondPath, firstPath
 	}
 	return []byte(fileTransferStatusPrefix(now) + "File transfer started: " + localPath + " -> " + remotePath + "\r\n[ChannelTerm] Terminal input locked. Ctrl+C to cancel.\r\n")
+}
+
+func withRequestWire(attached attachSession, args []string) []string {
+	if wrapper, ok := attached.(nonClosingAttachSession); ok && wrapper.wire != "" {
+		return append(args, "--wire", wrapper.wire)
+	}
+	return args
 }

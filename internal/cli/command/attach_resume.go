@@ -66,7 +66,7 @@ func runAttachCheckpoint(ctx context.Context, attached attachSession, output io.
 			if err != nil {
 				return nil, err
 			}
-			if requested != currentEndpoint || currentEndpoint != endpoint || current.ID != selected.ID || current.Endpoint != selected.Endpoint {
+			if requested != currentEndpoint || currentEndpoint != endpoint || current.ID != selected.ID || current.Endpoint != selected.Endpoint || current.Reference != selected.Reference || current.Generation != selected.Generation {
 				return nil, errors.New("checkpoint target changed; reselect the live Session")
 			}
 			return []mcpListedSession{current}, nil
@@ -75,6 +75,8 @@ func runAttachCheckpoint(ctx context.Context, attached attachSession, output io.
 	}
 	target := []string{"--session", selected.ID, "--endpoint", endpoint}
 	switch direction {
+	case "jobs-json":
+		return runFileJobs(ctx, append(target, "--json"), output, dependencies)
 	case "jobs":
 		return runFileJobs(ctx, target, output, dependencies)
 	case "resume":
@@ -88,6 +90,7 @@ func runAttachCheckpoint(ctx context.Context, attached attachSession, output io.
 		return errors.New("retained checkpoints use TAR snapshots for directories; per-file mode cannot be combined with checkpoint retention")
 	}
 	args := append([]string{first, second}, target...)
+	args = withRequestWire(attached, args)
 	args = append(args, "--resumable", "--directory-mode", "tar")
 	switch direction {
 	case "send":

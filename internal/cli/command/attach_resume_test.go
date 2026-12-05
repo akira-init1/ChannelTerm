@@ -53,93 +53,28 @@ func isolateShortcutCheckpoints(t *testing.T) string {
 	return root
 }
 
-func TestAttachCheckpointMenuKeepsDefaultsAndDiscardsCancelledJobInput(t *testing.T) {
-	var output bytes.Buffer
-	terminal := &fakeAttachSession{}
-	d := newAttachInputDispatcherWithPump(context.Background(), &attachInputPump{}, terminal, func(data []byte) error { _, err := output.Write(data); return err }, func() error { return nil }, func() {}, nil)
-	if !d.enterFileMenu() || d.keepCheckpoint {
-		t.Fatal("changed default")
-	}
-	d.dispatchFileMenuByte('k')
-	if !d.keepCheckpoint || !strings.Contains(output.String(), "ON") {
-		t.Fatal("retention not explicit")
-	}
-	d.enterFileMenu()
-	if d.keepCheckpoint {
-		t.Fatal("retention persisted into another operation")
-	}
-	d.mode = attachInputModeResumeJob
-	d.dispatch([]byte("\x1bmust-not-replay\n"))
-	if len(terminal.writtenData()) != 0 || d.mode != attachInputModeAttach {
-		t.Fatal("cancelled job input reached device")
-	}
-	d.mode = attachInputModeResumeJob
-	d.dispatch([]byte("\rmust-not-replay\n"))
-	if len(terminal.writtenData()) != 0 || d.mode != attachInputModeAttach {
-		t.Fatal("empty job input replayed paste tail")
-	}
-	d.mode = attachInputModeResumeJob
-	d.dispatch([]byte(strings.Repeat("a", 1000) + "\n"))
-	if d.mode != attachInputModeFileMenu || len(d.line) != 0 || len(terminal.writtenData()) != 0 {
-		t.Fatal("oversized job accepted or replayed")
-	}
-}
-
-func TestAttachCheckpointWorkerPropagatesExplicitIntentAndListsBeforePrompt(t *testing.T) {
-	var output bytes.Buffer
-	observed := make(chan string, 1)
-	d := newAttachInputDispatcherWithPump(context.Background(), &attachInputPump{}, &fakeAttachSession{}, func(data []byte) error { _, err := output.Write(data); return err }, func() error { return nil }, func() {}, func(_ context.Context, attached attachSession, _ io.Writer, _ func() bool, direction, first, _ string) error {
-		keep := attached.(interface{ keepFileCheckpoint() bool }).keepFileCheckpoint()
-		if direction == "send" && !keep {
-			return errors.New("retention lost")
+func TestAttachTransferDraftPropagatesReviewedWireAndCheckpoint(t *testing.T) {
+	var out bytes.Buffer
+	f := &fakeAttachSession{}
+	pump := filePageInput("s\r", "l=firmware.bin\r", "k+\r", "w=raw\r", "m=files\r", "a\r", "m=tar\r", "a\r", "y\r")
+	d := newAttachInputDispatcherWithPump(t.Context(), pump, f, func(p []byte) error { _, err := out.Write(p); return err }, nil, nil, func(ctx context.Context, attached attachSession, _ io.Writer, _ func() bool, kind, source, dest string) error {
+		v := attached.(nonClosingAttachSession)
+		if !v.keepCheckpoint || v.wire != "raw" || v.directoryMode != "tar" || kind != "send" || source != "firmware.bin" || dest != "/tmp/cterm/user-files/firmware.bin" {
+			return errors.New("draft lost a selected setting")
 		}
-		observed <- direction + ":" + first
 		return nil
 	})
-	d.enterFileMenu()
-	d.dispatchFileMenuByte('k')
-	d.startTransfer("send", "local", "/tmp/remote")
+	d.dispatch([]byte("\x1df"))
+	if d.transferDone == nil {
+		t.Fatal(out.String())
+	}
 	if err := <-d.transferDone; err != nil {
 		t.Fatal(err)
 	} else {
 		d.finishTransfer(err)
 	}
-	if got := <-observed; got != "send:local" {
-		t.Fatal(got)
-	}
-	d.enterFileMenu()
-	d.dispatchFileMenuByte('j')
-	if d.mode != attachInputModeFileTransfer {
-		t.Fatal("prompt opened before listing")
-	}
-	d.finishTransfer(<-d.transferDone)
-	if got := <-observed; got != "jobs:" || d.mode != attachInputModeResumeJob {
-		t.Fatalf("%s %v", got, d.mode)
-	}
-	job := strings.Repeat("a", 24)
-	d.dispatch([]byte(strings.ToUpper(job) + "\n"))
-	d.finishTransfer(<-d.transferDone)
-	if got := <-observed; got != "resume:"+job {
-		t.Fatal(got)
-	}
-}
-
-func TestAttachCheckpointListFailureAndCancellationNeverOpenResumePrompt(t *testing.T) {
-	for _, cancelled := range []bool{false, true} {
-		var output bytes.Buffer
-		d := newAttachInputDispatcherWithPump(context.Background(), &attachInputPump{}, &fakeAttachSession{}, func(data []byte) error { _, err := output.Write(data); return err }, func() error { return nil }, func() {}, nil)
-		d.mode = attachInputModeFileTransfer
-		d.listingCheckpoints = true
-		d.transferCancellation = newFileTransferCancellation()
-		failure := errors.New("listing unavailable")
-		if cancelled {
-			d.transferCancellation.Request()
-			failure = context.Canceled
-		}
-		d.finishTransfer(failure)
-		if d.mode != attachInputModeAttach || d.listingCheckpoints || strings.Contains(output.String(), "Checkpoint ID") || strings.Contains(output.String(), "transfer completed") {
-			t.Fatalf("cancelled=%v mode=%v output=%s", cancelled, d.mode, output.String())
-		}
+	if !strings.Contains(out.String(), "checkpoint directories require TAR") || len(f.writtenData()) != 0 {
+		t.Fatal(out.String())
 	}
 }
 

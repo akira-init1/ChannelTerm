@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -115,137 +114,33 @@ func TestReplaceReceivedDirectoryRefusesAppearingDestination(t *testing.T) {
 	}
 }
 
-// exerciseFileMenu uses the same dispatcher as the connected terminal.
-func exerciseFileMenu(ctx context.Context, pump *attachInputPump, terminal attachSession, write func([]byte) error) bool {
-	d := newAttachInputDispatcherWithPump(ctx, pump, terminal, write, nil, nil, runAttachShortcutFileTransfer)
-	if !d.enterFileMenu() {
-		return false
+// filePageInput feeds distinct console reads, so a pasted tail stays within the
+// same read and an explicit subsequent confirmation remains independent.
+func filePageInput(lines ...string) *attachInputPump {
+	ch := make(chan attachInputResult, len(lines))
+	for _, line := range lines {
+		ch <- attachInputResult{data: []byte(line)}
 	}
-	d.run()
-	return d.mode == attachInputModeAttach
+	close(ch)
+	return &attachInputPump{results: ch}
 }
-
-func TestAttachFileShortcutMenuEscStaysLocal(t *testing.T) {
-	pump := newAttachInputPump(bytes.NewReader([]byte{0x1b}))
-	var output bytes.Buffer
-	if ok := exerciseFileMenu(context.Background(), &pump, &fakeAttachSession{}, func(data []byte) error {
-		_, err := output.Write(data)
-		return err
-	}); !ok {
-		t.Fatal("exerciseFileMenu() returned false")
-	}
-	if got := output.String(); !strings.Contains(got, "File transfer:") || !strings.Contains(got, "Select: ") || !strings.Contains(got, "File transfer cancelled") {
-		t.Errorf("shortcut output = %q, want menu Select prompt and local cancellation", got)
-	}
-}
-
-func TestAttachFileShortcutSelectsSendAndReceive(t *testing.T) {
-	tests := []struct {
-		name       string
-		input      string
-		wantPrompt string
-	}{
-		{name: "send", input: "s\x1b", wantPrompt: "Local path:"},
-		{name: "receive", input: "r\x1b", wantPrompt: "Remote path:"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			pump := newAttachInputPump(strings.NewReader(tt.input))
-			var output bytes.Buffer
-			if ok := exerciseFileMenu(context.Background(), &pump, &fakeAttachSession{}, func(data []byte) error {
-				_, err := output.Write(data)
-				return err
-			}); !ok {
-				t.Fatal("exerciseFileMenu() returned false")
-			}
-			if got := output.String(); !strings.Contains(got, "Select: "+tt.input[:1]+"\r\n"+tt.wantPrompt) || strings.Contains(got, "\r\n"+tt.input[:1]+"\r\n") || !strings.Contains(got, "File transfer cancelled") {
-				t.Errorf("shortcut output = %q, want immediate selected %q, prompt %q, and cancellation", got, tt.input[:1], tt.wantPrompt)
-			}
-		})
-	}
-}
-
-func TestAttachFileShortcutPathPromptsNeverWriteSession(t *testing.T) {
-	tests := []struct {
-		name       string
-		input      []byte
-		wantOutput []string
-	}{
-		{
-			name:       "send accepts pasted remote path before local Esc cancellation",
-			input:      []byte("sbuild/firmware.bin\n/home/root/firmware.bin\x1b"),
-			wantOutput: []string{"Local path: build/firmware.bin", "Remote path [/tmp/cterm/user-files/firmware.bin]: /home/root/firmware.bin"},
-		},
-		{
-			name:       "receive accepts pasted remote path before local path cancellation",
-			input:      []byte("r/var/log/app.log\n\x1b"),
-			wantOutput: []string{"Remote path: /var/log/app.log", "Local path [" + defaultLocalTransferPath("/var/log/app.log") + "]:"},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+func TestFilesMatrixDraftCancelAndReturnStayLocal(t *testing.T) {
+	for _, kind := range []string{"s", "r"} {
+		t.Run(kind, func(t *testing.T) {
+			var out bytes.Buffer
 			attached := &fakeAttachSession{}
-			pump := newAttachInputPump(bytes.NewReader(tt.input))
-			var output bytes.Buffer
-			if ok := exerciseFileMenu(context.Background(), &pump, attached, func(data []byte) error {
-				_, err := output.Write(data)
-				return err
-			}); !ok {
-				t.Fatal("exerciseFileMenu() returned false")
+			pump := filePageInput("x\r", kind+"\r", "l=local.bin\r", "d=/tmp/test\r", "a\ry\r", "n\r", "\x1bwith-tail", "q\r")
+			d := newAttachInputDispatcherWithPump(t.Context(), pump, attached, func(p []byte) error { _, err := out.Write(p); return err }, nil, nil, nil)
+			d.dispatch([]byte("\x1df"))
+			if !d.controller.MenuOpen() || d.transferDone != nil || len(attached.writtenData()) != 0 || !strings.Contains(out.String(), "unknown operation") || !strings.Contains(out.String(), "Existing files may be replaced") {
+				t.Fatal(out.String())
 			}
-			for _, want := range tt.wantOutput {
-				if !strings.Contains(output.String(), want) {
-					t.Errorf("output = %q, want %q", output.String(), want)
-				}
-			}
-			if written := attached.writtenData(); len(written) != 0 {
-				t.Errorf("path prompts wrote Session data %q, want none", written)
-			}
-			if strings.Contains(output.String(), "Session") || strings.Contains(output.String(), "write failed") {
-				t.Errorf("path prompt output contains a Session write failure: %q", output.String())
+			d.dispatch([]byte("\x1bdiscard"))
+			d.dispatch([]byte("echo ok\r"))
+			if string(attached.writtenData()) != "echo ok\r" {
+				t.Fatal(attached.writtenData())
 			}
 		})
-	}
-}
-
-func TestAttachFileShortcutIgnoresInvalidMenuKeys(t *testing.T) {
-	attached := &fakeAttachSession{}
-	pump := newAttachInputPump(strings.NewReader("x\x1b"))
-	var output bytes.Buffer
-	if ok := exerciseFileMenu(context.Background(), &pump, attached, func(data []byte) error {
-		_, err := output.Write(data)
-		return err
-	}); !ok {
-		t.Fatal("exerciseFileMenu() returned false")
-	}
-	if got := output.String(); strings.Contains(got, "Local path:") || strings.Contains(got, "Remote path:") || strings.Contains(got, "\r\nx") || !strings.Contains(got, "Select: ") || !strings.Contains(got, "File transfer cancelled") {
-		t.Errorf("shortcut output = %q, want ignored local invalid key and cancellation", got)
-	}
-	if written := attached.writtenData(); len(written) != 0 {
-		t.Errorf("invalid menu key wrote Session data %q, want none", written)
-	}
-}
-
-func TestAttachFileShortcutReturnsToNormalInput(t *testing.T) {
-	pump := newAttachInputPump(strings.NewReader(""))
-	attached := &fakeAttachSession{}
-	var output bytes.Buffer
-	writeLocal := func(data []byte) error {
-		_, err := output.Write(data)
-		return err
-	}
-	d := newAttachInputDispatcherWithPump(t.Context(), &pump, attached, writeLocal, nil, nil, runAttachShortcutFileTransfer)
-	if !d.dispatch([]byte{interactive.DefaultEscapeByte, 'f', 0x1b}) {
-		t.Fatal("file menu exited attachment")
-	}
-	if !strings.Contains(output.String(), "Select: ") || !strings.Contains(output.String(), "File transfer cancelled") {
-		t.Errorf("shortcut output = %q, want Ctrl+] f menu and local cancellation", output.String())
-	}
-	if ok := d.dispatch([]byte("echo ok\r")); !ok {
-		t.Fatal("normal attach input did not resume")
-	}
-	if got := string(attached.writtenData()); got != "echo ok\r" {
-		t.Errorf("Session data after menu = %q, want normal attach input", got)
 	}
 }
 

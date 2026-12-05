@@ -1,13 +1,12 @@
 package command
 
 import (
+	"bytes"
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
@@ -23,17 +22,11 @@ type attachInputMode uint8
 
 const (
 	attachInputModeAttach attachInputMode = iota
-	attachInputModeFileMenu
-	attachInputModeSendLocalPath
-	attachInputModeSendRemotePath
-	attachInputModeReceiveRemotePath
-	attachInputModeReceiveLocalPath
 	attachInputModeFileTransfer
 	attachInputModeFileTransferCancelConfirm
 	attachInputModeDirectoryChoice
 	attachInputModeControlConfirm
 	attachInputModeControlWait
-	attachInputModeResumeJob
 )
 
 const controlCRecoveryWindow = 500 * time.Millisecond
@@ -64,7 +57,8 @@ type attachInputDispatcher struct {
 	menuView           *attachmentMenuView
 	paused             *pausedOutput
 	keepCheckpoint     bool
-	listingCheckpoints bool
+	returnToFiles      bool
+	fileWire           string
 	controlInputPaused bool
 	controlDraft       *attachControlRequest
 	controlLast        *attachControlRequest
@@ -84,10 +78,6 @@ type attachInputDispatcher struct {
 	stopAttach                   context.CancelFunc
 	controller                   *interactive.Controller
 	mode                         attachInputMode
-	line                         []byte
-	skipLineFeed                 bool
-	localPath                    string
-	remotePath                   string
 	directoryMode                string
 	directoryRequests            chan chan string
 	directoryAnswer              chan string
@@ -134,6 +124,16 @@ func newAttachInputDispatcherWithPumpAndInterrupts(ctx context.Context, pump *at
 func (d *attachInputDispatcher) run() {
 	defer d.abandonExternalTransferCancellation()
 	for {
+		if d.ctx.Err() != nil && d.transferDone == nil {
+			return
+		}
+		if d.returnToFiles && d.transferDone == nil {
+			d.returnToFiles = false
+			if !d.afterPage(d.filesPage(d.localConsole())) {
+				return
+			}
+			continue
+		}
 		if d.mode == attachInputModeAttach && !d.controller.MenuOpen() {
 			if err := d.paused.resume(); err != nil {
 				d.cancelAttach()
@@ -288,26 +288,12 @@ func (d *attachInputDispatcher) dispatch(data []byte) bool {
 			return true // Never replay pasted tails into the terminal.
 		case attachInputModeAttach:
 			return d.dispatchAttach(data)
-		case attachInputModeFileMenu:
-			d.dispatchFileMenuByte(data[0])
-		case attachInputModeResumeJob:
-			if data[0] == 0x1b {
-				d.cancelFileShortcut()
-				return true
-			}
-			if !d.dispatchPathByte(data[0]) {
-				return false
-			}
-			if d.mode == attachInputModeAttach {
-				// Empty input cancels locally, including the rest of this paste.
-				return true
-			}
-		case attachInputModeSendLocalPath, attachInputModeSendRemotePath, attachInputModeReceiveRemotePath, attachInputModeReceiveLocalPath:
-			if !d.dispatchPathByte(data[0]) {
-				return false
-			}
 		case attachInputModeFileTransfer:
-			return d.dispatchAttach(data)
+			if bytes.IndexByte(data, 3) >= 0 {
+				d.beginTransferCancellationConfirmation()
+				return true
+			}
+			return d.ignoreTransferInput()
 		case attachInputModeFileTransferCancelConfirm:
 			answer := data[0]
 			if answer >= 0x20 && answer != 0x7f && d.writeLocal != nil {
@@ -360,7 +346,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 		return true
 	}
 	_, checksExternalTransfer := d.terminal.(fileTransferCancelController)
-	for index, value := range data {
+	for _, value := range data {
 		wasMenu := d.controller.MenuOpen()
 		if value == 3 && !wasMenu && len(data) > 1 && (checksExternalTransfer || d.mode != attachInputModeAttach) {
 			if !flushRemote() {
@@ -433,10 +419,10 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 				if d.mode != attachInputModeAttach || d.controlInputPaused || d.terminalCommandInputActive() {
 					return true
 				}
-				if !flushRemote() || !d.enterFileMenu() {
+				if !flushRemote() {
 					return false
 				}
-				return d.dispatch(data[index+1:])
+				return d.afterPage(d.filesPage(d.localConsole()))
 			case interactive.ActionUnknownEscape:
 				if !flushRemote() || d.writeLocal == nil || d.writeLocal(unknownEscapeText(action.Command)) != nil {
 					d.cancelAttach()
@@ -462,159 +448,10 @@ func (d *attachInputDispatcher) ignoreTerminalCommandInput() bool {
 	return d.writeLocal != nil && d.writeLocal(terminalCommandInputIgnoredText) == nil
 }
 
-func (d *attachInputDispatcher) enterFileMenu() bool {
-	d.keepCheckpoint = false
-	d.directoryMode = "tar"
-	d.mode = attachInputModeFileMenu
-	return d.writeLocal != nil && d.writeLocal(fileTransferMenuText) == nil
-}
-
-func (d *attachInputDispatcher) dispatchFileMenuByte(value byte) {
-	switch value {
-	case 'k', 'K':
-		d.keepCheckpoint = !d.keepCheckpoint
-		state := "OFF"
-		if d.keepCheckpoint {
-			state = "ON (directories use TAR; per-file mode is unavailable)"
-		}
-		if d.writeLocal == nil || d.writeLocal([]byte("\r\nKeep serial checkpoint: "+state+"\r\nSelect: ")) != nil {
-			d.cancelAttach()
-		}
-	case 'j', 'J':
-		d.startTransfer("jobs", "", "")
-	case 0x1b:
-		d.cancelFileShortcut()
-	case 's', 'S', 'u', 'U', 'f', 'F':
-		if value == 'f' || value == 'F' {
-			d.directoryMode = "preferred"
-		}
-		if value == 'u' || value == 'U' {
-			d.directoryMode = "files"
-		}
-		if d.writeLocal == nil || d.writeLocal([]byte{value}) != nil {
-			d.cancelAttach()
-			return
-		}
-		d.mode = attachInputModeSendLocalPath
-		d.line = d.line[:0]
-		if d.writeLocal([]byte("\r\nLocal path: ")) != nil {
-			d.cancelAttach()
-		}
-	case 'r', 'R', 'd', 'D', 'g', 'G':
-		if value == 'g' || value == 'G' {
-			d.directoryMode = "preferred"
-		}
-		if value == 'd' || value == 'D' {
-			d.directoryMode = "files"
-		}
-		if d.writeLocal == nil || d.writeLocal([]byte{value}) != nil {
-			d.cancelAttach()
-			return
-		}
-		d.mode = attachInputModeReceiveRemotePath
-		d.line = d.line[:0]
-		if d.writeLocal([]byte("\r\nRemote path: ")) != nil {
-			d.cancelAttach()
-		}
-	}
-}
-
-func (d *attachInputDispatcher) dispatchPathByte(value byte) bool {
-	if d.skipLineFeed {
-		d.skipLineFeed = false
-		if value == '\n' {
-			return true
-		}
-	}
-	switch value {
-	case 0x1b:
-		d.cancelFileShortcut()
-	case '\r', '\n':
-		if value == '\r' {
-			d.skipLineFeed = true
-		}
-		if d.writeLocal == nil || d.writeLocal([]byte("\r\n")) != nil {
-			return false
-		}
-		d.finishPathLine()
-	case 0x7f, '\b':
-		if len(d.line) > 0 {
-			d.line = d.line[:len(d.line)-1]
-			if d.writeLocal == nil || d.writeLocal([]byte("\b \b")) != nil {
-				return false
-			}
-		}
-	default:
-		if d.mode != attachInputModeResumeJob || len(d.line) < 25 {
-			d.line = append(d.line, value)
-		}
-		if d.writeLocal == nil || d.writeLocal([]byte{value}) != nil {
-			return false
-		}
-	}
-	return true
-}
-
-func (d *attachInputDispatcher) finishPathLine() {
-	value := string(d.line)
-	d.line = d.line[:0]
-	switch d.mode {
-	case attachInputModeResumeJob:
-		value = strings.ToLower(strings.TrimSpace(value))
-		if value == "" {
-			d.cancelFileShortcut()
-			return
-		}
-		if decoded, err := hex.DecodeString(value); err != nil || len(decoded) != 12 {
-			d.mode = attachInputModeFileMenu
-			if d.writeLocal != nil {
-				_ = d.writeLocal([]byte("Invalid checkpoint ID; no transfer started.\r\nSelect: "))
-			}
-			return
-		}
-		d.startTransfer("resume", value, "")
-	case attachInputModeSendLocalPath:
-		value = normalizeShortcutLocalPath(value)
-		if strings.TrimSpace(value) == "" {
-			d.cancelFileShortcut()
-			return
-		}
-		d.localPath = value
-		d.mode = attachInputModeSendRemotePath
-		defaultRemote := defaultRemoteTransferPath(value)
-		if d.writeLocal == nil || d.writeLocal([]byte("Remote path ["+defaultRemote+"]: ")) != nil {
-			d.cancelAttach()
-		}
-	case attachInputModeSendRemotePath:
-		if strings.TrimSpace(value) == "" {
-			value = defaultRemoteTransferPath(d.localPath)
-		}
-		d.startTransfer("send", d.localPath, value)
-	case attachInputModeReceiveRemotePath:
-		if strings.TrimSpace(value) == "" {
-			d.cancelFileShortcut()
-			return
-		}
-		d.remotePath = value
-		d.mode = attachInputModeReceiveLocalPath
-		defaultLocal := defaultLocalTransferPath(value)
-		if d.writeLocal == nil || d.writeLocal([]byte("Local path ["+defaultLocal+"]: ")) != nil {
-			d.cancelAttach()
-		}
-	case attachInputModeReceiveLocalPath:
-		value = normalizeShortcutLocalPath(value)
-		if strings.TrimSpace(value) == "" {
-			value = defaultLocalTransferPath(d.remotePath)
-		}
-		d.startTransfer("receive", d.remotePath, value)
-	}
-}
-
 func (d *attachInputDispatcher) startTransfer(direction, firstPath, secondPath string) {
 	// The mode changes before the worker starts, so a Ctrl+C read concurrently
 	// with setup is always a transfer cancellation and is never sent remotely.
 	d.mode = attachInputModeFileTransfer
-	d.listingCheckpoints = direction == "jobs"
 	d.ignoreControlCUntil = time.Time{}
 	d.inputIgnoredAnnounced = false
 	d.transferCancellation = newFileTransferCancellation()
@@ -624,8 +461,8 @@ func (d *attachInputDispatcher) startTransfer(direction, firstPath, secondPath s
 		return
 	}
 	startText := fileTransferStartedText(time.Now(), direction, firstPath, secondPath)
-	if d.listingCheckpoints {
-		startText = []byte("\r\nLoading retained serial checkpoints...\r\n")
+	if direction == "browse" {
+		startText = []byte("\r\nReading the selected remote directory...\r\n")
 	}
 	if d.writeTransferStatus(startText) != nil {
 		d.cancelAttach()
@@ -636,6 +473,11 @@ func (d *attachInputDispatcher) startTransfer(direction, firstPath, secondPath s
 	cancellation := d.transferCancellation
 	directoryMode := d.directoryMode
 	keepCheckpoint := d.keepCheckpoint
+	wire := d.fileWire
+	configPath := ""
+	if d.menuView != nil {
+		configPath = d.menuView.configPath
+	}
 	go func() {
 		// Detaching still requests the same safe cancellation through the latch,
 		// but an explicit confirmed cancellation also closes the worker Context.
@@ -655,9 +497,9 @@ func (d *attachInputDispatcher) startTransfer(direction, firstPath, secondPath s
 			if directoryMode != "preferred" {
 				return directoryMode, nil
 			}
-			return choosePreferredDirectory(ctx, d.directoryRequests)
+			return choosePreferredDirectory(ctx, configPath, d.directoryRequests)
 		}
-		err := d.transferRunner(workerCtx, nonClosingAttachSession{attachSession: d.terminal, cancellation: cancellation, directoryMode: directoryMode, chooseDirectory: choose, keepCheckpoint: keepCheckpoint}, localOutputWriter{
+		err := d.transferRunner(workerCtx, nonClosingAttachSession{attachSession: d.terminal, cancellation: cancellation, directoryMode: directoryMode, chooseDirectory: choose, keepCheckpoint: keepCheckpoint, wire: wire}, localOutputWriter{
 			write:                          d.writeLocal,
 			suppressFileTransferResultText: true,
 			deferredSummary:                d.transferSummary,
@@ -931,24 +773,10 @@ func (d *attachInputDispatcher) finishTransfer(err error) {
 	if cancelled || confirmationPending {
 		d.ignoreControlCUntil = time.Now().Add(controlCRecoveryWindow)
 	}
-	listingCheckpoints := d.listingCheckpoints
-	d.listingCheckpoints = false
 	if d.writeLocal == nil {
 		return
 	}
-	if listingCheckpoints {
-		if err != nil || cancelled {
-			if err != nil {
-				_ = d.writeTransferStatus(fileTransferFailedText(time.Now(), err))
-			}
-			return
-		}
-		d.mode = attachInputModeResumeJob
-		d.line = d.line[:0]
-		d.skipLineFeed = false
-		_ = d.writeLocal([]byte("Resume only after checking the saved source and target. Publishing state must be inspected manually.\r\nCheckpoint ID (empty/Esc cancels): "))
-		return
-	}
+
 	if err == nil {
 		if d.writeTransferStatus(fileTransferCompletedText(time.Now())) != nil {
 			return
@@ -965,14 +793,6 @@ func (d *attachInputDispatcher) finishTransfer(err error) {
 		return
 	}
 	_ = d.writeTransferStatus(fileTransferFailedText(time.Now(), err))
-}
-
-func (d *attachInputDispatcher) cancelFileShortcut() {
-	d.mode = attachInputModeAttach
-	d.line = d.line[:0]
-	if d.writeLocal != nil {
-		_ = d.writeTransferStatus(fileTransferCancelledText(time.Now()))
-	}
 }
 
 func (d *attachInputDispatcher) writeTransferStatus(data []byte) error {
@@ -1013,6 +833,20 @@ func runAttachShortcutFileTransfer(ctx context.Context, attached attachSession, 
 	}); ok {
 		dependencies.chooseDirectoryMode = chooser.chooseFileDirectoryMode
 	}
+	if direction == "browse" {
+		target, ok := attached.(shortcutCheckpointTarget)
+		if !ok {
+			return errors.New("serial directory metadata unavailable")
+		}
+		_, row, err := target.fileTransferTarget(ctx)
+		if err != nil {
+			return err
+		}
+		if row.Transport != "serial" {
+			return errors.New("directory browsing here requires a shared serial shell; use the SSH file interface for SFTP")
+		}
+		return runFileBrowse(ctx, []string{firstPath, "--session", "attached"}, output, dependencies)
+	}
 	if direction == "send" {
 		return runFileSend(ctx, shortcutTransferArguments(attached, firstPath, secondPath), output, dependencies)
 	}
@@ -1029,19 +863,29 @@ func shortcutTransferArguments(attached attachSession, first, second string) []s
 		mode = "files"
 	}
 	args = append(args, "--directory-mode", mode)
-	return args
+	return withRequestWire(attached, args)
 }
 
 // choosePreferredDirectory keeps console reads in the dispatcher. Cancellation
 // releases the worker even while it is waiting for a local choice under a lease.
-func choosePreferredDirectory(ctx context.Context, requests chan<- chan string) (string, error) {
-	preference, err := config.LoadTransferPreferences("")
+func choosePreferredDirectory(ctx context.Context, path string, requests chan<- chan string) (string, error) {
+	if path == "" {
+		var err error
+		path, err = config.DefaultPath()
+		if err != nil {
+			return "", err
+		}
+	}
+	defaults, err := config.ReadDefaults(path)
 	if err != nil {
 		return "", err
 	}
-	mode, err := preference.Mode()
-	if err != nil || mode != "ask" {
-		return mode, err
+	mode := "ask"
+	if defaults.FileTransfer.DirectoryMode != nil {
+		mode = *defaults.FileTransfer.DirectoryMode
+	}
+	if mode != "ask" {
+		return mode, nil
 	}
 	answer := make(chan string, 1)
 	select {
@@ -1063,12 +907,8 @@ func choosePreferredDirectory(ctx context.Context, requests chan<- chan string) 
 		mode = "files"
 	}
 	if choice == "T" || choice == "F" {
-		path, err := config.DefaultPath()
-		if err != nil {
-			return "", err
-		}
-		if err := config.SaveTransferPreferences(ctx, path, config.TransferPreferences{DirectoryMode: mode}); err != nil {
-			return "", err
+		if _, err := config.UpdateDefaults(ctx, path, defaults.Revision, func(v *config.UserDefaults) error { v.FileTransfer.DirectoryMode = &mode; return nil }); err != nil {
+			return "", fmt.Errorf("directory preference changed or could not be saved; review transfer settings: %w", err)
 		}
 	}
 	return mode, nil
