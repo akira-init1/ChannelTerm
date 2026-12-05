@@ -18,6 +18,12 @@ func (s ClientStore) channelValvePath() (string, error) {
 	if s.Path == "" {
 		return "", errors.New("Channel Valve persistence requires a Host identity domain")
 	}
+	// First-run callers may supply a registry whose parent does not yet
+	// exist. Resolve the same real directory even if protected sibling
+	// denials survived removal of the ordinary registration directory.
+	if err := os.MkdirAll(filepath.Dir(s.Path), 0700); err != nil {
+		return "", err
+	}
 	dir, err := s.delegationDirectory()
 	if err != nil {
 		return "", err

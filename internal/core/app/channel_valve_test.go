@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -22,9 +21,6 @@ func TestChannelValveSurvivesRestartOnlyInOriginalHostDomain(t *testing.T) {
 	host := func(domain string) *Application {
 		t.Helper()
 		dir := filepath.Join(root, domain)
-		if err := os.MkdirAll(dir, 0700); err != nil {
-			t.Fatal(err)
-		}
 		m := session.NewManager()
 		t.Cleanup(func() { _ = m.Close() })
 		a, err := New(Dependencies{Manager: m, Catalog: catalog, LoginClients: config.ClientStore{Path: filepath.Join(dir, "clients.json")}})
