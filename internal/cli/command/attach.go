@@ -110,6 +110,12 @@ func newMCPAttachSession(ctx context.Context, endpoint, id string) (attachSessio
 // attachMCPTarget resolves a selector once at the executing Host. Later calls use
 // the live reference from its attachment receipt, including after a rename.
 func attachMCPTarget(ctx context.Context, endpoint, field, value string) (_ attachSession, err error) {
+	return attachReviewedTarget(ctx, endpoint, field, value, nil)
+}
+
+// attachReviewedTarget checks a Matrix selection on the same authenticated
+// client used for attachment. References are never reused within that Host.
+func attachReviewedTarget(ctx context.Context, endpoint, field, value string, expected *mcpListedSession) (_ attachSession, err error) {
 	endpoint = strings.TrimSpace(endpoint)
 	if endpoint == "" {
 		return nil, errors.New("MCP endpoint is required")
@@ -124,6 +130,17 @@ func attachMCPTarget(ctx context.Context, endpoint, field, value string) (_ atta
 		}
 	}()
 
+	if expected != nil {
+		var inventory struct {
+			Sessions []mcpListedSession `json:"sessions"`
+		}
+		if err := callMCPTool(ctx, remote, "terminal_list_sessions", map[string]any{}, &inventory); err != nil {
+			return nil, err
+		}
+		if !sameSessionRegistration(*expected, inventory.Sessions) {
+			return nil, errSessionListChanged
+		}
+	}
 	const name = "terminal_session_attach"
 	result, err := requestMCPTool(ctx, remote, name, map[string]any{field: value})
 	if err != nil {

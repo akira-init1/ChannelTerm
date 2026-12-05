@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"strconv"
-	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
@@ -100,72 +99,26 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 			return err
 		}
 		page := build(defaults, list)
-		if _, err := io.WriteString(c.out, page.Render(c.width, c.prompt != nil)); err != nil {
-			return err
-		}
-		if c.prompt == nil {
-			return nil
-		}
-		for {
-			line, err := c.prompt(ctx, page.Prompt)
-			if errors.Is(err, io.EOF) || errors.Is(err, terminalinput.ErrPromptEscape) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if line == "" {
-				continue
-			}
-			cmd, err := page.Parse(line)
-			if err != nil {
-				fmt.Fprintf(c.out, "[ChannelTerm] ERROR: %v\n", err)
-				continue
-			}
-			switch cmd.Key {
-			case "r":
-			case "q":
-				return nil
-			case "?":
-				fmt.Fprint(c.out, page.Render(c.width, true))
-				continue
-			case "i":
+		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
+			if cmd.Key == "i" {
 				p, err := store.Select(list, cmd.ID, false)
 				if err != nil {
-					return err
-				}
-				data, err := json.MarshalIndent(p, "", "  ")
-				if err != nil {
-					return err
+					return false, err
 				}
 				fmt.Fprintln(c.out, interactive.CellText(cmd.ID))
-				// JSON already escapes ASCII terminal controls. Escape other
-				// control and format characters while preserving structural lines.
-				for _, row := range strings.Split(string(data), "\n") {
-					fmt.Fprintln(c.out, interactive.CellText(row))
-				}
-				continue
-			default:
-				changed, err := profileCommand(ctx, c, defaults, list, store, page, cmd)
-				if errors.Is(err, io.EOF) {
-					return nil
-				}
-				if ctx.Err() != nil {
-					return ctx.Err()
-				}
-				if err != nil {
-					fmt.Fprintf(c.out, "[ChannelTerm] ERROR: %s\n", interactive.CellText(err.Error()))
-					if errors.Is(err, config.ErrRevisionConflict) {
-						fmt.Fprintln(c.out, "Enter r to refresh, review the new values and submit your change again.")
-					}
-					continue
-				}
-				if !changed {
-					continue
-				}
+				return false, c.details(p)
+			}
+			changed, err := profileCommand(ctx, c, defaults, list, store, page, cmd)
+			if errors.Is(err, config.ErrRevisionConflict) {
+				return false, fmt.Errorf("%w. Enter r to refresh, review the new values and submit your change again", err)
+			}
+			if changed && err == nil {
 				fmt.Fprintln(c.out, "Saved profile configuration for the next connection.")
 			}
-			break
+			return changed, err
+		})
+		if err != nil || !refresh {
+			return err
 		}
 	}
 }

@@ -1,0 +1,87 @@
+package command
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
+	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
+)
+
+func (c matrixConsole) details(value any) error {
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if _, err := fmt.Fprintln(c.out, interactive.CellText(line)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// interact keeps row numbers bound to one displayed snapshot until a refresh.
+// The handler returns true after an operation that needs a new snapshot.
+func (c matrixConsole) interact(ctx context.Context, page interactive.Page, handle func(interactive.Selection) (bool, error)) (bool, error) {
+	render := func() error {
+		_, err := io.WriteString(c.out, page.Render(c.width, c.prompt != nil))
+		return err
+	}
+	if err := render(); err != nil {
+		return false, err
+	}
+	if c.prompt == nil {
+		return false, nil
+	}
+	for {
+		line, err := c.prompt(ctx, page.Prompt)
+		if errors.Is(err, io.EOF) || errors.Is(err, terminalinput.ErrPromptEscape) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if line == "" {
+			continue
+		}
+		cmd, err := page.Parse(line)
+		if err == nil {
+			switch cmd.Key {
+			case "r":
+				return true, nil
+			case "q":
+				return false, nil
+			case "?":
+				if err := render(); err != nil {
+					return false, err
+				}
+				continue
+			}
+			var refresh bool
+			refresh, err = handle(cmd)
+			if err == nil && refresh {
+				return true, nil
+			}
+		}
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		if errors.Is(err, io.EOF) {
+			return false, nil
+		}
+		if err != nil && !errors.Is(err, terminalinput.ErrPromptEscape) {
+			if _, writeErr := fmt.Fprintf(c.out, "[ChannelTerm] ERROR: %s\n", interactive.CellText(err.Error())); writeErr != nil {
+				return false, writeErr
+			}
+		}
+	}
+}
+
+func matrixNavigation() []interactive.Field {
+	return []interactive.Field{{Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Quit", Kind: interactive.ActionField}}
+}

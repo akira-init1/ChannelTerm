@@ -951,6 +951,13 @@ terminal Session remains independent, and these operations are not exposed as ne
 
 ## `attach`
 
+Use `channelterm session list` to inspect an existing Host. The interactive page accepts a
+row number to attach, `1i` to inspect a row, `1x` to preview its release, and `xa` to
+preview all displayed registrations. Release interrupts other users and requires a fresh
+confirmation. If a registration changes, refresh and review it again. A Session label is
+display metadata. `--plain` and redirected output print once. `--json` emits a
+`sessions` array including registration generations. The query never starts a Host.
+
 Join a running Session on the selected Host by reference, opaque Session ID, or a saved Channel selector.
 
 ```text

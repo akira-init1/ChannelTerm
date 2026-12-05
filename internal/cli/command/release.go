@@ -56,7 +56,19 @@ func runRelease(ctx context.Context, args []string, input io.Reader, out io.Writ
 			return errors.New("non-interactive release requires --yes")
 		}
 	}
-	u, err := url.Parse(*endpoint)
+	var confirm func(context.Context, string) (bool, error)
+	if !*yes {
+		confirm = func(ctx context.Context, text string) (bool, error) {
+			return terminalinput.Confirm(ctx, console, out, text)
+		}
+	}
+	return releaseConnections(ctx, *endpoint, target, *all, out, nil, confirm)
+}
+
+// releaseConnections releases only the Host and registrations accepted in
+// this preview. A Matrix caller additionally verifies its displayed identities.
+func releaseConnections(ctx context.Context, endpoint, target string, all bool, out io.Writer, verify func(guiapi.ReleasePreview) error, confirm func(context.Context, string) (bool, error)) error {
+	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme != "http" || !net.ParseIP(u.Hostname()).IsLoopback() || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path == "" {
 		return errors.New("--endpoint requires a numeric loopback HTTP MCP URL")
 	}
@@ -65,7 +77,7 @@ func runRelease(ctx context.Context, args []string, input io.Reader, out io.Writ
 	}
 	// Validate the selected MCP path before addressing the sibling management route.
 	probe, stop := context.WithTimeout(ctx, 5*time.Second)
-	remote, _, err := connectMCPClient(probe, *endpoint)
+	remote, _, err := connectMCPClient(probe, endpoint)
 	stop()
 	if err != nil {
 		return err
@@ -111,27 +123,31 @@ func runRelease(ctx context.Context, args []string, input io.Reader, out io.Writ
 		fmt.Fprintf(out, "%q  %q  %q  %q  %q\n", r.Reference, r.Endpoint, r.Transport, r.Reason, r.ID)
 	}
 	if len(preview.Targets) == 0 {
-		if *all {
+		if all {
 			fmt.Fprintln(out, "This Host has no open connections.")
 			return nil
 		}
 		return fmt.Errorf("this Host does not hold %q", target)
 	}
-	if !*all && len(preview.Targets) != 1 {
+	if !all && len(preview.Targets) != 1 {
 		return errors.New("multiple matches; select one Session ID or reference")
 	}
-	if !*yes {
-		prompt := fmt.Sprintf("Disconnect all users and interrupt work on %d listed connection(s)? [y/N] ", len(preview.Targets))
-		answer, err := terminalinput.ReadLine(ctx, console, out, prompt, false)
+	if verify != nil {
+		if err := verify(preview); err != nil {
+			return err
+		}
+	}
+	if confirm != nil {
+		accepted, err := confirm(ctx, fmt.Sprintf("Disconnect all users and interrupt work on %d listed connection(s)? [y/N] ", len(preview.Targets)))
 		if err != nil {
 			return err
 		}
-		line := strings.TrimSpace(string(answer))
-		if !strings.EqualFold(line, "y") && !strings.EqualFold(line, "yes") {
+		if !accepted {
 			fmt.Fprintln(out, "Cancelled.")
 			return nil
 		}
 	}
+
 	var failed bool
 	for _, row := range preview.Targets {
 		if err := ctx.Err(); err != nil {

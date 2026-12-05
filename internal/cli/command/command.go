@@ -136,6 +136,16 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "config" {
 		return runConfiguration(ctx, args[1:], input, output)
 	}
+	if len(args) > 0 && args[0] == "session" {
+		if len(args) == 1 || args[1] == "--help" || args[1] == "-h" {
+			_, err := fmt.Fprintln(output, "Usage: channelterm session list [--endpoint URL] [--plain | --json]")
+			return err
+		}
+		if args[1] != "list" {
+			return fmt.Errorf("unknown session command %q; use session list", args[1])
+		}
+		return runSessionList(ctx, args[2:], input, output)
+	}
 	if len(args) >= 2 && args[1] == "list" && (args[0] == "serial" || args[0] == "ssh") {
 		return runProfileList(ctx, args[0], args[2:], input, output)
 	}
@@ -229,7 +239,8 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, `Connections:
   list                         Inspect devices, profiles and running Sessions
   serial | ssh                 Open a terminal or list saved profiles
-  attach | release             Join or release a shared Session
+  session list                 Inspect, join or release listed Sessions
+  attach | release             Join or release a shared Session by target
   channel                      Manage saved Channels and verified bindings
   config                       Read or edit ordinary settings and profiles
 
