@@ -1133,6 +1133,12 @@ func (s *mcpAttachSession) call(ctx context.Context, name string, arguments map[
 // must identify a Streamable HTTP handler; this function does not open a
 // terminal Session or send terminal bytes.
 func connectMCPClient(ctx context.Context, endpoint string) (*instanceMCPClient, bool, error) {
+	// Validate the delegation audience before the HTTP initialize request can
+	// carry a credential. The instance registration rechecks the target when redeeming the proof.
+	delegation := os.Getenv("CHANNELTERM_CLIENT_DELEGATION")
+	if delegation != "" && os.Getenv("CHANNELTERM_CLIENT_DELEGATION_ENDPOINT") != endpoint {
+		return nil, false, errors.New("client delegation endpoint mismatch")
+	}
 	token, err := loadHTTPClientToken()
 	if owned, ok := ctx.Value(localHTTPTokenKey{}).(string); ok {
 		token, err = owned, nil

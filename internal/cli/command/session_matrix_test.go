@@ -71,6 +71,28 @@ func TestCustomInventoryEndpointDoesNotReceiveImplicitCredentials(t *testing.T) 
 	}
 }
 
+func TestDelegatedInventoryValidatesEndpointBeforeConnecting(t *testing.T) {
+	t.Setenv("CHANNELTERM_CLIENT_DELEGATION", "test-delegation")
+	t.Setenv("CHANNELTERM_CLIENT_DELEGATION_ENDPOINT", "http://127.0.0.1:1/mcp")
+	called := make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case called <- struct{}{}:
+		default:
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	if _, err := listMCPSessions(t.Context(), server.URL); err == nil || !strings.Contains(err.Error(), "delegation endpoint mismatch") {
+		t.Fatal(err)
+	}
+	select {
+	case <-called:
+		t.Fatal("contacted a different Host")
+	default:
+	}
+}
+
 func TestSessionOfflinePageRefreshDetailsAndExit(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	server.Close()
