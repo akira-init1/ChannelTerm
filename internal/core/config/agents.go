@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -26,7 +27,8 @@ type AgentIdentity struct {
 // AgentPermission combines public credential status with its saved Host-wide grant.
 type AgentPermission struct {
 	AgentIdentity
-	WriteAllowed bool `json:"write_allowed"`
+	WriteAllowed bool   `json:"write_allowed"`
+	Revision     string `json:"revision,omitempty"`
 }
 
 // UnmarshalJSON requires an explicit grant so that missing or null metadata
@@ -34,7 +36,8 @@ type AgentPermission struct {
 func (p *AgentPermission) UnmarshalJSON(data []byte) error {
 	var row struct {
 		AgentIdentity
-		WriteAllowed *bool `json:"write_allowed"`
+		WriteAllowed *bool  `json:"write_allowed"`
+		Revision     string `json:"revision"`
 	}
 	if err := json.Unmarshal(data, &row); err != nil {
 		return err
@@ -45,7 +48,7 @@ func (p *AgentPermission) UnmarshalJSON(data []byte) error {
 	if err := row.AgentIdentity.Validate(); err != nil {
 		return err
 	}
-	*p = AgentPermission{AgentIdentity: row.AgentIdentity, WriteAllowed: *row.WriteAllowed}
+	*p = AgentPermission{AgentIdentity: row.AgentIdentity, WriteAllowed: *row.WriteAllowed, Revision: row.Revision}
 	return nil
 }
 
@@ -58,19 +61,33 @@ func (s ClientStore) AgentPermissions() ([]AgentPermission, error) {
 	result := make([]AgentPermission, 0)
 	for _, c := range file.Clients {
 		if c.AgentType != "" {
-			if tag := c.grantReference(); tag != "" {
-				ok, err := s.AgentIssuanceCurrent(c.ID, tag)
-				if err != nil {
-					return nil, err
-				}
-				if !ok {
-					c.Digest = ""
-				}
+			row, err := s.agentPermission(c)
+			if err != nil {
+				return nil, err
 			}
-			result = append(result, AgentPermission{c.agent(), c.WriteAllowed})
+			result = append(result, row)
 		}
 	}
 	return result, nil
+}
+
+// The review token covers this identity only. The public generation changes
+// on rotation even when status, nickname and admission remain identical.
+func (s ClientStore) agentPermission(c clientCredential) (AgentPermission, error) {
+	tag := c.grantReference()
+	if tag != "" {
+		ok, err := s.AgentIssuanceCurrent(c.ID, tag)
+		if err != nil {
+			return AgentPermission{}, err
+		}
+		if !ok {
+			c.Digest = ""
+		}
+	}
+	row := AgentPermission{AgentIdentity: c.agent(), WriteAllowed: c.WriteAllowed}
+	revision := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%t", row.ID, row.Name, tag, row.Status, row.WriteAllowed)))
+	row.Revision = hex.EncodeToString(revision[:])
+	return row, nil
 }
 
 var productID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)

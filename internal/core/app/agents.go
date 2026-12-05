@@ -14,6 +14,7 @@ type AgentRequest struct {
 	Product    string `json:"agent_type,omitempty"`
 	Name       string `json:"display_name,omitempty"`
 	Generation string `json:"credential_generation,omitempty"`
+	Revision   string `json:"expected_revision,omitempty"`
 }
 
 // AgentResult carries a one-time secret only for successful issuance.
@@ -47,6 +48,17 @@ func ManageAgent(ctx context.Context, store config.ClientStore, q AgentRequest) 
 	}
 	if q.Generation != "" {
 		return AgentResult{}, errors.New("unexpected credential generation for registration operation")
+	}
+	if q.Revision != "" {
+		switch q.Action {
+		case "grant_write", "revoke_write", "rename", "rotate", "revoke", "remove":
+			if !config.ValidClientID(q.ID) {
+				return AgentResult{}, errors.New("expected a registered Agent ID")
+			}
+			store = store.WithAgentRevision(q.ID, q.Revision)
+		default:
+			return AgentResult{}, errors.New("unexpected Agent revision for this operation")
+		}
 	}
 	var result AgentResult
 	var retired string

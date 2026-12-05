@@ -154,7 +154,7 @@ func (h *HostCredentials) ManageAgent(ctx context.Context, q AgentRequest) (Agen
 		if err := CheckHostManagement(ctx); err != nil {
 			return AgentResult{}, err
 		}
-		if q.ID != "" || q.Product != "" || q.Name != "" || !config.ValidCredentialGeneration(q.Generation) {
+		if q.ID != "" || q.Product != "" || q.Name != "" || q.Revision != "" || !config.ValidCredentialGeneration(q.Generation) {
 			return AgentResult{}, errors.New("expected only a retired credential generation")
 		}
 		active, err := h.store.GenerationActive(q.Generation)

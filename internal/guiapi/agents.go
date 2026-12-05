@@ -43,6 +43,8 @@ func AgentHandler(credentials *app.HostCredentials) http.Handler {
 		if err != nil {
 			if errors.Is(err, config.ErrAgentNotFound) {
 				http.Error(w, "agent identity not found", http.StatusNotFound)
+			} else if errors.Is(err, config.ErrRevisionConflict) {
+				http.Error(w, "Agent registration changed", http.StatusConflict)
 			} else if errors.Is(err, app.ErrCredentialActive) {
 				http.Error(w, "credential generation is still active", http.StatusConflict)
 			} else {

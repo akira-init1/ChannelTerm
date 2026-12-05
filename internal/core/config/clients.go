@@ -43,7 +43,17 @@ type clientFile struct {
 // ClientStore persists independent HTTP credentials for one Host authentication
 // domain. Only token digests are retained. The embedding local account is trusted
 // to edit this file; this is not isolation from processes running as that account.
-type ClientStore struct{ Path string }
+type ClientStore struct {
+	Path                     string
+	reviewID, reviewRevision string
+}
+
+// WithAgentRevision requires the selected Agent snapshot to match inside the
+// next registration transaction made through the returned store copy.
+func (s ClientStore) WithAgentRevision(id, revision string) ClientStore {
+	s.reviewID, s.reviewRevision = id, revision
+	return s
+}
 
 // Register creates a named independent credential. The returned secret is shown
 // only once; callers must deliver it privately. Registrations are bounded to 128.
@@ -350,6 +360,23 @@ func (s ClientStore) update(change func(*clientFile) error) error {
 	file, err := s.readLocked()
 	if err != nil {
 		return err
+	}
+	if s.reviewRevision != "" {
+		matched := false
+		for _, c := range file.Clients {
+			if c.AgentType == "" || c.ID != s.reviewID {
+				continue
+			}
+			row, err := s.agentPermission(c)
+			if err != nil {
+				return err
+			}
+			matched = row.Revision == s.reviewRevision
+			break
+		}
+		if !matched {
+			return fmt.Errorf("%w: Agent registration changed; refresh and review the action", ErrRevisionConflict)
+		}
 	}
 	previous := make(map[string]string)
 	for _, c := range file.Clients {

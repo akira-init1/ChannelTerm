@@ -40,6 +40,8 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 		return nil
 	}
 	switch args[0] {
+	case "list":
+		return runAgentList(ctx, args[1:], input, output)
 	case "session-access":
 		return runSessionAccess(ctx, args[1:], output)
 	case "access":
@@ -66,12 +68,6 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 		flags.StringVar(&q.Name, "name", "", "public display name")
 	case "rename":
 		flags.StringVar(&q.Name, "name", "", "new public display name")
-	case "list":
-		flags.Usage = func() {
-			fmt.Fprintln(output, "Usage: channelterm agent list [--endpoint MCP_URL]")
-			fmt.Fprintln(output, "List Agent identities, credential status, and device access (write_allowed) as JSON.")
-			flags.PrintDefaults()
-		}
 	case "info", "rotate", "revoke", "remove":
 	default:
 		return errors.New("unknown agent operation; see agent --help")
@@ -97,15 +93,21 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 			return errors.New("expected the public retired_generation from a credential change")
 		}
 	}
+	return writeAgentOperation(ctx, *endpoint, q, destination, output)
+}
+
+// writeAgentOperation delivers a newly issued credential only to a new private
+// file. Machine commands and local Matrix actions share its recovery behavior.
+func writeAgentOperation(ctx context.Context, endpoint string, q app.AgentRequest, destination string, output io.Writer) error {
 	var file *os.File
-	if issuing {
+	if q.Action == "add" || q.Action == "rotate" {
 		var err error
 		file, err = os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 		if err != nil {
 			return fmt.Errorf("create private credential file: %w", err)
 		}
 	}
-	result, err := manageAgent(ctx, *endpoint, q)
+	result, err := manageAgent(ctx, endpoint, q)
 	if file != nil {
 		if err != nil && result.Token == "" {
 			return errors.Join(err, file.Close(), os.Remove(destination))
@@ -119,7 +121,7 @@ func runAgent(ctx context.Context, args []string, input io.Reader, output io.Wri
 		deliveryErr = errors.Join(deliveryErr, file.Close())
 		if deliveryErr != nil {
 			if result.Identity != nil && q.Action == "add" {
-				_, cleanup := manageAgent(ctx, *endpoint, app.AgentRequest{Action: "remove", ID: result.Identity.ID})
+				_, cleanup := manageAgent(ctx, endpoint, app.AgentRequest{Action: "remove", ID: result.Identity.ID})
 				if cleanup != nil {
 					fmt.Fprintf(output, "Credential delivery failed. Inspect Agent %s before retrying.\n", result.Identity.ID)
 					deliveryErr = errors.Join(deliveryErr, cleanup)
@@ -168,6 +170,9 @@ func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.
 		return app.AgentResult{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusConflict && q.Revision != "" {
+		return app.AgentResult{}, fmt.Errorf("%w: refresh and review the Agent registration", config.ErrRevisionConflict)
+	}
 	if resp.StatusCode != 200 {
 		return app.AgentResult{}, fmt.Errorf("Host agent management: HTTP %d", resp.StatusCode)
 	}

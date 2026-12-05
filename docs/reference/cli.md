@@ -442,8 +442,15 @@ publish its terminal or file permission change on the executing Host.
 
 ### Manage Agent device access
 
+In a terminal, `agent list` opens the registration Matrix. Use `2n=Bench` to rename
+an Agent, `2w+` or `2w-` to review its credential write admission, and `2h` for
+activity. Add, rotate, revoke and remove are separate actions. New credentials
+go to a new private file. Edits check the reviewed identity revision inside the
+registration transaction, including after another operator rotates a credential.
+`--plain` prints one table. `--json` and piped output retain the machine response.
+
 `agent list` includes `write_allowed` in each JSON identity. `false` means read-only and
-`true` means the Host has saved a device-operation grant. The separate `credential_status`
+`true` permits operations that also pass the applicable resource grants. The separate `credential_status`
 field reports whether the credential is active or revoked. An empty list is `{"agents":[]}`. The CLI reports an error if the Host omits the list or a row's grant. Upgrade the Host before using the V2 management CLI.
 
 ```powershell
