@@ -104,7 +104,7 @@ payload bytes do not interleave. This does not coordinate writer intent: Session
 ownership, exclusive lease, transaction, priority, arbitration, or shell-state coordination.
 Activity records actor and confirmed bytes but actor metadata is not sent to the device.
 
-The local Matrix renderer owns only complete, visible menu lines. Attachment output shares the presentation lock and invalidates the menu position when another writer moves the cursor. Receipts, uncertain wrapping and geometry changes start a new region. Redirected streams bypass the renderer.
+The local Matrix renderer owns only complete, visible menu lines. Attachment output shares the presentation lock and invalidates the menu position when another writer moves the cursor. Explicit line breaks preserve grapheme clusters and leave the right margin free. Receipts, untracked cursor movement and geometry changes start a new region. Redirected streams bypass the renderer.
 
 Each CLI view buffers its own paused display after file/debug filtering and before character
 decoding. Its output and event cursors continue to advance while the operator uses a local

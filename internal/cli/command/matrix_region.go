@@ -3,11 +3,13 @@ package command
 import (
 	"io"
 	"os"
+	"runtime"
 	"strings"
 
+	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
-	"github.com/muesli/termenv"
+	"github.com/rivo/uniseg"
 	"golang.org/x/term"
 )
 
@@ -25,7 +27,8 @@ type matrixRegion struct {
 }
 
 func newMatrixRegion(file *os.File, out io.Writer, path string, screen *terminalPresentation) *matrixRegion {
-	if file == nil || !term.IsTerminal(int(file.Fd())) || os.Getenv("TERM") == "dumb" || !enableANSIOutput(file) {
+	termName := os.Getenv("TERM")
+	if file == nil || !term.IsTerminal(int(file.Fd())) || termName == "dumb" || runtime.GOOS != "windows" && termName == "" || !enableANSIOutput(file) {
 		return nil
 	}
 	if path == "" {
@@ -84,16 +87,37 @@ func (r *matrixRegion) frame(body string) error {
 				continue
 			}
 			s := strings.TrimSuffix(line, "\n")
-			// At the right margin terminals disagree about delayed wrap and wide
-			// glyphs. Leave these frames in history rather than guessing a height.
-			if termenv.String(s).Width() >= int(size.Columns) || strings.ContainsAny(s, "\t\r\x1b") {
+			// Reserve the last column to avoid terminal-specific delayed wrapping.
+			// Explicit breaks keep each grapheme cluster on one physical line.
+			if strings.ContainsAny(s, "\t\r\x1b") {
+				s = interactive.CellText(s)
 				r.owned = false
 			}
-			if line != s {
-				r.lines++
+			if valid && r.inline && uniseg.StringWidth(s) >= int(size.Columns) {
+				clusters := uniseg.NewGraphemes(s)
+				var part strings.Builder
+				used := 0
+				for clusters.Next() {
+					cells := clusters.Width()
+					if cells >= int(size.Columns) {
+						r.owned = false
+					}
+					if used > 0 && used+cells >= int(size.Columns) {
+						result.WriteString(r.style(part.String()))
+						result.WriteByte('\n')
+						r.lines++
+						part.Reset()
+						used = 0
+					}
+					part.WriteString(clusters.Str())
+					used += cells
+				}
+				result.WriteString(r.style(part.String()))
+			} else {
+				result.WriteString(r.style(s))
 			}
-			result.WriteString(r.style(s))
-			if line != s {
+			if strings.HasSuffix(line, "\n") {
+				r.lines++
 				result.WriteByte('\n')
 			}
 		}
@@ -132,7 +156,14 @@ func (r *matrixRegion) style(line string) string {
 
 // Ordinary output commits the current menu to history.
 func (r *matrixRegion) Write(p []byte) (int, error) {
-	err := r.output(func() string { r.owned = false; return string(p) })
+	err := r.output(func() string {
+		r.owned = false
+		s := string(p)
+		if r.color && strings.HasPrefix(s, "[ChannelTerm] ERROR:") {
+			return "\x1b[31m" + strings.TrimSuffix(s, "\n") + "\x1b[0m\n"
+		}
+		return s
+	})
 	if err != nil {
 		return 0, err
 	}

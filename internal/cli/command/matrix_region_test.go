@@ -42,7 +42,11 @@ func TestMenuRegionReleasesUncertainRowsAndReceipts(t *testing.T) {
 	if got := draw("resize\n"); strings.Contains(got, "\x1b[1A") {
 		t.Fatal(got)
 	}
-	for _, old := range []string{strings.Repeat("界", 42) + "\n", strings.Repeat("line\n", 12), "unexpected\x1b[H\n"} {
+	draw(strings.Repeat("界", 42) + "\n")
+	if got := draw("new\n"); strings.Count(got, "\x1b[1A") != 2 {
+		t.Fatal(got)
+	}
+	for _, old := range []string{strings.Repeat("line\n", 12), "unexpected\x1b[H\n"} {
 		draw(old)
 		if got := draw("new\n"); strings.Contains(got, "\x1b[1A") {
 			t.Fatal(got)
