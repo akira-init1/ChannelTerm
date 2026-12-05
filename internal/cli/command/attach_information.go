@@ -22,10 +22,17 @@ func publicHostLocation(endpoint string) string {
 func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 	source, ok := d.terminal.(interface{ menuAttachment() *mcpAttachSession })
 	if !ok {
+		endpoint := "Unknown"
 		if d.menuView != nil {
-			fmt.Fprintf(c.out, "Private serial connection: %s\n", interactive.CellText(d.menuView.endpoint))
+			endpoint = d.menuView.endpoint
 		}
-		return nil
+		page := interactive.Page{Title: "Session Information", Prompt: "ChannelTerm:information> ", Property: true, Scope: "Scope: Current attachment", Fields: []interactive.Field{{Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Host"}}, Rows: []interactive.Row{{Cells: []string{"Serial", endpoint, "Private"}}}, Actions: []interactive.Field{channelAction("c", "Channel management"), channelAction("?", "Help")}}
+		for {
+			back, err := c.interact(d.ctx, page, func(interactive.Selection) (bool, error) { return true, d.currentChannelPage(c) })
+			if !back || err != nil {
+				return err
+			}
+		}
 	}
 	view := source.menuAttachment()
 	for {

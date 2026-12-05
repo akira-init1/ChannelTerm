@@ -63,12 +63,18 @@ func (d *attachInputDispatcher) drawMenu() error {
 		}
 	}
 	c := d.localConsole()
-	_, err := io.WriteString(c.out, "\n"+terminalMenu(scope).Render(c.renderWidth(), true)+terminalMenuPrompt)
+	page := terminalMenu(scope)
+	if d.menuView != nil && d.menuView.ref == "" {
+		for _, i := range []int{0, 2, 3, 4, 5, 6, 7} {
+			page.Menu[i] += " (N/A)"
+		}
+	}
+	_, err := io.WriteString(c.out, "\n"+page.Render(c.renderWidth(), true)+terminalMenuPrompt)
 	return err
 }
 
 func terminalMenu(scope string) interactive.Page {
-	return interactive.Page{Title: "Terminal Menu", Scope: scope, Instruction: "Terminal display paused. Connection remains active.\nEnter a menu number.", EscapeLabel: "Return to terminal",
+	return interactive.Page{Title: "Terminal Menu", Scope: scope, Summary: "Terminal display paused. Connection remains active.", Instruction: "Enter a menu number.", EscapeLabel: "Return to terminal",
 		Menu:    []string{"Connections", "Current Channel", "Files", "Agents", "Permissions", "Collaboration", "AI Valve", "Control", "Settings", "Information"},
 		Actions: []interactive.Field{{Key: "q", Label: "Quit", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "]", Label: "Send Ctrl+]", Kind: interactive.ActionField}}}
 }

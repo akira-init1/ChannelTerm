@@ -15,10 +15,13 @@ import (
 func TestConfigurationMatrixRequiresRefreshAfterConcurrentEdit(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	var out bytes.Buffer
-	lines := []string{"1", "b", "9600", "w+", "r", "b=19200", "w+", "ESC", "4", "m=tar", "ESC", "2", "p=2202", "j", "s", "ESC", "3", "h-", "ESC", "5", "ESC", "q"}
+	lines := []string{"1", "b", "9600", "w+", "r", "b=19200", "w+", "ESC", "4", "m=tar", "ESC", "2", "p=2202", "j", "s", "ESC", "3", "h-", "ESC", "5", "ESC", "6", "ESC", "q"}
 	c := matrixConsole{out: &out, prompt: func(ctx context.Context, prompt string) (string, error) {
 		if len(lines) == 0 {
 			return "", io.EOF
+		}
+		if prompt == "ChannelTerm:config:storage> " && (!strings.Contains(out.String(), "serial.toml") || !strings.Contains(out.String(), "ssh.toml")) {
+			t.Fatal(out.String())
 		}
 		value := lines[0]
 		lines = lines[1:]

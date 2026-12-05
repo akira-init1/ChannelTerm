@@ -29,14 +29,40 @@ func showConfiguration(ctx context.Context, c matrixConsole, path string) error 
 		}
 		page := interactive.Page{Title: "Configuration", Scope: "Scope: Current user", Prompt: "ChannelTerm:config> ", Revision: d.Revision, Menu: []string{"Serial defaults", "SSH defaults", "Terminal defaults", "File preferences", "CLI preferences", "Storage information"}, Instruction: "Enter a menu number.", Actions: matrixNavigation()[1:]}
 		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
-			if cmd.Key == "6" {
-				fmt.Fprintf(c.out, "Settings: %s\nSettings schema: %d\nSettings revision: %s\nProfiles: connections/serial.toml and connections/ssh.toml\nCredentials, authorization and runtime state have separate storage.\n", absolute, d.SchemaVersion, d.Revision)
-				return false, nil
-			}
 			child := c
 			child.nested = true
+			if cmd.Key == "6" {
+				return true, showConfigStorage(ctx, child, absolute)
+			}
 			return true, editDefaultsPage(ctx, child, absolute, map[string]string{"1": "s", "2": "h", "3": "t", "4": "f", "5": "c"}[cmd.Key])
 		})
+		if err != nil || !refresh {
+			return err
+		}
+	}
+}
+
+func showConfigStorage(ctx context.Context, c matrixConsole, path string) error {
+	for {
+		d, err := config.ReadDefaults(path)
+		if err != nil {
+			return err
+		}
+		serial, err := config.SerialStore(path).List()
+		if err != nil {
+			return err
+		}
+		ssh, err := config.SSHStore(path).List()
+		if err != nil {
+			return err
+		}
+		directory := filepath.Join(filepath.Dir(path), "connections")
+		page := interactive.Page{Title: "Storage Information", Scope: "Scope: Current user", Prompt: "ChannelTerm:config:storage> ", Fields: []interactive.Field{{Label: "File"}, {Label: "Schema"}, {Label: "Revision"}}, Actions: matrixNavigation(), Rows: []interactive.Row{
+			{Cells: []string{path, fmt.Sprint(d.SchemaVersion), d.Revision}},
+			{Cells: []string{filepath.Join(directory, "serial.toml"), fmt.Sprint(serial.SchemaVersion), serial.Revision}},
+			{Cells: []string{filepath.Join(directory, "ssh.toml"), fmt.Sprint(ssh.SchemaVersion), ssh.Revision}},
+		}}
+		refresh, err := c.interact(ctx, page, nil)
 		if err != nil || !refresh {
 			return err
 		}

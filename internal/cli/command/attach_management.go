@@ -113,7 +113,7 @@ func showValvePage(ctx context.Context, c matrixConsole, endpoint string, row mc
 		if err != nil {
 			return err
 		}
-		p := interactive.Page{Title: "AI Valve", Scope: publicHostLocation(endpoint), Prompt: "ChannelTerm:valve> ", Fields: []interactive.Field{{Label: "Scope"}, {Key: "v", Label: "Open", Kind: interactive.Boolean}, {Label: "Admission"}}, Actions: matrixNavigation()}
+		p := interactive.Page{Title: "AI Valve", Scope: inventoryScope("Host: Online", endpoint), Prompt: "ChannelTerm:valve> ", Fields: []interactive.Field{{Label: "Scope"}, {Key: "v", Label: "Open", Kind: interactive.Boolean}, {Label: "Admission"}}, Actions: matrixNavigation()}
 		byID := map[string]valveState{"master": master}
 		state := "Closed"
 		if *master.Open {
