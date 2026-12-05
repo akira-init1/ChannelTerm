@@ -3,6 +3,7 @@ package command
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -1079,11 +1082,37 @@ func grantTestSessionAccess(t *testing.T, application *app.Application, sessionI
 				if err := application.SetTemporaryTerminalAccess(testManagementContext(t), sessionID, info.Generation, op, clientID, config.CredentialGenerationTag(token)); err != nil {
 					t.Fatal(err)
 				}
+				if op == "write" || op == "exec" {
+					approveAttachFixture(t, application, info.ID, info.Generation, op, clientID, token)
+				}
 			}
 			return
 		}
 	}
 	t.Fatal("missing fixture Session", sessionID)
+}
+
+// These adapter fixtures already simulate an authenticated identity. Provide
+// the matching operator-side registry for the explicit collaboration as well.
+func approveAttachFixture(t *testing.T, application *app.Application, target, generation, effect, id, token string) {
+	t.Helper()
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+	entry := map[string]any{"client_id": id, "name": "fixture", "kind": "agent", "agent_type": "private", "created_at": time.Now().UTC().Format(time.RFC3339Nano), "sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(token))), "write_allowed": true}
+	record, err := json.Marshal(map[string]any{"version": 1, "clients": []any{entry}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, record, 0600); err != nil {
+		t.Fatal(err)
+	}
+	human := testManagementContext(t)
+	if _, err := application.ManageMasterValve(human, "open"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = application.ManageCollaborations(human, store, app.CollaborationRequest{Action: "start", AgentID: id, SessionID: target, Registration: generation, Effects: []string{"terminal." + effect}, Duration: "manual"})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // close shuts down the HTTP client entry point before releasing the Manager's

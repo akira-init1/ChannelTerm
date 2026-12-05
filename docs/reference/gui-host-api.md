@@ -17,6 +17,15 @@ action or a URL query returns HTTP 400 before any state change.
 HTTP 500 on a Channel change means durable confirmation failed. Close takes
 effect locally before the store write. Open waits for that write to succeed.
 
+`POST /gui/v1/collaborations` requires human management access. A `start` request
+supplies `agent_id`, exactly one of `channel_id` or `session_id`, the live
+`registration_generation`, and `effects` containing `terminal.exec`,
+`terminal.write`, or both. Optional `duration` accepts `fixed`, a positive Go
+duration or `manual`. Use `list` without a selector. Use `status`, `pause`,
+`resume` and `end` with the original `id`. Success returns a JSON array of
+records including the current state, selected effects and optional deadline.
+A conflict returns 409. A management ID cannot authenticate a terminal call.
+
 All methods require an
 [independent registered client credential](configuration.md#independent-http-client-credentials)
 and run behind Host authentication middleware. They inherit the Host listener;

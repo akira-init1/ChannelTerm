@@ -9,6 +9,13 @@ under the original authorization rules. Never replay an interrupted write.
 Standalone stdio starts a separate Host and has no authenticated operator
 management route. Use the managed HTTP Host for operator-controlled access.
 
+Agent raw writes and managed Bash commands also require an active human
+collaboration approval for the same Agent issuance, live terminal registration
+and effect. All runs sharing that credential can match the approval. The
+approval does not supply an instance credential, private operation proof or
+Control Generation. A client sending only business arguments can still receive
+`control_required`. See the [operator workflow](cli.md#approve-an-agent-on-a-terminal).
+
 The MCP adapter exposes terminal, command execution, discovery, lease, activity, file-transfer, user-space debug, and
 structured Session-event tools. It also provides cursor-required wait tools for raw output,
 activity, device events, and file-transfer terminal results.

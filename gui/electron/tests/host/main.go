@@ -209,7 +209,7 @@ func run() error {
 	defer stopSSH()
 	sshHandler := guiapi.NewHandler(application)
 	localFiles := command.NewLocalSSHFileHandler(application)
-	credentials := app.NewHostCredentials(store)
+	credentials := application.HostCredentials(store)
 	agents := guiapi.AgentHandler(credentials)
 	activityTracker := app.NewAgentActivityTracker()
 	agentActivity := guiapi.AgentActivityHandler(store, activityTracker, application.ListFileTransfers)
@@ -259,6 +259,10 @@ func run() error {
 		}
 		if r.URL.Path == guiapi.ValvePath {
 			guiapi.ValveHandler(application).ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == guiapi.CollaborationPath {
+			guiapi.CollaborationHandler(application, store).ServeHTTP(w, r)
 			return
 		}
 		if r.URL.Path == guiapi.AgentActivityPath {

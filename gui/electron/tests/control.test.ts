@@ -282,9 +282,19 @@ test("authenticated agent waits for the operator, then a protected port rejects 
   try {
     await f.openMasterValve();
     await human.connect();
+    const issued = await human.manageAgent({
+      action: "add",
+      agent_type: "codex",
+      display_name: "Operator flow",
+    });
+    assert.ok(issued.identity && issued.credential);
+    const agentId = issued.identity.agent_id;
+    await human.manageAgent({ action: "grant_write", agent_id: agentId });
     await agent.connect(
       new StreamableHTTPClientTransport(new URL(f.endpoint), {
-        requestInit: { headers: { Authorization: "Bearer " + f.agentToken } },
+        requestInit: {
+          headers: { Authorization: "Bearer " + issued.credential },
+        },
       }),
     );
     const reg = await agent.callTool({
@@ -324,8 +334,26 @@ test("authenticated agent waits for the operator, then a protected port rejects 
         row.session_id === s.sessionId ||
         row.session_id === other.sessionId
       ) {
-        await f.grantSessionAccess(row, "read");
-        await f.grantSessionAccess(row, "write");
+        await f.grantSessionAccess(row, "read", agentId);
+        await f.grantSessionAccess(row, "write", agentId);
+        const approval = await fetch(
+          new URL("/gui/v1/collaborations", f.endpoint),
+          {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + f.token,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              action: "start",
+              agent_id: agentId,
+              session_id: row.session_id,
+              registration_generation: row.registration_generation,
+              effects: ["terminal.write"],
+            }),
+          },
+        );
+        assert.equal(approval.status, 200);
       }
     }
     const target = { session_id: s.sessionId };
@@ -451,7 +479,7 @@ test("authenticated agent waits for the operator, then a protected port rejects 
       (row) => row.session_id === reopened.sessionId,
     );
     assert.ok(successor);
-    await f.grantSessionAccess(successor, "read");
+    await f.grantSessionAccess(successor, "read", agentId);
     assert.equal(
       (await call("terminal_read", { session_id: reopened.sessionId })).isError,
       true,

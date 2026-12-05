@@ -6,6 +6,7 @@ help. Run the following against the binary you are using whenever exact flags or
 ```powershell
 channelterm --help
 channelterm valve --help
+channelterm collab --help
 channelterm attach --help
 channelterm events --help
 channelterm diagnostics --help
@@ -21,6 +22,28 @@ channelterm uninstall --help
 ```
 
 Top-level help ends with the project's GitHub URL.
+
+### Approve an Agent on a terminal
+
+After inspecting the executing Host's grants and registration, open the
+applicable Valves and approve either or both terminal effects. For example:
+
+```powershell
+channelterm collab start --agent $agentID --channel $channelID --registration $generation --effects terminal.exec --duration 2h
+channelterm collab list
+channelterm collab status $approvalID
+channelterm collab pause $approvalID
+channelterm collab resume $approvalID
+channelterm collab end $approvalID
+```
+
+`--session` selects an exact live Terminal Session in place of a saved Channel.
+The default `fixed` duration is one hour. A positive Go duration sets the deadline.
+`manual` omits the deadline. Actions return a JSON array and accept `--endpoint`
+for a specific Host. Every process with the approved Agent credential can submit
+independent requests within scope. Client exit leaves the approval active.
+Control of an existing private operation requires its own proof. Ended records
+cannot resume. Host restart discards approvals.
 
 ### Master Valve
 

@@ -493,6 +493,14 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	if !strings.Contains(resultMessage(denied), "managed command permission") {
 		t.Fatal("unexpected command refusal", resultMessage(denied))
 	}
+	approve := func(effect, generation string) {
+		t.Helper()
+		_, err := a.ManageCollaborations(testManagementContext(t), store, app.CollaborationRequest{Action: "start", AgentID: identity.ID, ChannelID: saved.ID, Registration: generation, Effects: []string{"terminal." + effect}})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	approve("write", gen)
 	active := control("begin", idle, true)
 	active = control("renew", active, true)
 	write := map[string]any{"channel": saved.Name, "data": "x"}
@@ -522,6 +530,7 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	savePermissions()
 	// Earlier raw writes left "xy" in the line editor. An admitted command
 	// reaches the input safety check without submitting a command to the device.
+	approve("exec", gen)
 	pending := call("terminal_exec", map[string]any{"session_id": "live-serial", "command": "pwd"}, oldIdle, false)
 	if !strings.Contains(resultMessage(pending), "unsubmitted") {
 		t.Fatal("published command permission did not reach input check", resultMessage(pending))
@@ -598,6 +607,7 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 		}
 		return current.Control
 	}
+	approve("exec", fresh["registration_generation"].(string))
 	completed := call("terminal_exec", map[string]any{"session_id": replacement.ID(), "command": "pwd", "timeout_ms": 3000}, sessionProof(), true)
 	var outcome struct {
 		ExitCode *int `json:"exit_code"`

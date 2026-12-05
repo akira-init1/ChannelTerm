@@ -113,6 +113,7 @@ func TestAgentAccessUpdatesLiveHostPermission(t *testing.T) {
 	defer host.close()
 	mux := http.NewServeMux()
 	mux.Handle(guiapi.SessionAccessPath, guiapi.SessionAccessHandler(host.application, store))
+	mux.Handle(guiapi.CollaborationPath, guiapi.CollaborationHandler(host.application, store))
 	credentials := app.NewHostCredentials(store)
 	mux.Handle(guiapi.AgentsPath, guiapi.AgentHandler(credentials))
 	mux.Handle("/mcp", host.server.Config.Handler)
@@ -181,10 +182,19 @@ func TestAgentAccessUpdatesLiveHostPermission(t *testing.T) {
 		}
 	}
 	resourceAccess("grant")
+	approve := func() {
+		t.Helper()
+		checkWrite(true)
+		if err := Run(ctx, []string{"collab", "start", "--endpoint", endpoint, "--agent", agent.ID, "--session", "board", "--registration", generation, "--effects", "terminal.write"}, nil, io.Discard, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	approve()
 	checkWrite(false)
 	resourceAccess("revoke")
 	checkWrite(true)
 	resourceAccess("grant")
+	approve()
 	checkWrite(false)
 	snapshot, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list"})
 	if err != nil || snapshot.Agents == nil || len(snapshot.Agents) != 2 ||

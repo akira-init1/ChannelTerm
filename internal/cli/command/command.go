@@ -182,6 +182,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "valve" {
 		return runValve(ctx, args[1:], output)
 	}
+	if len(args) > 0 && args[0] == "collab" {
+		return runCollab(ctx, args[1:], output)
+	}
 	if len(args) > 0 && args[0] == "control" {
 		return runControl(ctx, args[1:], output)
 	}
@@ -214,6 +217,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "Commands:")
 		fmt.Fprintln(output, "  grants  Manage Agent business permissions on the executing Host")
 		fmt.Fprintln(output, "  valve   Inspect, open or close AI device access on the executing Host")
+		fmt.Fprintln(output, "  collab  Manage time- and resource-scoped Agent approvals on this Host")
 		fmt.Fprintln(output, "  control Inspect the original takeover and cleanup receipt")
 		fmt.Fprintln(output, "  channel Manage saved Channels and request authorized SSH login")
 		fmt.Fprintln(output, "  clients Manage independent local Host client credentials")
@@ -679,7 +683,7 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 		_ = listener.Close()
 		return err
 	}
-	credentials := app.NewHostCredentials(store)
+	credentials := application.HostCredentials(store)
 	authenticate := func(next http.Handler) http.Handler { return requireClientToken(credentials, next) }
 	mux := http.NewServeMux()
 	tracker := app.NewAgentActivityTracker()
@@ -701,6 +705,9 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 	}
 	if application != nil && path != guiapi.ValvePath {
 		mux.Handle(guiapi.ValvePath, authenticate(guiapi.ValveHandler(application)))
+	}
+	if application != nil && path != guiapi.CollaborationPath {
+		mux.Handle(guiapi.CollaborationPath, authenticate(guiapi.CollaborationHandler(application, store)))
 	}
 	if path != guiapi.AgentActivityPath {
 		var listTransfers func(context.Context) ([]app.TransferSummary, error)
