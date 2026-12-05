@@ -34,13 +34,15 @@ and requests cancellation of retained work. Consult the original operation,
 activity or task receipt for confirmed effects and cleanup. The valve receipt
 describes admission only. An open after close admits fresh work.
 
-Use `channelterm valve status --channel CHANNEL_ID [--endpoint MCP_URL]`
-to inspect an exact saved ID, including an offline Channel. The JSON fields
+Use `channelterm valve status|open|close --channel CHANNEL_ID [--endpoint MCP_URL]`
+with an exact saved ID, including an offline Channel. The JSON fields
 `open`, `master_open` and `endpoint_manual_only` report three independent
 settings on the selected Host. A closed Master Valve takes precedence. An
 endpoint reserved for manual use can cover multiple saved Channels. Device
-work still requires business permission and applicable control. Only the
-Host-wide scope currently accepts `open` and `close`.
+work still requires business permission and applicable control. An explicit
+closure survives restart of this Host configuration domain. Other domains
+sharing its Channel catalog keep their own settings. After a storage failure,
+inspect the current state and retry before relying on restart behavior.
 
 The current parser also implements `channelterm connect --help`, although `connect` is not listed in
 the current top-level help text.

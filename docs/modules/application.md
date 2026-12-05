@@ -20,8 +20,9 @@ window across request completion. The protected-call registry also supports
 an in-memory veto for a verified saved Channel ID. It binds terminal use to the
 original registration and treats an unbound call on a matching endpoint as
 ambiguous. Filterable inventories check their rows and discard a prepared
-response on closure. The single-Channel publication primitive is internal.
-The operator management endpoint currently controls only the Master Valve.
+response on closure. The operator management endpoint controls both scopes.
+The Host loads its protected Channel denials before serving. A failed close
+write leaves the live veto active. An open publishes after durable storage.
 An operator can inspect a saved Channel's runtime valve, the Host Master Valve,
 and the endpoint manual-only rule together. The lookup uses the immutable ID
 and does not require a live registration.

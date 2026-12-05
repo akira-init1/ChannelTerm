@@ -3,12 +3,54 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
+
+func TestChannelValveSurvivesRestartOnlyInOriginalHostDomain(t *testing.T) {
+	ctx := transferOperator(t.Context())
+	root := t.TempDir()
+	catalog := config.ChannelCatalog{Path: filepath.Join(root, "shared", "channels.json")}
+	channel, err := catalog.Create(ctx, "Bench", "serial", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := func(domain string) *Application {
+		t.Helper()
+		dir := filepath.Join(root, domain)
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		m := session.NewManager()
+		t.Cleanup(func() { _ = m.Close() })
+		a, err := New(Dependencies{Manager: m, Catalog: catalog, LoginClients: config.ClientStore{Path: filepath.Join(dir, "clients.json")}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	first := host("first")
+	check := func(a *Application, action string, open bool) {
+		t.Helper()
+		state, err := a.ManageChannelValve(ctx, channel.ID, action)
+		if err != nil || state.Open != open || state.ChannelID != channel.ID || state.MasterOpen {
+			t.Fatal(action, state, err)
+		}
+	}
+	check(first, "close", false)
+	check(host("second"), "status", true)
+	if err := catalog.Rename(ctx, channel.ID, "renamed", ""); err != nil {
+		t.Fatal(err)
+	}
+	restarted := host("first")
+	check(restarted, "status", false)
+	check(restarted, "open", true)
+	check(host("first"), "status", true)
+}
 
 func TestChannelValveFencesOriginalBindingAndOverlappingUnboundWork(t *testing.T) {
 	operator := transferOperator(t.Context())

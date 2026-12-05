@@ -153,6 +153,16 @@ func New(dependencies Dependencies) (*Application, error) {
 		listSerialPorts: listPorts,
 	}
 	application.access.blocked = make(map[config.ManualConnection]bool)
+	if dependencies.LoginClients.Path != "" {
+		closed, err := dependencies.LoginClients.ClosedChannelValves()
+		if err != nil {
+			return nil, fmt.Errorf("load Host Channel Valves: %w", err)
+		}
+		application.access.channelValves = make(map[string]channelVeto, len(closed))
+		for id, key := range closed {
+			application.access.channelValves[id] = channelVeto{closed: true, endpoint: key}
+		}
+	}
 	for _, key := range dependencies.ManualOnly {
 		application.access.blocked[connectionKey(key.Transport, key.Endpoint)] = true
 	}

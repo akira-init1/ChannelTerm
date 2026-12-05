@@ -2,6 +2,7 @@ package guiapi
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 
@@ -38,14 +39,19 @@ func ValveHandler(application *app.Application) http.Handler {
 			http.Error(w, "invalid valve request", http.StatusBadRequest)
 			return
 		}
-		if request.Action == "channel_status" {
+		switch request.Action {
+		case "channel_status", "channel_close", "channel_open":
 			var id string
 			if json.Unmarshal(request.ChannelID, &id) != nil || id == "" {
 				http.Error(w, "expected a saved Channel ID", http.StatusBadRequest)
 				return
 			}
-			status, err := application.InspectChannelValve(r.Context(), id)
+			status, err := application.ManageChannelValve(r.Context(), id, request.Action[len("channel_"):])
 			if err != nil {
+				if errors.Is(err, app.ErrChannelValveStorage) {
+					http.Error(w, "Channel Valve persistence unconfirmed; inspect this Host and retry", http.StatusInternalServerError)
+					return
+				}
 				http.Error(w, "saved Channel unavailable", http.StatusBadRequest)
 				return
 			}

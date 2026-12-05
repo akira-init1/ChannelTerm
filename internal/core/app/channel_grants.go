@@ -277,6 +277,13 @@ func (a *Application) ManageBusinessGrants(ctx context.Context, q BusinessGrantR
 		if a.masterValve.window == nil {
 			view.Effective = []string{}
 			view.BlockedBy = "master_valve_closed"
+		} else if q.ChannelID != "" {
+			a.access.mu.Lock()
+			if a.access.channelValves[q.ChannelID].closed {
+				view.Effective = []string{}
+				view.BlockedBy = "channel_valve_closed"
+			}
+			a.access.mu.Unlock()
 		}
 		a.masterValve.mu.Unlock()
 	}

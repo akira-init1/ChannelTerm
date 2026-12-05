@@ -31,6 +31,13 @@ type ChannelValveStatus struct {
 // InspectChannelValve reads the saved endpoint and snapshots its three local
 // restrictions without establishing a connection or taking control.
 func (a *Application) InspectChannelValve(ctx context.Context, id string) (ChannelValveStatus, error) {
+	return a.ManageChannelValve(ctx, id, "status")
+}
+
+// ManageChannelValve serializes human changes on this Host. Close fences
+// work before waiting for storage. Open publishes only after the durable
+// change succeeds. A retry after a storage failure repeats the durable step.
+func (a *Application) ManageChannelValve(ctx context.Context, id, action string) (ChannelValveStatus, error) {
 	if err := CheckHostManagement(ctx); err != nil {
 		return ChannelValveStatus{}, err
 	}
@@ -42,6 +49,26 @@ func (a *Application) InspectChannelValve(ctx context.Context, id string) (Chann
 		return ChannelValveStatus{}, err
 	}
 	key := connectionKey(saved.Backend, savedEndpoint(saved))
+	if action != "status" {
+		if action != "close" && action != "open" {
+			return ChannelValveStatus{}, errors.New("expected Channel Valve status, open or close")
+		}
+		a.access.update.Lock()
+		defer a.access.update.Unlock()
+		if action == "close" {
+			if err := a.publishChannelValve(ctx, saved, true); err != nil {
+				return ChannelValveStatus{}, err
+			}
+		}
+		if err := a.logins.clients.SetChannelValveClosed(ctx, id, key, action == "close"); err != nil {
+			return ChannelValveStatus{}, fmt.Errorf("%w: %v", ErrChannelValveStorage, err)
+		}
+		if action == "open" {
+			if err := a.publishChannelValve(ctx, saved, false); err != nil {
+				return ChannelValveStatus{}, err
+			}
+		}
+	}
 	a.masterValve.mu.Lock()
 	defer a.masterValve.mu.Unlock()
 	a.access.mu.Lock()
@@ -54,6 +81,9 @@ func (a *Application) InspectChannelValve(ctx context.Context, id string) (Chann
 		ManualOnly: a.access.blocked[key],
 	}, nil
 }
+
+// ErrChannelValveStorage means the requested durable state was not confirmed.
+var ErrChannelValveStorage = errors.New("Channel Valve persistence unconfirmed")
 
 // A saved login receives this ID only after its separately authorized target
 // has matched the catalog. Session callers use the captured registration.
@@ -137,8 +167,6 @@ func (p *connectionAccess) channelAdmissionLocked(ctx context.Context, id string
 // publishChannelValve changes the executing Host's runtime veto. Keeping
 // publication separate from durable authority allows a close to fence work
 // before a store wait and an open to follow a successful durable change.
-// Only the runtime owner calls this method. No management route acknowledges
-// a saved policy until durable authority and inventory delivery are integrated.
 func (a *Application) publishChannelValve(ctx context.Context, saved config.SavedChannel, closed bool) error {
 	if err := CheckHostManagement(ctx); err != nil {
 		return err

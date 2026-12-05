@@ -142,6 +142,10 @@ func (a *Application) manageTemporaryResource(ctx context.Context, q BusinessGra
 	// These records grant only admission. Hardware ownership and Control
 	// remain live constraints checked again when actual work begins.
 	canAccess := open && !a.access.blocked[key]
+	if a.access.channelAdmissionLocked(ctx, a.access.callChannelLocked(ctx, ref), key) != nil {
+		canAccess = false
+		view.BlockedBy = "channel_valve_closed"
+	}
 	fileEnabled := canAccess && c.fileServiceEnabledLocked() && writeAllowed && (key.Transport == "ssh" || !a.sessionPausedLocked(ref))
 	for _, op := range view.Supported {
 		if m := terminalRuleOperation(&rule, op); m != nil {

@@ -9,11 +9,13 @@ Application connection/configuration use cases and Session Manager used by the H
 ## Exposure and authentication
 
 `POST /gui/v1/valve` accepts an unscoped human management credential. Use
-`{"action":"channel_status","channel_id":"CH-…"}` with the exact saved ID for
+`channel_status`, `channel_open` or `channel_close` as the action with the exact `channel_id` for
 an operator snapshot on this Host. It returns `scope: "channel"`, `channel_id`,
 `open`, `master_open` and `endpoint_manual_only`. For the Host itself, supply
 only `action` (`status`, `open` or `close`). A Channel selector on a Host
 action or a URL query returns HTTP 400 before any state change.
+HTTP 500 on a Channel change means durable confirmation failed. Close takes
+effect locally before the store write. Open waits for that write to succeed.
 
 All methods require an
 [independent registered client credential](configuration.md#independent-http-client-credentials)

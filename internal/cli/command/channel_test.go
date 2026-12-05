@@ -65,7 +65,7 @@ func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
 		return generation
 	}
 	first := open()
-	a, err := app.New(app.Dependencies{Manager: m, Catalog: catalog})
+	a, err := app.New(app.Dependencies{Manager: m, Catalog: catalog, LoginClients: store})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,6 +141,16 @@ func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
 		}
 		if status, err := a.ManageMasterValve(testManagementContext(t), "status"); err != nil || status.Open {
 			t.Fatal("invalid target opened the Host", status, err)
+		}
+		for _, action := range []string{"close", "status", "open"} {
+			args[0] = action
+			out.Reset()
+			if err := runValve(ctx, args, &out); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(out.Bytes(), &scope); err != nil || scope.Open != (action == "open") || scope.MasterOpen || scope.ChannelID != resource.ID {
+				t.Fatal("scoped action returned wrong state", action, scope, err)
+			}
 		}
 		t.Setenv(httpAuthTokenEnvVar, token)
 		if err := runValve(ctx, args, io.Discard); err == nil {

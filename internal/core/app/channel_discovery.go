@@ -57,7 +57,8 @@ func (a *Application) DiscoverChannels(ctx context.Context) ([]ChannelInfo, erro
 			info.Capabilities = append(info.Capabilities, "channel.connect")
 			if g, ok := logins[c.ID]; ok && g.Matches(c) {
 				key := connectionKey(c.Backend, savedEndpoint(c))
-				if a.checkConnectionAccess(ctx, key) == nil && a.checkLoginPause(ctx, key) == nil {
+				channelCtx := context.WithValue(ctx, verifiedChannelKey{}, c.ID)
+				if a.checkConnectionAccess(channelCtx, key) == nil && a.checkLoginPause(ctx, key) == nil {
 					info.Permissions = append(info.Permissions, "channel.connect")
 				}
 			}
@@ -118,7 +119,7 @@ func (a *Application) channelInfo(ctx context.Context, saved config.SavedChannel
 	}
 	info.State, info.Availability = "connected", "discovery_only"
 	key := a.connectionFor(ref)
-	if a.checkConnectionAccess(ctx, key) != nil {
+	if a.checkConnectionAccess(context.WithValue(ctx, verifiedChannelKey{}, saved.ID), key) != nil {
 		return info
 	}
 	a.access.mu.Lock()
