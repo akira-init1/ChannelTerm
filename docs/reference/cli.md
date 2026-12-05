@@ -1012,9 +1012,10 @@ attachment or file client that joins it prints the same lifecycle notice. Start
 `channelterm mcp --transport http` separately before attaching when the Host must survive the first
 attachment. An already-running or manually started Host is never stopped by `attach`. It will not
 auto-start a custom or remote endpoint. Opening a target through MCP requires a local loopback
-endpoint. A reused Session retains its original metadata and connection settings; new attach flags
-do not reconfigure it. Supplying `--save` still runs the open/save workflow rather than bypassing it
-for an already listed Session.
+endpoint. Serial reuse requires the same baud rate, data bits, parity, stop bits and flow
+control as the existing registration. A mismatch reports an error and leaves that stream open.
+To join it with its current settings, attach by Session reference. An explicit `--save` persists
+the requested settings before the open attempt.
 
 The initial attach read returns recent retained output, then uses private cursors to wait for later
 output and activity. New non-empty Agent writes are shown as local `AI` activity blocks; prior

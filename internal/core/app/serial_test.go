@@ -54,6 +54,14 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 	if first.Info.Metadata != (session.SessionMetadata{Transport: "serial", Endpoint: "COM7", Label: "left", Reference: "SER-1"}) {
 		t.Errorf("metadata = %#v, want serial COM7 with first label", first.Info.Metadata)
 	}
+	for _, change := range []config.SerialOverrides{
+		{BaudRate: new(115200)}, {DataBits: new(8)}, {Parity: new("none")}, {StopBits: new("1")}, {FlowControl: new("hardware")},
+	} {
+		_, err := service.open(t.Context(), OpenSerialRequest{Profile: "board", Overrides: change})
+		if err == nil || !strings.Contains(err.Error(), "connection settings") || terminal.closed || created != 1 {
+			t.Fatalf("incompatible open: err=%v closed=%t opens=%d", err, terminal.closed, created)
+		}
+	}
 	if !terminal.connected || string(terminal.writtenData()) != "\r" {
 		t.Errorf("connected=%t wake=%q, want connected with one carriage return", terminal.connected, terminal.writtenData())
 	}
@@ -62,6 +70,39 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 	}
 	if !terminal.closed {
 		t.Error("Manager.Close() did not close the Manager-owned Session")
+	}
+}
+
+func TestConcurrentSerialRequestsKeepOneWireConfiguration(t *testing.T) {
+	manager := session.NewManager()
+	defer manager.Close()
+	entered, release := make(chan struct{}), make(chan struct{})
+	service, err := newSerialService(manager, SerialDependencies{
+		LoadConfig: func(string) (config.SerialSnapshot, error) { return config.SerialSnapshot{}, nil },
+		OpenSession: func(ctx context.Context, id string, _ serialtransport.Config) (session.Session, error) {
+			close(entered)
+			<-release
+			terminal := newFakeConnectedSession(id)
+			return terminal, terminal.Connect(ctx)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open := func(baud int, done chan<- error) {
+		_, err := service.open(t.Context(), OpenSerialRequest{ConfigPath: "fixture.toml", Overrides: config.SerialOverrides{Port: new("COM7"), BaudRate: &baud}})
+		done <- err
+	}
+	first, second := make(chan error, 1), make(chan error, 1)
+	go open(9600, first)
+	<-entered
+	go open(115200, second)
+	close(release)
+	if err = <-first; err != nil {
+		t.Fatal(err)
+	}
+	if err = <-second; err == nil || !strings.Contains(err.Error(), "connection settings") || len(manager.ListInfo()) != 1 {
+		t.Fatalf("second open: %v registrations=%v", err, manager.ListInfo())
 	}
 }
 

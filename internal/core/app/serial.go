@@ -108,8 +108,7 @@ func newSerialService(manager *session.Manager, dependencies SerialDependencies)
 //
 // ctx cancels profile opening, connection, and duplicate-open waiting. A wake
 // carriage return is sent only when the final resolved profile explicitly
-// enables it. A reused Session keeps the metadata and connection settings from
-// its original open operation.
+// enables it. Reuse requires identical resolved wire settings.
 func (s *serialService) open(ctx context.Context, request OpenSerialRequest) (opened OpenSerialResult, openErr error) {
 	if err := ctx.Err(); err != nil {
 		return OpenSerialResult{}, err
@@ -157,13 +156,16 @@ func (s *serialService) open(ctx context.Context, request OpenSerialRequest) (op
 		}
 	}
 	serialConfig := serialProfileToTransportConfig(profile)
-	info, created, err := s.manager.Open(ctx, session.SessionMetadata{
+	// The endpoint reserves the physical device. Compare wire settings
+	// separately so a different baud rate cannot open a second stream.
+	settings := fmt.Sprintf("%d/%d/%s/%s/%s", serialConfig.BaudRate, serialConfig.DataBits, serialConfig.Parity, serialConfig.StopBits, serialConfig.FlowControl)
+	info, created, err := s.manager.OpenMatching(ctx, session.SessionMetadata{
 		Transport: serialTransportName,
 		Endpoint:  serialConfig.Port,
 		Label:     request.Label,
-	}, key.Endpoint, false, func(ctx context.Context) (session.Session, error) {
+	}, key.Endpoint, settings, func(ctx context.Context) (session.Session, error) {
 		return s.createConnectedSerialSession(ctx, profile, serialConfig)
-	}, nil)
+	})
 	if err != nil {
 		return OpenSerialResult{}, err
 	}

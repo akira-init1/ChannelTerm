@@ -129,7 +129,9 @@ owns storage and precedence semantics.
 
 - `OpenSerial`: load or create configuration, resolve a profile, apply explicit overrides,
   optionally save through a locked read-modify-write transaction, connect or reuse a Session,
-  optionally write one wake carriage return, and return Manager-owned metadata.
+  optionally write one wake carriage return, and return Manager-owned metadata. Reuse requires
+  the same baud rate, data bits, parity, stop bits and flow control on that registration.
+  A mismatch leaves the active Session open. A wake request applies only to a new connection.
 - `OpenSSH`: validate explicit SSH settings, connect or reuse a PTY shell Session, and return
   Manager-owned metadata without reading or writing connection profiles. If a caller supplies a
   host-key fingerprint, reuse requires the same fingerprint on that exact live registration.

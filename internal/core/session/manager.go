@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -57,7 +58,9 @@ type SessionMetadata struct {
 // snapshot, so it can change immediately afterwards as the Session lifecycle
 // proceeds.
 type SessionInfo struct {
-	ID string
+	// Non-secret transport compatibility key, private to Manager.
+	openSettings string
+	ID           string
 	// Generation is the non-secret identity of this registration across Host restarts.
 	Generation string
 	Metadata   SessionMetadata
@@ -68,6 +71,7 @@ type SessionInfo struct {
 // same map entry. Keeping metadata beside, rather than inside, a Transport
 // preserves the protocol-neutral Session boundary.
 type registeredSession struct {
+	openSettings string
 	closeResult  *RegistrationClose
 	generation   string // random per registration, including after a Manager restart
 	independent  bool
@@ -80,7 +84,7 @@ type registeredSession struct {
 }
 
 func (entry registeredSession) info() SessionInfo {
-	return SessionInfo{ID: entry.session.ID(), Generation: entry.generation, Metadata: entry.metadata, State: entry.session.State()}
+	return SessionInfo{openSettings: entry.openSettings, ID: entry.session.ID(), Generation: entry.generation, Metadata: entry.metadata, State: entry.session.State()}
 }
 
 // TemporaryRegistration returns the lifetime of this operator-confirmed,
@@ -294,7 +298,21 @@ func (m *Manager) RegisterWithMetadata(s Session, metadata SessionMetadata) erro
 // or concurrent openers can observe it. This callback must perform only local
 // bookkeeping and must never call Manager methods, wait for I/O, or close resources.
 func (m *Manager) Open(ctx context.Context, metadata SessionMetadata, reuseKey string, independent bool, create func(context.Context) (Session, error), publish func(SessionInfo)) (SessionInfo, bool, error) {
-	return m.open(ctx, metadata, reuseKey, independent, create, publish, nil)
+	return m.open(ctx, metadata, reuseKey, "", independent, create, publish, nil)
+}
+
+// OpenMatching reserves the same exclusive endpoint for every set of
+// settings. Reuse requires the original opener to have recorded the same
+// non-secret settings key. An incompatible request leaves the stream open.
+func (m *Manager) OpenMatching(ctx context.Context, metadata SessionMetadata, reuseKey, settings string, create func(context.Context) (Session, error)) (SessionInfo, bool, error) {
+	if settings == "" {
+		return SessionInfo{}, false, errors.New("missing connection settings for reuse")
+	}
+	info, created, err := m.open(ctx, metadata, reuseKey, settings, false, create, nil, nil)
+	if err == nil && info.openSettings != settings {
+		return SessionInfo{}, false, fmt.Errorf("Session %s already owns the endpoint with different or unknown connection settings", info.Metadata.Reference)
+	}
+	return info, created, err
 }
 
 // ResourceClaim binds a newly created Session before other callers can see it.
@@ -315,14 +333,14 @@ func (m *Manager) OpenBound(ctx context.Context, metadata SessionMetadata, reuse
 	if claim.ID == "" || claim.Admit == nil || claim.Release == nil {
 		return SessionInfo{}, false, ErrResourceBindingConflict
 	}
-	info, created, err := m.open(ctx, metadata, reuseKey, false, create, publish, &claim)
+	info, created, err := m.open(ctx, metadata, reuseKey, "", false, create, publish, &claim)
 	if err == nil && !created && m.BoundResourceID(info.ID, info.Metadata.Reference) != claim.ID {
 		return SessionInfo{}, false, ErrResourceBindingConflict
 	}
 	return info, created, err
 }
 
-func (m *Manager) open(ctx context.Context, metadata SessionMetadata, reuseKey string, independent bool, create func(context.Context) (Session, error), publish func(SessionInfo), claim *ResourceClaim) (SessionInfo, bool, error) {
+func (m *Manager) open(ctx context.Context, metadata SessionMetadata, reuseKey, settings string, independent bool, create func(context.Context) (Session, error), publish func(SessionInfo), claim *ResourceClaim) (SessionInfo, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return SessionInfo{}, false, err
 	}
@@ -338,7 +356,7 @@ func (m *Manager) open(ctx context.Context, metadata SessionMetadata, reuseKey s
 		m.openingDone.Add(1)
 		m.mu.Unlock()
 		defer m.openingDone.Done()
-		info, err := m.createReserved(ctx, metadata, reuseKey, create, true, publish, claim)
+		info, err := m.createReserved(ctx, metadata, reuseKey, settings, create, true, publish, claim)
 		return info, err == nil, err
 	}
 	key := sessionEndpointKey(metadata.Transport, reuseKey)
@@ -369,7 +387,7 @@ func (m *Manager) open(ctx context.Context, metadata SessionMetadata, reuseKey s
 		m.openingDone.Add(1)
 		m.mu.Unlock()
 
-		info, err := m.createReserved(ctx, metadata, reuseKey, create, false, publish, claim)
+		info, err := m.createReserved(ctx, metadata, reuseKey, settings, create, false, publish, claim)
 
 		m.mu.Lock()
 		opening.info = info
@@ -387,7 +405,7 @@ func (m *Manager) open(ctx context.Context, metadata SessionMetadata, reuseKey s
 
 // createReserved transfers ownership only after registration. The caller has
 // reserved an opening, so shutdown waits until any rejected candidate is closed.
-func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, reuseKey string, create func(context.Context) (Session, error), independent bool, publish func(SessionInfo), claim *ResourceClaim) (SessionInfo, error) {
+func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, reuseKey, settings string, create func(context.Context) (Session, error), independent bool, publish func(SessionInfo), claim *ResourceClaim) (SessionInfo, error) {
 	setup, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(m.openingContext, cancel)
 	defer stop()
@@ -405,7 +423,7 @@ func (m *Manager) createReserved(ctx context.Context, metadata SessionMetadata, 
 			err = ctx.Err()
 		} else if err = m.checkOpenCandidateLocked(candidate.ID(), claim); err == nil {
 			metadata.Reference = m.nextReferenceLocked(metadata.Transport)
-			entry := registeredSession{closeResult: newRegistrationClose(), generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
+			entry := registeredSession{openSettings: settings, closeResult: newRegistrationClose(), generation: rand.Text(), session: candidate, metadata: metadata, independent: independent, reuseKey: reuseKey}
 			info = entry.info()
 			if claim != nil {
 				entry.resourceID = claim.ID

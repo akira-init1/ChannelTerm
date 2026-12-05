@@ -710,19 +710,6 @@ func openSharedSerialTarget(ctx context.Context, endpoint, target string, serial
 		}
 	}(startedHost)
 	defer func() { _ = client.Close() }()
-	var listed struct {
-		Sessions []mcpListedSession `json:"sessions"`
-	}
-	if err := callMCPTool(ctx, client, "terminal_list_sessions", map[string]any{}, &listed); err != nil {
-		return mcpListedSession{}, false, nil, err
-	}
-	if !attachOptionIsProvided(serialArgs, "save") {
-		for _, candidate := range listed.Sessions {
-			if candidate.Transport == "serial" && serialtransport.SamePortName(candidate.Endpoint, port) && candidate.State == "open" {
-				return candidate, true, startedHost, nil
-			}
-		}
-	}
 	arguments, err := attachSerialOpenArguments(serialArgs, port)
 	if err != nil {
 		return mcpListedSession{}, false, nil, err
@@ -791,18 +778,6 @@ func attachSerialOpenArguments(args []string, port string) (map[string]any, erro
 		arguments["save"] = *save
 	}
 	return arguments, nil
-}
-
-// attachOptionIsProvided checks one serial option without connecting. It is
-// used for --save because saving configuration must still run when the target
-// already has a shared Session.
-func attachOptionIsProvided(args []string, option string) bool {
-	for _, arg := range args {
-		if arg == "--"+option || strings.HasPrefix(arg, "--"+option+"=") {
-			return true
-		}
-	}
-	return false
 }
 
 // autoStartedMCPHost is a default Host process started by one attach command.
