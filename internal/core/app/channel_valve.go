@@ -192,6 +192,11 @@ func (a *Application) publishChannelValve(ctx context.Context, saved config.Save
 		p.publishTerminalPolicyLocked(b.reference, rule.rule, rule.temporary)
 	}
 	if closed {
+		for _, r := range p.collabs {
+			if r.State != "ended" && (r.ChannelID == saved.ID || r.ChannelID == "" && a.connectionFor(r.ref) == key) {
+				p.changeCollaboration(r, "ended")
+			}
+		}
 		for call, target := range p.calls {
 			if !call.manual && (call.channelID == saved.ID || call.channelID == "" && (target.Endpoint == "" || target == key)) {
 				call.revoked = ErrChannelValveClosed

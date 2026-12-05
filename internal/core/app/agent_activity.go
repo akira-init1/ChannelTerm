@@ -72,6 +72,7 @@ type AgentCallProgress struct {
 
 // AgentCallActivity is a credential-free snapshot of one MCP invocation.
 type AgentCallActivity struct {
+	CollaborationID  string                `json:"collaboration_id,omitempty"`
 	CallID           string                `json:"call_id"`
 	AgentID          string                `json:"agent_id"`
 	DisplayName      string                `json:"display_name"`

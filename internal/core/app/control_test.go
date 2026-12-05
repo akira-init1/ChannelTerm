@@ -36,6 +36,23 @@ func grantFixtureWriter(t *testing.T, a *Application, ctx context.Context, targe
 	if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), target, generation, "write", ClientIdentityFromContext(ctx).ID, credentialGeneration(ctx)); err != nil {
 		t.Fatal(err)
 	}
+	approveFixtureEffect(t, a, ctx, target, "write")
+}
+
+// Low-level control fixtures supply the already authenticated fixture issuance.
+// HTTP management and the real credential registry are covered separately.
+func approveFixtureEffect(t *testing.T, a *Application, agent context.Context, target, effect string) {
+	t.Helper()
+	human := transferOperator(t.Context())
+	if _, err := a.ManageMasterValve(human, "open"); err != nil {
+		t.Fatal(err)
+	}
+	ref, _ := a.manager.Reference(target)
+	gen, _ := a.manager.RegistrationIdentity(target, ref)
+	q := CollaborationRequest{AgentID: ClientIdentityFromContext(agent).ID, SessionID: target, Registration: gen, Effects: []string{"terminal." + effect}, Duration: "manual"}
+	if _, err := a.startCollaboration(human, q, credentialGeneration(agent)); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func controlTestWriter(t *testing.T, a *Application, target string) context.Context {
@@ -357,6 +374,14 @@ func TestControlTakeoverPinsHumanAndRequiresExplicitAllow(t *testing.T) {
 		t.Fatalf("%+v %v", result, err)
 	}
 	human, _ := a.SessionControl(user, "board")
+	operator := transferOperator(t.Context())
+	rows, err := a.ManageCollaborations(operator, config.ClientStore{}, CollaborationRequest{Action: "list"})
+	if err != nil || len(rows) != 1 || rows[0].State != "paused" {
+		t.Fatal("takeover did not pause approval", rows, err)
+	}
+	if _, err = a.ManageCollaborations(operator, config.ClientStore{}, CollaborationRequest{Action: "resume", ID: rows[0].ID}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = a.BeginControl(agent, "board", controlProof(human)); !errors.Is(err, ErrAgentPaused) {
 		t.Fatal(err)
 	}
@@ -528,6 +553,7 @@ func controlTestCommandAgent(t *testing.T, a *Application) context.Context {
 	if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), "board", generation, "exec", fixtureWriterID, credentialGeneration(agent)); err != nil {
 		t.Fatal(err)
 	}
+	approveFixtureEffect(t, a, agent, "board", "exec")
 	return agent
 }
 

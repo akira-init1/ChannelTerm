@@ -103,6 +103,11 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		return TerminalCommandResult{}, err
 	}
 	defer finishAccess(&err)
+	ctx, finishApproval, err := a.guardCollaboration(ctx, reference, "terminal.exec")
+	if err != nil {
+		return TerminalCommandResult{}, err
+	}
+	defer finishApproval()
 	_, err = a.acquireSessionLease(ctx, terminal, reference, owner, LeaseTypeTerminal, nil)
 	if err != nil {
 		return TerminalCommandResult{}, err

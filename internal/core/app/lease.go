@@ -113,12 +113,14 @@ type SessionLease struct {
 // One watch belongs to one issued lease, even if its successor uses the
 // same credential and continuous grant.
 type leaseWriter struct {
-	grant *terminalGrant
-	stop  func() bool
+	approval     context.Context
+	stopApproval func() bool
+	grant        *terminalGrant
+	stop         func() bool
 }
 
 func (lease SessionLease) authorityRevoked() bool {
-	return lease.writer != nil && lease.writer.grant.revoked() || lease.credential != nil && lease.credential.accessDenied()
+	return lease.writer != nil && (lease.writer.grant.revoked() || collaborationDenied(lease.writer.approval) != nil) || lease.credential != nil && lease.credential.accessDenied()
 }
 
 func (lease SessionLease) heldBy(owner leaseOwner) bool {
@@ -310,6 +312,9 @@ func (c *leaseCoordinator) revokeClientLease(issued *SessionLease) {
 func (lease SessionLease) finishCredential() {
 	if lease.writer != nil {
 		lease.writer.stop()
+		if lease.writer.stopApproval != nil {
+			lease.writer.stopApproval()
+		}
 	}
 	if lease.credential != nil {
 		lease.credential.finish()

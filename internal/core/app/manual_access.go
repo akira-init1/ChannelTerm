@@ -17,12 +17,14 @@ import (
 var ErrManualOnly = errors.New("this connection is restricted to manual use")
 
 type connectionAccess struct {
-	mu            sync.Mutex
-	update        sync.Mutex
-	blocked       map[config.ManualConnection]bool
-	channelValves map[string]channelVeto
-	valveRevision uint64
-	calls         map[*protectedCall]config.ManualConnection
+	collabs        map[string]*collaborationRecord
+	collabRevision uint64
+	mu             sync.Mutex
+	update         sync.Mutex
+	blocked        map[config.ManualConnection]bool
+	channelValves  map[string]channelVeto
+	valveRevision  uint64
+	calls          map[*protectedCall]config.ManualConnection
 	// bindings retains each verified target until its final independent use
 	// releases the OS claim. Both terminal and file policy use this identity.
 	bindings         map[string]channelBinding

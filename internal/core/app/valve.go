@@ -42,6 +42,13 @@ func (a *Application) ManageMasterValve(ctx context.Context, action string) (Val
 		if v.window != nil {
 			v.close()
 			v.window, v.close = nil, nil
+			a.access.mu.Lock()
+			for _, r := range a.access.collabs {
+				if r.State != "ended" {
+					a.access.changeCollaboration(r, "ended")
+				}
+			}
+			a.access.mu.Unlock()
 		}
 	default:
 		return ValveStatus{}, errors.New("expected valve status, open or close")
@@ -64,12 +71,14 @@ func (a *Application) CaptureMasterValve(ctx context.Context) context.Context {
 	a.access.mu.Lock()
 	window := a.masterValve.window
 	revision := a.access.valveRevision
+	collabRevision := a.access.collabRevision
 	a.access.mu.Unlock()
 	a.masterValve.mu.Unlock()
-	return context.WithValue(ctx, masterValveKey{}, valveCapture{window: window, channelRevision: revision})
+	return context.WithValue(ctx, masterValveKey{}, valveCapture{window: window, channelRevision: revision, collabRevision: collabRevision})
 }
 
 type valveCapture struct {
+	collabRevision  uint64
 	window          context.Context
 	channelRevision uint64
 }

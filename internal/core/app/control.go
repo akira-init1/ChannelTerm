@@ -88,6 +88,8 @@ const (
 )
 
 type sessionControl struct {
+	approval          context.Context
+	stopApproval      func() bool
 	fileSubmission    *serialFileSubmission
 	operationUse      string // empty for instance-wide control
 	closeResult       *session.RegistrationClose
@@ -350,6 +352,9 @@ func (a *Application) OperationSessionReference(id string) string {
 // checkControlLocked validates a normal write/lease admission while leases.mu is held.
 // Internal recovery is allowed only for the captured lease, never a replacement.
 func (a *Application) checkControlLocked(ctx context.Context, t session.Session, ref string, writer leaseOwner) error {
+	if err := collaborationDenied(collaborationWindow(ctx)); err != nil {
+		return err
+	}
 	owner := writer.token
 	if err := ctx.Err(); err != nil {
 		return err
@@ -378,6 +383,9 @@ func (a *Application) checkControlLocked(ctx context.Context, t session.Session,
 	}
 	if recovery, _ := ctx.Value(controlRecoveryKey{}).(bool); recovery && owner != "" {
 		return nil
+	}
+	if err := collaborationDenied(r.approval); err != nil {
+		return err
 	}
 	if r.writer.revoked() {
 		return ErrClientPermissionDenied
@@ -530,6 +538,12 @@ func (a *Application) beginControl(ctx context.Context, id string, expected Cont
 		if err != nil {
 			return ControlStatus{}, err
 		}
+		var finish func()
+		ctx, finish, err = a.guardCollaboration(ctx, ref, "terminal.write")
+		if err != nil {
+			return ControlStatus{}, err
+		}
+		defer finish()
 	}
 	gate, releaseGate := a.leases.borrowGate(t.ID())
 	defer releaseGate()
@@ -567,6 +581,11 @@ func (a *Application) beginControl(ctx context.Context, id string, expected Cont
 		r.stopWriter = context.AfterFunc(grant.lifetime, func() { a.retireClientControl(r, version) })
 	}
 	a.startControlLocked(r, ctx, lifetime)
+	if window := collaborationWindow(ctx); window != nil {
+		version := r.view.Version
+		r.approval = window
+		r.stopApproval = context.AfterFunc(window, func() { a.retireClientControl(r, version) })
+	}
 	return r.view, nil
 }
 
@@ -696,6 +715,10 @@ func finishControlLocked(r *sessionControl) {
 }
 
 func (r *sessionControl) finishCredential() {
+	if r.stopApproval != nil {
+		r.stopApproval()
+		r.stopApproval, r.approval = nil, nil
+	}
 	if r.stopWriter != nil {
 		r.stopWriter()
 		r.stopWriter = nil
@@ -893,6 +916,12 @@ func (a *Application) fenceTakeover(ctx context.Context, t session.Session, ref 
 	r.wait = nil
 	a.access.mu.Lock()
 	manualOnly := a.access.blocked[r.connection]
+	for _, collab := range a.access.collabs {
+		if collab.ref == ref && collab.State == "active" {
+			collab.interrupt(errors.Join(ErrControlInterrupted, ErrControlStale))
+			a.access.changeCollaboration(collab, "paused")
+		}
+	}
 	a.access.mu.Unlock()
 	if !manualOnly && r.view.State == "active" && r.view.Client.Kind == "agent" {
 		opts, _ := ctx.Value(waitOptionsKey{}).(WaitOptions)

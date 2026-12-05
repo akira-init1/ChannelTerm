@@ -11,6 +11,15 @@ import (
 func (a *Application) Shutdown(grace context.Context) error {
 	a.shutdownOnce.Do(func() {
 		foreground := a.drainHostWork()
+		defer func() {
+			a.access.mu.Lock()
+			for _, r := range a.access.collabs {
+				if r.State != "ended" {
+					a.access.changeCollaboration(r, "ended")
+				}
+			}
+			a.access.mu.Unlock()
+		}()
 		transfers := a.stopFileTransfers()
 		cleanup := make(chan error, 1)
 		go func() {

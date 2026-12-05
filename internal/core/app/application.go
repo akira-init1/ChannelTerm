@@ -451,6 +451,11 @@ func (a *Application) writeForClient(ctx context.Context, id, owner string, requ
 	if err != nil {
 		return 0, err
 	}
+	ctx, finishApproval, err := a.guardCollaboration(ctx, ref, "terminal.write")
+	if err != nil {
+		return 0, err
+	}
+	defer finishApproval()
 	ctx, finish, err := a.beginHostWork(ctx, ref)
 	if err != nil {
 		return 0, err
@@ -594,6 +599,11 @@ func (a *Application) AcquireLease(ctx context.Context, identifier, owner string
 	if err != nil {
 		return SessionLease{}, err
 	}
+	ctx, finish, err := a.guardCollaboration(ctx, reference, "terminal.write")
+	if err != nil {
+		return SessionLease{}, err
+	}
+	defer finish()
 	return a.acquireSessionLease(ctx, terminal, reference, owner, typ, &clientLeaseResources{a.interruptions, requestCredentialUse(ctx)})
 }
 
@@ -648,6 +658,10 @@ func (a *Application) acquireSessionLease(ctx context.Context, terminal session.
 		if grant := requestTerminalGrant(ctx); client != nil && grant != nil {
 			lease.writer = &leaseWriter{grant: grant}
 			lease.writer.stop = context.AfterFunc(grant.lifetime, func() { a.leases.revokeClientLease(lease) })
+			if window := collaborationWindow(ctx); window != nil {
+				lease.writer.approval = window
+				lease.writer.stopApproval = context.AfterFunc(window, func() { a.leases.revokeClientLease(lease) })
+			}
 		}
 		if controlExternal(ctx) {
 			r := a.leases.controls.entries[reference]

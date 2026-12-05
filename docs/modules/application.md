@@ -27,6 +27,18 @@ An operator can inspect a saved Channel's runtime valve, the Host Master Valve,
 and the endpoint manual-only rule together. The lookup uses the immutable ID
 and does not require a live registration.
 
+For Agent raw terminal input and managed Bash commands, Application also requires
+a human approval on the executing Host. The approval pins the Agent credential
+issuance, the original registration and each continuously granted effect.
+Independent requests from processes sharing the issuance match the same scope.
+Overlapping live or paused scopes for the same effect are rejected. Each open
+approval interval has its own cancellation signal. Pausing, ending, expiry or
+closing a Valve fences that interval, including requests already received before
+a subsequent resume. A takeover pauses affected approvals. The Control Generation,
+exclusive lease and private operation checks continue to apply at device I/O.
+The management receipt describes authorization state. Operation receipts and
+confirmed input counts describe device effects and recovery.
+
 The standalone Host supplies its saved resource catalog to Application. Discovery projects the public fields using the resource grants and the credential generation verified at request authentication. A list captures one immutable file-grant publication, then filters by the original verified registration, credential write ceiling and current endpoint restrictions. The caller sees the authorized protocol/direction pairs. Each task still goes through live admission. It does not enumerate hardware, acquire leases or retain Sessions. [Discovery contract](../reference/mcp-tools.md#saved-channel-discovery).
 
 For a managed transfer, an immutable saved ID or an exact nickname visible to the credential resolves to the confirmed live registration. The Host captures that registration for execution. Renaming or reusing the nickname cannot retarget the task. Both

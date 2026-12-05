@@ -26,6 +26,9 @@ func TestQueuedRawWriterCannotUseRepublishedGrant(t *testing.T) {
 			if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), "board", generation, operation, fixtureWriterID, tag); err != nil {
 				t.Fatal(err)
 			}
+			if operation == "write" && tag != "" {
+				approveFixtureEffect(t, a, agent, "board", operation)
+			}
 		}
 		tag := credentialGeneration(agent)
 		set("read", tag)
@@ -330,6 +333,7 @@ func checkBlockedTaskWithdrawal(t *testing.T, boot bool) {
 			}
 		}
 		set(credentialGeneration(writer))
+		approveFixtureEffect(t, a, writer, board.ID(), "exec")
 		if boot {
 			if err := a.SetTemporaryTerminalAccess(transferOperator(t.Context()), board.ID(), generation, "uboot", fixtureWriterID, credentialGeneration(writer)); err != nil {
 				t.Fatal(err)
@@ -533,6 +537,7 @@ func TestSavedChannelWriteRequiresPublicationForVerifiedTarget(t *testing.T) {
 	if _, err := a.BeginControl(WithCredentialGeneration(writer, config.CredentialGenerationTag("rotated")), ref, controlProof(idle)); !errors.Is(err, ErrClientPermissionDenied) {
 		t.Fatal("other issuance used the grant", err)
 	}
+	approveFixtureEffect(t, a, writer, s.ID(), "write")
 	active, err := a.BeginControl(writer, ref, controlProof(idle))
 	if err != nil {
 		t.Fatal("failed publication removed valid grant", err)

@@ -13,15 +13,24 @@ import (
 // HostCredentials authenticates requests against the shared registration store
 // and fences Agent work on one running HTTP Host. A restart creates a new instance.
 type HostCredentials struct {
-	store    config.ClientStore
-	instance string
-	mu       sync.Mutex
-	uses     map[*credentialUse]struct{}
+	application *Application
+	store       config.ClientStore
+	instance    string
+	mu          sync.Mutex
+	uses        map[*credentialUse]struct{}
 }
 
 // NewHostCredentials creates the shared admission owner for this Host's HTTP routes.
 func NewHostCredentials(store config.ClientStore) *HostCredentials {
 	return &HostCredentials{store: store, instance: rand.Text(), uses: make(map[*credentialUse]struct{})}
+}
+
+// HostCredentials binds credential retirement and write-ceiling withdrawal to
+// the volatile approvals in the same serving Host.
+func (a *Application) HostCredentials(store config.ClientStore) *HostCredentials {
+	h := NewHostCredentials(store)
+	h.application = a
+	return h
 }
 
 type credentialUseKey struct{}
@@ -161,6 +170,9 @@ func (h *HostCredentials) ManageAgent(ctx context.Context, q AgentRequest) (Agen
 		return AgentResult{HostRetirement: h.retire(q.Generation)}, nil
 	}
 	result, err := ManageAgent(ctx, h.store, q)
+	if err == nil && q.Action == "revoke_write" && h.application != nil {
+		h.application.endAgentCollaborations(q.ID, "")
+	}
 	if change := result.RegistrationChange; err == nil && change != nil && change.RetiredGeneration != "" {
 		h.retire(change.RetiredGeneration)
 	}
@@ -181,6 +193,9 @@ func (h *HostCredentials) retire(generation string) *HostRetirement {
 		}
 	}
 	h.mu.Unlock()
+	if h.application != nil {
+		h.application.endAgentCollaborations("", generation)
+	}
 	for _, cancel := range cancels {
 		cancel(ErrClientPermissionDenied)
 	}
