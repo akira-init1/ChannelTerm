@@ -130,6 +130,16 @@ func attachReviewedTarget(ctx context.Context, endpoint, field, value string, ex
 		}
 	}()
 
+	view, err := attachUsingClient(ctx, remote, endpoint, temporaryHost, field, value, expected)
+	if err != nil {
+		return nil, err
+	}
+	return view, nil
+}
+
+// attachUsingClient keeps a reviewed switch within the same authenticated
+// instance. All subsequent reads and writes use the receipt's registration.
+func attachUsingClient(ctx context.Context, remote mcpToolClient, endpoint string, temporaryHost bool, field, value string, expected *mcpListedSession) (*mcpAttachSession, error) {
 	if expected != nil {
 		var inventory struct {
 			Sessions []mcpListedSession `json:"sessions"`
@@ -199,13 +209,15 @@ type attachmentDisplay struct {
 	codec                            terminalCodec
 	highlight, statusBar, timestamps bool
 	description, configPath          string
+	ownerQuitImpact                  string
+	onSwitch                         func()
+	switched                         bool
 }
 
 // runAttachedSession opens a view of the exact Session chosen by its caller.
 // A foreground Host owner may shut down on input EOF; ordinary detach releases
 // only this client and leaves the shared Session running.
 func runAttachedSession(ctx context.Context, endpoint, id string, display attachmentDisplay, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal, onInputEnd func()) (err error) {
-	codec := &display.codec
 	if newAttach == nil {
 		return errors.New("attach session factory must not be nil")
 	}
@@ -214,14 +226,50 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 	if err != nil {
 		return err
 	}
+	for {
+		var next atomic.Pointer[mcpAttachSession]
+		err := runAttachmentView(ctx, endpoint, id, display, input, output, attached, interrupts, onInputEnd, &next)
+		prepared := next.Load()
+		if prepared == nil {
+			return err
+		}
+		if err != nil || ctx.Err() != nil {
+			return errors.Join(err, ctx.Err(), prepared.Close())
+		}
+		if display.onSwitch != nil {
+			display.onSwitch()
+			display.onSwitch = nil
+		}
+		attached = prepared
+		if onInputEnd != nil {
+			attached = &sshOwnerAttachment{prepared}
+		}
+		display.switched = true
+		id = prepared.reference
+		display.description = ""
+		display.codec.resetOutput()
+		display.codec.inputTail = nil
+
+	}
+}
+
+// runAttachmentView joins the reader and observers and restores the console
+// before its caller starts presenting the next registration.
+func runAttachmentView(ctx context.Context, endpoint, id string, display attachmentDisplay, input io.Reader, output io.Writer, attached attachSession, interrupts <-chan os.Signal, onInputEnd func(), next *atomic.Pointer[mcpAttachSession]) (err error) {
+	codec := &display.codec
 	defer func() {
-		closeErr := attached.Close()
+		var closeErr error
+		if previous, owner := attached.(*sshOwnerAttachment); owner && next.Load() != nil {
+			closeErr = previous.mcpAttachSession.Close()
+		} else {
+			closeErr = attached.Close()
+		}
 		if closeErr != nil && err == nil {
 			err = fmt.Errorf("detach session %q: %w", id, closeErr)
 		}
 		remote, shared := attached.(*mcpAttachSession)
 		console, interactive := output.(*os.File)
-		if shared && !remote.temporaryHost && closeErr == nil && interactive && term.IsTerminal(int(console.Fd())) {
+		if next.Load() == nil && shared && !remote.temporaryHost && closeErr == nil && interactive && term.IsTerminal(int(console.Fd())) {
 			fmt.Fprintf(output, "\r\nDetached from %q. The Host manages device release; check channelterm list or use channelterm release for explicit closure.\r\n", remote.id)
 		}
 	}()
@@ -240,6 +288,16 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 		}
 	}()
 
+	if display.switched {
+		if native, ok := rawInput.(interface{ DiscardQueued(context.Context) error }); ok {
+			if err := native.DiscardQueued(ctx); err != nil {
+				return err
+			}
+		}
+		if _, err := fmt.Fprintf(output, "\r\n[ChannelTerm] Switched to %s. Ctrl+] Menu\r\n", id); err != nil {
+			return err
+		}
+	}
 	attachCtx, cancel := context.WithCancel(ctx)
 	var activityWait sync.WaitGroup
 	var eventWait sync.WaitGroup
@@ -373,15 +431,35 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 			return err
 		}
 	}
-	menuView := &attachmentMenuView{configPath: display.configPath, paused: paused, ref: id, endpoint: endpoint, timestamps: display.timestamps}
+	menuView := &attachmentMenuView{quitImpact: display.ownerQuitImpact, configPath: display.configPath, paused: paused, ref: id, endpoint: endpoint, timestamps: display.timestamps}
 	if onInputEnd != nil {
 		menuView.quitImpact = "Stop the foreground Host and close its Sessions?"
+	}
+	if source, ok := attached.(interface{ menuAttachment() *mcpAttachSession }); ok {
+		current := source.menuAttachment()
+		client, ok := current.client.(*instanceMCPClient)
+		_, canDiscard := rawInput.(interface{ DiscardQueued(context.Context) error })
+		if ok && client.scoped && canDiscard {
+			menuView.switchTo = func(ctx context.Context, row mcpListedSession) error {
+				candidate, err := current.prepareSwitch(ctx, row)
+				if err != nil {
+					return err
+				}
+				next.Store(candidate)
+				cancel()
+				return nil
+			}
+		}
 	}
 	inputDone = make(chan struct{})
 	go func() {
 		defer close(inputDone)
 		if onInputEnd != nil {
-			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, onInputEnd, menuView)
+			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, func() {
+				if next.Load() == nil {
+					onInputEnd()
+				}
+			}, menuView)
 			return
 		}
 		writer := encodedTerminalWriter{target: contextAttachWriter{ctx: attachCtx, terminal: attached}, codec: codec}

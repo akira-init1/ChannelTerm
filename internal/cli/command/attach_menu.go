@@ -18,6 +18,7 @@ import (
 // attachmentMenuView describes the local view and actual effect of quitting.
 // Only the dispatcher changes its settings; device bytes use the display gate.
 type attachmentMenuView struct {
+	switchTo                              func(context.Context, mcpListedSession) error
 	paused                                *pausedOutput
 	endpoint, ref, quitImpact, configPath string
 	timestamps                            bool

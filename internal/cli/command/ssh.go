@@ -340,7 +340,7 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 		return err
 	}
 	ownerCtx := context.WithValue(hostCtx, localHTTPTokenKey{}, ownerToken)
-	display := attachmentDisplay{configPath: path, highlight: *highlight, statusBar: *statusBar, timestamps: *displaySettings.Timestamps}
+	display := attachmentDisplay{onSwitch: stopResize, configPath: path, highlight: *highlight, statusBar: *statusBar, timestamps: *displaySettings.Timestamps}
 	return runAttachedSession(ownerCtx, endpoint, opened.Info.Metadata.Reference, display, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = host.Close() })
 }
 

@@ -145,6 +145,9 @@ func runSharedSerial(ctx context.Context, endpoint string, existing bool, p conf
 		return err
 	}
 	defer owner.stop()
+	if owner != nil {
+		display.ownerQuitImpact = "Stop the temporary Host and close its Sessions?"
+	}
 	defer client.Close()
 	args := map[string]any{
 		"port": p.Port, "baud": *p.BaudRate, "data_bits": *p.DataBits, "parity": *p.Parity, "stop_bits": *p.StopBits,

@@ -60,6 +60,7 @@ type terminalCommandActivity interface {
 // attachInputPump is its sole stdin/Console reader; menu, path, and transfer
 // modes consume only the pump's ordered results and never read stdin directly.
 type attachInputDispatcher struct {
+	pendingWrites      func() bool
 	menuView           *attachmentMenuView
 	paused             *pausedOutput
 	keepCheckpoint     bool

@@ -47,17 +47,37 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 			}
 			p := sessionListPage(view.endpoint, result.Sessions)
 			p.RowDefault = ""
+			if d.menuView != nil && d.menuView.switchTo != nil {
+				p.RowDefault = "switch attachment"
+			}
 			p.Title = "Connections on this Host"
 			p.RowActions = []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}}
 			p.Actions = matrixNavigation()
 			refresh, err := c.interact(d.ctx, p, func(cmd interactive.Selection) (bool, error) {
 				for _, row := range result.Sessions {
 					if row.Generation == cmd.ID {
+						if cmd.Key == "" {
+							if view.id == row.ID && view.reference == row.Reference {
+								return false, errors.New("already attached to this registration")
+							}
+							if d.pendingWrites != nil && d.pendingWrites() {
+								return false, errors.New("wait for pending terminal writes before switching")
+							}
+							yes, err := c.confirm(d.ctx, fmt.Sprintf("Switch from %s to %s (%s)? [y/N] ", interactive.CellText(view.reference), interactive.CellText(row.Reference), interactive.CellText(row.Endpoint)))
+							if err != nil || !yes {
+								return false, err
+							}
+							err = d.menuView.switchTo(d.ctx, row)
+							return err == nil, err
+						}
 						return false, c.details(row)
 					}
 				}
 				return false, errSessionListChanged
 			})
+			if d.ctx.Err() != nil {
+				return d.ctx.Err()
+			}
 			if err != nil || !refresh {
 				return err
 			}
@@ -212,4 +232,25 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 			return err
 		}
 	}
+}
+
+// prepareSwitch verifies both visibility and the ability to read the new
+// registration before ending presentation of the original one. It never
+// acquires write control or replays input from the previous attachment.
+func (s *mcpAttachSession) prepareSwitch(ctx context.Context, row mcpListedSession) (*mcpAttachSession, error) {
+	client, ok := s.client.(*instanceMCPClient)
+	if !ok || !client.scoped {
+		return nil, errors.New("switch requires the active command's authenticated Host instance")
+	}
+	next, err := attachUsingClient(ctx, client, s.endpoint, s.temporaryHost, "session_id", row.Reference, &row)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = next.ReadRecent(ctx, 1); err == nil {
+		_, err = next.ReadRecentActivity(ctx, 1)
+	}
+	if err != nil {
+		return nil, errors.Join(err, next.Close())
+	}
+	return next, nil
 }
