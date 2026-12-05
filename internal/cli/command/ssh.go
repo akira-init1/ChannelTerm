@@ -25,6 +25,8 @@ import (
 func runSSH(ctx context.Context, args []string, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
 	flags := flag.NewFlagSet("ssh", flag.ContinueOnError)
 	flags.SetOutput(output)
+	profileName := flags.String("profile", "", "SSH profile name or CP-ID")
+	ordinaryPath := flags.String("config", "", "ordinary configuration path (profiles are in sibling connections directory)")
 	port := flags.Int("port", 22, "SSH server port")
 	flags.IntVar(port, "p", 22, "alias for --port")
 	var identities identityFlags
@@ -47,7 +49,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	highlight := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
 	statusBar := flags.Bool("status-bar", true, "local interactive status bar; disables on complex VT/Unicode, long lines or resize")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm ssh USER@HOST [options]")
+		fmt.Fprintln(output, "Usage: channelterm ssh [USER@HOST] [--profile NAME] [options]")
 		fmt.Fprintln(output, "Open a key- or password-authenticated PTY shell. Use channelterm list to see its reference.")
 		fmt.Fprintln(output, "To join the first SSH Session from another terminal: channelterm attach SSH-1")
 		fmt.Fprintln(output, "By default this command owns the Host; Ctrl+] q closes it and its Sessions.")
@@ -69,21 +71,68 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		}
 		return err
 	}
-	if flags.NArg() != 1 {
-		return errors.New("ssh requires exactly one USER@HOST destination")
+	if flags.NArg() > 1 {
+		return errors.New("ssh accepts exactly one USER@HOST destination")
 	}
-	user, remoteHost, found := strings.Cut(flags.Arg(0), "@")
-	if !found || user == "" || remoteHost == "" {
-		return errors.New("SSH destination must be USER@HOST")
+	path := *ordinaryPath
+	if path == "" {
+		var err error
+		path, err = config.DefaultPath()
+		if err != nil {
+			return err
+		}
 	}
-	if strings.HasPrefix(remoteHost, "[") && strings.HasSuffix(remoteHost, "]") {
-		remoteHost = remoteHost[1 : len(remoteHost)-1]
+	var user, remoteHost string
+	if flags.NArg() == 1 {
+		var found bool
+		user, remoteHost, found = strings.Cut(flags.Arg(0), "@")
+		if !found || user == "" || remoteHost == "" {
+			return errors.New("SSH destination must be USER@HOST")
+		}
+		if strings.HasPrefix(remoteHost, "[") && strings.HasSuffix(remoteHost, "]") {
+			remoteHost = remoteHost[1 : len(remoteHost)-1]
+		}
 	}
-	if *port < 1 || *port > 65535 || *timeout <= 0 {
-		return errors.New("SSH port must be between 1 and 65535 and timeout must be positive")
+	request := config.SSHSettings{
+		Port: provided(flags, port, "port", "p"), Term: provided(flags, terminalType, "term"), KnownHosts: provided(flags, hosts, "known-hosts"),
+		ConnectTimeout: provided(flags, new(timeout.String()), "timeout"), WriteTimeout: provided(flags, new(writeTimeout.String()), "write-timeout"),
+		KeepaliveCount: provided(flags, keepAliveCount, "keepalive-count"), KeepaliveInterval: provided(flags, new(keepAlive.String()), "keepalive-interval"),
 	}
-	if *keepAlive < 0 || *keepAliveCount < 1 || *writeTimeout < 0 {
-		return errors.New("invalid SSH keepalive or write timeout")
+	if identities != nil {
+		values := []string(identities)
+		request.IdentityFiles = &values
+	}
+	profile, displaySettings, _, err := config.ResolveSSHConnection(path, *profileName, user, remoteHost, request)
+	if err != nil {
+		return err
+	}
+	user, remoteHost = profile.User, profile.Host
+	*port, *terminalType, *keepAliveCount = *profile.Port, *profile.Term, *profile.KeepaliveCount
+	// Resolution validates all duration strings, including combinations across layers.
+	*timeout, _ = time.ParseDuration(*profile.ConnectTimeout)
+	*writeTimeout, _ = time.ParseDuration(*profile.WriteTimeout)
+	*keepAlive, _ = time.ParseDuration(*profile.KeepaliveInterval)
+	if profile.KnownHosts != nil {
+		*hosts = *profile.KnownHosts
+	}
+	if profile.IdentityFiles != nil {
+		identities = identityFlags(*profile.IdentityFiles)
+	}
+	for i, path := range identities {
+		identities[i], err = expandSSHPath(path)
+		if err != nil {
+			return err
+		}
+	}
+	*hosts, err = expandSSHPath(*hosts)
+	if err != nil {
+		return err
+	}
+	if !flagWasProvided(flags, "highlight") {
+		*highlight = *displaySettings.Highlight
+	}
+	if !flagWasProvided(flags, "status-bar") {
+		*statusBar = *displaySettings.StatusBar
 	}
 	bindHost, _, splitErr := net.SplitHostPort(*listen)
 	if splitErr != nil || net.ParseIP(bindHost) == nil || !net.ParseIP(bindHost).IsLoopback() {
@@ -112,6 +161,9 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		KeepAliveInterval: *keepAlive, KeepAliveCountMax: *keepAliveCount, WriteTimeout: *writeTimeout,
 	}
 	identities.configure(&configuration)
+	if identities != nil && len(identities) == 0 {
+		configuration.PrivateKeyPaths = []string{}
+	}
 	useHost := *shared || flagWasProvided(flags, "endpoint")
 	if useHost && flagWasProvided(flags, "listen") {
 		return errors.New("--listen creates a Host and cannot be combined with --shared or --endpoint")
@@ -123,7 +175,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		return err
 	}
 	if useHost {
-		return runSharedSSH(ctx, *endpointFlag, configuration, *label, *askPassword, *askPassphrase, *highlight, *statusBar, input, output, interrupts)
+		return runSharedSSH(ctx, *endpointFlag, configuration, *label, *askPassword, *askPassphrase, attachmentDisplay{highlight: *highlight, statusBar: *statusBar, timestamps: *displaySettings.Timestamps}, input, output, interrupts)
 	}
 	if _, err := sshtransport.New(configuration); err != nil {
 		return err
@@ -256,7 +308,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		return err
 	}
 	ownerCtx := context.WithValue(hostCtx, localHTTPTokenKey{}, ownerToken)
-	display := attachmentDisplay{highlight: *highlight, statusBar: *statusBar}
+	display := attachmentDisplay{highlight: *highlight, statusBar: *statusBar, timestamps: *displaySettings.Timestamps}
 	return runAttachedSession(ownerCtx, endpoint, opened.Info.Metadata.Reference, display, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = host.Close() })
 }
 

@@ -25,12 +25,12 @@ type sshInteraction struct {
 // configureSSHAuthentication shares path resolution and interactive callbacks
 // between terminal and dedicated file connections. It never opens a connection.
 func configureSSHAuthentication(config *sshtransport.Config, input io.Reader, output io.Writer) error {
-	if config.PrivateKeyPath == "" && len(config.PrivateKeyPaths) == 0 || config.KnownHostsPath == "" {
+	if config.PrivateKeyPath == "" && config.PrivateKeyPaths == nil || config.KnownHostsPath == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return fmt.Errorf("resolve SSH configuration directory: %w", err)
 		}
-		if config.PrivateKeyPath == "" && len(config.PrivateKeyPaths) == 0 {
+		if config.PrivateKeyPath == "" && config.PrivateKeyPaths == nil {
 			for _, name := range []string{"id_ed25519", "id_rsa"} {
 				candidate := filepath.Join(home, ".ssh", name)
 				if _, err := os.Stat(candidate); !errors.Is(err, os.ErrNotExist) {
@@ -91,4 +91,15 @@ func (p sshInteraction) confirmHostKey(ctx context.Context, key sshtransport.Hos
 	prompt := fmt.Sprintf("The authenticity of host %q cannot be established.\r\n%s key fingerprint is %s.\r\nVerify this fingerprint with the server administrator.\r\nTrust and save this host key (yes/no)? ", key.Address, key.Algorithm, key.Fingerprint)
 	answer, err := terminalinput.ReadLine(ctx, p.input, p.output, prompt, false)
 	return strings.TrimSpace(string(answer)) == "yes", err
+}
+
+func expandSSHPath(path string) (string, error) {
+	if strings.HasPrefix(path, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, path[2:]), nil
+	}
+	return path, nil
 }

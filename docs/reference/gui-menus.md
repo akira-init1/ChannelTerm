@@ -772,9 +772,11 @@ Serial wake is always reset to off. Selecting a record in the full list prefills
 Failed connection attempts do not update successful-use history. Storage failure reports a notice
 without retrying the connection.
 
-These records are local form presets, separate from the Host-owned serial profiles shared with
-CLI. CLI has no persistent SSH profiles; this feature adds no CLI profile compatibility. Storage
-is shared by windows in the same GUI profile; independent simultaneous edits use last-writer wins.
+These history records replay the form values from an earlier connection. Editing or forgetting
+a history entry affects only that GUI's history. Windows within the same GUI profile share it
+and concurrent history edits use last-writer wins. The named serial profile selector reads the
+current shared TOML profiles from the Host. The CLI also supports named SSH profiles. See the
+[ordinary configuration reference](configuration.md) for their storage and revision checks.
 
 ### Terminal directory and naming
 

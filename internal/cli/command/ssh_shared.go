@@ -26,7 +26,7 @@ import (
 // runSharedSSH makes one creation request, then uses the regular attachment
 // lifecycle. Setup interrupts cancel prompts and HTTP; after setup the same
 // signal channel belongs to attach (Ctrl+C is terminal input).
-func runSharedSSH(ctx context.Context, endpoint string, c sshtransport.Config, label string, password, passphrase, highlight, statusBar bool, input io.Reader, output io.Writer, interrupts <-chan os.Signal) error {
+func runSharedSSH(ctx context.Context, endpoint string, c sshtransport.Config, label string, password, passphrase bool, display attachmentDisplay, input io.Reader, output io.Writer, interrupts <-chan os.Signal) error {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme != "http" || !net.ParseIP(u.Hostname()).IsLoopback() || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path == "" {
 		return errors.New("--endpoint requires an http URL with a numeric loopback address and MCP path")
@@ -63,7 +63,7 @@ func runSharedSSH(ctx context.Context, endpoint string, c sshtransport.Config, l
 	if _, err := fmt.Fprintf(output, "SSH Session %s\nShared Host: %s\nCtrl+] q detaches. Reattach: channelterm attach %s --endpoint %s\n", id, endpoint, id, endpoint); err != nil {
 		return err
 	}
-	return runAttachedSession(ctx, endpoint, id, attachmentDisplay{highlight: highlight, statusBar: statusBar}, input, output, newMCPAttachSession, interrupts, nil)
+	return runAttachedSession(ctx, endpoint, id, display, input, output, newMCPAttachSession, interrupts, nil)
 }
 
 var sharedSSHIdentifier = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,128}$`)

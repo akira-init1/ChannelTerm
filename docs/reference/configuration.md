@@ -523,7 +523,7 @@ describes folder membership and protocol filters.
 
 ## SSH CLI settings
 
-SSH connections use explicit CLI options and do not add TOML fields or saved profiles. The CLI
+SSH terminal connections accept profile settings and explicit CLI overrides. The CLI
 reads an optional private key and `known_hosts` from the user's `.ssh` directory unless paths are
 supplied. Interactive confirmation of an unknown server appends its public key to that trust file,
 creating the parent directory/file if needed (0700/0600 creation modes on Unix; Windows uses inherited
@@ -535,7 +535,7 @@ are separate from ChannelTerm TOML. No client key pair is generated or copied au
 The sharing Host uses the selected HTTP Host identity and independent client registrations. Login passwords
 are entered without echo and used only for authentication; they are never written to config,
 trust records, or Session metadata. No password CLI argument or environment variable is supported.
-Connection settings are not persisted. The `sftp` and `scp` commands use the same credential paths
+The `sftp` and `scp` commands use the same credential paths
 and interactive callbacks without adding TOML fields. Their dedicated connections do not need the
 HTTP Host's token or listener. See the [CLI reference](cli.md#ssh).
 

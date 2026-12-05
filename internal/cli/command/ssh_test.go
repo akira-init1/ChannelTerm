@@ -252,7 +252,7 @@ func TestSSHCommandSharesShellWithAttach(t *testing.T) {
 func TestSSHCommandHelpAndValidation(t *testing.T) {
 	for _, args := range [][]string{{"ssh", "--help"}, {"ssh", "user@host", "--help"}} {
 		var output bytes.Buffer
-		if err := Run(context.Background(), args, strings.NewReader(""), &output, io.Discard); err != nil || !strings.Contains(output.String(), "Usage: channelterm ssh USER@HOST") {
+		if err := Run(context.Background(), args, strings.NewReader(""), &output, io.Discard); err != nil || !strings.Contains(output.String(), "Usage: channelterm ssh [USER@HOST]") {
 			t.Fatalf("help=%s %v", &output, err)
 		}
 	}

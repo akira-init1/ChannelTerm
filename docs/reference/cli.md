@@ -679,6 +679,8 @@ physical open, so a saved profile may remain after an open failure.
 
 ## `ssh`
 
+Use `--profile NAME` to select a saved SSH login. Without a destination or selector, the command requests the protocol default. `--config PATH` selects the defaults file and its sibling profile directory. Explicit destinations bypass the default profile.
+
 Open an SSH PTY interactive shell on a new foreground Host or an existing local HTTP Host.
 
 ```bash
