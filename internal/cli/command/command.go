@@ -1209,11 +1209,6 @@ func rootCause(err error) error {
 	}
 }
 
-// escapePendingText confirms locally that Ctrl+] entered escape mode. Its
-// leading and trailing line breaks keep it readable beside unstructured remote
-// terminal output; it is never sent to the remote Session.
-var escapePendingText = []byte("\r\n[ChannelTerm] Terminal display paused. Connection remains active.\r\nf: Files          p: Permissions      g: Collaboration\r\nv: AI Valve       c: Control          u: Agents\r\nl: Connections    s: Settings         i: Information\r\nq: Quit           ?: Help             ]: Send Ctrl+]\r\nEsc: Return to terminal\r\nChannelTerm> ")
-
 // writeFailureText renders a remote-write failure locally. In particular, a
 // file-transfer lease remains visible to an attached human without detaching
 // the reader, so input can resume when the owner releases its lease.
@@ -1226,26 +1221,27 @@ func writeFailureText(err error) []byte {
 var escapeCancelledText = []byte("\r\n[ChannelTerm] Escape cancelled\r\n")
 
 // escapeHelpText is local CLI output and is never sent to the remote Session.
-var escapeHelpText = []byte("\r\nSelect a local page with one key. Enter submits a Matrix command. Esc returns to the preceding page. Use ] to send a literal Ctrl+] subject to input access.\r\n")
+const escapeHelpText = "\r\n[ChannelTerm] Menu help\r\n\r\nSelect a local page with one key. Enter submits a Matrix command.\r\nEsc returns to the preceding page. Use ] to send a literal Ctrl+] subject to input access.\r\n"
 
-var fileTransferUnavailableText = []byte("\r\n[ChannelTerm] File transfer is available from shared attach only.\r\n")
+var fileTransferUnavailableText = []byte("\r\n[ChannelTerm] File transfer is available from shared attach only.\r\n\r\n" + terminalMenuPrompt)
 
 // localEscapeHelp measures the displayed console on demand, including after a resize.
 // A pipe or unavailable measurement keeps the ordinary help with no guessed geometry.
 func localEscapeHelp(output io.Writer) []byte {
 	console, ok := output.(*os.File)
 	if !ok || console == nil {
-		return escapeHelpText
+		return escapeHelpForSize(terminalinput.Size{})
 	}
 	size, _ := terminalinput.ReadSize(console)
 	return escapeHelpForSize(size)
 }
 
 func escapeHelpForSize(size terminalinput.Size) []byte {
-	if size.Columns == 0 || size.Rows == 0 {
-		return escapeHelpText
+	text := escapeHelpText
+	if size.Columns > 0 && size.Rows > 0 {
+		text += fmt.Sprintf("\r\nAt a Linux serial shell prompt, match this window with: stty cols %d rows %d\r\n", size.Columns, size.Rows)
 	}
-	return fmt.Appendf(append([]byte(nil), escapeHelpText...), "\r\nAt a Linux serial shell prompt, match this window with: stty cols %d rows %d\r\n", size.Columns, size.Rows)
+	return []byte(text + "\r\n" + terminalMenuPrompt)
 }
 
 // promptTimestampStatusText reports a CLI-local presentation setting. It is
@@ -1261,7 +1257,7 @@ func promptTimestampStatusText(enabled bool) []byte {
 // unknownEscapeText explains a discarded local command without sending its
 // byte to the remote endpoint. The local menu stays open.
 func unknownEscapeText(command byte) []byte {
-	return []byte(fmt.Sprintf("\r\nUnknown menu key %q. Use ? for help.\r\n", command))
+	return []byte(fmt.Sprintf("\r\n[ChannelTerm] Unknown menu key %q. Use ? for help.\r\n\r\n"+terminalMenuPrompt, command))
 }
 
 // writeSession retries short successful writes so serial input is forwarded as

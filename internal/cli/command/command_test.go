@@ -64,12 +64,12 @@ func validateSerialOnly(_ context.Context, _ string, config serialtransport.Conf
 // TestEscapeHelpUsesCurrentConsoleSize covers a resized view and redirected output.
 func TestEscapeHelpUsesCurrentConsoleSize(t *testing.T) {
 	for _, size := range []terminalinput.Size{{Columns: 80, Rows: 24}, {Columns: 132, Rows: 36}} {
-		want := fmt.Sprintf("stty cols %d rows %d\r\n", size.Columns, size.Rows)
+		want := fmt.Sprintf("stty cols %d rows %d\r\n\r\nChannelTerm> ", size.Columns, size.Rows)
 		if got := string(escapeHelpForSize(size)); !strings.HasSuffix(got, want) {
 			t.Fatalf("help for %v = %q; want suffix %q", size, got, want)
 		}
 	}
-	if got := localEscapeHelp(io.Discard); !bytes.Equal(got, escapeHelpText) {
+	if got := localEscapeHelp(io.Discard); string(got) != escapeHelpText+"\r\nChannelTerm> " {
 		t.Fatalf("redirected output received a size hint: %q", got)
 	}
 }
@@ -916,6 +916,10 @@ func TestForwardInputForwardsControlCWithoutCancelling(t *testing.T) {
 	}
 }
 
+func renderedTerminalMenu() string {
+	return "\r\n" + strings.ReplaceAll(terminalMenu("").Render(0, true), "\n", "\r\n") + "ChannelTerm> "
+}
+
 // TestForwardInputControlCCancelsEscapePending verifies that Ctrl+C both exits
 // local escape mode and reaches the remote Session without unknown-command
 // feedback.
@@ -934,7 +938,7 @@ func TestForwardInputControlCCancelsEscapePending(t *testing.T) {
 	if got := string(terminal.writtenData()); got != "" {
 		t.Errorf("written input = %q, menu cancellation forwarded remote bytes", got)
 	}
-	if got := local.String(); got != string(escapePendingText)+string(escapeCancelledText) {
+	if got := local.String(); got != renderedTerminalMenu()+string(escapeCancelledText) {
 		t.Errorf("local output = %q, want only escape-pending feedback", got)
 	}
 }
@@ -951,7 +955,7 @@ func TestForwardInputDisplaysEscapePendingLocally(t *testing.T) {
 	if got := terminal.writtenData(); len(got) != 0 {
 		t.Errorf("written input = %q, want no remote input", got)
 	}
-	want := string(escapePendingText)
+	want := renderedTerminalMenu()
 	if got := local.String(); got != want {
 		t.Errorf("local output = %q, want %q", got, want)
 	}
@@ -970,7 +974,7 @@ func TestForwardInputCancelsEscapeLocally(t *testing.T) {
 	if got, want := string(terminal.writtenData()), ""; got != want {
 		t.Errorf("remote input = %q, want %q", got, want)
 	}
-	if got, want := local.String(), string(escapePendingText)+string(escapeCancelledText); got != want {
+	if got, want := local.String(), renderedTerminalMenu()+string(escapeCancelledText); got != want {
 		t.Errorf("local output = %q, want %q", got, want)
 	}
 }
@@ -1015,7 +1019,7 @@ func TestForwardInputHandlesEscapeCommands(t *testing.T) {
 	if got := string(terminal.writtenData()); got != "a\x1d" {
 		t.Errorf("written input = %q, want ab\\x1dcd", got)
 	}
-	if got := local.String(); strings.Count(got, string(escapePendingText)) != 3 || !strings.Contains(got, "Select a local page") || !strings.Contains(got, "Unknown menu key 'x'") {
+	if got := local.String(); strings.Count(got, renderedTerminalMenu()) != 3 || !strings.Contains(got, "Select a local page") || !strings.Contains(got, "Unknown menu key 'x'") {
 		t.Errorf("local escape output = %q, want pending prompts plus help and unknown command messages", got)
 	}
 }

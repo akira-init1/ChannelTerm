@@ -26,7 +26,22 @@ func (f profileProperty) field() interactive.Field {
 	if f.format == "bool" {
 		kind = interactive.Boolean
 	}
-	return interactive.Field{Key: f.key, Label: f.label, Kind: kind}
+	field := interactive.Field{Key: f.key, Label: f.label, Kind: kind}
+	switch f.path {
+	case "name":
+		field.ExampleValue = "Bench"
+	case "baud":
+		field.ExampleValue = "115200"
+	case "port":
+		if f.format == "int" {
+			field.ExampleValue = "2222"
+		}
+	case "encoding":
+		field.ExampleValue = "utf-8"
+	case "directory_mode":
+		field.ExampleValue = "tar"
+	}
+	return field
 }
 
 var serialWireFields = []profileProperty{
@@ -211,7 +226,8 @@ func editIdentities(ctx context.Context, c matrixConsole, p *config.SSHConnectio
 		for i, v := range paths {
 			page.Rows = append(page.Rows, interactive.Row{ID: strconv.Itoa(i), Cells: []string{v}})
 		}
-		fmt.Fprint(c.out, page.Render(c.width, true), "Esc: Cancel\n")
+		page.EscapeLabel = "Cancel"
+		fmt.Fprint(c.out, page.Render(c.renderWidth(), true))
 		line, err := c.prompt(ctx, page.Prompt)
 		if errors.Is(err, terminalinput.ErrPromptEscape) {
 			return nil
@@ -284,7 +300,8 @@ func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx cont
 		if err != nil {
 			return false, err
 		}
-		fmt.Fprint(c.out, page.Render(c.width, true), "Esc: Cancel\n")
+		page.EscapeLabel = "Cancel"
+		fmt.Fprint(c.out, page.Render(c.renderWidth(), true))
 		line, err := c.prompt(ctx, page.Prompt)
 		if errors.Is(err, terminalinput.ErrPromptEscape) {
 			return false, nil

@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-
-	"github.com/muesli/termenv"
 )
 
 // FieldKind determines the syntax and presentation of a Matrix field.
@@ -27,7 +25,9 @@ const (
 // Field describes a page-local binding. Keys are lowercase ASCII.
 type Field struct {
 	Key, Label string
-	Kind       FieldKind
+	// ExampleValue is a valid, non-sensitive assignment for this field, when available.
+	ExampleValue string
+	Kind         FieldKind
 }
 
 // Row belongs to one displayed snapshot. ID is opaque to the presentation layer.
@@ -40,7 +40,9 @@ type Row struct {
 // so its fields omit the row number. Only RowDefault accepts a bare list row.
 type Page struct {
 	Title, Scope, Prompt, Revision string
-	Property                       bool
+	// Instruction and EscapeLabel describe local controls handled outside Parse.
+	Instruction, EscapeLabel string
+	Property                 bool
 	// BooleanArgument permits one duration after an explicit enable, on approval pages.
 	BooleanArgument             bool
 	RowDefault                  string
@@ -159,97 +161,6 @@ func CellText(value string) string {
 			fmt.Fprintf(&b, "\\u%04x", r)
 		} else {
 			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
-// Render formats the snapshot for the given terminal width. Narrow terminals
-// get labelled rows so a long endpoint cannot hide a row's selection number.
-func (p Page) Render(width int, hints bool) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s | %s\n", CellText(p.Title), CellText(p.Scope))
-	headings := []string{"#"}
-	for _, f := range p.Fields {
-		headings = append(headings, f.heading())
-	}
-	lines := [][]string{headings}
-	for i, row := range p.Rows {
-		line := []string{strconv.Itoa(i + 1)}
-		for j := range p.Fields {
-			value := "-"
-			if j < len(row.Cells) {
-				value = CellText(row.Cells[j])
-			}
-			line = append(line, value)
-		}
-		lines = append(lines, line)
-	}
-	widths := make([]int, len(headings))
-	for _, line := range lines {
-		for j, s := range line {
-			widths[j] = max(widths[j], termenv.String(s).Width())
-		}
-	}
-	total := 2 * (len(widths) - 1)
-	for _, w := range widths {
-		total += w
-	}
-	if p.Property || width > 0 && total > width {
-		for _, line := range lines[1:] {
-			if !p.Property {
-				fmt.Fprintf(&b, "# %s\n", line[0])
-			}
-			for j, s := range line[1:] {
-				fmt.Fprintf(&b, "  %s  %s\n", headings[j+1], s)
-			}
-		}
-	} else {
-		for _, line := range lines {
-			for j, s := range line {
-				b.WriteString(s)
-				if j < len(line)-1 {
-					b.WriteString(strings.Repeat(" ", 2+widths[j]-termenv.String(s).Width()))
-				}
-			}
-			b.WriteByte('\n')
-		}
-	}
-	if len(p.Rows) == 0 {
-		b.WriteString("No entries.\n")
-	}
-	if hints {
-		prefix := "1"
-		if p.Property {
-			prefix = ""
-		}
-		if len(p.Rows) > 0 {
-			if !p.Property && p.RowDefault != "" {
-				fmt.Fprintf(&b, "Enter a row number to %s.\n", p.RowDefault)
-			}
-			var boolean, value bool
-			for _, f := range p.Fields {
-				switch {
-				case f.Kind == Boolean && !boolean:
-					fmt.Fprintf(&b, "Use %s%s+ or %s%s- to set %s.\n", prefix, f.Key, prefix, f.Key, f.Label)
-					boolean = true
-				case f.Kind == Value && !value:
-					fmt.Fprintf(&b, "Use %s%s=value or %s%s to edit %s.\n", prefix, f.Key, prefix, f.Key, f.Label)
-					value = true
-				}
-			}
-		}
-		var actions []string
-		if len(p.Rows) > 0 {
-			for _, f := range p.RowActions {
-				actions = append(actions, prefix+f.heading())
-			}
-		}
-		for _, f := range p.Actions {
-			actions = append(actions, f.heading())
-		}
-		if len(actions) > 0 {
-			fmt.Fprintln(&b, strings.Join(actions, "   "))
 		}
 	}
 	return b.String()

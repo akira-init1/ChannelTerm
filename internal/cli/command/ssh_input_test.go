@@ -46,7 +46,7 @@ func TestSSHOwnerRetainsConnectionAfterWriteRejection(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		forwardSSHOwnerInput(ctx, reader, terminal, write, write, func() error { return nil }, cancel, nil, func() {}, nil)
+		forwardSSHOwnerInput(ctx, reader, terminal, nil, write, write, func() error { return nil }, cancel, nil, func() {}, nil)
 	}()
 	writer.Write([]byte("rejected"))
 	waitSSHOutput(t, &output, "fixture session busy")
@@ -102,7 +102,7 @@ func TestSSHOwnerCancelsBlockedInput(t *testing.T) {
 			done := make(chan struct{})
 			go func() {
 				defer close(done)
-				forwardSSHOwnerInput(ctx, reader, attached, write, write, func() error { return nil }, cancel, (<-chan os.Signal)(nil), func() { close(terminal.closed) }, nil)
+				forwardSSHOwnerInput(ctx, reader, attached, nil, write, write, func() error { return nil }, cancel, (<-chan os.Signal)(nil), func() { close(terminal.closed) }, nil)
 			}()
 			if _, err := writer.Write([]byte("blocked input")); err != nil {
 				t.Fatal(err)

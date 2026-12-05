@@ -274,7 +274,8 @@ func TestSSHCommandHelpAndValidation(t *testing.T) {
 		{[]string{"user@host", "--write-timeout", "-1s"}, "timeout"},
 		{[]string{"user@host", "--listen", "0.0.0.0:1234"}, "loopback"},
 		{[]string{"user@host", "--listen", "localhost:1234"}, "loopback"},
-		{[]string{"user@host", "--identity", filepath.Join(t.TempDir(), "missing")}, "read SSH identity"},
+		// Validate the foreground opener even when another operator owns the default listener.
+		{[]string{"user@host", "--listen", "127.0.0.1:0", "--identity", filepath.Join(t.TempDir(), "missing")}, "read SSH identity"},
 	} {
 		err := runSSH(context.Background(), tc.args, strings.NewReader(""), io.Discard, nil)
 		if err == nil || !strings.Contains(err.Error(), tc.message) {

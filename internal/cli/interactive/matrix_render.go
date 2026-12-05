@@ -1,0 +1,223 @@
+package interactive
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"github.com/muesli/termenv"
+)
+
+const columnGap = 3
+
+// Render formats one append-only local page. The caller reads the prompt
+// separately so redirected snapshots can omit all interactive controls.
+func (p Page) Render(width int, hints bool) string {
+	if width <= 0 {
+		width = 80
+	}
+	sections := []string{"[ChannelTerm] " + CellText(p.Title)}
+	if p.Scope != "" {
+		sections = append(sections, CellText(p.Scope))
+	}
+	if len(p.Fields) > 0 {
+		sections = append(sections, p.table(width))
+	}
+	if hints {
+		if guide := p.guide(); guide != "" {
+			sections = append(sections, guide)
+		}
+		if keys := p.shortcuts(width); keys != "" {
+			sections = append(sections, keys)
+		}
+		return strings.Join(sections, "\n\n") + "\n\n"
+	}
+	return strings.Join(sections, "\n\n") + "\n"
+}
+
+func cellWidth(s string) int { return termenv.String(s).Width() }
+
+func columnWidths(rows [][]string, columns int) []int {
+	widths := make([]int, columns)
+	for _, row := range rows {
+		for i, s := range row {
+			widths[i] = max(widths[i], cellWidth(s))
+		}
+	}
+	return widths
+}
+
+func fits(widths []int, width int) bool {
+	total := columnGap * (len(widths) - 1)
+	for _, w := range widths {
+		total += w
+	}
+	return total <= width
+}
+
+// writeRow pads only between cells, using display columns rather than UTF-8 bytes.
+func writeRow(b *strings.Builder, row []string, widths []int) {
+	for i, s := range row {
+		b.WriteString(s)
+		if i+1 < len(row) {
+			b.WriteString(strings.Repeat(" ", columnGap+widths[i]-cellWidth(s)))
+		}
+	}
+	b.WriteByte('\n')
+}
+
+func ruledTable(rows [][]string, widths []int) string {
+	var b strings.Builder
+	writeRow(&b, rows[0], widths)
+	rule := make([]string, len(widths))
+	for i, w := range widths {
+		rule[i] = strings.Repeat("-", w)
+	}
+	writeRow(&b, rule, widths)
+	for _, row := range rows[1:] {
+		writeRow(&b, row, widths)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+func (p Page) table(width int) string {
+	headings := []string{"#"}
+	for _, f := range p.Fields {
+		headings = append(headings, f.heading())
+	}
+	rows := [][]string{headings}
+	for i, r := range p.Rows {
+		row := []string{strconv.Itoa(i + 1)}
+		for j := range p.Fields {
+			s := "-"
+			if j < len(r.Cells) {
+				s = CellText(r.Cells[j])
+			}
+			row = append(row, s)
+		}
+		rows = append(rows, row)
+	}
+	widths := columnWidths(rows, len(headings))
+	if !p.Property && fits(widths, width) {
+		table := ruledTable(rows, widths)
+		if len(p.Rows) == 0 {
+			table += "\nNo entries."
+		}
+		return table
+	}
+	if len(p.Rows) == 0 {
+		return "No entries."
+	}
+	var records []string
+	for _, row := range rows[1:] {
+		fields := [][]string{{"Field", "Value"}}
+		for j, s := range row[1:] {
+			fields = append(fields, []string{headings[j+1], s})
+		}
+		widths := columnWidths(fields, 2)
+		var record string
+		if fits(widths, width) {
+			record = ruledTable(fields, widths)
+		} else {
+			// Long paths or a narrow console: keep the complete value, and
+			// let the terminal wrap it without pushing other fields off screen.
+			var b strings.Builder
+			for _, field := range fields[1:] {
+				fmt.Fprintf(&b, "%s\n  %s\n", field[0], field[1])
+			}
+			record = strings.TrimSuffix(b.String(), "\n")
+		}
+		if !p.Property {
+			record = "# " + row[0] + "\n" + record
+		}
+		records = append(records, record)
+	}
+	return strings.Join(records, "\n\n")
+}
+
+func (p Page) guide() string {
+	var lines []string
+	if p.Instruction != "" {
+		return p.Instruction
+	}
+	if len(p.Rows) == 0 {
+		if len(p.Fields) == 0 && len(p.Actions) > 0 {
+			return "Enter a shortcut."
+		}
+		return ""
+	}
+	prefix := "1"
+	if p.Property {
+		prefix = ""
+	} else if p.RowDefault != "" {
+		lines = append(lines, "Enter a row number to "+p.RowDefault+".")
+	}
+	var boolean, value *Field
+	for i := range p.Fields {
+		f := &p.Fields[i]
+		if f.Kind == Boolean && boolean == nil {
+			boolean = f
+		}
+		if f.Kind == Value && value == nil {
+			value = f
+		}
+	}
+	var examples []string
+	if boolean != nil {
+		key := prefix + boolean.Key
+		lines = append(lines, "[key] +/- Enable/Disable")
+		examples = append(examples, "Example: "+key+"+ or "+key+"- for "+boolean.Label+".")
+	}
+	if value != nil {
+		key := prefix + value.Key
+		example := key + " to edit " + value.Label + "."
+		if value.ExampleValue != "" {
+			example = key + "=" + value.ExampleValue + " or " + example
+		}
+		lines = append(lines, "(key) = Set value")
+		examples = append(examples, "Example: "+example)
+	}
+	if len(examples) == 0 && len(p.RowActions) > 0 {
+		f := p.RowActions[0]
+		examples = append(examples, "Example: "+prefix+f.Key+" for "+f.Label+".")
+	}
+	if len(examples) > 0 && len(lines) > 0 {
+		lines = append(lines, "")
+	}
+	return strings.Join(append(lines, examples...), "\n")
+}
+
+func (p Page) shortcuts(width int) string {
+	var labels []string
+	if len(p.Rows) > 0 {
+		prefix := "1"
+		if p.Property {
+			prefix = ""
+		}
+		for _, f := range p.RowActions {
+			labels = append(labels, prefix+f.heading())
+		}
+	}
+	for _, f := range p.Actions {
+		labels = append(labels, f.heading())
+	}
+	if p.EscapeLabel != "" {
+		labels = append(labels, "Esc: "+p.EscapeLabel)
+	}
+	for cols := min(3, len(labels)); cols > 0; cols-- {
+		var rows [][]string
+		for start := 0; start < len(labels); start += cols {
+			rows = append(rows, labels[start:min(start+cols, len(labels))])
+		}
+		widths := columnWidths(rows, cols)
+		if cols > 1 && !fits(widths, width) {
+			continue
+		}
+		var b strings.Builder
+		for _, row := range rows {
+			writeRow(&b, row, widths)
+		}
+		return strings.TrimSuffix(b.String(), "\n")
+	}
+	return ""
+}

@@ -28,7 +28,7 @@ func (d *attachInputDispatcher) filesPage(c matrixConsole) error {
 	page := interactive.Page{Title: "Files", Scope: scope, Prompt: "ChannelTerm:file> ", Actions: []interactive.Field{
 		{Key: "s", Label: "Send", Kind: interactive.ActionField}, {Key: "r", Label: "Receive", Kind: interactive.ActionField}, {Key: "b", Label: "Browse remote directory", Kind: interactive.ActionField}, {Key: "j", Label: "Retained checkpoints", Kind: interactive.ActionField}, {Key: "o", Label: "Saved transfer settings", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Back", Kind: interactive.ActionField}}}
 	for d.ctx.Err() == nil && d.transferDone == nil {
-		if _, err := io.WriteString(c.out, page.Render(c.width, true)); err != nil {
+		if _, err := io.WriteString(c.out, page.Render(c.renderWidth(), true)); err != nil {
 			return err
 		}
 		line, err := c.prompt(d.ctx, page.Prompt)

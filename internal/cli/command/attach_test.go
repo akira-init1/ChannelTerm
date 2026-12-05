@@ -805,7 +805,7 @@ func TestRunAttachEscapeQuitDetachesWithoutClosingSession(t *testing.T) {
 	if client.closeCount() != 1 {
 		t.Errorf("attach Close calls = %d, want 1", client.closeCount())
 	}
-	if got := output.String(); !strings.HasSuffix(got, string(escapePendingText)+"Detached.\r\n") {
+	if got := output.String(); !strings.HasSuffix(got, "ChannelTerm> Detached.\r\n") {
 		t.Errorf("CLI output = %q, want escape feedback followed by detach status", got)
 	}
 }
@@ -875,7 +875,7 @@ func TestRunAttachKeepsEscapePendingWhileSessionOutputArrives(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatalf("runAttach() error = %v", err)
 	}
-	if got := output.String(); !strings.Contains(got, string(escapePendingText)) || !strings.Contains(got, "device output\r\n") {
+	if got := output.String(); !strings.Contains(got, "[ChannelTerm] Terminal menu") || !strings.Contains(got, "device output\r\n") {
 		t.Errorf("CLI output = %q, want local escape feedback and unchanged remote output", got)
 	}
 }
@@ -920,7 +920,7 @@ func TestRunAttachCleansUpAfterSessionErrorDuringEscapePending(t *testing.T) {
 	if got := client.writtenData(); len(got) != 0 {
 		t.Errorf("remote input = %x, want no escape-prefix bytes", got)
 	}
-	if got := output.String(); !strings.Contains(got, string(escapePendingText)) {
+	if got := output.String(); !strings.Contains(got, "[ChannelTerm] Terminal menu") {
 		t.Errorf("CLI output = %q, want local escape feedback before cleanup", got)
 	}
 }

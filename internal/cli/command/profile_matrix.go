@@ -24,7 +24,7 @@ type matrixConsole struct {
 	attachProfile   func(context.Context, config.UserDefaults, mcpListedSession) error
 	profileSessions func(context.Context) ([]mcpListedSession, error)
 	out             io.Writer
-	width           int
+	outputTerminal  *os.File
 	prompt          func(context.Context, string) (string, error)
 	confirm         func(context.Context, string) (bool, error)
 }
@@ -33,11 +33,11 @@ func standaloneMatrix(input io.Reader, output io.Writer, plain bool) matrixConso
 	console := matrixConsole{out: output}
 	in, inOK := input.(*os.File)
 	out, outOK := output.(*os.File)
-	if plain || !inOK || !outOK || !term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(out.Fd())) {
-		return console
+	if outOK && out != nil && term.IsTerminal(int(out.Fd())) {
+		console.outputTerminal = out
 	}
-	if size, err := terminalinput.ReadSize(out); err == nil {
-		console.width = int(size.Columns)
+	if plain || !inOK || in == nil || console.outputTerminal == nil || !term.IsTerminal(int(in.Fd())) {
+		return console
 	}
 	console.prompt = func(ctx context.Context, prompt string) (string, error) {
 		data, err := terminalinput.ReadMatrixLine(ctx, in, output, prompt)
@@ -129,7 +129,9 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if err != nil {
+			if hostListenerRefused(err) {
+				page.Scope += " | Host offline"
+			} else if err != nil {
 				page.Scope += " | Host inventory unavailable: " + err.Error()
 			}
 			addProfileUsage(&page, defaults, list, sessions, err == nil)

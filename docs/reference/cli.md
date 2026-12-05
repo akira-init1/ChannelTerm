@@ -1572,6 +1572,12 @@ and [control semantics](mcp-tools.md#session-control).
 
 ### Connected management menu
 
+Human Matrix pages start with a `[ChannelTerm]` title and show the review scope on a separate line. Blank lines separate the table, input guidance, shortcuts and local prompt. Tables have a rule below the column headings. On narrow terminals, labelled records keep each row number and its full values together.
+
+Shortcuts read left to right, with up to three aligned columns. Refreshing after a resize measures the new width and can reduce the layout to two columns or one. For example, on a populated profile list, `1n=Bench` sets the first name and `1n` opens its editor. A Boolean field such as `[w] Write` uses `1w+` or `1w-`. Property pages omit the row number. Empty lists show only available page actions.
+
+Refresh appends another snapshot to the terminal history. A plain snapshot omits interactive guidance and the prompt. JSON and JSON Lines retain their machine formats.
+
 Press Ctrl+] once. Choose **Files**, **Permissions**, **Collaboration**, **AI Valve**, **Control**, **Agents**, **Connections**, **Settings**, or **Information** with the displayed key. A Matrix subpage accepts a line followed by Enter. Esc returns one level. In the main menu Esc or Ctrl+C resumes this terminal view. A literal closing bracket sends the configured escape byte subject to normal write authorization. Unknown keys and pasted tails after a return stay local.
 
 Inside the menu, **Connections** lists the local profiles alongside registrations visible to this attachment. Use the same profile forms to save edits for the next connection. Opening a fresh login uses the standalone CLI. On an interactive console, **Connections** can switch to another open Session on the same authenticated Host. The CLI confirms the registration, prepares the new attachment and checks read access while the original is still open. It drops pending console input, ends the old view and starts fresh output cursors. Failed preparation leaves the original attachment available. The foreground SSH owner retains Host shutdown responsibility and releases its original PTY resize watcher when switching.

@@ -42,13 +42,55 @@ func TestMatrixSelectionUsesDisplayedIdentityAndExactValues(t *testing.T) {
 }
 
 func TestMatrixNarrowUnicodeRowsAndEmptyHints(t *testing.T) {
-	p := Page{Title: "Profiles", Scope: "User", Fields: []Field{{Key: "n", Label: "Name", Kind: Value}}, Rows: []Row{{ID: "id", Cells: []string{"板e\u0301\x1b[2J"}}}}
+	p := Page{Title: "Profiles", Scope: "User", Fields: []Field{{Key: "n", Label: "Name", Kind: Value, ExampleValue: "Bench"}}, Rows: []Row{{ID: "id", Cells: []string{"板e\u0301\x1b[2J"}}}}
 	got := p.Render(9, true)
-	if strings.ContainsRune(got, 27) || !strings.Contains(got, "# 1\n  (n) Name  板e\u0301\\u001b[2J") || !strings.Contains(got, "1n=value") {
+	if strings.ContainsRune(got, 27) || !strings.Contains(got, "# 1\n(n) Name\n  板e\u0301\\u001b[2J") || !strings.Contains(got, "1n=Bench") {
 		t.Fatal(got)
 	}
 	p.Rows = nil
 	if got = p.Render(80, true); strings.Contains(got, "1n") || !strings.Contains(got, "No entries.") {
 		t.Fatal(got)
+	}
+}
+
+func TestMatrixSectionsAndPlainSnapshot(t *testing.T) {
+	p := Page{Title: "Profiles", Scope: "Local", RowDefault: "connect", Fields: []Field{
+		{Key: "n", Label: "Name", Kind: Value, ExampleValue: "Bench"}, {Key: "w", Label: "Write", Kind: Boolean}},
+		Rows: []Row{{ID: "first", Cells: []string{"Lab", "OFF"}}}, RowActions: []Field{{Key: "i", Label: "Details", Kind: ActionField}},
+		Actions: []Field{{Key: "a", Label: "Add", Kind: ActionField}, {Key: "q", Label: "Quit", Kind: ActionField}}}
+	plain := "[ChannelTerm] Profiles\n\nLocal\n\n#   (n) Name   [w] Write\n-   --------   ---------\n1   Lab        OFF\n"
+	if got := p.Render(80, false); got != plain {
+		t.Fatalf("plain output:\n%s", got)
+	}
+	want := plain + "\nEnter a row number to connect.\n[key] +/- Enable/Disable\n(key) = Set value\n\nExample: 1w+ or 1w- for Write.\nExample: 1n=Bench or 1n to edit Name.\n\n1i: Details   a: Add   q: Quit\n\n"
+	if got := p.Render(80, true); got != want {
+		t.Fatalf("interactive output:\n%s", got)
+	}
+	p.Property = true
+	if got := p.Render(80, true); !strings.Contains(got, "Field       Value\n--------") || !strings.Contains(got, "Example: w+ or w-") || strings.Contains(got, "1n=") {
+		t.Fatal(got)
+	}
+	p.Rows = nil
+	if got := p.Render(80, true); strings.Contains(got, "Example:") || strings.Contains(got, "1i:") || !strings.Contains(got, "a: Add") {
+		t.Fatal(got)
+	}
+}
+
+func TestShortcutColumnsFollowDisplayWidth(t *testing.T) {
+	p := Page{Title: "Menu", Actions: []Field{
+		{Key: "a", Label: "板", Kind: ActionField}, {Key: "b", Label: "Go", Kind: ActionField}, {Key: "c", Label: "Up", Kind: ActionField},
+		{Key: "d", Label: "On", Kind: ActionField}, {Key: "e", Label: "e\u0301x", Kind: ActionField}, {Key: "f", Label: "No", Kind: ActionField}}}
+	for _, tc := range []struct {
+		width int
+		keys  string
+	}{
+		{120, "a: 板   b: Go   c: Up\nd: On   e: e\u0301x   f: No"},
+		{21, "a: 板   b: Go   c: Up\nd: On   e: e\u0301x   f: No"},
+		{20, "a: 板   b: Go\nc: Up   d: On\ne: e\u0301x   f: No"},
+		{12, "a: 板\nb: Go\nc: Up\nd: On\ne: e\u0301x\nf: No"},
+	} {
+		if got := p.Render(tc.width, true); got != "[ChannelTerm] Menu\n\nEnter a shortcut.\n\n"+tc.keys+"\n\n" {
+			t.Errorf("width %d:\n%s", tc.width, got)
+		}
 	}
 }

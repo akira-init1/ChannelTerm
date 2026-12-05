@@ -32,14 +32,26 @@ func (d *attachInputDispatcher) setMenuView(v *attachmentMenuView) {
 	}
 }
 
+const terminalMenuPrompt = "ChannelTerm> "
+
 func (d *attachInputDispatcher) drawMenu() error {
+	var scope string
 	if d.menuView != nil {
-		label := interactive.CellText(d.menuView.endpoint + " " + d.menuView.ref)
-		if err := d.writeLocal([]byte("\r\n[ChannelTerm] " + label)); err != nil {
-			return err
-		}
+		scope = strings.TrimSpace(d.menuView.endpoint + " " + d.menuView.ref)
 	}
-	return d.writeLocal(escapePendingText)
+	c := d.localConsole()
+	_, err := io.WriteString(c.out, "\n"+terminalMenu(scope).Render(c.renderWidth(), true)+terminalMenuPrompt)
+	return err
+}
+
+func terminalMenu(scope string) interactive.Page {
+	return interactive.Page{Title: "Terminal menu", Scope: scope, Instruction: "Terminal display paused. Connection remains active.\nPress a shortcut key.", EscapeLabel: "Return to terminal",
+		Actions: []interactive.Field{
+			{Key: "f", Label: "Files", Kind: interactive.ActionField}, {Key: "p", Label: "Permissions", Kind: interactive.ActionField}, {Key: "g", Label: "Collaboration", Kind: interactive.ActionField},
+			{Key: "v", Label: "AI Valve", Kind: interactive.ActionField}, {Key: "c", Label: "Control", Kind: interactive.ActionField}, {Key: "u", Label: "Agents", Kind: interactive.ActionField},
+			{Key: "l", Label: "Connections", Kind: interactive.ActionField}, {Key: "s", Label: "Settings", Kind: interactive.ActionField}, {Key: "i", Label: "Information", Kind: interactive.ActionField},
+			{Key: "q", Label: "Quit", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "]", Label: "Send Ctrl+]", Kind: interactive.ActionField},
+		}}
 }
 
 // The line editor obtains all bytes from the existing attachment pump. A
@@ -105,11 +117,7 @@ func (d *attachInputDispatcher) localConsole() matrixConsole {
 		}
 		return strings.EqualFold(line, "y"), err
 	}}
-	if f, ok := d.console.(*os.File); ok {
-		if size, err := terminalinput.ReadSize(f); err == nil {
-			c.width = int(size.Columns)
-		}
-	}
+	c.outputTerminal, _ = d.console.(*os.File)
 	return c
 }
 

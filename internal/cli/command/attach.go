@@ -382,7 +382,7 @@ func runAttachmentView(ctx context.Context, endpoint, id string, display attachm
 	go func() {
 		defer close(inputDone)
 		if onInputEnd != nil {
-			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, screen.toggleTimestamp, cancel, interrupts, func() {
+			forwardSSHOwnerInput(attachCtx, input, attached, originalOutput, writeLocalOutput, writeLocalStatus, screen.toggleTimestamp, cancel, interrupts, func() {
 				if next.Load() == nil {
 					onInputEnd()
 				}
