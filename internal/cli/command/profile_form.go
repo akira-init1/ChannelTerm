@@ -241,6 +241,10 @@ func editIdentities(ctx context.Context, c matrixConsole, p *config.SSHConnectio
 			continue
 		}
 		switch cmd.Key {
+		case "?":
+			if err := c.help(ctx, page); err != nil {
+				return err
+			}
 		case "a":
 			path, err := c.prompt(ctx, "Identity file path: ")
 			if errors.Is(err, terminalinput.ErrPromptEscape) {
@@ -333,6 +337,9 @@ func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx cont
 		}
 		switch {
 		case cmd.Key == "?":
+			if err := c.help(ctx, page); err != nil {
+				return false, err
+			}
 			continue
 		case cmd.Key == "j":
 			if ssh, ok := any(&draft).(*config.SSHConnection); ok {

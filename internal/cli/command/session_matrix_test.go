@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -99,6 +100,9 @@ func TestSessionOfflinePageRefreshDetailsAndExit(t *testing.T) {
 	var out bytes.Buffer
 	keys := []string{"?", "i", "r", "q"}
 	c := matrixConsole{out: &out, prompt: func(ctx context.Context, prompt string) (string, error) {
+		if prompt == "ChannelTerm:help> " && len(keys) == 3 && strings.Contains(out.String(), "Sessions Help") {
+			return "", terminalinput.ErrPromptEscape
+		}
 		if prompt != "ChannelTerm:session> " || len(keys) == 0 {
 			t.Fatal(prompt)
 		}
@@ -112,7 +116,7 @@ func TestSessionOfflinePageRefreshDetailsAndExit(t *testing.T) {
 	if err := showSessionList(t.Context(), c, nil, server.URL); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(out.String(), "[ChannelTerm] Sessions") != 3 || !strings.Contains(out.String(), "Host: Offline") || !strings.Contains(out.String(), server.URL) || strings.Contains(out.String(), "Release all") {
+	if strings.Count(out.String(), "[ChannelTerm] Sessions\n") != 3 || !strings.Contains(out.String(), "Host: Offline") || !strings.Contains(out.String(), server.URL) || strings.Contains(out.String(), "Release all") {
 		t.Fatal(out.String())
 	}
 	out.Reset()

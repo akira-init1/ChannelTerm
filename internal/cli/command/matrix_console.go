@@ -75,6 +75,9 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 				case "q":
 					return false, nil
 				case "?":
+					if err := c.help(ctx, page); err != nil {
+						return false, err
+					}
 					if err := render(); err != nil {
 						return false, err
 					}
@@ -103,4 +106,19 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 
 func matrixNavigation() []interactive.Field {
 	return []interactive.Field{{Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Quit", Kind: interactive.ActionField}}
+}
+
+func (c matrixConsole) help(ctx context.Context, page interactive.Page) error {
+	if _, err := io.WriteString(c.out, page.Help()); err != nil {
+		return err
+	}
+	for {
+		_, err := c.prompt(ctx, "ChannelTerm:help> ")
+		if errors.Is(err, terminalinput.ErrPromptEscape) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
 }

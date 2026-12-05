@@ -94,3 +94,17 @@ func TestShortcutColumnsFollowDisplayWidth(t *testing.T) {
 		}
 	}
 }
+
+func TestHelpUsesOnlyDisplayedRowsAndBindings(t *testing.T) {
+	p := Page{Title: "Serial", RowDefault: "connect", Fields: []Field{{Key: "n", Label: "Channel", Kind: Value, ExampleValue: "Board"}}, Rows: []Row{{ID: "opaque"}}, Actions: []Field{{Key: "r", Label: "Refresh", Kind: ActionField}}}
+	text := p.Help()
+	for _, want := range []string{"Serial Help", "1n=Board", "r  Refresh", "Esc: Back"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in %s", want, text)
+		}
+	}
+	p.Rows = nil
+	if strings.Contains(p.Help(), "1n") {
+		t.Fatal("empty list advertised a row edit")
+	}
+}

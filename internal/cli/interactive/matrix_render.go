@@ -265,3 +265,42 @@ func numberedMenu(items []string, width int) string {
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
+
+// Help describes the commands accepted by this snapshot without fetching data.
+func (p Page) Help() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "[ChannelTerm] %s Help\n\n", CellText(p.Title))
+	for i, label := range p.Menu {
+		fmt.Fprintf(&b, "%2d  %s\n", i+1, CellText(label))
+	}
+	prefix := ""
+	if !p.Property {
+		prefix = "1"
+	}
+	if len(p.Rows) > 0 {
+		if p.RowDefault != "" {
+			fmt.Fprintf(&b, "1  Select row 1 to %s.\n", p.RowDefault)
+		}
+		for _, f := range p.Fields {
+			key := prefix + f.Key
+			switch f.Kind {
+			case Boolean:
+				fmt.Fprintf(&b, "%s+ / %s-  Enable or disable %s.\n", key, key, f.Label)
+			case Value:
+				fmt.Fprintf(&b, "%s  Edit %s", key, f.Label)
+				if f.ExampleValue != "" {
+					fmt.Fprintf(&b, " (example: %s=%s)", key, f.ExampleValue)
+				}
+				b.WriteString(".\n")
+			}
+		}
+		for _, f := range p.RowActions {
+			fmt.Fprintf(&b, "%s%s  %s\n", prefix, f.Key, f.Label)
+		}
+	}
+	for _, f := range p.Actions {
+		fmt.Fprintf(&b, "%s  %s\n", f.Key, f.Label)
+	}
+	b.WriteString("\nEsc: Back\n\n")
+	return b.String()
+}

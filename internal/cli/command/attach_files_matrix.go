@@ -42,6 +42,9 @@ func (d *attachInputDispatcher) filesPage(c matrixConsole) error {
 		if err == nil {
 			switch cmd.Key {
 			case "?":
+				if err := c.help(d.ctx, page); err != nil {
+					return err
+				}
 				continue
 			case "s", "r":
 				direction := "send"
