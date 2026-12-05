@@ -313,7 +313,7 @@ This describes an external-tool workflow, not native-platform validation of ever
    Logs produced by the stopped inferior naturally pause until it resumes.
 
 This path does not create a ChannelTerm debug bridge or use `rsp-client`, `debug_bridge_report`, or
-`debug_bridge_restore`. `gdb-list` lists ChannelTerm bridges, not this independent TCP connection.
+`debug_bridge_restore`. `debug list` lists ChannelTerm bridges, not this independent TCP connection.
 Serial activity remains visible to shared terminal readers; external GDB commands/results stay in
 the debugger's own output unless separately presented by the operating client. After detach, verify
 the target/server state and clean up only this operation's server or tunnel as appropriate; the
@@ -455,8 +455,8 @@ renewal extends that limit.
 From another terminal with access to the same HTTP Host and its existing authentication setup, run:
 
 ```powershell
-channelterm gdb-list
-channelterm gdb-list --json
+channelterm debug list
+channelterm debug list --json
 ```
 
 The table associates each actual TCP port/address with its Session, serial target, state, and
@@ -468,7 +468,7 @@ nor affect target I/O. They time out after ten seconds and can be cancelled with
 
 The list contains no private connection material. Continue using the saved descriptor with
 `rsp-client`; the listed address is not an unauthenticated `target remote IP:PORT` endpoint.
-See the [CLI contract](../reference/cli.md#gdb-list) for fields and snapshot semantics.
+See the [CLI contract](../reference/cli.md#debug-list) for fields and snapshot semantics.
 
 ### Connect independent GDB from WSL2
 
@@ -658,8 +658,8 @@ commands if behavior differs. Never include the owner, connection token, or priv
 ## Observe all registered debug paths
 
 ```sh
-channelterm gdb-list --all
-channelterm gdb-list --all --json
+channelterm debug list --all
+channelterm debug list --all --json
 ```
 
 These query the existing Host's unified read-only snapshot. Omitting `--all` preserves the

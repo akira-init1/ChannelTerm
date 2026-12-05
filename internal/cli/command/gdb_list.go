@@ -21,15 +21,16 @@ import (
 // runGDBList queries one existing Host without attaching or renewing any bridge.
 // The bounded query and caller cancellation affect only this observation.
 func runGDBList(ctx context.Context, args []string, output io.Writer, list func(context.Context, string) ([]app.BridgeSummary, error)) error {
-	flags := flag.NewFlagSet("gdb-list", flag.ContinueOnError)
+	flags := flag.NewFlagSet("debug list", flag.ContinueOnError)
 	flags.SetOutput(output)
 	endpoint := flags.String("endpoint", defaultMCPEndpoint, "Session Host MCP HTTP endpoint to query")
 	all := flags.Bool("all", false, "include managed GDB and registered external observations")
 	jsonOutput := flags.Bool("json", false, "write one JSON result object")
+	plain := flags.Bool("plain", false, "write one text snapshot")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm gdb-list [--endpoint URL] [--json] [--all]")
+		fmt.Fprintln(output, "Usage: channelterm debug list [--endpoint URL] [--json] [--all]")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "List all unfinished external GDB bridges and their actual TCP ports in one existing Host.")
 		fmt.Fprintln(output, "Includes disconnected bridges until finalization. Does not renew leases, connect to GDB, or scan OS ports.")
@@ -47,8 +48,11 @@ func runGDBList(ctx context.Context, args []string, output io.Writer, list func(
 		flags.Usage()
 		return nil
 	}
+	if *plain && *jsonOutput {
+		return errors.New("select at most one of --json and --plain")
+	}
 	if flags.NArg() != 0 {
-		return fmt.Errorf("unexpected gdb-list argument %q", flags.Arg(0))
+		return fmt.Errorf("unexpected debug list argument %q", flags.Arg(0))
 	}
 	address := strings.TrimSpace(*endpoint)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)

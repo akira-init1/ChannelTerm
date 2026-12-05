@@ -183,7 +183,7 @@ func runFile(ctx context.Context, args []string, output io.Writer, newAttach att
 }
 
 func runFileWithDependencies(ctx context.Context, args []string, output io.Writer, dependencies fileCommandDependencies) error {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		writeFileUsage(output)
 		return nil
 	}

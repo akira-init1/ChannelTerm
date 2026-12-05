@@ -337,7 +337,7 @@ Behalten Sie Windows-Treiber und Linux-Toolchain: Das serielle Gerät bleibt unt
 (gdb) detach
 ```
 
-4. Unter Windows zeigen `channelterm gdb-list` und `channelterm gdb-list --json` Brückenports und Zustände. Prüfen Sie nach GDB detach, dass das Board wieder in der Shell ist, und rufen Sie `debug_bridge_restore` mit dem gesicherten TTY-Zustand auf, um das gemeinsame Terminal weiterzuverwenden.
+4. Unter Windows zeigen `channelterm debug list` und `channelterm debug list --json` Brückenports und Zustände. Prüfen Sie nach GDB detach, dass das Board wieder in der Shell ist, und rufen Sie `debug_bridge_restore` mit dem gesicherten TTY-Zustand auf, um das gemeinsame Terminal weiterzuverwenden.
 
 Bei dieser seriellen Brücke kann die KI tatsächliche Befehle und Beobachtungen mit `debug_bridge_report` im angehängten Terminal melden. Die Einträge sind als KI-Berichte gekennzeichnet, nicht als vollständiges automatisches GDB-Protokoll.
 

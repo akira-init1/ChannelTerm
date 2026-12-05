@@ -18,6 +18,23 @@ import (
 	mcpadapter "github.com/akira-init1/ChannelTerm/internal/mcp"
 )
 
+func TestDebugListAndFileCommandGrammar(t *testing.T) {
+	for _, test := range []struct {
+		args []string
+		ok   bool
+	}{
+		{[]string{"debug", "--help"}, true}, {[]string{"debug", "list", "--help"}, true}, {[]string{"debug", "unknown"}, false},
+		{[]string{"debug", "list", "--plain", "--json"}, false}, {[]string{"gdb-list", "--help"}, false},
+		{[]string{"file", "--help"}, true}, {[]string{"file", "help"}, false},
+	} {
+		var output bytes.Buffer
+		err := Run(t.Context(), test.args, strings.NewReader(""), &output, io.Discard)
+		if (err == nil) != test.ok || test.ok && !strings.Contains(output.String(), "Usage:") {
+			t.Errorf("%v: %v %s", test.args, err, &output)
+		}
+	}
+}
+
 func TestGDBListFormattingAndEmptyResults(t *testing.T) {
 	item := app.BridgeSummary{BridgeID: "RSP-example", SessionID: "opaque-session", SessionRef: "SER-1", Target: "TEST\t\x1b[31m", Address: "[::1]:47123", Port: 47123, State: "disconnected"}
 	for _, jsonOutput := range []bool{false, true} {
@@ -80,7 +97,7 @@ func TestGDBListHelpValidationAndQueryErrors(t *testing.T) {
 			return nil, nil
 		})
 		help := args[0] == "--help" || args[0] == "-h"
-		if help && (err != nil || !strings.Contains(output.String(), "Usage: channelterm gdb-list")) || !help && err == nil {
+		if help && (err != nil || !strings.Contains(output.String(), "Usage: channelterm debug list")) || !help && err == nil {
 			t.Fatalf("args %v: %v, %s", args, err, output.String())
 		}
 	}
@@ -139,7 +156,7 @@ func TestGDBListQueriesAuthenticatedHost(t *testing.T) {
 		}
 	}()
 	for _, jsonOutput := range []bool{false, true} {
-		args := []string{"gdb-list", "--endpoint", server.URL}
+		args := []string{"debug", "list", "--endpoint", server.URL}
 		if jsonOutput {
 			args = append(args, "--json")
 		}
@@ -168,7 +185,7 @@ func TestGDBListQueriesAuthenticatedHost(t *testing.T) {
 	}
 	t.Setenv(httpAuthTokenEnvVar, "EXAMPLE-WRONG-TOKEN")
 	var output bytes.Buffer
-	if err := Run(ctx, []string{"gdb-list", "--endpoint", server.URL, "--json"}, strings.NewReader(""), &output, io.Discard); err == nil || output.Len() != 0 {
+	if err := Run(ctx, []string{"debug", "list", "--endpoint", server.URL, "--json"}, strings.NewReader(""), &output, io.Discard); err == nil || output.Len() != 0 {
 		t.Fatalf("unauthorized query: %v, %s", err, output.String())
 	}
 	// The original authenticated client remains usable after an observer fails.
@@ -203,7 +220,7 @@ func TestGDBListInterruptCancelsHTTPQuery(t *testing.T) {
 	done := make(chan error, 1)
 	var output bytes.Buffer
 	go func() {
-		done <- RunWithInterrupts(ctx, []string{"gdb-list", "--endpoint", server.URL, "--json"}, strings.NewReader(""), &output, io.Discard, interrupts)
+		done <- RunWithInterrupts(ctx, []string{"debug", "list", "--endpoint", server.URL, "--json"}, strings.NewReader(""), &output, io.Discard, interrupts)
 	}()
 	select {
 	case <-entered:

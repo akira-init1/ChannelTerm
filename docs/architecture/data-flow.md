@@ -462,7 +462,7 @@ window observations; no generic remote command or cancellation capability crosse
 Host serial bridge / managed GDB state + explicitly registered external MI reports
     -> Application.DebugOverview (bounded public snapshots, no renewal or target I/O)
     -> debug_overview MCP adapter
-        -> CLI gdb-list --all table/JSON
+        -> CLI debug list --all table/JSON
         -> Electron Main validation -> fixed IPC -> Debug sidebar
 ```
 

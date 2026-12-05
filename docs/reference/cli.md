@@ -11,7 +11,7 @@ channelterm attach --help
 channelterm events --help
 channelterm diagnostics --help
 channelterm file --help
-channelterm gdb-list --help
+channelterm debug list --help
 channelterm init --help
 channelterm install --help
 channelterm list --help
@@ -300,8 +300,7 @@ and a UTC RFC 3339 build timestamp. Tagged release artifacts use the injected re
 version and target platform come from the compiled binary. An unknown command returns an error and
 the process exits with status 1.
 
-The top-level help currently lists `attach`, `events`, `file`, `gdb-list`, `init`, `install`, `list`,
-`mcp`, `rsp-client`, `serial`, `ssh`, `sftp`, `scp`, `uninstall`, `help`, and `version`.
+Top-level help groups commands by connections, files, Agent access, and observation or setup. Run a command with `--help` to inspect its options before opening a connection.
 
 ## `install` and `uninstall`
 
@@ -1104,7 +1103,7 @@ During a managed `debug` lease, attachment rendering suppresses the correspondin
 range. Ordinary input receives the Host's busy error; local escape controls remain available.
 Use MCP debug interrupt/stop tools, then wait for verified shell recovery before typing commands.
 See [GDB workflow](../getting-started/gdb-debugging.md). Managed GDB control remains MCP-only;
-[`gdb-list`](#gdb-list) observes external bridges.
+[`debug list`](#debug-list) observes external bridges.
 
 Examples:
 
@@ -1480,9 +1479,9 @@ Plain `list` does not keep devices open. A reclaimed Session cannot be reattache
 its endpoint again. A Host that exits does not wake on HTTP traffic. No input or interrupted command
 is replayed by cleanup, reconnection or a later launch.
 
-## `gdb-list`
+## `debug list`
 
-`channelterm gdb-list` queries all unfinished external GDB/RSP bridges in one existing MCP HTTP
+`channelterm debug list` queries all unfinished external GDB/RSP bridges in one existing MCP HTTP
 Host. It defaults to the usual local Host endpoint; `--endpoint URL` selects another Host using
 the configured Host credential. Both inventory modes require Host-wide read access. A delegated
 instance scoped to a target or operation cannot enumerate the Host. The command does not start a Host, scan OS ports, query other
@@ -1507,9 +1506,9 @@ nor send target bytes; cancelling the query leaves bridge lifetimes unchanged. L
 still require the authenticated [`rsp-client`](#rsp-client) helper, not a raw GDB TCP connection.
 
 ```powershell
-channelterm gdb-list
-channelterm gdb-list --json
-channelterm gdb-list --endpoint http://127.0.0.1:37099/mcp
+channelterm debug list
+channelterm debug list --json
+channelterm debug list --endpoint http://127.0.0.1:37099/mcp
 ```
 
 An empty inventory exits successfully with `No active external GDB bridges.` or `bridges: []` in
@@ -1565,9 +1564,9 @@ receive it through `CHANNELTERM_HTTP_AUTH_TOKEN`. `clients remove CL-...` revoke
 future requests without stopping an in-flight operation. The ID is public and
 cannot be used as a credential. See [credential storage and boundaries](configuration.md#independent-http-client-credentials).
 
-### Unified GDB overview (`gdb-list --all`)
+### Unified GDB overview (`debug list --all`)
 
-`gdb-list --all [--endpoint URL] [--json]` queries `debug_overview` with the same ten-second
+`debug list --all [--endpoint URL] [--json]` queries `debug_overview` with the same ten-second
 observation deadline and authentication as the bridge port query. The table includes operation
 ID/name, mode, full optional Session ID, independent connection/target/tunnel state, evidence
 source, registered client ID, update time, staleness and role-labelled endpoints. Unknown and

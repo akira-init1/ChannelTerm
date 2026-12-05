@@ -173,8 +173,15 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "list" {
 		return runList(ctx, args[1:], output)
 	}
-	if len(args) > 0 && args[0] == "gdb-list" {
-		return runGDBList(ctx, args[1:], output, listMCPBridges)
+	if len(args) > 0 && args[0] == "debug" {
+		if len(args) == 1 || args[1] == "--help" || args[1] == "-h" {
+			_, err := fmt.Fprintln(output, "Usage: channelterm debug list [--endpoint URL] [--all] [--plain | --json]")
+			return err
+		}
+		if args[1] != "list" {
+			return fmt.Errorf("unknown debug command %q; use debug list", args[1])
+		}
+		return runGDBList(ctx, args[2:], output, listMCPBridges)
 	}
 	if len(args) > 0 && args[0] == "mcp" {
 		return runMCP(ctx, args[1:], output)
@@ -220,34 +227,31 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "A serial and SSH terminal for everyday use, device debugging and authorized Agent access.")
 		fmt.Fprintln(output)
-		fmt.Fprintln(output, "Commands:")
-		fmt.Fprintln(output, "  grants  Manage Agent business permissions on the executing Host")
-		fmt.Fprintln(output, "  valve   Inspect, open or close AI device access on the executing Host")
-		fmt.Fprintln(output, "  collab  Manage time- and resource-scoped Agent approvals on this Host")
-		fmt.Fprintln(output, "  control Inspect the original takeover and cleanup receipt")
-		fmt.Fprintln(output, "  channel Manage saved Channels and request authorized SSH login")
-		fmt.Fprintln(output, "  clients Manage independent local Host client credentials")
-		fmt.Fprintln(output, "  agent   Manage Agent identities and access, and monitor MCP tool calls")
-		fmt.Fprintln(output, "  diagnostics Export a Session diagnostic ZIP to this machine")
-		fmt.Fprintln(output, "  attach  Attach to a Session hosted by local MCP HTTP")
-		fmt.Fprintln(output, "  events  Stream structured events from a shared Session")
-		fmt.Fprintln(output, "  task    Inspect and acknowledge interrupted Host tasks")
-		fmt.Fprintln(output, "  file    Send or receive a file through a shared Session")
-		fmt.Fprintln(output, "  gdb-list List GDB bridge ports or unified registered debug state")
-		fmt.Fprintln(output, "  help    Show this help message")
-		fmt.Fprintln(output, "  init    Configure supported MCP clients")
-		fmt.Fprintln(output, "  install Install ChannelTerm for the current user")
-		fmt.Fprintln(output, "  list    List local devices, saved profiles, and MCP sessions")
-		fmt.Fprintln(output, "  release Release a serial port, SSH Session, or all connections on one Host")
-		fmt.Fprintln(output, "  mcp     Start the Session Host MCP server")
-		fmt.Fprintln(output, "  rsp-client Connect external GDB to an authenticated RSP bridge")
-		fmt.Fprintln(output, "  config  Read and edit local defaults and connection profiles as JSON")
-		fmt.Fprintln(output, "  serial  Connect to a serial port")
-		fmt.Fprintln(output, "  ssh     Open and share an SSH interactive shell")
-		fmt.Fprintln(output, "  sftp    Transfer files and manage remote files over SFTP")
-		fmt.Fprintln(output, "  scp     Transfer files using the legacy SCP protocol")
-		fmt.Fprintln(output, "  uninstall Remove the current-user ChannelTerm installation")
-		fmt.Fprintln(output, "  version Show the version")
+		fmt.Fprintln(output, `Connections:
+  list                         Inspect devices, profiles and running Sessions
+  serial | ssh                 Open a terminal or list saved profiles
+  attach | release             Join or release a shared Session
+  channel                      Manage saved Channels and verified bindings
+  config                       Read or edit ordinary settings and profiles
+
+Files:
+  file                         Transfer through a shared Session or manage checkpoints
+  sftp | scp                   Transfer over a dedicated SSH connection
+
+Agents and access:
+  agent | clients              Manage registered identities and credentials
+  grants | collab              Manage business permissions and collaboration approvals
+  valve | control              Inspect device access and human takeover receipts
+
+Observation and setup:
+  debug list                   Inspect registered GDB bridges and debug state
+  events | diagnostics | task  Inspect activity, collect diagnostics or review interruptions
+  mcp | init                   Run a Host or configure an MCP client
+  install | uninstall          Manage the per-user installation
+  rsp-client                   Relay an authenticated external GDB connection
+  version | help               Print version information or this help
+
+Use COMMAND --help for syntax and command-specific examples.`)
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Options:")
 		flags.PrintDefaults()

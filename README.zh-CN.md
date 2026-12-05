@@ -315,7 +315,7 @@ flowchart TB
 (gdb) detach
 ```
 
-4. 在 Windows 上用 `channelterm gdb-list` 或 `channelterm gdb-list --json` 查看桥接端口与状态。GDB detach 后，确认板端已返回 shell，再携带保存的 TTY 状态调用 `debug_bridge_restore`，恢复共享终端使用。
+4. 在 Windows 上用 `channelterm debug list` 或 `channelterm debug list --json` 查看桥接端口与状态。GDB detach 后，确认板端已返回 shell，再携带保存的 TTY 状态调用 `debug_bridge_restore`，恢复共享终端使用。
 
 使用此串口桥接时，AI 可通过 `debug_bridge_report` 将实际执行的命令和观察结果报告到已连接终端，方便你跟随调试。这些内容明确标记为 AI 报告，并非完整的 GDB 自动操作记录。
 

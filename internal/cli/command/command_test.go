@@ -119,7 +119,7 @@ func TestRunHelpDescribesSharedHumanAndAIAccess(t *testing.T) {
 	if !strings.Contains(got, "A serial and SSH terminal for everyday use, device debugging and authorized Agent access.") {
 		t.Errorf("run(--help) output = %q, want shared human and AI access description", got)
 	}
-	if !strings.Contains(got, "ssh     Open and share an SSH interactive shell") {
+	if !strings.Contains(got, "serial | ssh") || !strings.Contains(got, "Open a terminal or list saved profiles") {
 		t.Errorf("help is missing the SSH command: %s", got)
 	}
 	for _, unsupported := range []string{"Telnet"} {

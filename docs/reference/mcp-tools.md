@@ -1320,7 +1320,7 @@ The list is read-only: it sends no target bytes and renews no heartbeat or lease
 affects only the query. Clients with Host-wide read access can observe bridge
 IDs, addresses, and the listed Session metadata without individual bridge owners. The result omits
 all capabilities, connection descriptors, fingerprints, error messages, and terminal/debugger output. The CLI exposes this observation
-as [`gdb-list`](cli.md#gdb-list).
+as [`debug list`](cli.md#debug-list).
 
 The management, single-status, and reporting calls below require the secret management `owner`
 (32..128 characters on start). Management ownership is distinct from the generated connection
@@ -1492,7 +1492,7 @@ credentials. It does not retroactively cancel work already accepted.
 ## Unified debug observation
 
 `debug_overview` takes `{}` and returns `{observed_at, operations}` from the same Application
-used by `channelterm gdb-list --all`. It is read-only, needs no per-operation capability and
+used by `channelterm debug list --all`. It is read-only, needs no per-operation capability and
 never renews a heartbeat/lease, opens a target, scans ports/processes or reads terminal text.
 The bounded inventory includes unfinished external serial bridges, retained managed runs and
 explicit external registrations (at most 128 of each). Collection copies each owner's state;
