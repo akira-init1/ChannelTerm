@@ -180,6 +180,8 @@ The HTTP server requires registered Bearer credentials and defaults to a loopbac
 
 For this example, enable Host writes for the Agent and grant `exec` on the verified terminal registration.
 
+On the executing Host, open the Master Valve, check the Channel Valve and approve `terminal.exec` for this Agent and registration with `channelterm collab start`. All clients using that Agent credential share the approval. Restarting the Host ends it. [CLI workflow](docs/reference/cli.md#approve-an-agent-on-a-terminal).
+
 This example uses a client that supplies the required terminal control metadata. A standard MCP client sending only the target and command cannot currently run `terminal_exec`.
 
 An attached CLI renders an Agent command as a local `AI` activity block. `terminal_exec` keeps that

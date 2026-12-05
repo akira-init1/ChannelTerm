@@ -187,6 +187,8 @@ Der HTTP-Host verlangt registrierte Bearer-Zugangsdaten und lauscht standardmä�
 
 Für dieses Beispiel muss der Host Schreibzugriffe des Agenten erlauben. Erteile dem Agenten außerdem die Berechtigung `exec` für die geprüfte Terminalregistrierung.
 
+Öffnen Sie auf dem ausführenden Host das Master Valve, prüfen Sie das Channel Valve und geben Sie mit `channelterm collab start` die Operation `terminal.exec` für diesen Agenten und diese Registrierung frei. Alle Clients mit denselben Agent-Zugangsdaten teilen die Freigabe. Ein Host-Neustart beendet sie. [CLI-Anleitung](docs/reference/cli.md#approve-an-agent-on-a-terminal).
+
 Dieses Beispiel setzt einen Client voraus, der die erforderlichen Steuerungsmetadaten mitsendet. Ein Standard-MCP-Client kann `terminal_exec` derzeit nicht allein mit Ziel und Befehl ausführen.
 
 Eine verbundene CLI zeigt einen Agent-Befehl als lokalen `AI`-Aktivitätsblock an. `terminal_exec` hält diesen Befehl aus der History eines inaktiven Bash-Prompts heraus. Die folgenden Zeilen bleiben die rohe Terminalausgabe des Geräts. Sobald die kurze Befehls-Lease freigegeben wird, kann der Mensch wieder tippen:

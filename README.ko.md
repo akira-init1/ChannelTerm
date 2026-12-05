@@ -181,6 +181,8 @@ HTTP Host는 등록된 Bearer 인증 정보를 요구하며 기본적으로 루�
 
 이 예제에서는 Host에서 에이전트의 쓰기를 허용하고, 연결 대상을 확인한 터미널 등록에 `exec` 권한을 부여합니다.
 
+실행을 담당하는 Host에서 Master Valve를 열고 Channel Valve 상태를 확인한 뒤, `channelterm collab start`로 해당 Agent와 터미널 등록에 `terminal.exec`를 허용합니다. 동일한 Agent 자격 증명을 사용하는 클라이언트는 이 승인을 공유합니다. Host를 다시 시작하면 승인이 종료됩니다. [CLI 사용 절차](docs/reference/cli.md#approve-an-agent-on-a-terminal).
+
 이 예제는 터미널 제어 메타데이터를 보내는 클라이언트를 사용합니다. 대상과 명령만 보내는 표준 MCP 클라이언트에서는 현재 `terminal_exec`를 실행할 수 없습니다.
 
 연결된 CLI는 Agent 명령을 로컬 `AI` 활동 블록으로 표시합니다. `terminal_exec`는 해당 명령을 유휴 Bash 프롬프트의 기록에 남기지 않습니다. 블록 다음에 나오는 줄은 여전히 장치의 원시 터미널 출력이며, 짧은 명령 임대가 해제되면 사람이 다시 입력할 수 있습니다.

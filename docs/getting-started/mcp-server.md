@@ -175,6 +175,12 @@ After starting the Host, use the human CLI to inspect its Master Valve with
 authorized Agent access. Close it with `channelterm valve close`. Human
 management and the device connection keep their existing lifetimes.
 
+For Agent terminal input or managed commands, inspect the live registration
+and its business grant, then approve the matching effect with
+`channelterm collab start`. Clients sharing that Agent credential share the
+approval. The client must still support the private control required by the
+tool. [CLI approval workflow](../reference/cli.md#approve-an-agent-on-a-terminal).
+
 ```powershell
 channelterm mcp --transport http
 ```

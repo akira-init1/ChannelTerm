@@ -187,6 +187,8 @@ El Host HTTP exige credenciales Bearer registradas y escucha solo en loopback de
 
 Para este ejemplo, habilita la escritura del agente en el Host y concédele el permiso `exec` en el registro verificado del terminal.
 
+En el Host que ejecutará la operación, abra la Master Valve, compruebe la Channel Valve y autorice `terminal.exec` para este Agent y este registro con `channelterm collab start`. Todos los clientes que usan la misma credencial del Agent comparten la autorización. Reiniciar el Host la finaliza. [Guía de la CLI](docs/reference/cli.md#approve-an-agent-on-a-terminal).
+
 Este ejemplo requiere un cliente que envíe los metadatos de control del terminal. Un cliente MCP estándar que solo envíe el destino y el comando aún no puede ejecutar `terminal_exec`.
 
 Una CLI conectada muestra un comando del agente como un bloque local de actividad `AI`. `terminal_exec` evita que el comando entre en el historial de un prompt Bash inactivo. Las líneas siguientes siguen siendo la salida sin procesar del dispositivo, y la persona puede volver a escribir cuando se libera la breve concesión del comando:

@@ -179,6 +179,8 @@ HTTP Host は登録済み Bearer 認証情報を要求し、既定ではルー�
 
 この例では、Host でエージェントの書き込みを許可し、接続先を確認した端末の登録に `exec` 権限を付与します。
 
+実行側の Host で Master Valve を開き、Channel Valve を確認してから、`channelterm collab start` で対象の Agent と端末登録に `terminal.exec` を許可します。同じ Agent 認証情報を使うクライアントはこの許可を共有します。Host を再起動すると許可は終了します。[CLI の手順](docs/reference/cli.md#approve-an-agent-on-a-terminal)。
+
 この例では端末の制御メタデータを送信できるクライアントを使用します。対象とコマンドだけを送る標準 MCP クライアントでは、現在 `terminal_exec` を実行できません。
 
 接続中の CLI は Agent のコマンドをローカルの `AI` アクティビティブロックとして表示します。`terminal_exec` はそのコマンドをアイドル状態の Bash の履歴に残しません。ブロックに続く行はデバイスの生の端末出力であり、短いコマンドリースが解放されると人間が再び入力できます。

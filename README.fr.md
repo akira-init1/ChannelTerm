@@ -188,6 +188,8 @@ Le Host HTTP exige des identifiants Bearer enregistrés et écoute uniquement su
 
 Pour cet exemple, autorisez l’agent à écrire sur le Host et accordez-lui le droit `exec` sur le terminal dont vous avez vérifié l’enregistrement.
 
+Sur le Host qui exécutera la commande, ouvrez la Master Valve, vérifiez la Channel Valve et autorisez `terminal.exec` pour cet Agent et cet enregistrement avec `channelterm collab start`. Tous les clients utilisant le même identifiant secret d’Agent partagent cette autorisation. Elle prend fin au redémarrage du Host. [Guide CLI](docs/reference/cli.md#approve-an-agent-on-a-terminal).
+
 Cet exemple nécessite un client qui transmet les métadonnées de contrôle du terminal. Un client MCP standard qui envoie uniquement la cible et la commande ne peut pas encore exécuter `terminal_exec`.
 
 Un CLI connecté affiche une commande de l’agent dans un bloc local d’activité `AI`. `terminal_exec` évite d’inscrire cette commande dans l’historique d’une invite Bash inactive. Les lignes suivantes restent la sortie brute du terminal de l’appareil, et l’utilisateur peut de nouveau saisir du texte une fois le court bail de commande libéré :

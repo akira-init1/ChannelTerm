@@ -171,6 +171,8 @@ HTTP Host 要求已註冊的 Bearer 憑據，預設僅監聽回環位址。本�
 
 執行此範例前，請在 Host 上允許該 Agent 寫入，核實終端登錄後再授予它 `exec` 權限。
 
+在執行作業的 Host 上開啟 Master Valve，確認 Channel Valve 狀態，再用 `channelterm collab start` 為該 Agent 和本次終端機登錄核准 `terminal.exec`。使用同一 Agent 憑證的用戶端共用這次核准，Host 重新啟動後核准即失效。[CLI 操作流程](docs/reference/cli.md#approve-an-agent-on-a-terminal)。
+
 本例使用可傳送終端機控制中繼資料的用戶端。僅傳送目標與命令的標準 MCP 用戶端，目前無法執行 `terminal_exec`。
 
 已連線的 CLI 會將 Agent 命令顯示為本機 `AI` 活動區塊。`terminal_exec` 不會將該命令寫入閒置 Bash 提示符的歷程記錄；區塊之後的內容仍是裝置的原始終端機輸出，短期命令租約釋放後，人類即可繼續輸入：
