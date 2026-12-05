@@ -148,6 +148,37 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 		cmd.Env = append(os.Environ(), "CHANNELTERM_HTTP_AUTH_TOKEN="+credential)
 		return cmd.CombinedOutput()
 	}
+	manage := func(edit app.BusinessGrantRequest) app.BusinessGrantView {
+		t.Helper()
+		edit.AgentID, edit.ChannelID = agent.ID, saved.ID
+		data, err := json.Marshal(edit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "grants.json")
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		out, err := call(operator, "grants", path)
+		var view app.BusinessGrantView
+		if err != nil || json.Unmarshal(out, &view) != nil || view.Generation != q.Generation {
+			t.Fatal("management CLI", err, string(out))
+		}
+		return view
+	}
+	operate := func(args ...string) {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, binary, append(args, "--endpoint", endpoint)...)
+		cmd.Env = append(os.Environ(), "CHANNELTERM_HTTP_AUTH_TOKEN="+operator)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("operator %s: %v %s", args[0], err, out)
+		}
+	}
+	approve := func(effects string) {
+		t.Helper()
+		state := manage(app.BusinessGrantRequest{Action: "inspect"})
+		operate("collab", "start", "--channel", saved.ID, "--agent", agent.ID, "--registration", state.Registration, "--effects", effects)
+	}
 	policy := filepath.Join(t.TempDir(), "policy.json")
 	publish := func() {
 		t.Helper()
@@ -202,10 +233,12 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 		}
 		snapshot[path] = contents
 	}
+	operate("valve", "open")
 	open(false)
 	<-peer.pty
 	open(true)
 	first := newBusinessAgent(t, ctx, endpoint, token, saved.ID)
+	approve("terminal.exec,terminal.write")
 	before := first.exercise("before")
 	interrupted := first.blockTransfer("crash", peer)
 	first.close()
@@ -214,32 +247,16 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	if peer.authenticated.Load() != 1 {
 		t.Fatal("restart initiated a login")
 	}
+	operate("valve", "open")
 	open(false)
 	<-peer.pty
 	after := newBusinessAgent(t, ctx, endpoint, token, saved.ID)
+	approve("terminal.exec,terminal.write")
 	if next := after.exercise("after"); next == before {
 		t.Fatal("registration generation reused after crash")
 	}
 	checkInterruptedBusinessTask(t, ctx, interrupted)
 	running := after.blockTransfer("revoke", peer)
-	manage := func(edit app.BusinessGrantRequest) app.BusinessGrantView {
-		t.Helper()
-		edit.AgentID, edit.ChannelID = agent.ID, saved.ID
-		data, err := json.Marshal(edit)
-		if err != nil {
-			t.Fatal(err)
-		}
-		path := filepath.Join(t.TempDir(), "grants.json")
-		if err := os.WriteFile(path, data, 0600); err != nil {
-			t.Fatal(err)
-		}
-		out, err := call(operator, "grants", path)
-		var view app.BusinessGrantView
-		if err != nil || json.Unmarshal(out, &view) != nil || view.Generation != q.Generation {
-			t.Fatal("management CLI", err, string(out))
-		}
-		return view
-	}
 	state := manage(app.BusinessGrantRequest{Action: "inspect"})
 	edit := app.BusinessGrantRequest{Action: "grant", ExecutorID: state.ExecutorID, Generation: state.Generation, Lifetime: "temporary", Operation: "file.sftp.send", Registration: state.Registration, Root: root, Target: &state.Channel}
 	manage(edit)
@@ -274,6 +291,7 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	after.tool("terminal_read", map[string]any{"channel_id": saved.ID}, false)
 	tempExec := app.BusinessGrantRequest{Action: "grant", ExecutorID: state.ExecutorID, Generation: state.Generation, Lifetime: "temporary", Operation: "terminal.exec", Registration: state.Registration, Target: &state.Channel}
 	state = manage(tempExec)
+	approve("terminal.exec")
 	if !slices.Contains(state.Effective, tempExec.Operation) {
 		t.Fatal("temporary command grant missing", state)
 	}
@@ -297,6 +315,7 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 		}
 	}
 	endpoint, _ = start()
+	operate("valve", "open")
 	if _, err := call(token, "connect", saved.ID); err == nil || peer.authenticated.Load() != 2 {
 		t.Fatal("withdrawn permission survived a second crash", err)
 	}
