@@ -108,3 +108,14 @@ func TestHelpUsesOnlyDisplayedRowsAndBindings(t *testing.T) {
 		t.Fatal("empty list advertised a row edit")
 	}
 }
+
+func TestMixedRowsShowApplicableExamples(t *testing.T) {
+	p := Page{Rows: []Row{{ID: "inactive", Unavailable: []string{"w", "d"}}, {ID: "active", Unavailable: []string{"d"}}},
+		Fields:     []Field{{Key: "w", Label: "Write", Kind: Boolean}},
+		RowActions: []Field{{Key: "d", Label: "Delete", Kind: ActionField}}}
+	for _, output := range []string{p.Render(80, true), p.Help()} {
+		if !strings.Contains(output, "2w+") || strings.Contains(output, "1w+") || strings.Contains(output, "Delete") {
+			t.Fatalf("misleading mixed-row example: %s", output)
+		}
+	}
+}

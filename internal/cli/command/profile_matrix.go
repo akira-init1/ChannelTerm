@@ -477,6 +477,6 @@ func addSerialDiscovery(p *interactive.Page, d config.UserDefaults, saved int, p
 			}
 			cells = append(cells, ref, "Found")
 		}
-		p.Rows = append(p.Rows, interactive.Row{ID: "port:" + port.Name, Cells: cells})
+		p.Rows = append(p.Rows, interactive.Row{ID: "port:" + port.Name, Cells: cells, Unavailable: []string{"p", "b", "d", "m"}})
 	}
 }

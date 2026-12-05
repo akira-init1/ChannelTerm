@@ -52,7 +52,16 @@ func (s connectionInventory) page(endpoint string, long bool, transports, kinds 
 		if long {
 			cells = append(cells, id)
 		}
-		p.Rows = append(p.Rows, interactive.Row{ID: key, Cells: cells})
+		row := interactive.Row{ID: key, Cells: cells}
+		switch kind {
+		case "Profile":
+			row.Unavailable = []string{"a"}
+		case "Device":
+			row.Unavailable = []string{"e"}
+		default:
+			row.Unavailable = []string{"a", "e"}
+		}
+		p.Rows = append(p.Rows, row)
 	}
 	for _, v := range s.serial.Connections {
 		ref, state := "-", "Unknown"

@@ -60,7 +60,11 @@ func showAgentList(ctx context.Context, c matrixConsole, endpoint string) error 
 			} else if row.WriteAllowed {
 				state = "ON"
 			}
-			page.Rows = append(page.Rows, interactive.Row{ID: row.ID, Cells: []string{row.Name, row.Type, row.Status, state}})
+			item := interactive.Row{ID: row.ID, Cells: []string{row.Name, row.Type, row.Status, state}}
+			if row.Status != "active" {
+				item.Unavailable = []string{"w"}
+			}
+			page.Rows = append(page.Rows, item)
 		}
 		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
 			if cmd.Key == "a" {

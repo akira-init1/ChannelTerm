@@ -34,6 +34,8 @@ type Field struct {
 type Row struct {
 	ID    string
 	Cells []string
+	// Unavailable lists bindings that do not apply to this displayed object.
+	Unavailable []string
 }
 
 // Page is a local management snapshot. A property page operates on a single object,

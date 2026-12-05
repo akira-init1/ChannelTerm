@@ -2,6 +2,7 @@ package interactive
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -143,6 +144,21 @@ func (p Page) table(width int) string {
 	return strings.Join(records, "\n\n")
 }
 
+// exampleKey picks a real row for mixed inventories such as discovered devices
+// beside saved profiles. Business handlers still revalidate the chosen object.
+func (p Page) exampleKey(f Field) string {
+	for i, row := range p.Rows {
+		if slices.Contains(row.Unavailable, f.Key) {
+			continue
+		}
+		if p.Property {
+			return f.Key
+		}
+		return strconv.Itoa(i+1) + f.Key
+	}
+	return ""
+}
+
 func (p Page) guide(width int) string {
 	var lines []string
 	if p.Instruction != "" {
@@ -154,15 +170,15 @@ func (p Page) guide(width int) string {
 		}
 		return ""
 	}
-	prefix := "1"
-	if p.Property {
-		prefix = ""
-	} else if p.RowDefault != "" {
+	if !p.Property && p.RowDefault != "" {
 		lines = append(lines, "Enter a row number to "+p.RowDefault+".")
 	}
 	var boolean, value *Field
 	for i := range p.Fields {
 		f := &p.Fields[i]
+		if p.exampleKey(*f) == "" {
+			continue
+		}
 		if f.Kind == Boolean && boolean == nil {
 			boolean = f
 		}
@@ -172,12 +188,12 @@ func (p Page) guide(width int) string {
 	}
 	var examples []string
 	if boolean != nil {
-		key := prefix + boolean.Key
+		key := p.exampleKey(*boolean)
 		lines = append(lines, "[key] +/- Enable/Disable")
 		examples = append(examples, "Example: "+key+"+ or "+key+"- for "+boolean.Label+".")
 	}
 	if value != nil {
-		key := prefix + value.Key
+		key := p.exampleKey(*value)
 		example := key + " to edit " + value.Label + "."
 		if value.ExampleValue != "" {
 			example = key + "=" + value.ExampleValue + " or " + example
@@ -189,9 +205,13 @@ func (p Page) guide(width int) string {
 		}
 		examples = append(examples, "Example: "+example)
 	}
-	if len(examples) == 0 && len(p.RowActions) > 0 {
-		f := p.RowActions[0]
-		examples = append(examples, "Example: "+prefix+f.Key+" for "+f.Label+".")
+	if len(examples) == 0 {
+		for _, f := range p.RowActions {
+			if key := p.exampleKey(f); key != "" {
+				examples = append(examples, "Example: "+key+" for "+f.Label+".")
+				break
+			}
+		}
 	}
 	if len(examples) > 0 && len(lines) > 0 {
 		lines = append(lines, "")
@@ -204,7 +224,9 @@ func (p Page) shortcuts(width int) string {
 	var labels []string
 	if len(p.Rows) > 0 {
 		for _, f := range p.RowActions {
-			labels = append(labels, f.heading())
+			if p.exampleKey(f) != "" {
+				labels = append(labels, f.heading())
+			}
 		}
 		if len(labels) > 0 && !p.Property {
 			sections = append(sections, "Row actions (prefix with row number):\n"+shortcutGrid(labels, width))
@@ -273,16 +295,15 @@ func (p Page) Help() string {
 	for i, label := range p.Menu {
 		fmt.Fprintf(&b, "%2d  %s\n", i+1, CellText(label))
 	}
-	prefix := ""
-	if !p.Property {
-		prefix = "1"
-	}
 	if len(p.Rows) > 0 {
 		if p.RowDefault != "" {
 			fmt.Fprintf(&b, "1  Select row 1 to %s.\n", p.RowDefault)
 		}
 		for _, f := range p.Fields {
-			key := prefix + f.Key
+			key := p.exampleKey(f)
+			if key == "" {
+				continue
+			}
 			switch f.Kind {
 			case Boolean:
 				fmt.Fprintf(&b, "%s+ / %s-  Enable or disable %s.\n", key, key, f.Label)
@@ -295,7 +316,9 @@ func (p Page) Help() string {
 			}
 		}
 		for _, f := range p.RowActions {
-			fmt.Fprintf(&b, "%s%s  %s\n", prefix, f.Key, f.Label)
+			if key := p.exampleKey(f); key != "" {
+				fmt.Fprintf(&b, "%s  %s\n", key, f.Label)
+			}
 		}
 	}
 	for _, f := range p.Actions {
