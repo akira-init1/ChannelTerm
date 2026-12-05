@@ -46,6 +46,9 @@ func standaloneMatrix(input io.Reader, output io.Writer, plain bool) matrixConso
 }
 
 func runProfileList(ctx context.Context, protocol string, args []string, input io.Reader, output io.Writer) error {
+	return runProfileListAt(ctx, protocol, args, input, output, defaultMCPEndpoint, false)
+}
+func runProfileListAt(ctx context.Context, protocol string, args []string, input io.Reader, output io.Writer, endpoint string, existing bool) error {
 	flags := flag.NewFlagSet(protocol+" list", flag.ContinueOnError)
 	flags.SetOutput(output)
 	flags.Usage = func() {
@@ -75,31 +78,13 @@ func runProfileList(ctx context.Context, protocol string, args []string, input i
 	switch protocol {
 	case "serial":
 		open := func(d config.UserDefaults, rows config.ProfileList[config.SerialConnection], id string) error {
-			p, _, err := (config.SerialSnapshot{Defaults: d, Profiles: rows}).ResolveConnection(id, config.SerialOverrides{})
-			if err != nil {
-				return err
-			}
-			view := flag.NewFlagSet("view", flag.ContinueOnError)
-			display, err := defineTerminalFlags(view).display(view, p.Display, new(true))
-			display.configPath = *path
-			if err != nil {
-				return err
-			}
-			return runSharedSerial(ctx, defaultMCPEndpoint, false, p, "", display, input, output, newMCPAttachSession, nil)
+			return openSerialProfile(ctx, input, output, *path, endpoint, existing, d, rows, id)
 		}
 		return showProfileList(ctx, console, *jsonMode, *path, config.SerialStore(*path), serialProfilePage, open)
 	case "ssh":
 		store := config.SSHStore(*path)
 		open := func(d config.UserDefaults, rows config.ProfileList[config.SSHConnection], id string) error {
-			selected, err := store.Select(rows, id, false)
-			if err != nil {
-				return err
-			}
-			p, display, _, err := config.ResolveSSHSelection(d, selected, "", "", config.SSHSettings{})
-			if err != nil {
-				return err
-			}
-			return runSSHShell(ctx, []string{"--config", *path}, input, output, nil, defaultMCPListen, &reviewedSSH{profile: p, display: display})
+			return openSSHProfile(ctx, input, output, *path, endpoint, existing, d, rows, id)
 		}
 		return showProfileList(ctx, console, *jsonMode, *path, store, sshProfilePage, open)
 	default:
@@ -125,17 +110,12 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 		}
 		page := build(defaults, list)
 		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
+			if cmd.Key == "f" && cmd.ID == "" {
+				return true, showDiscoveredPorts(ctx, c, path, listSerialPorts)
+			}
 			if cmd.Key == "" && cmd.ID != "" {
-				current, err := store.List()
-				if err != nil {
+				if err := verifyProfileSnapshot(path, store, list.Revision, defaults.Revision); err != nil {
 					return false, err
-				}
-				currentDefaults, err := config.ReadDefaults(path)
-				if err != nil {
-					return false, err
-				}
-				if current.Revision != list.Revision || currentDefaults.Revision != defaults.Revision {
-					return false, fmt.Errorf("%w. Enter r to refresh and review the connection settings", config.ErrRevisionConflict)
 				}
 				return true, open(defaults, list, cmd.ID)
 			}
@@ -183,6 +163,7 @@ func profileDefault(id, selected string) string {
 
 func serialProfilePage(d config.UserDefaults, list config.ProfileList[config.SerialConnection]) interactive.Page {
 	p := profilePage("serial", "Serial Profiles", list.Revision, serialProperties[:3])
+	p.Actions = append([]interactive.Field{{Key: "f", Label: "Discover ports", Kind: interactive.ActionField}}, p.Actions...)
 	for _, v := range list.Connections {
 		settings, _ := config.ResolveSerialSettings(d.Serial.Defaults, v.SerialSettings, config.SerialSettings{})
 		p.Rows = append(p.Rows, interactive.Row{ID: v.ID, Cells: []string{v.Name, v.Port, strconv.Itoa(*settings.BaudRate), profileDefault(v.ID, list.DefaultID)}})
@@ -197,4 +178,37 @@ func sshProfilePage(d config.UserDefaults, list config.ProfileList[config.SSHCon
 		p.Rows = append(p.Rows, interactive.Row{ID: v.ID, Cells: []string{v.Name, v.User, v.Host, strconv.Itoa(*settings.Port), profileDefault(v.ID, list.DefaultID)}})
 	}
 	return p
+}
+
+func openSerialProfile(ctx context.Context, input io.Reader, output io.Writer, path, endpoint string, existing bool, d config.UserDefaults, rows config.ProfileList[config.SerialConnection], id string) error {
+	if !isLocalMCPEndpoint(endpoint) {
+		return errors.New("opening a serial target requires a local Host endpoint")
+	}
+	p, _, err := (config.SerialSnapshot{Defaults: d, Profiles: rows}).ResolveConnection(id, config.SerialOverrides{})
+	if err != nil {
+		return err
+	}
+	view := flag.NewFlagSet("view", flag.ContinueOnError)
+	display, err := defineTerminalFlags(view).display(view, p.Display, new(true))
+	display.configPath = path
+	if err != nil {
+		return err
+	}
+	return runSharedSerial(ctx, endpoint, existing, p, "", display, input, output, newMCPAttachSession, nil)
+}
+func openSSHProfile(ctx context.Context, input io.Reader, output io.Writer, path, endpoint string, existing bool, d config.UserDefaults, rows config.ProfileList[config.SSHConnection], id string) error {
+	store := config.SSHStore(path)
+	selected, err := store.Select(rows, id, false)
+	if err != nil {
+		return err
+	}
+	p, display, _, err := config.ResolveSSHSelection(d, selected, "", "", config.SSHSettings{})
+	if err != nil {
+		return err
+	}
+	args := []string{"--config", path}
+	if existing {
+		args = append(args, "--endpoint", endpoint)
+	}
+	return runSSHShell(ctx, args, input, output, nil, defaultMCPListen, &reviewedSSH{profile: p, display: display})
 }

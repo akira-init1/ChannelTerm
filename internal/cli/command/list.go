@@ -6,12 +6,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"io"
 	"net"
 	"net/url"
 	"sort"
 	"strings"
-	"text/tabwriter"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
@@ -22,6 +22,7 @@ import (
 // opens a terminal transport; these dependencies enumerate local ports, read
 // existing configuration, and query an already-running MCP HTTP service.
 type listSources struct {
+	input        io.Reader
 	listPorts    func() ([]serialtransport.Port, error)
 	listProfiles func(context.Context, string) ([]app.SerialProfileInfo, error)
 	listSessions func(context.Context, string) ([]mcpListedSession, error)
@@ -83,12 +84,13 @@ type listReport struct {
 }
 
 // runList executes the production list command with only read-only sources.
-func runList(ctx context.Context, args []string, output io.Writer) error {
+func runList(ctx context.Context, args []string, input io.Reader, output io.Writer) error {
 	application, err := app.New(app.Dependencies{Manager: session.NewManager()})
 	if err != nil {
 		return err
 	}
 	return runListWithSources(ctx, args, output, listSources{
+		input: input,
 		listPorts: func() ([]serialtransport.Port, error) {
 			return application.ListSerialPorts(ctx)
 		},
@@ -111,6 +113,7 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	kind := flags.String("kind", "", "comma-separated result kinds: device, profile, or session")
 	endpoint := flags.String("endpoint", defaultMCPEndpoint, "MCP Streamable HTTP endpoint for active sessions")
 	configPath := flags.String("config", "", "path to an existing TOML configuration file")
+	plain := flags.Bool("plain", false, "print one connection snapshot without prompts")
 	jsonOutput := flags.Bool("json", false, "write one JSON result object")
 	longOutput := flags.Bool("long", false, "show full session IDs and extended table fields")
 	flags.BoolVar(longOutput, "l", false, "alias for --long")
@@ -121,8 +124,8 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 		fmt.Fprintln(output, "Usage: channelterm list [--transport NAME] [--kind KIND] [options]")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "List detected local ports, saved connection profiles, and sessions from an existing MCP HTTP server.")
-		fmt.Fprintln(output, "The command never opens a serial port, connects to SSH, or writes configuration.")
-		fmt.Fprintln(output, "Native device targets such as COM8 or /dev/ttyUSB0 and Session references such as SER-1 can be passed to channelterm attach.")
+		fmt.Fprintln(output, "Rendering a list never opens a connection. In a terminal, select a row for a reviewed connection or profile draft.")
+		fmt.Fprintln(output, "Use serial PORT for a native port or attach SESSION for an existing Session.")
 		fmt.Fprintln(output)
 		flags.PrintDefaults()
 	}
@@ -145,16 +148,25 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	if err != nil {
 		return err
 	}
+	if *plain && *jsonOutput {
+		return errors.New("select either --plain or --json")
+	}
+	if !*jsonOutput {
+		if *configPath == "" {
+			*configPath, err = config.DefaultPath()
+			if err != nil {
+				return err
+			}
+		}
+		return showConnections(ctx, standaloneMatrix(sources.input, output, *plain), sources.input, *endpoint, *configPath, *longOutput, *noMCP, flagWasProvided(flags, "endpoint"), transports, kinds, sources)
+	}
 	report, err := collectList(ctx, *endpoint, *configPath, *noMCP, transports, kinds, sources)
 	if err != nil {
 		return err
 	}
-	if *jsonOutput {
-		encoder := json.NewEncoder(output)
-		encoder.SetIndent("", "  ")
-		return encoder.Encode(report)
-	}
-	return renderList(output, report, *longOutput)
+	encoder := json.NewEncoder(output)
+	encoder.SetIndent("", "  ")
+	return encoder.Encode(report)
 }
 
 // collectList gathers each selected source independently. MCP being offline is
@@ -406,55 +418,4 @@ func allowsListKind(filter map[string]bool, kind string) bool {
 // allowsListTransport returns true for an empty filter or an explicitly selected transport.
 func allowsListTransport(filter map[string]bool, transport string) bool {
 	return len(filter) == 0 || filter[strings.ToLower(strings.TrimSpace(transport))]
-}
-
-// renderList writes a compact, copy-friendly table by default. longOutput
-// includes opaque Session IDs and extended metadata; JSON always retains every
-// available field for scripts regardless of this presentation choice.
-func renderList(output io.Writer, report listReport, longOutput bool) error {
-	if report.MCP.Detail == "" {
-		if _, err := fmt.Fprintf(output, "MCP: %s (%s)\n", report.MCP.State, report.MCP.Endpoint); err != nil {
-			return err
-		}
-	} else if _, err := fmt.Fprintf(output, "MCP: %s (%s): %s\n", report.MCP.State, report.MCP.Endpoint, report.MCP.Detail); err != nil {
-		return err
-	}
-	if len(report.Items) == 0 {
-		_, err := fmt.Fprintln(output, "No matching connections, devices, or profiles.")
-		return err
-	}
-	table := tabwriter.NewWriter(output, 0, 0, 2, ' ', 0)
-	header := "TARGET\tKIND\tSTATE\tOCCUPANCY\tSESSION\tLABEL"
-	if longOutput {
-		header = "TARGET\tKIND\tTRANSPORT\tSTATE\tOCCUPANCY\tSESSION\tSESSION ID\tSOURCE\tLABEL"
-	}
-	if _, err := fmt.Fprintln(table, header); err != nil {
-		return err
-	}
-	for _, item := range report.Items {
-		target := item.Target
-		if target == "" {
-			target = "-"
-		}
-		sessionReference := "-"
-		if item.MCPReference != "" {
-			sessionReference = item.MCPReference + " (" + item.MCPState + ")"
-		} else if item.Kind == "session" && item.Reference != "" {
-			sessionReference = item.Reference
-		}
-		if longOutput {
-			sessionID := item.SessionID
-			if sessionID == "" {
-				sessionID = "-"
-			}
-			if _, err := fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", target, item.Kind, item.Transport, item.State, item.Occupancy, sessionReference, sessionID, item.Source, item.Label); err != nil {
-				return err
-			}
-			continue
-		}
-		if _, err := fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\n", target, item.Kind, item.State, item.Occupancy, sessionReference, item.Label); err != nil {
-			return err
-		}
-	}
-	return table.Flush()
 }

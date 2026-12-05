@@ -179,7 +179,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runRelease(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "list" {
-		return runList(ctx, args[1:], output)
+		return runList(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "debug" {
 		if len(args) == 1 || args[1] == "--help" || args[1] == "-h" {

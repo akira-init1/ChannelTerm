@@ -158,7 +158,12 @@ func attachReviewedTarget(ctx context.Context, endpoint, field, value string, ex
 	if err != nil {
 		return nil, err
 	}
-	return &mcpAttachSession{endpoint: endpoint, client: remote, temporaryHost: temporaryHost, id: receipt.ID, reference: receipt.Reference, attached: true}, nil
+	view := &mcpAttachSession{endpoint: endpoint, client: remote, temporaryHost: temporaryHost, id: receipt.ID, reference: receipt.Reference, attached: true}
+	if expected != nil && (receipt.ID != expected.ID || receipt.Reference != expected.Reference) {
+		// Release the unexpected attachment before any terminal read or write.
+		return nil, errors.Join(errSessionListChanged, view.Close())
+	}
+	return view, nil
 }
 
 type attachmentReceipt struct {

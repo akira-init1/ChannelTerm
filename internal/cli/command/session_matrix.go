@@ -91,16 +91,7 @@ func runSessionList(ctx context.Context, args []string, input io.Reader, out io.
 					if err != nil {
 						return false, err
 					}
-					view := flag.NewFlagSet("view", flag.ContinueOnError)
-					prefs := defineTerminalFlags(view)
-					display, err := prefs.display(view, d.Terminal, new(true))
-					if err != nil {
-						return false, err
-					}
-					factory := func(ctx context.Context, endpoint, ref string) (attachSession, error) {
-						return attachReviewedTarget(ctx, endpoint, "session_id", ref, &row)
-					}
-					return true, runAttachedSession(ctx, *endpoint, row.Reference, display, input, out, factory, nil, nil)
+					return true, openReviewedSession(ctx, input, out, path, *endpoint, d, row)
 				}
 			}
 			return false, errSessionListChanged

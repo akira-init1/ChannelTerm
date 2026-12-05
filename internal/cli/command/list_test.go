@@ -5,6 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
+	"path/filepath"
+	"syscall"
+
 	"strings"
 	"testing"
 
@@ -111,7 +115,7 @@ func TestRunListRendersNativeTargetWithoutMCP(t *testing.T) {
 		t.Fatalf("runListWithSources() error = %v", err)
 	}
 	got := output.String()
-	for _, want := range []string{"TARGET", "COM9", "SESSION", "-"} {
+	for _, want := range []string{"Endpoint", "COM9", "Session", "Found"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("list output = %q, want %q", got, want)
 		}
@@ -152,11 +156,11 @@ func TestRunListLongFormatControlsFullSessionID(t *testing.T) {
 			if contains := strings.Contains(got, "0123456789abcdef"); contains != tt.wantID {
 				t.Errorf("session ID presence = %t, want %t in %q", contains, tt.wantID, got)
 			}
-			if contains := strings.Contains(got, "SESSION ID"); contains != tt.wantHeader {
+			if contains := strings.Contains(got, "Stable ID"); contains != tt.wantHeader {
 				t.Errorf("long header presence = %t, want %t in %q", contains, tt.wantHeader, got)
 			}
 			if !tt.wantID {
-				if !strings.Contains(got, "TARGET") || !strings.Contains(got, "SER-1 (open)") {
+				if !strings.Contains(got, "Endpoint") || !strings.Contains(got, "SER-1") || !strings.Contains(got, "open") {
 					t.Errorf("compact list output = %q, want native target and short Session columns", got)
 				}
 			}
@@ -230,17 +234,71 @@ func TestRunListKeepsLocalResultsWhenMCPIsOffline(t *testing.T) {
 		},
 		// This fake models an absent MCP server; list must remain useful for local hardware.
 		listSessions: func(context.Context, string) ([]mcpListedSession, error) {
-			return nil, errors.New("connection refused")
+			return nil, syscall.ECONNREFUSED
 		},
 	}
 	var output bytes.Buffer
 	if err := runListWithSources(context.Background(), nil, &output, sources); err != nil {
 		t.Fatalf("runListWithSources() error = %v", err)
 	}
-	if got := output.String(); !strings.Contains(got, "MCP: offline") || !strings.Contains(got, "COM9") {
+	if got := output.String(); !strings.Contains(got, "Host offline") || !strings.Contains(got, "COM9") {
 		t.Errorf("offline list output = %q, want MCP offline and COM9", got)
 	}
 	if err := runListWithSources(context.Background(), []string{"--kind", "unknown"}, &output, sources); err == nil || !strings.Contains(err.Error(), "unsupported list kind") {
 		t.Errorf("invalid kind error = %v, want unsupported list kind", err)
+	}
+}
+
+func TestConnectionsPreserveSeparateProfileAndRegistrationIdentities(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	store := config.SerialStore(path)
+	list, err := store.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"first", "second"} {
+		list, err = store.Create(t.Context(), list.Revision, config.SerialConnection{ProfileHeader: config.ProfileHeader{Name: name}, Port: "COM9"}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	ssh := config.SSHStore(path)
+	sites, err := ssh.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = ssh.Create(t.Context(), sites.Revision, config.SSHConnection{ProfileHeader: config.ProfileHeader{Name: "login"}, Host: "example.test", User: "tester"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := listSources{listPorts: func() ([]serialtransport.Port, error) { return []serialtransport.Port{{Name: "COM9"}}, nil }, listSessions: func(context.Context, string) ([]mcpListedSession, error) {
+		return []mcpListedSession{{ID: "session-id", Generation: "exact-generation", Reference: "SER-1", Endpoint: "COM9", Transport: "serial", State: "open"}}, nil
+	}}
+	var out bytes.Buffer
+	err = showConnections(t.Context(), matrixConsole{out: &out}, nil, defaultMCPEndpoint, path, true, false, false, nil, nil, sources)
+	if err != nil || strings.Count(out.String(), "COM9") != 4 || !strings.Contains(out.String(), "tester@example.test:22") || !strings.Contains(out.String(), "SER-1") {
+		t.Fatal(err, out.String())
+	}
+}
+
+func TestDiscoverySelectionStartsDraftWithoutOpeningPort(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	inputs := []string{"1i", "1", "n=bench", "a", "q"}
+	var out bytes.Buffer
+	c := matrixConsole{out: &out, prompt: func(context.Context, string) (string, error) {
+		if len(inputs) == 0 {
+			return "", io.EOF
+		}
+		v := inputs[0]
+		inputs = inputs[1:]
+		return v, nil
+	}}
+	scan := func(context.Context) ([]serialtransport.Port, error) {
+		return []serialtransport.Port{{Name: "COM9", DeviceMetadata: serialtransport.DeviceMetadata{VID: "abcd"}}}, nil
+	}
+	err := showDiscoveredPorts(t.Context(), c, path, scan)
+	list, readErr := config.SerialStore(path).List()
+	if err != nil || readErr != nil || len(list.Connections) != 1 || list.Connections[0].Port != "COM9" || list.Connections[0].Name != "bench" || !strings.Contains(out.String(), "abcd") {
+		t.Fatal(list, err, readErr, out.String())
 	}
 }

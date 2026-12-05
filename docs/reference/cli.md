@@ -1381,19 +1381,16 @@ channelterm list [--transport NAME] [--kind KIND] [options]
 | `--endpoint` | `http://127.0.0.1:37099/mcp` | MCP HTTP source for active Sessions. |
 | `--config` | default path | Global TOML path selecting the sibling connections directory. Listing creates no file. |
 | `--json` | false | Emit one indented JSON result object with all available fields. |
-| `--long`, `-l` | false | Add opaque Session IDs to the text table. It does not change JSON. |
+| `--long`, `-l` | false | Include the stable profile or Session ID in the Matrix. |
+| `--plain` | false | Render one Matrix snapshot without prompts. |
 | `--no-mcp` | false | Skip the MCP query and report MCP state as `disabled`. |
 | `--help`, `-h` | false | Print command help. |
 
-If MCP is unreachable, the command reports it as `offline` but still returns local devices and
-profiles. An active Host lease is displayed in the Session row's occupancy as
-`locked by file-transfer` (or its lease type). Local target/profile rows and a Session from a local
-loopback host are merged when they describe the same endpoint. A remote host's Session is not merged
-with a similarly named local port.
+The human Connections page shows saved Serial and SSH profiles, discovered local ports and live registrations. Select a profile to connect, a Session to attach, or a discovered port to start a profile draft. Use a row number followed by `i` for details or `e` to edit a saved profile. Two profiles for the same port remain distinct. A live Session on that port has its own row and registration. The Host query status stays visible alongside the local data.
 
-The compact table shows `TARGET`, `KIND`, `STATE`, `OCCUPANCY`, `SESSION`, and `LABEL`. `TARGET` is
-directly usable with `serial PORT`; `SESSION` contains a short reference such
-as `SER-1` when one exists. Long output also shows transport, opaque Session ID, and source.
+In `serial list`, select `f` to enumerate local ports. Hardware details show the metadata the OS returned. Selecting a port starts a draft with its path filled in. Saving the draft creates a profile for a subsequent connection.
+
+The JSON inventory retains its script-facing grouping of local endpoints, configured serial targets and live Sessions. That grouping does not establish a Channel binding.
 
 The JSON object has `mcp` and `items` fields. Each item reports `kind`, `transport`, `target`,
 `state`, `occupancy`, `source`, and optional reference, Session, and label fields. For device and

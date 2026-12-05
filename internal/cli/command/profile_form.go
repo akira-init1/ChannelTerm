@@ -276,6 +276,9 @@ func profileForm[T config.SerialConnection | config.SSHConnection](ctx context.C
 	if err != nil {
 		return false, err
 	}
+	return editProfileDraft(ctx, c, d, list, store, id, draft)
+}
+func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, d config.UserDefaults, list config.ProfileList[T], store config.ProfileStore[T], id string, draft T) (bool, error) {
 	for {
 		page, err := profileDraftPage(draft, d, list.Revision)
 		if err != nil {
