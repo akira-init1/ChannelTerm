@@ -19,10 +19,13 @@ import (
 	"golang.org/x/term"
 )
 
-// runSSH opens a shell on the explicitly selected shared Host or owns a new
-// foreground Host. Both use the existing attachment UI; only the owner closes
-// the Manager and its Sessions on exit.
 func runSSH(ctx context.Context, args []string, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
+	return runSSHAt(ctx, args, input, output, interrupts, defaultMCPListen)
+}
+
+// runSSHAt prefers an existing Host. The foreground owner reserves its
+// listener before opening SSH, and only that owner closes the Manager.
+func runSSHAt(ctx context.Context, args []string, input io.Reader, output io.Writer, interrupts <-chan os.Signal, defaultListen string) (err error) {
 	flags := flag.NewFlagSet("ssh", flag.ContinueOnError)
 	flags.SetOutput(output)
 	profileName := flags.String("profile", "", "SSH profile name or CP-ID")
@@ -40,9 +43,9 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	keepAlive := flags.Duration("keepalive-interval", 0, "SSH liveness probe interval after setup (0 disables)")
 	keepAliveCount := flags.Int("keepalive-count", 3, "maximum response wait in keepalive intervals")
 	writeTimeout := flags.Duration("write-timeout", 0, "maximum shell write/resize duration before closing SSH (0 disables)")
-	listen := flags.String("listen", defaultMCPListen, "local sharing address; must use a loopback IP")
+	listen := flags.String("listen", defaultListen, "own a foreground Host at this loopback IP and port")
 	shared := flags.Bool("shared", false, "open the SSH Session on an existing local HTTP Host; exit detaches")
-	endpointFlag := flags.String("endpoint", httpEndpoint(defaultMCPListen, defaultMCPPath), "existing local MCP endpoint (implies --shared)")
+	endpointFlag := flags.String("endpoint", httpEndpoint(defaultListen, defaultMCPPath), "existing local MCP endpoint (implies --shared)")
 	askPassword := flags.Bool("ask-password", false, "prompt for a password when opening on a shared Host")
 	askPassphrase := flags.Bool("ask-passphrase", false, "prompt for an identity passphrase when opening on a shared Host")
 	label := flags.String("label", "", "display-only Session label")
@@ -52,8 +55,8 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		fmt.Fprintln(output, "Usage: channelterm ssh [USER@HOST] [--profile NAME] [options]")
 		fmt.Fprintln(output, "Open a key- or password-authenticated PTY shell. Use channelterm list to see its reference.")
 		fmt.Fprintln(output, "To join the first SSH Session from another terminal: channelterm attach SSH-1")
-		fmt.Fprintln(output, "By default this command owns the Host; Ctrl+] q closes it and its Sessions.")
-		fmt.Fprintln(output, "Use ssh USER@HOST --shared to open another Session on the running local Host; Ctrl+] q detaches.")
+		fmt.Fprintln(output, "The default connects to the running local Host, or starts a foreground Host if its port refuses the connection.")
+		fmt.Fprintln(output, "Use --shared or --endpoint to require an existing Host. Exiting detaches there or closes a Host owned by this command.")
 		fmt.Fprintln(output, "Unknown host keys require confirmation before saving to known_hosts; changed keys are rejected.")
 		fmt.Fprintln(output, "Interactive terminals can enter passwords and private-key passphrases (not saved). ssh-agent,")
 		fmt.Fprintln(output, "ssh_config, keyboard-interactive authentication, and arbitrary SSH exec are not supported.")
@@ -61,11 +64,11 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		fmt.Fprintln(output, "The creator initially controls PTY sizing; Electron can explicitly take control. Secondary CLI attachments fit locally.")
 		flags.PrintDefaults()
 	}
-	// Match target-first attach syntax while retaining standard flag-first use.
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		args = append(append([]string{}, args[1:]...), args[0])
+	ordered, err := interspersedFlagArgs(flags, args)
+	if err != nil {
+		return err
 	}
-	if err := flags.Parse(args); err != nil {
+	if err := flags.Parse(ordered); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
@@ -168,11 +171,24 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	if useHost && flagWasProvided(flags, "listen") {
 		return errors.New("--listen creates a Host and cannot be combined with --shared or --endpoint")
 	}
-	if !useHost && (*askPassword || *askPassphrase) {
-		return errors.New("--ask-password and --ask-passphrase require --shared or --endpoint")
-	}
 	if err := configureSSHAuthentication(&configuration, input, output); err != nil {
 		return err
+	}
+	if !useHost && !flagWasProvided(flags, "listen") {
+		probe, cancel := context.WithTimeout(ctx, 5*time.Second)
+		err := probeHostListener(probe, *listen)
+		cancel()
+		switch {
+		case err == nil:
+			useHost = true
+		case ctx.Err() != nil:
+			return ctx.Err()
+		case !hostListenerRefused(err):
+			return fmt.Errorf("probe Session Host %s: %w", *listen, err)
+		}
+	}
+	if !useHost && (*askPassword || *askPassphrase) {
+		return errors.New("--ask-password and --ask-passphrase require an existing shared Host")
 	}
 	if useHost {
 		return runSharedSSH(ctx, *endpointFlag, configuration, *label, *askPassword, *askPassphrase, attachmentDisplay{highlight: *highlight, statusBar: *statusBar, timestamps: *displaySettings.Timestamps}, input, output, interrupts)

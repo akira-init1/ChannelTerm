@@ -25,15 +25,15 @@ func TestSSHOpensSecondSessionOnForegroundHost(t *testing.T) {
 	second, _ := sshCommandServer(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	start := func(args []string) (string, *io.PipeWriter, <-chan error) {
+	start := func(address string, args []string) (string, *io.PipeWriter, <-chan error) {
 		in, keys := io.Pipe()
 		t.Cleanup(func() { keys.Close(); in.Close() })
 		var out lockedBuffer
 		done := make(chan error, 1)
-		go func() { done <- Run(ctx, append([]string{"ssh"}, args...), in, &out, io.Discard) }()
+		go func() { done <- runSSHAt(ctx, args, in, &out, nil, address) }()
 		return waitSSHOutput(t, &out, "test-shell$ "), keys, done
 	}
-	output, owner, ownerDone := start(first)
+	output, owner, ownerDone := start(defaultMCPListen, first)
 	_, after, ok := strings.Cut(output, "Shared Host: ")
 	if !ok {
 		t.Fatal("missing Host address")
@@ -45,13 +45,19 @@ func TestSSHOpensSecondSessionOnForegroundHost(t *testing.T) {
 			break
 		}
 	}
-	second = append(second, "--endpoint", endpoint)
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv(httpAuthTokenEnvVar, "unregistered-fixture-token")
-	if err := runSSH(ctx, second, strings.NewReader(""), io.Discard, nil); err == nil || !strings.Contains(err.Error(), "Unauthorized") {
-		t.Fatalf("unregistered client: %v", err)
+	for _, options := range [][]string{nil, {"--endpoint", endpoint}, {"--shared"}} {
+		args := append(append([]string(nil), second...), options...)
+		if err := runSSHAt(ctx, args, strings.NewReader(""), io.Discard, nil, u.Host); err == nil || !strings.Contains(err.Error(), "Unauthorized") {
+			t.Fatalf("unregistered client %v: %v", options, err)
+		}
 	}
 	t.Setenv(httpAuthTokenEnvVar, "")
-	_, attached, attachedDone := start(second)
+	_, attached, attachedDone := start(u.Host, second)
 	if _, err := attached.Write([]byte{0x1d, 'q'}); err != nil {
 		t.Fatal(err)
 	}

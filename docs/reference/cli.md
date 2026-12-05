@@ -751,13 +751,17 @@ local size changes, at which point both dimensions follow that terminal. Without
 the dimensions stay fixed. Linux/macOS use `SIGWINCH`; Windows queries the visible console window
 every 250 ms without consuming keyboard events. Duplicate, zero, invalid, or unavailable local
 measurements are ignored. Shutdown cancels the watcher and closes its SSH I/O before joining it.
-The command does not read SSH profiles or save credentials into ChannelTerm configuration.
+An explicit destination uses the SSH protocol defaults. Select a saved profile with
+`--profile` or omit the destination to use the default profile. Explicit flags override
+profile settings and may appear on either side of `USER@HOST`. Credentials stay outside TOML.
 ssh-agent, ssh_config, keyboard-interactive authentication, and arbitrary
 SSH exec are not supported. Dedicated file operations use `sftp` or `scp`, described below.
 A server offering only keyboard-interactive requires a different client.
 
 The Host uses separate Agent and operator authentication and defaults to `127.0.0.1:37099/mcp`.
-`--listen` accepts only a loopback IP and port. An occupied port fails before SSH connection;
+With no Host option the CLI checks the default listener. A listening endpoint must accept
+the authenticated request. Only a refused TCP connection permits starting a foreground Host.
+Explicit `--listen` accepts only a loopback IP and port. An occupied port fails before SSH connection;
 use `--shared` to open a Session on an already running Host, or choose another loopback
 port to own a separate Host. `--endpoint URL` implies shared mode and selects the MCP
 path on a trusted numeric loopback HTTP origin. Shared mode and `--listen` are mutually
@@ -770,7 +774,7 @@ read hidden credentials for shared creation. No creation request is automaticall
 After an interrupted response check `list` before retrying. Generic MCP Session tools can access
 the open shell. The separate `channel_connect` tool accepts an authorized saved SSH Channel ID.
 
-In the default mode the foreground command owns the Host and Manager. `Ctrl+] q`, input EOF, or process cancellation
+When the command starts the foreground Host, it owns the Manager. `Ctrl+] q`, input EOF, or process cancellation
 closes its Sessions and listener. In a secondary `attach`, `Ctrl+] q` detaches only that client.
 Ctrl+C cancels initial setup; after attachment it is ordinary input to the remote PTY, using
 existing attach controls. Remote shell closure/disconnection follows the existing Session read
