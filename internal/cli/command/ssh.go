@@ -60,7 +60,7 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 	askPassphrase := flags.Bool("ask-passphrase", false, "prompt for an identity passphrase when opening on a shared Host")
 	label := flags.String("label", "", "display-only Session label")
 	highlight := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
-	statusBar := flags.Bool("status-bar", true, "local interactive status bar; disables on complex VT/Unicode, long lines or resize")
+	prefs := defineTerminalFlags(flags)
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm ssh [USER@HOST] [--profile NAME] [options]")
 		fmt.Fprintln(output, "Open a key- or password-authenticated PTY shell. Use channelterm list to see its reference.")
@@ -147,12 +147,11 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 	if err != nil {
 		return err
 	}
-	if !flagWasProvided(flags, "highlight") {
-		*highlight = *displaySettings.Highlight
+	display, err := prefs.display(flags, displaySettings, highlight)
+	if err != nil {
+		return err
 	}
-	if !flagWasProvided(flags, "status-bar") {
-		*statusBar = *displaySettings.StatusBar
-	}
+	display.configPath, display.profileID, display.protocol = path, profile.ID, "ssh"
 	bindHost, _, splitErr := net.SplitHostPort(*listen)
 	if splitErr != nil || net.ParseIP(bindHost) == nil || !net.ParseIP(bindHost).IsLoopback() {
 		return errors.New("SSH sharing --listen must be a loopback IP and port, for example 127.0.0.1:37099")
@@ -207,7 +206,7 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 		return errors.New("--ask-password and --ask-passphrase require an existing shared Host")
 	}
 	if useHost {
-		return runSharedSSH(ctx, *endpointFlag, configuration, *label, *askPassword, *askPassphrase, attachmentDisplay{configPath: path, highlight: *highlight, statusBar: *statusBar, timestamps: *displaySettings.Timestamps}, input, output, interrupts)
+		return runSharedSSH(ctx, *endpointFlag, configuration, *label, *askPassword, *askPassphrase, display, input, output, interrupts)
 	}
 	if _, err := sshtransport.New(configuration); err != nil {
 		return err
@@ -340,7 +339,7 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 		return err
 	}
 	ownerCtx := context.WithValue(hostCtx, localHTTPTokenKey{}, ownerToken)
-	display := attachmentDisplay{onSwitch: stopResize, configPath: path, highlight: *highlight, statusBar: *statusBar, timestamps: *displaySettings.Timestamps}
+	display.onSwitch = stopResize
 	return runAttachedSession(ownerCtx, endpoint, opened.Info.Metadata.Reference, display, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = host.Close() })
 }
 

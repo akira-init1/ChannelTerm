@@ -206,12 +206,12 @@ func runAttach(ctx context.Context, args []string, input io.Reader, output io.Wr
 // attachmentDisplay holds validated settings for one view. The zero codec
 // preserves the default UTF-8 byte stream, including for SSH attachments.
 type attachmentDisplay struct {
-	codec                            terminalCodec
-	highlight, statusBar, timestamps bool
-	description, configPath          string
-	ownerQuitImpact                  string
-	onSwitch                         func()
-	switched                         bool
+	codec                                        terminalCodec
+	highlight, statusBar, timestamps             bool
+	description, configPath, protocol, profileID string
+	ownerQuitImpact                              string
+	onSwitch                                     func()
+	switched                                     bool
 }
 
 // runAttachedSession opens a view of the exact Session chosen by its caller.
@@ -246,7 +246,7 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 		}
 		display.switched = true
 		id = prepared.reference
-		display.description = ""
+		display.description, display.profileID, display.protocol = "", "", ""
 		display.codec.resetOutput()
 		display.codec.inputTail = nil
 
@@ -256,7 +256,6 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 // runAttachmentView joins the reader and observers and restores the console
 // before its caller starts presenting the next registration.
 func runAttachmentView(ctx context.Context, endpoint, id string, display attachmentDisplay, input io.Reader, output io.Writer, attached attachSession, interrupts <-chan os.Signal, onInputEnd func(), next *atomic.Pointer[mcpAttachSession]) (err error) {
-	codec := &display.codec
 	defer func() {
 		var closeErr error
 		if previous, owner := attached.(*sshOwnerAttachment); owner && next.Load() != nil {
@@ -306,19 +305,20 @@ func runAttachmentView(ctx context.Context, endpoint, id string, display attachm
 	if bar != nil {
 		output = bar
 	}
-	renderer := resolveHighlightRenderer(display.highlight && !codec.hex, originalOutput, output)
+	screen := newTerminalPresentation(originalOutput, output, bar, display)
 	readStatus := func(context.Context) (string, error) { return "Control unknown | Ctrl+] Menu", nil }
 	if source, ok := attached.(interface {
 		statusBarText(context.Context) (string, error)
 	}); ok {
 		readStatus = source.statusBarText
 	}
-	if codec.hex {
-		source := readStatus
-		readStatus = func(ctx context.Context) (string, error) {
-			text, err := source(ctx)
-			return "HEX read-only | " + text, err
+	source := readStatus
+	readStatus = func(ctx context.Context) (string, error) {
+		text, err := source(ctx)
+		if screen.isHex() {
+			text = "HEX read-only | " + text
 		}
+		return text, err
 	}
 	stopStatus := runStatusBar(attachCtx, bar, readStatus, cancel)
 	defer func() {
@@ -333,91 +333,10 @@ func runAttachmentView(ctx context.Context, endpoint, id string, display attachm
 			err = closeErr
 		}
 	}()
-	var outputMu sync.Mutex
-	lineState := newPresentationLineState()
-	renderTerminal := terminalOutputWriter(output, renderer)
-	writeRenderedTerminal := func(data []byte) error {
-		if err := renderTerminal(data); err != nil {
-			return err
-		}
-		lineState.observe(data)
-		return nil
-	}
-	promptTimestamps := newPromptTimestampRenderer(writeRenderedTerminal, terminalOutputFlusher(renderer), time.Now)
-	promptTimestamps.enabled = display.timestamps
-	writeLocalOutput := func(data []byte) error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		if err := promptTimestamps.Flush(); err != nil {
-			return err
-		}
-		if err := writeAll(output, data); err != nil {
-			return err
-		}
-		lineState.observe(data)
-		return nil
-	}
-	writeLocalStatus := func(data []byte) error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		if err := promptTimestamps.Flush(); err != nil {
-			return err
-		}
-		if prefix := lineState.lineStartPrefix(); len(prefix) > 0 {
-			if err := writeAll(output, prefix); err != nil {
-				return err
-			}
-			lineState.observe(prefix)
-		}
-		if err := writeAll(output, data); err != nil {
-			return err
-		}
-		lineState.observe(data)
-		if !lineState.atLineStart {
-			if err := writeAll(output, []byte("\r\n")); err != nil {
-				return err
-			}
-			lineState.observe([]byte("\r\n"))
-		}
-		return nil
-	}
-	writeTerminalOutput := func(data []byte) error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		decoded, err := codec.output(data, false)
-		if err != nil {
-			return err
-		}
-		return promptTimestamps.Write(decoded)
-	}
-	flushTerminalOutput := func() error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		tail, err := codec.output(nil, true)
-		if err != nil {
-			return err
-		}
-		if err = promptTimestamps.Write(tail); err != nil {
-			return err
-		}
-		return promptTimestamps.Flush()
-	}
-	paused := &pausedOutput{device: writeTerminalOutput, notice: writeLocalStatus, reset: func() {
-		outputMu.Lock()
-		codec.resetOutput()
-		outputMu.Unlock()
-	}}
-	togglePromptTimestamps := func() error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		enabled, err := promptTimestamps.Toggle()
-		if err != nil {
-			return err
-		}
-		return writeAll(output, promptTimestampStatusText(enabled))
-	}
+	writeLocalOutput, writeLocalStatus := screen.writeLocal, screen.writeStatus
+	paused := &pausedOutput{device: screen.writeTerminal, notice: writeLocalStatus, reset: screen.resetOutput}
 	presentation := newFileTransferPresentation()
-	stopFlush := startPresentationFlush(attachCtx, &outputMu, promptTimestamps, renderer, cancel)
+	stopFlush := startPresentationFlush(attachCtx, &screen.mu, screen.timestamps, screen.renderer, cancel)
 	defer func() {
 		if flushErr := stopFlush(); err == nil && flushErr != nil {
 			err = flushErr
@@ -431,7 +350,7 @@ func runAttachmentView(ctx context.Context, endpoint, id string, display attachm
 			return err
 		}
 	}
-	menuView := &attachmentMenuView{quitImpact: display.ownerQuitImpact, configPath: display.configPath, paused: paused, ref: id, endpoint: endpoint, timestamps: display.timestamps}
+	menuView := &attachmentMenuView{screen: screen, profileID: display.profileID, protocol: display.protocol, quitImpact: display.ownerQuitImpact, configPath: display.configPath, paused: paused, ref: id, endpoint: endpoint, timestamps: display.timestamps}
 	if onInputEnd != nil {
 		menuView.quitImpact = "Stop the foreground Host and close its Sessions?"
 	}
@@ -455,15 +374,15 @@ func runAttachmentView(ctx context.Context, endpoint, id string, display attachm
 	go func() {
 		defer close(inputDone)
 		if onInputEnd != nil {
-			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, func() {
+			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, screen.toggleTimestamp, cancel, interrupts, func() {
 				if next.Load() == nil {
 					onInputEnd()
 				}
 			}, menuView)
 			return
 		}
-		writer := encodedTerminalWriter{target: contextAttachWriter{ctx: attachCtx, terminal: attached}, codec: codec}
-		forwardAttachInputWithPresentation(attachCtx, input, attached, originalOutput, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, menuView, func(data []byte) error {
+		writer := encodedTerminalWriter{target: contextAttachWriter{ctx: attachCtx, terminal: attached}, codec: &screen.codec}
+		forwardAttachInputWithPresentation(attachCtx, input, attached, originalOutput, writeLocalOutput, writeLocalStatus, screen.toggleTimestamp, cancel, interrupts, menuView, func(data []byte) error {
 			return writeSession(writer, session.ActorUser, data)
 		})
 	}()
@@ -533,7 +452,7 @@ func runAttachmentView(ctx context.Context, endpoint, id string, display attachm
 				<-inputDone
 				activityWait.Wait()
 				eventWait.Wait()
-				if flushErr := flushTerminalOutput(); flushErr != nil {
+				if flushErr := screen.flush(); flushErr != nil {
 					return fmt.Errorf("flush attached session output: %w", flushErr)
 				}
 				if err := writeDetachStatus(output, lastOutputEndedLine); err != nil {
@@ -545,9 +464,7 @@ func runAttachmentView(ctx context.Context, endpoint, id string, display attachm
 		}
 		cursor = chunk.Next
 		if chunk.Dropped {
-			outputMu.Lock()
-			codec.resetOutput()
-			outputMu.Unlock()
+			screen.resetOutput()
 			if err := paused.event([]byte("\r\n[Output history gap: earlier device output was overwritten]\r\n")); err != nil {
 				return err
 			}

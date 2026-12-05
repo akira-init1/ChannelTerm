@@ -30,6 +30,7 @@ type statusBar struct {
 	size                    terminalinput.Size
 	measure                 func() (terminalinput.Size, error)
 	pending                 []byte
+	observedTail            []byte
 	active, started, closed bool
 	text, disabled          string
 }
@@ -39,14 +40,14 @@ type statusBar struct {
 func newConsoleStatusBar(input io.Reader, output io.Writer, enabled bool) *statusBar {
 	in, inOK := input.(*os.File)
 	out, outOK := output.(*os.File)
-	if !enabled || !inOK || !outOK || !term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(out.Fd())) || os.Getenv("TERM") == "dumb" {
+	if !inOK || !outOK || !term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(out.Fd())) || os.Getenv("TERM") == "dumb" {
 		return nil
 	}
 	size, err := terminalinput.ReadSize(out)
 	if err != nil || size.Columns < 40 || size.Rows < 4 || size.Columns > 1000 || size.Rows > 1000 || !enableANSIOutput(out) {
 		return nil
 	}
-	return &statusBar{output: output, size: size, measure: func() (terminalinput.Size, error) { return terminalinput.ReadSize(out) }, active: true, text: "Control unknown | Ctrl+] Menu"}
+	return &statusBar{output: output, size: size, measure: func() (terminalinput.Size, error) { return terminalinput.ReadSize(out) }, active: enabled, text: "Control unknown | Ctrl+] Menu"}
 }
 
 // startLocked scrolls existing screen contents into scrollback rather than
@@ -244,6 +245,7 @@ func (b *statusBar) Write(p []byte) (int, error) {
 	data := append(b.pending, p...)
 	b.pending = nil
 	if b.closed || !b.active {
+		b.observeDisabled(data)
 		if err := writeAll(b.output, data); err != nil {
 			return 0, err
 		}
@@ -303,6 +305,70 @@ func (b *statusBar) update(text string) error {
 	return b.drawLocked(text)
 }
 
+// setEnabled releases the reserved row on request. Reactivation requires a
+// known primary-screen state; an unsupported device sequence requires reattach.
+func (b *statusBar) setEnabled(want bool) error {
+	if b == nil {
+		return errors.New("status bar requires an interactive ANSI terminal with known dimensions")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.active == want {
+		return nil
+	}
+	if b.closed || b.disabled != "" {
+		return fmt.Errorf("status bar unavailable: %s", b.disabled)
+	}
+	if want {
+		if len(b.observedTail) > 0 {
+			return errors.New("incomplete terminal sequence; retry after more output")
+		}
+		b.active = true
+		if err := b.checkSizeLocked(); err != nil {
+			return err
+		}
+		if !b.active {
+			return errors.New(b.disabled)
+		}
+		return b.startLocked()
+	}
+	if err := b.disableLocked("", false); err != nil {
+		return err
+	}
+	b.started = false
+	b.observedTail = append(b.observedTail[:0], b.pending...)
+	err := writeAll(b.output, b.pending)
+	b.pending = nil
+	return err
+}
+
+// observeDisabled never delays or transforms output while the operator has the
+// footer off. Retain only an incomplete display unit for a later safety check.
+func (b *statusBar) observeDisabled(data []byte) {
+	if b.disabled != "" {
+		return
+	}
+	buf := data
+	if len(b.observedTail) > 0 {
+		buf = append(b.observedTail, data...)
+		b.observedTail = nil
+	}
+	for len(buf) > 0 {
+		n := statusUnit(buf)
+		if n == 0 {
+			b.observedTail = append([]byte(nil), buf...)
+			return
+		}
+		if n < 0 {
+			b.disabled = "unsupported terminal control"
+			return
+		}
+		// Starting the footer moves the cursor to a known empty line, so
+		// ordinary wrapping while it is off does not require tracking columns.
+		buf = buf[n:]
+	}
+}
+
 func (b *statusBar) enabled() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.active && !b.closed }
 
 // Close restores the full scrolling region exactly once and flushes incomplete
@@ -325,7 +391,7 @@ func (b *statusBar) Close() error {
 	tail := b.pending
 	b.pending = nil
 	err = errors.Join(err, writeAll(b.output, tail))
-	if b.disabled != "" {
+	if b.disabled != "" && b.started {
 		err = errors.Join(err, writeAll(b.output, []byte("\r\n[ChannelTerm] Status bar disabled: "+b.disabled+". Reattach to enable it again.\r\n")))
 	}
 	return err
@@ -343,7 +409,15 @@ func runStatusBar(ctx context.Context, b *statusBar, read func(context.Context) 
 		defer close(done)
 		ticker := time.NewTicker(time.Second)
 		defer ticker.Stop()
-		for b.enabled() {
+		for {
+			if !b.enabled() {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					continue
+				}
+			}
 			request, stop := context.WithTimeout(ctx, 750*time.Millisecond)
 			text, err := read(request)
 			stop()

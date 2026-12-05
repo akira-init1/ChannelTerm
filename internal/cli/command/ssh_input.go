@@ -90,6 +90,13 @@ func forwardSSHOwnerInput(ctx context.Context, input io.Reader, terminal attachS
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		if view != nil && view.screen != nil {
+			var err error
+			data, err = view.screen.codec.input(data)
+			if err != nil || len(data) == 0 {
+				return err
+			}
+		}
 		captured := ctx
 		if source, ok := terminal.(interface {
 			captureControlInput(context.Context) (context.Context, error)

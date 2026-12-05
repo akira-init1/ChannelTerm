@@ -44,7 +44,7 @@ func (p *terminalPreferences) codec() (*terminalCodec, error) {
 		return nil, fmt.Errorf("unsupported --encoding %q; supported encodings: %s", p.encoding, terminalEncodingNames())
 	}
 	p.encoding = name
-	c := &terminalCodec{hex: p.view == "hex", ascii: name == "ascii", encoding: codec}
+	c := &terminalCodec{name: name, hex: p.view == "hex", ascii: name == "ascii", encoding: codec}
 	if c.encoding != nil {
 		c.decoder = c.encoding.NewDecoder()
 	}
@@ -54,6 +54,7 @@ func (p *terminalPreferences) codec() (*terminalCodec, error) {
 // terminalCodec has independent input/output state. Each direction has one owner;
 // output calls use the existing presentation mutex. Raw transfer paths never use it.
 type terminalCodec struct {
+	name                  string
 	encoding              encoding.Encoding
 	decoder               *encoding.Decoder
 	inputTail, outputTail []byte

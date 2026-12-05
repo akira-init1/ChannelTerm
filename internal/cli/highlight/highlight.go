@@ -40,6 +40,7 @@ func WithColorProfile(profile termenv.Profile) Option {
 // local status output. ReleasePending must use the same serialization. It never
 // modifies the caller's input slice.
 type Renderer struct {
+	disabled        bool
 	output          io.Writer
 	pending         []byte
 	rawUntilNewline bool
@@ -73,6 +74,15 @@ func New(output io.Writer, options ...Option) *Renderer {
 // remote console remains interactive. The following echoed command is forwarded
 // unchanged until its newline.
 func (r *Renderer) Write(p []byte) (int, error) {
+	if r.disabled {
+		for _, b := range p {
+			r.vt.feed(b)
+		}
+		if err := writeAll(r.output, p); err != nil {
+			return 0, err
+		}
+		return len(p), nil
+	}
 	writtenInput := len(p)
 	for len(p) > 0 {
 		if r.vtPassthrough {
@@ -118,6 +128,20 @@ func (r *Renderer) Write(p []byte) (int, error) {
 		p = p[escape:]
 	}
 	return writtenInput, nil
+}
+
+// SetEnabled changes local styling while retaining remote parser state. A
+// partially styled line or alternate screen remains transparent on resumption.
+func (r *Renderer) SetEnabled(enabled bool) error {
+	if r.disabled == !enabled {
+		return nil
+	}
+	if err := r.ReleasePending(); err != nil {
+		return err
+	}
+	r.disabled = !enabled
+	r.vtPassthrough = !r.vt.canResumeHighlighting() || r.vt.lineHasText
+	return nil
 }
 
 // writeVTPassthrough forwards one raw segment while tracking enough VT state

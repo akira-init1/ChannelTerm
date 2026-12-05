@@ -12,7 +12,6 @@ import (
 	"os"
 	"runtime"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -904,7 +903,6 @@ func newSerialDeviceRegistryWithStore(listPorts func() ([]serialtransport.Port, 
 
 // runPrivateSerial owns the local console and one independent Session.
 func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, newSession app.SerialSessionOpener, request app.OpenSerialRequest, display attachmentDisplay) (err error) {
-	codec := &display.codec
 	bar := newConsoleStatusBar(input, output, display.statusBar)
 	originalOutput := output
 	if bar != nil {
@@ -915,53 +913,9 @@ func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, ne
 			err = closeErr
 		}
 	}()
-	renderer := resolveHighlightRenderer(display.highlight && !codec.hex, originalOutput, output)
-	var outputMu sync.Mutex
-	promptTimestamps := newPromptTimestampRenderer(terminalOutputWriter(output, renderer), terminalOutputFlusher(renderer), time.Now)
-	promptTimestamps.enabled = display.timestamps
-	writeLocalOutput := func(data []byte) error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		if err := promptTimestamps.Flush(); err != nil {
-			return err
-		}
-		return writeAll(output, data)
-	}
-	writeTerminalOutput := func(data []byte) error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		decoded, err := codec.output(data, false)
-		if err != nil {
-			return err
-		}
-		return promptTimestamps.Write(decoded)
-	}
-	flushTerminalOutput := func() error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		tail, err := codec.output(nil, true)
-		if err != nil {
-			return err
-		}
-		if err = promptTimestamps.Write(tail); err != nil {
-			return err
-		}
-		return promptTimestamps.Flush()
-	}
-	paused := &pausedOutput{device: writeTerminalOutput, notice: writeLocalOutput, reset: func() {
-		outputMu.Lock()
-		codec.resetOutput()
-		outputMu.Unlock()
-	}}
-	togglePromptTimestamps := func() error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		enabled, err := promptTimestamps.Toggle()
-		if err != nil {
-			return err
-		}
-		return writeAll(output, promptTimestampStatusText(enabled))
-	}
+	screen := newTerminalPresentation(originalOutput, output, bar, display)
+	writeLocalOutput := screen.writeLocal
+	paused := &pausedOutput{device: screen.writeTerminal, notice: screen.writeStatus, reset: screen.resetOutput}
 	sessionCtx, cancel := context.WithCancel(app.WithLocalOperator(ctx))
 	defer cancel()
 
@@ -1008,7 +962,7 @@ func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, ne
 	}
 	stopStatus := runStatusBar(sessionCtx, bar, func(context.Context) (string, error) {
 		mode := "private serial; shared control unavailable"
-		if codec.hex {
+		if screen.isHex() {
 			mode = "HEX read-only; " + mode
 		}
 		return opened.Profile.Port + " | " + mode + " | Ctrl+] Menu", nil
@@ -1024,14 +978,14 @@ func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, ne
 	inputDone = inputFinished
 	go func() {
 		defer close(inputFinished)
-		writer := encodedTerminalWriter{target: terminal, codec: codec}
-		menuView := &attachmentMenuView{configPath: display.configPath, paused: paused, endpoint: opened.Profile.Port, timestamps: display.timestamps, quitImpact: "Close this private serial connection?"}
-		forwardAttachInputWithPresentation(sessionCtx, input, nil, originalOutput, writeLocalOutput, writeLocalOutput, togglePromptTimestamps, cancel, nil, menuView, func(data []byte) error { return writeSession(writer, session.ActorUser, data) })
+		writer := encodedTerminalWriter{target: terminal, codec: &screen.codec}
+		menuView := &attachmentMenuView{screen: screen, protocol: display.protocol, profileID: display.profileID, configPath: display.configPath, paused: paused, endpoint: opened.Profile.Port, timestamps: display.timestamps, quitImpact: "Close this private serial connection?"}
+		forwardAttachInputWithPresentation(sessionCtx, input, nil, originalOutput, writeLocalOutput, screen.writeStatus, screen.toggleTimestamp, cancel, nil, menuView, func(data []byte) error { return writeSession(writer, session.ActorUser, data) })
 	}()
 
 	cursor := session.OutputCursor(0)
 	lastOutputEndedLine := true
-	stopFlush := startPresentationFlush(sessionCtx, &outputMu, promptTimestamps, renderer, cancel)
+	stopFlush := startPresentationFlush(sessionCtx, &screen.mu, screen.timestamps, screen.renderer, cancel)
 	defer func() {
 		if flushErr := stopFlush(); err == nil && flushErr != nil {
 			err = flushErr
@@ -1044,7 +998,7 @@ func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, ne
 				if flushErr := stopFlush(); flushErr != nil {
 					return flushErr
 				}
-				if flushErr := flushTerminalOutput(); flushErr != nil {
+				if flushErr := screen.flush(); flushErr != nil {
 					return fmt.Errorf("flush serial output: %w", flushErr)
 				}
 				if err := writeDisconnectStatusWriter(writeLocalOutput, lastOutputEndedLine); err != nil {

@@ -190,7 +190,7 @@ func openSerialProfile(ctx context.Context, input io.Reader, output io.Writer, p
 	}
 	view := flag.NewFlagSet("view", flag.ContinueOnError)
 	display, err := defineTerminalFlags(view).display(view, p.Display, new(true))
-	display.configPath = path
+	display.configPath, display.protocol, display.profileID = path, "serial", p.ID
 	if err != nil {
 		return err
 	}

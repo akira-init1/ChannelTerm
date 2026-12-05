@@ -18,6 +18,8 @@ import (
 // attachmentMenuView describes the local view and actual effect of quitting.
 // Only the dispatcher changes its settings; device bytes use the display gate.
 type attachmentMenuView struct {
+	screen                                *terminalPresentation
+	protocol, profileID                   string
 	switchTo                              func(context.Context, mcpListedSession) error
 	paused                                *pausedOutput
 	endpoint, ref, quitImpact, configPath string
@@ -181,20 +183,61 @@ func (d *attachInputDispatcher) settingsPage(c matrixConsole) error {
 		p := interactive.Page{Title: "Terminal settings", Scope: "This attachment", Property: true, Prompt: "ChannelTerm:settings> ",
 			Fields: []interactive.Field{{Key: "t", Label: "Prompt timestamps", Kind: interactive.Boolean}}, Rows: []interactive.Row{{Cells: []string{onOff(enabled)}}},
 			Actions: append([]interactive.Field{{Key: "d", Label: "User defaults", Kind: interactive.ActionField}}, matrixNavigation()...)}
-		refresh, err := c.interact(d.ctx, p, func(cmd interactive.Selection) (bool, error) {
-			if cmd.Key == "d" {
-				path := ""
-				if d.menuView != nil {
-					path = d.menuView.configPath
+		var screen *terminalPresentation
+		if d.menuView != nil {
+			screen = d.menuView.screen
+			if d.menuView.profileID != "" {
+				p.Actions = append([]interactive.Field{{Key: "n", Label: "Connection profile (next connection)", Kind: interactive.ActionField}}, p.Actions...)
+			}
+		}
+		if screen != nil {
+			status := "Unavailable"
+			barKind := interactive.ReadOnly
+			if screen.bar != nil {
+				screen.bar.mu.Lock()
+				if screen.bar.disabled == "" {
+					status, barKind = onOff(screen.bar.active), interactive.Boolean
+				} else {
+					status += " (" + screen.bar.disabled + ")"
 				}
-				if path == "" {
+				screen.bar.mu.Unlock()
+			}
+			highlightKind, high := interactive.ReadOnly, "Unavailable"
+			if screen.renderer != nil {
+				highlightKind, high = interactive.Boolean, onOff(screen.highlight)
+			}
+			view := "text"
+			if screen.codec.hex {
+				view = "hex"
+			}
+			p.Fields = append(p.Fields, interactive.Field{Key: "h", Label: "Highlight", Kind: highlightKind}, interactive.Field{Key: "s", Label: "Status bar", Kind: barKind}, interactive.Field{Key: "e", Label: "Encoding", Kind: interactive.Value}, interactive.Field{Key: "v", Label: "View (text/hex)", Kind: interactive.Value})
+			p.Rows[0].Cells = append(p.Rows[0].Cells, high, status, screen.codec.name, view)
+		}
+		refresh, err := c.interact(d.ctx, p, func(cmd interactive.Selection) (bool, error) {
+			switch cmd.Key {
+			case "n", "d":
+				path, err := d.configurationPath()
+				if err != nil {
+					return false, err
+				}
+				if cmd.Key == "d" {
+					return true, showConfiguration(d.ctx, c, path)
+				}
+				err = d.menuView.editProfile(d.ctx, c, path)
+				return true, err
+			case "h", "s", "v", "e":
+				if d.pendingWrites != nil && d.pendingWrites() {
+					return false, errors.New("wait for pending input before changing display settings")
+				}
+				value := cmd.Value
+				if !cmd.Assigned {
 					var err error
-					path, err = config.DefaultPath()
-					if err != nil {
+					value, err = c.prompt(d.ctx, "New value (empty cancels): ")
+					if err != nil || value == "" {
 						return false, err
 					}
 				}
-				return true, showConfiguration(d.ctx, c, path)
+				return true, screen.setDisplay(cmd.Key, value)
 			}
 			want := cmd.Value == "true"
 			if want != enabled {
@@ -215,6 +258,32 @@ func (d *attachInputDispatcher) settingsPage(c matrixConsole) error {
 			return err
 		}
 	}
+}
+
+// editProfile uses only the stable profile ID selected when opening this
+// view. Host labels, endpoint matches and Session IDs are not profile IDs.
+func (v *attachmentMenuView) editProfile(ctx context.Context, c matrixConsole, path string) error {
+	d, err := config.ReadDefaults(path)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(c.out, "Saved changes apply to the next connection.")
+	switch v.protocol {
+	case "serial":
+		return editSelectedProfile(ctx, c, d, config.SerialStore(path), v.profileID)
+	case "ssh":
+		return editSelectedProfile(ctx, c, d, config.SSHStore(path), v.profileID)
+	}
+	return errors.New("no connection profile selected")
+}
+
+func editSelectedProfile[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, d config.UserDefaults, store config.ProfileStore[T], id string) error {
+	list, err := store.List()
+	if err != nil {
+		return err
+	}
+	_, err = profileForm(ctx, c, d, list, store, id)
+	return err
 }
 
 func onOff(v bool) string {

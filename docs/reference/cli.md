@@ -641,7 +641,13 @@ Side effects and lifecycle:
 - Pressing `Ctrl+]` enters local escape mode and displays the available escape commands locally;
   press `Esc` to cancel that local mode without sending a byte. Cancellation reports
   `[ChannelTerm] Escape cancelled` locally and returns the next input to normal remote forwarding.
-  `Ctrl+] s` opens Settings. Use `t+` or `t-` to change this CLI instance's prompt timestamps, which are off by default. The timestamp
+  `Ctrl+] s` opens the current attachment's Settings. Use `h+/-` for local highlighting,
+  `s+/-` for a supported status bar, `e=gbk` for encoding, or `v=hex` for a read-only
+  byte display. Return to input with `v=text`. Switching decoders flushes the old output
+  and reports a discarded partial input character. Pipes and unsafe terminal states
+  show unavailable controls. `n` edits the selected profile for the next connection
+  when its stable ID is known. `d` opens saved user defaults.
+  Use `t+` or `t-` to change this CLI instance's prompt timestamps, which are off by default. The timestamp
   uses local `[HH:MM:SS]` format and appears only before conservatively recognized shell prompts,
   not ordinary output lines. This feedback is not Session output.
   Lines containing cursor controls bypass timestamp recognition through the next line boundary,
