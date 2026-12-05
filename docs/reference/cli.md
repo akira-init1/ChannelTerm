@@ -270,7 +270,7 @@ resume has no persistent checkpoint origin, so it cannot establish the original 
 `channelterm diagnostics` uses an existing MCP Host and writes a ZIP on the calling machine. It
 never opens a serial connection. Select a Session for a new snapshot or an existing diagnostic ID
 for download; see `channelterm diagnostics --help` for syntax. Raw content requires explicit
-`--include-raw` on snapshot creation. Existing operation archives retain the capture policy chosen
+`--include-raw` on snapshot creation. An interactive terminal asks for a separate confirmation before contacting the Host. Scripts select raw capture with the explicit flag. Existing operation archives retain the capture policy chosen
 when the operation ran. Download with the same credential issuance. An archive captured by a
 delegated instance is confined to that instance. Flags precede positional arguments; this command has no positional inputs.
 

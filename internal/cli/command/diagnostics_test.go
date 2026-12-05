@@ -55,13 +55,27 @@ func TestSaveDiagnosticRemovesOnlyIncompleteNewFile(t *testing.T) {
 
 func TestDiagnosticsHelpAndValidation(t *testing.T) {
 	var output bytes.Buffer
-	if err := runDiagnostics(context.Background(), []string{"--help"}, &output); err != nil {
+	if err := runDiagnostics(context.Background(), []string{"--help"}, matrixConsole{out: &output}); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Contains(output.Bytes(), []byte("--include-raw")) {
 		t.Fatal("missing raw-content opt-in help")
 	}
-	if err := runDiagnostics(context.Background(), []string{"--session", "SER-1"}, &output); err == nil {
+	if err := runDiagnostics(context.Background(), []string{"--session", "SER-1"}, matrixConsole{out: &output}); err == nil {
 		t.Fatal("accepted missing output")
+	}
+}
+
+func TestRawDiagnosticsCancellationPrecedesHostContact(t *testing.T) {
+	var output bytes.Buffer
+	asked := false
+	c := matrixConsole{out: &output, confirm: func(context.Context, string) (bool, error) { asked = true; return false, nil }}
+	path := filepath.Join(t.TempDir(), "snapshot.zip")
+	err := runDiagnostics(t.Context(), []string{"--session", "SER-1", "--include-raw", "--output", path, "--endpoint", "invalid"}, c)
+	if err != nil || !asked {
+		t.Fatal("raw collection was not cancelled before dialing", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
 	}
 }

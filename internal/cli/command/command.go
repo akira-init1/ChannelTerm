@@ -172,7 +172,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runEvents(ctx, args[1:], output)
 	}
 	if len(args) > 0 && args[0] == "diagnostics" {
-		return runDiagnostics(ctx, args[1:], output)
+		return runDiagnostics(ctx, args[1:], standaloneMatrix(input, output, false))
 	}
 	if len(args) > 0 && args[0] == "release" {
 		return runRelease(ctx, args[1:], input, output)

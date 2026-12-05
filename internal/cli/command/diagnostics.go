@@ -16,7 +16,8 @@ import (
 
 // runDiagnostics downloads a Host archive into an explicitly selected local
 // file. It never treats a Host path as a path on the calling machine.
-func runDiagnostics(ctx context.Context, args []string, output io.Writer) error {
+func runDiagnostics(ctx context.Context, args []string, console matrixConsole) error {
+	output := console.out
 	flags := flag.NewFlagSet("diagnostics", flag.ContinueOnError)
 	flags.SetOutput(output)
 	endpoint := flags.String("endpoint", defaultMCPEndpoint, "Session Host MCP endpoint")
@@ -37,6 +38,12 @@ func runDiagnostics(ctx context.Context, args []string, output io.Writer) error 
 	}
 	if flags.NArg() != 0 || *destination == "" || (*id == "") == (*diagnosticID == "") || *diagnosticID != "" && *includeRaw {
 		return errors.New("provide --output and exactly one of --session or --diagnostic-id; --include-raw requires --session")
+	}
+	if *includeRaw && console.confirm != nil {
+		yes, err := console.confirm(ctx, "Include sensitive raw terminal contents in the new diagnostic archive? [y/N] ")
+		if err != nil || !yes {
+			return err
+		}
 	}
 	remote, _, err := connectMCPClient(ctx, *endpoint)
 	if err != nil {
