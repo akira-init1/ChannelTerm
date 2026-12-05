@@ -496,3 +496,8 @@ unit, race, cross-build and isolated package tests. Track all six supported OS/a
 separately. A physical serial open with no received data is only an open/ownership result; a failed
 SSH login establishes neither shell nor file-transfer acceptance. Keep missing hardware,
 credentials, IME and clean-machine environments explicitly unverified until exercised.
+
+To check redirection, JSON decoding, and offline status with a built CLI, set
+`CHANNELTERM_TEST_CLI_BINARY` to its absolute path and run
+`go test ./internal/cli/command -run '^TestMachineOutputThroughNativeShell$' -count=1`.
+The test uses PowerShell on Windows or `sh` on Unix, a temporary profile directory and a closed loopback endpoint.
