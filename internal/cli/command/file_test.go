@@ -115,14 +115,24 @@ func TestReplaceReceivedDirectoryRefusesAppearingDestination(t *testing.T) {
 	}
 }
 
+// exerciseFileMenu uses the same dispatcher as the connected terminal.
+func exerciseFileMenu(ctx context.Context, pump *attachInputPump, terminal attachSession, write func([]byte) error) bool {
+	d := newAttachInputDispatcherWithPump(ctx, pump, terminal, write, nil, nil, runAttachShortcutFileTransfer)
+	if !d.enterFileMenu() {
+		return false
+	}
+	d.run()
+	return d.mode == attachInputModeAttach
+}
+
 func TestAttachFileShortcutMenuEscStaysLocal(t *testing.T) {
 	pump := newAttachInputPump(bytes.NewReader([]byte{0x1b}))
 	var output bytes.Buffer
-	if ok := runAttachFileShortcut(context.Background(), &pump, &fakeAttachSession{}, func(data []byte) error {
+	if ok := exerciseFileMenu(context.Background(), &pump, &fakeAttachSession{}, func(data []byte) error {
 		_, err := output.Write(data)
 		return err
 	}); !ok {
-		t.Fatal("runAttachFileShortcut() returned false")
+		t.Fatal("exerciseFileMenu() returned false")
 	}
 	if got := output.String(); !strings.Contains(got, "File transfer:") || !strings.Contains(got, "Select: ") || !strings.Contains(got, "File transfer cancelled") {
 		t.Errorf("shortcut output = %q, want menu Select prompt and local cancellation", got)
@@ -142,11 +152,11 @@ func TestAttachFileShortcutSelectsSendAndReceive(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			pump := newAttachInputPump(strings.NewReader(tt.input))
 			var output bytes.Buffer
-			if ok := runAttachFileShortcut(context.Background(), &pump, &fakeAttachSession{}, func(data []byte) error {
+			if ok := exerciseFileMenu(context.Background(), &pump, &fakeAttachSession{}, func(data []byte) error {
 				_, err := output.Write(data)
 				return err
 			}); !ok {
-				t.Fatal("runAttachFileShortcut() returned false")
+				t.Fatal("exerciseFileMenu() returned false")
 			}
 			if got := output.String(); !strings.Contains(got, "Select: "+tt.input[:1]+"\r\n"+tt.wantPrompt) || strings.Contains(got, "\r\n"+tt.input[:1]+"\r\n") || !strings.Contains(got, "File transfer cancelled") {
 				t.Errorf("shortcut output = %q, want immediate selected %q, prompt %q, and cancellation", got, tt.input[:1], tt.wantPrompt)
@@ -177,11 +187,11 @@ func TestAttachFileShortcutPathPromptsNeverWriteSession(t *testing.T) {
 			attached := &fakeAttachSession{}
 			pump := newAttachInputPump(bytes.NewReader(tt.input))
 			var output bytes.Buffer
-			if ok := runAttachFileShortcut(context.Background(), &pump, attached, func(data []byte) error {
+			if ok := exerciseFileMenu(context.Background(), &pump, attached, func(data []byte) error {
 				_, err := output.Write(data)
 				return err
 			}); !ok {
-				t.Fatal("runAttachFileShortcut() returned false")
+				t.Fatal("exerciseFileMenu() returned false")
 			}
 			for _, want := range tt.wantOutput {
 				if !strings.Contains(output.String(), want) {
@@ -202,11 +212,11 @@ func TestAttachFileShortcutIgnoresInvalidMenuKeys(t *testing.T) {
 	attached := &fakeAttachSession{}
 	pump := newAttachInputPump(strings.NewReader("x\x1b"))
 	var output bytes.Buffer
-	if ok := runAttachFileShortcut(context.Background(), &pump, attached, func(data []byte) error {
+	if ok := exerciseFileMenu(context.Background(), &pump, attached, func(data []byte) error {
 		_, err := output.Write(data)
 		return err
 	}); !ok {
-		t.Fatal("runAttachFileShortcut() returned false")
+		t.Fatal("exerciseFileMenu() returned false")
 	}
 	if got := output.String(); strings.Contains(got, "Local path:") || strings.Contains(got, "Remote path:") || strings.Contains(got, "\r\nx") || !strings.Contains(got, "Select: ") || !strings.Contains(got, "File transfer cancelled") {
 		t.Errorf("shortcut output = %q, want ignored local invalid key and cancellation", got)
@@ -220,18 +230,18 @@ func TestAttachFileShortcutReturnsToNormalInput(t *testing.T) {
 	pump := newAttachInputPump(strings.NewReader(""))
 	attached := &fakeAttachSession{}
 	var output bytes.Buffer
-	controller := interactive.NewController(interactive.DefaultEscapeByte)
 	writeLocal := func(data []byte) error {
 		_, err := output.Write(data)
 		return err
 	}
-	if ok := processAttachInput(context.Background(), controller, []byte{interactive.DefaultEscapeByte, 'f', 0x1b}, &pump, attached, writeLocal, func() error { return nil }, func() {}); !ok {
-		t.Fatal("Ctrl+] f menu did not return to attach")
+	d := newAttachInputDispatcherWithPump(t.Context(), &pump, attached, writeLocal, nil, nil, runAttachShortcutFileTransfer)
+	if !d.dispatch([]byte{interactive.DefaultEscapeByte, 'f', 0x1b}) {
+		t.Fatal("file menu exited attachment")
 	}
 	if !strings.Contains(output.String(), "Select: ") || !strings.Contains(output.String(), "File transfer cancelled") {
 		t.Errorf("shortcut output = %q, want Ctrl+] f menu and local cancellation", output.String())
 	}
-	if ok := processAttachInput(context.Background(), controller, []byte("echo ok\r"), &pump, attached, writeLocal, func() error { return nil }, func() {}); !ok {
+	if ok := d.dispatch([]byte("echo ok\r")); !ok {
 		t.Fatal("normal attach input did not resume")
 	}
 	if got := string(attached.writtenData()); got != "echo ok\r" {
@@ -284,79 +294,46 @@ func TestFileSendUsageDocumentsOptionalMCPDestination(t *testing.T) {
 }
 
 func TestAttachShortcutControlCCancelsTransferAndRestoresInput(t *testing.T) {
-	inputReader, inputWriter := io.Pipe()
-	defer inputReader.Close()
-	defer inputWriter.Close()
-	pump := newAttachInputPump(inputReader)
 	attached := &cancellableShortcutSession{writeStarted: make(chan struct{})}
-	attachCtx, cancelAttach := context.WithCancel(context.Background())
-	defer cancelAttach()
-	var output bytes.Buffer
-	done := make(chan bool, 1)
-	go func() {
-		done <- runAttachShortcutTransferWithRunner(attachCtx, &pump, attached, func(data []byte) error {
-			_, err := output.Write(data)
+	var output lockedBuffer
+	runner := func(ctx context.Context, terminal attachSession, _ io.Writer, _ func() bool, _, _, _ string) error {
+		lease := terminal.(fileLeaseSession)
+		if err := lease.AcquireFileTransferLease(ctx); err != nil {
 			return err
-		}, "send", "firmware.bin", "/tmp/firmware.bin", func(workerCtx context.Context, transfer attachSession, workerOutput io.Writer) error {
-			lease := transfer.(fileLeaseSession)
-			if err := lease.AcquireFileTransferLease(workerCtx); err != nil {
-				return err
-			}
-			defer func() { _ = lease.ReleaseFileTransferLease(context.Background()) }()
-			if _, err := transfer.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("current chunk")}); err != nil {
-				return err
-			}
-			wrapped := transfer.(nonClosingAttachSession)
-			<-wrapped.cancellation.ch
-			if err := workerCtx.Err(); err != nil {
-				return fmt.Errorf("Ctrl+C cancelled attach context: %w", err)
-			}
-			if _, err := transfer.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("chunk ACK cleanup")}); err != nil {
-				return err
-			}
-			if _, err := fmt.Fprintln(workerOutput, "Transfer cancelled."); err != nil {
-				return err
-			}
-			return context.Canceled
-		})
-	}()
-	select {
-	case <-attached.writeStarted:
-	case <-time.After(time.Second):
-		t.Fatal("transfer did not start")
-	}
-	if _, err := inputWriter.Write([]byte{0x03}); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case ok := <-done:
-		if !ok {
-			t.Fatal("shortcut did not return to attach input")
 		}
+		defer lease.ReleaseFileTransferLease(context.WithoutCancel(ctx))
+		if _, err := terminal.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("current chunk")}); err != nil {
+			return err
+		}
+		<-ctx.Done()
+		if _, err := terminal.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("chunk ACK cleanup")}); err != nil {
+			return err
+		}
+		return ctx.Err()
+	}
+	d := newAttachInputDispatcherWithPump(t.Context(), &attachInputPump{}, attached, func(b []byte) error { _, err := output.Write(b); return err }, nil, nil, runner)
+	d.startTransfer("send", "firmware.bin", "/tmp/firmware.bin")
+	waitForSignal(t, attached.writeStarted, "first transfer block")
+	d.dispatch([]byte{3})
+	if d.mode != attachInputModeFileTransferCancelConfirm {
+		t.Fatal("cancellation requires confirmation")
+	}
+	d.dispatch([]byte("y"))
+	select {
+	case err := <-d.transferDone:
+		d.finishTransfer(err)
 	case <-time.After(time.Second):
-		t.Fatal("Ctrl+C did not cancel transfer")
+		t.Fatal("confirmed cancellation did not release worker")
 	}
-	if err := attachCtx.Err(); err != nil {
-		t.Errorf("attach context after Ctrl+C = %v, want active", err)
+	if got := strings.Join(attached.lifecycle(), " "); got != "acquire write write release" || attached.closeCount() != 0 {
+		t.Fatal(got)
 	}
-	if attached.acquires != 1 || attached.releases != 1 {
-		t.Errorf("lease acquire/release = %d/%d, want 1/1", attached.acquires, attached.releases)
+	if d.mode != attachInputModeAttach || d.ctx.Err() != nil {
+		t.Fatal("cancellation ended attachment")
 	}
-	if got := output.String(); strings.Count(got, "Transfer cancelled.") != 1 || strings.Contains(got, "File transfer cancelled") {
-		t.Errorf("output = %q, want one final cancellation message after worker exit", got)
-	}
-	if got := attached.lifecycle(); len(got) != 4 || got[0] != "acquire" || got[1] != "write" || got[2] != "write" || got[3] != "release" {
-		t.Errorf("transfer lifecycle = %v, want current chunk completion before lease release", got)
-	}
-	if attached.closeCount() != 0 {
-		t.Errorf("shared attach close count = %d, want 0", attached.closeCount())
-	}
-	controller := interactive.NewController(interactive.DefaultEscapeByte)
-	if ok := processAttachInput(context.Background(), controller, []byte("echo ok\r"), &pump, attached, func([]byte) error { return nil }, func() error { return nil }, func() {}); !ok {
-		t.Fatal("normal attach input did not resume")
-	}
-	if !strings.HasSuffix(string(attached.writtenData()), "echo ok\r") {
-		t.Errorf("normal input after cancellation = %q", attached.writtenData())
+	d.ignoreControlCUntil = time.Time{} // A fresh keystroke after keyboard autorepeat settles.
+	if !d.dispatch([]byte("echo ok\r")) || !strings.HasSuffix(string(attached.writtenData()), "echo ok\r") {
+		t.Fatal("terminal input did not resume")
 	}
 }
 

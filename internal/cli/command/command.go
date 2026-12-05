@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
-	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -1025,7 +1024,8 @@ func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, ne
 	inputDone = inputFinished
 	go func() {
 		defer close(inputFinished)
-		forwardInputWithPromptTimestampContext(sessionCtx, input, encodedTerminalWriter{target: terminal, codec: codec}, originalOutput, writeLocalOutput, togglePromptTimestamps, cancel, paused)
+		writer := encodedTerminalWriter{target: terminal, codec: codec}
+		forwardAttachInputWithPresentation(sessionCtx, input, nil, originalOutput, writeLocalOutput, writeLocalOutput, togglePromptTimestamps, cancel, nil, paused, func(data []byte) error { return writeSession(writer, session.ActorUser, data) })
 	}()
 
 	cursor := session.OutputCursor(0)
@@ -1251,108 +1251,6 @@ func rootCause(err error) error {
 			return err
 		}
 		err = next
-	}
-}
-
-// forwardInput runs independently of output forwarding so a blocked Session
-// write cannot stop receive display. It applies the protocol-neutral escape
-// controller before writing remote bytes, keeping local CLI commands out of
-// every Transport implementation.
-func forwardInput(input io.Reader, terminal interface {
-	Write(session.WriteRequest) (int, error)
-}, writeLocal func([]byte) error, cancel context.CancelFunc) {
-	forwardInputWithPromptTimestampContext(context.Background(), input, terminal, nil, writeLocal, nil, cancel, nil)
-}
-
-// forwardInputWithPromptTimestamp adds local prompt-timestamp control to the
-// normal input bridge. togglePromptTimestamp changes only the caller-owned
-// presentation state and is never sent through Session.Write.
-func forwardInputWithPromptTimestamp(input io.Reader, terminal interface {
-	Write(session.WriteRequest) (int, error)
-}, writeLocal func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc) {
-	forwardInputWithPromptTimestampContext(context.Background(), input, terminal, nil, writeLocal, togglePromptTimestamp, cancel, nil)
-}
-
-// forwardInputWithPromptTimestampContext stops dispatching as soon as ctx is
-// cancelled. The input pump isolates a potentially non-cancellable Read so the
-// dispatcher can finish before its command returns and releases Session/output
-// ownership.
-func forwardInputWithPromptTimestampContext(ctx context.Context, input io.Reader, terminal interface {
-	Write(session.WriteRequest) (int, error)
-}, console io.Writer, writeLocal func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc, paused *pausedOutput) {
-	controller := interactive.NewController(interactive.DefaultEscapeByte)
-	pump := newAttachInputPumpContext(ctx, input)
-	defer pump.stop()
-	for {
-		result, ok := pump.next(ctx)
-		if !ok || result.err != nil || len(result.data) == 0 {
-			return
-		}
-		if err := ctx.Err(); err != nil {
-			return
-		}
-		for _, action := range controller.Process(result.data) {
-			if err := ctx.Err(); err != nil {
-				return
-			}
-			switch action.Kind {
-			case interactive.ActionRemote:
-				if writeErr := writeSession(terminal, session.ActorUser, action.Data); writeErr != nil {
-					if ctx.Err() != nil {
-						return
-					}
-					if writeLocal == nil || writeLocal(writeFailureText(writeErr)) != nil {
-						cancel()
-						return
-					}
-					continue
-				}
-			case interactive.ActionEscapePending:
-				paused.pause()
-				if writeLocal == nil || writeLocal(escapePendingText) != nil {
-					cancel()
-					return
-				}
-			case interactive.ActionCancelEscape:
-				if writeLocal == nil || writeLocal(escapeCancelledText) != nil {
-					cancel()
-					return
-				}
-			case interactive.ActionQuit:
-				cancel()
-				return
-			case interactive.ActionHelp:
-				if writeLocal == nil || writeLocal(localEscapeHelp(console)) != nil {
-					cancel()
-					return
-				}
-			case interactive.ActionTogglePromptTimestamp:
-				if togglePromptTimestamp == nil || togglePromptTimestamp() != nil {
-					cancel()
-					return
-				}
-			case interactive.ActionTakeControl, interactive.ActionAllowAI, interactive.ActionControlResult:
-				if writeLocal != nil {
-					_ = writeLocal([]byte("\r\n[ChannelTerm] Control actions require the shared attach input dispatcher.\r\n"))
-				}
-			case interactive.ActionFileTransfer:
-				if writeLocal == nil || writeLocal(fileTransferUnavailableText) != nil {
-					cancel()
-					return
-				}
-			case interactive.ActionUnknownEscape:
-				if writeLocal == nil || writeLocal(unknownEscapeText(action.Command)) != nil {
-					cancel()
-					return
-				}
-			}
-		}
-		if !controller.MenuOpen() {
-			if err := paused.resume(); err != nil {
-				cancel()
-				return
-			}
-		}
 	}
 }
 

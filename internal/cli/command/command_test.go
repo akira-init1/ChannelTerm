@@ -1202,3 +1202,22 @@ func (s *fakeCLISession) writtenData() []byte {
 	defer s.mu.Unlock()
 	return append([]byte(nil), s.written...)
 }
+
+// forwardInput runs independently of output forwarding so a blocked Session
+// write cannot stop receive display. It applies the protocol-neutral escape
+// controller before writing remote bytes, keeping local CLI commands out of
+// every Transport implementation.
+func forwardInput(input io.Reader, terminal interface {
+	Write(session.WriteRequest) (int, error)
+}, writeLocal func([]byte) error, cancel context.CancelFunc) {
+	forwardInputWithPromptTimestamp(input, terminal, writeLocal, nil, cancel)
+}
+
+// forwardInputWithPromptTimestamp adds local prompt-timestamp control to the
+// normal input bridge. togglePromptTimestamp changes only the caller-owned
+// presentation state and is never sent through Session.Write.
+func forwardInputWithPromptTimestamp(input io.Reader, terminal interface {
+	Write(session.WriteRequest) (int, error)
+}, writeLocal func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc) {
+	forwardAttachInputWithPresentation(context.Background(), input, nil, nil, writeLocal, writeLocal, togglePromptTimestamp, cancel, nil, nil, func(data []byte) error { return writeSession(terminal, session.ActorUser, data) })
+}

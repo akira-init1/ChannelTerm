@@ -169,12 +169,6 @@ func (d *attachInputDispatcher) run() {
 			continue
 		}
 
-		if result, ok := d.pump.takePending(); ok {
-			if result.err != nil || !d.dispatchResult(result) {
-				return
-			}
-			continue
-		}
 		select {
 		case reply := <-d.controlDone:
 			d.finishControlRequest(reply)
@@ -340,12 +334,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 		}
 		remote = nil // A failed batch must never be appended and retried at the next local escape.
 		if err := write(payload); err != nil {
-			d.discardBefore = time.Now()
-			if d.pump != nil {
-				d.pump.mu.Lock()
-				d.pump.pending = nil
-				d.pump.mu.Unlock()
-			}
+			d.discardControlInput()
 			return d.writeLocal != nil && d.writeLocal(writeFailureText(err)) == nil
 		}
 		remote = remote[:0]
@@ -403,6 +392,13 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 				d.beginControlRequest(action.Kind)
 				return true
 			case interactive.ActionFileTransfer:
+				if d.terminal == nil {
+					if !flushRemote() || d.writeLocal == nil || d.writeLocal(fileTransferUnavailableText) != nil {
+						d.cancelAttach()
+						return false
+					}
+					continue
+				}
 				if d.mode != attachInputModeAttach || d.controlInputPaused || d.terminalCommandInputActive() {
 					return true
 				}

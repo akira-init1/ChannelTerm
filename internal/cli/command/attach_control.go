@@ -70,11 +70,6 @@ func (d *attachInputDispatcher) controlNotice(message string) {
 }
 func (d *attachInputDispatcher) discardControlInput() {
 	d.discardBefore = time.Now()
-	if d.pump != nil {
-		d.pump.mu.Lock()
-		d.pump.pending = nil
-		d.pump.mu.Unlock()
-	}
 }
 func (d *attachInputDispatcher) beginControlRequest(kind interactive.ActionKind) {
 	client, ok := d.terminal.(attachControlClient)

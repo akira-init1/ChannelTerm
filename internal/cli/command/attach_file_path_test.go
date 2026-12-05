@@ -103,15 +103,6 @@ func TestAttachFileShortcutQuotedLocalPath(t *testing.T) {
 		})
 	}
 
-	// The synchronous shortcut must also derive its default after unwrapping.
-	pump := newAttachInputPump(strings.NewReader("s\"" + localPath + "\"\n\x1b"))
-	var output bytes.Buffer
-	if !runAttachFileShortcut(context.Background(), &pump, &fakeAttachSession{}, func(data []byte) error {
-		_, err := output.Write(data)
-		return err
-	}) || !strings.Contains(output.String(), "Remote path ["+remotePath+"]:") {
-		t.Fatalf("shortcut output = %q, want unquoted default and cancellation", output.String())
-	}
 }
 
 func TestAttachFileShortcutQuotedMissingSourceRestoresInput(t *testing.T) {

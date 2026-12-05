@@ -1031,7 +1031,7 @@ func (r *countingInputReader) maxConcurrentReads() int {
 }
 
 func TestAttachControlRejectionDiscardsBufferedInputAndDoesNotReplayBatch(t *testing.T) {
-	pump := attachInputPump{pending: []byte("old-pending")}
+	pump := attachInputPump{}
 	d := newAttachInputDispatcherWithPump(context.Background(), &pump, &fakeAttachSession{}, func([]byte) error { return nil }, func() error { return nil }, func() {}, nil)
 	var writes []string
 	fail := true
@@ -1049,9 +1049,6 @@ func TestAttachControlRejectionDiscardsBufferedInputAndDoesNotReplayBatch(t *tes
 	fail = false
 	if !d.dispatchResult(attachInputResult{data: []byte("queued-before-rejection"), readAt: queued}) {
 		t.Fatal("discard ended attachment")
-	}
-	if _, ok := pump.takePending(); ok {
-		t.Fatal("pending input survived rejection")
 	}
 	if !d.dispatchResult(attachInputResult{data: []byte("new-input"), readAt: time.Now()}) {
 		t.Fatal("new input unavailable")
