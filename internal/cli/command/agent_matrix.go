@@ -39,9 +39,9 @@ func runAgentList(ctx context.Context, args []string, input io.Reader, out io.Wr
 }
 
 func showAgentList(ctx context.Context, c matrixConsole, endpoint string) error {
-	scope := "Host: " + hostAuthority(endpoint)
-	if scope == "" {
-		scope = "Scope: Local Host"
+	scope := "Scope: Local Agent registry"
+	if endpoint != "" {
+		scope = "Host: " + hostAuthority(endpoint)
 	}
 	for {
 		result, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list"})

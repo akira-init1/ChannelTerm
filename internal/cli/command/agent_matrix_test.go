@@ -108,3 +108,14 @@ func TestUndeliveredAgentCleanupPreservesReplacement(t *testing.T) {
 		t.Fatal("replacement lost", err)
 	}
 }
+
+func TestStandaloneAgentListIdentifiesLocalRegistry(t *testing.T) {
+	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())
+	var out bytes.Buffer
+	if err := runAgentList(t.Context(), []string{"--plain"}, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Scope: Local Agent registry") {
+		t.Fatal(out.String())
+	}
+}
