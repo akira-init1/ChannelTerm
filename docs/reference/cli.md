@@ -1147,11 +1147,11 @@ Purpose: stream structured state events from an existing shared Session without 
 or reading terminal output.
 
 ```text
-channelterm events SESSION [--endpoint URL] [--max-events N]
+channelterm events SESSION [--snapshot] [--endpoint URL] [--max-events N]
 ```
 
 The command writes one JSON event per line to standard output. It first returns retained events,
-then waits for later events with a private event cursor until interrupted. `--endpoint` defaults to
+then waits for later events with a private event cursor until interrupted. Use `--snapshot` to print one bounded batch and exit. `--endpoint` defaults to
 `http://127.0.0.1:37099/mcp`; `--max-events` defaults to 128 and must be positive. An overflow
 marker line with `dropped: true` means the observer fell behind the bounded event retention window;
 continue from its `next` cursor.
