@@ -100,6 +100,8 @@ func reviewProfileSession(origin config.ProfileOrigin, protocol, target string, 
 	return match, nil
 }
 
+var errOpenFromAttachment = errors.New("to open a new terminal, use the standalone serial or ssh command; this menu can switch to an existing Session")
+
 func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endpoint, path string, long, noMCP, existing bool, transports, kinds map[string]bool, sources listSources) error {
 	for {
 		var snapshot connectionInventory
@@ -151,6 +153,20 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 			}
 		}
 		page := snapshot.page(endpoint, long)
+		// An existing attachment owns stdin and its authenticated Host client.
+		// Secondary pages may edit local profiles or switch that attachment.
+		// Starting another terminal here would create a competing input reader.
+		attached := c.attachProfile != nil
+		useSession := func(row mcpListedSession) error {
+			if attached {
+				return c.attachProfile(ctx, snapshot.defaults, row)
+			}
+			return openReviewedSession(ctx, input, c.out, path, endpoint, snapshot.defaults, row)
+		}
+		if attached {
+			page.RowDefault = "switch to an open Session"
+			page.Actions = append([]interactive.Field{{Key: "s", Label: "Serial profiles", Kind: interactive.ActionField}, {Key: "h", Label: "SSH profiles", Kind: interactive.ActionField}}, matrixNavigation()...)
+		}
 		refresh, err := c.interact(ctx, page, func(sel interactive.Selection) (bool, error) {
 			if sel.ID == "" {
 				switch sel.Key {
@@ -158,6 +174,12 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 					protocol := "serial"
 					if sel.Key == "h" {
 						protocol = "ssh"
+					}
+					if attached {
+						if protocol == "serial" {
+							return true, showProfileList(ctx, c, false, path, config.SerialStore(path), serialProfilePage, nil)
+						}
+						return true, showProfileList(ctx, c, false, path, config.SSHStore(path), sshProfilePage, nil)
 					}
 					return true, runProfileListAt(ctx, protocol, []string{"--config", path}, input, c.out, endpoint, existing)
 				case "a":
@@ -191,7 +213,10 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 					return false, e
 				}
 				if live != nil {
-					return true, openReviewedSession(ctx, input, c.out, path, endpoint, snapshot.defaults, *live)
+					return true, useSession(*live)
+				}
+				if attached {
+					return false, errOpenFromAttachment
 				}
 				return true, openSerialProfile(ctx, input, c.out, path, endpoint, existing, snapshot.defaults, snapshot.serial, v.ID)
 			}
@@ -213,7 +238,10 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 					return false, e
 				}
 				if live != nil {
-					return true, openReviewedSession(ctx, input, c.out, path, endpoint, snapshot.defaults, *live)
+					return true, useSession(*live)
+				}
+				if attached {
+					return false, errOpenFromAttachment
 				}
 				return true, openSSHProfile(ctx, input, c.out, path, endpoint, existing, snapshot.defaults, snapshot.ssh, v.ID)
 			}
@@ -227,7 +255,7 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				if sel.Key == "e" {
 					return false, errors.New("select a saved profile to edit")
 				}
-				return true, openReviewedSession(ctx, input, c.out, path, endpoint, snapshot.defaults, row)
+				return true, useSession(row)
 			}
 			for _, port := range snapshot.devices {
 				if sel.ID != "port:"+port.Name {

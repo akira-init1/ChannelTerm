@@ -9,6 +9,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
 type attachedManagementKey struct{}
@@ -48,48 +49,33 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 	view := source.menuAttachment()
 	client, ok := view.client.(*instanceMCPClient)
 	if key == 'l' {
-		for {
-			var result struct{ Sessions []mcpListedSession }
-			if err := view.call(d.ctx, "terminal_list_sessions", map[string]any{}, &result); err != nil {
-				return err
-			}
-			p := sessionListPage(view.endpoint, result.Sessions)
-			p.RowDefault = ""
-			if d.menuView != nil && d.menuView.switchTo != nil {
-				p.RowDefault = "switch attachment"
-			}
-			p.Title = "Connections on this Host"
-			p.RowActions = []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}}
-			p.Actions = matrixNavigation()
-			refresh, err := c.interact(d.ctx, p, func(cmd interactive.Selection) (bool, error) {
-				for _, row := range result.Sessions {
-					if row.Generation == cmd.ID {
-						if cmd.Key == "" {
-							if view.id == row.ID && view.reference == row.Reference {
-								return false, errors.New("already attached to this registration")
-							}
-							if d.pendingWrites != nil && d.pendingWrites() {
-								return false, errors.New("wait for pending terminal writes before switching")
-							}
-							yes, err := c.confirm(d.ctx, fmt.Sprintf("Switch from %s to %s (%s)? [y/N] ", interactive.CellText(view.reference), interactive.CellText(row.Reference), interactive.CellText(row.Endpoint)))
-							if err != nil || !yes {
-								return false, err
-							}
-							err = d.menuView.switchTo(d.ctx, row)
-							return err == nil, err
-						}
-						return false, c.details(row)
-					}
-				}
-				return false, errSessionListChanged
-			})
-			if d.ctx.Err() != nil {
-				return d.ctx.Err()
-			}
-			if err != nil || !refresh {
-				return err
-			}
+		path, err := d.configurationPath()
+		if err != nil {
+			return err
 		}
+		c.profileSessions = func(ctx context.Context) ([]mcpListedSession, error) {
+			var result struct{ Sessions []mcpListedSession }
+			err := view.call(ctx, "terminal_list_sessions", map[string]any{}, &result)
+			return result.Sessions, err
+		}
+		c.attachProfile = func(ctx context.Context, _ config.UserDefaults, row mcpListedSession) error {
+			if view.id == row.ID && view.reference == row.Reference {
+				return errors.New("already attached to this registration")
+			}
+			if d.menuView == nil || d.menuView.switchTo == nil {
+				return errors.New("attachment switching is unavailable for this console")
+			}
+			if d.pendingWrites != nil && d.pendingWrites() {
+				return errors.New("wait for pending terminal writes before switching")
+			}
+			yes, err := c.confirm(ctx, fmt.Sprintf("Switch from %s to %s (%s)? [y/N] ", interactive.CellText(view.reference), interactive.CellText(row.Reference), interactive.CellText(row.Endpoint)))
+			if err != nil || !yes {
+				return err
+			}
+			return d.menuView.switchTo(ctx, row)
+		}
+		sources := listSources{listSessions: func(ctx context.Context, _ string) ([]mcpListedSession, error) { return c.profileSessions(ctx) }}
+		return showConnections(d.ctx, c, nil, view.endpoint, path, false, false, true, nil, map[string]bool{"session": true, "profile": true}, sources)
 	}
 	if !ok || client.management == nil {
 		return errors.New("This page requires this Host's unrestricted operator credential.")

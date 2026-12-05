@@ -162,6 +162,9 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 						return true, c.attachProfile(ctx, defaults, *live)
 					}
 				}
+				if open == nil {
+					return false, errOpenFromAttachment
+				}
 				return true, open(defaults, list, cmd.ID)
 			}
 			if cmd.Key == "i" {

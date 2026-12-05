@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -57,7 +59,7 @@ func TestConnectionsMenuSwitchesOnlyAfterVerifiedAttachment(t *testing.T) {
 	for i, r := range listed.Sessions {
 		if r.ID == "second" {
 			row = r
-			choice = strconv.Itoa(i + 1)
+			choice = strconv.Itoa(i + 2)
 		}
 	}
 	if choice == "" {
@@ -74,6 +76,11 @@ func TestConnectionsMenuSwitchesOnlyAfterVerifiedAttachment(t *testing.T) {
 	if got := string(host.device.waitWritten(t)); got != "first-only" {
 		t.Fatal(got)
 	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	_, err = config.SSHStore(path).Create(ctx, "missing", config.SSHConnection{ProfileHeader: config.ProfileHeader{Name: "local-profile"}, Host: "example.test", User: "fixture"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out lockedBuffer
 	input := make(switchTestConsole)
 	send := func(s string) {
@@ -86,10 +93,20 @@ func TestConnectionsMenuSwitchesOnlyAfterVerifiedAttachment(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- runAttachedSession(ctx, host.server.URL, first.reference, attachmentDisplay{}, input, &out, func(context.Context, string, string) (attachSession, error) { return first, nil }, nil, nil)
+		done <- runAttachedSession(ctx, host.server.URL, first.reference, attachmentDisplay{configPath: path}, input, &out, func(context.Context, string, string) (attachSession, error) { return first, nil }, nil, nil)
 	}()
 	send("\x1dl")
-	waitSSHOutput(t, &out, "ChannelTerm:session> ")
+	waitSSHOutput(t, &out, "ChannelTerm:connections> ")
+	send("1e\r")
+	waitSSHOutput(t, &out, "ChannelTerm:ssh:edit> ")
+	send("p=2222\r")
+	waitSSHOutput(t, &out, "2222")
+	send("a\r")
+	waitSSHOutput(t, &out, "example.test:2222")
+	snap, err := config.SSHStore(path).List()
+	if err != nil || snap.Connections[0].Port == nil || *snap.Connections[0].Port != 2222 {
+		t.Fatal("attached draft was not persisted", err)
+	}
 	send(choice + "\r")
 	waitSSHOutput(t, &out, "[y/N] ")
 	send("y\rdiscard-this")
