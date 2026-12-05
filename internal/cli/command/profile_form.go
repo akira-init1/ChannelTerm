@@ -331,16 +331,16 @@ func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx cont
 			fmt.Fprintln(c.out, err)
 			continue
 		}
-		switch cmd.Key {
-		case "?":
+		switch {
+		case cmd.Key == "?":
 			continue
-		case "j":
+		case cmd.Key == "j":
 			if ssh, ok := any(&draft).(*config.SSHConnection); ok {
 				if err := editIdentities(ctx, c, ssh); err != nil {
 					return false, err
 				}
 			}
-		case "a", "z":
+		case cmd.Kind == interactive.ActionField && (cmd.Key == "a" || cmd.Key == "z"):
 			if cmd.Key == "a" && connect != nil {
 				return true, connect(draft)
 			}

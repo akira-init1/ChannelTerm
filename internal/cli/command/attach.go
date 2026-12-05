@@ -1235,7 +1235,9 @@ func (t *bearerTokenTransport) RoundTrip(request *http.Request) (*http.Response,
 	if t.scheme == operatorScheme && (request.URL.EscapedPath() != t.origin.EscapedPath() || request.Response != nil) {
 		return nil, errors.New("refuse to redirect management authentication")
 	}
-	request.Header.Set("Authorization", t.scheme+" "+t.token)
+	if t.token != "" {
+		request.Header.Set("Authorization", t.scheme+" "+t.token)
+	}
 	response, err := t.base.RoundTrip(request)
 	if err == nil && response.Header.Get(httpHostLifetimeHeader) == httpHostLifetimeAttachment {
 		t.temporaryHost.Store(true)

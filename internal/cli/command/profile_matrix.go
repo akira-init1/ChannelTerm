@@ -151,8 +151,8 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 			page.Actions = slices.DeleteFunc(page.Actions, func(f interactive.Field) bool { return f.Key == "da" })
 		}
 		var ports []serialtransport.Port
+		var scanErr error
 		if c.scanPorts != nil && page.Prompt == "ChannelTerm:serial> " {
-			var scanErr error
 			ports, scanErr = c.scanPorts(ctx)
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -234,6 +234,9 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 			}
 			return changed, err
 		})
+		if c.prompt == nil {
+			return errors.Join(err, scanErr)
+		}
 		if err != nil || !refresh {
 			return err
 		}

@@ -1640,3 +1640,6 @@ progress, confirmed closure, failure or unknown outcome and keeps input paused o
 recovery result proves that remote background jobs or a reboot stopped. Dedicated SFTP/SCP
 commands retain their existing process cancellation on their private connection and never send
 Ctrl+C into the shared terminal.
+
+
+A custom inventory endpoint receives an explicitly supplied credential or the credential of its owning foreground Host. Without one, the query is anonymous. A failed serial enumeration preserves the available local rows and returns an error from a one-shot text listing. Filtered-out sources are marked as not queried.

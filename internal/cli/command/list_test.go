@@ -304,7 +304,7 @@ func TestConnectionsPreserveSeparateProfileAndRegistrationIdentities(t *testing.
 	}
 	out.Reset()
 	err = showConnections(t.Context(), matrixConsole{out: &out}, nil, defaultMCPEndpoint, path, false, false, false, map[string]bool{"serial": true}, map[string]bool{"channel": true}, sources)
-	if err != nil || !strings.Contains(out.String(), "SSH: 0 saved profiles") || strings.Count(out.String(), "COM9") != 1 || !strings.Contains(out.String(), "bench") {
+	if err != nil || !strings.Contains(out.String(), "SSH: Not queried") || strings.Count(out.String(), "COM9") != 1 || !strings.Contains(out.String(), "bench") {
 		t.Fatal(err, out.String())
 	}
 }
@@ -334,12 +334,12 @@ func TestDiscoverySelectionStartsDraftWithoutOpeningPort(t *testing.T) {
 func TestGlobalDiscoveredPortOffersCreationWithoutInventingSSH(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	var out bytes.Buffer
-	keys := []string{"1a", "n=discovered", "a", "q"}
+	keys := []string{"1a", "n=discovered", "z-", "a", "q"}
 	c := matrixConsole{out: &out, prompt: func(context.Context, string) (string, error) {
 		if len(keys) == 0 {
 			t.Fatal("unexpected prompt", &out)
 		}
-		if len(keys) == 4 {
+		if len(keys) == 5 {
 			got := out.String()
 			if !strings.Contains(got, "SSH: 0 saved profiles") || !strings.Contains(got, "a: Create profile") || strings.Contains(got, "Edit saved profile") {
 				t.Fatal(got)
@@ -354,7 +354,7 @@ func TestGlobalDiscoveredPortOffersCreationWithoutInventingSSH(t *testing.T) {
 	}}
 	err := showConnections(t.Context(), c, nil, defaultMCPEndpoint, path, false, true, false, nil, map[string]bool{"device": true, "profile": true}, sources)
 	list, readErr := config.SerialStore(path).List()
-	if err != nil || readErr != nil || len(list.Connections) != 1 || list.Connections[0].Port != "COM9" || list.Connections[0].Name != "discovered" {
+	if err != nil || readErr != nil || len(list.Connections) != 1 || list.Connections[0].Port != "COM9" || list.Connections[0].Name != "discovered" || list.Connections[0].Display.StatusBar == nil || *list.Connections[0].Display.StatusBar {
 		t.Fatal(err, readErr, list, out.String())
 	}
 }
@@ -419,5 +419,21 @@ func TestSerialDiscoveryRefreshAndUnavailableScan(t *testing.T) {
 	}}
 	if err := showProfileList(t.Context(), c, false, path, config.SerialStore(path), serialProfilePage, nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSerialScanFailureReturnsPartialPlainInventory(t *testing.T) {
+	unavailable := errors.New("enumeration failed")
+	path := filepath.Join(t.TempDir(), "config.toml")
+	scan := func(context.Context) ([]serialtransport.Port, error) { return nil, unavailable }
+	var out bytes.Buffer
+	c := matrixConsole{out: &out, scanPorts: scan}
+	if err := showProfileList(t.Context(), c, false, path, config.SerialStore(path), serialProfilePage, nil); !errors.Is(err, unavailable) || !strings.Contains(out.String(), "Serial discovery unavailable") {
+		t.Fatal(err, out.String())
+	}
+	out.Reset()
+	sources := listSources{listPorts: func() ([]serialtransport.Port, error) { return nil, unavailable }}
+	if err := showConnections(t.Context(), c, nil, defaultMCPEndpoint, path, false, true, false, nil, map[string]bool{"device": true}, sources); !errors.Is(err, unavailable) || !strings.Contains(out.String(), "Unknown discovered") {
+		t.Fatal(err, out.String())
 	}
 }

@@ -206,7 +206,7 @@ func TestSSHCommandSharesShellWithAttach(t *testing.T) {
 	if err != nil || !bytes.Equal(observed.Data, replayed.Data) {
 		t.Fatalf("independent cursor=%q %v", replayed.Data, err)
 	}
-	listed, err := listMCPSessions(ctx, endpoint)
+	listed, err := listMCPSessions(sshTestClientContext(t, ctx), endpoint)
 	if err != nil || len(listed) != 1 || listed[0].Reference != "SSH-1" || listed[0].Transport != "ssh" {
 		t.Fatalf("list=%+v %v", listed, err)
 	}

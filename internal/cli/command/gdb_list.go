@@ -129,9 +129,14 @@ func queryMCPInventory(ctx context.Context, endpoint, tool string, result any) e
 		defer client.Close()
 		return inventoryResponseError(callMCPTool(ctx, client, tool, map[string]any{}, result))
 	}
-	token, err := loadHTTPClientToken()
+	// A custom inventory endpoint is a separate credential audience. An
+	// unauthenticated query can still distinguish an offline listener from 401.
+	var token string
+	var err error
 	if owned, ok := ctx.Value(localHTTPTokenKey{}).(string); ok {
-		token, err = owned, nil
+		token = owned
+	} else if os.Getenv(httpAuthTokenEnvVar) != "" || endpoint == defaultMCPEndpoint {
+		token, err = loadHTTPClientToken()
 	}
 	if err != nil {
 		return err

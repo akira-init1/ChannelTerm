@@ -66,7 +66,7 @@ func TestSSHOpensSecondSessionOnForegroundHost(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	listed, err := listMCPSessions(ctx, endpoint)
+	listed, err := listMCPSessions(sshTestClientContext(t, ctx), endpoint)
 	if err != nil || len(listed) != 2 {
 		t.Fatalf("after detach: sessions=%+v err=%v", listed, err)
 	}

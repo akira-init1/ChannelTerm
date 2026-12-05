@@ -380,7 +380,7 @@ func listMCPSessions(ctx context.Context, endpoint string) ([]mcpListedSession, 
 		return nil, err
 	}
 	if result.Sessions == nil {
-		return []mcpListedSession{}, nil
+		return nil, inventoryResponseError(errors.New("Host returned a missing or null sessions array"))
 	}
 	return result.Sessions, nil
 }

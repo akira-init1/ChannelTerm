@@ -56,6 +56,21 @@ func TestSessionInventoryFailuresThroughHTTP(t *testing.T) {
 	}
 }
 
+func TestCustomInventoryEndpointDoesNotReceiveImplicitCredentials(t *testing.T) {
+	t.Setenv(httpAuthTokenEnvVar, "")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" {
+			t.Error("custom audience received an implicit credential")
+		}
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	_, err := listMCPSessions(t.Context(), server.URL)
+	if hostQueryState(err) != "Authentication failed" {
+		t.Fatal(err)
+	}
+}
+
 func TestSessionOfflinePageRefreshDetailsAndExit(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	server.Close()

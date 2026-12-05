@@ -29,7 +29,7 @@ type connectionInventory struct {
 	scanErr  error
 }
 
-func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
+func (s connectionInventory) page(endpoint string, long bool, transports, kinds map[string]bool) interactive.Page {
 	p := interactive.Page{Title: "Connections", Scope: s.host, Prompt: "ChannelTerm:connections> ", RowDefault: "connect, attach, inspect a Channel or create a profile from a port",
 		EmptyMessage: "No resources to display. Check the selected filters, connect a serial device or save a Serial or SSH profile.",
 		Fields:       []interactive.Field{{Label: "Kind"}, {Label: "Name"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session"}, {Label: "State"}},
@@ -83,7 +83,7 @@ func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
 		add("session:"+v.ID+"\x00"+v.Generation, "Session", name, v.Transport, v.Endpoint, v.Reference, state, v.ID)
 	}
 	for _, v := range s.devices {
-		add("port:"+v.Name, "Device", v.Product, "Serial", v.Name, "-", "Found (create profile)", "-")
+		add("port:"+v.Name, "Device", v.Product, "Serial", v.Name, "-", "Found", "-")
 	}
 	discovered := strconv.Itoa(len(s.devices))
 	if s.scanErr != nil {
@@ -93,7 +93,23 @@ func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
 	if s.host == "Host: Online" {
 		active = strconv.Itoa(len(s.sessions))
 	}
-	p.Summary = fmt.Sprintf("Serial: %s discovered, %d saved profiles\nSSH: %d saved profiles | Channels: %d saved | Sessions: %s", discovered, len(s.serial.Connections), len(s.ssh.Connections), len(s.channels), active)
+	count := func(kind, protocol string, n int, unit string) string {
+		if !allowsListKind(kinds, kind) || protocol != "" && !allowsListTransport(transports, protocol) {
+			return "Not queried"
+		}
+		return strconv.Itoa(n) + " " + unit
+	}
+	serial := count("profile", "serial", len(s.serial.Connections), "saved profiles")
+	if allowsListKind(kinds, "device") && allowsListTransport(transports, "serial") {
+		serial = discovered + " discovered"
+		if allowsListKind(kinds, "profile") {
+			serial += ", " + strconv.Itoa(len(s.serial.Connections)) + " saved profiles"
+		}
+	}
+	if s.host == "Host: Not queried" {
+		active = "Not queried"
+	}
+	p.Summary = fmt.Sprintf("Serial: %s\nSSH: %s | Channels: %s | Sessions: %s", serial, count("profile", "ssh", len(s.ssh.Connections), "saved profiles"), count("channel", "", len(s.channels), "saved"), active)
 	if s.scanErr != nil {
 		p.Summary += "\nSerial discovery unavailable: " + interactive.CellText(s.scanErr.Error())
 	}
@@ -206,7 +222,7 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				}
 			}
 		}
-		page := snapshot.page(endpoint, long)
+		page := snapshot.page(endpoint, long, transports, kinds)
 		// An existing attachment owns stdin and its authenticated Host client.
 		// Secondary pages may edit local profiles or switch that attachment.
 		// Starting another terminal here would create a competing input reader.
@@ -350,6 +366,9 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 			}
 			return false, errors.New("target unavailable; refresh")
 		})
+		if c.prompt == nil {
+			return errors.Join(err, snapshot.scanErr)
+		}
 		if err != nil || !refresh {
 			return err
 		}
