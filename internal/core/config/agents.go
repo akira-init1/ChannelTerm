@@ -85,9 +85,16 @@ func (s ClientStore) agentPermission(c clientCredential) (AgentPermission, error
 		}
 	}
 	row := AgentPermission{AgentIdentity: c.agent(), WriteAllowed: c.WriteAllowed}
-	revision := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%t", row.ID, row.Name, tag, row.Status, row.WriteAllowed)))
-	row.Revision = hex.EncodeToString(revision[:])
+	row.Revision = row.ReviewRevision(tag)
 	return row, nil
+}
+
+// ReviewRevision binds a reviewed identity and grant to a credential issuance.
+// Agents start with write admission disabled. A caller recovering a failed initial
+// delivery can derive the original revision without rereading a replacement.
+func (row AgentPermission) ReviewRevision(issuance string) string {
+	revision := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%t", row.ID, row.Name, issuance, row.Status, row.WriteAllowed)))
+	return hex.EncodeToString(revision[:])
 }
 
 var productID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)

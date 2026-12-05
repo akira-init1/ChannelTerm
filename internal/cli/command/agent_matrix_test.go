@@ -3,6 +3,7 @@ package command
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http/httptest"
 	"os"
@@ -73,5 +74,37 @@ func TestAgentMatrixRotationDuringReviewCannotGrantToReplacement(t *testing.T) {
 	got, ok, err := store.Authenticate(token)
 	if err != nil || !ok || got.ID != row.ID || !got.WriteAllowed {
 		t.Fatal(got, ok, err)
+	}
+}
+
+func TestUndeliveredAgentCleanupPreservesReplacement(t *testing.T) {
+	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())
+	store, err := config.DefaultClientStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, token, err := store.AddAgent("fixture", "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = removeUndeliveredAgent(t.Context(), "", first, token); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := store.Authenticate(token); err != nil || ok {
+		t.Fatal("undelivered credential still active", err)
+	}
+	second, old, err := store.AddAgent("fixture", "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	replacement, _, err := store.RotateAgent(second.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := removeUndeliveredAgent(t.Context(), "", second, old); !errors.Is(err, config.ErrRevisionConflict) {
+		t.Fatal(err)
+	}
+	if _, ok, err := store.Authenticate(replacement); err != nil || !ok {
+		t.Fatal("replacement lost", err)
 	}
 }

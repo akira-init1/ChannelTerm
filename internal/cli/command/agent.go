@@ -121,7 +121,7 @@ func writeAgentOperation(ctx context.Context, endpoint string, q app.AgentReques
 		deliveryErr = errors.Join(deliveryErr, file.Close())
 		if deliveryErr != nil {
 			if result.Identity != nil && q.Action == "add" {
-				_, cleanup := manageAgent(ctx, endpoint, app.AgentRequest{Action: "remove", ID: result.Identity.ID})
+				cleanup := removeUndeliveredAgent(ctx, endpoint, *result.Identity, result.Token)
 				if cleanup != nil {
 					fmt.Fprintf(output, "Credential delivery failed. Inspect Agent %s before retrying.\n", result.Identity.ID)
 					deliveryErr = errors.Join(deliveryErr, cleanup)
@@ -138,6 +138,13 @@ func writeAgentOperation(ctx context.Context, endpoint string, q app.AgentReques
 	}
 	result.Token = ""
 	return json.NewEncoder(output).Encode(result)
+}
+
+func removeUndeliveredAgent(ctx context.Context, endpoint string, issued config.AgentIdentity, token string) error {
+	initial := config.AgentPermission{AgentIdentity: issued}
+	revision := initial.ReviewRevision(config.CredentialGenerationTag(token))
+	_, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "remove", ID: issued.ID, Revision: revision})
+	return err
 }
 
 // manageAgent uses filesystem authority only when the operator selects the
