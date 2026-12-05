@@ -280,6 +280,11 @@ func withConfigLock(ctx context.Context, path string, directoryMode os.FileMode,
 // operating system provides that guarantee; every platform avoids writing a
 // partial new value directly over the previous file.
 func writeFileAtomically(path string, data []byte, mode os.FileMode) (err error) {
+	return writeTemporaryAndPublish(path, data, mode, os.Rename)
+}
+
+// writeTemporaryAndPublish flushes a complete file before the caller's final revision check and replacement.
+func writeTemporaryAndPublish(path string, data []byte, mode os.FileMode, publish func(string, string) error) (err error) {
 	directory := filepath.Dir(path)
 	temporary, err := os.CreateTemp(directory, "."+filepath.Base(path)+"-*")
 	if err != nil {
@@ -302,7 +307,7 @@ func writeFileAtomically(path string, data []byte, mode os.FileMode) (err error)
 	if err := temporary.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(temporaryPath, path); err != nil {
+	if err := publish(temporaryPath, path); err != nil {
 		return err
 	}
 	return syncDirectory(directory)
