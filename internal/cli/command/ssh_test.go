@@ -15,11 +15,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	gossh "golang.org/x/crypto/ssh"
@@ -542,4 +544,88 @@ func sshTestClientContext(t *testing.T, ctx context.Context) context.Context {
 		t.Fatal(err)
 	}
 	return context.WithValue(ctx, localHTTPTokenKey{}, token)
+}
+
+func TestForegroundSSHCurrentChannelChecksPinAndReportsOwner(t *testing.T) {
+	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())
+	t.Setenv(config.ChannelCatalogDirectoryEnv, t.TempDir())
+	t.Setenv(httpAuthTokenEnvVar, "")
+	args, _ := sshCommandServer(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	input, w := io.Pipe()
+	defer w.Close()
+	defer input.Close()
+	var out lockedBuffer
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, append([]string{"ssh"}, args...), input, &out, io.Discard) }()
+	defer func() { cancel(); w.Close(); <-done }()
+	endpoint := sshTestEndpoint(waitSSHOutput(t, &out, "test-shell$ "))
+	auth := sshTestClientContext(t, ctx)
+	observer, err := newMCPAttachSession(auth, endpoint, "SSH-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer observer.Close()
+	view := observer.(*mcpAttachSession)
+	if !view.temporaryHost {
+		t.Fatal("secondary attachment lost foreground Host lifetime")
+	}
+	row, err := view.reviewedRegistration(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := auth.Value(localHTTPTokenKey{}).(string)
+	manage := context.WithValue(ctx, attachedManagementKey{}, &attachedManagement{endpoint: endpoint, token: token})
+	q := app.CurrentChannelRequest{Action: "inspect", Reference: row.Reference, SessionID: row.ID, Generation: row.Generation}
+	v, err := currentChannelRequest(manage, endpoint, q)
+	if err != nil || v.Current != nil {
+		t.Fatal(v, err)
+	}
+	catalog, err := config.DefaultChannelCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(args[2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := catalog.Create(ctx, "TestSSH", "ssh", args[0], port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Action = "candidates"
+	v, err = currentChannelRequest(manage, endpoint, q)
+	if err != nil || len(v.Channels) != 0 {
+		t.Fatal("unpinned candidate", v, err)
+	}
+	q.Action = "bind"
+	q.Expected = &saved
+	if _, err = currentChannelRequest(manage, endpoint, q); err == nil {
+		t.Fatal("bound an unpinned endpoint")
+	}
+	// Supply a pin only in the isolated catalog fixture. The menu itself cannot enroll a key.
+	line, err := os.ReadFile(args[6])
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, key, _, _, err := gossh.ParseKnownHosts(line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.PinSSHHostKey(ctx, saved.ID, gossh.FingerprintSHA256(key)); err != nil {
+		t.Fatal(err)
+	}
+	q.Action = "candidates"
+	q.Expected = nil
+	v, err = currentChannelRequest(manage, endpoint, q)
+	if err != nil || len(v.Channels) != 1 || v.Channels[0].ID != saved.ID {
+		t.Fatal(v, err)
+	}
+	q.Action = "bind"
+	q.Expected = &v.Channels[0]
+	v, err = currentChannelRequest(manage, endpoint, q)
+	if err != nil || v.Current == nil || v.Current.ID != saved.ID {
+		t.Fatal(v, err)
+	}
 }

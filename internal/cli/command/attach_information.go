@@ -99,6 +99,9 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 // inventory does not invalidate an attachment that the Host already accepted.
 func (s *mcpAttachSession) connectionBanner(ctx context.Context, owner bool) string {
 	host := "Existing local Host"
+	if !isLocalMCPEndpoint(s.endpoint) {
+		host = "Existing Host"
+	}
 	impact := "Quitting detaches this terminal; Host retention policy still applies."
 	if owner {
 		host = "Temporary"

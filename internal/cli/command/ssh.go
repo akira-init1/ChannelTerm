@@ -230,7 +230,11 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 	if err != nil {
 		return err
 	}
-	host, err := startTerminalHost(ctx, app.Dependencies{ConfigPath: configPath, ManualOnly: file.ManualOnly, LoginClients: store}, nil)
+	catalog, err := config.DefaultChannelCatalog()
+	if err != nil {
+		return err
+	}
+	host, err := startTerminalHost(ctx, app.Dependencies{Catalog: catalog, ConfigPath: configPath, ManualOnly: file.ManualOnly, LoginClients: store}, nil)
 	if err != nil {
 		return err
 	}
@@ -321,7 +325,7 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 	defer stopServer()
 	serverDone := make(chan error, 1)
 	go func() {
-		serverDone <- serveMCPHTTP(serverCtx, host.tools, listener, defaultMCPPath, store, false, io.Discard, true, guiapi.NewSSHHostHandler(application), application)
+		serverDone <- serveMCPHTTP(serverCtx, host.tools, listener, defaultMCPPath, store, true, io.Discard, true, guiapi.NewSSHHostHandler(application), application)
 		stopHost()
 	}()
 	defer func() {
