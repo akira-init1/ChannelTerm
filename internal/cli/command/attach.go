@@ -570,7 +570,7 @@ func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader
 
 // writeAutoStartedHostNotice explains the attachment-owned Host lifecycle.
 func writeAutoStartedHostNotice(output io.Writer) error {
-	_, err := fmt.Fprintln(output, "[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.")
+	_, err := fmt.Fprintln(output, "[ChannelTerm] Temporary Session Host. Closing its owner stops the Host and all shared Sessions.\nFor a persistent Host, run:\n  cterm mcp --transport http")
 	return err
 }
 

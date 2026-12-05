@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 )
@@ -117,10 +118,10 @@ func (s *mcpAttachSession) connectionBanner(ctx context.Context, owner bool) str
 	if row, err := s.reviewedRegistration(ctx); err == nil {
 		channel, target = bindingLabel(row), interactive.CellText(row.Endpoint)
 		if row.SerialWire != "" {
-			target += " @ " + interactive.CellText(row.SerialWire)
+			target += " @ " + serialBannerSettings(row.SerialWire)
 		}
 	}
-	return fmt.Sprintf("[ChannelTerm] Connected\r\n  Channel:    %s\r\n  Endpoint:   %s\r\n  Session:    %s\r\n  Host:       %s\r\n\r\n%s\r\nPress Ctrl+] to open the menu.\r\n", channel, target, interactive.CellText(s.reference), host, impact)
+	return fmt.Sprintf("[ChannelTerm] Connected\r\n\r\n  Channel:    %s\r\n  Endpoint:   %s\r\n  Session:    %s\r\n  Host:       %s\r\n\r\n%s\r\nPress Ctrl+] to open the menu.\r\n", channel, target, interactive.CellText(s.reference), host, impact)
 }
 
 func hostAuthority(endpoint string) string {
@@ -129,4 +130,22 @@ func hostAuthority(endpoint string) string {
 		return "Unknown"
 	}
 	return interactive.CellText(u.Host + u.EscapedPath())
+}
+
+// serialBannerSettings abbreviates only the known Host wire tuple. Preserve
+// unfamiliar values for diagnosis rather than inferring a physical setting.
+func serialBannerSettings(wire string) string {
+	parts := strings.Split(wire, "/")
+	if len(parts) != 5 {
+		return interactive.CellText(wire)
+	}
+	parity := map[string]string{"none": "N", "even": "E", "odd": "O", "mark": "M", "space": "S"}[parts[2]]
+	if parity == "" {
+		return interactive.CellText(wire)
+	}
+	flow := ""
+	if parts[4] != "none" {
+		flow = ", flow " + parts[4]
+	}
+	return interactive.CellText(fmt.Sprintf("%s (%s%s%s%s)", parts[0], parts[1], parity, parts[3], flow))
 }

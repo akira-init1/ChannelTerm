@@ -953,7 +953,7 @@ func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, ne
 			err = fmt.Errorf("close serial port %q: %w", opened.Profile.Port, closeErr)
 		}
 	}()
-	if err := writeConnectionStatus(output, opened.Profile.Port, opened.Profile.BaudRate); err != nil {
+	if err := writeConnectionStatus(output, opened.Profile.Port, opened.Info.ConnectionSettingsKey()); err != nil {
 		return fmt.Errorf("write connection status: %w", err)
 	}
 	if display.description != "" {
@@ -1096,11 +1096,11 @@ func interspersedFlagArgs(flags *flag.FlagSet, args []string) ([]string, error) 
 
 // writeConnectionStatus writes local status with explicit CRLF delimiters so
 // terminal raw mode cannot leave subsequent messages at a stale column.
-func writeConnectionStatus(output io.Writer, port string, baudRate int) error {
+func writeConnectionStatus(output io.Writer, port, wire string) error {
 	// Raw mode disables the local terminal's automatic LF-to-CRLF conversion.
 	// This status is local CLI output, unlike serial RX data, so it must include
 	// explicit CRLF delimiters to keep subsequent local lines at column zero.
-	return writeAll(output, []byte(fmt.Sprintf("[ChannelTerm] Connected\r\n  Endpoint:   %s @ %d\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\n", interactive.CellText(port), baudRate)))
+	return writeAll(output, []byte(fmt.Sprintf("[ChannelTerm] Connected\r\n\r\n  Endpoint:   %s @ %s\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\n", interactive.CellText(port), serialBannerSettings(wire))))
 }
 
 // writeDisconnectStatus keeps local status separate from unmodified remote
@@ -1221,28 +1221,22 @@ func writeFailureText(err error) []byte {
 // mode. It is local presentation and never enters Session data.
 var escapeCancelledText = []byte("\r\n[ChannelTerm] Escape cancelled\r\n")
 
-// escapeHelpText is local CLI output and is never sent to the remote Session.
-const escapeHelpText = "\r\n[ChannelTerm] Menu help\r\n\r\nEnter a menu number from 1 to 10 and press Enter.\r\nEsc returns to the preceding page. Use ] to send a literal Ctrl+] subject to input access.\r\n"
-
 var fileTransferUnavailableText = []byte("\r\n[ChannelTerm] File transfer is available from shared attach only.\r\n\r\n" + terminalMenuPrompt)
 
-// localEscapeHelp measures the displayed console on demand, including after a resize.
-// A pipe or unavailable measurement keeps the ordinary help with no guessed geometry.
-func localEscapeHelp(output io.Writer) []byte {
-	console, ok := output.(*os.File)
-	if !ok || console == nil {
-		return escapeHelpForSize(terminalinput.Size{})
+// menuSizeHint makes serial shell sizing available on request in local Help.
+func menuSizeHint(output io.Writer) string {
+	file, ok := output.(*os.File)
+	if !ok || file == nil {
+		return ""
 	}
-	size, _ := terminalinput.ReadSize(console)
-	return escapeHelpForSize(size)
+	size, err := terminalinput.ReadSize(file)
+	if err != nil {
+		return ""
+	}
+	return shellSizeHint(size.Columns, size.Rows)
 }
-
-func escapeHelpForSize(size terminalinput.Size) []byte {
-	text := escapeHelpText
-	if size.Columns > 0 && size.Rows > 0 {
-		text += fmt.Sprintf("\r\nAt a Linux serial shell prompt, match this window with: stty cols %d rows %d\r\n", size.Columns, size.Rows)
-	}
-	return []byte(text + "\r\n" + terminalMenuPrompt)
+func shellSizeHint(columns, rows uint16) string {
+	return fmt.Sprintf("At a Linux serial shell prompt, match this window with: stty cols %d rows %d\n\n", columns, rows)
 }
 
 // promptTimestampStatusText reports a CLI-local presentation setting. It is

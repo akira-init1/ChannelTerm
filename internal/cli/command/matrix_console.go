@@ -108,7 +108,10 @@ func matrixNavigation() []interactive.Field {
 }
 
 func (c matrixConsole) help(ctx context.Context, page interactive.Page) error {
-	if err := c.frame(page.Help()); err != nil {
+	return c.helpBody(ctx, page.Help())
+}
+func (c matrixConsole) helpBody(ctx context.Context, body string) error {
+	if err := c.frame(body); err != nil {
 		return err
 	}
 	for {

@@ -69,7 +69,12 @@ func (d *attachInputDispatcher) drawMenu() error {
 			page.Menu[i] += " (N/A)"
 		}
 	}
-	body := page.Render(c.renderWidth(), true)
+	d.menuPage = page
+	return d.renderMenu(c)
+}
+
+func (d *attachInputDispatcher) renderMenu(c matrixConsole) error {
+	body := d.menuPage.Render(c.renderWidth(), true)
 	if c.region == nil {
 		body = "\n" + body
 	}
@@ -80,7 +85,7 @@ func (d *attachInputDispatcher) drawMenu() error {
 }
 
 func terminalMenu(scope string) interactive.Page {
-	return interactive.Page{Title: "Terminal Menu", Scope: scope, Summary: "Terminal display paused. Connection remains active.", Instruction: "Enter a menu number.", EscapeLabel: "Return to terminal",
+	return interactive.Page{Title: "Terminal Menu", Scope: scope, Summary: "Terminal display paused. Connection remains active.", Instruction: "Enter a menu number, e.g. 4 for Agents.", EscapeLabel: "Return to terminal",
 		Menu:    []string{"Connections", "Current Channel", "Files", "Agents", "Permissions", "Collaboration", "AI Valve", "Control", "Settings", "Information"},
 		Actions: []interactive.Field{{Key: "q", Label: "Quit", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "]", Label: "Send Ctrl+]", Kind: interactive.ActionField}}}
 }
@@ -222,7 +227,7 @@ func (d *attachInputDispatcher) openManagementPage(key byte) bool {
 func (d *attachInputDispatcher) settingsPage(c matrixConsole) error {
 	for {
 		enabled := d.menuView != nil && d.menuView.timestamps
-		p := interactive.Page{Title: "Terminal settings", Scope: "This attachment", Property: true, Prompt: "ChannelTerm:settings> ",
+		p := interactive.Page{Title: "Terminal Settings", Scope: "Scope: Current attachment", Property: true, Prompt: "ChannelTerm:settings> ",
 			Fields: []interactive.Field{{Key: "t", Label: "Prompt timestamps", Kind: interactive.Boolean}}, Rows: []interactive.Row{{Cells: []string{onOff(enabled)}}},
 			Actions: append([]interactive.Field{{Key: "d", Label: "User defaults", Kind: interactive.ActionField}}, matrixNavigation()...)}
 		var screen *terminalPresentation
@@ -252,7 +257,7 @@ func (d *attachInputDispatcher) settingsPage(c matrixConsole) error {
 			if screen.codec.hex {
 				view = "hex"
 			}
-			p.Fields = append(p.Fields, interactive.Field{Key: "h", Label: "Highlight", Kind: highlightKind}, interactive.Field{Key: "s", Label: "Status bar", Kind: barKind}, interactive.Field{Key: "e", Label: "Encoding", Kind: interactive.Value}, interactive.Field{Key: "v", Label: "View (text/hex)", Kind: interactive.Value})
+			p.Fields = append(p.Fields, interactive.Field{Key: "h", Label: "Highlight", Kind: highlightKind}, interactive.Field{Key: "s", Label: "Status bar", Kind: barKind}, interactive.Field{Key: "e", Label: "Encoding", Kind: interactive.Value, ExampleValue: "gbk"}, interactive.Field{Key: "v", Label: "View (text/hex)", Kind: interactive.Value})
 			p.Rows[0].Cells = append(p.Rows[0].Cells, high, status, screen.codec.name, view)
 		}
 		refresh, err := c.interact(d.ctx, p, func(cmd interactive.Selection) (bool, error) {

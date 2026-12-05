@@ -125,7 +125,7 @@ func filePageInput(lines ...string) *attachInputPump {
 	return &attachInputPump{results: ch}
 }
 func TestFilesMatrixDraftCancelAndReturnStayLocal(t *testing.T) {
-	for _, kind := range []string{"s", "r"} {
+	for _, kind := range []string{"s", "g"} {
 		t.Run(kind, func(t *testing.T) {
 			var out bytes.Buffer
 			attached := &fakeAttachSession{}

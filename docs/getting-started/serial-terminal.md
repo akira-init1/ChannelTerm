@@ -242,7 +242,7 @@ empty shell prompt, run `stty size` to see the board's rows and columns.
   command uses the fitted columns and rows of that pane, including split panes.
 - **CLI:** Press `Ctrl+]` then `? Enter` in the serial terminal. When the output is a console, the local
   help shows a command with its current dimensions, for example `stty cols 120 rows 32`.
-  Type the displayed command at the board prompt and press Enter.
+  Press Esc to return to the menu and Esc again to resume the terminal. Type the displayed command at the board prompt and press Enter.
 
 Run `stty size` again (the example gives `32 120`), then retry the long command. Repeat after
 resizing the view or changing the GUI font. This sets the shared Linux TTY size, so choose the

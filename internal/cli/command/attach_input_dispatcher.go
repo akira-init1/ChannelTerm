@@ -54,6 +54,7 @@ type terminalCommandActivity interface {
 // modes consume only the pump's ordered results and never read stdin directly.
 type attachInputDispatcher struct {
 	region             *matrixRegion
+	menuPage           interactive.Page
 	pendingWrites      func() bool
 	menuView           *attachmentMenuView
 	paused             *pausedOutput
@@ -416,7 +417,14 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 				d.cancelAttach()
 				return false
 			case interactive.ActionHelp:
-				if !flushRemote() || d.writeLocal == nil || d.writeLocal(localEscapeHelp(d.console)) != nil {
+				if !flushRemote() {
+					return false
+				}
+				c := d.localConsole()
+				if err := c.helpBody(d.ctx, d.menuPage.Help()+menuSizeHint(d.console)); err != nil {
+					return d.afterPage(err)
+				}
+				if err := d.renderMenu(c); err != nil {
 					d.cancelAttach()
 					return false
 				}

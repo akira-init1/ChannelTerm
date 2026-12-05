@@ -236,7 +236,7 @@ channelterm file preferences --directory-mode files
 
 Choose one command: `ask` is the default, `tar` always packs and extracts, and `files` always
 copies individual files. Both methods produce a destination folder, not a retained archive.
-In an attached CLI, press `Ctrl+] 3 Enter`, then enter `s` to send or `r` to receive using this preference.
+In an attached CLI, press `Ctrl+] 3 Enter`, then enter `s` to send or `g` to receive using this preference.
 For directories with `ask`, Enter/`t` chooses TAR and `f` chooses individual files. Uppercase `T`/`F`
 also remembers the choice for CLI and GUI. Escape/Ctrl+C cancels locally. Set `m=tar` or `m=files` to override the preference in this draft. Standalone commands never prompt;
 `ask` resolves to TAR, and `--directory-mode` overrides the saved value. A `files` preference with
@@ -428,7 +428,7 @@ ChannelTerm:file:send> d=/tmp/test/firmware.bin
 ChannelTerm:file:send> a
 ```
 
-Review the source, destination and wire encoding, then confirm the new prompt. For a receive operation, enter `r` and specify the remote source. The draft shows the proposed destination. An empty remote send destination resolves under `/tmp/cterm/user-files/`. An empty local receive destination uses the remote basename in the current directory. Esc leaves the draft without starting it.
+Review the source, destination and wire encoding, then confirm the new prompt. For a receive operation, enter `g` and specify the remote source. The draft shows the proposed destination. An empty remote send destination resolves under `/tmp/cterm/user-files/`. An empty local receive destination uses the remote basename in the current directory. Esc leaves the draft without starting it.
 
 On Windows, you can drag a file into the local path prompt even when the terminal wraps its path
 in double quotes, for example `"C:\build files\firmware.bin"`. The prompt accepts paths with or

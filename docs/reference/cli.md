@@ -1058,7 +1058,7 @@ Cancellation reports `[ChannelTerm] Escape cancelled` locally and returns the ne
 remote forwarding. Local status output resets the prompt presentation boundary, so later prompts
 remain eligible for timestamps and highlighting. `Ctrl+] 9 Enter` opens Settings. Use `t+` or `t-` to change local-only prompt timestamps for
 this attachment, off by default; it does not change the shared Session or MCP output. `Ctrl+] 3 Enter`
-opens Files. Enter `s` or `r` to edit a send or receive draft. Set `l` (local path), `d` (remote path), `w` (base64 or raw) and `m` (preferred, tar or files). `k+` requests checkpoint retention for this serial transfer. Enter `a`, review the resolved paths and confirm. Sending defaults to `/tmp/cterm/user-files/<local-basename>`; receiving defaults to `./<remote-basename>`. Windows local paths accept the enclosing quotes added by drag-and-drop.
+opens Files. Enter `s` or `g` to edit a send or receive draft. Set `l` (local path), `d` (remote path), `w` (base64 or raw) and `m` (preferred, tar or files). `k+` requests checkpoint retention for this serial transfer. Enter `a`, review the resolved paths and confirm. Sending defaults to `/tmp/cterm/user-files/<local-basename>`; receiving defaults to `./<remote-basename>`. Windows local paths accept the enclosing quotes added by drag-and-drop.
 
 Files also offers saved directory preferences, an explicit leased serial directory listing, and a list of retained serial checkpoints. Selecting a checkpoint shows a fresh confirmation before the worker validates its original target. Retained directory transfers use TAR. Entering Files or refreshing the checkpoint list does not scan the device filesystem. On completion or cancellation, Files reopens. Return to the main menu and press Esc to resume terminal input.
 
@@ -1584,7 +1584,7 @@ and [control semantics](mcp-tools.md#session-control).
 
 Human Matrix pages start with a `[ChannelTerm]` title immediately followed by the scope. Row operations and page operations have separate shortcut groups. Prefix a row operation with its displayed number. Property forms accept the key alone. Tables have a rule below the column headings. On narrow terminals, labelled records keep each row number and its full values together.
 
-The connection banner identifies the endpoint, shared Session reference when available, and Host lifetime. The footer releases its scrolling region while the local menu is open. Remote output resumes after leaving the menu.
+The connection banner identifies the endpoint, shared Session reference when available, and Host lifetime. A serial endpoint includes the reported wire format, for example `115200 (8N1)`. The footer releases its scrolling region while the local menu is open. Remote output resumes after leaving the menu.
 
 Shortcuts read left to right, with up to three aligned columns. Refreshing after a resize measures the new width and can reduce the layout to two columns or one. For example, on a populated profile list, `1n=Bench` sets the Channel name for the first row and `1n` opens its editor. A Boolean field such as `[w] Write` uses `1w+` or `1w-`. Property pages omit the row number. Empty lists show only available page actions.
 

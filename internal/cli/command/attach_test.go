@@ -241,7 +241,7 @@ func TestAutoStartedHostNoticeExplainsLifecycle(t *testing.T) {
 	if err := writeTemporaryHostNotice(&output, attached); err != nil {
 		t.Fatalf("writeTemporaryHostNotice() error = %v", err)
 	}
-	for _, text := range []string{"Temporary Session Host", "all shared Sessions stop", "channelterm mcp --transport http"} {
+	for _, text := range []string{"Temporary Session Host", "Closing its owner", "all shared Sessions", "\n  cterm mcp --transport http"} {
 		if !strings.Contains(output.String(), text) {
 			t.Errorf("notice = %q, want %q", output.String(), text)
 		}

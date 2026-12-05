@@ -80,7 +80,7 @@ func TestAttachFileShortcutQuotedLocalPath(t *testing.T) {
 			}, func() error { return nil }, func() {}, runner)
 			choice := "s"
 			if direction == "receive" {
-				choice = "r"
+				choice = "g"
 			}
 			dispatcher.pump = filePageInput(choice+"\r", "l=\""+localPath+"\"\r", "d="+remotePath+"\r", "a\r", "y\r")
 			if !dispatcher.dispatch([]byte("\x1d3\r")) || dispatcher.transferDone == nil {

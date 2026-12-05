@@ -26,7 +26,7 @@ func (d *attachInputDispatcher) filesPage(c matrixConsole) error {
 		scope = "Session: " + d.menuView.ref
 	}
 	page := interactive.Page{Title: "Files", EscapeLabel: "Back", Scope: scope, Prompt: "ChannelTerm:file> ", Actions: []interactive.Field{
-		{Key: "s", Label: "Send", Kind: interactive.ActionField}, {Key: "r", Label: "Receive", Kind: interactive.ActionField}, {Key: "b", Label: "Browse remote directory", Kind: interactive.ActionField}, {Key: "j", Label: "Retained checkpoints", Kind: interactive.ActionField}, {Key: "o", Label: "Saved transfer settings", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}}}
+		{Key: "s", Label: "Send", Kind: interactive.ActionField}, {Key: "g", Label: "Receive", Kind: interactive.ActionField}, {Key: "b", Label: "Browse remote directory", Kind: interactive.ActionField}, {Key: "j", Label: "Retained checkpoints", Kind: interactive.ActionField}, {Key: "o", Label: "Saved transfer settings", Kind: interactive.ActionField}, {Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}}}
 	for d.ctx.Err() == nil && d.transferDone == nil {
 		if err := c.frame(page.Render(c.renderWidth(), true)); err != nil {
 			return err
@@ -46,9 +46,11 @@ func (d *attachInputDispatcher) filesPage(c matrixConsole) error {
 					return err
 				}
 				continue
-			case "s", "r":
+			case "r":
+				continue
+			case "s", "g":
 				direction := "send"
-				if cmd.Key == "r" {
+				if cmd.Key == "g" {
 					direction = "receive"
 				}
 				err = d.transferDraft(c, direction)

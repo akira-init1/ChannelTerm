@@ -999,8 +999,8 @@ func (r *countingInputReader) maxConcurrentReads() int {
 }
 
 func TestAttachControlRejectionDiscardsBufferedInputAndDoesNotReplayBatch(t *testing.T) {
-	pump := attachInputPump{}
-	d := newAttachInputDispatcherWithPump(context.Background(), &pump, &fakeAttachSession{}, func([]byte) error { return nil }, func() error { return nil }, func() {}, nil)
+	pump := filePageInput("\x1b")
+	d := newAttachInputDispatcherWithPump(context.Background(), pump, &fakeAttachSession{}, func([]byte) error { return nil }, func() error { return nil }, func() {}, nil)
 	var writes []string
 	fail := true
 	d.writeRemote = func(b []byte) error {

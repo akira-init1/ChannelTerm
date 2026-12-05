@@ -39,9 +39,9 @@ func runAgentList(ctx context.Context, args []string, input io.Reader, out io.Wr
 }
 
 func showAgentList(ctx context.Context, c matrixConsole, endpoint string) error {
-	scope := endpoint
+	scope := "Host: " + hostAuthority(endpoint)
 	if scope == "" {
-		scope = "Local Host account"
+		scope = "Scope: Local Host"
 	}
 	for {
 		result, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list"})
@@ -50,7 +50,7 @@ func showAgentList(ctx context.Context, c matrixConsole, endpoint string) error 
 		}
 		page := interactive.Page{Title: "Agents", Scope: scope, Prompt: "ChannelTerm:agent> ",
 			EmptyMessage: "No registered Agents. Use Add to register an Agent on this Host.",
-			Fields:       []interactive.Field{{Key: "n", Label: "Name", Kind: interactive.Value}, {Label: "Product"}, {Label: "Credential"}, {Key: "w", Label: "Write admission", Kind: interactive.Boolean}},
+			Fields:       []interactive.Field{{Key: "n", Label: "Name", Kind: interactive.Value, ExampleValue: "Lab-Agent"}, {Label: "Product"}, {Label: "Credential"}, {Key: "w", Label: "Write admission", Kind: interactive.Boolean}},
 			RowActions:   []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}, {Key: "h", Label: "Activity", Kind: interactive.ActionField}, {Key: "k", Label: "Rotate credential", Kind: interactive.ActionField}, {Key: "v", Label: "Revoke credential", Kind: interactive.ActionField}, {Key: "d", Label: "Remove", Kind: interactive.ActionField}},
 			Actions:      append([]interactive.Field{{Key: "a", Label: "Add", Kind: interactive.ActionField}}, matrixNavigation()...)}
 		for _, row := range result.Agents {

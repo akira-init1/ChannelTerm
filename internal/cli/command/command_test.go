@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/connectionpolicy"
@@ -61,16 +60,12 @@ func validateSerialOnly(_ context.Context, _ string, config serialtransport.Conf
 	return nil, errors.New("unexpected request to open a serial port")
 }
 
-// TestEscapeHelpUsesCurrentConsoleSize covers a resized view and redirected output.
-func TestEscapeHelpUsesCurrentConsoleSize(t *testing.T) {
-	for _, size := range []terminalinput.Size{{Columns: 80, Rows: 24}, {Columns: 132, Rows: 36}} {
-		want := fmt.Sprintf("stty cols %d rows %d\r\n\r\nChannelTerm> ", size.Columns, size.Rows)
-		if got := string(escapeHelpForSize(size)); !strings.HasSuffix(got, want) {
-			t.Fatalf("help for %v = %q; want suffix %q", size, got, want)
-		}
+func TestMenuHelpOmitsSizeHintOnRedirectedOutput(t *testing.T) {
+	if got := menuSizeHint(io.Discard); got != "" {
+		t.Fatal(got)
 	}
-	if got := localEscapeHelp(io.Discard); string(got) != escapeHelpText+"\r\nChannelTerm> " {
-		t.Fatalf("redirected output received a size hint: %q", got)
+	if got := shellSizeHint(120, 32); !strings.Contains(got, "stty cols 120 rows 32") {
+		t.Fatal(got)
 	}
 }
 
@@ -531,7 +526,7 @@ func TestRunSerialForwardsOutputAndClosesOnCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
-	if got := output.String(); got != "[ChannelTerm] Connected\r\n  Endpoint:   COM3 @ 115200\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\nready\nDisconnected.\r\n" {
+	if got := output.String(); got != "[ChannelTerm] Connected\r\n\r\n  Endpoint:   COM3 @ 115200 (7E2)\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\nready\nDisconnected.\r\n" {
 		t.Errorf("output = %q, want CRLF status, unchanged serial data, and disconnect status", got)
 	}
 	wantConfig := serialtransport.Config{Port: "COM3", BaudRate: 115200, DataBits: 7, Parity: serialtransport.ParityEven, StopBits: serialtransport.StopBitsTwo, FlowControl: serialtransport.FlowControlNone}
@@ -552,7 +547,7 @@ func TestRunSerialSeparatesDisconnectStatusFromUnterminatedRemoteOutput(t *testi
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
-	if got := output.String(); got != "[ChannelTerm] Connected\r\n  Endpoint:   COM8 @ 115200\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\nroot@board:~# \r\nDisconnected.\r\n" {
+	if got := output.String(); got != "[ChannelTerm] Connected\r\n\r\n  Endpoint:   COM8 @ 115200 (8N1)\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\nroot@board:~# \r\nDisconnected.\r\n" {
 		t.Errorf("output = %q, want disconnect status on a new line", got)
 	}
 }
@@ -628,7 +623,7 @@ func TestRunSerialDoesNotWakeRemoteByDefault(t *testing.T) {
 			if got := terminal.writtenData(); len(got) != 0 {
 				t.Errorf("default connection wrote %q, want no remote input", got)
 			}
-			if !strings.HasPrefix(output.String(), "[ChannelTerm] Connected\r\n  Endpoint:   COM8 @ 115200\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\n") {
+			if !strings.HasPrefix(output.String(), "[ChannelTerm] Connected\r\n\r\n  Endpoint:   COM8 @ 115200 (8N1)\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\n") {
 				t.Errorf("output = %q, want connection status", output.String())
 			}
 		})
@@ -1009,7 +1004,7 @@ func TestForwardInputHandlesEscapeCommands(t *testing.T) {
 	var local bytes.Buffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	forwardInput(&oneByteInputReader{data: []byte("a\x1d?\r]\r\x1dx\r\x1b\x1dq\r")}, terminal, func(data []byte) error {
+	forwardInput(&oneByteInputReader{data: []byte("a\x1d?\r\x1b]\r\x1dx\r\x1b\x1dq\r")}, terminal, func(data []byte) error {
 		_, err := local.Write(data)
 		return err
 	}, cancel)
@@ -1019,7 +1014,7 @@ func TestForwardInputHandlesEscapeCommands(t *testing.T) {
 	if got := string(terminal.writtenData()); got != "a\x1d" {
 		t.Errorf("written input = %q, want ab\\x1dcd", got)
 	}
-	if got := local.String(); strings.Count(got, renderedTerminalMenu()) != 3 || !strings.Contains(got, "Enter a menu number") || !strings.Contains(got, "Unknown menu selection") {
+	if got := local.String(); strings.Count(got, renderedTerminalMenu()) != 4 || !strings.Contains(got, "Enter a menu number") || !strings.Contains(got, "Unknown menu selection") {
 		t.Errorf("local escape output = %q, want pending prompts plus help and unknown command messages", got)
 	}
 }
@@ -1078,10 +1073,10 @@ func TestWriteAllPreservesCRLF(t *testing.T) {
 
 func TestWriteConnectionStatusUsesCRLF(t *testing.T) {
 	var output bytes.Buffer
-	if err := writeConnectionStatus(&output, "/dev/ttyUSB0", 115200); err != nil {
+	if err := writeConnectionStatus(&output, "/dev/ttyUSB0", "115200/8/none/1/none"); err != nil {
 		t.Fatalf("writeConnectionStatus() error = %v", err)
 	}
-	if got := output.String(); got != "[ChannelTerm] Connected\r\n  Endpoint:   /dev/ttyUSB0 @ 115200\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\n" {
+	if got := output.String(); got != "[ChannelTerm] Connected\r\n\r\n  Endpoint:   /dev/ttyUSB0 @ 115200 (8N1)\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\n" {
 		t.Errorf("status = %q, want explicit CRLF delimiters", got)
 	}
 }
