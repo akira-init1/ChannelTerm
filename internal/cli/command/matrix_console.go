@@ -90,7 +90,7 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 			}
 		}
 		if ctx.Err() != nil {
-			return false, ctx.Err()
+			return false, errors.Join(err, ctx.Err())
 		}
 		if errors.Is(err, io.EOF) {
 			return false, nil

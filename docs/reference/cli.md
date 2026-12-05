@@ -588,10 +588,10 @@ Piped input or output selects a single table by default. In a terminal, use
 `1` to connect using the first displayed profile, `1i` for its details, `r` to
 refresh, and `q` to leave. A change to either the protocol file or the global
 defaults requires another review before connecting. Detaching returns to the list.
-Opening these lists performs no device discovery, login or Session attachment.
+Serial enumerates OS ports on every refresh. An observed port already represented by a saved locator appears in the OS summary. All profiles remain separate and a matching port name conveys no device identity. SSH lists saved profiles without scanning the network.
 
 The displayed row number selects a profile in that snapshot. Use `1n=Bench A`
-to rename the first profile or `1n` to review and enter a name. Use `1e` to
+to name the Channel for that row, or `1n` to enter its name. A discovered port can save a new profile and Channel definition offline. Existing candidates require an explicit selection. The list renames a linked Channel by its CH-ID. The profile name is independently editable in the full draft. Use `1e` to
 edit a draft and `a` to save multiple fields together. In the list, `a` creates
 a draft, `1m` sets the protocol default, and `1d` or `da` previews deletion.
 Confirm deletion with a fresh `y`. Esc cancels a draft. Changes apply to the
@@ -1391,7 +1391,7 @@ Select a saved profile to connect, a Session to attach, a Channel to inspect its
 
 When the Host inventory is available, the human profile pages show the live reference for a Session opened from that CP-ID. Changing resolved connection settings marks the row as **Settings changed**. Select the live Session to keep using its current settings, or release it and open the profile again. A matching endpoint alone cannot identify the originating profile. Offline inventory is shown as unknown.
 
-The human `serial list` scans local ports on entry and refresh. Discovered rows show observed hardware and the default connection speed. Select a discovered row to review an unsaved connection, or append `a` to create a profile. Only saved profiles accept field edits, deletion and default selection. A scan error leaves saved profiles visible. Bare row selection inside an attachment offers a profile draft for a subsequent connection.
+The human `serial list` scans local ports on entry and refresh. Discovered rows show observed hardware and the default connection speed. Select a discovered row to review an unsaved connection, or use its `n` field to name it. Only saved profiles support deletion, default selection and saved wire-setting edits. A scan error leaves saved profiles visible. Bare row selection inside an attachment offers a profile draft for a subsequent connection.
 
 The JSON inventory retains its script-facing grouping of local endpoints, configured serial targets and live Sessions. That grouping does not establish a Channel binding.
 
@@ -1586,7 +1586,7 @@ Human Matrix pages start with a `[ChannelTerm]` title immediately followed by th
 
 The connection banner identifies the endpoint, shared Session reference when available, and Host lifetime. The footer releases its scrolling region while the local menu is open. Remote output resumes after leaving the menu.
 
-Shortcuts read left to right, with up to three aligned columns. Refreshing after a resize measures the new width and can reduce the layout to two columns or one. For example, on a populated profile list, `1n=Bench` sets the first name and `1n` opens its editor. A Boolean field such as `[w] Write` uses `1w+` or `1w-`. Property pages omit the row number. Empty lists show only available page actions.
+Shortcuts read left to right, with up to three aligned columns. Refreshing after a resize measures the new width and can reduce the layout to two columns or one. For example, on a populated profile list, `1n=Bench` sets the Channel name for the first row and `1n` opens its editor. A Boolean field such as `[w] Write` uses `1w+` or `1w-`. Property pages omit the row number. Empty lists show only available page actions.
 
 Use `?` to inspect the commands and examples for the displayed snapshot. Esc closes Help without reloading the underlying objects. Use `r` on management lists to fetch the latest state. On capable interactive terminals, refresh replaces the current menu in place. Receipts remain in history. A resize, a frame too tall for the window, or uncertain line wrapping starts a fresh frame. Set `cli.menu_refresh = "append"` to always append. `NO_COLOR` disables menu colors. A plain snapshot omits interactive guidance and the prompt. JSON and JSON Lines retain their machine formats.
 

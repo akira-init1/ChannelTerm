@@ -54,10 +54,10 @@ var sshWireFields = []profileProperty{
 	{"c", "Keepalive count", "keepalive_count", "int"}, {"w", "Write timeout", "write_timeout", "text"}, {"m", "TERM", "term", "text"}, {"o", "Known hosts", "known_hosts", "text"},
 }
 
-var serialProperties = slices.Concat([]profileProperty{{"n", "Name", "name", "text"}, {"p", "Port", "port", "text"}}, serialWireFields, []profileProperty{
+var serialProperties = slices.Concat([]profileProperty{{"n", "Profile name", "name", "text"}, {"p", "Port", "port", "text"}}, serialWireFields, []profileProperty{
 	{"e", "Encoding", "display.encoding", "text"}, {"v", "View", "display.view", "text"}, {"h", "Highlight", "display.highlight", "bool"}, {"t", "Timestamps", "display.timestamps", "bool"}, {"z", "Status bar", "display.status_bar", "bool"},
 })
-var sshProperties = slices.Concat([]profileProperty{{"n", "Name", "name", "text"}, {"u", "User", "user", "text"}, {"h", "Host", "host", "text"}}, sshWireFields, []profileProperty{
+var sshProperties = slices.Concat([]profileProperty{{"n", "Profile name", "name", "text"}, {"u", "User", "user", "text"}, {"h", "Host", "host", "text"}}, sshWireFields, []profileProperty{
 	{"l", "Highlight", "display.highlight", "bool"}, {"z", "Status bar", "display.status_bar", "bool"}, {"v", "Timestamps", "display.timestamps", "bool"},
 })
 
@@ -396,15 +396,16 @@ func profileCommand[T config.SerialConnection | config.SSHConnection](ctx contex
 		return profileForm(ctx, c, d, list, store, cmd.ID)
 	case "d", "da":
 		var targets []string
-		for _, row := range page.Rows {
-			if !strings.HasPrefix(row.ID, "port:") && (cmd.Key == "da" || row.ID == cmd.ID) {
-				targets = append(targets, fmt.Sprintf("%s (%s)", interactive.CellText(row.Cells[0]), row.ID))
+		for _, v := range list.Connections {
+			h, _, _, _ := config.ProfileAliasTarget(d, v)
+			if cmd.Key == "da" || h.ID == cmd.ID {
+				targets = append(targets, fmt.Sprintf("%s (%s)", interactive.CellText(h.Name), h.ID))
 			}
 		}
 		if len(targets) == 0 {
 			return false, errors.New("no profiles to delete")
 		}
-		fmt.Fprintf(c.out, "Delete saved profiles for this protocol:\n  %s\nActive connections and SSH trust records are separate.\n", strings.Join(targets, "\n  "))
+		fmt.Fprintf(c.out, "Delete saved profiles for this protocol:\n  %s\nChannels, grants, trust records and active Sessions are retained.\n", strings.Join(targets, "\n  "))
 		if c.confirm == nil {
 			return false, errors.New("fresh confirmation unavailable")
 		}

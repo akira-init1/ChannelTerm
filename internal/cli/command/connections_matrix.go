@@ -428,36 +428,6 @@ func verifyProfileSnapshot[T config.SerialConnection | config.SSHConnection](pat
 	return nil
 }
 
-func showDiscoveredPorts(ctx context.Context, c matrixConsole, path string, scan func(context.Context) ([]serialtransport.Port, error)) error {
-	for {
-		ports, err := scan(ctx)
-		if err != nil {
-			return err
-		}
-		page := interactive.Page{Title: "Discovered serial ports", Scope: "Local operating system", Prompt: "ChannelTerm:ports> ", RowDefault: "create a profile draft",
-			EmptyMessage: "No serial ports discovered. Connect a device and refresh.",
-			Fields:       []interactive.Field{{Label: "Port"}, {Label: "Manufacturer"}, {Label: "Product"}, {Label: "USB serial"}},
-			RowActions:   []interactive.Field{{Key: "i", Label: "Hardware details", Kind: interactive.ActionField}}, Actions: matrixNavigation()}
-		for _, p := range ports {
-			page.Rows = append(page.Rows, interactive.Row{ID: p.Name, Cells: []string{p.Name, p.Manufacturer, p.Product, p.USBSerial}})
-		}
-		refresh, err := c.interact(ctx, page, func(sel interactive.Selection) (bool, error) {
-			for _, p := range ports {
-				if p.Name == sel.ID {
-					if sel.Key == "i" {
-						return false, c.details(p)
-					}
-					return draftDiscoveredPort(ctx, c, path, p, false)
-				}
-			}
-			return false, errors.New("port unavailable; refresh")
-		})
-		if err != nil || !refresh {
-			return err
-		}
-	}
-}
-
 func discoveredOpener(input io.Reader, output io.Writer, path, endpoint string, existing bool, scan func(context.Context) ([]serialtransport.Port, error)) func(context.Context, config.SerialConnection, config.UserDefaults) error {
 	return func(ctx context.Context, draft config.SerialConnection, defaults config.UserDefaults) error {
 		if !isLocalMCPEndpoint(endpoint) {

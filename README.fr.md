@@ -168,6 +168,8 @@ Ctrl+] q Enter    Quitter ce CLI ; un Host temporaire détenu par cet attachemen
 Ctrl+] ? Enter    Afficher l’aide locale des séquences d’échappement
 ```
 
+Dans `cterm serial list`, saisissez `1n=Bench` pour nommer le premier appareil. Vérifiez le point de connexion et confirmez pour enregistrer le profil et le Channel même si le Host est hors ligne. Les profils SSH utilisent le même champ de nom.
+
 Consultez la [référence CLI](docs/reference/cli.md#attach) pour toutes les commandes locales et le [guide MCP](docs/getting-started/mcp-server.md) pour la configuration des clients et l’accès des agents aux Sessions ouvertes par l’opérateur.
 
 Surveillez les appels des agents enregistrés avec `channelterm agent activity --watch` dans un terminal séparé ou via **Affichage > Activité des agents** dans l’application de bureau. Les deux interfaces consultent le même hôte. [Surveiller l’activité des agents](docs/getting-started/mcp-server.md#monitor-agent-activity).

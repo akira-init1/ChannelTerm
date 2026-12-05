@@ -227,21 +227,28 @@ func replaceReviewed(ctx context.Context, path string, data []byte, revision str
 // Create assigns a new immutable ID. makeDefault selects it in the same transaction.
 func (s ProfileStore[T]) Create(ctx context.Context, revision string, draft T, makeDefault bool) (ProfileList[T], error) {
 	return s.edit(ctx, revision, func(list *ProfileList[T]) error {
-		h := s.header(&draft)
-		if h.ID != "" {
-			return errors.New("create requires an unassigned profile id")
-		}
-		var id [16]byte
-		if _, err := rand.Read(id[:]); err != nil {
+		if err := s.assignID(&draft); err != nil {
 			return err
 		}
-		h.ID = "CP-" + s.protocol + "-" + hex.EncodeToString(id[:])
 		list.Connections = append(list.Connections, draft)
 		if makeDefault {
-			list.DefaultID = h.ID
+			list.DefaultID = s.header(&draft).ID
 		}
 		return nil
 	})
+}
+
+func (s ProfileStore[T]) assignID(draft *T) error {
+	h := s.header(draft)
+	if h.ID != "" {
+		return errors.New("create requires an unassigned profile id")
+	}
+	var id [16]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return err
+	}
+	h.ID = "CP-" + s.protocol + "-" + hex.EncodeToString(id[:])
+	return nil
 }
 
 func (s ProfileStore[T]) index(list ProfileList[T], id string) int {

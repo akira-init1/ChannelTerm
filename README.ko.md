@@ -162,6 +162,8 @@ Ctrl+] q Enter    현재 CLI 종료(소유한 임시 Host가 있으면 Host도 �
 Ctrl+] ? Enter    로컬 이스케이프 도움말 표시
 ```
 
+`cterm serial list`에서 `1n=Bench`를 입력하면 첫 번째 장치에 이름을 붙일 수 있습니다. 연결 대상을 확인하고 저장하면 Host가 오프라인이어도 프로필과 Channel이 저장됩니다. SSH 프로필도 같은 이름 필드를 사용합니다.
+
 전체 로컬 제어는 [CLI 참고 문서](docs/reference/cli.md#attach), 클라이언트 설정과 운영자가 연 Session에 대한 Agent 접근 권한은 [MCP 안내](docs/getting-started/mcp-server.md)를 참고하세요.
 
 등록된 에이전트의 호출은 별도 터미널에서 `channelterm agent activity --watch`를 실행하거나 데스크톱 앱의 **보기 > 에이전트 활동**에서 확인할 수 있습니다. 두 화면은 같은 호스트의 스냅샷을 사용합니다. [에이전트 활동 모니터링](docs/getting-started/mcp-server.md#monitor-agent-activity).

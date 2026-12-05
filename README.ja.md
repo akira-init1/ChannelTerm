@@ -159,6 +159,8 @@ Ctrl+] q Enter    現在の CLI を終了（一時 Host の所有者なら Host 
 Ctrl+] ? Enter    ローカルのエスケープヘルプを表示
 ```
 
+`cterm serial list` で `1n=Bench` と入力すると、先頭のデバイスに名前を付けられます。接続先を確認して保存すると、Host がオフラインでもプロファイルと Channel が記録されます。SSH プロファイルでも同じ名前欄を使います。
+
 ローカル操作の一覧は [CLI リファレンス](docs/reference/cli.md#attach)、クライアントの設定と、オペレーターが開いた Session への Agent のアクセスは [MCP ガイド](docs/getting-started/mcp-server.md)を参照してください。
 
 登録済みエージェントの呼び出しは、別の端末で `channelterm agent activity --watch` を実行するか、デスクトップアプリの **表示 > エージェントの活動** で確認できます。どちらも同じホストのスナップショットを参照します。[エージェントの活動を監視](docs/getting-started/mcp-server.md#monitor-agent-activity)。

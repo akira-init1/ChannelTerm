@@ -152,6 +152,8 @@ Ctrl+] q Enter    退出当前 CLI；若它拥有临时 Host，该 Host 也会�
 Ctrl+] ? Enter    显示本地转义帮助
 ```
 
+在 `cterm serial list` 中输入 `1n=Bench` 可为第一行设备命名。核对端点并确认后，即使 Host 离线也能保存档案和 Channel。SSH 档案沿用同一名称字段。
+
 完整本地快捷键见 [CLI 参考](docs/reference/cli.md#attach)；客户端配置和 Agent 访问操作员已打开的 Session 的流程见 [MCP 使用流程](docs/getting-started/mcp-server.md)。
 
 在独立终端运行 `channelterm agent activity --watch`，或在桌面应用中打开 **视图 > Agent 活动**，即可查看已注册 Agent 的调用。两处共用同一个 Host 快照。[监控 Agent 活动](docs/getting-started/mcp-server.md#monitor-agent-activity)。

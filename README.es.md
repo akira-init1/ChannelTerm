@@ -167,6 +167,8 @@ Ctrl+] q Enter    Salir de este CLI; también se detiene cualquier Host temporal
 Ctrl+] ? Enter    Mostrar la ayuda local de secuencias de escape
 ```
 
+En `cterm serial list`, escribe `1n=Bench` para dar un nombre al primer dispositivo. Revisa el punto de conexión y confirma para guardar el perfil y el Channel incluso si el Host está desconectado. Los perfiles SSH usan el mismo campo de nombre.
+
 Consulte la [referencia CLI](docs/reference/cli.md#attach) para todos los controles locales y el [flujo MCP](docs/getting-started/mcp-server.md) para configurar clientes y dar acceso al agente a las Sessions abiertas por el operador.
 
 Supervisa las llamadas de agentes registrados con `channelterm agent activity --watch` en otro terminal o desde **Ver > Actividad de agentes** en la aplicación de escritorio. Ambas vistas consultan el mismo Host. [Supervisar la actividad de agentes](docs/getting-started/mcp-server.md#monitor-agent-activity).

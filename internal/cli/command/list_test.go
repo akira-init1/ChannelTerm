@@ -324,7 +324,8 @@ func TestDiscoverySelectionStartsDraftWithoutOpeningPort(t *testing.T) {
 	scan := func(context.Context) ([]serialtransport.Port, error) {
 		return []serialtransport.Port{{Name: "COM9", DeviceMetadata: serialtransport.DeviceMetadata{VID: "abcd"}}}, nil
 	}
-	err := showDiscoveredPorts(t.Context(), c, path, scan)
+	c.scanPorts = scan
+	err := showProfileList(t.Context(), c, false, path, config.SerialStore(path), serialProfilePage, nil)
 	list, readErr := config.SerialStore(path).List()
 	if err != nil || readErr != nil || len(list.Connections) != 1 || list.Connections[0].Port != "COM9" || list.Connections[0].Name != "bench" || !strings.Contains(out.String(), "abcd") {
 		t.Fatal(list, err, readErr, out.String())

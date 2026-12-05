@@ -167,6 +167,8 @@ Ctrl+] q Enter    Dieses CLI verlassen; ein von ihm gestarteter temporärer Host
 Ctrl+] ? Enter    Lokale Hilfe zu Escape-Befehlen anzeigen
 ```
 
+Mit `cterm serial list` und `1n=Bench` benennen Sie das erste Gerät. Prüfen Sie den Endpunkt und bestätigen Sie, um Profil und Channel auch bei ausgeschaltetem Host zu speichern. SSH-Profile verwenden dasselbe Namensfeld.
+
 Alle lokalen Steuerbefehle stehen in der [CLI-Referenz](docs/reference/cli.md#attach); die Client-Einrichtung und den Agent-Zugriff auf vom Bediener geöffnete Sessions beschreibt der [MCP-Workflow](docs/getting-started/mcp-server.md).
 
 Überwachen Sie Aufrufe registrierter Agents mit `channelterm agent activity --watch` in einem separaten Terminal oder über **Ansicht > Agent-Aktivität** in der Desktop-App. Beide lesen dieselbe Host-Momentaufnahme. [Agent-Aktivität überwachen](docs/getting-started/mcp-server.md#monitor-agent-activity).

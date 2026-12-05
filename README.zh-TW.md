@@ -152,6 +152,8 @@ Ctrl+] q Enter    離開目前 CLI；若它擁有暫時 Host，該 Host 也會�
 Ctrl+] ? Enter    顯示本機跳脫說明
 ```
 
+在 `cterm serial list` 中輸入 `1n=Bench` 可為第一列裝置命名。核對端點並確認後，即使 Host 離線也能儲存設定檔與 Channel。SSH 設定檔沿用相同的名稱欄位。
+
 完整本機快捷鍵見 [CLI 參考](docs/reference/cli.md#attach)；用戶端設定與 Agent 存取操作員已開啟的 Session 的流程見 [MCP 使用流程](docs/getting-started/mcp-server.md)。
 
 在獨立終端執行 `channelterm agent activity --watch`，或在桌面應用程式開啟 **檢視 > Agent 活動**，即可查看已註冊 Agent 的呼叫。兩者共用同一個 Host 快照。[監控 Agent 活動](docs/getting-started/mcp-server.md#monitor-agent-activity)。

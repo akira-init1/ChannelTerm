@@ -1173,3 +1173,7 @@ record.
 ## Current Channel management
 
 The executing Host handles current-Channel inspection, creation, binding and rename for an unrestricted human operator. It checks the full Session ID, reference and registration generation. A serial creation uses the registered endpoint. A reviewed binding uses the existing endpoint and SSH pin checks. A partial creation receipt identifies the durable definition when binding fails. A rename compares the reviewed definition and preserves its Channel ID.
+
+### Offline profile naming
+
+Local management clients use the revision-checked profile store to create or select a catalog definition and save its CH-ID on a profile. A partial result identifies the durable Channel for an explicit retry. This operation can run without a Host. A live binding still requires the executing Host to verify the exact registration and endpoint. Renaming a linked Channel preserves its CH-ID and the independent profile name.

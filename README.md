@@ -160,6 +160,8 @@ Ctrl+] q Enter    Leave this CLI; an attachment-owned temporary Host also stops
 Ctrl+] ? Enter    Show local escape help
 ```
 
+In `cterm serial list`, enter `1n=Bench` to name the first device. Review the endpoint and confirm to save a profile and Channel even when the Host is offline. SSH profiles use the same Channel name field.
+
 See the [CLI reference](docs/reference/cli.md#attach) for all local controls and the [MCP workflow](docs/getting-started/mcp-server.md) for client setup and Agent access to operator-opened Sessions.
 
 Monitor registered Agent calls from a separate terminal with `channelterm agent activity --watch` or use **View > Agent Activity** in the desktop app. Both read the same Host snapshot. [Monitor Agent activity](docs/getting-started/mcp-server.md#monitor-agent-activity).
