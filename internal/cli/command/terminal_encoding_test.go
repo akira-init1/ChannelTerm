@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -120,13 +119,6 @@ func TestTerminalSettingsValidatedBeforeAttach(t *testing.T) {
 		if err == nil {
 			t.Fatalf("accepted %q", args)
 		}
-	}
-}
-
-func TestTerminalClientFlagsDoNotReachSerialSetup(t *testing.T) {
-	args := []string{"--encoding", "gbk", "--view=hex", "--description", "board", "--baud", "9600"}
-	if got := stripAttachControlFlags(args); !reflect.DeepEqual(got, []string{"--baud", "9600"}) {
-		t.Fatalf("serial flags: %q", got)
 	}
 }
 

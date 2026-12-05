@@ -101,16 +101,16 @@ channelterm init --mcp
 
 ```bash
 # Windows
-channelterm attach COM8 --baud 115200 --label board
+channelterm serial COM8 --baud 115200 --label board
 
 # Linux
-channelterm attach /dev/ttyUSB0 --baud 115200 --label board
+channelterm serial /dev/ttyUSB0 --baud 115200 --label board
 
 # macOS
-channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
+channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-Одна команда `attach` открывает последовательное устройство и подключает текущий терминал. Если на
+Одна команда `serial` открывает последовательное устройство и подключает текущий терминал. Если на
 стандартном endpoint ещё нет совместимого Host, команда автоматически запускает временный локальный
 HTTP MCP Session Host. При запуске выводятся короткое обозначение и ID Session:
 
@@ -150,10 +150,10 @@ Session `SER-1`. Временный Host и все принадлежащие е
 
 | Задача | Команда |
 | --- | --- |
-| Открыть общую последовательную Session и автоматически запустить временный Host | `channelterm attach COM8 --baud 115200` |
+| Открыть общую последовательную Session и автоматически запустить временный Host | `channelterm serial COM8 --baud 115200` |
 | Настроить поддерживаемый ИИ-клиент для общего HTTP Host | `channelterm init --mcp` |
 | Вывести список или подключиться к существующей Session | `channelterm list --kind session`, затем `channelterm attach SER-1` |
-| Открыть приватное последовательное соединение без MCP | `channelterm attach COM8 --private --baud 115200` |
+| Открыть приватное последовательное соединение без MCP | `channelterm serial COM8 --private --baud 115200` |
 | Наблюдать структурированные события Session | `channelterm events SER-1` |
 | Открыть пошаговое меню передачи файлов в текущем общем attachment | Нажмите `Ctrl+]`, затем `f` |
 | Отправить или получить данные через общую Session | `channelterm file send firmware.bin --session SER-1` или `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
@@ -321,7 +321,7 @@ flowchart TB
 
 Сохраните драйвер Windows и инструментарий Linux: последовательное устройство остаётся в Windows, а плате не нужен сетевой порт GDB.
 
-1. В Windows настройте ИИ-клиент через `channelterm init --mcp` (HTTP) и подключите плату, например командой `channelterm attach COM8 --baud 115200`. Используйте подтверждённые параметры последовательного порта и оставьте владеющий Host запущенным.
+1. В Windows настройте ИИ-клиент через `channelterm init --mcp` (HTTP) и подключите плату, например командой `channelterm serial COM8 --baud 115200`. Используйте подтверждённые параметры последовательного порта и оставьте владеющий Host запущенным.
 2. Следуя [шагам подготовки](docs/getting-started/gdb-debugging.md#prepare-and-open), сохраните состояние TTY, подготовьте совместимый `gdbserver --once stdio` на плате и вызовите `debug_bridge_start` через MCP. Для запуска GDB в WSL2 ИИ также нужен инструмент выполнения процессов.
 3. В WSL2 используйте Linux-версию ChannelTerm, совместимый GDB и соответствующий ELF. Сохраните секретный дескриптор соединения как `bridge.json` в файловой системе WSL (`chmod 600`). Сеть и пути описаны в [руководстве WSL2](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2). Замените путь к файлу ниже:
 
@@ -393,7 +393,7 @@ Session Host владеет соединениями и управляет вр�
 
 ```powershell
 # Сохранить и повторно использовать последовательный профиль.
-channelterm serial --port COM8 --baud 115200 --save board
+channelterm serial COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # Использовать другой config.toml для этой операции.

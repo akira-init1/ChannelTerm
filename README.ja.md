@@ -101,16 +101,16 @@ channelterm init --mcp
 
 ```bash
 # Windows
-channelterm attach COM8 --baud 115200 --label board
+channelterm serial COM8 --baud 115200 --label board
 
 # Linux
-channelterm attach /dev/ttyUSB0 --baud 115200 --label board
+channelterm serial /dev/ttyUSB0 --baud 115200 --label board
 
 # macOS
-channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
+channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-この 1 つの `attach` コマンドがシリアルデバイスを開き、現在の端末を接続します。既定の
+この 1 つの `serial` コマンドがシリアルデバイスを開き、現在の端末を接続します。既定の
 エンドポイントで互換 Host が動作していない場合は、一時的なローカル HTTP MCP Session Host も
 自動的に起動します。起動時の出力で Session の参照と ID を確認できます。
 
@@ -143,10 +143,10 @@ Host に `MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp` と表示
 
 | 目的 | コマンド |
 | --- | --- |
-| 共有シリアル Session を開き、一時 Host を自動起動 | `channelterm attach COM8 --baud 115200` |
+| 共有シリアル Session を開き、一時 Host を自動起動 | `channelterm serial COM8 --baud 115200` |
 | 対応 AI クライアントに共有 HTTP Host を設定 | `channelterm init --mcp` |
 | 既存 Session を一覧または接続 | `channelterm list --kind session` の後に `channelterm attach SER-1` |
-| MCP 共有なしのプライベート接続を開く | `channelterm attach COM8 --private --baud 115200` |
+| MCP 共有なしのプライベート接続を開く | `channelterm serial COM8 --private --baud 115200` |
 | 構造化 Session アクティビティを監視 | `channelterm events SER-1` |
 | 現在の共有アタッチメントでガイド付きファイル転送を開く | `Ctrl+]` を押してから `f` を押す |
 | 共有 Session でファイルを送受信 | `channelterm file send firmware.bin --session SER-1` または `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
@@ -313,7 +313,7 @@ flowchart TB
 
 Windows のシリアルドライバーと Linux ツールチェーンをそのまま利用できます。シリアル機器は Windows 側に置き、ボード側のネットワーク GDB ポートは不要です。
 
-1. Windows で `channelterm init --mcp`（HTTP）を使って AI クライアントを設定し、例えば `channelterm attach COM8 --baud 115200` でボードに接続します。確認済みのシリアル設定を使い、所有元の Host を稼働させておきます。
+1. Windows で `channelterm init --mcp`（HTTP）を使って AI クライアントを設定し、例えば `channelterm serial COM8 --baud 115200` でボードに接続します。確認済みのシリアル設定を使い、所有元の Host を稼働させておきます。
 2. [準備手順](docs/getting-started/gdb-debugging.md#prepare-and-open)に従い、TTY 状態を保存し、ボード上で互換性のある `gdbserver --once stdio` を準備して、MCP から `debug_bridge_start` を呼び出します。AI が WSL2 で GDB を実行するにはプロセス実行ツールも必要です。
 3. WSL2 では Linux 版 ChannelTerm、ターゲット対応 GDB、一致する ELF を使います。秘密の接続記述子を WSL ファイルシステムの `bridge.json` に保存してください（`chmod 600`）。ネットワークとパスは [WSL2 ガイド](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2)を参照し、下のファイルパスを置き換えます。
 
@@ -385,7 +385,7 @@ Session Host は接続と Session のライフサイクルを所有します。S
 
 ```powershell
 # シリアル Profile を保存して再利用します。
-channelterm serial --port COM8 --baud 115200 --save board
+channelterm serial COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # この操作で別の config.toml を使用します。

@@ -102,16 +102,16 @@ Führen Sie anschließend nur den Befehl für Ihre Plattform aus:
 
 ```bash
 # Windows
-channelterm attach COM8 --baud 115200 --label board
+channelterm serial COM8 --baud 115200 --label board
 
 # Linux
-channelterm attach /dev/ttyUSB0 --baud 115200 --label board
+channelterm serial /dev/ttyUSB0 --baud 115200 --label board
 
 # macOS
-channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
+channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-Dieser einzelne `attach`-Befehl öffnet das serielle Gerät und verbindet das aktuelle Terminal. Wenn
+Dieser einzelne `serial`-Befehl öffnet das serielle Gerät und verbindet das aktuelle Terminal. Wenn
 am Standard-Endpunkt kein kompatibler Host läuft, startet er automatisch einen temporären lokalen
 HTTP-MCP-Session-Host. Die Startmeldung enthält die Referenz und die ID der Session:
 
@@ -151,10 +151,10 @@ schließt alle zugehörigen Sessions.
 
 | Ziel | Befehl |
 | --- | --- |
-| Eine gemeinsam genutzte serielle Session öffnen und automatisch einen temporären Host starten | `channelterm attach COM8 --baud 115200` |
+| Eine gemeinsam genutzte serielle Session öffnen und automatisch einen temporären Host starten | `channelterm serial COM8 --baud 115200` |
 | Einen unterstützten KI-Client für den gemeinsamen HTTP-Host konfigurieren | `channelterm init --mcp` |
 | Vorhandene Sessions auflisten oder ihnen beitreten | `channelterm list --kind session`, danach `channelterm attach SER-1` |
-| Eine private serielle Verbindung ohne MCP-Freigabe öffnen | `channelterm attach COM8 --private --baud 115200` |
+| Eine private serielle Verbindung ohne MCP-Freigabe öffnen | `channelterm serial COM8 --private --baud 115200` |
 | Strukturierte Session-Ereignisse beobachten | `channelterm events SER-1` |
 | Das geführte Dateiübertragungsmenü in der aktuellen gemeinsamen Verbindung öffnen | `Ctrl+]` und danach `f` drücken |
 | Über eine gemeinsame Session senden oder empfangen | `channelterm file send firmware.bin --session SER-1` oder `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
@@ -324,7 +324,7 @@ flowchart TB
 
 Behalten Sie Windows-Treiber und Linux-Toolchain: Das serielle Gerät bleibt unter Windows, und das Board benötigt keinen Netzwerk-GDB-Port.
 
-1. Konfigurieren Sie den KI-Client unter Windows mit `channelterm init --mcp` (HTTP) und verbinden Sie das Board, etwa mit `channelterm attach COM8 --baud 115200`. Verwenden Sie bestätigte serielle Einstellungen und lassen Sie den zugehörigen Host laufen.
+1. Konfigurieren Sie den KI-Client unter Windows mit `channelterm init --mcp` (HTTP) und verbinden Sie das Board, etwa mit `channelterm serial COM8 --baud 115200`. Verwenden Sie bestätigte serielle Einstellungen und lassen Sie den zugehörigen Host laufen.
 2. Sichern Sie gemäß den [Vorbereitungsschritten](docs/getting-started/gdb-debugging.md#prepare-and-open) den TTY-Zustand, bereiten Sie einen kompatiblen `gdbserver --once stdio` auf dem Board vor und rufen Sie `debug_bridge_start` über MCP auf. Für GDB in WSL2 benötigt die KI zusätzlich ein Werkzeug zur Prozessausführung.
 3. Nutzen Sie in WSL2 Linux-ChannelTerm, zielkompatibles GDB und das passende ELF. Speichern Sie den geheimen Verbindungsdeskriptor als `bridge.json` im WSL-Dateisystem (`chmod 600`). Netzwerk und Pfade erklärt die [WSL2-Anleitung](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2). Ersetzen Sie unten den Dateipfad:
 
@@ -396,7 +396,7 @@ Gemeinsame Referenzen wie `SER-1` gelten nur innerhalb des besitzenden Host-Proz
 
 ```powershell
 # Ein serielles Profil speichern und wiederverwenden.
-channelterm serial --port COM8 --baud 115200 --save board
+channelterm serial COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # Für diesen Vorgang eine andere config.toml verwenden.

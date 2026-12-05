@@ -48,7 +48,7 @@ Host terminal open. The table assumes the default Host configuration and a norma
 | Keep only the Host ready for the next connection | `channelterm mcp --transport http --idle-exit-timeout 0s` | The Host releases the port or SSH Session immediately and keeps listening. The next SSH connection opens a new shell. |
 | Keep the Host and its existing Sessions | `channelterm mcp --transport http --idle-session-timeout 0s --idle-exit-timeout 0s` | The port stays occupied. For SSH, you can reattach to the same shell while the Host and SSH connection are still running. |
 
-From another terminal, use `channelterm attach COM8 --baud 115200` for serial or
+From another terminal, use `channelterm serial COM8 --baud 115200` for serial or
 `channelterm ssh user@host.example --shared` for SSH. With Session retention enabled, return
 to the shell using its printed reference (for example, `channelterm attach SSH-1`).
 Press `Ctrl+C` in the Host terminal to stop the Host and close all its Sessions.
@@ -60,7 +60,7 @@ Close the tab or exit the attached CLI. With default settings, when yours is the
 ## Create or join by target
 
 ```powershell
-channelterm attach COM8 --baud 115200
+channelterm serial COM8 --baud 115200
 ```
 
 At the default endpoint, a refused TCP connection lets `attach` start a temporary local HTTP
@@ -154,10 +154,10 @@ reader or Session writers.
 ## Use a private connection
 
 ```powershell
-channelterm attach COM8 --private --baud 115200
+channelterm serial COM8 --private --baud 115200
 ```
 
-`--no-mcp` is an alias for `--private`. The current CLI process owns this port and closes it when
+The current CLI process owns this port and closes it when
 the client exits. Other CLI or MCP clients cannot join it. `--private` is valid only with a serial
 target, not with a Session reference.
 

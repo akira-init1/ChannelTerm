@@ -37,14 +37,11 @@ For `release`, the Host matches a native serial target against its existing regi
 It uses the registration-time endpoint key and never opens the device to check ownership.
 SSH release takes a Session reference or full ID. See [CLI release](cli.md#release-an-occupied-port-or-shared-connection).
 
-For connection commands, a native target asks ChannelTerm to discover and open an endpoint. `connect`
-and target-based `attach` check that the port is currently present before opening it. The former
-generated forms such as `SER-COM8` and `SER-/DEV/TTYUSB0` are not device targets.
+Use `serial PORT` for a native serial endpoint and `attach SESSION` for an existing registration.
 
 ## Transport-extension boundary
 
-`TARGET` is a transport-neutral CLI role. `attach` and `connect` currently open only native
-serial targets; SSH connections use the explicit `ssh USER@HOST` command. The SSH host may be a
+SSH connections use `ssh USER@HOST`. The SSH host may be a
 hostname, IPv4 address, or IPv6 address (optionally bracketed). The username is required; the SSH
 port is selected separately by `--port`. URLs, embedded passwords, and host:port shorthand are
 not accepted. No `ssh_config` alias resolution or SSH discovery is performed.
@@ -55,8 +52,7 @@ shows active SSH Sessions from the selected Host; it does not discover remote ma
 `SSH-1` is a live Session reference accepted by `attach`, never a destination for `ssh`.
 
 Each future Transport must own an unambiguous target grammar and its discovery or resolution rules.
-The CLI attach dispatcher can add another transport-specific target kind without changing the
-meaning of existing values. In particular, short references of the form `<TRANSPORT>-<N>` remain
+Connection commands own their destination grammars. In particular, short references of the form `<TRANSPORT>-<N>` remain
 live Session references: `SER-1` is not a serial target, and `SSH-1` identifies a
 Session rather than an SSH host. A new Transport must update `list`, command help, this document,
 and focused classification tests in the same change; it must not silently reinterpret an existing

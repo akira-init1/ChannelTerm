@@ -97,16 +97,16 @@ Then run the command for the current platform:
 
 ```bash
 # Windows
-channelterm attach COM8 --baud 115200 --label board
+channelterm serial COM8 --baud 115200 --label board
 
 # Linux
-channelterm attach /dev/ttyUSB0 --baud 115200 --label board
+channelterm serial /dev/ttyUSB0 --baud 115200 --label board
 
 # macOS
-channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
+channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-That single `attach` command opens the serial device and attaches the current terminal. When no
+That single `serial` command opens the serial device and attaches the current terminal. When no
 compatible Host is already running at the default endpoint, it also starts a temporary local HTTP
 MCP Session Host automatically. Look for the Session reference and ID in the startup output:
 
@@ -144,10 +144,10 @@ for example `channelterm attach SSH-1`. Press `Ctrl+C` in the Host terminal to c
 
 | Goal | Command |
 | --- | --- |
-| Open a shared serial Session and auto-start a temporary Host | `channelterm attach COM8 --baud 115200` |
+| Open a shared serial Session and auto-start a temporary Host | `channelterm serial COM8 --baud 115200` |
 | Configure a supported AI client for the shared HTTP Host | `channelterm init --mcp` |
 | List or join an existing Session | `channelterm list --kind session` then `channelterm attach SER-1` |
-| Open a private serial connection with no MCP sharing | `channelterm attach COM8 --private --baud 115200` |
+| Open a private serial connection with no MCP sharing | `channelterm serial COM8 --private --baud 115200` |
 | Watch structured Session activity | `channelterm events SER-1` |
 | Open the guided file-transfer menu in the current shared attachment | Press `Ctrl+]`, then press `f` |
 | Send or receive through a shared Session | `channelterm file send firmware.bin --session SER-1` or `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
@@ -320,7 +320,7 @@ flowchart TB
 
 Keep your Windows serial driver and Linux toolchain: the serial device stays on Windows, and the board needs no network GDB port.
 
-1. On Windows, configure the AI client with `channelterm init --mcp` (HTTP), then open the board, for example `channelterm attach COM8 --baud 115200`. Use the board's confirmed serial settings and keep the owning Host running.
+1. On Windows, configure the AI client with `channelterm init --mcp` (HTTP), then open the board, for example `channelterm serial COM8 --baud 115200`. Use the board's confirmed serial settings and keep the owning Host running.
 2. Following the [bridge preparation steps](docs/getting-started/gdb-debugging.md#prepare-and-open), save the TTY state, prepare a compatible `gdbserver --once stdio` on the board, and call `debug_bridge_start` through MCP. The AI also needs a process execution tool to run GDB in WSL2.
 3. In WSL2, use Linux ChannelTerm and target-compatible GDB with the matching ELF. Save the private connection descriptor as `bridge.json` in WSL's filesystem (`chmod 600`). The [WSL2 guide](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2) covers networking and paths. Replace the descriptor path below:
 
@@ -392,7 +392,7 @@ Shared references such as `SER-1` are valid only within the owning Host process.
 
 ```powershell
 # Save and reuse a serial profile.
-channelterm serial --port COM8 --baud 115200 --save board
+channelterm serial COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # Select a different config.toml for this operation.

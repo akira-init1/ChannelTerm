@@ -7,7 +7,7 @@ Serial profiles live in `connections/serial.toml` beside the selected global con
 `--save` writes the fully resolved settings before ChannelTerm attempts to open the port:
 
 ```powershell
-channelterm serial --port COM8 --baud 115200 --save board
+channelterm serial COM8 --baud 115200 --save board
 ```
 
 If this is the first saved profile, it also becomes the default profile. A failed physical open does
@@ -23,7 +23,7 @@ For a target-first shared connection, the target still selects the port while th
 other settings:
 
 ```powershell
-channelterm attach COM8 --profile board
+channelterm serial COM8 --profile board
 ```
 
 ## TOML example

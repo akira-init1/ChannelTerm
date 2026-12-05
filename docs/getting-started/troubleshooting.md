@@ -8,7 +8,7 @@ a port. Supply `--port`, select a complete profile, or use a current native targ
 
 ## The serial target is not present
 
-`connect` and target-based `attach` resolve a local target against current serial enumeration. Run:
+Use `serial PORT` with the current operating-system device name. Run:
 
 ```powershell
 channelterm list --kind device --transport serial --no-mcp

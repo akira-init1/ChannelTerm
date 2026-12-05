@@ -139,7 +139,7 @@ an explicit error; an unknown capacity is never treated as sufficient.
 First create or join a shared serial Session in one terminal:
 
 ```powershell
-channelterm attach COM8 --baud 115200
+channelterm serial COM8 --baud 115200
 ```
 
 The default `attach` workflow starts the local loopback Session Host automatically when necessary.

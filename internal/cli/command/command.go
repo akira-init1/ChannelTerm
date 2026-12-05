@@ -108,7 +108,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "__uninstall-cleanup" {
 		return runDeferredUninstallCleanup(args[1:])
 	}
-	if interrupts != nil && (len(args) == 0 || (args[0] != "attach" && args[0] != "ssh")) {
+	terminalCommand := len(args) > 0 && (args[0] == "attach" || args[0] == "ssh" || args[0] == "serial")
+	listPage := len(args) > 1 && args[1] == "list"
+	if interrupts != nil && (!terminalCommand || listPage) {
 		var stop context.CancelCauseFunc
 		ctx, stop = context.WithCancelCause(ctx)
 		defer stop(nil)
@@ -138,7 +140,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runProfileList(ctx, args[0], args[2:], input, output)
 	}
 	if len(args) > 0 && args[0] == "serial" {
-		return runSerial(ctx, args[1:], input, output, newSession)
+		return runSerial(ctx, args[1:], input, output, newSession, newAttach, interrupts)
 	}
 	if len(args) > 0 && args[0] == "ssh" {
 		return runSSH(ctx, args[1:], input, output, interrupts)
@@ -148,9 +150,6 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 			return forwardLocalSSHFiles(ctx, args[0], args[2:], input, output)
 		}
 		return runSSHFiles(ctx, args[0], args[1:], input, output, app.RunSSHFiles)
-	}
-	if len(args) > 0 && args[0] == "connect" {
-		return runApplicationConnect(ctx, args[1:], input, output, newSession)
 	}
 	if len(args) > 0 && args[0] == "attach" {
 		return runAttachWithInterrupts(ctx, args[1:], input, output, newAttach, interrupts)
@@ -893,64 +892,10 @@ func newSerialDeviceRegistryWithStore(listPorts func() ([]serialtransport.Port, 
 	return device.NewRegistryWithStateStore(scanner, store)
 }
 
-// runSerial resolves a serial profile, establishes its Session, and bridges
-// terminal input and output. It owns local console setup and cleanup but leaves
-// byte transport and receive buffering to Session and Serial Transport.
-func runSerial(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener) (err error) {
-	return runSerialWithTarget(ctx, args, input, output, newSession, "")
-}
-
-// runSerialWithTarget performs a direct serial connection and optionally
-// prints the selected target after connecting. connect supplies that target,
-// while the serial command intentionally retains its established output.
-func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener, target string) (err error) {
-	flags := flag.NewFlagSet("serial", flag.ContinueOnError)
-	presentationOptions := defineTerminalFlags(flags)
-	flags.SetOutput(output)
-	port := flags.String("port", "", "serial port name, for example COM3")
-	baudRate := flags.Int("baud", 115200, "serial baud rate")
-	dataBits := flags.Int("data-bits", 8, "serial data bits: 5, 6, 7, or 8")
-	parity := flags.String("parity", string(serialtransport.ParityNone), "serial parity: none, odd, even, mark, or space")
-	stopBits := flags.String("stop-bits", string(serialtransport.StopBitsOne), "serial stop bits: 1, 1.5, or 2")
-	flowControl := flags.String("flow-control", string(serialtransport.FlowControlNone), "serial flow control: none, software (XON/XOFF), or hardware (RTS/CTS)")
-	wake := flags.Bool("wake", false, "send one carriage return after connecting to an already-open shell with no prompt")
-	highlightEnabled := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
-	profileName := flags.String("profile", "", "named serial profile to use")
-	configPath := flags.String("config", "", "path to a TOML configuration file")
-	saveName := flags.String("save", "", "save the resolved settings as a named serial profile")
-	help := flags.Bool("help", false, "show help and exit")
-	shortHelp := flags.Bool("h", false, "show help and exit")
-	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm serial [--profile NAME] [--port PORT] [options]")
-		fmt.Fprintln(output)
-		fmt.Fprintln(output, "By default, connecting does not send any characters to the serial device.")
-		fmt.Fprintln(output, "Use --wake when an already-open shell has no output prompt.")
-		fmt.Fprintln(output, "During a connection, Ctrl+] t toggles local shell-prompt timestamps.")
-		fmt.Fprintln(output)
-		flags.PrintDefaults()
-	}
-	if err := flags.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return nil
-		}
-		return err
-	}
-	if *help || *shortHelp {
-		flags.Usage()
-		return nil
-	}
-	if flags.NArg() != 0 {
-		return fmt.Errorf("unexpected serial argument %q", flags.Arg(0))
-	}
-	timestamps, err := presentationOptions.resolve(flags, *configPath, *profileName, !flagWasProvided(flags, "port") && target == "", highlightEnabled)
-	if err != nil {
-		return err
-	}
-	codec, err := presentationOptions.codec()
-	if err != nil {
-		return err
-	}
-	bar := newConsoleStatusBar(input, output, presentationOptions.statusBar)
+// runPrivateSerial owns the local console and one independent Session.
+func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, newSession app.SerialSessionOpener, request app.OpenSerialRequest, display attachmentDisplay) (err error) {
+	codec := &display.codec
+	bar := newConsoleStatusBar(input, output, display.statusBar)
 	originalOutput := output
 	if bar != nil {
 		output = bar
@@ -960,10 +905,10 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 			err = closeErr
 		}
 	}()
-	renderer := resolveHighlightRenderer(*highlightEnabled && !codec.hex, originalOutput, output)
+	renderer := resolveHighlightRenderer(display.highlight && !codec.hex, originalOutput, output)
 	var outputMu sync.Mutex
 	promptTimestamps := newPromptTimestampRenderer(terminalOutputWriter(output, renderer), terminalOutputFlusher(renderer), time.Now)
-	promptTimestamps.enabled = timestamps
+	promptTimestamps.enabled = display.timestamps
 	writeLocalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
@@ -1002,11 +947,6 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		}
 		return writeAll(output, promptTimestampStatusText(enabled))
 	}
-	if flagWasProvided(flags, "save") {
-		if strings.TrimSpace(*saveName) == "" {
-			return errors.New("serial profile name for --save must not be empty")
-		}
-	}
 	sessionCtx, cancel := context.WithCancel(app.WithLocalOperator(ctx))
 	defer cancel()
 
@@ -1014,14 +954,9 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	if err != nil {
 		return err
 	}
-	opened, err := application.OpenSerial(sessionCtx, app.OpenSerialRequest{
-		Profile:    *profileName,
-		ConfigPath: *configPath,
-		Overrides:  serialOverrides(flags, port, baudRate, dataBits, parity, stopBits, flowControl, wake),
-		Save:       strings.TrimSpace(*saveName),
-	})
+	opened, err := application.OpenSerial(sessionCtx, request)
 	if err != nil {
-		return formatCLISerialOpenError(err, *configPath)
+		return formatCLISerialOpenError(err, request.ConfigPath)
 	}
 	terminal := applicationSession{application: application, identifier: opened.Info.ID, ctx: sessionCtx}
 	rawInput, stopInputEcho, err := terminalinput.MakeRaw(input)
@@ -1035,7 +970,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		// Stop new input dispatch first, then close the Session so an active
 		// transport Write is interrupted. Waiting for the dispatcher before
 		// restoring the console guarantees no command-owned goroutine can write
-		// terminal output after runSerialWithTarget returns.
+		// terminal output after runPrivateSerial returns.
 		cancel()
 		_, closeErr := application.CloseSession(context.WithoutCancel(sessionCtx), opened.Info.Metadata.Reference)
 		if inputDone != nil {
@@ -1051,13 +986,8 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	if err := writeConnectionStatus(output, opened.Profile.Port, opened.Profile.BaudRate); err != nil {
 		return fmt.Errorf("write connection status: %w", err)
 	}
-	if target != "" {
-		if err := writeTargetStatus(output, target); err != nil {
-			return fmt.Errorf("write target status: %w", err)
-		}
-	}
-	if presentationOptions.description != "" {
-		if err := writeLocalOutput([]byte("Description: " + presentationOptions.description + "\r\n")); err != nil {
+	if display.description != "" {
+		if err := writeLocalOutput([]byte("Description: " + display.description + "\r\n")); err != nil {
 			return err
 		}
 	}
@@ -1145,127 +1075,6 @@ func terminalOutputFlusher(renderer *highlight.Renderer) func() error {
 	return renderer.Flush
 }
 
-// runConnect resolves a target emitted by list and opens that local endpoint
-// in this CLI process. It does not attach to an MCP Session; attach remains the
-// command for a Session owned by a running MCP host.
-func runConnect(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener, listPorts func() ([]serialtransport.Port, error)) error {
-	return runConnectWithResolver(ctx, args, input, output, newSession, func(_ context.Context, target string) (string, error) {
-		return resolveSerialTarget(target, listPorts)
-	})
-}
-
-// runApplicationConnect resolves a target through Application before applying
-// CLI-only serial flags and rendering the local interactive session.
-func runApplicationConnect(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener) error {
-	return runConnectWithResolver(ctx, args, input, output, newSession, func(ctx context.Context, target string) (string, error) {
-		application, err := app.New(app.Dependencies{Manager: session.NewManager()})
-		if err != nil {
-			return "", err
-		}
-		return application.ResolveSerialTarget(ctx, target)
-	})
-}
-
-// runConnectWithResolver keeps target discovery a Core use case while leaving
-// CLI syntax validation and command rendering in the adapter.
-func runConnectWithResolver(ctx context.Context, args []string, input io.Reader, output io.Writer, newSession app.SerialSessionOpener, resolve func(context.Context, string) (string, error)) error {
-	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		writeConnectUsage(output)
-		return nil
-	}
-	if len(args) == 0 {
-		writeConnectUsage(output)
-		return errors.New("connect requires a serial target; run channelterm list --transport serial")
-	}
-	if strings.HasPrefix(args[0], "-") {
-		writeConnectUsage(output)
-		return fmt.Errorf("connect target must be first, got %q", args[0])
-	}
-	if err := rejectConnectPortOverride(args[1:]); err != nil {
-		return err
-	}
-	port, err := resolve(ctx, args[0])
-	if err != nil {
-		return err
-	}
-	serialArgs := make([]string, 0, len(args)+1)
-	serialArgs = append(serialArgs, "--port", port)
-	serialArgs = append(serialArgs, args[1:]...)
-	return runSerialWithTarget(ctx, serialArgs, input, output, newSession, port)
-}
-
-// writeConnectUsage documents the distinct lifetimes of direct targets and
-// MCP Sessions so a short reference cannot imply that a local process can
-// attach to a Session owned by another process.
-func writeConnectUsage(output io.Writer) {
-	fmt.Fprintln(output, "Usage: channelterm connect TARGET [serial options]")
-	fmt.Fprintln(output)
-	fmt.Fprintln(output, "Connect directly to a serial target listed by channelterm list, for example COM8 or /dev/ttyUSB0.")
-	fmt.Fprintln(output, "Use channelterm attach SER-1 only for an existing MCP-managed Session.")
-	fmt.Fprintln(output, "The target must be first; --port is selected by TARGET and cannot be overridden.")
-}
-
-// rejectConnectPortOverride prevents a displayed target and a later --port
-// value from disagreeing about which hardware this invocation opens.
-func rejectConnectPortOverride(args []string) error {
-	for _, arg := range args {
-		if arg == "--port" || strings.HasPrefix(arg, "--port=") {
-			return errors.New("connect selects the serial port from TARGET; remove --port")
-		}
-	}
-	return nil
-}
-
-// resolveSerialTarget scans only for the requested operating-system endpoint
-// before connecting, ensuring the displayed device is still present.
-func resolveSerialTarget(target string, listPorts func() ([]serialtransport.Port, error)) (string, error) {
-	if listPorts == nil {
-		return "", errors.New("serial target lister must not be nil")
-	}
-	target = strings.TrimSpace(target)
-	if target == "" {
-		return "", errors.New("serial target must not be empty")
-	}
-	ports, err := listPorts()
-	if err != nil {
-		return "", fmt.Errorf("list serial targets: %w", err)
-	}
-	for _, port := range ports {
-		if serialtransport.SamePortName(port.Name, target) {
-			return port.Name, nil
-		}
-	}
-	return "", fmt.Errorf("serial target %q is not present; run channelterm list --transport serial", target)
-}
-
-// serialOverrides retains only flags the user actually supplied. This avoids a
-// CLI default value silently overriding a value inherited from a saved profile.
-func serialOverrides(flags *flag.FlagSet, port *string, baudRate, dataBits *int, parity, stopBits, flowControl *string, wake *bool) config.SerialOverrides {
-	overrides := config.SerialOverrides{}
-	if flagWasProvided(flags, "port") {
-		overrides.Port = port
-	}
-	if flagWasProvided(flags, "baud") {
-		overrides.BaudRate = baudRate
-	}
-	if flagWasProvided(flags, "data-bits") {
-		overrides.DataBits = dataBits
-	}
-	if flagWasProvided(flags, "parity") {
-		overrides.Parity = parity
-	}
-	if flagWasProvided(flags, "stop-bits") {
-		overrides.StopBits = stopBits
-	}
-	if flagWasProvided(flags, "flow-control") {
-		overrides.FlowControl = flowControl
-	}
-	if flagWasProvided(flags, "wake") {
-		overrides.Wake = wake
-	}
-	return overrides
-}
-
 // flagWasProvided distinguishes an omitted flag from a flag set to its default
 // value, which flag.FlagSet otherwise represents identically to callers.
 func flagWasProvided(flags *flag.FlagSet, name string) bool {
@@ -1320,12 +1129,6 @@ func writeConnectionStatus(output io.Writer, port string, baudRate int) error {
 	// This status is local CLI output, unlike serial RX data, so it must include
 	// explicit CRLF delimiters to keep subsequent local lines at column zero.
 	return writeAll(output, []byte(fmt.Sprintf("Connected: %s @ %d\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\nEscape: Ctrl+]  |  Help: Ctrl+] ?  |  Prompt time: Ctrl+] t\r\n", port, baudRate)))
-}
-
-// writeTargetStatus prints the operating-system endpoint selected for this
-// direct connection without exposing an internal Session ID.
-func writeTargetStatus(output io.Writer, target string) error {
-	return writeAll(output, []byte(fmt.Sprintf("Target: %s\r\n", target)))
 }
 
 // writeDisconnectStatus keeps local status separate from unmodified remote
@@ -1405,7 +1208,7 @@ func formatCLISerialOpenError(err error, configuredPath string) error {
 		return fmt.Errorf("resolve serial configuration %q: %w", cliSerialConfigPath(configuredPath), rootCause(err))
 	}
 	if errors.Is(err, config.ErrSerialPortRequired) {
-		return fmt.Errorf("%w; select a saved serial profile beside %q or pass --port", err, cliSerialConfigPath(configuredPath))
+		return fmt.Errorf("%w; select a saved serial profile beside %q or specify a serial port as the destination", err, cliSerialConfigPath(configuredPath))
 	}
 	return err
 }

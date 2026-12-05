@@ -119,24 +119,17 @@ Targets use the operating-system name shown by discovery: for example `COM8` on 
 
 ## Open a direct terminal
 
-The `serial` command opens a private connection owned by the current process:
+Use `--private` to open a connection owned by the current process:
 
 ```powershell
-channelterm serial --port COM8 --baud 115200
+channelterm serial COM8 --private --baud 115200
 ```
 
 The conventional defaults are 115200 baud, 8 data bits, no parity, one stop bit, and no flow
 control. Confirm all settings against the actual device. A normal connection sends no bytes during
 startup.
 
-The `connect` command resolves a target printed by `list` and then opens the same kind of private
-connection:
-
-```powershell
-channelterm connect COM8 --baud 115200
-```
-
-`TARGET` must be the first argument to `connect`, and `--port` cannot be combined with it.
+For a shared connection, use `channelterm serial COM8 -b 115200`. With `--shared` the command requires an existing Host. With no Host option it can start a temporary Host when the default listener refuses the connection.
 
 ## Interactive input
 
@@ -154,8 +147,7 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 - `Ctrl+] ]` sends a literal `Ctrl+]` byte (`0x1d`) to the remote terminal.
 - `Ctrl+] t` toggles local-only `[HH:MM:SS]` timestamps before recognized shell prompts. It is off
   by default and does not timestamp ordinary output or change Session data.
-- `Ctrl+] f` is available only in a shared `attach`. Private `serial`, `connect`, and
-  `attach TARGET --private` connections report that file transfer requires shared attach. See
+- `Ctrl+] f` is available in shared terminal views. Private `serial PORT --private` connections report that file transfer requires shared attach. See
   [file transfer](file-transfer.md) for the shared workflow.
 - `Ctrl+] Esc` cancels local escape mode without sending a byte to the remote terminal, reports
   `[ChannelTerm] Escape cancelled` locally, and returns subsequent input to normal remote
@@ -169,12 +161,12 @@ carriage return after a new connection succeeds. It is not enabled by default.
 Serial bytes have no inherent character set. Select the encoding used by the device's shell:
 
 ```powershell
-channelterm attach COM8 --baud 115200 --encoding gbk --description "Debug console"
+channelterm serial COM8 --baud 115200 --encoding gbk --description "Debug console"
 channelterm attach SER-1 --encoding gb18030
 channelterm attach SER-1 --view hex
 ```
 
-`serial`, `connect`, and `attach` accept `--encoding NAME` (default `utf-8`),
+`serial` and `attach` accept `--encoding NAME` (default `utf-8`),
 `--view text|hex` (default `text`), and `--description`. These are local invocation settings,
 not serial electrical parameters or shared Session metadata. `--save` does not persist them.
 The description is a single line, up to 512 UTF-8 bytes, without control characters.
@@ -208,7 +200,7 @@ MCP results, and other clients retain their original bytes regardless of these s
 
 ## Local highlighting
 
-`serial`, `connect`, and `attach` enable semantic highlighting by default when stdout is a
+`serial` and `attach` enable semantic highlighting by default when stdout is a
 color-capable terminal. Use `--highlight=false` when ChannelTerm must not add presentation colors.
 
 - Plain terminal text receives non-bold semantic colors for errors, warnings, successful states,
@@ -234,7 +226,7 @@ Remote-controlled password suppression is preserved; ChannelTerm does not add lo
 
 `data-bits` accepts 5, 6, 7, or 8; parity accepts `none`, `odd`, `even`, `mark`, or `space`; stop
 bits accept `1`, `1.5`, or `2`. Flow control accepts `none`, `software` (XON/XOFF), and
-`hardware` (RTS/CTS). For example, `channelterm attach COM8 --baud 115200 --flow-control hardware`.
+`hardware` (RTS/CTS). For example, `channelterm serial COM8 --baud 115200 --flow-control hardware`.
 CLI, GUI and MCP use the same backend configuration. Reusing an open Session preserves its
 original settings; close it explicitly and open a new Session to change physical settings.
 RTS/CTS requires both handshake wires and compatible peer configuration. XON/XOFF reserves

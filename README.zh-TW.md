@@ -96,16 +96,16 @@ channelterm init --mcp
 
 ```bash
 # Windows
-channelterm attach COM8 --baud 115200 --label board
+channelterm serial COM8 --baud 115200 --label board
 
 # Linux
-channelterm attach /dev/ttyUSB0 --baud 115200 --label board
+channelterm serial /dev/ttyUSB0 --baud 115200 --label board
 
 # macOS
-channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
+channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-這一條 `attach` 命令會開啟序列埠並讓目前終端機連入。如果預設端點沒有相容的 Host，它也會
+這一條 `serial` 命令會開啟序列埠並讓目前終端機連入。如果預設端點沒有相容的 Host，它也會
 自動啟動暫時的本機 HTTP MCP Session Host。啟動訊息會顯示 Session 的簡短參照與 ID。
 
 ```text
@@ -136,10 +136,10 @@ Host 顯示 `MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp` 後即
 
 | 目標 | 命令 |
 | --- | --- |
-| 開啟共用序列埠 Session，並自動啟動暫時 Host | `channelterm attach COM8 --baud 115200` |
+| 開啟共用序列埠 Session，並自動啟動暫時 Host | `channelterm serial COM8 --baud 115200` |
 | 為支援的 AI 用戶端設定共用 HTTP Host | `channelterm init --mcp` |
 | 列出或加入既有 Session | `channelterm list --kind session`，接著執行 `channelterm attach SER-1` |
-| 開啟不透過 MCP 共用的私有序列埠 | `channelterm attach COM8 --private --baud 115200` |
+| 開啟不透過 MCP 共用的私有序列埠 | `channelterm serial COM8 --private --baud 115200` |
 | 觀察結構化 Session 活動 | `channelterm events SER-1` |
 | 在目前共用附件中開啟引導式檔案傳輸選單 | 先按 `Ctrl+]`，再按 `f` |
 | 透過共用 Session 傳送或接收檔案 | `channelterm file send firmware.bin --session SER-1` 或 `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
@@ -302,7 +302,7 @@ flowchart TB
 
 繼續使用 Windows 序列埠驅動程式與 Linux 工具鏈：序列埠裝置留在 Windows，板端也無需開放網路 GDB 連接埠。
 
-1. 在 Windows 上執行 `channelterm init --mcp` 設定 AI 用戶端（選擇 HTTP），再連接開發板，例如 `channelterm attach COM8 --baud 115200`。序列埠參數以開發板實際設定為準，並保持所屬 Host 執行。
+1. 在 Windows 上執行 `channelterm init --mcp` 設定 AI 用戶端（選擇 HTTP），再連接開發板，例如 `channelterm serial COM8 --baud 115200`。序列埠參數以開發板實際設定為準，並保持所屬 Host 執行。
 2. 按照[橋接準備步驟](docs/getting-started/gdb-debugging.md#prepare-and-open)儲存 TTY 狀態，在板端準備相容的 `gdbserver --once stdio`，再透過 MCP 呼叫 `debug_bridge_start`。AI 還需要程序執行工具，才能在 WSL2 中執行 GDB。
 3. 在 WSL2 中使用 Linux 版 ChannelTerm、相容目標的 GDB 與相符的 ELF。將私密連線描述儲存為 WSL 檔案系統中的 `bridge.json`（`chmod 600`）。網路與路徑設定見 [WSL2 指南](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2)。請替換下方檔案路徑：
 
@@ -374,7 +374,7 @@ Session Host 擁有連線並管理 Session 生命週期。Serial 或 SSH Transpo
 
 ```powershell
 # 儲存並重複使用序列埠 Profile。
-channelterm serial --port COM8 --baud 115200 --save board
+channelterm serial COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # 本次操作使用另一個 config.toml。

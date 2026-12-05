@@ -23,7 +23,6 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
-	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/term"
 )
@@ -167,9 +166,7 @@ func decodeAttachmentReceipt(name string, content any) (attachmentReceipt, error
 	return receipt, nil
 }
 
-// runAttach is the unified user terminal entry point. A Session ID or short
-// Session reference attaches to an existing host session, while a native
-// serial target such as COM8 creates or reuses one shared host session first.
+// runAttach joins an existing registration on the selected Host.
 func runAttach(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory) error {
 	return runAttachWithInterrupts(ctx, args, input, output, newAttach, nil)
 }
@@ -460,8 +457,7 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 	}
 }
 
-// runAttachWithInterrupts parses a single target-first grammar for serial
-// endpoints and existing Session references before opening either resource.
+// runAttachWithInterrupts resolves a Session or verified saved Channel selector.
 func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
 	if len(args) == 0 || args[0] == "" {
 		return ErrAttachSessionIDRequired
@@ -491,12 +487,10 @@ func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader
 	presentationOptions := defineTerminalFlags(flags)
 	flags.SetOutput(output)
 	endpoint := flags.String("endpoint", defaultMCPEndpoint, "Session Host endpoint")
-	private := flags.Bool("private", false, "open a private local connection without Session Host or MCP")
-	flags.BoolVar(private, "no-mcp", false, "alias for --private")
+	path := flags.String("config", "", "ordinary configuration path for local display settings")
 	highlightEnabled := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
-	defineAttachSerialFlags(flags)
 	flags.Usage = func() {
 		writeAttachTargetUsage(output)
 		fmt.Fprintln(output)
@@ -515,47 +509,23 @@ func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected attach argument %q", flags.Arg(0))
 	}
-	profileName := ""
-	if *private && selector == "" && classifyAttachDestination(target) == attachSerialDestination {
-		profileName = flags.Lookup("profile").Value.String()
+	if selector == "" && isNativeSerialTarget(target) {
+		return fmt.Errorf("use channelterm serial %s to open a serial port; attach requires an existing Session", target)
 	}
-	timestamps, err := presentationOptions.resolve(flags, flags.Lookup("config").Value.String(), profileName, false, highlightEnabled)
-	if err != nil {
-		return err
-	}
-	codec, err := presentationOptions.codec()
-	if err != nil {
-		return err
-	}
-	display := attachmentDisplay{codec: *codec, timestamps: timestamps, highlight: *highlightEnabled, statusBar: presentationOptions.statusBar, description: presentationOptions.description}
-	if selector == "" && classifyAttachDestination(target) == attachSerialDestination {
-		serialArgs := stripAttachControlFlags(args)
-		if *private {
-			serialArgs = append(serialArgs, fmt.Sprintf("--highlight=%t", *highlightEnabled))
-			serialArgs = append(serialArgs, presentationOptions.args()...)
-			return runApplicationConnect(ctx, append([]string{target}, serialArgs...), input, output, nil)
-		}
-		opened, reused, startedHost, err := openSharedSerialTarget(ctx, strings.TrimSpace(*endpoint), target, serialArgs)
+	if *path == "" {
+		var err error
+		*path, err = config.DefaultPath()
 		if err != nil {
 			return err
 		}
-		if startedHost != nil {
-			defer startedHost.stop()
-		}
-		state := "created"
-		if reused {
-			state = "reused"
-		}
-		if _, err := fmt.Fprintf(output, "Shared Session %s: %s (%s)\r\n", state, opened.Reference, opened.ID); err != nil {
-			return err
-		}
-		return runAttachedSession(ctx, *endpoint, opened.Reference, display, input, output, newAttach, interrupts, nil)
 	}
-	if *private {
-		return errors.New("--private requires a serial target such as COM8 or /dev/ttyUSB0")
+	defaults, err := config.ReadDefaults(*path)
+	if err != nil {
+		return err
 	}
-	if hasAttachSerialOption(flags) {
-		return errors.New("serial options require a serial target such as COM8 or /dev/ttyUSB0")
+	display, err := presentationOptions.display(flags, defaults.Terminal, highlightEnabled)
+	if err != nil {
+		return err
 	}
 	if selector != "" {
 		newAttach = func(ctx context.Context, endpoint, value string) (attachSession, error) {
@@ -585,87 +555,17 @@ func writeTemporaryHostNotice(output io.Writer, attached attachSession) error {
 	return writeAutoStartedHostNotice(output)
 }
 
-// defineAttachSerialFlags accepts the same connection settings as serial and
-// connect. The shared host receives only options the caller explicitly set.
-func defineAttachSerialFlags(flags *flag.FlagSet) {
-	flags.String("profile", "", "named serial profile to use")
-	flags.String("config", "", "path to a TOML configuration file")
-	flags.Int("baud", 115200, "serial baud rate")
-	flags.Int("data-bits", 8, "serial data bits: 5, 6, 7, or 8")
-	flags.String("parity", string(serialtransport.ParityNone), "serial parity: none, odd, even, mark, or space")
-	flags.String("stop-bits", string(serialtransport.StopBitsOne), "serial stop bits: 1, 1.5, or 2")
-	flags.String("flow-control", string(serialtransport.FlowControlNone), "serial flow control: none, software (XON/XOFF), or hardware (RTS/CTS)")
-	flags.Bool("wake", false, "send one carriage return after creating a session")
-	flags.String("label", "", "display label for a newly created shared session")
-	flags.String("save", "", "save resolved settings as a named serial profile")
-}
-
 // writeAttachTargetUsage describes the target-first form without exposing the
 // internal MCP protocol as a separate action users must learn.
 func writeAttachTargetUsage(output io.Writer) {
-	fmt.Fprintln(output, "Usage: channelterm attach TARGET_OR_SESSION [options]")
+	fmt.Fprintln(output, "Usage: channelterm attach SESSION [options]")
 	fmt.Fprintln(output, "       channelterm attach (--channel NAME | --channel-id ID) [options]")
 	fmt.Fprintln(output)
 	fmt.Fprintln(output, "Saved Channel selectors join an authorized, already bound Session on the selected Host.")
-	fmt.Fprintln(output, "attach COM8 or attach /dev/ttyUSB0 creates or joins a shared local Session Host connection.")
+	fmt.Fprintln(output, "Use channelterm serial PORT to open a serial connection.")
 	fmt.Fprintln(output, "attach SER-1 or a full session_id joins an existing shared Session.")
-	fmt.Fprintln(output, "--private (or --no-mcp) opens a local connection that MCP and other users cannot join.")
 	fmt.Fprintln(output, "Ctrl+C is sent to the remote session. Use Ctrl+] q to leave this CLI window; Ctrl+] f opens file transfer; Ctrl+] t toggles local prompt timestamps.")
 	fmt.Fprintln(output, "In the file menu, k toggles checkpoint retention (off initially); j lists retained jobs for explicit resume on this shared serial Session.")
-}
-
-// hasAttachSerialOption detects settings that cannot apply when target names a
-// Session rather than a physical serial endpoint.
-func hasAttachSerialOption(flags *flag.FlagSet) bool {
-	for _, name := range []string{"profile", "config", "baud", "data-bits", "parity", "stop-bits", "flow-control", "wake", "label", "save"} {
-		if flagWasProvided(flags, name) {
-			return true
-		}
-	}
-	return false
-}
-
-// stripAttachControlFlags leaves only serial options for connect or the MCP
-// open tool. endpoint and privacy select the attachment mode, not the serial
-// transport configuration.
-func stripAttachControlFlags(args []string) []string {
-	serialArgs := make([]string, 0, len(args))
-	for index := 0; index < len(args); index++ {
-		arg := args[index]
-		switch arg {
-		case "--private", "--no-mcp":
-			continue
-		case "--endpoint", "--encoding", "--view", "--description":
-			index++
-			continue
-		case "--highlight":
-			continue
-		}
-		if strings.HasPrefix(arg, "--endpoint=") || strings.HasPrefix(arg, "--highlight=") || strings.HasPrefix(arg, "--encoding=") || strings.HasPrefix(arg, "--view=") || strings.HasPrefix(arg, "--description=") {
-			continue
-		}
-		serialArgs = append(serialArgs, arg)
-	}
-	return serialArgs
-}
-
-type attachDestinationKind uint8
-
-const (
-	attachSessionDestination attachDestinationKind = iota
-	attachSerialDestination
-)
-
-// classifyAttachDestination is the extension boundary for transport-specific
-// target syntax. Only native serial targets exist today; future SSH, Telnet, or
-// other adapters add their own destination kind here without changing Session
-// reference semantics. See "Identifiers and References"
-// (docs/reference/identifiers.md).
-func classifyAttachDestination(value string) attachDestinationKind {
-	if isNativeSerialTarget(value) {
-		return attachSerialDestination
-	}
-	return attachSessionDestination
 }
 
 // isNativeSerialTarget recognizes operating-system serial endpoint forms on
@@ -681,103 +581,6 @@ func isNativeSerialTarget(value string) bool {
 	}
 	_, err := strconv.ParseUint(upper[len("COM"):], 10, 32)
 	return err == nil
-}
-
-// openSharedSerialTarget ensures the local Session Host exists, then uses its
-// normal MCP tools to atomically create or reuse a serial Session. The Host is
-// the sole physical-port owner; this CLI only attaches afterwards.
-func openSharedSerialTarget(ctx context.Context, endpoint, target string, serialArgs []string) (opened mcpListedSession, reused bool, startedHost *autoStartedMCPHost, err error) {
-	if !isLocalMCPEndpoint(endpoint) {
-		return mcpListedSession{}, false, nil, errors.New("opening a serial target requires a local Session Host endpoint")
-	}
-	application, err := app.New(app.Dependencies{Manager: session.NewManager()})
-	if err != nil {
-		return mcpListedSession{}, false, nil, err
-	}
-	port, err := application.ResolveSerialTarget(ctx, target)
-	if err != nil {
-		return mcpListedSession{}, false, nil, err
-	}
-	client, startedHost, err := ensureMCPHost(ctx, endpoint)
-	if err != nil {
-		return mcpListedSession{}, false, nil, err
-	}
-	// Do not leave an automatically started Host behind if opening the target
-	// fails before ownership is returned to the attach command.
-	defer func(owned *autoStartedMCPHost) {
-		if err != nil {
-			owned.stop()
-		}
-	}(startedHost)
-	defer func() { _ = client.Close() }()
-	arguments, err := attachSerialOpenArguments(serialArgs, port)
-	if err != nil {
-		return mcpListedSession{}, false, nil, err
-	}
-	var openedResponse struct {
-		ID        string `json:"session_id"`
-		Reference string `json:"session_ref"`
-		Reused    bool   `json:"reused"`
-	}
-	if err := callMCPTool(ctx, client, "terminal_open_serial", arguments, &openedResponse); err != nil {
-		return mcpListedSession{}, false, nil, err
-	}
-	return mcpListedSession{ID: openedResponse.ID, Reference: openedResponse.Reference, Transport: "serial", Endpoint: port, State: "open"}, openedResponse.Reused, startedHost, nil
-}
-
-// attachSerialOpenArguments translates explicitly supplied attach options to
-// the MCP terminal_open_serial schema. Target selection always supplies port.
-func attachSerialOpenArguments(args []string, port string) (map[string]any, error) {
-	flags := flag.NewFlagSet("attach serial options", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	profile := flags.String("profile", "", "")
-	configPath := flags.String("config", "", "")
-	baud := flags.Int("baud", 115200, "")
-	dataBits := flags.Int("data-bits", 8, "")
-	parity := flags.String("parity", string(serialtransport.ParityNone), "")
-	stopBits := flags.String("stop-bits", string(serialtransport.StopBitsOne), "")
-	flowControl := flags.String("flow-control", string(serialtransport.FlowControlNone), "")
-	wake := flags.Bool("wake", false, "")
-	label := flags.String("label", "", "")
-	save := flags.String("save", "", "")
-	if err := flags.Parse(args); err != nil {
-		return nil, err
-	}
-	if flags.NArg() != 0 {
-		return nil, fmt.Errorf("unexpected serial option %q", flags.Arg(0))
-	}
-	arguments := map[string]any{"port": port}
-	if flagWasProvided(flags, "profile") {
-		arguments["profile"] = *profile
-	}
-	if flagWasProvided(flags, "config") {
-		arguments["config_path"] = *configPath
-	}
-	if flagWasProvided(flags, "baud") {
-		arguments["baud"] = *baud
-	}
-	if flagWasProvided(flags, "data-bits") {
-		arguments["data_bits"] = *dataBits
-	}
-	if flagWasProvided(flags, "parity") {
-		arguments["parity"] = *parity
-	}
-	if flagWasProvided(flags, "stop-bits") {
-		arguments["stop_bits"] = *stopBits
-	}
-	if flagWasProvided(flags, "flow-control") {
-		arguments["flow_control"] = *flowControl
-	}
-	if flagWasProvided(flags, "wake") {
-		arguments["wake"] = *wake
-	}
-	if flagWasProvided(flags, "label") {
-		arguments["label"] = *label
-	}
-	if flagWasProvided(flags, "save") {
-		arguments["save"] = *save
-	}
-	return arguments, nil
 }
 
 // autoStartedMCPHost is a default Host process started by one attach command.

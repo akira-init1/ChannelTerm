@@ -146,7 +146,7 @@ and run each interactive command in its own terminal:
 channelterm mcp --transport http --idle-session-timeout 0s --idle-exit-timeout 0s
 channelterm ssh user@192.168.1.50 --shared
 channelterm ssh user@192.168.1.51 --shared
-channelterm attach COM3
+channelterm serial COM3
 channelterm list
 ```
 

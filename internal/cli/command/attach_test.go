@@ -955,53 +955,11 @@ func TestRunAttachHighlightFalsePreservesManagedSessionOutput(t *testing.T) {
 	}
 }
 
-func TestStripAttachControlFlagsHandlesBooleanHighlight(t *testing.T) {
-	tests := []struct {
-		name string
-		args []string
-		want []string
-	}{
-		{name: "implicit true", args: []string{"--highlight", "--baud", "921600"}, want: []string{"--baud", "921600"}},
-		{name: "explicit false", args: []string{"--highlight=false", "--wake"}, want: []string{"--wake"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := stripAttachControlFlags(tt.args); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("stripAttachControlFlags(%q) = %q, want %q", tt.args, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestAttachSerialOpenArgumentsRetainExplicitSettings(t *testing.T) {
-	arguments, err := attachSerialOpenArguments([]string{"--baud", "921600", "--wake", "--label", "board"}, "COM8")
-	if err != nil {
-		t.Fatalf("attachSerialOpenArguments() error = %v", err)
-	}
-	want := map[string]any{"port": "COM8", "baud": 921600, "wake": true, "label": "board"}
-	if !reflect.DeepEqual(arguments, want) {
-		t.Errorf("attachSerialOpenArguments() = %#v, want %#v", arguments, want)
-	}
-}
-
-func TestAttachReferenceClassification(t *testing.T) {
-	for _, tt := range []struct {
-		value string
-		want  attachDestinationKind
-	}{
-		{value: "SER-1", want: attachSessionDestination},
-		{value: "COM50", want: attachSerialDestination},
-		{value: "com50", want: attachSerialDestination},
-		{value: "/dev/ttyUSB0", want: attachSerialDestination},
-		{value: "/dev/cu.usbserial-110", want: attachSerialDestination},
-		{value: "SER-COM8", want: attachSessionDestination},
-		{value: "SSH-1", want: attachSessionDestination},
-		{value: "user@example.test", want: attachSessionDestination},
-		{value: "example.test:23", want: attachSessionDestination},
-		{value: "ee7fd9f7b2d06688e1ad125580c25bc0", want: attachSessionDestination},
-	} {
-		if got := classifyAttachDestination(tt.value); got != tt.want {
-			t.Errorf("classifyAttachDestination(%q) = %d, want %d", tt.value, got, tt.want)
+func TestAttachRejectsPhysicalPorts(t *testing.T) {
+	for _, target := range []string{"COM50", "com50", "/dev/ttyUSB0", "/dev/cu.usbserial-110"} {
+		err := runAttach(t.Context(), []string{target}, strings.NewReader(""), io.Discard, nil)
+		if err == nil || !strings.Contains(err.Error(), "use channelterm serial") {
+			t.Fatalf("attach %s: %v", target, err)
 		}
 	}
 }
@@ -1022,6 +980,10 @@ func newAttachTestHost(t *testing.T) *attachTestHost {
 }
 
 func newAttachTestHostWithLifetime(t *testing.T, temporary bool) *attachTestHost {
+	return newAttachTestHostWithSerial(t, temporary, nil)
+}
+
+func newAttachTestHostWithSerial(t *testing.T, temporary bool, opener app.SerialSessionOpener) *attachTestHost {
 	t.Helper()
 	manager := session.NewManager()
 	device := newAttachTestTransport()
@@ -1032,7 +994,7 @@ func newAttachTestHostWithLifetime(t *testing.T, temporary bool) *attachTestHost
 	if err := manager.Register(terminal); err != nil {
 		t.Fatalf("Manager.Register() error = %v", err)
 	}
-	application, err := app.New(app.Dependencies{Manager: manager, Devices: newTestDeviceRegistry(t)})
+	application, err := app.New(app.Dependencies{Manager: manager, Devices: newTestDeviceRegistry(t), Serial: app.SerialDependencies{OpenSession: opener}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1432,9 +1394,9 @@ func TestSavedAttachRejectsInvalidTargetAndSerialOptions(t *testing.T) {
 	}{
 		{[]string{"--channel"}, "requires a saved Channel"},
 		{[]string{"--channel-id", "COM8"}, "valid saved Channel ID"},
-		{[]string{"--channel", "COM8", "--baud", "9600"}, "serial options require"},
-		{[]string{"--channel", "COM8", "--private"}, "--private requires"},
-		{[]string{"--channel", "-fixture", "--no-mcp"}, "--private requires"},
+		{[]string{"--channel", "COM8", "--baud", "9600"}, "flag provided but not defined: -baud"},
+		{[]string{"--channel", "COM8", "--private"}, "flag provided but not defined: -private"},
+		{[]string{"--channel", "-fixture", "--no-mcp"}, "flag provided but not defined: -no-mcp"},
 	} {
 		err := runAttach(t.Context(), tc.args, strings.NewReader(""), io.Discard, nil)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {

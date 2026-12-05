@@ -102,16 +102,16 @@ Después ejecuta únicamente el comando correspondiente a tu plataforma:
 
 ```bash
 # Windows
-channelterm attach COM8 --baud 115200 --label board
+channelterm serial COM8 --baud 115200 --label board
 
 # Linux
-channelterm attach /dev/ttyUSB0 --baud 115200 --label board
+channelterm serial /dev/ttyUSB0 --baud 115200 --label board
 
 # macOS
-channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
+channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-Ese único comando `attach` abre el dispositivo serie y conecta el terminal actual. Si no hay un Host
+Ese único comando `serial` abre el dispositivo serie y conecta el terminal actual. Si no hay un Host
 compatible en el endpoint predeterminado, también inicia automáticamente un Host de Session MCP HTTP
 local y temporal. La salida de inicio indica la referencia y el ID de la Session:
 
@@ -151,10 +151,10 @@ para cerrar todas sus Sessions.
 
 | Objetivo | Comando |
 | --- | --- |
-| Abrir una Session serie compartida e iniciar automáticamente un Host temporal | `channelterm attach COM8 --baud 115200` |
+| Abrir una Session serie compartida e iniciar automáticamente un Host temporal | `channelterm serial COM8 --baud 115200` |
 | Configurar un cliente de IA compatible para el Host HTTP compartido | `channelterm init --mcp` |
 | Enumerar o unirse a una Session existente | `channelterm list --kind session` y después `channelterm attach SER-1` |
-| Abrir una conexión serie privada sin compartir por MCP | `channelterm attach COM8 --private --baud 115200` |
+| Abrir una conexión serie privada sin compartir por MCP | `channelterm serial COM8 --private --baud 115200` |
 | Observar eventos estructurados de la Session | `channelterm events SER-1` |
 | Abrir el menú guiado de transferencia en el attachment compartido actual | Pulsa `Ctrl+]` y después `f` |
 | Enviar o recibir mediante una Session compartida | `channelterm file send firmware.bin --session SER-1` o `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
@@ -324,7 +324,7 @@ flowchart TB
 
 Conserve el controlador serie Windows y el toolchain Linux: el dispositivo serie permanece en Windows y la placa no necesita un puerto GDB de red.
 
-1. En Windows, configure el cliente de IA con `channelterm init --mcp` (HTTP) y conecte la placa, por ejemplo con `channelterm attach COM8 --baud 115200`. Use sus parámetros serie confirmados y mantenga en ejecución el Host propietario.
+1. En Windows, configure el cliente de IA con `channelterm init --mcp` (HTTP) y conecte la placa, por ejemplo con `channelterm serial COM8 --baud 115200`. Use sus parámetros serie confirmados y mantenga en ejecución el Host propietario.
 2. Siga los [pasos de preparación](docs/getting-started/gdb-debugging.md#prepare-and-open): guarde el estado TTY, prepare un `gdbserver --once stdio` compatible en la placa y llame a `debug_bridge_start` mediante MCP. La IA también necesita una herramienta de ejecución de procesos para ejecutar GDB en WSL2.
 3. En WSL2, use ChannelTerm Linux, GDB compatible con el destino y el ELF correspondiente. Guarde el descriptor privado como `bridge.json` en el sistema de archivos WSL (`chmod 600`). La [guía WSL2](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2) explica red y rutas. Sustituya la ruta del archivo:
 
@@ -396,7 +396,7 @@ Las referencias compartidas como `SER-1` solo son válidas dentro del proceso Ho
 
 ```powershell
 # Guardar y reutilizar un perfil serie.
-channelterm serial --port COM8 --baud 115200 --save board
+channelterm serial COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # Usar otro config.toml para esta operación.

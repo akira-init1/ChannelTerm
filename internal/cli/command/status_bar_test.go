@@ -166,8 +166,8 @@ func TestStatusBarWidthSanitizationAndOptOut(t *testing.T) {
 	if err := flags.Parse([]string{"--status-bar=false"}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(options.args(), " "), "--status-bar=false") {
-		t.Fatal("target-first forwarding lost opt-out")
+	if options.statusBar {
+		t.Fatal("explicit status bar opt-out was lost")
 	}
 }
 

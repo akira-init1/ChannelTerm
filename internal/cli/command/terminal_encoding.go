@@ -4,10 +4,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/transform"
@@ -49,10 +49,6 @@ func (p *terminalPreferences) codec() (*terminalCodec, error) {
 		c.decoder = c.encoding.NewDecoder()
 	}
 	return c, nil
-}
-
-func (p *terminalPreferences) args() []string {
-	return []string{"--encoding", p.encoding, "--view", p.view, "--description", p.description, fmt.Sprintf("--status-bar=%t", p.statusBar)}
 }
 
 // terminalCodec has independent input/output state. Each direction has one owner;
@@ -189,35 +185,15 @@ func (w encodedTerminalWriter) Write(request session.WriteRequest) (int, error) 
 	return len(request.Data), nil
 }
 
-// resolve applies the invoking user's display settings before constructing a view.
-// A shared remote profile belongs to its Host; the caller supplies a selector only for local profiles.
-func (p *terminalPreferences) resolve(flags *flag.FlagSet, path, selector string, useDefault bool, highlight *bool) (bool, error) {
-	if path == "" {
-		var err error
-		path, err = config.DefaultPath()
-		if err != nil {
-			return false, err
-		}
-	}
-	defaults, err := config.ReadDefaults(path)
-	if err != nil {
-		return false, err
-	}
-	var profile config.SerialConnection
-	if selector != "" || useDefault {
-		store := config.SerialStore(path)
-		snapshot, err := store.List()
-		if err != nil {
-			return false, err
-		}
-		profile, err = store.Select(snapshot, selector, useDefault)
-		if err != nil {
-			return false, err
-		}
-	}
-	display, _ := config.ResolveDisplaySettings(defaults.Terminal, profile.Display, config.DisplaySettings{
+// display merges explicit client options with the resolved TOML presentation.
+func (p *terminalPreferences) display(flags *flag.FlagSet, base config.DisplaySettings, highlight *bool) (attachmentDisplay, error) {
+	display, _ := config.ResolveDisplaySettings(base, config.DisplaySettings{}, config.DisplaySettings{
 		Encoding: provided(flags, &p.encoding, "encoding"), View: provided(flags, &p.view, "view"), StatusBar: provided(flags, &p.statusBar, "status-bar"), Highlight: provided(flags, highlight, "highlight"),
 	})
-	p.encoding, p.view, p.statusBar, *highlight = *display.Encoding, *display.View, *display.StatusBar, *display.Highlight
-	return *display.Timestamps, nil
+	p.encoding, p.view = *display.Encoding, *display.View
+	codec, err := p.codec()
+	if err != nil {
+		return attachmentDisplay{}, err
+	}
+	return attachmentDisplay{codec: *codec, highlight: *display.Highlight, timestamps: *display.Timestamps, statusBar: *display.StatusBar, description: p.description}, nil
 }

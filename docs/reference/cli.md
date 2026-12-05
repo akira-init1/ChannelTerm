@@ -72,9 +72,6 @@ closure survives restart of this Host configuration domain. Other domains
 sharing its Channel catalog keep their own settings. After a storage failure,
 inspect the current state and retry before relying on restart behavior.
 
-The current parser also implements `channelterm connect --help`, although `connect` is not listed in
-the current top-level help text.
-
 ## Release an occupied port or shared connection
 
 ```sh
@@ -585,33 +582,37 @@ next connection. A revision conflict requires a refresh and a new decision.
 SSH identity path lists are edited inside the SSH draft. An empty saved list
 disables default key discovery; choosing inheritance uses the user defaults.
 
-Purpose: open a private, process-owned serial Session and bridge local terminal input and output.
+Open a serial Session on the local Host. Use `--private` to give this process sole ownership of the port.
 
 ```text
-channelterm serial [--profile NAME] [--port PORT] [options]
+channelterm serial [PORT] [--profile NAME] [options]
 ```
 
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |
-| `--port` | none | Operating-system serial endpoint. The resolved configuration must contain one. |
-| `--baud` | 115200 | Positive integer baud rate. An omitted flag does not override a profile value. |
-| `--data-bits` | 8 | `5`, `6`, `7`, or `8`. |
-| `--parity` | `none` | `none`, `odd`, `even`, `mark`, or `space`. |
-| `--stop-bits` | `1` | `1`, `1.5`, or `2`. |
-| `--flow-control` | `none` | `none`, `software` (XON/XOFF), or `hardware` (RTS/CTS); peer settings and wiring must match. |
+| `PORT` | default profile | Operating-system serial endpoint. Options can precede or follow it. |
+| `--shared`, `--endpoint URL` | automatic | Require an existing local Host. |
+| `--private` | false | Close the private port when this process exits. |
+| `--label` | empty | Display label for a newly created shared Session. |
+| `-b`, `--baud` | 115200 | Positive integer baud rate. An omitted flag does not override a profile value. |
+| `-d`, `--data-bits` | 8 | `5`, `6`, `7`, or `8`. |
+| `-p`, `--parity` | `none` | `none`, `odd`, `even`, `mark`, or `space`. |
+| `-s`, `--stop-bits` | `1` | `1`, `1.5`, or `2`. |
+| `-f`, `--flow-control` | `none` | `none`, `software` (XON/XOFF), or `hardware` (RTS/CTS); peer settings and wiring must match. |
 | `--wake` | false | Sends one carriage return after a newly opened Session connects. |
 | `--highlight` | true | Style plain text; use `--highlight=false` to disable it. |
 | `--status-bar` | true | Local interactive line-mode footer; see [status bar limits](#local-status-bar). |
 | `--encoding`, `--view`, `--description` | UTF-8 text, no description | Client-local terminal presentation; see [encoding and hex view](../getting-started/serial-terminal.md#character-encoding-description-and-hexadecimal-view). |
 | `--profile` | none | Name or CP-ID from the sibling serial profile file. |
-| `--config` | default path | Alternate TOML configuration path. Missing files are created for an opening workflow. |
+| `--config` | default path | Alternate TOML configuration path. Reads built-in defaults when the file is absent. |
 | `--save` | none | Saves resolved settings under a non-empty profile name before opening. |
 | `--help`, `-h` | false | Print command help without opening a port. |
 
 Side effects and lifecycle:
 
-- The command loads or creates configuration, may save a profile, opens the physical port,
-  configures local raw mode when stdin is a terminal, and closes the Session on exit. On Windows
+- The command reads ordinary configuration, optionally saves a profile, and selects the requested owner.
+  A private connection or temporary Host closes on owner exit. An attachment to an existing Host detaches.
+  The CLI configures local raw mode when stdin is a terminal. On Windows
   Console hosts, raw input enables virtual-terminal input and normalizes a queued Esc key record to
   byte `0x1b`, so navigation keys are passed through as standard VT sequences and bare Esc reaches
   the local controller; the original console mode is restored when the command exits.
@@ -657,7 +658,7 @@ Side effects and lifecycle:
   | Remote login | `login: `, `board login: `, `Password: ` (no local password echo) |
   | initramfs recovery | `(initramfs) ` |
   | Interactive GDB | `(gdb) ` (terminal display only) |
-- Unknown or incomplete prompts also remain usable: `serial`, `connect`, `attach`, and `ssh`
+- Unknown or incomplete prompts also remain usable: `serial`, `attach`, and `ssh`
   release pending display bytes on a 50 ms timer, without waiting for remote output or a keypress.
   Scheduling and a blocked local output writer can delay delivery. Released fragments and subsequent
   echo remain unstyled until newline; a slowly arriving prompt may therefore receive no timestamp.
@@ -685,16 +686,34 @@ Side effects and lifecycle:
 Examples:
 
 ```powershell
-channelterm serial --port COM8
-channelterm serial --port COM8 --baud 921600 --parity even --stop-bits 2
+channelterm serial COM8
+channelterm serial COM8 --baud 921600 --parity even --stop-bits 2
 channelterm serial --profile board --baud 115200 --highlight=false
-channelterm serial --port COM8 --save board
+channelterm serial COM8 --save board
 ```
 
 Important errors include a missing port, an unknown profile, empty `--save`, unsupported or invalid
 serial values, a busy/missing/inaccessible port, an invalid Boolean highlight value, unexpected
 positional arguments, raw-console setup failure, and I/O or close errors. Saving happens before the
 physical open, so a saved profile may remain after an open failure.
+
+In automatic sharing mode, `serial` starts `channelterm mcp --transport http` only after
+a TCP connection to the default `127.0.0.1:37099` listener is refused. An occupied listener must
+pass the normal MCP handshake and credential checks. If the listener disappears after the TCP
+probe succeeds, `serial` returns the handshake connection error. A timeout, authentication failure or
+incompatible response is reported on the selected endpoint. Host connection and startup have a
+five-second deadline. If another process wins the bind, `serial` can join that Host after
+authentication. If joining fails, the error includes the child's startup diagnostic.
+The temporary Host belongs to the attachment whose child bound the listener and is stopped, with its Sessions, when
+the process exits. It marks authenticated HTTP responses as attachment-owned, so every bundled
+attachment or file client that joins it prints the same lifecycle notice. Start
+`channelterm mcp --transport http` separately before attaching when the Host must survive the first
+attachment. An already-running or manually started Host is never stopped by `serial`. It will not
+auto-start a custom or remote endpoint. Opening a target through MCP requires a local loopback
+endpoint. Serial reuse requires the same baud rate, data bits, parity, stop bits and flow
+control as the existing registration. A mismatch reports an error and leaves that stream open.
+To join it with its current settings, attach by Session reference. An explicit `--save` persists
+the requested settings before the open attempt.
 
 ## `ssh`
 
@@ -930,53 +949,17 @@ symlink, metadata, and interrupted-transfer limits.
 No shared Session, MCP listener, discovery record, or stored profile is created. A concurrent
 terminal Session remains independent, and these operations are not exposed as new MCP tools.
 
-## `connect`
-
-Purpose: resolve a current native serial target from discovery and open it as a private Session.
-
-```text
-channelterm connect TARGET [serial options]
-```
-
-`TARGET` must be first and must exactly name a present operating-system serial endpoint, such as
-`COM8`, `/dev/ttyUSB0`, or `/dev/cu.usbserial-110`. Windows port matching is case-insensitive; Unix
-device paths are case-sensitive. `--port` is rejected because the target already selects the
-endpoint. All remaining serial options use `serial` semantics, including profile inheritance,
-`--save`, `--wake`, highlighting, and local ownership.
-
-```powershell
-channelterm connect COM8 --baud 115200
-```
-
-Errors include a missing or flag-first target, a target that is no longer present, a forbidden
-`--port` override, and the same configuration/open errors as `serial`. The former `SER-COM8` and
-`SER-/DEV/TTYUSB0` device-target forms are not accepted; `SER-N` remains a Session reference.
-
 ## `attach`
 
-Purpose: attach the local terminal either to a host-managed shared Session or, with an explicit
-privacy flag, to a local private serial target.
+Join a running Session on the selected Host by reference, opaque Session ID, or a saved Channel selector.
 
 ```text
-channelterm attach TARGET_OR_SESSION [options]
+channelterm attach SESSION [options]
 channelterm attach (--channel NAME | --channel-id ID) [options]
 ```
 
-`TARGET` is reserved as the transport-neutral destination position. Native serial targets can be
-opened here; SSH destinations are opened by `ssh USER@HOST`, after which `attach SSH-1` joins
-the resulting Session. Telnet destinations are not supported. See
-[Identifiers and References](identifiers.md#transport-extension-boundary).
-
-The normal target-first forms are:
-
-- `attach COM8`: ensure the default local Session Host is running, create or reuse its Session for
-  `COM8`, then attach.
-- `attach /dev/ttyUSB0`: the equivalent native-target form on Linux.
-- `attach SER-1`: attach to an existing Session by short reference.
-- `attach <session_id>`: attach by opaque ID.
-- `attach --channel board-console`: join the bound Session by its exact saved nickname. An Agent needs nickname visibility and terminal read access.
-- `attach --channel-id CH-0123456789abcdef0123456789abcdef`: join by immutable ID using terminal read access. Both saved selectors require a running Host and a verified live binding. They never open a device or start a Host.
-- `attach COM8 --private`: open a private local connection without MCP.
+A saved Channel requires a verified live binding and the caller's existing read authority.
+Use `serial PORT` or `ssh USER@HOST` to establish a connection.
 
 A shared CLI view uses the registration captured when it attaches. If the Host opens a new
 Session with the same ID, start a new attachment to interact with it.
@@ -984,38 +967,12 @@ Session with the same ID, start a new attachment to interact with it.
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |
 | `--endpoint` | `http://127.0.0.1:37099/mcp` | Complete Streamable HTTP MCP endpoint. |
-| `--private`, `--no-mcp` | false | Open a serial target locally; valid only for a native serial target. |
 | `--highlight` | true | Same local highlighting as `serial`; set false to disable generated colors. |
 | `--status-bar` | true | Same local interactive footer as `serial`; use false to disable it. |
 | `--encoding`, `--view`, `--description` | as for `serial` | Client-local settings, also valid for an existing Session reference. |
-| `--profile`, `--config`, `--save` | as for `serial` | Used only with a serial target. |
-| `--baud`, `--data-bits`, `--parity` | as for `serial` | Used only with a serial target. |
-| `--stop-bits`, `--flow-control`, `--wake` | as for `serial` | Used only with a serial target. |
-| `--label` | empty | Display-only label for a newly created shared Session; not an identifier. |
 | `--help`, `-h` | false | Print command help without connecting. |
 
-Place the target or Session before all options. To migrate a flag-first invocation, use
-`channelterm attach SER-1 --endpoint URL` with the existing Session's reference from
-`channelterm list`. A native serial address requests a connection to that port.
-Serial options and `--private` require a native serial target.
-
-When opening a serial target, `attach` starts `channelterm mcp --transport http` only after
-a TCP connection to the default `127.0.0.1:37099` listener is refused. An occupied listener must
-pass the normal MCP handshake and credential checks. If the listener disappears after the TCP
-probe succeeds, `attach` returns the handshake connection error. A timeout, authentication failure or
-incompatible response is reported on the selected endpoint. Host connection and startup have a
-five-second deadline. If another process wins the bind, `attach` can join that Host after
-authentication. If joining fails, the error includes the child's startup diagnostic.
-The temporary Host belongs to the attachment whose child bound the listener and is stopped, with its Sessions, when
-the process exits. It marks authenticated HTTP responses as attachment-owned, so every bundled
-attachment or file client that joins it prints the same lifecycle notice. Start
-`channelterm mcp --transport http` separately before attaching when the Host must survive the first
-attachment. An already-running or manually started Host is never stopped by `attach`. It will not
-auto-start a custom or remote endpoint. Opening a target through MCP requires a local loopback
-endpoint. Serial reuse requires the same baud rate, data bits, parity, stop bits and flow
-control as the existing registration. A mismatch reports an error and leaves that stream open.
-To join it with its current settings, attach by Session reference. An explicit `--save` persists
-the requested settings before the open attempt.
+Place the Session or saved Channel selector before display options. Use `--config PATH` to select local display defaults.
 
 The initial attach read returns recent retained output, then uses private cursors to wait for later
 output and activity. New non-empty Agent writes are shown as local `AI` activity blocks; prior
@@ -1113,9 +1070,9 @@ See [GDB workflow](../getting-started/gdb-debugging.md). Managed GDB control rem
 Examples:
 
 ```powershell
-channelterm attach COM8 --baud 115200 --label board
+channelterm serial COM8 --baud 115200 --label board
 channelterm attach SER-1
-channelterm attach COM8 --private --highlight=false
+channelterm serial COM8 --private --highlight=false
 channelterm attach SER-1 --endpoint http://127.0.0.1:12345/terminal
 ```
 
@@ -1133,7 +1090,7 @@ refuse cross-origin redirects rather than forwarding the credential to another o
 
 ## Local status bar
 
-`serial`, `attach`/`connect`, and foreground `ssh` default to `--status-bar=true`.
+`serial`, `attach`, and foreground `ssh` default to `--status-bar=true`.
 The footer requires real interactive stdin/stdout, ANSI support, a known size of at least
 40 columns by 4 rows (at most 1000 each), and a terminal other than `TERM=dumb`.
 Use `--status-bar=false` to retain ordinary presentation. Pipes, redirected output and JSON
@@ -1405,7 +1362,7 @@ loopback host are merged when they describe the same endpoint. A remote host's S
 with a similarly named local port.
 
 The compact table shows `TARGET`, `KIND`, `STATE`, `OCCUPANCY`, `SESSION`, and `LABEL`. `TARGET` is
-directly usable with `connect` or target-based `attach`; `SESSION` contains a short reference such
+directly usable with `serial PORT`; `SESSION` contains a short reference such
 as `SER-1` when one exists. Long output also shows transport, opaque Session ID, and source.
 
 The JSON object has `mcp` and `items` fields. Each item reports `kind`, `transport`, `target`,

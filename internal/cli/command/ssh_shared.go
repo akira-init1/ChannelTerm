@@ -35,17 +35,8 @@ func runSharedSSH(ctx context.Context, endpoint string, c sshtransport.Config, l
 		return errors.New("shared SSH creation requires a directly authenticated management client")
 	}
 	id, err := func() (string, error) {
-		setup, cancel := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			select {
-			case <-interrupts:
-				cancel()
-			case <-setup.Done():
-			}
-		}()
-		defer func() { cancel(); <-done }()
+		setup, finish := connectionSetupContext(ctx, interrupts)
+		defer finish()
 		// Verify the selected MCP path before creating a persistent Session on
 		// its origin. A typo in a custom endpoint must not leave a shell behind.
 		probe, stop := context.WithTimeout(setup, 5*time.Second)
