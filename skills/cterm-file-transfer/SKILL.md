@@ -25,7 +25,7 @@ SFTP/SCP do not reuse the terminal's SSH connection, create a Session, or publis
 
 - Identify direction, source, destination, and the intended Session/Host or SSH account/address. A local path belongs to the machine running the CLI; a file on the user's PC is not automatically accessible to an agent elsewhere. `localhost` also refers to that execution environment.
 - If `file_transfer` is advertised and the Host has configured transfer grants, use its schema for Host-relative paths and named SSH profiles. Default to `auto` to preserve files; choose `tar` or `tar.gz` only for explicitly requested archive output. Poll the same managed task ID; retry a lost start response with identical arguments and request ID. Never pass credentials or invent profile names. MCP cannot upload bytes from another client's filesystem.
-- Otherwise, initiating transfers requires CLI execution access and access to the relevant local files. If that environment is unavailable, give the user the exact command to run there. For serial transfers, `Ctrl+] f` in their attachment is another entry point; MCP can still observe the result.
+- Otherwise, initiating transfers requires CLI execution access and access to the relevant local files. If that environment is unavailable, give the user the exact command to run there. For serial transfers, `Ctrl+] 3 Enter` in their attachment is another entry point; MCP can still observe the result.
 - Check the installed subcommand's `--help` before relying on version-specific options. Quote local-shell arguments, use board/SSH paths in POSIX form, and do not put passwords or private-key contents in commands or reports.
 
 ## SFTP and legacy SCP

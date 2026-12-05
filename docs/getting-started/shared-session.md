@@ -40,7 +40,7 @@ and the Agent's ID and credential reference. Repeat after a reconnect.
 
 Start one of these commands in a separate terminal **before** opening the connection. Keep that
 Host terminal open. The table assumes the default Host configuration and a normal departure
-(`Ctrl+] q`) by the last human terminal, with no other client or task using the Session.
+(`Ctrl+] q Enter`) by the last human terminal, with no other client or task using the Session.
 
 | Goal | Host command | What happens after the last terminal leaves? |
 | --- | --- | --- |
@@ -72,10 +72,10 @@ returns the existing Session instead of opening the port twice.
 
 The command reports whether the shared Session was created or reused, then attaches the current
 terminal. Press `Ctrl+]` to enter local escape mode; ChannelTerm displays the available escape
-commands locally. `Ctrl+] s` opens Settings. Use `t+` or `t-` to change prompt timestamps for this CLI attachment only, so other CLI
+commands locally. `Ctrl+] 9 Enter` opens Settings. Use `t+` or `t-` to change prompt timestamps for this CLI attachment only, so other CLI
 attachments and MCP readers continue to receive raw output. `Ctrl+] Esc` reports
 `[ChannelTerm] Escape cancelled` locally, cancels escape mode without sending a byte to the shared
-Session, and returns subsequent input to normal remote forwarding. `Ctrl+] q` leaves this CLI;
+Session, and returns subsequent input to normal remote forwarding. `Ctrl+] q Enter` leaves this CLI;
 whether the Host survives depends on ownership, as described in [Lifecycle boundary](#lifecycle-boundary).
 
 Each CLI attachment applies semantic colors to safe plain text by default when its own stdout is a
@@ -85,7 +85,7 @@ active; highlighting resumes after a safe reset boundary. Session history and ev
 continue to receive the same raw bytes.
 
 Interactive attachments also show a [local status bar](../reference/cli.md#local-status-bar) with
-observed controller, operation and input permission. `Ctrl+] c` then `t` still performs explicit takeover;
+observed controller, operation and input permission. `Ctrl+] 8 Enter` then `t` still performs explicit takeover;
 the display itself does not request control. Use `--status-bar=false` to disable it. Complex terminal
 controls, long lines, complex Unicode or resizing remove the footer for the rest of the attachment;
 Session output and other clients' MCP reads remain unchanged.
@@ -109,7 +109,7 @@ for another Client. Session writes are serialized as complete payloads, includin
 short Transport writes, so concurrent payload bytes do not interleave.
 
 An existing shared Session can also carry a managed [file transfer](file-transfer.md). Use
-`Ctrl+] f` in an attachment for a guided local flow, or run `channelterm file send` /
+`Ctrl+] 3 Enter` in an attachment for a guided local flow, or run `channelterm file send` /
 `channelterm file receive` from another terminal. While a `file-transfer` lease is active, `Ctrl+C`
 in any bundled attachment opens a default-No local cancellation confirmation instead of calling
 `terminal_write`; normal terminal `Ctrl+C` still sends `0x03`. While confirmation is pending, the
@@ -235,7 +235,7 @@ failure does not stop debugging. See the [reporting workflow](gdb-debugging.md#s
 
 ## Interrupt an operation and take control
 
-In an attached CLI, press `Ctrl+] c` then `t`; in Electron, use **Interrupt AI / Take control**. Check the
+In an attached CLI, press `Ctrl+] 8 Enter` then `t`; in Electron, use **Interrupt AI / Take control**. Check the
 Session and operation shown in the confirmation. The Host first revokes the old control version,
 then requests the supported worker's cancellation/recovery. Keep input paused while stopping or
 unconfirmed. Known commands, managed serial transfers and managed debug reuse their recovery
@@ -243,8 +243,8 @@ paths; unknown external work may require closure of that original Session. Recov
 prove that background remote work stopped.
 
 After confirmed recovery, only the taking-over instance can write and AI stays paused. Explicitly
-choose **Allow AI operations** or `Ctrl+] c` then `a` when new AI work is appropriate. No old operation or
-input restarts. Use **Query original result** or `Ctrl+] c` then `i` to inspect an uncertain takeover rather
+choose **Allow AI operations** or `Ctrl+] 8 Enter` then `a` when new AI work is appropriate. No old operation or
+input restarts. Use **Query original result** or `Ctrl+] 8 Enter` then `i` to inspect an uncertain takeover rather
 than repeating it. Disconnecting does not undo the pause. Another authorized user instance can
 explicitly take control or allow new work using the current version. See the
 [CLI details](../reference/cli.md#human-interruption-from-an-attachment) and

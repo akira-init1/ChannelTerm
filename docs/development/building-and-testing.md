@@ -468,7 +468,7 @@ This feeds the production coordinator's bytes into pinned xterm and checks curso
 scrolling, Chinese text, long-line wrap, clear/absolute/alternate-screen downgrade, resize and restored
 scroll margins. It verifies the [limited contract](../reference/cli.md#local-status-bar), not a footer
 surviving full-screen programs. Separately test real terminals with interactive editing, IME, Ctrl+C,
-`Ctrl+] q`, EOF and connection failure. Record emulator/OS/version, expected versus actual output,
+`Ctrl+] q Enter`, EOF and connection failure. Record emulator/OS/version, expected versus actual output,
 and use `--status-bar=false` as the ordinary-presentation recovery path.
 
 ## Grant management and unattended SSH acceptance

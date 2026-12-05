@@ -367,6 +367,14 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 		}
 		for _, action := range d.controller.Process([]byte{value}) {
 			switch action.Kind {
+			case interactive.ActionMenuEcho:
+				if d.writeLocal == nil || d.writeLocal(action.Data) != nil {
+					d.cancelAttach()
+					return false
+				}
+				if value == 27 || value == 3 {
+					return true
+				}
 			case interactive.ActionRemote:
 				remote = append(remote, action.Data...)
 				if wasMenu {
@@ -432,7 +440,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 				}
 				return d.afterPage(d.filesPage(d.localConsole()))
 			case interactive.ActionUnknownEscape:
-				if !flushRemote() || d.writeLocal == nil || d.writeLocal(unknownEscapeText(action.Command)) != nil {
+				if !flushRemote() || d.writeLocal == nil || d.writeLocal(unknownEscapeText()) != nil {
 					d.cancelAttach()
 					return false
 				}

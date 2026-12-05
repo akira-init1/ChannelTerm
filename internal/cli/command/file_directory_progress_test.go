@@ -30,9 +30,9 @@ func TestAttachPerFileChoicesStayLocal(t *testing.T) {
 	for _, choice := range []string{"s", "r"} {
 		attached := &fakeAttachSession{}
 		var output bytes.Buffer
-		pump := filePageInput(choice+"\r", "m=files\r", "q\r", "q\r")
+		pump := filePageInput(choice+"\r", "m=files\r", "\x1b", "\x1b")
 		d := newAttachInputDispatcherWithPump(t.Context(), pump, attached, func(b []byte) error { _, err := output.Write(b); return err }, nil, nil, nil)
-		if !d.dispatch([]byte("\x1df")) || len(attached.writtenData()) != 0 || !strings.Contains(output.String(), "files") {
+		if !d.dispatch([]byte("\x1d3\r")) || len(attached.writtenData()) != 0 || !strings.Contains(output.String(), "files") {
 			t.Fatal(output.String())
 		}
 	}

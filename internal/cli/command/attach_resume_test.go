@@ -64,7 +64,7 @@ func TestAttachTransferDraftPropagatesReviewedWireAndCheckpoint(t *testing.T) {
 		}
 		return nil
 	})
-	d.dispatch([]byte("\x1df"))
+	d.dispatch([]byte("\x1d3\r"))
 	if d.transferDone == nil {
 		t.Fatal(out.String())
 	}

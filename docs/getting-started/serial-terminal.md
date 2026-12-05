@@ -142,12 +142,12 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 - `Ctrl+C` is sent to the remote terminal as byte `0x03`; it does not stop ChannelTerm.
 - Press `Ctrl+]` to enter local escape mode; ChannelTerm displays the available escape commands
   locally.
-- `Ctrl+] q` exits the local terminal client.
-- `Ctrl+] ?` displays local escape help.
-- `Ctrl+] ]` sends a literal `Ctrl+]` byte (`0x1d`) to the remote terminal.
-- `Ctrl+] s` opens Settings. Use `t+` or `t-` to change local-only `[HH:MM:SS]` timestamps before recognized shell prompts. It is off
+- `Ctrl+] q Enter` exits the local terminal client.
+- `Ctrl+] ? Enter` displays local escape help.
+- `Ctrl+] ] Enter` sends a literal `Ctrl+]` byte (`0x1d`) to the remote terminal.
+- `Ctrl+] 9 Enter` opens Settings. Use `t+` or `t-` to change local-only `[HH:MM:SS]` timestamps before recognized shell prompts. It is off
   by default and does not timestamp ordinary output or change Session data.
-- `Ctrl+] f` is available in shared terminal views. Private `serial PORT --private` connections report that file transfer requires shared attach. See
+- `Ctrl+] 3 Enter` is available in shared terminal views. Private `serial PORT --private` connections report that file transfer requires shared attach. See
   [file transfer](file-transfer.md) for the shared workflow.
 - `Ctrl+] Esc` cancels local escape mode without sending a byte to the remote terminal, reports
   `[ChannelTerm] Escape cancelled` locally, and returns subsequent input to normal remote
@@ -240,7 +240,7 @@ empty shell prompt, run `stty size` to see the board's rows and columns.
 
 - **Electron:** In the serial text view, choose **Terminal > Insert stty command**, then press Enter. The
   command uses the fitted columns and rows of that pane, including split panes.
-- **CLI:** Press `Ctrl+]` then `?` in the serial terminal. When the output is a console, the local
+- **CLI:** Press `Ctrl+]` then `? Enter` in the serial terminal. When the output is a console, the local
   help shows a command with its current dimensions, for example `stty cols 120 rows 32`.
   Type the displayed command at the board prompt and press Enter.
 

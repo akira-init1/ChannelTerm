@@ -122,7 +122,7 @@ Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 
 ### 關閉最後一個終端機後
 
-連線前，先在獨立的終端機執行下列其中一條命令。下表假設使用預設設定，最後一個人工操作的終端機以 `Ctrl+] q` 正常離開，且沒有其他用戶端或工作使用該 Session。
+連線前，先在獨立的終端機執行下列其中一條命令。下表假設使用預設設定，最後一個人工操作的終端機以 `Ctrl+] q Enter` 正常離開，且沒有其他用戶端或工作使用該 Session。
 
 | 目標 | Host 啟動命令 | 結果 |
 | --- | --- | --- |
@@ -141,15 +141,15 @@ Host 顯示 `MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp` 後即
 | 列出或加入既有 Session | `channelterm list --kind session`，接著執行 `channelterm attach SER-1` |
 | 開啟不透過 MCP 共用的私有序列埠 | `channelterm serial COM8 --private --baud 115200` |
 | 觀察結構化 Session 活動 | `channelterm events SER-1` |
-| 在目前共用附件中開啟引導式檔案傳輸選單 | 先按 `Ctrl+]`，再按 `f` |
+| 在目前共用附件中開啟引導式檔案傳輸選單 | 先按 `Ctrl+]`，再按 `3 Enter` |
 | 透過共用 Session 傳送或接收檔案 | `channelterm file send firmware.bin --session SER-1` 或 `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
 
 一般終端機操作期間（未處於檔案傳輸或除錯接管狀態）：
 
 ```text
 Ctrl+C      將 0x03 傳送到遠端終端
-Ctrl+] q    離開目前 CLI；若它擁有暫時 Host，該 Host 也會停止
-Ctrl+] ?    顯示本機跳脫說明
+Ctrl+] q Enter    離開目前 CLI；若它擁有暫時 Host，該 Host 也會停止
+Ctrl+] ? Enter    顯示本機跳脫說明
 ```
 
 完整本機快捷鍵見 [CLI 參考](docs/reference/cli.md#attach)；用戶端設定與 Agent 存取操作員已開啟的 Session 的流程見 [MCP 使用流程](docs/getting-started/mcp-server.md)。
@@ -235,7 +235,7 @@ Electron GUI 可從已開啟 SSH Session 的傳送/接收選單顯示 SFTP/SCP �
 
 ## 透過共用 Session 傳輸檔案
 
-同一個共用序列埠 Session 也能傳輸一般檔案與目錄，無需 AI 用戶端，也無需在板端另行安裝傳輸代理。在執行中的共用 `attach` 中，先按 `Ctrl+]`，再按 `f`，即可開啟引導式傳送/接收選單。目錄傳輸使用標準 tar 與帶確認、便於取消的資料區塊；相同操作也能透過命令完成：
+同一個共用序列埠 Session 也能傳輸一般檔案與目錄，無需 AI 用戶端，也無需在板端另行安裝傳輸代理。在執行中的共用 `attach` 中，先按 `Ctrl+]`，再按 `3 Enter`，即可開啟引導式傳送/接收選單。目錄傳輸使用標準 tar 與帶確認、便於取消的資料區塊；相同操作也能透過命令完成：
 
 ```bash
 channelterm file send firmware.bin --session SER-1

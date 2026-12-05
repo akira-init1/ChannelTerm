@@ -597,7 +597,7 @@ func writeAttachTargetUsage(output io.Writer) {
 	fmt.Fprintln(output, "Saved Channel selectors join an authorized, already bound Session on the selected Host.")
 	fmt.Fprintln(output, "Use channelterm serial PORT to open a serial connection.")
 	fmt.Fprintln(output, "attach SER-1 or a full session_id joins an existing shared Session.")
-	fmt.Fprintln(output, "Ctrl+C is sent to the remote session. Use Ctrl+] q to leave this CLI window; Ctrl+] f opens file transfer; Ctrl+] s opens local display settings.")
+	fmt.Fprintln(output, "Ctrl+C is sent to the remote session. Use Ctrl+] q Enter to leave this CLI window; Ctrl+] 3 Enter opens file transfer; Ctrl+] 9 Enter opens local display settings.")
 	fmt.Fprintln(output, "In Files, enter s or r for a transfer draft, k+ in the draft to retain a serial checkpoint, or j in Files to review retained jobs.")
 }
 

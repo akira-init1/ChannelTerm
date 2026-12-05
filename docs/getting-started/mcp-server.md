@@ -297,7 +297,7 @@ the Agent access to that registration. A `connect` decision carries no device pe
 The MCP tool surface does not accept client-side file payloads. When an automation client also has
 permission to run the local ChannelTerm CLI, it can use `channelterm file send LOCAL_PATH` without a
 remote destination; ChannelTerm classifies that send under `/tmp/cterm/mcp-files/<local-basename>`.
-It creates the hierarchy when absent and reuses it when present. Human sends from the `Ctrl+] f`
+It creates the hierarchy when absent and reuses it when present. Human sends from the `Ctrl+] 3 Enter`
 attachment menu instead default to `/tmp/cterm/user-files/<local-basename>`.
 
 An AI client must not use `terminal_wait` as its file-transfer completion signal. That tool waits

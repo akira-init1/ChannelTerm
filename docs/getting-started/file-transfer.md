@@ -236,7 +236,7 @@ channelterm file preferences --directory-mode files
 
 Choose one command: `ask` is the default, `tar` always packs and extracts, and `files` always
 copies individual files. Both methods produce a destination folder, not a retained archive.
-In an attached CLI, press `Ctrl+] f`, then enter `s` to send or `r` to receive using this preference.
+In an attached CLI, press `Ctrl+] 3 Enter`, then enter `s` to send or `r` to receive using this preference.
 For directories with `ask`, Enter/`t` chooses TAR and `f` chooses individual files. Uppercase `T`/`F`
 also remembers the choice for CLI and GUI. Escape/Ctrl+C cancels locally. Set `m=tar` or `m=files` to override the preference in this draft. Standalone commands never prompt;
 `ask` resolves to TAR, and `--directory-mode` overrides the saved value. A `files` preference with
@@ -286,7 +286,7 @@ desktop companion, require the original open Session.
 The GUI progress bar uses Host events for these operations, including transfers initiated by CLI/MCP
 clients using the CLI workflow.
 
-In the shared serial send or receive draft, enter `k+` to retain a checkpoint. Each new draft starts with retention off. Retained directory transfers use TAR. To resume, verify the board and shell, open Files with Ctrl+] f, enter `j`, select the checkpoint row and confirm. The worker revalidates the source, target and lease before continuing. A publishing checkpoint requires independent inspection.
+In the shared serial send or receive draft, enter `k+` to retain a checkpoint. Each new draft starts with retention off. Retained directory transfers use TAR. To resume, verify the board and shell, open Files with Ctrl+] 3 Enter, enter `j`, select the checkpoint row and confirm. The worker revalidates the source, target and lease before continuing. A publishing checkpoint requires independent inspection.
 
 Failed/cancelled retained attempts report the saved phase and confirmed byte count. When applicable,
 they also print a copyable command labelled for PowerShell or a POSIX shell. Check its Session and
@@ -415,7 +415,7 @@ automatically retried. File dialog errors do not imply that restarting a transfe
 
 ## Attach shortcut
 
-While attached, press `Ctrl+] f` to open a local file-transfer menu. It uses the same shared
+While attached, press `Ctrl+] 3 Enter` to open a local file-transfer menu. It uses the same shared
 Session, Application transfer implementation, 8 KiB streaming, SHA-256 verification, and Host-side
 `file-transfer` lease as the `channelterm file` command.
 

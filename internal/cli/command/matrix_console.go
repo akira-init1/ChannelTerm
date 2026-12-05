@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
@@ -38,6 +39,12 @@ func (c matrixConsole) details(value any) error {
 // interact keeps row numbers bound to one displayed snapshot until a refresh.
 // The handler returns true after an operation that needs a new snapshot.
 func (c matrixConsole) interact(ctx context.Context, page interactive.Page, handle func(interactive.Selection) (bool, error)) (bool, error) {
+	if c.nested {
+		page.Actions = slices.DeleteFunc(slices.Clone(page.Actions), func(f interactive.Field) bool { return f.Key == "q" })
+		if page.EscapeLabel == "" {
+			page.EscapeLabel = "Back"
+		}
+	}
 	render := func() error {
 		_, err := io.WriteString(c.out, page.Render(c.renderWidth(), c.prompt != nil))
 		return err

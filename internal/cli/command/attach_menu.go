@@ -37,7 +37,30 @@ const terminalMenuPrompt = "ChannelTerm> "
 func (d *attachInputDispatcher) drawMenu() error {
 	var scope string
 	if d.menuView != nil {
-		scope = strings.TrimSpace(d.menuView.endpoint + " " + d.menuView.ref)
+		v := d.menuView
+		if v.ref == "" {
+			scope = "Endpoint: " + interactive.CellText(v.endpoint) + " | Host: Private"
+		} else {
+			scope = "Session: " + interactive.CellText(v.ref)
+		}
+		if source, ok := d.terminal.(interface{ menuAttachment() *mcpAttachSession }); ok {
+			view := source.menuAttachment()
+			check, stop := context.WithTimeout(d.ctx, time.Second)
+			row, err := view.reviewedRegistration(check)
+			stop()
+			scope = "Session: " + interactive.CellText(view.reference)
+			if err == nil {
+				scope = "Channel: " + bindingLabel(row) + " | Endpoint: " + interactive.CellText(row.Endpoint) + " | " + scope
+			}
+			host := "Shared"
+			if v.quitImpact != "" || view.temporaryHost {
+				host = "Temporary"
+			}
+			scope += " | Host: " + host
+			if view.endpoint != defaultMCPEndpoint {
+				scope += " (" + hostAuthority(view.endpoint) + ")"
+			}
+		}
 	}
 	c := d.localConsole()
 	_, err := io.WriteString(c.out, "\n"+terminalMenu(scope).Render(c.renderWidth(), true)+terminalMenuPrompt)
@@ -45,13 +68,9 @@ func (d *attachInputDispatcher) drawMenu() error {
 }
 
 func terminalMenu(scope string) interactive.Page {
-	return interactive.Page{Title: "Terminal menu", Scope: scope, Instruction: "Terminal display paused. Connection remains active.\nPress a shortcut key.", EscapeLabel: "Return to terminal",
-		Actions: []interactive.Field{
-			{Key: "f", Label: "Files", Kind: interactive.ActionField}, {Key: "p", Label: "Permissions", Kind: interactive.ActionField}, {Key: "g", Label: "Collaboration", Kind: interactive.ActionField},
-			{Key: "v", Label: "AI Valve", Kind: interactive.ActionField}, {Key: "c", Label: "Control", Kind: interactive.ActionField}, {Key: "u", Label: "Agents", Kind: interactive.ActionField},
-			{Key: "l", Label: "Connections", Kind: interactive.ActionField}, {Key: "s", Label: "Settings", Kind: interactive.ActionField}, {Key: "i", Label: "Information", Kind: interactive.ActionField},
-			{Key: "q", Label: "Quit", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "]", Label: "Send Ctrl+]", Kind: interactive.ActionField},
-		}}
+	return interactive.Page{Title: "Terminal Menu", Scope: scope, Instruction: "Terminal display paused. Connection remains active.\nEnter a menu number.", EscapeLabel: "Return to terminal",
+		Menu:    []string{"Connections", "Current Channel", "Files", "Agents", "Permissions", "Collaboration", "AI Valve", "Control", "Settings", "Information"},
+		Actions: []interactive.Field{{Key: "q", Label: "Quit", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "]", Label: "Send Ctrl+]", Kind: interactive.ActionField}}}
 }
 
 // The line editor obtains all bytes from the existing attachment pump. A
@@ -110,7 +129,7 @@ func (d *attachInputDispatcher) localConsole() matrixConsole {
 		_, e := io.WriteString(out, "\r\n")
 		return line, errors.Join(err, e)
 	}
-	c := matrixConsole{out: out, prompt: func(ctx context.Context, s string) (string, error) { return read(ctx, s, false) }, confirm: func(ctx context.Context, s string) (bool, error) {
+	c := matrixConsole{nested: true, out: out, prompt: func(ctx context.Context, s string) (string, error) { return read(ctx, s, false) }, confirm: func(ctx context.Context, s string) (bool, error) {
 		line, err := read(ctx, s, true)
 		if errors.Is(err, terminalinput.ErrPromptEscape) {
 			return false, nil
@@ -161,14 +180,14 @@ func (d *attachInputDispatcher) openManagementPage(key byte) bool {
 	c := d.localConsole()
 	var err error
 	switch key {
-	case 's':
+	case 9:
 		err = d.settingsPage(c)
-	case 'c':
+	case 8:
 		err = d.controlPage(c)
-	case 'i':
+	case 10:
 		err = d.informationPage(c)
 	default:
-		err = d.hostMenuPage(key, c)
+		err = d.hostMenuPage(map[byte]byte{1: 'l', 2: 'b', 4: 'u', 5: 'p', 6: 'g', 7: 'v'}[key], c)
 	}
 	return d.afterPage(err)
 }

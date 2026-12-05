@@ -227,6 +227,8 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 		page.Actions = append(page.Actions, interactive.Field{Key: "i", Label: "Host details", Kind: interactive.ActionField})
 		refresh, err := c.interact(ctx, page, func(sel interactive.Selection) (bool, error) {
 			if sel.ID == "" {
+				child := c
+				child.nested = true
 				switch sel.Key {
 				case "i":
 					return false, showHostQueryDetails(c, endpoint, snapshot.host, snapshot.queryErr)
@@ -241,9 +243,9 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 						}
 						return true, showProfileList(ctx, c, false, path, config.SSHStore(path), sshProfilePage, nil)
 					}
-					return true, runProfileListAt(ctx, protocol, []string{"--config", path}, input, c.out, endpoint, existing)
+					return true, runProfileListAt(ctx, protocol, []string{"--config", path}, input, c.out, endpoint, existing, true)
 				case "a":
-					return true, runSessionList(ctx, []string{"--endpoint", endpoint}, input, c.out)
+					return true, showSessionList(ctx, child, input, endpoint)
 				case "c":
 					if endpoint != defaultMCPEndpoint {
 						return false, errors.New("Channel catalog management uses the default local Host")
@@ -252,7 +254,7 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 					if err != nil {
 						return false, err
 					}
-					return true, runChannelList(ctx, nil, input, c.out, catalog)
+					return true, showChannelList(ctx, child, catalog, readChannelStates)
 				}
 			}
 			for _, row := range snapshot.channels {

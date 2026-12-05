@@ -27,15 +27,15 @@ func showConfiguration(ctx context.Context, c matrixConsole, path string) error 
 		if err != nil {
 			return err
 		}
-		page := interactive.Page{Title: "Configuration", Scope: "Current user", Property: true, Prompt: "ChannelTerm:config> ", Revision: d.Revision,
-			Fields: []interactive.Field{{Label: "Settings"}, {Label: "Profiles"}}, Rows: []interactive.Row{{Cells: []string{absolute, filepath.Join(filepath.Dir(absolute), "connections")}}},
-			Actions: append([]interactive.Field{{Key: "s", Label: "Serial defaults", Kind: interactive.ActionField}, {Key: "h", Label: "SSH defaults", Kind: interactive.ActionField}, {Key: "t", Label: "Terminal defaults", Kind: interactive.ActionField}, {Key: "f", Label: "File preferences", Kind: interactive.ActionField}, {Key: "c", Label: "CLI preferences", Kind: interactive.ActionField}, {Key: "i", Label: "Storage information", Kind: interactive.ActionField}}, matrixNavigation()...)}
+		page := interactive.Page{Title: "Configuration", Scope: "Scope: Current user", Prompt: "ChannelTerm:config> ", Revision: d.Revision, Menu: []string{"Serial defaults", "SSH defaults", "Terminal defaults", "File preferences", "CLI preferences", "Storage information"}, Instruction: "Enter a menu number.", Actions: matrixNavigation()[1:]}
 		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
-			if cmd.Key == "i" {
-				fmt.Fprintf(c.out, "Settings revision: %s\nProfiles: connections/serial.toml and connections/ssh.toml\nCredentials, authorization and runtime state have separate storage.\n", d.Revision)
+			if cmd.Key == "6" {
+				fmt.Fprintf(c.out, "Settings: %s\nSettings schema: %d\nSettings revision: %s\nProfiles: connections/serial.toml and connections/ssh.toml\nCredentials, authorization and runtime state have separate storage.\n", absolute, d.SchemaVersion, d.Revision)
 				return false, nil
 			}
-			return true, editDefaultsPage(ctx, c, absolute, cmd.Key)
+			child := c
+			child.nested = true
+			return true, editDefaultsPage(ctx, child, absolute, map[string]string{"1": "s", "2": "h", "3": "t", "4": "f", "5": "c"}[cmd.Key])
 		})
 		if err != nil || !refresh {
 			return err
@@ -79,7 +79,7 @@ func editDefaultsPage(ctx context.Context, c matrixConsole, path, key string) er
 			return err
 		}
 		group := defaultSection(&d, key)
-		page := interactive.Page{Title: group.title, Scope: "Saved user configuration", Prompt: "ChannelTerm:config:" + key + "> ", Property: true, Revision: d.Revision, Actions: matrixNavigation()}
+		page := interactive.Page{Title: group.title, Scope: "Saved user configuration", Prompt: "ChannelTerm:config:" + map[string]string{"s": "serial", "h": "ssh", "t": "terminal", "f": "file", "c": "cli"}[key] + "> ", Property: true, Revision: d.Revision, Actions: matrixNavigation()}
 		saved, err := profileValues(group.saved)
 		if err != nil {
 			return err

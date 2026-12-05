@@ -14,46 +14,53 @@ func TestControllerProcessesTerminalInput(t *testing.T) {
 		}
 	}
 	for _, prefix := range []byte{DefaultEscapeByte, '~'} {
-		for _, test := range []struct {
-			key  byte
-			kind ActionKind
-			open bool
+		for _, tc := range []struct {
+			line   string
+			kind   ActionKind
+			number byte
 		}{
-			{'q', ActionQuit, true}, {'?', ActionHelp, true}, {'f', ActionFileTransfer, true}, {']', ActionRemote, false}, {3, ActionCancelEscape, false}, {27, ActionCancelEscape, false}, {'x', ActionUnknownEscape, true},
+			{"1", ActionLocalPage, 1}, {"10", ActionLocalPage, 10}, {"3", ActionFileTransfer, 0}, {"09", ActionUnknownEscape, 0}, {"s", ActionUnknownEscape, 0}, {"?", ActionHelp, 0}, {"q", ActionQuit, 0}, {"]", ActionRemote, 0},
 		} {
 			c := NewController(prefix)
-			got := c.Process([]byte{'a', prefix, test.key, 't', 'a', 'i', 'l'})
-			if len(got) != 3 || !bytes.Equal(got[0].Data, []byte{'a'}) || got[1].Kind != ActionEscapePending || got[2].Kind != test.kind || c.MenuOpen() != test.open {
-				t.Fatalf("key %x: %+v, open=%v", test.key, got, c.MenuOpen())
+			a := c.Process([]byte{'a', prefix})
+			if len(a) != 2 || !bytes.Equal(a[0].Data, []byte("a")) || a[1].Kind != ActionEscapePending {
+				t.Fatal(a)
 			}
-			if test.key == ']' && !bytes.Equal(got[2].Data, []byte{prefix}) {
-				t.Fatal(got)
+			for _, a := range c.Process([]byte(tc.line)) {
+				if a.Kind != ActionMenuEcho {
+					t.Fatal(tc, a)
+				}
+			}
+			a = c.Process([]byte("\rtail"))
+			last := a[len(a)-1]
+			if last.Kind != tc.kind || last.Command != tc.number || c.MenuOpen() != (tc.kind != ActionRemote) {
+				t.Fatal(tc, a)
+			}
+			if tc.kind == ActionRemote && !bytes.Equal(last.Data, []byte{prefix}) {
+				t.Fatal(a)
 			}
 		}
 	}
 }
-
-func TestMenuRemainsLocalAcrossReads(t *testing.T) {
+func TestMenuCancelAndEditStayLocal(t *testing.T) {
 	c := NewController(0)
-	c.Process([]byte{DefaultEscapeByte})
-	for _, key := range []byte("pgvculsi") {
-		a := c.Process([]byte{key})
-		if len(a) != 1 || a[0].Kind != ActionLocalPage || a[0].Command != key || !c.MenuOpen() {
-			t.Fatal(key, a)
-		}
+	c.Process([]byte("\x1d10"))
+	c.Process([]byte("\x7f"))
+	a := c.Process([]byte("\r"))
+	if a[len(a)-1].Command != 1 {
+		t.Fatal(a)
 	}
-	for _, k := range []byte{'?', 'z'} {
-		a := c.Process([]byte{k})
-		if a[0].Kind == ActionRemote || !c.MenuOpen() {
-			t.Fatal(a)
-		}
+	c.Process([]byte("1"))
+	a = c.Process([]byte("\x1btail"))
+	if !c.MenuOpen() || len(a) != 1 || a[0].Kind != ActionMenuEcho {
+		t.Fatal(a)
 	}
-	a := c.Process([]byte{27})
-	if a[0].Kind != ActionCancelEscape || c.MenuOpen() {
+	a = c.Process([]byte("\x1btail"))
+	if c.MenuOpen() || len(a) != 1 || a[0].Kind != ActionCancelEscape {
 		t.Fatal(a)
 	}
 	a = c.Process([]byte("next"))
-	if a[0].Kind != ActionRemote || string(a[0].Data) != "next" {
+	if string(a[0].Data) != "next" {
 		t.Fatal(a)
 	}
 }

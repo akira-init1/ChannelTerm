@@ -133,7 +133,7 @@ utiliser `SER-1` ou l’ID opaque complet de la Session.
 ### À la fermeture du dernier terminal
 
 Avant de vous connecter, lancez un de ces Hosts dans un terminal séparé. Le tableau suppose la
-configuration par défaut et une sortie normale du dernier terminal avec `Ctrl+] q`, sans autre client
+configuration par défaut et une sortie normale du dernier terminal avec `Ctrl+] q Enter`, sans autre client
 ni tâche utilisant la Session.
 
 | Objectif | Commande du Host | Résultat |
@@ -157,15 +157,15 @@ du Host pour fermer toutes ses Sessions.
 | Lister ou rejoindre une Session existante | `channelterm list --kind session`, puis `channelterm attach SER-1` |
 | Ouvrir une connexion série privée sans partage MCP | `channelterm serial COM8 --private --baud 115200` |
 | Observer les événements structurés d’une Session | `channelterm events SER-1` |
-| Ouvrir le menu guidé de transfert dans l’attachement partagé courant | Appuyez sur `Ctrl+]`, puis sur `f` |
+| Ouvrir le menu guidé de transfert dans l’attachement partagé courant | Appuyez sur `Ctrl+]`, puis sur `3 Enter` |
 | Envoyer ou recevoir via une Session partagée | `channelterm file send firmware.bin --session SER-1` ou `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
 
 En usage normal du terminal, hors transfert de fichiers ou prise de contrôle par le débogueur :
 
 ```text
 Ctrl+C      Envoyer 0x03 au terminal distant
-Ctrl+] q    Quitter ce CLI ; un Host temporaire détenu par cet attachement s’arrête aussi
-Ctrl+] ?    Afficher l’aide locale des séquences d’échappement
+Ctrl+] q Enter    Quitter ce CLI ; un Host temporaire détenu par cet attachement s’arrête aussi
+Ctrl+] ? Enter    Afficher l’aide locale des séquences d’échappement
 ```
 
 Consultez la [référence CLI](docs/reference/cli.md#attach) pour toutes les commandes locales et le [guide MCP](docs/getting-started/mcp-server.md) pour la configuration des clients et l’accès des agents aux Sessions ouvertes par l’opérateur.
@@ -257,7 +257,7 @@ Les connexions SSH dédiées aux fichiers utilisent SFTP ou SCP classique.
 
 ## Fichiers via une Session partagée
 
-La même Session série partagée peut aussi transférer des fichiers ordinaires et des répertoires, sans client IA ni agent de transfert installé séparément sur la carte. Dans un `attach` partagé actif, appuyez sur `Ctrl+]`, puis sur `f`, pour ouvrir le menu guidé d’envoi/réception. Les répertoires utilisent tar standard et des blocs acquittés qui facilitent l’annulation. Les mêmes opérations sont disponibles en ligne de commande :
+La même Session série partagée peut aussi transférer des fichiers ordinaires et des répertoires, sans client IA ni agent de transfert installé séparément sur la carte. Dans un `attach` partagé actif, appuyez sur `Ctrl+]`, puis sur `3 Enter`, pour ouvrir le menu guidé d’envoi/réception. Les répertoires utilisent tar standard et des blocs acquittés qui facilitent l’annulation. Les mêmes opérations sont disponibles en ligne de commande :
 
 ```bash
 channelterm file send firmware.bin --session SER-1

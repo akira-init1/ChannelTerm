@@ -132,7 +132,7 @@ lo creó.
 ### Al salir del último terminal
 
 Antes de conectarte, inicia uno de estos Hosts en otro terminal. La tabla supone la configuración
-predeterminada y que el último usuario sale con `Ctrl+] q` sin que ningún otro cliente o tarea use la
+predeterminada y que el último usuario sale con `Ctrl+] q Enter` sin que ningún otro cliente o tarea use la
 Session.
 
 | Objetivo | Comando del Host | Resultado |
@@ -156,15 +156,15 @@ para cerrar todas sus Sessions.
 | Enumerar o unirse a una Session existente | `channelterm list --kind session` y después `channelterm attach SER-1` |
 | Abrir una conexión serie privada sin compartir por MCP | `channelterm serial COM8 --private --baud 115200` |
 | Observar eventos estructurados de la Session | `channelterm events SER-1` |
-| Abrir el menú guiado de transferencia en el attachment compartido actual | Pulsa `Ctrl+]` y después `f` |
+| Abrir el menú guiado de transferencia en el attachment compartido actual | Pulsa `Ctrl+]` y después `3 Enter` |
 | Enviar o recibir mediante una Session compartida | `channelterm file send firmware.bin --session SER-1` o `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
 
 Durante el uso normal del terminal, fuera de una transferencia o del control del depurador:
 
 ```text
 Ctrl+C      Enviar 0x03 al terminal remoto
-Ctrl+] q    Salir de este CLI; también se detiene cualquier Host temporal que le pertenezca
-Ctrl+] ?    Mostrar la ayuda local de secuencias de escape
+Ctrl+] q Enter    Salir de este CLI; también se detiene cualquier Host temporal que le pertenezca
+Ctrl+] ? Enter    Mostrar la ayuda local de secuencias de escape
 ```
 
 Consulte la [referencia CLI](docs/reference/cli.md#attach) para todos los controles locales y el [flujo MCP](docs/getting-started/mcp-server.md) para configurar clientes y dar acceso al agente a las Sessions abiertas por el operador.
@@ -256,7 +256,7 @@ Las conexiones SSH dedicadas a archivos usan SFTP o SCP clásico.
 
 ## Archivos mediante una Session compartida
 
-La misma Session serie compartida también puede transferir archivos normales y directorios sin un cliente de IA ni un agente de transferencia instalado por separado en la placa. En un `attach` compartido activo, pulsa `Ctrl+]` y luego `f` para abrir el menú guiado de envío/recepción. Los directorios usan tar estándar y bloques con confirmación que facilitan la cancelación. Las mismas operaciones están disponibles como comandos:
+La misma Session serie compartida también puede transferir archivos normales y directorios sin un cliente de IA ni un agente de transferencia instalado por separado en la placa. En un `attach` compartido activo, pulsa `Ctrl+]` y luego `3 Enter` para abrir el menú guiado de envío/recepción. Los directorios usan tar estándar y bloques con confirmación que facilitan la cancelación. Las mismas operaciones están disponibles como comandos:
 
 ```bash
 channelterm file send firmware.bin --session SER-1

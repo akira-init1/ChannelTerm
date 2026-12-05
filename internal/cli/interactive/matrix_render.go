@@ -28,6 +28,9 @@ func (p Page) Render(width int, hints bool) string {
 	if p.Summary != "" {
 		sections = append(sections, p.Summary)
 	}
+	if len(p.Menu) > 0 {
+		sections = append(sections, numberedMenu(p.Menu, width))
+	}
 	if hints {
 		if guide := p.guide(width); guide != "" {
 			sections = append(sections, guide)
@@ -237,4 +240,28 @@ func shortcutGrid(labels []string, width int) string {
 		return strings.TrimSuffix(b.String(), "\n")
 	}
 	return ""
+}
+
+func numberedMenu(items []string, width int) string {
+	labels := make([]string, len(items))
+	for i, name := range items {
+		labels[i] = fmt.Sprintf("%2d. %s", i+1, name)
+	}
+	half := (len(labels) + 1) / 2
+	rows := make([][]string, half)
+	for i := 0; i < half; i++ {
+		rows[i] = []string{labels[i]}
+		if i+half < len(labels) {
+			rows[i] = append(rows[i], labels[i+half])
+		}
+	}
+	widths := columnWidths(rows, 2)
+	if !fits(widths, width) {
+		return strings.Join(labels, "\n")
+	}
+	var b strings.Builder
+	for _, row := range rows {
+		writeRow(&b, row, widths)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }

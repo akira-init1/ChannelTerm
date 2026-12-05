@@ -54,7 +54,7 @@ func TestSSHOwnerRetainsConnectionAfterWriteRejection(t *testing.T) {
 	if got := waitForAttachWrite(t, terminal.fakeAttachSession); string(got) != "accepted" {
 		t.Fatalf("replayed or lost input: %q", got)
 	}
-	writer.Write([]byte{0x1d, 'q'})
+	writer.Write([]byte{0x1d, 'q', '\r'})
 	select {
 	case <-done:
 	case <-time.After(3 * time.Second):
@@ -115,7 +115,7 @@ func TestSSHOwnerCancelsBlockedInput(t *testing.T) {
 			switch mode {
 			case "escape", "contextual-escape":
 				writer.Write([]byte{0x1d})
-				writer.Write([]byte{'q'})
+				writer.Write([]byte{'q', '\r'})
 			case "context":
 				cancel()
 			case "eof":

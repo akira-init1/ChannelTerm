@@ -8,19 +8,23 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
 func TestConfigurationMatrixRequiresRefreshAfterConcurrentEdit(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	var out bytes.Buffer
-	lines := []string{"s", "b", "9600", "w+", "r", "b=19200", "w+", "q", "f", "m=tar", "q", "h", "p=2202", "j", "s", "q", "t", "h-", "q", "c", "q", "q"}
+	lines := []string{"1", "b", "9600", "w+", "r", "b=19200", "w+", "ESC", "4", "m=tar", "ESC", "2", "p=2202", "j", "s", "ESC", "3", "h-", "ESC", "5", "ESC", "q"}
 	c := matrixConsole{out: &out, prompt: func(ctx context.Context, prompt string) (string, error) {
 		if len(lines) == 0 {
 			return "", io.EOF
 		}
 		value := lines[0]
 		lines = lines[1:]
+		if value == "ESC" {
+			return "", terminalinput.ErrPromptEscape
+		}
 		if value == "9600" {
 			_, err := config.UpdateDefaults(ctx, path, "missing", func(d *config.UserDefaults) error { d.Serial.Defaults.DataBits = new(7); return nil })
 			if err != nil {

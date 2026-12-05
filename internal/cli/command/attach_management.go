@@ -78,12 +78,19 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 		c.scanPorts = listSerialPorts
 		c.hostEndpoint = view.endpoint
 		sources := listSources{listPorts: func() ([]serialtransport.Port, error) { return listSerialPorts(d.ctx) }, listSessions: func(ctx context.Context, _ string) ([]mcpListedSession, error) { return c.profileSessions(ctx) }}
-		return showConnections(d.ctx, c, nil, view.endpoint, path, false, false, true, nil, nil, sources)
+		var kinds map[string]bool
+		if !ok || client.management == nil || view.endpoint != defaultMCPEndpoint {
+			kinds = map[string]bool{"profile": true, "session": true}
+		}
+		return showConnections(d.ctx, c, nil, view.endpoint, path, false, false, true, nil, kinds, sources)
 	}
 	if !ok || client.management == nil {
 		return errors.New("This page requires this Host's unrestricted operator credential.")
 	}
 	ctx := context.WithValue(d.ctx, attachedManagementKey{}, client.management)
+	if key == 'b' {
+		return d.informationPage(c)
+	}
 	if key == 'u' {
 		return showAgentList(ctx, c, view.endpoint)
 	}

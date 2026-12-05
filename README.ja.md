@@ -129,7 +129,7 @@ HTTP MCP クライアントは `http://127.0.0.1:37099/mcp` を使用して同�
 
 ### 最後の端末を閉じた後の動作
 
-接続する前に、別の端末で次のいずれかのコマンドを実行して Host を起動します。表は既定の設定で、最後の利用者が `Ctrl+] q` で正常に離脱し、他のクライアントやタスクがその Session を使用していない場合の動作です。
+接続する前に、別の端末で次のいずれかのコマンドを実行して Host を起動します。表は既定の設定で、最後の利用者が `Ctrl+] q Enter` で正常に離脱し、他のクライアントやタスクがその Session を使用していない場合の動作です。
 
 | 目的 | Host の起動コマンド | 結果 |
 | --- | --- | --- |
@@ -148,15 +148,15 @@ Host に `MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp` と表示
 | 既存 Session を一覧または接続 | `channelterm list --kind session` の後に `channelterm attach SER-1` |
 | MCP 共有なしのプライベート接続を開く | `channelterm serial COM8 --private --baud 115200` |
 | 構造化 Session アクティビティを監視 | `channelterm events SER-1` |
-| 現在の共有アタッチメントでガイド付きファイル転送を開く | `Ctrl+]` を押してから `f` を押す |
+| 現在の共有アタッチメントでガイド付きファイル転送を開く | `Ctrl+]` を押してから `3 Enter` を押す |
 | 共有 Session でファイルを送受信 | `channelterm file send firmware.bin --session SER-1` または `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
 
 ファイル転送やデバッガーの接管中を除く、通常の端末操作では：
 
 ```text
 Ctrl+C      リモート端末へ 0x03 を送信
-Ctrl+] q    現在の CLI を終了（一時 Host の所有者なら Host も停止）
-Ctrl+] ?    ローカルのエスケープヘルプを表示
+Ctrl+] q Enter    現在の CLI を終了（一時 Host の所有者なら Host も停止）
+Ctrl+] ? Enter    ローカルのエスケープヘルプを表示
 ```
 
 ローカル操作の一覧は [CLI リファレンス](docs/reference/cli.md#attach)、クライアントの設定と、オペレーターが開いた Session への Agent のアクセスは [MCP ガイド](docs/getting-started/mcp-server.md)を参照してください。
@@ -246,7 +246,7 @@ SSH と同じ鍵・パスワード認証とホスト検証を使い、端末 Ses
 
 ## 共有 Session でのファイル転送
 
-同じ共有シリアル Session で通常のファイルやディレクトリも転送でき、AI クライアントや別途インストールするボード側の転送エージェントは不要です。実行中の共有 `attach` で `Ctrl+]`、続けて `f` を押すと、ガイド付き送受信メニューが開きます。ディレクトリには標準 tar と、確認応答を伴いキャンセルしやすいチャンク転送を使用します。同じ操作はコマンドでも実行できます。
+同じ共有シリアル Session で通常のファイルやディレクトリも転送でき、AI クライアントや別途インストールするボード側の転送エージェントは不要です。実行中の共有 `attach` で `Ctrl+]`、続けて `3 Enter` を押すと、ガイド付き送受信メニューが開きます。ディレクトリには標準 tar と、確認応答を伴いキャンセルしやすいチャンク転送を使用します。同じ操作はコマンドでも実行できます。
 
 ```bash
 channelterm file send firmware.bin --session SER-1

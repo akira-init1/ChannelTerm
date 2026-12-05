@@ -356,7 +356,7 @@ func TestFileReloadThroughHostPreservesConnectedMCPSessions(t *testing.T) {
 	}
 	t.Setenv(httpAuthTokenEnvVar, agent)
 	runSavedAttach := func(flag, value string) error {
-		return Run(ctx, []string{"attach", flag, value, "--endpoint", endpoint}, strings.NewReader("\x1dq"), io.Discard, io.Discard)
+		return Run(ctx, []string{"attach", flag, value, "--endpoint", endpoint}, strings.NewReader("\x1dq\r"), io.Discard, io.Discard)
 	}
 	if err := runSavedAttach("--channel", saved.Name); err == nil {
 		t.Fatal("retired nickname still attached")

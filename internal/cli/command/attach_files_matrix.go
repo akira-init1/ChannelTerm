@@ -23,10 +23,10 @@ func (d *attachInputDispatcher) configurationPath() (string, error) {
 func (d *attachInputDispatcher) filesPage(c matrixConsole) error {
 	scope := "Current shared terminal"
 	if d.menuView != nil {
-		scope = d.menuView.endpoint + " " + d.menuView.ref
+		scope = "Session: " + d.menuView.ref
 	}
-	page := interactive.Page{Title: "Files", Scope: scope, Prompt: "ChannelTerm:file> ", Actions: []interactive.Field{
-		{Key: "s", Label: "Send", Kind: interactive.ActionField}, {Key: "r", Label: "Receive", Kind: interactive.ActionField}, {Key: "b", Label: "Browse remote directory", Kind: interactive.ActionField}, {Key: "j", Label: "Retained checkpoints", Kind: interactive.ActionField}, {Key: "o", Label: "Saved transfer settings", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Back", Kind: interactive.ActionField}}}
+	page := interactive.Page{Title: "Files", EscapeLabel: "Back", Scope: scope, Prompt: "ChannelTerm:file> ", Actions: []interactive.Field{
+		{Key: "s", Label: "Send", Kind: interactive.ActionField}, {Key: "r", Label: "Receive", Kind: interactive.ActionField}, {Key: "b", Label: "Browse remote directory", Kind: interactive.ActionField}, {Key: "j", Label: "Retained checkpoints", Kind: interactive.ActionField}, {Key: "o", Label: "Saved transfer settings", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}}}
 	for d.ctx.Err() == nil && d.transferDone == nil {
 		if _, err := io.WriteString(c.out, page.Render(c.renderWidth(), true)); err != nil {
 			return err
@@ -41,8 +41,6 @@ func (d *attachInputDispatcher) filesPage(c matrixConsole) error {
 		cmd, err := page.Parse(line)
 		if err == nil {
 			switch cmd.Key {
-			case "q":
-				return nil
 			case "?":
 				continue
 			case "s", "r":

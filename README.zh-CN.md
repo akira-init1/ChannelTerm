@@ -122,7 +122,7 @@ Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 
 ### 关闭最后一个终端后
 
-连接前，先在单独的终端运行下列命令之一。下表假设使用默认配置，最后一个人工终端用 `Ctrl+] q` 正常离开，且没有其他客户端或任务使用该 Session。
+连接前，先在单独的终端运行下列命令之一。下表假设使用默认配置，最后一个人工终端用 `Ctrl+] q Enter` 正常离开，且没有其他客户端或任务使用该 Session。
 
 | 目标 | Host 启动命令 | 结果 |
 | --- | --- | --- |
@@ -141,15 +141,15 @@ Host 显示 `MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp` 后即
 | 列出或加入已有 Session | `channelterm list --kind session`，然后执行 `channelterm attach SER-1` |
 | 打开不通过 MCP 共享的私有串口 | `channelterm serial COM8 --private --baud 115200` |
 | 观察结构化 Session 活动 | `channelterm events SER-1` |
-| 在当前共享附件中打开引导式文件传输菜单 | 先按 `Ctrl+]`，再按 `f` |
+| 在当前共享附件中打开引导式文件传输菜单 | 先按 `Ctrl+]`，再按 `3 Enter` |
 | 通过共享 Session 发送或接收文件 | `channelterm file send firmware.bin --session SER-1` 或 `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
 
 普通终端操作期间（未处于文件传输或调试接管状态）：
 
 ```text
 Ctrl+C      向远端终端发送 0x03
-Ctrl+] q    退出当前 CLI；若它拥有临时 Host，该 Host 也会停止
-Ctrl+] ?    显示本地转义帮助
+Ctrl+] q Enter    退出当前 CLI；若它拥有临时 Host，该 Host 也会停止
+Ctrl+] ? Enter    显示本地转义帮助
 ```
 
 完整本地快捷键见 [CLI 参考](docs/reference/cli.md#attach)；客户端配置和 Agent 访问操作员已打开的 Session 的流程见 [MCP 使用流程](docs/getting-started/mcp-server.md)。
@@ -235,7 +235,7 @@ Electron GUI 可从已打开 SSH Session 的发送/接收菜单显示 SFTP/SCP �
 
 ## 通过共享 Session 传输文件
 
-同一个共享串口 Session 也可以传输普通文件和目录，无需 AI 客户端，也无需在板端另行安装传输代理。在正在运行的共享 `attach` 中，先按 `Ctrl+]`，再按 `f`，即可打开引导式发送/接收菜单。目录传输使用标准 tar 和带确认、便于取消的数据分块；同样的操作也可通过命令完成：
+同一个共享串口 Session 也可以传输普通文件和目录，无需 AI 客户端，也无需在板端另行安装传输代理。在正在运行的共享 `attach` 中，先按 `Ctrl+]`，再按 `3 Enter`，即可打开引导式发送/接收菜单。目录传输使用标准 tar 和带确认、便于取消的数据分块；同样的操作也可通过命令完成：
 
 ```bash
 channelterm file send firmware.bin --session SER-1

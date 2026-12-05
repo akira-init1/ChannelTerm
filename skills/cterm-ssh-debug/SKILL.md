@@ -56,10 +56,10 @@ For C/C++ source-level debugging, hand off the selected Session, Host, and targe
 
 ## Lifetime, interruption, and recovery
 
-- Ctrl+C cancels connection setup; after attachment it goes to the remote PTY. Use `Ctrl+] q` to exit the local attachment. In the owner this stops its Host and closes its Sessions; in a secondary attachment it detaches only that client. Keep the owner running while other clients need the Session.
+- Ctrl+C cancels connection setup; after attachment it goes to the remote PTY. Use `Ctrl+] q Enter` to exit the local attachment. In the owner this stops its Host and closes its Sessions; in a secondary attachment it detaches only that client. Keep the owner running while other clients need the Session.
 - `terminal_session_detach` records a departure event but does not stop client I/O or release the connection. `terminal_close` closes the shared Session for everyone. Do not use either as a substitute for understanding ownership, and do not close a shared Session merely because diagnosis finished.
 - Remote shell exit, disconnect, or owner input EOF ends the owning command. Reads can fail without a dedicated `SESSION_CLOSED` event. There is no automatic reconnect or replay of commands/cursors. After loss, establish a new Session explicitly and inspect state before retrying a command whose effect is uncertain.
-- `--timeout` bounds connection setup only. For a task needing liveness limits, consider `--keepalive-interval 10s --keepalive-count 3` and `--write-timeout 15s`, choosing values for the actual network. These are opt-in; expiration can close the Session. A heartbeat reply alone does not prove the shell is consuming input. The owner's `Ctrl+] q` remains available during blocked writes.
+- `--timeout` bounds connection setup only. For a task needing liveness limits, consider `--keepalive-interval 10s --keepalive-count 3` and `--write-timeout 15s`, choosing values for the actual network. These are opt-in; expiration can close the Session. A heartbeat reply alone does not prove the shell is consuming input. The owner's `Ctrl+] q Enter` remains available during blocked writes.
 - On errors, distinguish remote DNS/TCP/authentication/PTY setup from a busy local sharing address. Host-key errors require trust investigation; missing or invalid keys require correcting the selected path/format. Never respond by disabling verification or replacing another Host. Record the exact diagnostic and the stage where it failed before retrying.
 
 ## Evidence and references

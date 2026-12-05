@@ -126,7 +126,7 @@ when another client needs to refer to the Session.
 ### After the last terminal leaves
 
 Start one of these Hosts in a separate terminal before connecting. With default configuration, the
-outcomes below apply when the last human terminal leaves normally with `Ctrl+] q` and no other client
+outcomes below apply when the last human terminal leaves normally with `Ctrl+] q Enter` and no other client
 or task uses the Session.
 
 | Goal | Host command | Result |
@@ -149,15 +149,15 @@ for example `channelterm attach SSH-1`. Press `Ctrl+C` in the Host terminal to c
 | List or join an existing Session | `channelterm list --kind session` then `channelterm attach SER-1` |
 | Open a private serial connection with no MCP sharing | `channelterm serial COM8 --private --baud 115200` |
 | Watch structured Session activity | `channelterm events SER-1` |
-| Open the guided file-transfer menu in the current shared attachment | Press `Ctrl+]`, then press `f` |
+| Open the guided file-transfer menu in the current shared attachment | Press `Ctrl+]`, then press `3 Enter` |
 | Send or receive through a shared Session | `channelterm file send firmware.bin --session SER-1` or `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
 
 During ordinary terminal use, outside a file transfer or debugger takeover:
 
 ```text
 Ctrl+C      Send 0x03 to the remote terminal
-Ctrl+] q    Leave this CLI; an attachment-owned temporary Host also stops
-Ctrl+] ?    Show local escape help
+Ctrl+] q Enter    Leave this CLI; an attachment-owned temporary Host also stops
+Ctrl+] ? Enter    Show local escape help
 ```
 
 See the [CLI reference](docs/reference/cli.md#attach) for all local controls and the [MCP workflow](docs/getting-started/mcp-server.md) for client setup and Agent access to operator-opened Sessions.
@@ -253,7 +253,7 @@ connections use SFTP or legacy SCP.
 
 ## Files over a shared Session
 
-That shared serial Session can also transfer regular files and directories without an AI client or a separately installed board-side transfer agent. In an active shared `attach`, press `Ctrl+]` and then `f` to open the guided send/receive menu. Directories use standard tar and acknowledged, cancellation-friendly chunks; the same operations are available as commands:
+That shared serial Session can also transfer regular files and directories without an AI client or a separately installed board-side transfer agent. In an active shared `attach`, press `Ctrl+]` and then `3 Enter` to open the guided send/receive menu. Directories use standard tar and acknowledged, cancellation-friendly chunks; the same operations are available as commands:
 
 ```bash
 channelterm file send firmware.bin --session SER-1

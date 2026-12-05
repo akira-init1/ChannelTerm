@@ -221,7 +221,7 @@ func TestSSHCommandSharesShellWithAttach(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitSSHOutput(t, &output, "echo: still-open")
-	if _, err := writer.Write([]byte{0x1d, 'q'}); err != nil {
+	if _, err := writer.Write([]byte{0x1d, 'q', '\r'}); err != nil {
 		t.Fatal(err)
 	}
 	waitSSHOutput(t, &output, "close its Sessions? [y/N]")
@@ -445,7 +445,7 @@ func TestSSHAndAttachAcrossProcesses(t *testing.T) {
 	}
 	waitSSHOutput(t, &ownerOutput, "Linux test-kernel")
 	waitSSHOutput(t, &attachedOutput, "Linux test-kernel")
-	if _, err := attachedInput.Write([]byte{0x1d, 'q'}); err != nil {
+	if _, err := attachedInput.Write([]byte{0x1d, 'q', '\r'}); err != nil {
 		t.Fatal(err)
 	}
 	waitAttached()
@@ -453,7 +453,7 @@ func TestSSHAndAttachAcrossProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitSSHOutput(t, &ownerOutput, "owner-still-connected")
-	if _, err := ownerInput.Write([]byte{0x1d, 'q'}); err != nil {
+	if _, err := ownerInput.Write([]byte{0x1d, 'q', '\r'}); err != nil {
 		t.Fatal(err)
 	}
 	waitSSHOutput(t, &ownerOutput, "close its Sessions? [y/N]")

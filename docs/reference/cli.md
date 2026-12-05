@@ -634,14 +634,14 @@ Side effects and lifecycle:
   byte `0x1b`, so navigation keys are passed through as standard VT sequences and bare Esc reaches
   the local controller; the original console mode is restored when the command exits.
 - It sends no startup input unless `--wake` resolves to true.
-- In a serial terminal or shared attachment, `Ctrl+] ?` includes a manual Linux `stty`
+- In a serial terminal or shared attachment, `Ctrl+] ? Enter` includes a manual Linux `stty`
   command when the displayed console size can be measured. See
   [serial prompt wrapping](../getting-started/serial-terminal.md#long-prompts-overwrite-the-start-of-the-line).
-- `Ctrl+C` is remote input. Use `Ctrl+] q` for a local exit.
+- `Ctrl+C` is remote input. Use `Ctrl+] q Enter` for a local exit.
 - Pressing `Ctrl+]` enters local escape mode and displays the available escape commands locally;
   press `Esc` to cancel that local mode without sending a byte. Cancellation reports
   `[ChannelTerm] Escape cancelled` locally and returns the next input to normal remote forwarding.
-  `Ctrl+] s` opens the current attachment's Settings. Use `h+/-` for local highlighting,
+  `Ctrl+] 9 Enter` opens the current attachment's Settings. Use `h+/-` for local highlighting,
   `s+/-` for a supported status bar, `e=gbk` for encoding, or `v=hex` for a read-only
   byte display. Return to input with `v=text`. Switching decoders flushes the old output
   and reports a discarded partial input character. Pipes and unsafe terminal states
@@ -822,8 +822,8 @@ read hidden credentials for shared creation. No creation request is automaticall
 After an interrupted response check `list` before retrying. Generic MCP Session tools can access
 the open shell. The separate `channel_connect` tool accepts an authorized saved SSH Channel ID.
 
-When the command starts the foreground Host, it owns the Manager. `Ctrl+] q`, input EOF, or process cancellation
-closes its Sessions and listener. In a secondary `attach`, `Ctrl+] q` detaches only that client.
+When the command starts the foreground Host, it owns the Manager. `Ctrl+] q Enter`, input EOF, or process cancellation
+closes its Sessions and listener. In a secondary `attach`, `Ctrl+] q Enter` detaches only that client.
 Ctrl+C cancels initial setup; after attachment it is ordinary input to the remote PTY, using
 existing attach controls. Remote shell closure/disconnection follows the existing Session read
 error path and ends the foreground command with a diagnostic. Terminal raw mode is restored.
@@ -834,7 +834,7 @@ defaults to 3 and must be positive: each probe waits at most interval times coun
 including a negative reply. Only one probe is outstanding, and the first starts after one interval.
 An unanswered probe closes the connection. `--write-timeout` bounds each shell write and resize
 (default 0, disabled), including remote flow control; expiry closes the connection without replay.
-The owning terminal processes local escape independently of its remote write worker. `Ctrl+] q`
+The owning terminal processes local escape independently of its remote write worker. `Ctrl+] q Enter`
 closes the owned connection and joins that worker even during blocked writes, without a timeout.
 At most 256 batches of up to 4 KiB are queued in order. Overflow explicitly closes the connection;
 exit discards unsent input and never replays it. File shortcuts wait for earlier queued writes
@@ -1056,8 +1056,8 @@ Completion, failure, or cancellation resets that local hint state, so the next t
 available escape commands locally; press `Esc` to cancel that local mode without sending a byte.
 Cancellation reports `[ChannelTerm] Escape cancelled` locally and returns the next input to normal
 remote forwarding. Local status output resets the prompt presentation boundary, so later prompts
-remain eligible for timestamps and highlighting. `Ctrl+] s` opens Settings. Use `t+` or `t-` to change local-only prompt timestamps for
-this attachment, off by default; it does not change the shared Session or MCP output. `Ctrl+] f`
+remain eligible for timestamps and highlighting. `Ctrl+] 9 Enter` opens Settings. Use `t+` or `t-` to change local-only prompt timestamps for
+this attachment, off by default; it does not change the shared Session or MCP output. `Ctrl+] 3 Enter`
 opens Files. Enter `s` or `r` to edit a send or receive draft. Set `l` (local path), `d` (remote path), `w` (base64 or raw) and `m` (preferred, tar or files). `k+` requests checkpoint retention for this serial transfer. Enter `a`, review the resolved paths and confirm. Sending defaults to `/tmp/cterm/user-files/<local-basename>`; receiving defaults to `./<remote-basename>`. Windows local paths accept the enclosing quotes added by drag-and-drop.
 
 Files also offers saved directory preferences, an explicit leased serial directory listing, and a list of retained serial checkpoints. Selecting a checkpoint shows a fresh confirmation before the worker validates its original target. Retained directory transfers use TAR. Entering Files or refreshing the checkpoint list does not scan the device filesystem. On completion or cancellation, Files reopens. Return to the main menu and press Esc to resume terminal input.
@@ -1085,7 +1085,7 @@ release event whose acquisition is missing, it warns and hides the uncertain int
 Session buffer remains available under its normal retention and access rules.
 Residual console input from the confirming Ctrl+C is ignored; normal attachment input resumes
 after the transfer ends. This feedback is not
-Session output. `Ctrl+] q` does not call `terminal_close`; it leaves this attachment. If that
+Session output. `Ctrl+] q Enter` does not call `terminal_close`; it leaves this attachment. If that
 attachment owns the temporary Host, exiting also stops the Host and all of its Sessions.
 
 During a managed `debug` lease, attachment rendering suppresses the corresponding raw RSP cursor
@@ -1588,7 +1588,9 @@ Shortcuts read left to right, with up to three aligned columns. Refreshing after
 
 Refresh appends another snapshot to the terminal history. A plain snapshot omits interactive guidance and the prompt. JSON and JSON Lines retain their machine formats.
 
-Press Ctrl+] once. Choose **Files**, **Permissions**, **Collaboration**, **AI Valve**, **Control**, **Agents**, **Connections**, **Settings**, or **Information** with the displayed key. A Matrix subpage accepts a line followed by Enter. Esc returns one level. In the main menu Esc or Ctrl+C resumes this terminal view. A literal closing bracket sends the configured escape byte subject to normal write authorization. Unknown keys and pasted tails after a return stay local.
+Press Ctrl+] to open the terminal menu immediately. Enter a number and press Enter. The fixed choices are 1 Connections, 2 Current Channel, 3 Files, 4 Agents, 5 Permissions, 6 Collaboration, 7 AI Valve, 8 Control, 9 Settings and 10 Information. Matrix fields and actions inside each page use the displayed letters. Esc clears a partial line or returns one level from an empty prompt. At the main menu, submit q to quit or ] to send a literal escape byte subject to write authorization. An owner confirms closing its Host. Pasted tails following a selection stay local.
+
+The standalone configuration menu likewise accepts numbers 1–6 for Serial, SSH, Terminal, File, CLI and storage information. A standalone root accepts q to quit. Nested pages use Esc to go back.
 
 Inside the menu, **Connections** lists the local profiles alongside registrations visible to this attachment. Use the same profile forms to save edits for the next connection. Opening a fresh login uses the standalone CLI. On an interactive console, **Connections** can switch to another open Session on the same authenticated Host. The CLI confirms the registration, prepares the new attachment and checks read access while the original is still open. It drops pending console input, ends the old view and starts fresh output cursors. Failed preparation leaves the original attachment available. The foreground SSH owner retains Host shutdown responsibility and releases its original PTY resize watcher when switching.
 
@@ -1609,21 +1611,21 @@ excluded. Missing binding information appears as `Channel unknown`.
 
 ### Human interruption from an attachment
 
-With a current authenticated Host, `Ctrl+] c` then `t` captures the full Session ID, control version and
+With a current authenticated Host, `Ctrl+] 8 Enter` then `t` captures the full Session ID, control version and
 operation ID, shows the target and asks `[y/N]`. Only `y`/`Y` submits that captured request. Input
 received with the shortcut or confirmation is discarded, including pasted tails. Changing or
 finishing the operation while the question is open cannot retarget the request. Human takeover
 requires a live **user** instance with management permission.
 
 The local dispatcher remains responsive to escape commands during managed commands. While a
-control request is pending it discards ordinary input; `Ctrl+] q` detaches. It queries the original
-result for up to twelve seconds, then leaves uncertain input paused. `Ctrl+] c` then `i` queries the same
+control request is pending it discards ordinary input; `Ctrl+] q Enter` detaches. It queries the original
+result for up to twelve seconds, then leaves uncertain input paused. `Ctrl+] 8 Enter` then `i` queries the same
 original takeover again without repeating the mutation. Successful recovery still requires a
 fresh writable Host observation before local input resumes. An expired/unavailable result is
 unknown, not proof of failure or permission to retry. The key is shown locally; after leaving the
 attachment, an authorized MCP reader can query it while Host retention lasts.
 
-The controlling instance uses `Ctrl+] c` then `a` to confirm allowing **new** AI operations. A different instance must explicitly take over first. It never restarts a cancelled
+The controlling instance uses `Ctrl+] 8 Enter` then `a` to confirm allowing **new** AI operations. A different instance must explicitly take over first. It never restarts a cancelled
 operation or restores discarded input. Ordinary Ctrl+C retains its existing behavior. During a
 file transfer owned by this local attachment, Ctrl+C opens the safe file-cancellation
 confirmation; this cancels that transfer rather than acquiring

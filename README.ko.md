@@ -129,7 +129,7 @@ Session ID를 사용해야 합니다.
 
 ### 마지막 터미널을 닫은 후
 
-연결하기 전에 별도 터미널에서 다음 명령 중 하나로 Host를 시작합니다. 아래 표는 기본 설정에서 마지막 사용자가 `Ctrl+] q`로 정상적으로 나가고 다른 클라이언트나 작업이 해당
+연결하기 전에 별도 터미널에서 다음 명령 중 하나로 Host를 시작합니다. 아래 표는 기본 설정에서 마지막 사용자가 `Ctrl+] q Enter`로 정상적으로 나가고 다른 클라이언트나 작업이 해당
 Session을 사용하지 않을 때의 동작입니다.
 
 | 목적 | Host 시작 명령 | 결과 |
@@ -151,15 +151,15 @@ Host에 `MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp`가 표시�
 | 기존 Session 목록 확인 또는 연결 | `channelterm list --kind session` 실행 후 `channelterm attach SER-1` |
 | MCP 공유 없는 비공개 시리얼 연결 열기 | `channelterm serial COM8 --private --baud 115200` |
 | 구조화된 Session 활동 관찰 | `channelterm events SER-1` |
-| 현재 공유 연결에서 안내식 파일 전송 메뉴 열기 | `Ctrl+]`를 누른 다음 `f` 누르기 |
+| 현재 공유 연결에서 안내식 파일 전송 메뉴 열기 | `Ctrl+]`를 누른 다음 `3 Enter` 누르기 |
 | 공유 Session으로 파일 송수신 | `channelterm file send firmware.bin --session SER-1` 또는 `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
 
 파일 전송이나 디버거가 제어하는 동안을 제외한 일반 터미널 사용에서는:
 
 ```text
 Ctrl+C      원격 터미널에 0x03 전송
-Ctrl+] q    현재 CLI 종료(소유한 임시 Host가 있으면 Host도 중지)
-Ctrl+] ?    로컬 이스케이프 도움말 표시
+Ctrl+] q Enter    현재 CLI 종료(소유한 임시 Host가 있으면 Host도 중지)
+Ctrl+] ? Enter    로컬 이스케이프 도움말 표시
 ```
 
 전체 로컬 제어는 [CLI 참고 문서](docs/reference/cli.md#attach), 클라이언트 설정과 운영자가 연 Session에 대한 Agent 접근 권한은 [MCP 안내](docs/getting-started/mcp-server.md)를 참고하세요.
@@ -247,7 +247,7 @@ SSH와 동일한 키/비밀번호 인증 및 호스트 검증을 사용하며, �
 
 ## 공유 Session을 통한 파일 전송
 
-같은 공유 시리얼 Session으로 일반 파일과 디렉터리도 전송할 수 있습니다. AI 클라이언트나 보드에 별도로 설치하는 전송 에이전트는 필요하지 않습니다. 실행 중인 공유 `attach`에서 `Ctrl+]` 다음 `f`를 누르면 안내식 송수신 메뉴가 열립니다. 디렉터리는 표준 tar와 확인 응답이 있는 취소 가능한 청크 전송을 사용합니다. 같은 작업을 명령으로도 실행할 수 있습니다.
+같은 공유 시리얼 Session으로 일반 파일과 디렉터리도 전송할 수 있습니다. AI 클라이언트나 보드에 별도로 설치하는 전송 에이전트는 필요하지 않습니다. 실행 중인 공유 `attach`에서 `Ctrl+]` 다음 `3 Enter`를 누르면 안내식 송수신 메뉴가 열립니다. 디렉터리는 표준 tar와 확인 응답이 있는 취소 가능한 청크 전송을 사용합니다. 같은 작업을 명령으로도 실행할 수 있습니다.
 
 ```bash
 channelterm file send firmware.bin --session SER-1

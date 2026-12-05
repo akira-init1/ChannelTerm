@@ -95,7 +95,7 @@ func TestConnectionsMenuSwitchesOnlyAfterVerifiedAttachment(t *testing.T) {
 	go func() {
 		done <- runAttachedSession(ctx, host.server.URL, first.reference, attachmentDisplay{configPath: path}, input, &out, func(context.Context, string, string) (attachSession, error) { return first, nil }, nil, nil)
 	}()
-	send("\x1dl")
+	send("\x1d1\r")
 	waitSSHOutput(t, &out, "ChannelTerm:connections> ")
 	send("1e\r")
 	waitSSHOutput(t, &out, "ChannelTerm:ssh:edit> ")
@@ -115,7 +115,7 @@ func TestConnectionsMenuSwitchesOnlyAfterVerifiedAttachment(t *testing.T) {
 	if got := string(secondDevice.waitWritten(t)); got != "second-only" {
 		t.Fatal(got)
 	}
-	send("\x1dq")
+	send("\x1dq\r")
 	select {
 	case err := <-done:
 		if err != nil {

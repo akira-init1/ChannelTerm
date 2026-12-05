@@ -154,7 +154,7 @@ channelterm list
 opened with plain `channelterm ssh`, subsequent shells can also use `--shared`
 while the first command runs. Exiting the owning command closes every Session on that
 Host. With the retention settings above, you can leave the last shared attachment with
-`Ctrl+] q` and reattach to the same shell using the printed Session ID while the Host and
+`Ctrl+] q Enter` and reattach to the same shell using the printed Session ID while the Host and
 SSH connection are running. With default settings the Host closes the Session on the last
 normal departure if no other client or task uses it. See [Shared Sessions](shared-session.md#choose-what-stays-open-after-you-leave).
 For password login with identities configured, use `--ask-password`. Use
@@ -174,7 +174,7 @@ Run these commands in separate terminals. Session references are local to a Host
 can each have `SSH-1`. A ready, idle Host/shell can remain silent until input or remote output arrives;
 the printed endpoint plus a successful `list` confirms readiness.
 
-Ctrl+C cancels initial connection setup. Once attached, it is sent to the remote PTY. Use `Ctrl+] q`
+Ctrl+C cancels initial connection setup. Once attached, it is sent to the remote PTY. Use `Ctrl+] q Enter`
 to exit locally. Input EOF also closes the owning `ssh` command. In that terminal, exit closes the Host and all its Sessions; in another
 `attach` terminal it detaches only that client. Remote shell exit/disconnection ends the Session,
 causes an existing read-path diagnostic, and restores local terminal mode. Stopping the owner does
@@ -234,7 +234,7 @@ They do not provide visual certification of every terminal emulator or interacti
   Commands, terminal state, and output cursors are not replayed into the new connection.
 - **Silent network loss needs explicit limits.** `--timeout` bounds setup only. Without keepalive,
   a shell can wait until TCP reports failure or the owner exits. The owner processes local escapes
-  independently of its ordered remote write worker: `Ctrl+] q` closes the owned connection and joins
+  independently of its ordered remote write worker: `Ctrl+] q Enter` closes the owned connection and joins
   that worker even when a write is blocked, without requiring `--write-timeout`. Exit discards queued,
   unsent input; it is never replayed. The queue holds at most 256 input batches (up to 4 KiB each);
   overflow reports an error and closes the connection. Use SFTP for bulk data rather than huge pastes.

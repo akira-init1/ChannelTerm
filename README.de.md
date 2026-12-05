@@ -132,7 +132,7 @@ vollständige undurchsichtige Session-ID verwenden.
 ### Nach dem Schließen des letzten Terminals
 
 Starten Sie vor dem Verbindungsaufbau einen dieser Hosts in einem separaten Terminal. Die Tabelle gilt
-bei Standardkonfiguration, wenn das letzte interaktive Terminal die Session mit `Ctrl+] q` verlässt und
+bei Standardkonfiguration, wenn das letzte interaktive Terminal die Session mit `Ctrl+] q Enter` verlässt und
 kein anderer Client oder Auftrag sie nutzt.
 
 | Ziel | Host-Befehl | Ergebnis |
@@ -156,15 +156,15 @@ schließt alle zugehörigen Sessions.
 | Vorhandene Sessions auflisten oder ihnen beitreten | `channelterm list --kind session`, danach `channelterm attach SER-1` |
 | Eine private serielle Verbindung ohne MCP-Freigabe öffnen | `channelterm serial COM8 --private --baud 115200` |
 | Strukturierte Session-Ereignisse beobachten | `channelterm events SER-1` |
-| Das geführte Dateiübertragungsmenü in der aktuellen gemeinsamen Verbindung öffnen | `Ctrl+]` und danach `f` drücken |
+| Das geführte Dateiübertragungsmenü in der aktuellen gemeinsamen Verbindung öffnen | `Ctrl+]` und danach `3 Enter` drücken |
 | Über eine gemeinsame Session senden oder empfangen | `channelterm file send firmware.bin --session SER-1` oder `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
 
 Bei normaler Terminalnutzung außerhalb von Dateiübertragung oder Debugger-Übernahme:
 
 ```text
 Ctrl+C      0x03 an das entfernte Terminal senden
-Ctrl+] q    Dieses CLI verlassen; ein von ihm gestarteter temporärer Host endet ebenfalls
-Ctrl+] ?    Lokale Hilfe zu Escape-Befehlen anzeigen
+Ctrl+] q Enter    Dieses CLI verlassen; ein von ihm gestarteter temporärer Host endet ebenfalls
+Ctrl+] ? Enter    Lokale Hilfe zu Escape-Befehlen anzeigen
 ```
 
 Alle lokalen Steuerbefehle stehen in der [CLI-Referenz](docs/reference/cli.md#attach); die Client-Einrichtung und den Agent-Zugriff auf vom Bediener geöffnete Sessions beschreibt der [MCP-Workflow](docs/getting-started/mcp-server.md).
@@ -256,7 +256,7 @@ Separate SSH-Dateiverbindungen verwenden SFTP oder das klassische SCP.
 
 ## Dateien über eine gemeinsame Session übertragen
 
-Dieselbe gemeinsame serielle Session kann auch reguläre Dateien und Verzeichnisse übertragen, ohne KI-Client oder separat installierten Übertragungsagenten auf dem Board. Drücken Sie in einem aktiven gemeinsamen `attach` zuerst `Ctrl+]` und dann `f`, um das geführte Sende-/Empfangsmenü zu öffnen. Verzeichnisse verwenden Standard-tar sowie bestätigte, gut abbrechbare Datenblöcke. Dieselben Vorgänge sind als Befehle verfügbar:
+Dieselbe gemeinsame serielle Session kann auch reguläre Dateien und Verzeichnisse übertragen, ohne KI-Client oder separat installierten Übertragungsagenten auf dem Board. Drücken Sie in einem aktiven gemeinsamen `attach` zuerst `Ctrl+]` und dann `3 Enter`, um das geführte Sende-/Empfangsmenü zu öffnen. Verzeichnisse verwenden Standard-tar sowie bestätigte, gut abbrechbare Datenblöcke. Dieselben Vorgänge sind als Befehle verfügbar:
 
 ```bash
 channelterm file send firmware.bin --session SER-1

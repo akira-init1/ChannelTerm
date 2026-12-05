@@ -23,6 +23,7 @@ import (
 // matrixConsole owns local line input only while an external management page
 // is active. An attached terminal supplies its own input dispatcher.
 type matrixConsole struct {
+	nested          bool
 	attachProfile   func(context.Context, config.UserDefaults, mcpListedSession) error
 	scanPorts       func(context.Context) ([]serialtransport.Port, error)
 	hostEndpoint    string
@@ -55,9 +56,9 @@ func standaloneMatrix(input io.Reader, output io.Writer, plain bool) matrixConso
 }
 
 func runProfileList(ctx context.Context, protocol string, args []string, input io.Reader, output io.Writer) error {
-	return runProfileListAt(ctx, protocol, args, input, output, defaultMCPEndpoint, false)
+	return runProfileListAt(ctx, protocol, args, input, output, defaultMCPEndpoint, false, false)
 }
-func runProfileListAt(ctx context.Context, protocol string, args []string, input io.Reader, output io.Writer, endpoint string, existing bool) error {
+func runProfileListAt(ctx context.Context, protocol string, args []string, input io.Reader, output io.Writer, endpoint string, existing, nested bool) error {
 	flags := flag.NewFlagSet(protocol+" list", flag.ContinueOnError)
 	flags.SetOutput(output)
 	flags.Usage = func() {
@@ -84,6 +85,7 @@ func runProfileListAt(ctx context.Context, protocol string, args []string, input
 		}
 	}
 	console := standaloneMatrix(input, output, *plain || *jsonMode)
+	console.nested = nested
 	console.hostEndpoint = endpoint
 	if !*jsonMode {
 		console.attachProfile = func(ctx context.Context, d config.UserDefaults, live mcpListedSession) error {

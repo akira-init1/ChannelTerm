@@ -56,7 +56,7 @@ func TestSSHOwnerEscapeEndsLiveReaders(t *testing.T) {
 			cursor = chunk.Next
 		}
 	}()
-	if _, err := writer.Write([]byte{0x1d, 'q'}); err != nil {
+	if _, err := writer.Write([]byte{0x1d, 'q', '\r'}); err != nil {
 		t.Fatal(err)
 	}
 	waitSSHOutput(t, &output, "close its Sessions? [y/N]")
@@ -148,7 +148,7 @@ func TestSSHRepeatedOwnerExitReleasesWorkers(t *testing.T) {
 			done := make(chan error, 1)
 			go func() { done <- runSSH(ctx, args, input, &output, nil) }()
 			waitSSHOutput(t, &output, "test-shell$ ")
-			if _, err := writer.Write([]byte{0x1d, 'q'}); err != nil {
+			if _, err := writer.Write([]byte{0x1d, 'q', '\r'}); err != nil {
 				t.Fatal(err)
 			}
 			waitSSHOutput(t, &output, "close its Sessions? [y/N]")

@@ -131,7 +131,7 @@ func TestFilesMatrixDraftCancelAndReturnStayLocal(t *testing.T) {
 			attached := &fakeAttachSession{}
 			pump := filePageInput("x\r", kind+"\r", "l=local.bin\r", "d=/tmp/test\r", "a\ry\r", "n\r", "\x1bwith-tail", "q\r")
 			d := newAttachInputDispatcherWithPump(t.Context(), pump, attached, func(p []byte) error { _, err := out.Write(p); return err }, nil, nil, nil)
-			d.dispatch([]byte("\x1df"))
+			d.dispatch([]byte("\x1d3\r"))
 			if !d.controller.MenuOpen() || d.transferDone != nil || len(attached.writtenData()) != 0 || !strings.Contains(out.String(), "unknown operation") || !strings.Contains(out.String(), "Existing files may be replaced") {
 				t.Fatal(out.String())
 			}

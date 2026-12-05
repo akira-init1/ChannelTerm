@@ -143,7 +143,7 @@ func (d *attachInputDispatcher) startControlRequest(client attachControlClient, 
 	d.mode = attachInputModeControlWait
 	done := make(chan attachControlReply, 2) // at most one progress update and one final reply
 	d.controlDone = done
-	d.controlNotice("Control request pending; input remains paused. Ctrl+] q detaches.")
+	d.controlNotice("Control request pending; input remains paused. Ctrl+] q Enter detaches.")
 	go func() {
 		ctx, cancel := context.WithTimeout(d.ctx, 12*time.Second)
 		defer cancel()

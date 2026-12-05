@@ -51,6 +51,8 @@ type Page struct {
 	RowDefault                  string
 	Fields, RowActions, Actions []Field
 	Rows                        []Row
+	// Menu lists fixed numbered destinations in display order.
+	Menu []string
 }
 
 // Selection carries the displayed identity and revision to the caller for
@@ -78,6 +80,14 @@ func (p Page) Parse(line string) (Selection, error) {
 		i++
 	}
 	fields := p.Actions
+	if i != 0 && len(p.Menu) > 0 {
+		n, err := strconv.Atoi(head)
+		if err != nil || assigned || n < 1 || n > len(p.Menu) || strconv.Itoa(n) != head {
+			return result, fmt.Errorf("enter a menu number from 1 to %d", len(p.Menu))
+		}
+		result.Key, result.Kind = head, ActionField
+		return result, nil
+	}
 	if i != 0 {
 		if p.Property {
 			return result, errors.New("omit the row number on a property page")

@@ -1009,7 +1009,7 @@ func TestForwardInputHandlesEscapeCommands(t *testing.T) {
 	var local bytes.Buffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	forwardInput(&oneByteInputReader{data: []byte("a\x1d?]\x1dx\x1b\x1dq")}, terminal, func(data []byte) error {
+	forwardInput(&oneByteInputReader{data: []byte("a\x1d?\r]\r\x1dx\r\x1b\x1dq\r")}, terminal, func(data []byte) error {
 		_, err := local.Write(data)
 		return err
 	}, cancel)
@@ -1019,7 +1019,7 @@ func TestForwardInputHandlesEscapeCommands(t *testing.T) {
 	if got := string(terminal.writtenData()); got != "a\x1d" {
 		t.Errorf("written input = %q, want ab\\x1dcd", got)
 	}
-	if got := local.String(); strings.Count(got, renderedTerminalMenu()) != 3 || !strings.Contains(got, "Select a local page") || !strings.Contains(got, "Unknown menu key 'x'") {
+	if got := local.String(); strings.Count(got, renderedTerminalMenu()) != 3 || !strings.Contains(got, "Enter a menu number") || !strings.Contains(got, "Unknown menu selection") {
 		t.Errorf("local escape output = %q, want pending prompts plus help and unknown command messages", got)
 	}
 }
@@ -1030,7 +1030,7 @@ func TestForwardInputTogglesPromptTimestampsLocally(t *testing.T) {
 	terminal := &fakeCLISession{}
 	var local bytes.Buffer
 	toggles := 0
-	forwardInputWithPromptTimestamp(&oneByteInputReader{data: []byte("a\x1dst+\rq\r\x1bb\x1dst-\rq\r\x1bc")}, terminal, func(data []byte) error {
+	forwardInputWithPromptTimestamp(&oneByteInputReader{data: []byte("a\x1d9\rt+\r\x1b\x1bb\x1d9\rt-\r\x1b\x1bc")}, terminal, func(data []byte) error {
 		_, err := local.Write(data)
 		return err
 	}, func() error {

@@ -6,7 +6,11 @@
 // serve serial, SSH, and future interactive terminal clients.
 package interactive
 
-import "bytes"
+import (
+	"bytes"
+	"strconv"
+	"strings"
+)
 
 // DefaultEscapeByte is the byte conventionally emitted by Ctrl+].
 const DefaultEscapeByte byte = 0x1D
@@ -17,6 +21,8 @@ type ActionKind uint8
 const (
 	// ActionRemote writes Data to the connected Session without changing it.
 	ActionRemote ActionKind = iota
+	// ActionMenuEcho echoes local line editing without forwarding device input.
+	ActionMenuEcho
 	// ActionQuit asks the local interactive client to end its Session.
 	ActionQuit
 	// ActionHelp asks the local interactive client to display escape help.
@@ -33,12 +39,12 @@ const (
 	// ActionControlResult reads the last captured takeover result without retrying it.
 	ActionControlResult
 	// ActionEscapePending reports that the controller has entered local escape
-	// mode and is waiting for its command byte.
+	// mode and is waiting for submission of a local menu line.
 	ActionEscapePending
 	// ActionCancelEscape reports that Esc returned the controller from local
 	// escape mode to normal remote-input mode without forwarding Esc.
 	ActionCancelEscape
-	// ActionUnknownEscape reports an unsupported byte following the escape byte.
+	// ActionUnknownEscape reports an invalid local menu selection.
 	ActionUnknownEscape
 )
 
@@ -60,6 +66,9 @@ type Action struct {
 type Controller struct {
 	escapeByte byte
 	pending    bool
+	line       []byte
+	overflow   bool
+	skipLF     bool
 }
 
 // NewController creates a Controller whose local escape prefix is escapeByte.
@@ -87,6 +96,12 @@ func (c *Controller) EscapeByte() byte {
 // so appended command text cannot become a device write.
 func (c *Controller) Process(data []byte) []Action {
 	var actions []Action
+	if c.skipLF && len(data) > 0 {
+		c.skipLF = false
+		if data[0] == 10 {
+			data = data[1:]
+		}
+	}
 	for len(data) > 0 {
 		if !c.pending {
 			i := bytes.IndexByte(data, c.EscapeByte())
@@ -102,23 +117,53 @@ func (c *Controller) Process(data []byte) []Action {
 			continue
 		}
 		key := data[0]
+		data = data[1:]
 		switch key {
-		case 'q':
-			return append(actions, Action{Kind: ActionQuit})
-		case '?':
-			return append(actions, Action{Kind: ActionHelp})
-		case 'f':
-			return append(actions, Action{Kind: ActionFileTransfer})
-		case 'p', 'g', 'v', 'c', 'u', 'l', 's', 'i':
-			return append(actions, Action{Kind: ActionLocalPage, Command: key})
-		case ']':
-			c.pending = false
-			return append(actions, Action{Kind: ActionRemote, Data: []byte{c.EscapeByte()}})
-		case 0x03, 0x1b:
+		case 3, 27:
+			if len(c.line) > 0 || c.overflow {
+				c.line = nil
+				c.overflow = false
+				return append(actions, Action{Kind: ActionMenuEcho, Data: []byte("\r\nChannelTerm> ")})
+			}
 			c.pending = false
 			return append(actions, Action{Kind: ActionCancelEscape})
+		case 8, 127:
+			if len(c.line) > 0 && !c.overflow {
+				c.line = c.line[:len(c.line)-1]
+				actions = append(actions, Action{Kind: ActionMenuEcho, Data: []byte("\b \b")})
+			}
+		case 13, 10:
+			line := strings.ToLower(string(c.line))
+			if c.overflow {
+				line = "invalid"
+			}
+			c.line = nil
+			c.overflow = false
+			actions = append(actions, Action{Kind: ActionMenuEcho, Data: []byte("\r\n")})
+			switch line {
+			case "q":
+				return append(actions, Action{Kind: ActionQuit})
+			case "?":
+				return append(actions, Action{Kind: ActionHelp})
+			case "]":
+				c.pending = false
+				c.skipLF = key == 13
+				return append(actions, Action{Kind: ActionRemote, Data: []byte{c.EscapeByte()}})
+			case "3":
+				return append(actions, Action{Kind: ActionFileTransfer})
+			}
+			n, err := strconv.Atoi(line)
+			if err == nil && n >= 1 && n <= 10 && strconv.Itoa(n) == line {
+				return append(actions, Action{Kind: ActionLocalPage, Command: byte(n)})
+			}
+			return append(actions, Action{Kind: ActionUnknownEscape})
 		default:
-			return append(actions, Action{Kind: ActionUnknownEscape, Command: key})
+			if key >= 32 && key < 127 && len(c.line) < 16 && !c.overflow {
+				c.line = append(c.line, key)
+				actions = append(actions, Action{Kind: ActionMenuEcho, Data: []byte{key}})
+			} else {
+				c.overflow = true
+			}
 		}
 	}
 	return actions

@@ -55,7 +55,7 @@ func TestSSHOpensSecondSessionOnForegroundHost(t *testing.T) {
 	}
 	t.Setenv(httpAuthTokenEnvVar, "")
 	_, attached, attachedDone := start(u.Host, second)
-	if _, err := attached.Write([]byte{0x1d, 'q'}); err != nil {
+	if _, err := attached.Write([]byte{0x1d, 'q', '\r'}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -75,7 +75,7 @@ func TestSSHOpensSecondSessionOnForegroundHost(t *testing.T) {
 			t.Fatalf("Session after detach: %+v", s)
 		}
 	}
-	if _, err := owner.Write([]byte{0x1d, 'q'}); err != nil {
+	if _, err := owner.Write([]byte{0x1d, 'q', '\r'}); err != nil {
 		t.Fatal(err)
 	}
 	waitSSHOutput(t, output, "close its Sessions? [y/N]")

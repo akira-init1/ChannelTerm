@@ -70,7 +70,7 @@ func TestSSHInteractiveAuthentication(t *testing.T) {
 				owner.wait(0, "test-shell$ ")
 				owner.write("uname -a\n")
 				owner.wait(0, "Linux test-kernel")
-				owner.write("\x1dq")
+				owner.write("\x1dq\r")
 				owner.wait(0, "close its Sessions? [y/N]")
 				owner.write("y\r")
 				owner.waitExit(true)

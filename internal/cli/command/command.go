@@ -1222,7 +1222,7 @@ func writeFailureText(err error) []byte {
 var escapeCancelledText = []byte("\r\n[ChannelTerm] Escape cancelled\r\n")
 
 // escapeHelpText is local CLI output and is never sent to the remote Session.
-const escapeHelpText = "\r\n[ChannelTerm] Menu help\r\n\r\nSelect a local page with one key. Enter submits a Matrix command.\r\nEsc returns to the preceding page. Use ] to send a literal Ctrl+] subject to input access.\r\n"
+const escapeHelpText = "\r\n[ChannelTerm] Menu help\r\n\r\nEnter a menu number from 1 to 10 and press Enter.\r\nEsc returns to the preceding page. Use ] to send a literal Ctrl+] subject to input access.\r\n"
 
 var fileTransferUnavailableText = []byte("\r\n[ChannelTerm] File transfer is available from shared attach only.\r\n\r\n" + terminalMenuPrompt)
 
@@ -1257,8 +1257,8 @@ func promptTimestampStatusText(enabled bool) []byte {
 
 // unknownEscapeText explains a discarded local command without sending its
 // byte to the remote endpoint. The local menu stays open.
-func unknownEscapeText(command byte) []byte {
-	return []byte(fmt.Sprintf("\r\n[ChannelTerm] Unknown menu key %q. Use ? for help.\r\n\r\n"+terminalMenuPrompt, command))
+func unknownEscapeText() []byte {
+	return []byte("\r\n[ChannelTerm] Unknown menu selection. Enter 1-10 or ? for help.\r\n\r\n" + terminalMenuPrompt)
 }
 
 // writeSession retries short successful writes so serial input is forwarded as
