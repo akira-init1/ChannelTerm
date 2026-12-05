@@ -292,15 +292,29 @@ func profileForm[T config.SerialConnection | config.SSHConnection](ctx context.C
 	if err != nil {
 		return false, err
 	}
-	return editProfileDraft(ctx, c, d, list, store, id, draft)
+	return editProfileDraft(ctx, c, d, list, store, id, draft, nil)
 }
-func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, d config.UserDefaults, list config.ProfileList[T], store config.ProfileStore[T], id string, draft T) (bool, error) {
+func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, d config.UserDefaults, list config.ProfileList[T], store config.ProfileStore[T], id string, draft T, connect func(T) error) (bool, error) {
 	for {
 		page, err := profileDraftPage(draft, d, list.Revision)
 		if err != nil {
 			return false, err
 		}
 		page.EscapeLabel = "Cancel"
+		if id == "" {
+			page.Title = "New " + strings.TrimPrefix(page.Title, "Edit ")
+			page.Prompt = strings.Replace(page.Prompt, ":edit>", ":add>", 1)
+		}
+		if connect != nil {
+			page.Title = "Review Serial Connection"
+			for i, f := range page.Fields {
+				if f.Key == "z" {
+					page.Fields[i].Key = "sb"
+				}
+			}
+			page.Actions[0].Label = "Connect"
+			page.Actions = append(page.Actions, interactive.Field{Key: "z", Label: "Save profile", Kind: interactive.ActionField})
+		}
 		fmt.Fprint(c.out, page.Render(c.renderWidth(), true))
 		line, err := c.prompt(ctx, page.Prompt)
 		if errors.Is(err, terminalinput.ErrPromptEscape) {
@@ -326,7 +340,10 @@ func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx cont
 					return false, err
 				}
 			}
-		case "a":
+		case "a", "z":
+			if cmd.Key == "a" && connect != nil {
+				return true, connect(draft)
+			}
 			if id == "" {
 				_, err = store.Create(ctx, list.Revision, draft, false)
 			} else {
@@ -347,6 +364,9 @@ func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx cont
 					break
 				}
 			}
+			if connect != nil && cmd.Key == "sb" {
+				cmd.Key = "z"
+			}
 			if _, err := modifyDraft(ctx, c, &draft, cmd, current); err != nil {
 				if errors.Is(err, io.EOF) || ctx.Err() != nil {
 					return false, err
@@ -366,7 +386,7 @@ func profileCommand[T config.SerialConnection | config.SSHConnection](ctx contex
 	case "d", "da":
 		var targets []string
 		for _, row := range page.Rows {
-			if cmd.Key == "da" || row.ID == cmd.ID {
+			if !strings.HasPrefix(row.ID, "port:") && (cmd.Key == "da" || row.ID == cmd.ID) {
 				targets = append(targets, fmt.Sprintf("%s (%s)", interactive.CellText(row.Cells[0]), row.ID))
 			}
 		}

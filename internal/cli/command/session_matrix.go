@@ -9,7 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strings"
+
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
@@ -89,20 +89,21 @@ func querySessionSnapshot(ctx context.Context, endpoint string, read func(contex
 func hostQueryState(err error) string {
 	var networkError net.Error
 	var responseFailure inventoryResponseFailure
+	errors.As(err, &responseFailure)
 	switch {
 	case hostListenerRefused(err):
 		return "Offline"
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &networkError) && networkError.Timeout():
-		return "Timed out"
-	// The MCP SDK exposes non-success HTTP statuses as a trailing StatusText.
-	case strings.HasSuffix(err.Error(), ": "+http.StatusText(http.StatusUnauthorized)):
+		return "Request timed out"
+
+	case responseFailure.status == http.StatusUnauthorized:
 		return "Authentication failed"
-	case strings.HasSuffix(err.Error(), ": "+http.StatusText(http.StatusForbidden)):
+	case responseFailure.status == http.StatusForbidden:
 		return "Access denied"
 	case errors.As(err, &networkError):
-		return "Connection error"
-	case errors.As(err, &responseFailure):
-		return "MCP response error"
+		return "Unreachable"
+	case responseFailure.error != nil:
+		return "Protocol error"
 	default:
 		return "Query error"
 	}
@@ -146,6 +147,7 @@ func showSessionList(ctx context.Context, c matrixConsole, input io.Reader, endp
 				return fmt.Errorf("%s: %w", p.Scope, queryErr)
 			}
 		}
+		p.Scope = inventoryScope(p.Scope, endpoint)
 		p.Actions = append(p.Actions, interactive.Field{Key: "i", Label: "Host details", Kind: interactive.ActionField})
 		refresh, err := c.interact(ctx, p, func(cmd interactive.Selection) (bool, error) {
 			if cmd.Key == "i" && cmd.ID == "" {
@@ -228,4 +230,14 @@ func releaseListedSessions(ctx context.Context, c matrixConsole, endpoint string
 		return errors.New("release requires interactive confirmation")
 	}
 	return releaseConnections(ctx, endpoint, target, all, c.out, verify, c.confirm)
+}
+
+func inventoryScope(state, endpoint string) string {
+	if endpoint != "" && endpoint != defaultMCPEndpoint {
+		return state + " (" + hostAuthority(endpoint) + ")"
+	}
+	if state == "Host: Online" {
+		return state + " (Local Host)"
+	}
+	return state
 }

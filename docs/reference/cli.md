@@ -1383,13 +1383,13 @@ channelterm list [--transport NAME] [--kind KIND] [options]
 | `--no-mcp` | false | Skip the MCP query and report MCP state as `disabled`. |
 | `--help`, `-h` | false | Print command help. |
 
-The human Connections page counts the displayed Serial and SSH resources after filtering. Each discovered local port, saved profile, local Channel definition and live Session has its own row. Profiles, Channels and Sessions sharing an endpoint keep their own identities. If the Host is offline, local resources remain visible and the counts cover the available rows. Zero saved SSH profiles is a normal inventory.
+The human Connections page counts discovered serial ports, saved profiles per protocol, catalog Channels and observed Sessions after filtering. Unavailable discovery or Session counts are shown as unknown. Each discovered local port, saved profile, local Channel definition and live Session has its own row. Profiles, Channels and Sessions sharing an endpoint keep their own identities. If the Host is offline, local resources remain visible and the counts cover the available rows. Zero saved SSH profiles is a normal inventory.
 
 Select a saved profile to connect, a Session to attach, a Channel to inspect its definition, or a discovered port to create a profile draft with the port filled in. A row number followed by `i` shows that resource's details. Use `e` after a saved profile's row number to edit it. Press `i` alone for Host details including the full MCP URL and any query diagnostic.
 
 When the Host inventory is available, the human profile pages show the live reference for a Session opened from that CP-ID. Changing resolved connection settings marks the row as **Settings changed**. Select the live Session to keep using its current settings, or release it and open the profile again. A matching endpoint alone cannot identify the originating profile. Offline inventory is shown as unknown.
 
-In `serial list`, select `f` to enumerate local ports. Hardware details show the metadata the OS returned. Selecting a port starts a draft with its path filled in. Saving the draft creates a profile for a subsequent connection.
+The human `serial list` scans local ports on entry and refresh. Discovered rows show observed hardware and the default connection speed. Select a discovered row to review an unsaved connection, or append `a` to create a profile. Only saved profiles accept field edits, deletion and default selection. A scan error leaves saved profiles visible. Bare row selection inside an attachment offers a profile draft for a subsequent connection.
 
 The JSON inventory retains its script-facing grouping of local endpoints, configured serial targets and live Sessions. That grouping does not establish a Channel binding.
 

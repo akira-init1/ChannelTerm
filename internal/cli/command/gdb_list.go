@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"text/tabwriter"
 	"time"
 
@@ -142,21 +143,28 @@ func queryMCPInventory(ctx context.Context, endpoint, tool string, result any) e
 	// A short query must also bound SDK cancellation notifications and DELETE
 	// cleanup, which can otherwise use contexts detached from the caller.
 	mcpClient := protocol.NewClient(&protocol.Implementation{Name: "channelterm-cli", Version: version}, nil)
+	httpQuery := &queryHTTPTransport{ctx: ctx, base: transport}
 	client, err := mcpClient.Connect(ctx, &protocol.StreamableClientTransport{
 		Endpoint: transport.origin.String(), DisableStandaloneSSE: true,
-		HTTPClient: &http.Client{Transport: &queryHTTPTransport{ctx: ctx, base: transport}},
+		HTTPClient: &http.Client{Transport: httpQuery},
 	}, nil)
 	if err != nil {
-		return inventoryResponseError(err)
+		return inventoryResponseFailure{err, int(httpQuery.status.Load())}
 	}
 	defer client.Close()
-	return inventoryResponseError(callMCPTool(ctx, client, tool, map[string]any{}, result))
+	if err := callMCPTool(ctx, client, tool, map[string]any{}, result); err != nil {
+		return inventoryResponseFailure{err, int(httpQuery.status.Load())}
+	}
+	return nil
 }
 
 // inventoryResponseFailure marks errors from the MCP exchange after local
 // credential and endpoint configuration succeeded. Preserve the SDK diagnostic
 // and its cause for noninteractive callers and network error classification.
-type inventoryResponseFailure struct{ error }
+type inventoryResponseFailure struct {
+	error
+	status int
+}
 
 func (e inventoryResponseFailure) Unwrap() error { return e.error }
 
@@ -164,14 +172,15 @@ func inventoryResponseError(err error) error {
 	if err == nil {
 		return nil
 	}
-	return inventoryResponseFailure{err}
+	return inventoryResponseFailure{error: err}
 }
 
 // queryHTTPTransport bounds every request by both its own context and the
 // enclosing query. This includes SDK cleanup requests after cancellation.
 type queryHTTPTransport struct {
-	ctx  context.Context
-	base http.RoundTripper
+	ctx    context.Context
+	base   http.RoundTripper
+	status atomic.Int32
 }
 
 // RoundTrip retains both cancellation sources through response-body consumption.
@@ -186,6 +195,9 @@ func (t *queryHTTPTransport) RoundTrip(request *http.Request) (*http.Response, e
 	if err != nil {
 		finish()
 		return nil, err
+	}
+	if request.Method == http.MethodPost {
+		t.status.Store(int32(response.StatusCode))
 	}
 	// Keep cancellation active while the SDK reads the response body, then
 	// release the callback when it closes the body.

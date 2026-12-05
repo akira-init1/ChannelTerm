@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
 	"slices"
 	"strings"
 
@@ -74,8 +75,10 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 			}
 			return d.menuView.switchTo(ctx, row)
 		}
-		sources := listSources{listSessions: func(ctx context.Context, _ string) ([]mcpListedSession, error) { return c.profileSessions(ctx) }}
-		return showConnections(d.ctx, c, nil, view.endpoint, path, false, false, true, nil, map[string]bool{"session": true, "profile": true}, sources)
+		c.scanPorts = listSerialPorts
+		c.hostEndpoint = view.endpoint
+		sources := listSources{listPorts: func() ([]serialtransport.Port, error) { return listSerialPorts(d.ctx) }, listSessions: func(ctx context.Context, _ string) ([]mcpListedSession, error) { return c.profileSessions(ctx) }}
+		return showConnections(d.ctx, c, nil, view.endpoint, path, false, false, true, nil, nil, sources)
 	}
 	if !ok || client.management == nil {
 		return errors.New("This page requires this Host's unrestricted operator credential.")

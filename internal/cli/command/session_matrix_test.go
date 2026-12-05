@@ -23,7 +23,7 @@ func TestSessionInventoryFailuresThroughHTTP(t *testing.T) {
 	}{
 		{"credentials", http.StatusUnauthorized, "Authentication failed"},
 		{"forbidden", http.StatusForbidden, "Access denied"},
-		{"unexpected MCP reply", http.StatusOK, "MCP response error"},
+		{"unexpected MCP reply", http.StatusOK, "Protocol error"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -51,7 +51,7 @@ func TestSessionInventoryFailuresThroughHTTP(t *testing.T) {
 	}))
 	defer slow.Close()
 	_, err := querySessionSnapshot(ctx, slow.URL, listMCPSessions)
-	if err == nil || hostQueryState(err) != "Timed out" {
+	if err == nil || hostQueryState(err) != "Request timed out" {
 		t.Fatalf("slow Host: %v", err)
 	}
 }

@@ -291,7 +291,7 @@ func TestConnectionsPreserveSeparateProfileAndRegistrationIdentities(t *testing.
 	if err != nil || strings.Count(out.String(), "COM9") != 6 {
 		t.Fatal(err, out.String())
 	}
-	for _, want := range []string{"Serial: 6 | SSH: 1", "first-session", "second-session", "first", "second", channel.ID, "tester@example.test:22", "SER-1", "SER-2", defaultMCPEndpoint} {
+	for _, want := range []string{"Serial: 1 discovered, 2 saved profiles", "SSH: 1 saved profiles | Channels: 1 saved | Sessions: 2", "first-session", "second-session", "first", "second", channel.ID, "tester@example.test:22", "SER-1", "SER-2", defaultMCPEndpoint} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("missing %q in %s", want, &out)
 		}
@@ -299,12 +299,12 @@ func TestConnectionsPreserveSeparateProfileAndRegistrationIdentities(t *testing.
 	sources.listSessions = func(context.Context, string) ([]mcpListedSession, error) { return nil, syscall.ECONNREFUSED }
 	out.Reset()
 	err = showConnections(t.Context(), matrixConsole{out: &out}, nil, defaultMCPEndpoint, path, false, false, false, nil, nil, sources)
-	if err != nil || !strings.Contains(out.String(), "Host: Offline") || !strings.Contains(out.String(), "Serial: 4 | SSH: 1") || !strings.Contains(out.String(), "bench") || strings.Contains(out.String(), defaultMCPEndpoint) {
+	if err != nil || !strings.Contains(out.String(), "Host: Offline") || !strings.Contains(out.String(), "Channels: 1 saved | Sessions: Unknown") || !strings.Contains(out.String(), "bench") || strings.Contains(out.String(), defaultMCPEndpoint) {
 		t.Fatal(err, out.String())
 	}
 	out.Reset()
 	err = showConnections(t.Context(), matrixConsole{out: &out}, nil, defaultMCPEndpoint, path, false, false, false, map[string]bool{"serial": true}, map[string]bool{"channel": true}, sources)
-	if err != nil || !strings.Contains(out.String(), "Serial: 1 | SSH: 0") || strings.Count(out.String(), "COM9") != 1 || !strings.Contains(out.String(), "bench") {
+	if err != nil || !strings.Contains(out.String(), "SSH: 0 saved profiles") || strings.Count(out.String(), "COM9") != 1 || !strings.Contains(out.String(), "bench") {
 		t.Fatal(err, out.String())
 	}
 }
@@ -334,14 +334,14 @@ func TestDiscoverySelectionStartsDraftWithoutOpeningPort(t *testing.T) {
 func TestGlobalDiscoveredPortOffersCreationWithoutInventingSSH(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	var out bytes.Buffer
-	keys := []string{"1e", "n=discovered", "a", "q"}
+	keys := []string{"1a", "n=discovered", "a", "q"}
 	c := matrixConsole{out: &out, prompt: func(context.Context, string) (string, error) {
 		if len(keys) == 0 {
 			t.Fatal("unexpected prompt", &out)
 		}
 		if len(keys) == 4 {
 			got := out.String()
-			if !strings.Contains(got, "Serial: 1 | SSH: 0") || !strings.Contains(got, "e: Create profile") || strings.Contains(got, "Edit saved profile") {
+			if !strings.Contains(got, "SSH: 0 saved profiles") || !strings.Contains(got, "a: Create profile") || strings.Contains(got, "Edit saved profile") {
 				t.Fatal(got)
 			}
 		}
@@ -381,5 +381,43 @@ func TestEmptyHumanInventoriesExplainNextStep(t *testing.T) {
 	got := sessionListPage(nil).Render(80, true)
 	if !strings.Contains(got, "No active Sessions") || !strings.Contains(got, "Start a shared") || strings.Contains(got, "Release all") {
 		t.Fatal(got)
+	}
+}
+
+func TestSerialDiscoveryRefreshAndUnavailableScan(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	var out bytes.Buffer
+	scans := 0
+	c := matrixConsole{out: &out, scanPorts: func(context.Context) ([]serialtransport.Port, error) {
+		scans++
+		switch scans {
+		case 1:
+			return []serialtransport.Port{{Name: "fixture"}, {Name: "fixture"}}, nil
+		case 2:
+			return nil, nil
+		default:
+			return nil, errors.New("enumerator unavailable")
+		}
+	}, prompt: func(context.Context, string) (string, error) {
+		switch scans {
+		case 1:
+			if strings.Count(out.String(), "fixture") != 1 || !strings.Contains(out.String(), "Default baud") || strings.Contains(out.String(), "Delete all") {
+				t.Fatal(out.String())
+			}
+		case 2:
+			if !strings.Contains(out.String(), "No serial ports discovered") {
+				t.Fatal(out.String())
+			}
+		case 3:
+			if !strings.Contains(out.String(), "Serial discovery unavailable") || strings.Contains(out.String(), "No serial ports discovered") {
+				t.Fatal(out.String())
+			}
+			return "q", nil
+		}
+		out.Reset()
+		return "r", nil
+	}}
+	if err := showProfileList(t.Context(), c, false, path, config.SerialStore(path), serialProfilePage, nil); err != nil {
+		t.Fatal(err)
 	}
 }

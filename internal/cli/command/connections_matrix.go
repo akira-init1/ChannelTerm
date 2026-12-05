@@ -26,6 +26,7 @@ type connectionInventory struct {
 	channels []config.SavedChannel
 	host     string
 	queryErr error
+	scanErr  error
 }
 
 func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
@@ -35,12 +36,12 @@ func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
 		RowActions:   []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}},
 		Actions:      append([]interactive.Field{{Key: "s", Label: "Serial profiles", Kind: interactive.ActionField}, {Key: "h", Label: "SSH profiles", Kind: interactive.ActionField}, {Key: "c", Label: "Channels", Kind: interactive.ActionField}, {Key: "a", Label: "Sessions", Kind: interactive.ActionField}}, matrixNavigation()...)}
 	if long {
-		p.Scope += " | " + endpoint
+
 		p.Fields = append(p.Fields, interactive.Field{Label: "Stable ID"})
 	}
-	counts := make(map[string]int)
+
 	add := func(key, kind, name, protocol, addr, ref, state, id string) {
-		counts[strings.ToLower(protocol)]++
+
 		switch strings.ToLower(protocol) {
 		case "serial":
 			protocol = "Serial"
@@ -67,9 +68,6 @@ func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
 		}
 		add("ssh:"+v.ID, "Profile", v.Name, "SSH", sshProfileEndpoint(s.defaults, v), ref, state, v.ID)
 	}
-	for _, v := range s.devices {
-		add("port:"+v.Name, "Device", v.Product, "Serial", v.Name, "-", "Found (create profile)", "-")
-	}
 	for _, v := range s.channels {
 		add("channel:"+v.ID, "Channel", v.Name, v.Backend, channelTarget(v), "-", "Saved", v.ID)
 	}
@@ -84,15 +82,32 @@ func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
 		}
 		add("session:"+v.ID+"\x00"+v.Generation, "Session", name, v.Transport, v.Endpoint, v.Reference, state, v.ID)
 	}
-	p.Summary = fmt.Sprintf("Displayed resources | Serial: %d | SSH: %d", counts["serial"], counts["ssh"])
+	for _, v := range s.devices {
+		add("port:"+v.Name, "Device", v.Product, "Serial", v.Name, "-", "Found (create profile)", "-")
+	}
+	discovered := strconv.Itoa(len(s.devices))
+	if s.scanErr != nil {
+		discovered = "Unknown"
+	}
+	active := "Unknown"
+	if s.host == "Host: Online" {
+		active = strconv.Itoa(len(s.sessions))
+	}
+	p.Summary = fmt.Sprintf("Serial: %s discovered, %d saved profiles\nSSH: %d saved profiles | Channels: %d saved | Sessions: %s", discovered, len(s.serial.Connections), len(s.ssh.Connections), len(s.channels), active)
+	if s.scanErr != nil {
+		p.Summary += "\nSerial discovery unavailable: " + interactive.CellText(s.scanErr.Error())
+	}
 	if len(s.serial.Connections)+len(s.ssh.Connections) > 0 {
 		p.RowActions = append(p.RowActions, interactive.Field{Key: "e", Label: "Edit saved profile", Kind: interactive.ActionField})
-	} else if len(s.devices) > 0 {
-		p.RowActions = append(p.RowActions, interactive.Field{Key: "e", Label: "Create profile", Kind: interactive.ActionField})
-		if len(s.sessions)+len(s.channels) == 0 {
-			p.RowDefault = "create a serial profile draft"
-		}
 	}
+	if len(s.devices) > 0 {
+		p.RowActions = append(p.RowActions, interactive.Field{Key: "a", Label: "Create profile", Kind: interactive.ActionField})
+	}
+	p.Scope = inventoryScope(s.host, endpoint)
+	if long {
+		p.Scope += " | " + publicHostLocation(endpoint)
+	}
+
 	return p
 }
 
@@ -152,9 +167,10 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 			}
 		}
 		if allowsListKind(kinds, "device") && allowsListTransport(transports, "serial") {
-			snapshot.devices, err = sources.listPorts()
-			if err != nil {
-				return err
+			snapshot.devices, snapshot.scanErr = sources.listPorts()
+			snapshot.devices = distinctPorts(snapshot.devices)
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
 		}
 		if allowsListKind(kinds, "channel") {
@@ -195,6 +211,9 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 		// Secondary pages may edit local profiles or switch that attachment.
 		// Starting another terminal here would create a competing input reader.
 		attached := c.attachProfile != nil
+		if !attached && sources.listPorts != nil {
+			c.openDiscovered = discoveredOpener(input, c.out, path, endpoint, existing, func(context.Context) ([]serialtransport.Port, error) { return sources.listPorts() })
+		}
 		useSession := func(row mcpListedSession) error {
 			if attached {
 				return c.attachProfile(ctx, snapshot.defaults, row)
@@ -238,8 +257,8 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 			}
 			for _, row := range snapshot.channels {
 				if sel.ID == "channel:"+row.ID {
-					if sel.Key == "e" {
-						return false, errors.New("select a saved profile to edit")
+					if sel.Key != "" && sel.Key != "i" {
+						return false, errors.New("select a discovered port to create a profile or a saved profile to edit")
 					}
 					return false, c.details(row)
 				}
@@ -247,6 +266,9 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 			for _, v := range snapshot.serial.Connections {
 				if sel.ID != "serial:"+v.ID {
 					continue
+				}
+				if sel.Key == "a" {
+					return false, errors.New("select a discovered port to create a profile")
 				}
 				if sel.Key == "i" {
 					return false, c.details(v)
@@ -272,6 +294,9 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 			for _, v := range snapshot.ssh.Connections {
 				if sel.ID != "ssh:"+v.ID {
 					continue
+				}
+				if sel.Key == "a" {
+					return false, errors.New("select a discovered port to create a profile")
 				}
 				if sel.Key == "i" {
 					return false, c.details(v)
@@ -301,8 +326,8 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				if sel.Key == "i" {
 					return false, c.details(row)
 				}
-				if sel.Key == "e" {
-					return false, errors.New("select a saved profile to edit")
+				if sel.Key != "" && sel.Key != "i" {
+					return false, errors.New("select a saved profile or a discovered port")
 				}
 				if row.ID == "" || row.Generation == "" {
 					return false, errSessionListChanged
@@ -316,7 +341,10 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				if sel.Key == "i" {
 					return false, c.details(port)
 				}
-				return draftDiscoveredPort(ctx, c, path, port)
+				if sel.Key != "" && sel.Key != "a" {
+					return false, errors.New("use the row number followed by a to create a profile")
+				}
+				return draftDiscoveredPort(ctx, c, path, port, sel.Key == "")
 			}
 			return false, errors.New("target unavailable; refresh")
 		})
@@ -339,7 +367,7 @@ func openReviewedSession(ctx context.Context, input io.Reader, out io.Writer, pa
 	return runAttachedSession(ctx, endpoint, row.Reference, display, input, out, factory, nil, nil)
 }
 
-func draftDiscoveredPort(ctx context.Context, c matrixConsole, path string, port serialtransport.Port) (bool, error) {
+func draftDiscoveredPort(ctx context.Context, c matrixConsole, path string, port serialtransport.Port, review bool) (bool, error) {
 	d, err := config.ReadDefaults(path)
 	if err != nil {
 		return false, err
@@ -349,7 +377,16 @@ func draftDiscoveredPort(ctx context.Context, c matrixConsole, path string, port
 	if err != nil {
 		return false, err
 	}
-	return editProfileDraft(ctx, c, d, list, store, "", config.SerialConnection{Port: port.Name})
+	var connect func(config.SerialConnection) error
+	if review && c.openDiscovered != nil {
+		connect = func(v config.SerialConnection) error {
+			if err := verifyProfileSnapshot(path, store, list.Revision, d.Revision); err != nil {
+				return err
+			}
+			return c.openDiscovered(ctx, v, d)
+		}
+	}
+	return editProfileDraft(ctx, c, d, list, store, "", config.SerialConnection{Port: port.Name}, connect)
 }
 
 func verifyProfileSnapshot[T config.SerialConnection | config.SSHConnection](path string, store config.ProfileStore[T], wantProfiles, wantDefaults string) error {
@@ -386,7 +423,7 @@ func showDiscoveredPorts(ctx context.Context, c matrixConsole, path string, scan
 					if sel.Key == "i" {
 						return false, c.details(p)
 					}
-					return draftDiscoveredPort(ctx, c, path, p)
+					return draftDiscoveredPort(ctx, c, path, p, false)
 				}
 			}
 			return false, errors.New("port unavailable; refresh")
@@ -394,5 +431,39 @@ func showDiscoveredPorts(ctx context.Context, c matrixConsole, path string, scan
 		if err != nil || !refresh {
 			return err
 		}
+	}
+}
+
+func discoveredOpener(input io.Reader, output io.Writer, path, endpoint string, existing bool, scan func(context.Context) ([]serialtransport.Port, error)) func(context.Context, config.SerialConnection, config.UserDefaults) error {
+	return func(ctx context.Context, draft config.SerialConnection, defaults config.UserDefaults) error {
+		if !isLocalMCPEndpoint(endpoint) {
+			return errors.New("opening a local port requires a local Host")
+		}
+		ports, err := scan(ctx)
+		if err != nil {
+			return err
+		}
+		found := false
+		for _, port := range ports {
+			if serialtransport.PortNameKey(port.Name) == serialtransport.PortNameKey(draft.Port) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return errors.New("port no longer discovered; refresh and review the device")
+		}
+		p, _, err := (config.SerialSnapshot{Defaults: defaults}).ResolveConnection("", config.SerialOverrides{Port: &draft.Port, BaudRate: draft.BaudRate, DataBits: draft.DataBits, Parity: draft.Parity, StopBits: draft.StopBits, FlowControl: draft.FlowControl, Wake: draft.Wake})
+		if err != nil {
+			return err
+		}
+		p.Display, _ = config.ResolveDisplaySettings(defaults.Terminal, draft.Display, config.DisplaySettings{})
+		view := flag.NewFlagSet("view", flag.ContinueOnError)
+		display, err := defineTerminalFlags(view).display(view, p.Display, new(true))
+		if err != nil {
+			return err
+		}
+		display.configPath, display.protocol = path, "serial"
+		return runSharedSerial(ctx, endpoint, existing, p, "", display, input, output, newMCPAttachSession, nil)
 	}
 }
