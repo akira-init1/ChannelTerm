@@ -76,6 +76,9 @@ func TestPausedOutputReportsDiscardedIntervalAndResetsOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := screen.String()
+			if kind == "gap" && !strings.Contains(got, "Session output history was overwritten") {
+				t.Fatal("missing overwrite reason", got)
+			}
 			if resets != 1 || !strings.Contains(got, fmt.Sprintf("Skipped %d paused display bytes", n)) || strings.Contains(got, "before") || strings.Contains(got, "after") {
 				t.Fatalf("resets=%d, output=%q", resets, got)
 			}

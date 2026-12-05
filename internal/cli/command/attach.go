@@ -472,8 +472,7 @@ func runAttachmentView(ctx context.Context, endpoint, id string, display attachm
 		}
 		cursor = chunk.Next
 		if chunk.Dropped {
-			screen.resetOutput()
-			if err := paused.event([]byte("\r\n[Output history gap: earlier device output was overwritten]\r\n")); err != nil {
+			if err := paused.historyGap(); err != nil {
 				return err
 			}
 		}
