@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"unicode/utf8"
 
 	"golang.org/x/term"
@@ -26,6 +27,34 @@ var ErrPromptEscape = errors.New("local input cancelled")
 // line immediately. The original console mode is restored before returning.
 func ReadMatrixLine(ctx context.Context, input *os.File, output io.Writer, prompt string) ([]byte, error) {
 	return readConsoleLine(ctx, input, output, prompt, false, true)
+}
+
+// Confirm discards input queued before displaying a local confirmation.
+// Only a freshly submitted y or Y authorizes the caller to proceed.
+func Confirm(ctx context.Context, input *os.File, output io.Writer, prompt string) (yes bool, err error) {
+	if input == nil || !term.IsTerminal(int(input.Fd())) {
+		return false, errors.New("confirmation requires a terminal")
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	_, restore, err := MakeRaw(input)
+	if err != nil {
+		return false, err
+	}
+	defer func() { err = errors.Join(err, restore()) }()
+	if err := discardQueuedInput(ctx, input); err != nil {
+		return false, err
+	}
+	if _, err := io.WriteString(output, prompt); err != nil {
+		return false, err
+	}
+	line, err := readPromptLine(ctx, promptByteReader(ctx, input, false), output, false, true)
+	_, newlineErr := io.WriteString(output, "\r\n")
+	if errors.Is(err, ErrPromptEscape) {
+		err = nil
+	}
+	return strings.EqualFold(string(line), "y"), errors.Join(err, newlineErr)
 }
 
 func readConsoleLine(ctx context.Context, input *os.File, output io.Writer, prompt string, secret, escapeCancels bool) (value []byte, err error) {

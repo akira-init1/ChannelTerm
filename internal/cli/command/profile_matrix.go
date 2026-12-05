@@ -20,9 +20,10 @@ import (
 // matrixConsole owns local line input only while an external management page
 // is active. An attached terminal supplies its own input dispatcher.
 type matrixConsole struct {
-	out    io.Writer
-	width  int
-	prompt func(context.Context, string) (string, error)
+	out     io.Writer
+	width   int
+	prompt  func(context.Context, string) (string, error)
+	confirm func(context.Context, string) (bool, error)
 }
 
 func standaloneMatrix(input io.Reader, output io.Writer, plain bool) matrixConsole {
@@ -38,6 +39,9 @@ func standaloneMatrix(input io.Reader, output io.Writer, plain bool) matrixConso
 	console.prompt = func(ctx context.Context, prompt string) (string, error) {
 		data, err := terminalinput.ReadMatrixLine(ctx, in, output, prompt)
 		return string(data), err
+	}
+	console.confirm = func(ctx context.Context, prompt string) (bool, error) {
+		return terminalinput.Confirm(ctx, in, output, prompt)
 	}
 	return console
 }
@@ -141,20 +145,40 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 					fmt.Fprintln(c.out, interactive.CellText(row))
 				}
 				continue
+			default:
+				changed, err := profileCommand(ctx, c, defaults, list, store, page, cmd)
+				if errors.Is(err, io.EOF) {
+					return nil
+				}
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				if err != nil {
+					fmt.Fprintf(c.out, "[ChannelTerm] ERROR: %s\n", interactive.CellText(err.Error()))
+					if errors.Is(err, config.ErrRevisionConflict) {
+						fmt.Fprintln(c.out, "Enter r to refresh, review the new values and submit your change again.")
+					}
+					continue
+				}
+				if !changed {
+					continue
+				}
+				fmt.Fprintln(c.out, "Saved profile configuration for the next connection.")
 			}
 			break
 		}
 	}
 }
 
-func profilePage(protocol, title, revision string, labels ...string) interactive.Page {
+func profilePage(protocol, title, revision string, properties []profileProperty) interactive.Page {
 	page := interactive.Page{Title: title, Scope: "Saved settings", Prompt: "ChannelTerm:" + protocol + "> ", Revision: revision,
-		RowActions: []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}},
-		Actions:    []interactive.Field{{Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Quit", Kind: interactive.ActionField}},
+		RowActions: []interactive.Field{{Key: "e", Label: "Edit", Kind: interactive.ActionField}, {Key: "d", Label: "Delete", Kind: interactive.ActionField}, {Key: "m", Label: "Make default", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}},
+		Actions:    []interactive.Field{{Key: "a", Label: "Add", Kind: interactive.ActionField}, {Key: "da", Label: "Delete all", Kind: interactive.ActionField}, {Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Quit", Kind: interactive.ActionField}},
 	}
-	for _, label := range labels {
-		page.Fields = append(page.Fields, interactive.Field{Label: label})
+	for _, f := range properties {
+		page.Fields = append(page.Fields, f.field())
 	}
+	page.Fields = append(page.Fields, interactive.Field{Label: "Default"})
 	return page
 }
 
@@ -166,7 +190,7 @@ func profileDefault(id, selected string) string {
 }
 
 func serialProfilePage(d config.UserDefaults, list config.ProfileList[config.SerialConnection]) interactive.Page {
-	p := profilePage("serial", "Serial Profiles", list.Revision, "Name", "Port", "Baud", "Default")
+	p := profilePage("serial", "Serial Profiles", list.Revision, serialProperties[:3])
 	for _, v := range list.Connections {
 		settings, _ := config.ResolveSerialSettings(d.Serial.Defaults, v.SerialSettings, config.SerialSettings{})
 		p.Rows = append(p.Rows, interactive.Row{ID: v.ID, Cells: []string{v.Name, v.Port, strconv.Itoa(*settings.BaudRate), profileDefault(v.ID, list.DefaultID)}})
@@ -175,7 +199,7 @@ func serialProfilePage(d config.UserDefaults, list config.ProfileList[config.Ser
 }
 
 func sshProfilePage(d config.UserDefaults, list config.ProfileList[config.SSHConnection]) interactive.Page {
-	p := profilePage("ssh", "SSH Profiles", list.Revision, "Name", "User", "Host", "Port", "Default")
+	p := profilePage("ssh", "SSH Profiles", list.Revision, sshProperties[:4])
 	for _, v := range list.Connections {
 		settings, _ := config.ResolveSSHSettings(d.SSH.Defaults.SSHSettings, v.SSHSettings, config.SSHSettings{})
 		p.Rows = append(p.Rows, interactive.Row{ID: v.ID, Cells: []string{v.Name, v.User, v.Host, strconv.Itoa(*settings.Port), profileDefault(v.ID, list.DefaultID)}})

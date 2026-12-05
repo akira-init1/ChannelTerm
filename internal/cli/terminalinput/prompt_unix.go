@@ -50,3 +50,35 @@ func promptByteReader(ctx context.Context, input *os.File, _ bool) func() (byte,
 		}
 	}
 }
+
+// The local prompt is the only reader and the descriptor is already raw.
+func discardQueuedInput(ctx context.Context, input *os.File) error {
+	fd := int(input.Fd())
+	var scratch [1024]byte
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		n, err := unix.Poll(fds, 0)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil || n == 0 {
+			return err
+		}
+		if fds[0].Revents&unix.POLLIN == 0 {
+			return io.EOF
+		}
+		n, err = unix.Read(fd, scratch[:])
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return io.EOF
+		}
+	}
+}

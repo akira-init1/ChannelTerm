@@ -577,6 +577,15 @@ Piped input or output selects a single table by default. In a terminal, use
 `1i` for details of the first displayed row, `r` to refresh, and `q` to leave.
 Opening these lists performs no device discovery, login or Session attachment.
 
+The displayed row number selects a profile in that snapshot. Use `1n=Bench A`
+to rename the first profile or `1n` to review and enter a name. Use `1e` to
+edit a draft and `a` to save multiple fields together. In the list, `a` creates
+a draft, `1m` sets the protocol default, and `1d` or `da` previews deletion.
+Confirm deletion with a fresh `y`. Esc cancels a draft. Changes apply to the
+next connection. A revision conflict requires a refresh and a new decision.
+SSH identity path lists are edited inside the SSH draft. An empty saved list
+disables default key discovery; choosing inheritance uses the user defaults.
+
 Purpose: open a private, process-owned serial Session and bridge local terminal input and output.
 
 ```text

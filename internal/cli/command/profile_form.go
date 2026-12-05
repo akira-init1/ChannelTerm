@@ -1,0 +1,394 @@
+package command
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+
+	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
+	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
+)
+
+// profileProperty connects a local editing key to a public TOML-V2 JSON field.
+// Core validates the resulting typed profile in the revision-checked transaction.
+type profileProperty struct {
+	key, label, path, format string
+}
+
+func (f profileProperty) field() interactive.Field {
+	kind := interactive.Value
+	if f.format == "bool" {
+		kind = interactive.Boolean
+	}
+	return interactive.Field{Key: f.key, Label: f.label, Kind: kind}
+}
+
+var serialProperties = []profileProperty{
+	{"n", "Name", "name", "text"}, {"p", "Port", "port", "text"}, {"b", "Baud", "baud", "int"},
+	{"d", "Data bits", "data_bits", "int"}, {"s", "Stop bits", "stop_bits", "text"}, {"y", "Parity", "parity", "text"}, {"f", "Flow control", "flow_control", "text"}, {"w", "Wake", "wake", "bool"},
+	{"e", "Encoding", "display.encoding", "text"}, {"v", "View", "display.view", "text"}, {"h", "Highlight", "display.highlight", "bool"}, {"t", "Timestamps", "display.timestamps", "bool"}, {"z", "Status bar", "display.status_bar", "bool"},
+}
+var sshProperties = []profileProperty{
+	{"n", "Name", "name", "text"}, {"u", "User", "user", "text"}, {"h", "Host", "host", "text"}, {"p", "Port", "port", "int"},
+	{"t", "Connect timeout", "connect_timeout", "text"}, {"k", "Keepalive", "keepalive_interval", "text"}, {"c", "Keepalive count", "keepalive_count", "int"}, {"w", "Write timeout", "write_timeout", "text"}, {"m", "TERM", "term", "text"}, {"o", "Known hosts", "known_hosts", "text"},
+	{"l", "Highlight", "display.highlight", "bool"}, {"z", "Status bar", "display.status_bar", "bool"}, {"v", "Timestamps", "display.timestamps", "bool"},
+}
+
+func profileProperties[T config.SerialConnection | config.SSHConnection](v T) (string, []profileProperty) {
+	switch any(v).(type) {
+	case config.SerialConnection:
+		return "serial", serialProperties
+	default:
+		return "ssh", sshProperties
+	}
+}
+
+func editValue(f profileProperty, s string) (any, error) {
+	if s == "" && f.path != "name" && f.path != "user" && f.path != "host" && !(f.path == "port" && f.format == "text") {
+		return nil, nil
+	}
+	switch f.format {
+	case "int":
+		n, err := strconv.Atoi(s)
+		if err != nil {
+			return nil, fmt.Errorf("%s requires an integer", f.label)
+		}
+		return n, nil
+	case "bool":
+		return strconv.ParseBool(s)
+	default:
+		return s, nil
+	}
+}
+
+func changeProfileField[T config.SerialConnection | config.SSHConnection](draft *T, f profileProperty, value string) error {
+	v, err := editValue(f, value)
+	if err != nil {
+		return err
+	}
+	key, sub, nested := strings.Cut(f.path, ".")
+	if nested {
+		v = map[string]any{sub: v}
+	}
+	data, err := json.Marshal(map[string]any{key: v})
+	if err != nil {
+		return err
+	}
+	return decodeConfigEdit(data, draft)
+}
+
+// profileValues obtains only the fields a form chooses to display. Optional
+// settings remain absent in the draft until the operator changes them.
+func profileValues(record any) (map[string]any, error) {
+	data, err := json.Marshal(record)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]any
+	err = json.Unmarshal(data, &fields)
+	return fields, err
+}
+
+func propertyValue(fields map[string]any, path string) (string, bool) {
+	key, sub, nested := strings.Cut(path, ".")
+	value := fields[key]
+	if nested {
+		child, _ := value.(map[string]any)
+		value = child[sub]
+	}
+	switch v := value.(type) {
+	case nil:
+		return "Inherited", false
+	case bool:
+		if v {
+			return "ON", true
+		}
+		return "OFF", true
+	case string:
+		return v, true
+	default:
+		return fmt.Sprint(value), true
+	}
+}
+
+func profileDraftPage[T config.SerialConnection | config.SSHConnection](draft T, d config.UserDefaults, revision string) (interactive.Page, error) {
+	protocol, props := profileProperties(draft)
+	page := interactive.Page{Title: "Edit " + strings.ToUpper(protocol) + " Profile", Scope: "Draft for next connection", Prompt: "ChannelTerm:" + protocol + ":edit> ", Revision: revision, Property: true,
+		Actions: []interactive.Field{{Key: "a", Label: "Save", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}}}
+	fields, err := profileValues(draft)
+	if err != nil {
+		return page, err
+	}
+	var defaults any
+	switch protocol {
+	case "serial":
+		v, _ := config.ResolveSerialSettings(d.Serial.Defaults, config.SerialSettings{}, config.SerialSettings{})
+		defaults = v
+	case "ssh":
+		v, _ := config.ResolveSSHSettings(d.SSH.Defaults.SSHSettings, config.SSHSettings{}, config.SSHSettings{})
+		defaults = v
+	}
+	base, err := profileValues(defaults)
+	if err != nil {
+		return page, err
+	}
+	display, _ := config.ResolveDisplaySettings(d.Terminal, config.DisplaySettings{}, config.DisplaySettings{})
+	base["display"], err = profileValues(display)
+	if err != nil {
+		return page, err
+	}
+	row := interactive.Row{}
+	for _, f := range props {
+		page.Fields = append(page.Fields, f.field())
+		value, explicit := propertyValue(fields, f.path)
+		if !explicit {
+			fallback, hasDefault := propertyValue(base, f.path)
+			if hasDefault {
+				value = fallback + " (inherited)"
+			}
+		}
+		row.Cells = append(row.Cells, value)
+	}
+	page.Fields = append(page.Fields, interactive.Field{Label: "Backend"})
+	row.Cells = append(row.Cells, "builtin")
+	if protocol == "ssh" {
+		list, ok := fields["identity_files"].([]any)
+		label := "Inherited key discovery"
+		if d.SSH.Defaults.IdentityFiles != nil {
+			label = fmt.Sprintf("%d inherited paths", len(*d.SSH.Defaults.IdentityFiles))
+		}
+		if ok {
+			label = fmt.Sprintf("%d configured", len(list))
+		}
+		page.Fields = append(page.Fields, interactive.Field{Label: "Identity files"})
+		row.Cells = append(row.Cells, label)
+		page.Actions = append(page.Actions, interactive.Field{Key: "j", Label: "Identity files", Kind: interactive.ActionField})
+	}
+	page.Rows = []interactive.Row{row}
+	return page, nil
+}
+
+func modifyDraft[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, draft *T, choice interactive.Selection, current string) (bool, error) {
+	_, props := profileProperties(*draft)
+	for _, f := range props {
+		if f.key == choice.Key {
+			value := choice.Value
+			if !choice.Assigned {
+				s, err := c.prompt(ctx, fmt.Sprintf("%s: %s\nNew %s (empty cancels): ", f.label, interactive.CellText(current), f.label))
+				if errors.Is(err, terminalinput.ErrPromptEscape) || err == nil && s == "" {
+					return false, nil
+				}
+				if err != nil {
+					return false, err
+				}
+				value = s
+			}
+			return true, changeProfileField(draft, f, value)
+		}
+	}
+	return false, errors.New("unknown profile field")
+}
+
+func editIdentities(ctx context.Context, c matrixConsole, p *config.SSHConnection) error {
+	var paths []string
+	if p.IdentityFiles != nil {
+		paths = append(paths, (*p.IdentityFiles)...)
+	}
+	for {
+		page := interactive.Page{Title: "SSH identity paths", Scope: "Local draft", Prompt: "ChannelTerm:ssh:identities> ", Fields: []interactive.Field{{Label: "Path"}}, RowActions: []interactive.Field{{Key: "d", Label: "Remove", Kind: interactive.ActionField}}, Actions: []interactive.Field{{Key: "a", Label: "Add path", Kind: interactive.ActionField}, {Key: "s", Label: "Use this list", Kind: interactive.ActionField}, {Key: "i", Label: "Inherit", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}}}
+		for i, v := range paths {
+			page.Rows = append(page.Rows, interactive.Row{ID: strconv.Itoa(i), Cells: []string{v}})
+		}
+		fmt.Fprint(c.out, page.Render(c.width, true), "Esc: Cancel\n")
+		line, err := c.prompt(ctx, page.Prompt)
+		if errors.Is(err, terminalinput.ErrPromptEscape) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		cmd, err := page.Parse(line)
+		if err != nil {
+			fmt.Fprintln(c.out, err)
+			continue
+		}
+		switch cmd.Key {
+		case "a":
+			path, err := c.prompt(ctx, "Identity file path: ")
+			if errors.Is(err, terminalinput.ErrPromptEscape) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if path != "" {
+				paths = append(paths, path)
+			}
+		case "d":
+			i, err := strconv.Atoi(cmd.ID)
+			if err != nil {
+				return err
+			}
+			paths = append(paths[:i], paths[i+1:]...)
+		case "s":
+			if paths == nil {
+				paths = []string{}
+			}
+			p.IdentityFiles = &paths
+			return nil
+		case "i":
+			p.IdentityFiles = nil
+			return nil
+		}
+	}
+}
+
+// editableProfile detaches optional pointer fields and identity slices from the
+// displayed snapshot. Cancelling a draft must also discard its in-memory edits.
+func editableProfile[T config.SerialConnection | config.SSHConnection](list config.ProfileList[T], store config.ProfileStore[T], id string) (T, error) {
+	var draft T
+	selected, err := store.Select(list, id, false)
+	if err != nil {
+		return draft, err
+	}
+	data, err := json.Marshal(selected)
+	if err != nil {
+		return draft, err
+	}
+	err = json.Unmarshal(data, &draft)
+	return draft, err
+}
+
+func profileForm[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, d config.UserDefaults, list config.ProfileList[T], store config.ProfileStore[T], id string) (bool, error) {
+	draft, err := editableProfile(list, store, id)
+	if err != nil {
+		return false, err
+	}
+	for {
+		page, err := profileDraftPage(draft, d, list.Revision)
+		if err != nil {
+			return false, err
+		}
+		fmt.Fprint(c.out, page.Render(c.width, true), "Esc: Cancel\n")
+		line, err := c.prompt(ctx, page.Prompt)
+		if errors.Is(err, terminalinput.ErrPromptEscape) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		if line == "" {
+			continue
+		}
+		cmd, err := page.Parse(line)
+		if err != nil {
+			fmt.Fprintln(c.out, err)
+			continue
+		}
+		switch cmd.Key {
+		case "?":
+			continue
+		case "j":
+			if ssh, ok := any(&draft).(*config.SSHConnection); ok {
+				if err := editIdentities(ctx, c, ssh); err != nil {
+					return false, err
+				}
+			}
+		case "a":
+			if id == "" {
+				_, err = store.Create(ctx, list.Revision, draft, false)
+			} else {
+				_, err = store.Update(ctx, list.Revision, id, func(v *T) error { *v = draft; return nil })
+			}
+			if err == nil {
+				return true, nil
+			}
+			if errors.Is(err, config.ErrRevisionConflict) || ctx.Err() != nil {
+				return false, err
+			}
+			fmt.Fprintf(c.out, "[ChannelTerm] Save failed: %s\n", interactive.CellText(err.Error()))
+		default:
+			current := ""
+			for i, f := range page.Fields {
+				if f.Key == cmd.Key {
+					current = page.Rows[0].Cells[i]
+					break
+				}
+			}
+			if _, err := modifyDraft(ctx, c, &draft, cmd, current); err != nil {
+				if errors.Is(err, io.EOF) || ctx.Err() != nil {
+					return false, err
+				}
+				fmt.Fprintln(c.out, interactive.CellText(err.Error()))
+			}
+		}
+	}
+}
+
+// profileCommand acts on the displayed revision even when a confirmation or edit
+// prompt was open for a long time. On conflict the user must review a fresh page.
+func profileCommand[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, d config.UserDefaults, list config.ProfileList[T], store config.ProfileStore[T], page interactive.Page, cmd interactive.Selection) (bool, error) {
+	switch cmd.Key {
+	case "a", "e":
+		return profileForm(ctx, c, d, list, store, cmd.ID)
+	case "d", "da":
+		var targets []string
+		for _, row := range page.Rows {
+			if cmd.Key == "da" || row.ID == cmd.ID {
+				targets = append(targets, fmt.Sprintf("%s (%s)", interactive.CellText(row.Cells[0]), row.ID))
+			}
+		}
+		if len(targets) == 0 {
+			return false, errors.New("no profiles to delete")
+		}
+		fmt.Fprintf(c.out, "Delete saved profiles for this protocol:\n  %s\nActive connections and SSH trust records are separate.\n", strings.Join(targets, "\n  "))
+		if c.confirm == nil {
+			return false, errors.New("fresh confirmation unavailable")
+		}
+		yes, err := c.confirm(ctx, "Delete these profiles? [y/N] ")
+		if err != nil || !yes {
+			return false, err
+		}
+		if cmd.Key == "d" {
+			_, err = store.Delete(ctx, list.Revision, cmd.ID)
+		} else {
+			_, err = store.DeleteAll(ctx, list.Revision)
+		}
+		return err == nil, err
+	case "m":
+		_, err := store.SetDefault(ctx, list.Revision, cmd.ID)
+		return err == nil, err
+	}
+	var entry interactive.Row
+	for _, row := range page.Rows {
+		if row.ID == cmd.ID {
+			entry = row
+			break
+		}
+	}
+	if entry.ID == "" {
+		return false, errors.New("profile no longer displayed")
+	}
+	current := ""
+	for i, f := range page.Fields {
+		if f.Key == cmd.Key {
+			current = entry.Cells[i]
+			break
+		}
+	}
+	draft, err := editableProfile(list, store, cmd.ID)
+	if err != nil {
+		return false, err
+	}
+	changed, err := modifyDraft(ctx, c, &draft, cmd, current)
+	if err != nil || !changed {
+		return false, err
+	}
+	_, err = store.Update(ctx, list.Revision, cmd.ID, func(v *T) error { *v = draft; return nil })
+	return err == nil, err
+}

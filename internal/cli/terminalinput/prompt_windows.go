@@ -12,6 +12,19 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+var flushConsoleInput = windowsKernel32.NewProc("FlushConsoleInputBuffer")
+
+func discardQueuedInput(ctx context.Context, input *os.File) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	ok, _, err := flushConsoleInput.Call(input.Fd())
+	if ok == 0 {
+		return err
+	}
+	return nil
+}
+
 // Read input records directly so Ctrl+C is local cancellation and a bounded
 // wait can observe ctx. No blocked ReadConsole or worker survives the prompt.
 func promptByteReader(ctx context.Context, input *os.File, navigation bool) func() (byte, error) {
@@ -56,6 +69,9 @@ func promptByteReader(ctx context.Context, input *os.File, navigation bool) func
 				return 3, nil
 			}
 			value := record.key.unicodeChar
+			if value == 0 && record.key.virtualKeyCode == windowsVirtualKeyEscape {
+				return 27, nil
+			}
 			if value == 0 {
 				if navigation {
 					// Console arrow records have a virtual key but no text.
