@@ -227,7 +227,9 @@ func editIdentities(ctx context.Context, c matrixConsole, p *config.SSHConnectio
 			page.Rows = append(page.Rows, interactive.Row{ID: strconv.Itoa(i), Cells: []string{v}})
 		}
 		page.EscapeLabel = "Cancel"
-		fmt.Fprint(c.out, page.Render(c.renderWidth(), true))
+		if err := c.frame(page.Render(c.renderWidth(), true)); err != nil {
+			return err
+		}
 		line, err := c.prompt(ctx, page.Prompt)
 		if errors.Is(err, terminalinput.ErrPromptEscape) {
 			return nil
@@ -319,7 +321,9 @@ func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx cont
 			page.Actions[0].Label = "Connect"
 			page.Actions = append(page.Actions, interactive.Field{Key: "z", Label: "Save profile", Kind: interactive.ActionField})
 		}
-		fmt.Fprint(c.out, page.Render(c.renderWidth(), true))
+		if err := c.frame(page.Render(c.renderWidth(), true)); err != nil {
+			return false, err
+		}
 		line, err := c.prompt(ctx, page.Prompt)
 		if errors.Is(err, terminalinput.ErrPromptEscape) {
 			return false, nil

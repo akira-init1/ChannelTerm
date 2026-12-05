@@ -162,7 +162,7 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 				return err
 			}
 		}
-		return showConnections(ctx, standaloneMatrix(sources.input, output, *plain), sources.input, *endpoint, *configPath, *longOutput, *noMCP, flagWasProvided(flags, "endpoint"), transports, kinds, sources)
+		return showConnections(ctx, standaloneMatrixAt(sources.input, output, *plain, *configPath), sources.input, *endpoint, *configPath, *longOutput, *noMCP, flagWasProvided(flags, "endpoint"), transports, kinds, sources)
 	}
 	report, err := collectList(ctx, *endpoint, *configPath, *noMCP, transports, kinds, sources)
 	if err != nil {

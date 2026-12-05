@@ -53,6 +53,7 @@ type terminalCommandActivity interface {
 // attachInputPump is its sole stdin/Console reader; menu, path, and transfer
 // modes consume only the pump's ordered results and never read stdin directly.
 type attachInputDispatcher struct {
+	region             *matrixRegion
 	pendingWrites      func() bool
 	menuView           *attachmentMenuView
 	paused             *pausedOutput
@@ -368,7 +369,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 		for _, action := range d.controller.Process([]byte{value}) {
 			switch action.Kind {
 			case interactive.ActionMenuEcho:
-				if d.writeLocal == nil || d.writeLocal(action.Data) != nil {
+				if d.writeLocal == nil || d.menuEcho(action.Data) != nil {
 					d.cancelAttach()
 					return false
 				}
@@ -381,6 +382,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 					return d.resumeTerminalInput() && flushRemote()
 				}
 			case interactive.ActionEscapePending:
+				d.region = nil
 				d.paused.pause()
 				if d.menuView != nil && d.menuView.screen != nil && d.menuView.screen.bar.setMenu(true) != nil {
 					d.cancelAttach()

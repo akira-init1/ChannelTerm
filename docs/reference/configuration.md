@@ -404,7 +404,7 @@ timestamps = false
 [file_transfer]
 directory_mode = "ask"
 [cli]
-menu_refresh = "append"
+menu_refresh = "inline"
 ```
 
 Profiles live in `connections/serial.toml` and `connections/ssh.toml` under the directory containing the selected global file. Each uses version 1. Each `[[connections]]` table requires a stable ID, case-sensitive unique name and protocol endpoint. Serial requires `port`. SSH requires `user` and an unbracketed `host`. Profiles accept their protocol's connection settings, an optional `display` table and an optional `channel_id` reference. Saving a reference grants no authority. Only the builtin backend is supported. Names must be trimmed, contain at most 128 UTF-8 bytes and avoid controls and the reserved `CP-` prefix.
@@ -426,9 +426,9 @@ known_hosts = "~/.ssh/known_hosts"
 
 ## Precedence and saving
 
-Explicit connection options override profile fields, user defaults and built-in defaults in that order. An explicit endpoint skips the default profile. An explicit profile and a conflicting endpoint cause an error. An omitted SSH identity list permits default key discovery. An empty list disables discovery. SSH timeouts use Go durations. Zero disables keepalives or write timeouts. Serial display accepts the CLI's canonical encodings and text or hex view. SSH shells use UTF-8 text. Directory transfer mode accepts `ask`, `tar` or `files`. Menu refresh accepts `append`.
+Explicit connection options override profile fields, user defaults and built-in defaults in that order. An explicit endpoint skips the default profile. An explicit profile and a conflicting endpoint cause an error. An omitted SSH identity list permits default key discovery. An empty list disables discovery. SSH timeouts use Go durations. Zero disables keepalives or write timeouts. Serial display accepts the CLI's canonical encodings and text or hex view. SSH shells use UTF-8 text. Directory transfer mode accepts `ask`, `tar` or `files`. Menu refresh defaults to `inline` on capable terminals. Select `append` to retain each menu in history.
 
-Run `channelterm config` in a terminal to edit user defaults. The Serial, SSH, terminal and file pages save through the same revision-checked store. The CLI page shows the supported append mode. Storage information displays the selected path and revision. After a conflict, refresh and review the values before submitting the edit again. Redirected input never acts as menu keystrokes.
+Run `channelterm config` in a terminal to edit user defaults. The Serial, SSH, terminal and file pages save through the same revision-checked store. The CLI page edits the preferred menu refresh mode. Storage information displays the selected path and revision. After a conflict, refresh and review the values before submitting the edit again. Redirected input never acts as menu keystrokes.
 
 Use `channelterm config --help` for the local JSON interface. Mutations require the exact revision returned by a previous read. Pass flags before the scope and action. The read-only `serial resolve` and `ssh resolve` actions take request overrides as JSON on stdin (use `{}` for none) and return effective connection settings and field sources. For example, in PowerShell:
 

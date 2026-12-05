@@ -34,8 +34,8 @@ func (d UserDefaults) validate() error {
 	if d.SchemaVersion != 2 {
 		return fmt.Errorf("unsupported config.toml schema_version %d; preserve the original and review it before initializing version 2", d.SchemaVersion)
 	}
-	if !allowedSetting(d.CLI.MenuRefresh, "append") {
-		return errors.New("cli.menu_refresh must be append")
+	if !allowedSetting(d.CLI.MenuRefresh, "inline", "append") {
+		return errors.New("cli.menu_refresh must be inline or append")
 	}
 	if !allowedSetting(d.SSH.Defaults.Backend, "builtin") {
 		return errors.New("ssh.defaults.backend must be builtin")

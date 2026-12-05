@@ -13,7 +13,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 )
 
-// renderWidth measures the output at each append, including after a terminal resize.
+// renderWidth measures the output for each frame, including after a terminal resize.
 func (c matrixConsole) renderWidth() int {
 	if c.outputTerminal != nil {
 		if size, err := terminalinput.ReadSize(c.outputTerminal); err == nil {
@@ -46,8 +46,7 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 		}
 	}
 	render := func() error {
-		_, err := io.WriteString(c.out, page.Render(c.renderWidth(), c.prompt != nil))
-		return err
+		return c.frame(page.Render(c.renderWidth(), c.prompt != nil))
 	}
 	if err := render(); err != nil {
 		return false, err
@@ -109,7 +108,7 @@ func matrixNavigation() []interactive.Field {
 }
 
 func (c matrixConsole) help(ctx context.Context, page interactive.Page) error {
-	if _, err := io.WriteString(c.out, page.Help()); err != nil {
+	if err := c.frame(page.Help()); err != nil {
 		return err
 	}
 	for {

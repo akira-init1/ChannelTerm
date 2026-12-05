@@ -10,7 +10,7 @@ import (
 
 const columnGap = 3
 
-// Render formats one append-only local page. The caller reads the prompt
+// Render formats one local page. The caller reads the prompt
 // separately so redirected snapshots can omit all interactive controls.
 func (p Page) Render(width int, hints bool) string {
 	if width <= 0 {

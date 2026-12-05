@@ -94,7 +94,7 @@ func defaultSection(d *config.UserDefaults, key string) defaultsSection {
 		mode, _ := p.Mode()
 		return defaultsSection{"File preferences", []profileProperty{{"m", "Directory mode", "directory_mode", "text"}}, &d.FileTransfer, map[string]any{"directory_mode": mode}}
 	default:
-		return defaultsSection{title: "CLI preferences", saved: &d.CLI}
+		return defaultsSection{"CLI preferences", []profileProperty{{"m", "Menu refresh (inline/append)", "menu_refresh", "text"}}, &d.CLI, map[string]any{"menu_refresh": "inline"}}
 	}
 }
 
@@ -126,9 +126,6 @@ func editDefaultsPage(ctx context.Context, c matrixConsole, path, key string) er
 			row.Cells = append(row.Cells, v)
 		}
 		switch key {
-		case "c":
-			page.Fields = append(page.Fields, interactive.Field{Label: "Menu refresh"})
-			row.Cells = append(row.Cells, "append")
 		case "h":
 			page.Fields = append(page.Fields, interactive.Field{Label: "Backend"}, interactive.Field{Label: "Identity files"})
 			paths := "Default key discovery"

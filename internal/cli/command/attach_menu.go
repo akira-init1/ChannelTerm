@@ -69,8 +69,14 @@ func (d *attachInputDispatcher) drawMenu() error {
 			page.Menu[i] += " (N/A)"
 		}
 	}
-	_, err := io.WriteString(c.out, "\n"+page.Render(c.renderWidth(), true)+terminalMenuPrompt)
-	return err
+	body := page.Render(c.renderWidth(), true)
+	if c.region == nil {
+		body = "\n" + body
+	}
+	if err := c.frame(body); err != nil {
+		return err
+	}
+	return d.menuEcho([]byte(terminalMenuPrompt))
 }
 
 func terminalMenu(scope string) interactive.Page {
@@ -82,7 +88,16 @@ func terminalMenu(scope string) interactive.Page {
 // The line editor obtains all bytes from the existing attachment pump. A
 // completed response owns its read batch, including any bytes after Enter/Esc.
 func (d *attachInputDispatcher) localConsole() matrixConsole {
-	out := menuWriter{write: d.writeLocal}
+	var out io.Writer = menuWriter{write: d.writeLocal}
+	file, _ := d.console.(*os.File)
+	if d.region == nil && file != nil && d.menuView != nil && d.menuView.screen != nil && d.transferDone == nil {
+		d.region = newMatrixRegion(file, out, d.menuView.configPath, d.menuView.screen)
+	}
+	echo := out
+	if d.region != nil {
+		out = d.region
+		echo = matrixEcho{d.region}
+	}
 	read := func(ctx context.Context, prompt string, fresh bool) (string, error) {
 		if d.pump == nil || d.pump.results == nil {
 			return "", io.EOF
@@ -96,7 +111,11 @@ func (d *attachInputDispatcher) localConsole() matrixConsole {
 		if fresh {
 			minTime = time.Now()
 		}
-		if _, err := io.WriteString(out, prompt); err != nil {
+		editor := echo
+		if fresh {
+			editor = out
+		}
+		if _, err := io.WriteString(editor, prompt); err != nil {
 			return "", err
 		}
 		var batch []byte
@@ -131,11 +150,11 @@ func (d *attachInputDispatcher) localConsole() matrixConsole {
 			}
 			return b, nil
 		}
-		line, err := terminalinput.ReadMatrixResponse(ctx, next, out)
-		_, e := io.WriteString(out, "\r\n")
+		line, err := terminalinput.ReadMatrixResponse(ctx, next, editor)
+		_, e := io.WriteString(editor, "\r\n")
 		return line, errors.Join(err, e)
 	}
-	c := matrixConsole{nested: true, out: out, prompt: func(ctx context.Context, s string) (string, error) { return read(ctx, s, false) }, confirm: func(ctx context.Context, s string) (bool, error) {
+	c := matrixConsole{region: d.region, nested: true, out: out, prompt: func(ctx context.Context, s string) (string, error) { return read(ctx, s, false) }, confirm: func(ctx context.Context, s string) (bool, error) {
 		line, err := read(ctx, s, true)
 		if errors.Is(err, terminalinput.ErrPromptEscape) {
 			return false, nil
@@ -346,4 +365,12 @@ func (d *attachInputDispatcher) controlPage(c matrixConsole) error {
 			return err
 		}
 	}
+}
+
+func (d *attachInputDispatcher) menuEcho(data []byte) error {
+	if d.region != nil {
+		_, err := (matrixEcho{d.region}).Write(data)
+		return err
+	}
+	return d.writeLocal(data)
 }

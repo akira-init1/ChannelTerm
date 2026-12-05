@@ -13,6 +13,7 @@ import (
 // The dispatcher owns input encoding. Changes to either direction are made
 // by that dispatcher while the output lock excludes the reader and timer.
 type terminalPresentation struct {
+	generation uint64 // Increments under mu when a writer can move the display cursor.
 	mu         sync.Mutex
 	out        io.Writer
 	codec      terminalCodec
@@ -35,6 +36,9 @@ func newTerminalPresentation(original, out io.Writer, bar *statusBar, d attachme
 	}
 	render := terminalOutputWriter(out, p.renderer)
 	p.timestamps = newPromptTimestampRenderer(func(data []byte) error {
+		if len(data) > 0 {
+			p.generation++
+		}
 		if err := render(data); err != nil {
 			return err
 		}
@@ -48,6 +52,7 @@ func newTerminalPresentation(original, out io.Writer, bar *statusBar, d attachme
 func (p *terminalPresentation) writeTerminal(data []byte) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.generation++
 	decoded, err := p.codec.output(data, false)
 	if err != nil {
 		return err
@@ -88,6 +93,7 @@ func (p *terminalPresentation) writeLocal(data []byte) error {
 }
 
 func (p *terminalPresentation) writePlain(data []byte) error {
+	p.generation++
 	if err := writeAll(p.out, data); err != nil {
 		return err
 	}

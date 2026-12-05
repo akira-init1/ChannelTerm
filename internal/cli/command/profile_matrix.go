@@ -23,6 +23,7 @@ import (
 // matrixConsole owns local line input only while an external management page
 // is active. An attached terminal supplies its own input dispatcher.
 type matrixConsole struct {
+	region          *matrixRegion
 	nested          bool
 	attachProfile   func(context.Context, config.UserDefaults, mcpListedSession) error
 	scanPorts       func(context.Context) ([]serialtransport.Port, error)
@@ -36,6 +37,9 @@ type matrixConsole struct {
 }
 
 func standaloneMatrix(input io.Reader, output io.Writer, plain bool) matrixConsole {
+	return standaloneMatrixAt(input, output, plain, "")
+}
+func standaloneMatrixAt(input io.Reader, output io.Writer, plain bool, path string) matrixConsole {
 	console := matrixConsole{out: output}
 	in, inOK := input.(*os.File)
 	out, outOK := output.(*os.File)
@@ -45,12 +49,18 @@ func standaloneMatrix(input io.Reader, output io.Writer, plain bool) matrixConso
 	if plain || !inOK || in == nil || console.outputTerminal == nil || !term.IsTerminal(int(in.Fd())) {
 		return console
 	}
+	console.region = newMatrixRegion(out, output, path, nil)
+	var echo io.Writer = output
+	if console.region != nil {
+		console.out = console.region
+		echo = matrixEcho{console.region}
+	}
 	console.prompt = func(ctx context.Context, prompt string) (string, error) {
-		data, err := terminalinput.ReadMatrixLine(ctx, in, output, prompt)
+		data, err := terminalinput.ReadMatrixLine(ctx, in, echo, prompt)
 		return string(data), err
 	}
 	console.confirm = func(ctx context.Context, prompt string) (bool, error) {
-		return terminalinput.Confirm(ctx, in, output, prompt)
+		return terminalinput.Confirm(ctx, in, console.out, prompt)
 	}
 	return console
 }
@@ -84,7 +94,7 @@ func runProfileListAt(ctx context.Context, protocol string, args []string, input
 			return err
 		}
 	}
-	console := standaloneMatrix(input, output, *plain || *jsonMode)
+	console := standaloneMatrixAt(input, output, *plain || *jsonMode, *path)
 	console.nested = nested
 	console.hostEndpoint = endpoint
 	if !*jsonMode {
@@ -201,12 +211,14 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 						return false, err
 					}
 					if live != nil {
+						c.terminalOutput()
 						return true, c.attachProfile(ctx, defaults, *live)
 					}
 				}
 				if open == nil {
 					return false, errOpenFromAttachment
 				}
+				c.terminalOutput()
 				return true, open(defaults, list, cmd.ID)
 			}
 			if cmd.Key == "i" {

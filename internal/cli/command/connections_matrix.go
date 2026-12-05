@@ -228,13 +228,15 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 		// Starting another terminal here would create a competing input reader.
 		attached := c.attachProfile != nil
 		if !attached && sources.listPorts != nil {
-			c.openDiscovered = discoveredOpener(input, c.out, path, endpoint, existing, func(context.Context) ([]serialtransport.Port, error) { return sources.listPorts() })
+			c.openDiscovered = func(ctx context.Context, draft config.SerialConnection, d config.UserDefaults) error {
+				return discoveredOpener(input, c.terminalOutput(), path, endpoint, existing, func(context.Context) ([]serialtransport.Port, error) { return sources.listPorts() })(ctx, draft, d)
+			}
 		}
 		useSession := func(row mcpListedSession) error {
 			if attached {
 				return c.attachProfile(ctx, snapshot.defaults, row)
 			}
-			return openReviewedSession(ctx, input, c.out, path, endpoint, snapshot.defaults, row)
+			return openReviewedSession(ctx, input, c.terminalOutput(), path, endpoint, snapshot.defaults, row)
 		}
 		if attached {
 			page.RowDefault = "switch to an open Session"
@@ -259,7 +261,7 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 						}
 						return true, showProfileList(ctx, c, false, path, config.SSHStore(path), sshProfilePage, nil)
 					}
-					return true, runProfileListAt(ctx, protocol, []string{"--config", path}, input, c.out, endpoint, existing, true)
+					return true, runProfileListAt(ctx, protocol, []string{"--config", path}, input, c.terminalOutput(), endpoint, existing, true)
 				case "a":
 					return true, showSessionList(ctx, child, input, endpoint)
 				case "c":
@@ -307,7 +309,7 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				if attached {
 					return false, errOpenFromAttachment
 				}
-				return true, openSerialProfile(ctx, input, c.out, path, endpoint, existing, snapshot.defaults, snapshot.serial, v.ID)
+				return true, openSerialProfile(ctx, input, c.terminalOutput(), path, endpoint, existing, snapshot.defaults, snapshot.serial, v.ID)
 			}
 			for _, v := range snapshot.ssh.Connections {
 				if sel.ID != "ssh:"+v.ID {
@@ -335,7 +337,7 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				if attached {
 					return false, errOpenFromAttachment
 				}
-				return true, openSSHProfile(ctx, input, c.out, path, endpoint, existing, snapshot.defaults, snapshot.ssh, v.ID)
+				return true, openSSHProfile(ctx, input, c.terminalOutput(), path, endpoint, existing, snapshot.defaults, snapshot.ssh, v.ID)
 			}
 			for _, row := range snapshot.sessions {
 				if sel.ID != "session:"+row.ID+"\x00"+row.Generation {
@@ -404,6 +406,7 @@ func draftDiscoveredPort(ctx context.Context, c matrixConsole, path string, port
 			if err := verifyProfileSnapshot(path, store, list.Revision, d.Revision); err != nil {
 				return err
 			}
+			c.terminalOutput()
 			return c.openDiscovered(ctx, v, d)
 		}
 	}

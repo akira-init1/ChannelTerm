@@ -174,7 +174,7 @@ func showSessionList(ctx context.Context, c matrixConsole, input io.Reader, endp
 					if err != nil {
 						return false, err
 					}
-					return true, openReviewedSession(ctx, input, c.out, path, endpoint, d, row)
+					return true, openReviewedSession(ctx, input, c.terminalOutput(), path, endpoint, d, row)
 				}
 			}
 			return false, errSessionListChanged

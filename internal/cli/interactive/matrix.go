@@ -36,7 +36,7 @@ type Row struct {
 	Cells []string
 }
 
-// Page is an append-only view. A property page operates on a single object,
+// Page is a local management snapshot. A property page operates on a single object,
 // so its fields omit the row number. Only RowDefault accepts a bare list row.
 type Page struct {
 	Title, Scope, Prompt, Revision string

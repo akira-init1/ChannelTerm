@@ -41,7 +41,7 @@ func runConfiguration(ctx context.Context, args []string, input io.Reader, outpu
 		}
 	}
 	if flags.NArg() == 0 && !flagWasProvided(flags, "revision") && !flagWasProvided(flags, "id") {
-		return showConfiguration(ctx, standaloneMatrix(input, output, false), *path)
+		return showConfiguration(ctx, standaloneMatrixAt(input, output, false, *path), *path)
 	}
 	if flags.NArg() != 2 {
 		return errors.New("config requires a scope and action; see config --help")
