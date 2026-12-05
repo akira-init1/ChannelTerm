@@ -45,6 +45,31 @@ func TestStatusBarSplitSequencesAndUnicode(t *testing.T) {
 	}
 }
 
+func TestFooterSuspendsDuringLocalMenu(t *testing.T) {
+	var out bytes.Buffer
+	b := testStatusBar(&out)
+	if err := b.update("online"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "\x1b[23;1H") {
+		t.Fatal("startup moved input to bottom", out.String())
+	}
+	if err := b.setMenu(true); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	_, _ = b.Write([]byte("menu\r\n"))
+	_ = b.update("updated")
+	if out.String() != "menu\r\n" {
+		t.Fatal(out.String())
+	}
+	_ = b.setMenu(false)
+	_ = b.update("updated")
+	if !strings.Contains(out.String(), "updated") {
+		t.Fatal(out.String())
+	}
+}
+
 func TestStatusBarUnsupportedControlsRestoreBeforeForwarding(t *testing.T) {
 	for _, control := range []string{"\x1b[2J", "\x1b[H", "\x1b[24;1H", "\x1b[?1049h", "\x1b[?6h", "\x1b[1;24r", "\x1b]0;title\a", "\x1b7", "\x1b[" + strings.Repeat("1", 80), "\v", "\u009b2J", string([]byte{0xff})} {
 		for split := 0; split <= len(control); split++ {

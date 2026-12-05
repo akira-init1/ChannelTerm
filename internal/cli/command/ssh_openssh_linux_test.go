@@ -168,13 +168,11 @@ func (p *sshPTYProcess) waitExit(success bool) {
 
 func (p *sshPTYProcess) ready() string {
 	p.t.Helper()
-	p.wait(0, "SSH Session SSH-1")
+	p.wait(0, "Press Ctrl+] to open the menu.")
 	p.write("stty -echo; unset PROMPT_COMMAND; PS1='CT> '; printf '\\n__CT_READY__\\n'\r")
 	output := p.wait(0, "\r\n__CT_READY__\r\n")
-	for _, line := range strings.Split(output, "\n") {
-		if strings.HasPrefix(line, "Shared Host: ") {
-			return strings.Fields(line)[2]
-		}
+	if endpoint := sshTestEndpoint(output); endpoint != "" {
+		return endpoint
 	}
 	p.t.Fatal("SSH sharing endpoint missing")
 	return ""

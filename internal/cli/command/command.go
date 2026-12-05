@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
+	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -1099,7 +1100,7 @@ func writeConnectionStatus(output io.Writer, port string, baudRate int) error {
 	// Raw mode disables the local terminal's automatic LF-to-CRLF conversion.
 	// This status is local CLI output, unlike serial RX data, so it must include
 	// explicit CRLF delimiters to keep subsequent local lines at column zero.
-	return writeAll(output, []byte(fmt.Sprintf("Connected: %s @ %d\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\n[ChannelTerm] Ctrl+] Menu\r\n", port, baudRate)))
+	return writeAll(output, []byte(fmt.Sprintf("[ChannelTerm] Connected\r\n  Endpoint:   %s @ %d\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\n", interactive.CellText(port), baudRate)))
 }
 
 // writeDisconnectStatus keeps local status separate from unmodified remote

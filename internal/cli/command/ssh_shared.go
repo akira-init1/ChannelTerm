@@ -52,9 +52,7 @@ func runSharedSSH(ctx context.Context, endpoint string, c sshtransport.Config, l
 	if err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(output, "SSH Session %s\nShared Host: %s\nCtrl+] q detaches. Reattach: channelterm attach %s --endpoint %s\n", id, endpoint, id, endpoint); err != nil {
-		return err
-	}
+
 	return runAttachedSession(ctx, endpoint, id, display, input, output, newMCPAttachSession, interrupts, nil)
 }
 

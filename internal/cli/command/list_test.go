@@ -341,7 +341,7 @@ func TestGlobalDiscoveredPortOffersCreationWithoutInventingSSH(t *testing.T) {
 		}
 		if len(keys) == 4 {
 			got := out.String()
-			if !strings.Contains(got, "Serial: 1 | SSH: 0") || !strings.Contains(got, "1e: Create profile") || strings.Contains(got, "Edit saved profile") {
+			if !strings.Contains(got, "Serial: 1 | SSH: 0") || !strings.Contains(got, "e: Create profile") || strings.Contains(got, "Edit saved profile") {
 				t.Fatal(got)
 			}
 		}

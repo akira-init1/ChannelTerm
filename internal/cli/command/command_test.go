@@ -531,7 +531,7 @@ func TestRunSerialForwardsOutputAndClosesOnCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
-	if got := output.String(); got != "Connected: COM3 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\n[ChannelTerm] Ctrl+] Menu\r\nready\nDisconnected.\r\n" {
+	if got := output.String(); got != "[ChannelTerm] Connected\r\n  Endpoint:   COM3 @ 115200\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\nready\nDisconnected.\r\n" {
 		t.Errorf("output = %q, want CRLF status, unchanged serial data, and disconnect status", got)
 	}
 	wantConfig := serialtransport.Config{Port: "COM3", BaudRate: 115200, DataBits: 7, Parity: serialtransport.ParityEven, StopBits: serialtransport.StopBitsTwo, FlowControl: serialtransport.FlowControlNone}
@@ -552,7 +552,7 @@ func TestRunSerialSeparatesDisconnectStatusFromUnterminatedRemoteOutput(t *testi
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
-	if got := output.String(); got != "Connected: COM8 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\n[ChannelTerm] Ctrl+] Menu\r\nroot@board:~# \r\nDisconnected.\r\n" {
+	if got := output.String(); got != "[ChannelTerm] Connected\r\n  Endpoint:   COM8 @ 115200\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\nroot@board:~# \r\nDisconnected.\r\n" {
 		t.Errorf("output = %q, want disconnect status on a new line", got)
 	}
 }
@@ -628,7 +628,7 @@ func TestRunSerialDoesNotWakeRemoteByDefault(t *testing.T) {
 			if got := terminal.writtenData(); len(got) != 0 {
 				t.Errorf("default connection wrote %q, want no remote input", got)
 			}
-			if !strings.HasPrefix(output.String(), "Connected: COM8 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\n[ChannelTerm] Ctrl+] Menu\r\n") {
+			if !strings.HasPrefix(output.String(), "[ChannelTerm] Connected\r\n  Endpoint:   COM8 @ 115200\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\n") {
 				t.Errorf("output = %q, want connection status", output.String())
 			}
 		})
@@ -1081,7 +1081,7 @@ func TestWriteConnectionStatusUsesCRLF(t *testing.T) {
 	if err := writeConnectionStatus(&output, "/dev/ttyUSB0", 115200); err != nil {
 		t.Fatalf("writeConnectionStatus() error = %v", err)
 	}
-	if got := output.String(); got != "Connected: /dev/ttyUSB0 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\n[ChannelTerm] Ctrl+] Menu\r\n" {
+	if got := output.String(); got != "[ChannelTerm] Connected\r\n  Endpoint:   /dev/ttyUSB0 @ 115200\r\n  Host:       Private\r\n\r\nPress Ctrl+] to open the menu.\r\n" {
 		t.Errorf("status = %q, want explicit CRLF delimiters", got)
 	}
 }

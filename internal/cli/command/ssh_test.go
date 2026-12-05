@@ -171,12 +171,7 @@ func TestSSHCommandSharesShellWithAttach(t *testing.T) {
 	commandDone := make(chan error, 1)
 	go func() { commandDone <- Run(ctx, append([]string{"ssh"}, args...), input, &output, io.Discard) }()
 	got := waitSSHOutput(t, &output, "test-shell$ ")
-	var endpoint string
-	for _, line := range strings.Split(got, "\n") {
-		if strings.HasPrefix(line, "Shared Host: ") {
-			endpoint = strings.Fields(line)[2]
-		}
-	}
+	endpoint := sshTestEndpoint(got)
 	if endpoint == "" {
 		t.Fatalf("sharing endpoint missing: %s", got)
 	}
@@ -344,12 +339,7 @@ func TestSSHCommandTerminationClosesLiveObservers(t *testing.T) {
 	commandDone := make(chan error, 1)
 	go func() { commandDone <- runSSH(ctx, args, input, &output, interrupts) }()
 	got := waitSSHOutput(t, &output, "test-shell$ ")
-	var endpoint string
-	for _, line := range strings.Split(got, "\n") {
-		if strings.HasPrefix(line, "Shared Host: ") {
-			endpoint = strings.Fields(line)[2]
-		}
-	}
+	endpoint := sshTestEndpoint(got)
 	observer, err := newMCPAttachSession(sshTestClientContext(t, ctx), endpoint, "SSH-1")
 	if err != nil {
 		t.Fatal(err)
@@ -447,12 +437,7 @@ func TestSSHAndAttachAcrossProcesses(t *testing.T) {
 	var ownerOutput, attachedOutput lockedBuffer
 	ownerInput, waitOwner := start(append([]string{"ssh"}, args...), &ownerOutput)
 	got := waitSSHOutput(t, &ownerOutput, "test-shell$ ")
-	var endpoint string
-	for _, line := range strings.Split(got, "\n") {
-		if strings.HasPrefix(line, "Shared Host: ") {
-			endpoint = strings.Fields(line)[2]
-		}
-	}
+	endpoint := sshTestEndpoint(got)
 	attachedInput, waitAttached := start([]string{"attach", "SSH-1", "--endpoint", endpoint, "--highlight=false"}, &attachedOutput)
 	waitSSHOutput(t, &attachedOutput, "test-shell$ ")
 	if _, err := ownerInput.Write([]byte("uname -a\n")); err != nil {

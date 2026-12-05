@@ -182,9 +182,14 @@ func TestSSHRepeatedOwnerExitReleasesWorkers(t *testing.T) {
 
 func sshTestEndpoint(output string) string {
 	for _, line := range strings.Split(output, "\n") {
-		if strings.HasPrefix(line, "Shared Host: ") {
-			return strings.Fields(line)[2]
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "Host:") {
+			continue
 		}
+		if _, location, ok := strings.Cut(line, " ("); ok {
+			return "http://" + strings.TrimSuffix(location, ")")
+		}
+		return defaultMCPEndpoint
 	}
 	return ""
 }

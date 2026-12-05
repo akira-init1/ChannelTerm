@@ -273,9 +273,6 @@ func runAttachmentView(ctx context.Context, endpoint, id string, display attachm
 			fmt.Fprintf(output, "\r\nDetached from %q. The Host manages device release; check channelterm list or use channelterm release for explicit closure.\r\n", remote.id)
 		}
 	}()
-	if err := writeTemporaryHostNotice(output, attached); err != nil {
-		return err
-	}
 	bar := newConsoleStatusBar(input, output, display.statusBar)
 	rawInput, stopInputEcho, err := terminalinput.MakeRaw(input)
 	if err != nil {

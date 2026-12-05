@@ -1580,7 +1580,9 @@ and [control semantics](mcp-tools.md#session-control).
 
 ### Connected management menu
 
-Human Matrix pages start with a `[ChannelTerm]` title and show the review scope on a separate line. Blank lines separate the table, input guidance, shortcuts and local prompt. Tables have a rule below the column headings. On narrow terminals, labelled records keep each row number and its full values together.
+Human Matrix pages start with a `[ChannelTerm]` title immediately followed by the scope. Row operations and page operations have separate shortcut groups. Prefix a row operation with its displayed number. Property forms accept the key alone. Tables have a rule below the column headings. On narrow terminals, labelled records keep each row number and its full values together.
+
+The connection banner identifies the endpoint, shared Session reference when available, and Host lifetime. The footer releases its scrolling region while the local menu is open. Remote output resumes after leaving the menu.
 
 Shortcuts read left to right, with up to three aligned columns. Refreshing after a resize measures the new width and can reduce the layout to two columns or one. For example, on a populated profile list, `1n=Bench` sets the first name and `1n` opens its editor. A Boolean field such as `[w] Write` uses `1w+` or `1w-`. Property pages omit the row number. Empty lists show only available page actions.
 

@@ -35,11 +35,7 @@ func TestSSHOpensSecondSessionOnForegroundHost(t *testing.T) {
 		return &out, keys, done
 	}
 	output, owner, ownerDone := start(defaultMCPListen, first)
-	_, after, ok := strings.Cut(output.String(), "Shared Host: ")
-	if !ok {
-		t.Fatal("missing Host address")
-	}
-	endpoint := strings.Fields(after)[0]
+	endpoint := sshTestEndpoint(output.String())
 	for i, flag := range second {
 		if flag == "--listen" {
 			second = append(second[:i], second[i+2:]...)

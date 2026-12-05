@@ -85,13 +85,32 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 // connectionBanner reads only the exact live registration. An unavailable
 // inventory does not invalidate an attachment that the Host already accepted.
 func (s *mcpAttachSession) connectionBanner(ctx context.Context, owner bool) string {
-	host := "Shared"
-	if owner || s.temporaryHost {
+	host := "Existing local Host"
+	impact := "Quitting detaches this terminal; Host retention policy still applies."
+	if owner {
 		host = "Temporary"
+		impact = "Closing the owner attachment stops this Host and its shared sessions.\r\nAfter closing this Host, start a persistent Host with:\r\n  cterm mcp --transport http"
+	} else if s.temporaryHost {
+		host = "Temporary"
+		impact = "Quitting detaches this terminal. Closing the owner stops this Host and its shared sessions."
 	}
-	target := interactive.CellText(s.reference)
+	if s.endpoint != defaultMCPEndpoint {
+		host += " (" + hostAuthority(s.endpoint) + ")"
+	}
+	channel, target := "Unknown", "Unknown"
 	if row, err := s.reviewedRegistration(ctx); err == nil {
-		target = bindingLabel(row) + " | " + interactive.CellText(row.Endpoint) + " | " + interactive.CellText(row.Reference)
+		channel, target = bindingLabel(row), interactive.CellText(row.Endpoint)
+		if row.SerialWire != "" {
+			target += " @ " + interactive.CellText(row.SerialWire)
+		}
 	}
-	return fmt.Sprintf("[ChannelTerm] %s | Host: %s (%s)\r\n[ChannelTerm] Ctrl+] Menu\r\n", target, host, publicHostLocation(s.endpoint))
+	return fmt.Sprintf("[ChannelTerm] Connected\r\n  Channel:    %s\r\n  Endpoint:   %s\r\n  Session:    %s\r\n  Host:       %s\r\n\r\n%s\r\nPress Ctrl+] to open the menu.\r\n", channel, target, interactive.CellText(s.reference), host, impact)
+}
+
+func hostAuthority(endpoint string) string {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Host == "" {
+		return "Unknown"
+	}
+	return interactive.CellText(u.Host + u.EscapedPath())
 }

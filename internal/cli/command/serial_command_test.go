@@ -43,7 +43,7 @@ func TestSerialOpensResolvedSettingsOnExistingHost(t *testing.T) {
 	}
 	wire := <-opened
 	want := serialtransport.Config{Port: "COM21", BaudRate: 19200, DataBits: 7, Parity: "even", StopBits: "2", FlowControl: "hardware"}
-	if wire != want || !strings.Contains(out.String(), "Shared Session created") {
+	if wire != want || strings.Contains(out.String(), "Shared Session created") {
 		t.Fatalf("wire=%+v output=%q", wire, &out)
 	}
 }

@@ -23,16 +23,16 @@ import (
 // one incomplete UTF-8/CSI unit; unknown controls permanently restore full-screen
 // output before forwarding the original bytes. It never receives device input.
 type statusBar struct {
-	column                  int
-	failure                 error
-	mu                      sync.Mutex
-	output                  io.Writer
-	size                    terminalinput.Size
-	measure                 func() (terminalinput.Size, error)
-	pending                 []byte
-	observedTail            []byte
-	active, started, closed bool
-	text, disabled          string
+	column                        int
+	failure                       error
+	mu                            sync.Mutex
+	output                        io.Writer
+	size                          terminalinput.Size
+	measure                       func() (terminalinput.Size, error)
+	pending                       []byte
+	observedTail                  []byte
+	active, started, closed, menu bool
+	text, disabled                string
 }
 
 // newConsoleStatusBar requires real interactive input/output and known geometry.
@@ -50,15 +50,15 @@ func newConsoleStatusBar(input io.Reader, output io.Writer, enabled bool) *statu
 	return &statusBar{output: output, size: size, measure: func() (terminalinput.Size, error) { return terminalinput.ReadSize(out) }, active: enabled, text: "Control unknown | Ctrl+] Menu"}
 }
 
-// startLocked scrolls existing screen contents into scrollback rather than
-// clearing them, creating two blank rows for a prompt and the local footer.
-// This limited presentation requires an ordinary primary terminal screen.
+// Reserve the footer without placing the terminal cursor at the bottom of an
+// otherwise empty window. CUU followed by IND keeps a cursor already in the
+// scrolling region in place and scrolls a bottom-row cursor into that region.
 func (b *statusBar) startLocked() error {
-	if b.started || !b.active {
+	if b.started || !b.active || b.menu {
 		return nil
 	}
 	b.started = true
-	if err := writeAll(b.output, []byte(fmt.Sprintf("\x1b[%d;1H\r\n\r\n\x1b[1;%dr\x1b[%d;1H", b.size.Rows, b.size.Rows-1, b.size.Rows-1))); err != nil {
+	if err := writeAll(b.output, []byte(fmt.Sprintf("\r\n\x1b7\x1b[1;%dr\x1b8\x1b[1A\x1bD", b.size.Rows-1))); err != nil {
 		return err
 	}
 	return b.drawLocked(b.text)
@@ -244,6 +244,9 @@ func (b *statusBar) Write(p []byte) (int, error) {
 	}
 	data := append(b.pending, p...)
 	b.pending = nil
+	if b.menu {
+		return len(p), writeAll(b.output, data)
+	}
 	if b.closed || !b.active {
 		b.observeDisabled(data)
 		if err := writeAll(b.output, data); err != nil {
@@ -286,7 +289,7 @@ func (b *statusBar) Write(p []byte) (int, error) {
 func (b *statusBar) update(text string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.closed || !b.active {
+	if b.closed || !b.active || b.menu {
 		return nil
 	}
 	if err := b.checkSizeLocked(); err != nil {
@@ -303,6 +306,37 @@ func (b *statusBar) update(text string) error {
 	}
 	b.text = text
 	return b.drawLocked(text)
+}
+
+// setMenu releases the footer while local prompts own the screen. Keep the
+// user's preference independent so Settings can change it during the pause.
+func (b *statusBar) setMenu(menu bool) error {
+	if b == nil {
+		return nil
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.menu == menu {
+		return nil
+	}
+	if err := b.checkSizeLocked(); err != nil {
+		return err
+	}
+	b.menu = menu
+	if menu && b.active && b.started {
+		err := errors.Join(b.drawLocked(""), writeAll(b.output, []byte("\x1b7\x1b[r\x1b8")))
+		b.started = false
+		b.column = 0
+		// An unfinished device escape cannot safely be interleaved with menu text.
+		if len(b.pending) > 0 {
+			b.active = false
+			b.disabled = "incomplete terminal sequence at menu entry"
+			err = errors.Join(err, writeAll(b.output, b.pending))
+			b.pending = nil
+		}
+		return err
+	}
+	return nil
 }
 
 // setEnabled releases the reserved row on request. Reactivation requires a
@@ -369,7 +403,11 @@ func (b *statusBar) observeDisabled(data []byte) {
 	}
 }
 
-func (b *statusBar) enabled() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.active && !b.closed }
+func (b *statusBar) enabled() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.active && !b.closed && !b.menu
+}
 
 // Close restores the full scrolling region exactly once and flushes incomplete
 // device bytes only after restoration. The underlying output stays caller-owned.

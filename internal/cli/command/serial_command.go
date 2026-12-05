@@ -171,13 +171,6 @@ func runSharedSerial(ctx context.Context, endpoint string, existing bool, p conf
 	if opened.ID == "" || opened.Ref == "" {
 		return errors.New("Host returned an incomplete serial registration; inspect session list before retrying")
 	}
-	action := "created"
-	if opened.Reused {
-		action = "reused"
-	}
-	if _, err := fmt.Fprintf(output, "Shared Session %s: %s (%s) @ %d\r\n", action, opened.Ref, p.Port, *p.BaudRate); err != nil {
-		return err
-	}
 	return runAttachedSession(ctx, endpoint, opened.Ref, display, input, output, attach, interrupts, nil)
 }
 

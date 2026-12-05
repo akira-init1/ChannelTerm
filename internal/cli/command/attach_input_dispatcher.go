@@ -135,6 +135,10 @@ func (d *attachInputDispatcher) run() {
 			continue
 		}
 		if d.mode == attachInputModeAttach && !d.controller.MenuOpen() {
+			if d.menuView != nil && d.menuView.screen != nil && d.menuView.screen.bar.setMenu(false) != nil {
+				d.cancelAttach()
+				return
+			}
 			if err := d.paused.resume(); err != nil {
 				d.cancelAttach()
 				return
@@ -370,6 +374,10 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 				}
 			case interactive.ActionEscapePending:
 				d.paused.pause()
+				if d.menuView != nil && d.menuView.screen != nil && d.menuView.screen.bar.setMenu(true) != nil {
+					d.cancelAttach()
+					return false
+				}
 				if !flushRemote() || d.writeLocal == nil || d.drawMenu() != nil {
 					d.cancelAttach()
 					return false

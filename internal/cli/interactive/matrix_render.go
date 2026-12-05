@@ -18,18 +18,18 @@ func (p Page) Render(width int, hints bool) string {
 	}
 	sections := []string{"[ChannelTerm] " + CellText(p.Title)}
 	if p.Scope != "" {
-		sections = append(sections, CellText(p.Scope))
-	}
-	if p.Summary != "" {
-		sections = append(sections, CellText(p.Summary))
+		sections[0] += "\n" + CellText(p.Scope)
 	}
 	if len(p.Rows) == 0 && p.EmptyMessage != "" {
 		sections = append(sections, p.EmptyMessage)
 	} else if len(p.Fields) > 0 {
 		sections = append(sections, p.table(width))
 	}
+	if p.Summary != "" {
+		sections = append(sections, p.Summary)
+	}
 	if hints {
-		if guide := p.guide(); guide != "" {
+		if guide := p.guide(width); guide != "" {
 			sections = append(sections, guide)
 		}
 		if keys := p.shortcuts(width); keys != "" {
@@ -140,7 +140,7 @@ func (p Page) table(width int) string {
 	return strings.Join(records, "\n\n")
 }
 
-func (p Page) guide() string {
+func (p Page) guide(width int) string {
 	var lines []string
 	if p.Instruction != "" {
 		return p.Instruction
@@ -179,7 +179,11 @@ func (p Page) guide() string {
 		if value.ExampleValue != "" {
 			example = key + "=" + value.ExampleValue + " or " + example
 		}
-		lines = append(lines, "(key) = Set value")
+		if boolean != nil && cellWidth(lines[len(lines)-1]+" | (key) = Set value") <= width {
+			lines[len(lines)-1] += " | (key) = Set value"
+		} else {
+			lines = append(lines, "(key) = Set value")
+		}
 		examples = append(examples, "Example: "+example)
 	}
 	if len(examples) == 0 && len(p.RowActions) > 0 {
@@ -193,14 +197,15 @@ func (p Page) guide() string {
 }
 
 func (p Page) shortcuts(width int) string {
+	var sections []string
 	var labels []string
 	if len(p.Rows) > 0 {
-		prefix := "1"
-		if p.Property {
-			prefix = ""
-		}
 		for _, f := range p.RowActions {
-			labels = append(labels, prefix+f.heading())
+			labels = append(labels, f.heading())
+		}
+		if len(labels) > 0 && !p.Property {
+			sections = append(sections, "Row actions (prefix with row number):\n"+shortcutGrid(labels, width))
+			labels = nil
 		}
 	}
 	for _, f := range p.Actions {
@@ -209,6 +214,13 @@ func (p Page) shortcuts(width int) string {
 	if p.EscapeLabel != "" {
 		labels = append(labels, "Esc: "+p.EscapeLabel)
 	}
+	if len(labels) > 0 {
+		sections = append(sections, "Page actions:\n"+shortcutGrid(labels, width))
+	}
+	return strings.Join(sections, "\n\n")
+}
+
+func shortcutGrid(labels []string, width int) string {
 	for cols := min(3, len(labels)); cols > 0; cols-- {
 		var rows [][]string
 		for start := 0; start < len(labels); start += cols {

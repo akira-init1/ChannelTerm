@@ -314,9 +314,7 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 		err = errors.Join(err, <-resizeDone)
 	}()
 	endpoint := httpEndpoint(listener.Addr().String(), defaultMCPPath)
-	if _, err := fmt.Fprintf(output, "SSH Session %s (%s)\nShared Host: %s (Bearer authentication required)\nAttach: channelterm attach %s --endpoint %s\nCtrl+] q closes this Host and its Sessions.\n", opened.Info.Metadata.Reference, opened.Info.Metadata.Endpoint, endpoint, opened.Info.Metadata.Reference, endpoint); err != nil {
-		return err
-	}
+
 	// Keep HTTP available while the owner detaches, even if the process
 	// context is cancelled. The deferred cleanup below then stops the Host.
 	serverCtx, stopServer := context.WithCancel(context.WithoutCancel(hostCtx))

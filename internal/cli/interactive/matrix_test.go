@@ -58,11 +58,11 @@ func TestMatrixSectionsAndPlainSnapshot(t *testing.T) {
 		{Key: "n", Label: "Name", Kind: Value, ExampleValue: "Bench"}, {Key: "w", Label: "Write", Kind: Boolean}},
 		Rows: []Row{{ID: "first", Cells: []string{"Lab", "OFF"}}}, RowActions: []Field{{Key: "i", Label: "Details", Kind: ActionField}},
 		Actions: []Field{{Key: "a", Label: "Add", Kind: ActionField}, {Key: "q", Label: "Quit", Kind: ActionField}}}
-	plain := "[ChannelTerm] Profiles\n\nLocal\n\n#   (n) Name   [w] Write\n-   --------   ---------\n1   Lab        OFF\n"
+	plain := "[ChannelTerm] Profiles\nLocal\n\n#   (n) Name   [w] Write\n-   --------   ---------\n1   Lab        OFF\n"
 	if got := p.Render(80, false); got != plain {
 		t.Fatalf("plain output:\n%s", got)
 	}
-	want := plain + "\nEnter a row number to connect.\n[key] +/- Enable/Disable\n(key) = Set value\n\nExample: 1w+ or 1w- for Write.\nExample: 1n=Bench or 1n to edit Name.\n\n1i: Details   a: Add   q: Quit\n\n"
+	want := plain + "\nEnter a row number to connect.\n[key] +/- Enable/Disable | (key) = Set value\n\nExample: 1w+ or 1w- for Write.\nExample: 1n=Bench or 1n to edit Name.\n\nRow actions (prefix with row number):\ni: Details\n\nPage actions:\na: Add   q: Quit\n\n"
 	if got := p.Render(80, true); got != want {
 		t.Fatalf("interactive output:\n%s", got)
 	}
@@ -89,7 +89,7 @@ func TestShortcutColumnsFollowDisplayWidth(t *testing.T) {
 		{20, "a: 板   b: Go\nc: Up   d: On\ne: e\u0301x   f: No"},
 		{12, "a: 板\nb: Go\nc: Up\nd: On\ne: e\u0301x\nf: No"},
 	} {
-		if got := p.Render(tc.width, true); got != "[ChannelTerm] Menu\n\nEnter a shortcut.\n\n"+tc.keys+"\n\n" {
+		if got := p.Render(tc.width, true); got != "[ChannelTerm] Menu\n\nEnter a shortcut.\n\nPage actions:\n"+tc.keys+"\n\n" {
 			t.Errorf("width %d:\n%s", tc.width, got)
 		}
 	}
