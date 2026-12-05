@@ -32,9 +32,10 @@ type Tool interface {
 // function calling: object properties, their primitive types, descriptions,
 // and required fields. Protocol adapters can serialize it directly.
 type InputSchema struct {
-	Type       string                   `json:"type"`
+	Type       string                   `json:"type,omitempty"`
 	Properties map[string]InputProperty `json:"properties,omitempty"`
 	Required   []string                 `json:"required,omitempty"`
+	OneOf      []InputSchema            `json:"oneOf,omitempty"` // mutually exclusive target selectors
 }
 
 // InputProperty describes a single property within an InputSchema object.

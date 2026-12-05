@@ -1,0 +1,32 @@
+{
+  "id": "opencode",
+  "name": "OpenCode",
+  "executable": "opencode",
+  "website": "https://opencode.ai/",
+  "logo": "logo.svg",
+  "capabilityIncludes": ["opencode mcp add", "opencode mcp list"],
+  "auth": [],
+  "repair": { "adapter": "opencode", "scopes": ["user", "project"] },
+  "operations": [],
+  "guide": {
+    "docs": "https://opencode.ai/docs/mcp-servers/",
+    "configEnv": "OPENCODE_CONFIG",
+    "configDirectory": "opencode",
+    "file": "opencode.json",
+    "versions": {
+      "1": {
+        "docs": "https://opencode.ai/v1/docs/mcp-servers/",
+        "reason": "interactive",
+        "section": ["mcp"],
+        "verify": "opencode mcp list"
+      },
+      "2": {
+        "docs": "https://opencode.ai/docs/mcp-servers/",
+        "reason": "manual",
+        "section": ["mcp", "servers"],
+        "verify": "opencode mcp list"
+      }
+    }
+  },
+  "commands": { "version": ["--version"], "capability": ["mcp", "--help"] }
+}

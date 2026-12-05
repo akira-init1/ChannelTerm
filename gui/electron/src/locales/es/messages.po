@@ -1,0 +1,5340 @@
+msgid ""
+msgstr ""
+"POT-Creation-Date: 2026-10-24 20:32+0900\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: @lingui/cli\n"
+"Language: es\n"
+"Project-Id-Version: \n"
+"Report-Msgid-Bugs-To: \n"
+"PO-Revision-Date: \n"
+"Last-Translator: \n"
+"Language-Team: \n"
+"Plural-Forms: \n"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.actor"
+msgstr "Origen"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.agent"
+msgstr "Agente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.clientReport"
+msgstr "Informe de depuración del cliente (no es una auditoría completa)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.details"
+msgstr "Detalles"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.dropped"
+msgstr "Los registros del Host se sobrescribieron; faltan algunas observaciones."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.empty"
+msgstr "Aún no hay actividad conservada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.event"
+msgstr "Evento"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.hint"
+msgstr "Solo observaciones conservadas, no una auditoría completa. Las etiquetas de origen no son identidades de cliente verificadas. El contenido de entrada está oculto. Los informes de depuración son declaraciones del cliente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.history"
+msgstr "Historial inicial"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.observed"
+msgstr "Observado después"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.origin"
+msgstr "Observación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.other"
+msgstr "Otro / desconocido"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.select"
+msgstr "Conecte una sesión para consultar su actividad."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.system"
+msgstr "Sistema"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.time"
+msgstr "Hora del Host (UTC)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.title"
+msgstr "Actividad de la sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.truncated"
+msgstr "Se omitieron las filas más antiguas (límite de 200 filas)."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.user"
+msgstr "Usuario"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "activity.write"
+msgstr "Entrada escrita"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.action"
+msgstr "Acción"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.agent"
+msgstr "Agente"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.all"
+msgstr "Todo"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.baud"
+msgstr "Baudios"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.bytes_read"
+msgstr "Bytes leídos"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.bytes_written"
+msgstr "Bytes escritos"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.cancelled"
+msgstr "Cancelada"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.channel"
+msgstr "Canal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.channel_uses"
+msgstr "Canales usados recientemente"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.completed"
+msgstr "Completada"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.count"
+msgstr "Cantidad"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.current"
+msgstr "Terminal actual"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.device"
+msgstr "Dispositivo"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.direction"
+msgstr "Dirección"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.duration"
+msgstr "Duración"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.empty"
+msgstr "Sin actividad"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.exit_code"
+msgstr "Código de salida"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.failed"
+msgstr "Fallida"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.global"
+msgstr "Global"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.job_state"
+msgstr "Tarea de transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.kind"
+msgstr "Tipo"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.last_active"
+msgstr "Última actividad"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.loading"
+msgstr "Cargando la actividad de agentes…"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.more"
+msgstr "Más resultados"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.no_terminal"
+msgstr "Selecciona un terminal para ver la actividad de sus agentes."
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.progress"
+msgstr "Progreso (bytes)"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.recent"
+msgstr "Actividad reciente"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.recent_calls"
+msgstr "Llamadas recientes"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.requested_bytes"
+msgstr "Bytes solicitados"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.retry"
+msgstr "Reintentar"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.running"
+msgstr "En curso"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.running_calls"
+msgstr "Llamadas en curso"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.session"
+msgstr "Sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.size_bytes"
+msgstr "Tamaño (bytes)"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.status"
+msgstr "Estado"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.summary"
+msgstr "Operación"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.timeout"
+msgstr "Tiempo agotado"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.timeout_ms"
+msgstr "Límite (ms)"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.title"
+msgstr "Actividad de agentes"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool"
+msgstr "Herramienta MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_connect"
+msgstr "Conectar el canal SSH guardado"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_info"
+msgstr "Consultar el canal guardado"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.channel_list"
+msgstr "Listar canales guardados"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.client_instance"
+msgstr "Gestionar la presencia de instancias cliente"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_close"
+msgstr "Cerrar el puente GDB y la sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_list"
+msgstr "Listar puertos de puentes GDB externos"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_renew"
+msgstr "Renovar el puente GDB"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_report"
+msgstr "Comunicar actividad de GDB externo desde Codex"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_restore"
+msgstr "Verificar la restauración del terminal tras RSP"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_start"
+msgstr "Abrir un puente GDB externo"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_bridge_status"
+msgstr "Consultar el estado del puente GDB"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_command"
+msgstr "Controlar GDB"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_events"
+msgstr "Leer eventos de depuración"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_observation_register"
+msgstr "Registrar una observación de depuración externa"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_observation_report"
+msgstr "Comunicar una observación de depuración estructurada"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_overview"
+msgstr "Consultar el resumen de GDB"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_start"
+msgstr "Iniciar la depuración en espacio de usuario"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.debug_stop"
+msgstr "Finalizar la depuración en espacio de usuario"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.file_transfer"
+msgstr "Transferir archivos y directorios"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.file_transfer_list"
+msgstr "Listar resúmenes de transferencias de archivos"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.host_idle_status"
+msgstr "Consultar la política de inactividad del Host"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_acquire_lease"
+msgstr "Adquirir una concesión de sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_begin_file_transfer_cancel"
+msgstr "Iniciar la cancelación de una transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_close"
+msgstr "Cerrar una sesión de terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_control"
+msgstr "Controlar la sesión y la toma de control manual"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_enter_uboot"
+msgstr "Entrar en U-Boot"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_exec"
+msgstr "Ejecutar un comando de terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_export_diagnostics"
+msgstr "Exportar el diagnóstico de sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_file_transfer_checkpoint"
+msgstr "Comprobar el control de transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_get_connection_decision"
+msgstr "Consultar la decisión de conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_list_devices"
+msgstr "Listar dispositivos detectados"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_list_serial_ports"
+msgstr "Listar puertos serie"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_list_sessions"
+msgstr "Listar sesiones de terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_open_serial"
+msgstr "Abrir una sesión serie"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read"
+msgstr "Leer la salida del terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read_activity"
+msgstr "Leer la actividad de la sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read_device_events"
+msgstr "Leer eventos de dispositivo"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_read_diagnostic"
+msgstr "Descargar el archivo de diagnóstico"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_release_lease"
+msgstr "Liberar una concesión de sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_renew_lease"
+msgstr "Renovar una concesión de sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_report_file_transfer"
+msgstr "Comunicar un evento de transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_resolve_file_transfer_cancel"
+msgstr "Resolver la cancelación de una transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_session_attach"
+msgstr "Adjuntarse a una sesión de terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_session_detach"
+msgstr "Desadjuntarse de una sesión de terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_session_events"
+msgstr "Leer eventos de la sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait"
+msgstr "Esperar la salida del terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait_activity"
+msgstr "Esperar la actividad de la sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait_device_event"
+msgstr "Esperar un evento de dispositivo"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_wait_file_transfer"
+msgstr "Esperar el resultado de la transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_write"
+msgstr "Escribir entrada sin procesar en el terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.tool.terminal_write_leased"
+msgstr "Escribir en el terminal con una concesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.transport"
+msgstr "Transporte"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.unavailable"
+msgstr "La actividad de agentes no está disponible para este Host o credencial."
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.activity"
+msgstr "Actividad de la sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.cancel"
+msgstr "Cancelar"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.device"
+msgstr "Dispositivo"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.device_events"
+msgstr "Eventos de dispositivo"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.file_transfer"
+msgstr "Transferencia de archivos"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.interrupt"
+msgstr "Interrumpir"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.list"
+msgstr "Listar"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.output"
+msgstr "Salida del terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.receive"
+msgstr "Recibir"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.send"
+msgstr "Enviar"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.session_events"
+msgstr "Eventos de sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.start"
+msgstr "Iniciar"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.status"
+msgstr "Estado"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activityMonitor.value.wait"
+msgstr "Esperar"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.agentId"
+msgstr "ID del agente"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.all"
+msgstr "Toda la actividad"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.callId"
+msgstr "ID de la llamada"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.channelId"
+msgstr "ID del canal"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.close"
+msgstr "Ocultar barra lateral secundaria"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.current"
+msgstr "Sesión actual"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.finished"
+msgstr "Hora de finalización"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.scope"
+msgstr "Ámbito de actividad"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.sinceCall"
+msgstr "Desde el inicio de la llamada"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.started"
+msgstr "Hora de inicio"
+
+#. js-lingui-explicit-id
+#: src/shared/agent-activity-messages.ts
+msgid "activitySidebar.targetFilters"
+msgstr "Filtros de destino"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.absent"
+msgstr "No detectado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.absentHint"
+msgstr "Comprueba que el agente esté instalado y en PATH. También puedes seleccionar el ejecutable manualmente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.actions"
+msgstr "Acciones del ejecutable"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.active"
+msgstr "Credencial activa"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.addIdentity"
+msgstr "Crear identidad"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.advancedRepair"
+msgstr "Reparación avanzada de la configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.all"
+msgstr "Todos los agentes"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.authenticated"
+msgstr "Autenticado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.authFailed"
+msgstr "Error de autenticación de MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.available"
+msgstr "Sin registrar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.bearer"
+msgstr "Token Bearer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.changePath"
+msgstr "Cambiar ejecutable…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.check"
+msgstr "Comprobar conexión MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.checkAll"
+msgstr "Durante la comprobación, el agente puede iniciar sus otros servidores MCP habilitados o conectarse a ellos."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.choose"
+msgstr "Seleccionar manualmente…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.clearSearch"
+msgstr "Borrar búsqueda"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.configCopied"
+msgstr "Configuración de MCP copiada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.confirm"
+msgstr "Confirmar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.confirmRemove"
+msgstr "¿Eliminar de este agente el registro de ChannelTerm que coincide?"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.conflict"
+msgstr "Conflicto de configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.connected"
+msgstr "MCP conectado en la última comprobación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.connectionFailed"
+msgstr "Error de conexión de MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.connectionHint"
+msgstr "El registro refleja los ajustes guardados por la CLI. Compruebe la conexión de las herramientas en el agente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.connectionUnknown"
+msgstr "Estado de la conexión MCP desconocido"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.copyConfig"
+msgstr "Copiar configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.copyPath"
+msgstr "Copiar ruta"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.credential"
+msgstr "Credencial no disponible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.currentConfig"
+msgstr "Configuración del agente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.detect"
+msgstr "Volver a detectar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.detectionFailed"
+msgstr "Error de detección"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.detectOne"
+msgstr "Volver a detectar este agente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.displayName"
+msgstr "Nombre visible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.empty"
+msgstr "Ningún agente coincide"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.error"
+msgstr "No se pudo completar la operación. Compruebe el ejecutable y repita la detección."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.executablePath"
+msgstr "Ver ruta del ejecutable"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.failed"
+msgstr "Error al cambiar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field"
+msgstr "Ajuste"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field.auth"
+msgstr "Autenticación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field.endpoint"
+msgstr "Dirección y puerto"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field.name"
+msgstr "Nombre del servidor MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field.transport"
+msgstr "Transporte"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.field.variable"
+msgstr "Variable Bearer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.filter"
+msgstr "Filtrar agentes"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guide"
+msgstr "Guía de configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideCredential"
+msgstr "Configura el token del Host en el entorno que inicia el agente. La configuración hace referencia a"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideMerge"
+msgstr "Combina esta entrada con la siguiente configuración de usuario y conserva los ajustes existentes."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideReason.interactive"
+msgstr "Esta versión usa un asistente interactivo y carece de un comando CLI para eliminar servidores."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideReason.manual"
+msgstr "ChannelTerm no ha verificado el registro automático para esta versión. Combina la entrada manualmente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideReason.version"
+msgstr "La versión de la CLI es desconocida o incompatible. Comprueba la versión y sigue las instrucciones oficiales."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.guideVerify"
+msgstr "Verifica la conexión con el siguiente comando y luego llama a terminal_list_sessions en el agente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.automatic"
+msgstr "Generado automáticamente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.bearer"
+msgstr "Token Bearer independiente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeAnyway"
+msgstr "Cerrar y descartar el token"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.closeWarning"
+msgstr "Guarde una copia privada del token antes de cerrar. Si necesita otro token más adelante, vuelva a emitir la credencial en Identidades de agentes."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyEndpoint"
+msgstr "Copiar dirección"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.copyToken"
+msgstr "Copiar token"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.create"
+msgstr "Crear identidad y generar configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.created"
+msgstr "Identidad creada. Compruebe la conexión MCP desde su agente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.deliveryError"
+msgstr "No se pudo completar la acción con la credencial. Si la entrega ha caducado, vuelva a emitir la credencial en Identidades de agentes."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpoint"
+msgstr "Dirección del servicio MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.endpointCopied"
+msgstr "Dirección MCP copiada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.format"
+msgstr "Formato de configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.generic"
+msgstr "Adapte este ejemplo a los ajustes MCP de su agente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.invalidName"
+msgstr "Introduzca un nombre de hasta 128 bytes UTF-8 con caracteres visibles."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.issueError"
+msgstr "No se pudo confirmar la creación de la identidad. Revise Identidades de agentes antes de volver a intentarlo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.keepOpen"
+msgstr "Mantener abierto"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.preview"
+msgstr "Vista previa de la configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.remote"
+msgstr "Si el agente se ejecuta en otro equipo, use una dirección MCP accesible desde ese equipo. Localhost y las direcciones de bucle local solo funcionan en el equipo del Host."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.requiresHost"
+msgstr "Para crear una identidad, conéctese a un Host con permisos para administrar agentes."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.save"
+msgstr "Guardar configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.saved"
+msgstr "Configuración guardada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.title"
+msgstr "Conectar un agente de terceros"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.tokenCopied"
+msgstr "Token copiado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.type"
+msgstr "Agente de terceros"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.handoff.unverified"
+msgstr "Conexión sin verificar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.header"
+msgstr "La CLI recibirá el token como argumento y podría guardar una cabecera en texto plano."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.identities"
+msgstr "Identidades de agentes"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.incompatible"
+msgstr "CLI incompatible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.installed"
+msgstr "Instalado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.keep"
+msgstr "Conservar la configuración existente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.keepHint"
+msgstr "Esta CLI no tiene un método verificado para actualizar la entrada directamente. Edítala o cámbiale el nombre en el agente y vuelve a detectar."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "agent.legacyEntry"
+msgstr "Se conservará la entrada anterior de channelterm."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.manual"
+msgstr "Registro automático no disponible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.noneInstalled"
+msgstr "No se detectaron agentes instalados"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.openFolder"
+msgstr "Abrir carpeta contenedora"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.pathCopied"
+msgstr "Ruta del ejecutable copiada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.persist"
+msgstr "¿Guardar el token en el entorno de usuario de Windows o en un archivo privado que cargue el perfil de la shell en macOS y Linux? Esto puede reemplazar un valor existente de la variable indicada abajo. Después, inicia el agente desde una nueva shell de inicio de sesión."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.product"
+msgstr "Tipo de agente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.capability"
+msgstr "La CLI no indicó los comandos MCP requeridos. Elige una versión compatible o repite la detección."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.changed"
+msgstr "La configuración cambió o la revisión caducó. Cierra este diálogo y revisa la configuración actual."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.command"
+msgstr "La CLI del agente indicó un error. Comprueba su configuración y vuelve a detectar antes de cambiarla otra vez."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.credential"
+msgstr "La credencial del Host no está disponible o no se pudo guardar. Comprueba la conexión y el entorno de usuario."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.path"
+msgstr "ChannelTerm no pudo usar la ruta seleccionada. Selecciona la CLI correspondiente o restaura la detección automática."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.status"
+msgstr "ChannelTerm no pudo verificar la entrada MCP guardada. Revísala en el agente y vuelve a detectar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.verification"
+msgstr "La entrada guardada no coincide con el cambio solicitado. Repite la detección antes de cambiarla de nuevo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.reason.version"
+msgstr "La CLI no devolvió una versión legible. Comprueba el ejecutable y reintenta."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.register"
+msgstr "Registrar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.registered"
+msgstr "Registrado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.registeredToast"
+msgstr "Registro de MCP guardado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.remove"
+msgstr "Eliminar registro"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.removedToast"
+msgstr "Registro de MCP eliminado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.removeIdentity"
+msgstr "Eliminar identidad"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rename"
+msgstr "Cambiar nombre"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.replace"
+msgstr "Actualizar al Host actual"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.replaceHint"
+msgstr "La CLI reemplazará toda la entrada con ese nombre. Es posible que se pierdan los ajustes de esa entrada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.resolve"
+msgstr "Resolver conflicto"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.restorePath"
+msgstr "Restaurar detección automática"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.retry"
+msgstr "Reintentar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.revoked"
+msgstr "Credencial revocada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.revokeIdentity"
+msgstr "Revocar el token Bearer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.rotateIdentity"
+msgstr "Volver a emitir la credencial"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.scanDone"
+msgstr "Detección de agentes completada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.search"
+msgstr "Buscar por agente o CLI"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.selectIdentity"
+msgstr "Usar para la configuración local"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.server"
+msgstr "Servidor MCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.showAll"
+msgstr "Ver todos los agentes"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.targetConfig"
+msgstr "Host actual de ChannelTerm"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.title"
+msgstr "Agentes"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.unknown"
+msgstr "Estado de configuración desconocido"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.updateCredential"
+msgstr "Actualice la configuración o la variable de entorno del agente con el nuevo archivo de credenciales."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.bearer-env"
+msgstr "Variable de entorno Bearer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.bearer-header"
+msgstr "Cabecera Bearer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.configured"
+msgstr "Configurado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.disabled"
+msgstr "Deshabilitado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.enabled"
+msgstr "Habilitado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.headers"
+msgstr "Cabeceras personalizadas"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.none"
+msgstr "Ninguna"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.value.redacted"
+msgstr "Oculto"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "agent.working"
+msgstr "Comprobando…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "app.quit"
+msgstr "Salir de la GUI"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.bind"
+msgstr "Vincular a una sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.choose"
+msgstr "Seleccione la sesión verificada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.discoveryOnly"
+msgstr "Solo descubrimiento"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.empty"
+msgstr "No hay canales guardados visibles."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.title"
+msgstr "Canales guardados"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.unbound"
+msgstr "Sin sesión vinculada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "catalog.verify"
+msgstr "Verifique el dispositivo conectado antes de vincular este canal."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.auth"
+msgstr "Autenticación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.baud"
+msgstr "Velocidad en baudios"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/main/index.ts
+#: src/main/index.ts
+#: src/main/index.ts
+#: src/main/index.ts
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "connection.cancel"
+msgstr "Cancelar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.custom"
+msgstr "Personalizada…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.customBaud"
+msgstr "Velocidad de baudios personalizada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.dataBits"
+msgstr "Bits de datos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.flowControl"
+msgstr "Control de flujo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.host"
+msgstr "Nombre de host o IP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.identities"
+msgstr "Archivos de clave en el Host (uno por línea; vacío para valores predeterminados)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.inDevelopment"
+msgstr "En desarrollo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.invalid"
+msgstr "Revise la configuración de conexión."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.key"
+msgstr "Clave privada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.knownHosts"
+msgstr "Archivo known_hosts del Host (vacío para el predeterminado)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.label"
+msgstr "Nombre (opcional)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.new"
+msgstr "Nueva conexión..."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.newShell"
+msgstr "Nuevo terminal SSH"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.open"
+msgstr "Conectar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.opening"
+msgstr "Conectando…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.parity"
+msgstr "Paridad"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.passphrase"
+msgstr "Frase de contraseña de la clave (opcional)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.password"
+msgstr "Contraseña"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.port"
+msgstr "Puerto"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.protocol"
+msgstr "Protocolo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.savePreset"
+msgstr "Guardar conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.scan"
+msgstr "Buscar puertos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.scanning"
+msgstr "Buscando…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.serial"
+msgstr "Conexión serie"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.serialTab"
+msgstr "Serie"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.settings"
+msgstr "Ajustes de conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.share"
+msgstr "Ver una sesión existente en una pestaña nueva"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.ssh"
+msgstr "Conexión SSH"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.stopBits"
+msgstr "Bits de parada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.trust"
+msgstr "Los Hosts actualizados piden confirmación antes de confiar en una clave desconocida. Se rechazan claves cambiadas o revocadas. No se guardan credenciales."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "connection.user"
+msgstr "Nombre de usuario"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.allow"
+msgstr "Permitir operaciones de IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.allowed"
+msgstr "Pausa de IA desactivada · ningún trabajo reiniciado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.allowWarning"
+msgstr "¿Permitir nuevas operaciones de IA? No se reiniciarán los trabajos cancelados ni las entradas descartadas."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.ask"
+msgstr "Preguntar antes de tomar el control"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.close_failed"
+msgstr "Sesión original aislada. Falló la limpieza."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.close_unknown"
+msgstr "Sesión original aislada. Se desconoce el resultado de la limpieza."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.confirm"
+msgstr "Confirmar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.continue"
+msgstr "Continuar tarea de IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.dismiss"
+msgstr "Descartar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.failed"
+msgstr "Falló la recuperación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.foreign"
+msgstr "Otro operador controla esta sesión. Tome el control en los detalles de la sesión antes de reanudar la IA."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.humanPaused"
+msgstr "Control manual · IA en pausa"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.interrupt"
+msgstr "Interrumpir IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.manual"
+msgstr "🔒 Solo manual"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.mine"
+msgstr "Tomar el control"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.notPaused"
+msgstr "IA sin pausar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.operating"
+msgstr "IA en ejecución"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.paused"
+msgstr "IA en pausa"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.processing"
+msgstr "Solicitud pendiente · la entrada requiere confirmación del Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.protect"
+msgstr "Bloquear acceso de IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.query"
+msgstr "Consultar resultado original"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.resume"
+msgstr "Reanudar la IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closed"
+msgstr "Recuperación fallida · sesión original cerrada; el trabajo remoto puede continuar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.session_closing"
+msgstr "Sesión original aislada. Limpieza en curso."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.sshWarning"
+msgstr "¿Cancelar esta tarea SSH independiente? Su conexión dedicada se cerrará; las sesiones de terminal seguirán abiertas. Pueden quedar archivos parciales."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.stale"
+msgstr "La operación cambió o terminó. Actualizar y revisar antes de una nueva solicitud."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.stopping"
+msgstr "Deteniendo · recuperación pendiente; mantener la entrada en pausa"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.taken_over"
+msgstr "Recuperación confirmada · la IA sigue en pausa"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.takeover"
+msgstr "Tomar el control"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.title"
+msgstr "Control de sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.unavailable"
+msgstr "Control de sesión no disponible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.unknown"
+msgstr "Resultado sin confirmar o solicitud denegada. Consultar la solicitud original; no repetir la entrada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.waitLimit"
+msgstr "Espera máxima de IA (segundos)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "control.warning"
+msgstr "¿Detener esta operación capturada y tomar el control? La recuperación puede cerrar esta sesión. El trabajo remoto en segundo plano puede continuar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.client"
+msgstr "Cliente registrado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.configured"
+msgstr "Extremo configurado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.connected"
+msgstr "Conectado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.connecting"
+msgstr "Conectando"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.connection"
+msgstr "Conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.disconnected"
+msgstr "Desconectado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.empty"
+msgstr "No hay operaciones de depuración registradas"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.exited"
+msgstr "Finalizado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.filter"
+msgstr "Filtrar operaciones de depuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.lastState"
+msgstr "Último estado observado del destino"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.listening"
+msgstr "Esperando conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.loading"
+msgstr "Cargando resumen de depuración…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.locate"
+msgstr "Localizar Session"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.managed"
+msgstr "GDB gestionado por el Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.not_applicable"
+msgstr "No corresponde"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.observed"
+msgstr "Extremo observado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.offline"
+msgstr "Host desconectado; estado desconocido"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.operation"
+msgstr "ID de operación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.perspective.executor"
+msgstr "Ejecutor"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.perspective.host"
+msgstr "Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.perspective.remote"
+msgstr "Host remoto"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.recovering"
+msgstr "Recuperando terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.refresh"
+msgstr "Actualizar resumen de depuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.role.authenticated_bridge"
+msgstr "Extremo del puente autenticado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.role.local_forward"
+msgstr "Extremo de reenvío local"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.role.ssh"
+msgstr "Servidor SSH"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.role.target"
+msgstr "Extremo de depuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.running"
+msgstr "En ejecución"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.scope"
+msgstr "Solo operaciones registradas; sin explorar procesos ni puertos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.serial"
+msgstr "Serie"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.serial_bridge"
+msgstr "Puente RSP serie"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.session"
+msgstr "ID completo de Session"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.sessionMissing"
+msgstr "Session asociada no disponible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.source"
+msgstr "Fuente de evidencia"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.source.client_report"
+msgstr "Informe del cliente; sin verificar por el Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.source.host"
+msgstr "Observación del Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.source.manual"
+msgstr "Registro manual; sin observación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.ssh"
+msgstr "SSH"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.ssh_stdio"
+msgstr "GDB por SSH stdio"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.ssh_terminal"
+msgstr "GDB en terminal SSH"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.ssh_terminal_tcp"
+msgstr "GDB TCP en terminal SSH"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.ssh_tunnel"
+msgstr "GDB por túnel SSH"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.stale"
+msgstr "Observación desactualizada; estado actual desconocido"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.stopped"
+msgstr "Pausado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.targetState"
+msgstr "Estado del destino"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.tcp"
+msgstr "GDB por TCP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.title"
+msgstr "Depuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.tunnel"
+msgstr "Conexión del túnel"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.unassociated"
+msgstr "Sin Session asociada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.unavailable"
+msgstr "Resumen no disponible; el estado anterior está desactualizado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.unknown"
+msgstr "Desconocido"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "debug.updated"
+msgstr "Actualizado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "details.empty"
+msgstr "Conecte una sesión para ver sus detalles."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "details.endpoint"
+msgstr "Punto de conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "details.id"
+msgstr "ID de sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "details.lease"
+msgstr "Concesión activa"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "details.session"
+msgstr "Sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "details.state"
+msgstr "Estado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "details.title"
+msgstr "Detalles de la sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "details.transport"
+msgstr "Transporte"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.absent"
+msgstr "Ausente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.action"
+msgstr "Decisión de detección"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.action.ask"
+msgstr "Preguntar antes de conectar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.action.connect"
+msgstr "Apto para conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.action.deny"
+msgstr "Conexión denegada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.action.none"
+msgstr "Ninguna acción"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.boundary"
+msgstr "La detección no abre puertos ni envía bytes de sondeo. Solo se conocen las Sessions de este Host; la ocupación por otras aplicaciones y el acceso del SO siguen siendo desconocidos hasta un intento explícito de conexión."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.connected"
+msgstr "Ya conectado en este Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.details"
+msgstr "Detalles del dispositivo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.empty"
+msgstr "No hay dispositivos en el último escaneo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.explicit"
+msgstr "Seleccionar no conecta. Conectar es una solicitud explícita; la política de detección no es un permiso de acceso."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.externalUnknown"
+msgstr "No hay una Session en este Host; se desconocen la ocupación externa y el acceso."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.hide"
+msgstr "Ocultar detección"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.identity.runtime"
+msgstr "Datos de identidad insuficientes o contradictorios"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.identity.unknown"
+msgstr "Identidad no disponible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.identity.usb_path"
+msgstr "Identidad de ubicación USB, no identidad física"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.identity.usb_serial"
+msgstr "Identidad por número de serie USB"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.lastSeen"
+msgstr "Última observación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.limit"
+msgstr "Se muestran hasta 128 observaciones recientes de dispositivos."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.persistent"
+msgstr "ID persistente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.policy"
+msgstr "Política del Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.policy.ask"
+msgstr "Preguntar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.policy.auto"
+msgstr "Automática"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.policy.deny"
+msgstr "Denegar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.present"
+msgstr "Presente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.previous"
+msgstr "Punto de conexión anterior"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.refresh"
+msgstr "Actualizar dispositivos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.reselect"
+msgstr "Actualice y seleccione de nuevo el dispositivo, o introduzca un puerto manualmente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.runtimeOnly"
+msgstr "Solo en este proceso del Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.select"
+msgstr "Seleccionar este dispositivo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.stale"
+msgstr "La presencia es desconocida. Las observaciones guardadas pueden estar desactualizadas."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.title"
+msgstr "Detección de dispositivos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.unknown"
+msgstr "Desconocido"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.usbPath"
+msgstr "Ubicación USB"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "devices.usbSerial"
+msgstr "Número de serie USB"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.cancel"
+msgstr "Cancelar guardado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.cancelled"
+msgstr "Guardado cancelado."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "diagnostics.close"
+msgstr "Cerrar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.destination"
+msgstr "Elija un nombre nuevo. No se reemplazan archivos existentes. Las descargas se limitan a 16 MiB y se verifican con SHA-256."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.existing"
+msgstr "ID de diagnóstico existente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.existingHint"
+msgstr "El archivo existente puede contener datos sin procesar. Los ID caducan a los 15 minutos, al descartarse o al salir del Host."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.hint"
+msgstr "Exporta una instantánea conservada, no un registro continuo ni completo. No se sube ningún contenido."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.id"
+msgstr "ID de diagnóstico"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.invalid"
+msgstr "Introduzca un identificador DIAG- válido."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.raw"
+msgstr "Incluir salida y entradas sin procesar del terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.rawHint"
+msgstr "Desactivado por defecto. El contenido sin procesar puede incluir contraseñas u otros datos sensibles."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.save"
+msgstr "Guardar ZIP…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.saved"
+msgstr "ZIP guardado y verificado."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.saving"
+msgstr "Guardando y verificando…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.snapshot"
+msgstr "Instantánea de la sesión actual"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.source"
+msgstr "Origen del archivo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "diagnostics.title"
+msgstr "ZIP de diagnóstico…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.actions"
+msgstr "Acciones de conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.all"
+msgstr "Todas"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.allProtocols"
+msgstr "Todos los protocolos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.copy"
+msgstr "Duplicar conexión…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.editFailed"
+msgstr "No se pudo guardar el cambio. Compruebe el nombre, el espacio del historial y si la conexión sigue existiendo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.empty"
+msgstr "Todavía no se han usado conexiones."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.favorite"
+msgstr "Añadir a favoritos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.filter"
+msgstr "Estado de conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.focus"
+msgstr "Ir al terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.folderFailed"
+msgstr "No se pudo crear la carpeta. Use un nombre único de 1 a 128 caracteres. Puede crear hasta 256 carpetas."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.folderHint"
+msgstr "Seleccione o escriba un nombre de carpeta. Déjelo vacío para sacar la conexión de la carpeta."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.folderName"
+msgstr "Nombre de la carpeta"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.lan"
+msgstr "Red local"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.moveFolder"
+msgstr "Mover a una carpeta…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.newFolder"
+msgstr "Nueva carpeta"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.newSession"
+msgstr "Nueva sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.noHosts"
+msgstr "No hay hosts de confianza configurados."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.offline"
+msgstr "Desconectada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.online"
+msgstr "Conectada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.rename"
+msgstr "Cambiar nombre de conexión…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "directory.reorder"
+msgstr "Arrastra para reordenar o usa Alt+↑ / Alt+↓."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "display.fontFamily"
+msgstr "Familia de fuente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "display.fontSize"
+msgstr "Tamaño de fuente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "display.hint"
+msgstr "Fuente del terminal: 8–40 px. Ctrl+rueda cambia el tamaño. Se usan fuentes instaladas con alternativa monoespaciada. Los ajustes se guardan localmente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "display.monochrome"
+msgstr "Simple (blanco sobre negro)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "display.preview"
+msgstr "Vista previa del estilo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "display.semantic"
+msgstr "Predeterminado (colores de CLI)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "display.storageError"
+msgstr "No se pudo guardar la configuración de pantalla. Compruebe el almacenamiento local e inténtelo de nuevo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "display.styleHint"
+msgstr "Solo cambia la visualización local. El modo simple oculta los colores semánticos y remotos, conservando los controles del terminal y la selección. Cambiar el estilo conserva el contenido actual."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "display.terminalStyle"
+msgstr "Estilo del terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.advanced"
+msgstr "Opciones avanzadas de transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.cancel"
+msgstr "Cancelar transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.cancelled"
+msgstr "Cancelado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.cancelQuestion"
+msgstr "¿Cancelar esta transferencia?"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.chooseFile"
+msgstr "Elegir archivo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.chooseFolder"
+msgstr "Elegir carpeta"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.cleaning"
+msgstr "Finalizando"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.closeHint"
+msgstr "Finalice o cancele la operación en el panel antes de cerrar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.completed"
+msgstr "Completado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.completedFiles"
+msgstr "Archivos completados"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.continue"
+msgstr "Continuar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.directory"
+msgstr "Carpeta"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.directoryHint"
+msgstr "TAR no comprime y se extrae tras la transferencia. Ambos métodos generan carpetas."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.directoryQuestion"
+msgstr "Método de transferencia de carpetas"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.dropDestination"
+msgstr "Elija el directorio de destino y confirme las credenciales SSH para este lote."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.dropHint"
+msgstr "Suelte para enviar; la conexión serie usa el directorio actual del shell"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.dropUnavailable"
+msgstr "Seleccione una sesión disponible y termine la operación actual antes de soltar archivos."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.empty"
+msgstr "Aún no hay transferencias. Use el menú Sesión para enviar, recibir o reanudar una transferencia."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.failed"
+msgstr "Error"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.file"
+msgstr "Archivo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.idleHint"
+msgstr "Requiere una shell Linux inactiva. Abra carpetas con doble clic; no cambia el directorio del terminal."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.legacyCheckpoint"
+msgstr "Este punto de control antiguo no identifica el destino. Examine la instantánea o inicie una transferencia nueva."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.loading"
+msgstr "Leyendo carpeta…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.localIdentities"
+msgstr "Claves locales (una por línea; vacío usa los valores predeterminados)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.localKnownHosts"
+msgstr "Archivo known_hosts local (vacío usa el predeterminado)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.localTrust"
+msgstr "Solo se aceptan claves de host de confianza. Verifica la clave del servidor y establece la confianza con la CLI en este equipo antes de transferir."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.mode.ask"
+msgstr "Preguntar cada vez"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.mode.files"
+msgstr "Copiar archivos individualmente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.mode.tar"
+msgstr "Empaquetar como TAR y extraer"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.modeResumeConflict"
+msgstr "El modo por archivo no permite guardar puntos de reanudación. Desactive la reanudación o elija TAR."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.noCheckpoints"
+msgstr "No hay transferencias guardadas para este puerto."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.open"
+msgstr "Abrir"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.operationTimeout"
+msgstr "Tiempo límite en segundos (0 desactiva, máximo 86400)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.other"
+msgstr "No compatible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.outcome.confirmed"
+msgstr "Transferencia y verificación confirmadas."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.outcome.not_started"
+msgstr "La transferencia no se inició."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.outcome.unknown"
+msgstr "El estado final del destino es incierto. Revíselo antes de otra transferencia."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.overwrite"
+msgstr "Permitir reemplazar archivos existentes / combinar directorios"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "file.overwriteConfirm"
+msgstr "Confirmar sobrescritura de transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.overwriteHint"
+msgstr "La sobrescritura puede truncar archivos existentes. Una cancelación o un fallo puede dejar cambios parciales; revise el destino antes de reintentar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.parent"
+msgstr "Subir"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.payloadBytes"
+msgstr "Datos copiados (incluidos archivos parciales)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.preferenceHint"
+msgstr "Se comparte con la CLI del mismo usuario en este equipo. Se aplica a directorios por serie; SSH usa copia recursiva."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.protocol"
+msgstr "Protocolo de archivos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.publicationUncertain"
+msgstr "Publicación incierta. Revisa el destino manualmente; esta transferencia no se repetirá."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.receive"
+msgstr "Recibir del dispositivo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.receiveFolder"
+msgstr "Recibir esta carpeta"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.recursive"
+msgstr "Descargar un directorio recursivamente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.rememberMode"
+msgstr "Recordar para CLI y GUI"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.remotePath"
+msgstr "Ruta del dispositivo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.resumable"
+msgstr "Guardar un punto de control para reanudar manualmente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.resume"
+msgstr "Reanudar transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.resumeHint"
+msgstr "Las instantáneas ocupan espacio adicional. Reanude la transferencia en la sesión original mientras siga abierta. Compruebe primero la placa y el shell. Se verifican el origen y los bytes confirmados."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.running"
+msgstr "Operación en curso"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.safeReplace"
+msgstr "Preparar y reemplazar cada archivo (solo SFTP)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.safeReplaceHint"
+msgstr "Requiere permitir sobrescritura. Cada archivo se verifica antes de reemplazarlo; el directorio completo no es atómico. Una limpieza interrumpida puede dejar archivos temporales."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.saveFolder"
+msgstr "Elegir carpeta de destino"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.savePreference"
+msgstr "Guardar preferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.send"
+msgstr "Enviar al dispositivo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.sftpResume"
+msgstr "Reanudar un archivo parcial existente (SFTP)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.sftpResumeHint"
+msgstr "Solo archivos individuales. Seleccione el mismo origen y destino; los bytes existentes se verifican antes de continuar. SCP no permite reanudar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.sshHint"
+msgstr "Usa una conexión SSH independiente desde este equipo. Introduzca rutas locales de claves y known_hosts. No se guardan credenciales. Las copias se verifican con SHA-256; SCP requiere sha256sum remoto. Cancelar puede dejar archivos parciales."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.startBatch"
+msgstr "Iniciar transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.terminalDirectory"
+msgstr "Carpeta del terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.transferring"
+msgstr "Transfiriendo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.transfers"
+msgstr "Transferencias"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.truncated"
+msgstr "Se muestran las primeras 256 entradas."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.unknown"
+msgstr "Estado desconocido"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.verificationFailed"
+msgstr "La verificación SHA-256 falló. El destino no coincide con el origen."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.verifiedFiles"
+msgstr "Archivos verificados con SHA-256"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.verifying"
+msgstr "Verificando"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.wire"
+msgstr "Codificación de transferencia"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "file.wireHint"
+msgstr "Base64 requiere base64 y tr en el dispositivo. Raw es para enlaces compatibles de 8 bits sin XON/XOFF. El contenido del archivo no cambia."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.allow"
+msgstr "Autorizar operación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.effective"
+msgstr "Permisos efectivos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.key"
+msgstr "Ruta de la clave privada en el Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.lifetime"
+msgstr "Duración del permiso"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.login"
+msgstr "Política de conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.operation"
+msgstr "Operación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.persistent"
+msgstr "Persistente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.pin"
+msgstr "Huella de la clave del cliente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.refresh"
+msgstr "Actualizar permisos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.root"
+msgstr "Directorio raíz del Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.saveLogin"
+msgstr "Guardar política de conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.stopping"
+msgstr "Transferencias en proceso de detención"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.temporary"
+msgstr "Temporal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.title"
+msgstr "Permisos del Channel"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdraw"
+msgstr "Revocar permiso seleccionado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawAll"
+msgstr "Revocar todos los permisos de operación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "grants.withdrawOperation"
+msgstr "Revocar todos los permisos de esta operación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "help.clear"
+msgstr "Limpiar la vista local elimina el historial de desplazamiento local situado por encima de la línea actual. No envía comandos clear/reset y conserva el historial del Host."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "help.close"
+msgstr "Cerrar ayuda"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "help.connect"
+msgstr "El Host local se conecta o inicia automáticamente. Use Conexión > Nueva conexión para serie o SSH. Los endpoints de Host personalizados se conectan manualmente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "help.detach"
+msgstr "Cerrar una pestaña solo desadjunta esta vista. Desconectar o salir de la GUI mantiene en ejecución el Host y las sesiones compartidas."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "help.github"
+msgstr "ChannelTerm en GitHub"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "help.quick"
+msgstr "Ayuda rápida"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "help.title"
+msgstr "Uso de ChannelTerm"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.add"
+msgstr "Añadir regla"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.clear"
+msgstr "Vaciar esta lista"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.color"
+msgstr "Color"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.deleteTemplate"
+msgstr "Eliminar plantilla seleccionada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.down"
+msgstr "Bajar regla"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.enabled"
+msgstr "Activada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.hint"
+msgstr "Reglas locales de texto literal para esta conexión guardada. Las primeras tienen prioridad en solapamientos. Hasta 32 reglas de 128 unidades UTF-16 cada una. Se aplican al texto seguro futuro; ANSI, salida a pantalla completa, prompts y HEX no cambian."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.import"
+msgstr "Importar copias"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.invalid"
+msgstr "Revise texto, colores y nombre de plantilla. Límites: 32 reglas por lista, 10 plantillas y 64 unidades UTF-16 por nombre."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.remove"
+msgstr "Eliminar regla"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.replaceTemplate"
+msgstr "Reemplazar plantilla seleccionada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.save"
+msgstr "Guardar reglas de conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.saveError"
+msgstr "No se pueden guardar o cargar las reglas. El almacenamiento puede no estar disponible, estar lleno o haber cambiado en otra ventana. No se recreó la conexión guardada. Reintente desde este diálogo o cancele."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.saveTemplate"
+msgstr "Guardar como nueva plantilla"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.template"
+msgstr "Plantilla"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.templateHint"
+msgstr "La importación añade copias independientes. Guardar plantillas tiene efecto inmediato; no actualiza conexiones ya importadas. Guarde las reglas de conexión por separado."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.templateName"
+msgstr "Nombre de plantilla"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.templates"
+msgstr "Plantillas reutilizables"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.text"
+msgstr "Texto literal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.title"
+msgstr "Resaltar palabras clave…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "highlight.up"
+msgstr "Subir regla"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "history.hint"
+msgstr "Preajustes locales: seleccione, revise y conecte. Reintroduzca credenciales y rutas. Los perfiles serie se comparten con CLI."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "history.remove"
+msgstr "Olvidar conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "history.storageError"
+msgstr "No se guardó el historial. Revise el almacenamiento local; no repita una conexión exitosa."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "history.title"
+msgstr "Conexiones recientes y guardadas"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "history.unfavorite"
+msgstr "Quitar favorito"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.connect"
+msgstr "Conectar al host..."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.disconnect"
+msgstr "Desconectar del host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.releaseAll"
+msgstr "Liberar todas las conexiones del Host…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings"
+msgstr "Información del Host y conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.apply"
+msgstr "Guardar y desconectar esta ventana"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.available"
+msgstr "Disponible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.backgroundMCP"
+msgstr "Mantener MCP en segundo plano después de desconectar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.cli"
+msgstr "Versión de la CLI incluida"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.desktop"
+msgstr "Versión de escritorio"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.details"
+msgstr "Versiones y capacidades"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.endpoint"
+msgstr "Endpoint del Host local"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.hint"
+msgstr "Guardar desconecta esta ventana y descarta las entradas pendientes. Las demás ventanas y Sessions compartidas siguen abiertas. Conecte explícitamente después. Las ventanas nuevas heredan el endpoint de su ventana de origen; al reiniciar se usa el valor guardado. Solo se admite HTTP con IP numérica de loopback."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.override"
+msgstr "CHANNELTERM_GUI_ENDPOINT prevalece sobre los ajustes guardados. Cambie el entorno y reinicie para editar el endpoint."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.resize"
+msgstr "Tamaño del terminal remoto"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.transfers"
+msgstr "Transferencias de archivos gestionadas"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.unavailable"
+msgstr "No disponible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "host.settings.versions"
+msgstr "Desconocido indica que no hay una versión verificada. La versión de la CLI incluida requiere metadatos coincidentes del paquete; no identifica al Host en ejecución. Las capacidades describen esta conexión, no permisos para operar un dispositivo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "language.de"
+msgstr "Deutsch"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "language.en"
+msgstr "English"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "language.es"
+msgstr "Español"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "language.fr"
+msgstr "Français"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "language.ja"
+msgstr "日本語"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "language.ko"
+msgstr "한국어"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "language.ru"
+msgstr "Русский"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "language.system"
+msgstr "Seguir al sistema"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "language.zh-CN"
+msgstr "简体中文"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "language.zh-TW"
+msgstr "繁體中文"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "line.hint"
+msgstr "Hora local de primera observación del lote de salida y secuencia de líneas lógicas. No es la hora del dispositivo ni un historial completo. Las líneas ajustadas comparten metadatos; copiar incluye solo el texto del terminal."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "line.received"
+msgstr "Hora de recepción del sistema:"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "line.unavailable"
+msgstr "Los metadatos de línea se pausan en vistas HEX y de pantalla alternativa. Se conservan las opciones de visualización."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "line.unknown"
+msgstr "Hora histórica desconocida"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.delete"
+msgstr "Elegir un archivo de registro local para eliminar…"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "logs.deleteConfirm"
+msgstr "¿Mover el archivo de registro seleccionado a la papelera?"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.error.disk"
+msgstr "Error al escribir el registro. Compruebe espacio y permisos. Solo se confirman bytes indexados; los archivos parciales se conservan para revisarlos."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.error.source"
+msgstr "La captura terminó inesperadamente. Revise los rangos conservados en el índice; reconectar no reanudará esta grabación."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.failed"
+msgstr "Error de grabación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.format"
+msgstr "Formato de grabación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.gaps"
+msgstr "Huecos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.lifecycle"
+msgstr "Graba salida nueva desde el cursor inicial, incluso con pestañas ocultas o cerradas. Desconectar esta ventana o salir detiene la grabación. Los segmentos antiguos se eliminan al alcanzar el límite; los huecos se registran, sin inventar historial."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.open"
+msgstr "Grabación continua"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.raw"
+msgstr "Bytes originales (.bin)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.recording"
+msgstr "Grabando"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.recovery"
+msgstr "Cada segmento tiene un índice de cursores JSONL. Los registros completos confirman datos sincronizados. Tras un fallo, un marcador de grabación, índice ausente o última línea parcial indica una cola sin verificar. El texto es UTF-8 con sustitución de bytes inválidos y controles escapados; no es una captura del terminal."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.rotations"
+msgstr "Segmentos eliminados"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.segments"
+msgstr "Segmentos conservados"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.segmentSize"
+msgstr "Límite de datos e índice por segmento"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.start"
+msgstr "Elegir carpeta e iniciar grabación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.starting"
+msgstr "Iniciando grabación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.stop"
+msgstr "Detener grabación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.stopped"
+msgstr "Grabación detenida"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.stopping"
+msgstr "Deteniendo y guardando"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.text"
+msgstr "UTF-8 legible (.txt)"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "logs.trash"
+msgstr "Mover a la papelera"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "logs.warning"
+msgstr "La salida puede contener secretos, entradas repetidas por el dispositivo y bytes de transferencias. No se ocultan datos automáticamente. Las entradas no enviadas no se graban."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "menu.connection"
+msgstr "Conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "menu.help"
+msgstr "Ayuda"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "menu.host"
+msgstr "Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "menu.language"
+msgstr "Idioma"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "menu.session"
+msgstr "Sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "menu.settings"
+msgstr "Configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "menu.terminal"
+msgstr "Terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "menu.view"
+msgstr "Ver"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "menu.window"
+msgstr "Ventana"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "panel.close"
+msgstr "Ocultar panel"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "panel.resize"
+msgstr "Cambiar altura del panel inferior"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "paste.confirm"
+msgstr "Pegar en este destino"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "paste.stale"
+msgstr "El destino o el estado de entrada ha cambiado. Cancele este borrador, compruebe el destino y vuelva a pegar. No se envió nada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "paste.title"
+msgstr "Revisar pegado multilínea"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "paste.warning"
+msgstr "Este texto contiene saltos de línea y puede ejecutar comandos en el destino. Revíselo antes de pegar. Los bytes de escape aparecen como ␛; el texto confirmado conserva el tratamiento normal de pegado de xterm."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.grant"
+msgstr "Activar escritura"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.read"
+msgstr "Escritura desactivada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.revoke"
+msgstr "Desactivar escritura"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.saved"
+msgstr "Sin acceso · Permiso guardado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.scope"
+msgstr "Este ajuste de la credencial se aplica a las nuevas solicitudes. Cada operación sigue necesitando los permisos del recurso correspondiente. Las tareas ya autorizadas pueden continuar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.select"
+msgstr "Seleccionar un agente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.title"
+msgstr "Permisos de agentes"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.unsupported"
+msgstr "Este Host no permite gestionar permisos de agentes."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.updated"
+msgstr "Permisos del agente actualizados"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "permission.write"
+msgstr "Escritura activada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.default"
+msgstr "predeterminado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.hint"
+msgstr "Los perfiles usan la configuración CLI del Host. Cargar y guardar no abre puertos. El primer perfil guardado pasa a ser el predeterminado."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.load"
+msgstr "Actualizar perfiles"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.name"
+msgstr "Nombre del perfil"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.replace"
+msgstr "Permitir sobrescribir este nombre"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.save"
+msgstr "Guardar ajustes actuales"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.saved"
+msgstr "Configuración guardada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.select"
+msgstr "Aplicar perfil"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.setDefault"
+msgstr "Establecer como predeterminado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.title"
+msgstr "Perfiles serie"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.wake"
+msgstr "Enviar retorno de carro para activar al conectar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "profiles.wakeHint"
+msgstr "La activación permanece deshabilitada hasta seleccionarla aquí, incluso en perfiles que la habilitan. Al guardar se conserva esta selección."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.busy"
+msgstr "Hay una operación o concesión activa. Espere a que termine y actualice. Las entradas descartadas no se encolan para reenviarlas."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.cancelled"
+msgstr "La solicitud terminó o se canceló. Actualice para comprobar el resultado antes de otra acción; no reintente la entrada automáticamente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.closed"
+msgstr "El destino está cerrado o no disponible. Actualice y seleccione uno abierto; no se recreará automáticamente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.configuration"
+msgstr "Compruebe el punto de conexión del Host y la configuración local; después conéctese explícitamente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.connection_failed"
+msgstr "El Host no pudo abrir esta conexión. Compruebe los ajustes y actualice las sesiones antes de reintentar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.connection_uncertain"
+msgstr "El resultado de conexión es incierto. Actualice las sesiones y compruebe el resultado antes de otra solicitud; la solicitud no se repitió."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.control_stale"
+msgstr "El control cambió o la instancia caducó. Actualice y compruebe quién controla antes de introducir datos. Las entradas descartadas no se reenvían."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.device_changed"
+msgstr "El dispositivo seleccionado desapareció o cambió de identidad o punto de conexión. Actualice y vuelva a seleccionarlo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.diagnostic_unavailable"
+msgstr "Archivo de diagnóstico no disponible o solicitud fallida. Puede haber caducado o sido eliminado; cree una nueva instantánea."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.disconnected"
+msgstr "Compruebe el Host y reconéctese explícitamente. No se reintentó la entrada; su entrega puede ser incierta. Compruebe el estado remoto antes de introducir más datos."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.discovery_stale"
+msgstr "El escaneo del Host falló o está desactualizado. Actualice antes de seleccionar un dispositivo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.discovery_unavailable"
+msgstr "La detección no está disponible. Compruebe el Host; aún puede introducir un puerto manualmente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.host_companion_outdated"
+msgstr "El Host incluido está desactualizado o su compilación falló; se bloqueó el inicio automático. Termine el trabajo compartido y detenga el Host, ejecute npm run host:build en gui/electron y reinicie la interfaz."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.host_credential_invalid"
+msgstr "La identidad o las credenciales del Host no son válidas. Restaure una copia fiable o pida un diagnóstico al administrador del Host. No borre ni regenere credenciales sin conocer la causa."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.host_credential_missing"
+msgstr "Faltan las credenciales de administración local. Compruebe la cuenta y el directorio de configuración del Host. Termine el trabajo compartido antes de reiniciar el Host correspondiente. No borre la identidad ni reutilice un token compartido."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.host_credential_unreadable"
+msgstr "No se pueden leer las credenciales del Host. Compruebe los permisos y que la interfaz y el Host usan la misma cuenta y directorio de configuración. No se modificaron credenciales."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.host_identity_missing"
+msgstr "Falta la identidad del Host. Compruebe que la interfaz y el Host usan la misma cuenta y CHANNELTERM_HOST_CONFIG_DIR. Inicie el Host actualizado correspondiente y reintente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.incompatible"
+msgstr "Respuesta o capacidad del Host incompatible. Use versiones compatibles del escritorio y del Host."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.input_queue"
+msgstr "La cola de entrada está llena. Se descartó la entrada restante. Compruebe el destino antes de introducir más datos."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.invalid_input"
+msgstr "Compruebe los ajustes, la ruta y el destino. Corríjalos antes de volver a enviar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.profile_exists"
+msgstr "El perfil ya existe. Elija otro nombre o habilite explícitamente la sustitución para sobrescribirlo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.serial_busy"
+msgstr "El puerto está ocupado. Compruebe quién lo usa antes de reintentar; no se detuvo ningún proceso."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.serial_busy_or_denied"
+msgstr "El puerto está ocupado o se denegó el acceso; el controlador no puede distinguirlos. Compruebe la ocupación y los permisos."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.serial_not_found"
+msgstr "No se encontró el puerto. Actualice la detección y compruebe la conexión del dispositivo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.serial_open_failed"
+msgstr "No se pudo abrir el puerto. La causa es desconocida; compruebe el dispositivo y el diagnóstico del Host antes de reintentar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.serial_permission_denied"
+msgstr "El sistema operativo denegó el acceso al puerto. Compruebe los permisos antes de reintentar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.ssh_authentication"
+msgstr "Error de autenticación SSH. Compruebe la identidad seleccionada, la contraseña o la frase de la clave."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.ssh_host_key"
+msgstr "Clave del host SSH rechazada. Verifique la clave del servidor por un canal de confianza y actualice el archivo known_hosts del Host antes de conectar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.tool_error"
+msgstr "La operación falló. Compruebe el destino y los diagnósticos del Host; después actualice su estado. No reenvíe entradas cuyo resultado se desconoce."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "recovery.unauthorized"
+msgstr "Acceso denegado. Compruebe los permisos de las credenciales y quién tiene el control. No desactive la autenticación."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "release.detached"
+msgstr "Pestaña cerrada · el Host aún muestra la conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "release.empty"
+msgstr "Este Host no tiene conexiones abiertas."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "release.ended"
+msgstr "Registro original finalizado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "release.idle"
+msgstr "Esperando liberación por inactividad"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "release.keep"
+msgstr "La política del Host mantiene la conexión abierta"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "release.pending"
+msgstr "Liberando conexiones…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "release.rejected"
+msgstr "No liberada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "release.released"
+msgstr "Liberada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "release.unknown"
+msgstr "Resultado desconocido · actualice antes de reintentar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "search.case"
+msgstr "Distinguir mayúsculas"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "search.close"
+msgstr "Cerrar búsqueda (Escape)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "search.conflict"
+msgstr "Ctrl+Shift+F ya está asignado. Buscar no tiene atajo; use el menú Terminal o asigne otra tecla."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "search.hexScope"
+msgstr "Se busca el texto HEX mostrado, no los bytes binarios."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "search.limit"
+msgstr "Se alcanzó el límite de resultados"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "search.next"
+msgstr "Coincidencia siguiente (Enter)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "search.none"
+msgstr "Sin coincidencias"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "search.previous"
+msgstr "Coincidencia anterior (Shift+Enter)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "search.query"
+msgstr "Buscar texto conservado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "search.scope"
+msgstr "Solo se busca en el texto conservado del terminal actual."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "search.selectAll"
+msgstr "Seleccionar todo el texto conservado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.cancelled"
+msgstr "Cancelado antes del envío."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.choose"
+msgstr "Cargar un fragmento sin enviarlo"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "send.confirm"
+msgstr "Confirmar los bytes exactos para esta Session"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.data"
+msgstr "Contenido"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.ending"
+msgstr "Añadir final de línea"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.help"
+msgstr "El texto usa la codificación de esta vista. HEX acepta pares de bytes completos y espacios ASCII. El máximo es 4096 bytes, incluido el final de línea."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.loaded"
+msgstr "Fragmento cargado. Revíselo antes de enviarlo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.mode"
+msgstr "Formato de entrada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.name"
+msgstr "Nombre del fragmento"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.none"
+msgstr "Ninguno"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "send.noRetry"
+msgstr "No hay reintentos automáticos. Si falla o se cancela durante la entrega, revise el dispositivo antes de volver a enviar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.open"
+msgstr "Envío de depuración y fragmentos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.plaintext"
+msgstr "Acepto guardar este contenido sin cifrar en este equipo y reemplazar el mismo nombre. No guarde contraseñas ni secretos."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.preview"
+msgstr "Revisar y enviar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.remove"
+msgstr "Eliminar el fragmento indicado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.removed"
+msgstr "Fragmento eliminado."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.save"
+msgstr "Guardar o reemplazar fragmento"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.saved"
+msgstr "Fragmento guardado. No se envió nada."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "send.send"
+msgstr "Enviar estos bytes"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.sent"
+msgstr "Bytes aceptados por el Host:"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.snippets"
+msgstr "Fragmentos guardados"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "send.text"
+msgstr "Texto"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.attach"
+msgstr "Adjuntar sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.choose"
+msgstr "Adjuntar sesión..."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.close"
+msgstr "Cerrar Session compartida..."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.closeBusy"
+msgstr "Una operación activa impide el cierre. Finalícela y actualice las Sessions antes de reintentar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.closeConfirm"
+msgstr "Cerrar para todos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.closeFailed"
+msgstr "Cierre no confirmado. Cancele y actualice las Sessions para comprobar el resultado antes de reintentar. La solicitud no se repitió."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.closeStale"
+msgstr "Esta vista o Session ha finalizado. Cancele y actualice las Sessions. No se seleccionó otro destino."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.closeWarning"
+msgstr "Esto desconecta todos los clientes y puede interrumpir transferencias, depuración o procesos remotos. El Host puede cerrar una Session con Lease activa. Cerrar una pestaña solo desconecta esta vista. ¿Continuar?"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.emptyHint"
+msgstr "Use Sesión > Nueva conexión para abrir una sesión."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.files"
+msgstr "Transferencia de archivos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.info"
+msgstr "Información de la sesión..."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.refresh"
+msgstr "Actualizar sesiones"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "session.release"
+msgstr "Forzar la liberación de la conexión…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "settings.display"
+msgstr "Pantalla"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "settings.preferences"
+msgstr "Preferencias..."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "settings.shortcuts"
+msgstr "Atajos de teclado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "settings.transfers"
+msgstr "Transferencia de archivos"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "setup.after"
+msgstr "Después (sin datos sensibles)"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "setup.apply"
+msgstr "Confirmar cambio mediante archivo"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "setup.before"
+msgstr "Antes (sin datos sensibles)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.configure"
+msgstr "Previsualizar configuración o reparación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.confirm"
+msgstr "¿Aplicar esta configuración mediante el adaptador de archivos?"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.error.apply"
+msgstr "La configuración no se completó. Revise la recuperación y la configuración original antes de otro cambio."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.error.changed"
+msgstr "La configuración cambió después de la vista previa. Revise una vista previa nueva."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.error.companion"
+msgstr "El programa de configuración de clientes no está disponible. Actualice o recompile el CLI correspondiente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.error.configuration"
+msgstr "Configuración dañada, oculta por otra, inaccesible o ámbito/versión no compatible. Revise la configuración; no se realizó un reemplazo inseguro."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.error.permission"
+msgstr "El Host denegó el permiso. Revise la autorización; reemplazar credenciales no concede escritura."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.error.recovery"
+msgstr "Cambios externos o un fallo de limpieza impiden una recuperación segura. Conserve archivos y registros para revisión manual."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.inspect"
+msgstr "Ver configuración sin datos sensibles"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.intro"
+msgstr "Elija un cliente y un ámbito explícito. Antes de escribir, revise el archivo de destino exacto y los cambios sin datos sensibles en el diálogo nativo."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "setup.normalization"
+msgstr "Se reemplaza toda la entrada seleccionada. Se conservan los valores de los demás ajustes. La serialización normaliza el formato y elimina los comentarios TOML."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "setup.preserveNotice"
+msgstr "Ya existe una entrada. No cambiará porque no se seleccionó el reemplazo explícito."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.project"
+msgstr "Carpeta de proyecto seleccionada"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "setup.recover"
+msgstr "Revisar configuración interrumpida"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.replace"
+msgstr "Reemplazar explícitamente una entrada existente de ChannelTerm"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.result.applied"
+msgstr "Configuración guardada. Establezca la variable de entorno de la identidad y vuelva a cargar el cliente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.result.cancelled"
+msgstr "Cancelado. No se aplicó ninguna configuración."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.result.none"
+msgstr "No hay configuraciones interrumpidas que recuperar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.result.preserved"
+msgstr "Entrada existente conservada. Verifíquela o seleccione explícitamente su reemplazo para repararla."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.result.recovered_applied"
+msgstr "La operación interrumpida ya había guardado la configuración. Su credencial se conservó; recargue y verifique el cliente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.result.rolled_back"
+msgstr "El archivo no se publicó. La recuperación ha terminado."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.result.viewed"
+msgstr "Vista previa cerrada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.scope"
+msgstr "Ámbito de configuración"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.user"
+msgstr "Configuración del usuario"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "setup.working"
+msgstr "Comprobando configuración local…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "shortcuts.conflict"
+msgstr "Cada atajo debe ser único. Cambie o quite la asignación duplicada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "shortcuts.empty"
+msgstr "No hay atajos coincidentes"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "shortcuts.hint"
+msgstr "Seleccione un campo y pulse Ctrl o Command con una letra o un número; Alt y Mayús son opcionales. Se usan posiciones físicas de teclas. Los atajos aplicados se guardan localmente y funcionan en el terminal. Diálogos, menús, campos de texto e IME conservan sus propias teclas."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "shortcuts.invalid"
+msgstr "Use Ctrl o Command con una letra o un número. Los atajos habituales de edición y ventanas están reservados."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "shortcuts.remove"
+msgstr "Quitar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "shortcuts.reset"
+msgstr "Restaurar valores predeterminados"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "shortcuts.search"
+msgstr "Buscar atajos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "shortcuts.storageError"
+msgstr "No se pudieron guardar los atajos. Compruebe el acceso al almacenamiento local e inténtelo de nuevo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "shortcuts.unassigned"
+msgstr "Sin asignar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.agent"
+msgstr "Credencial de IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.correlation"
+msgstr "Destino e ID relacionados"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.declared"
+msgstr "declarado por el cliente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.endedPresence"
+msgstr "Instancia finalizada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.expiredPresence"
+msgstr "Instancia caducada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.host"
+msgstr "Tarea gestionada por el Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.initiator"
+msgstr "Iniciador"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.local"
+msgstr "Solo esta ventana · conexión SSH independiente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.onlinePresence"
+msgstr "Instancia en línea"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.original"
+msgstr "Origen inicial (informe del checkpoint, sin verificar por el Host)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.resumed"
+msgstr "Intento de reanudación · iniciador actual arriba"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.unknown"
+msgstr "Origen sin confirmar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.unknownPresence"
+msgstr "Estado de instancia desconocido"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "source.user"
+msgstr "Credencial de usuario"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "split.focus"
+msgstr "Enfocar esta vista"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "split.focused"
+msgstr "Vista enfocada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.advanced"
+msgstr "Ajustes avanzados de SSH"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.advancedHint"
+msgstr "Solo se aplica a conexiones nuevas. Cero desactiva keepalive o el tiempo límite de escritura. Al agotarse este último se cierra la conexión sin reenviar la entrada. El tamaño PTY es solo inicial."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.columns"
+msgstr "Columnas iniciales del PTY"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.keepAliveCount"
+msgstr "Plazo de respuesta keepalive (intervalos)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.keepAliveSeconds"
+msgstr "Intervalo keepalive (segundos)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.rows"
+msgstr "Filas iniciales del PTY"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.term"
+msgstr "Tipo de terminal PTY"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.timeoutSeconds"
+msgstr "Tiempo límite de conexión (segundos)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.trustAccept"
+msgstr "Confiar y conectar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.trustAddress"
+msgstr "Dirección del servidor"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.trustAlgorithm"
+msgstr "Algoritmo de clave"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.trustFingerprint"
+msgstr "Huella SHA-256"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.trustHint"
+msgstr "Verifique la huella por un medio independiente. Al aprobar, la clave de esta conexión se guarda en el archivo de confianza del Host. Las transferencias locales usan su propio archivo. Nunca se aceptan claves cambiadas o revocadas. La solicitud caduca en dos minutos."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.trustReject"
+msgstr "Rechazar conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.trustTitle"
+msgstr "¿Confiar en este servidor SSH?"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "ssh.writeTimeoutSeconds"
+msgstr "Tiempo límite de escritura (segundos)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.directory"
+msgstr "Directorio"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.empty"
+msgstr "El directorio está vacío."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.file"
+msgstr "Archivo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.hide"
+msgstr "Ocultar explorador"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.hint"
+msgstr "La lista y las propiedades de solo lectura usan una conexión SSH independiente y las credenciales de este formulario. Elegir una ruta no transfiere archivos."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.list"
+msgstr "Listar directorio"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.loading"
+msgstr "Leyendo…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.location"
+msgstr "Directorio mostrado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.open"
+msgstr "Abrir directorio"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.other"
+msgstr "Otro"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.path"
+msgstr "Ruta de directorio o entrada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.stat"
+msgstr "Propiedades"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.symlink"
+msgstr "Enlace simbólico"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.title"
+msgstr "Explorar SFTP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.use"
+msgstr "Usar ruta"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshBrowser.useDirectory"
+msgstr "Usar ruta del directorio"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.already_exists"
+msgstr "El servidor informó que el destino ya existe."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "sshManage.apply"
+msgstr "Aplicar cambio"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "sshManage.boundary"
+msgstr "Solo se usan las rutas indicadas. Renombrar no sobrescribe y la eliminación no es recursiva. Una operación desconectada o cancelada puede haberse aplicado. No se reintenta automáticamente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.cancelled"
+msgstr "La solicitud se canceló."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "sshManage.confirm"
+msgstr "Confirmar cambio SFTP"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.confirmed"
+msgstr "El servidor confirmó la operación. Vuelva a listar para revisar el contenido actual."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.mkdir"
+msgstr "Crear directorio"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.not_found"
+msgstr "El servidor informó que la entrada no existe."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.not_started"
+msgstr "No se inició ningún cambio SFTP."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.operation_failed"
+msgstr "La operación falló o no se pudo confirmar. Algunos servidores no indican la causa exacta; revise rutas, permisos y si el directorio está vacío."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.permission_denied"
+msgstr "El servidor denegó el acceso."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.rename"
+msgstr "Renombrar entrada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.review"
+msgstr "Revisar cambio"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.rm"
+msgstr "Eliminar archivo o enlace simbólico"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.rmdir"
+msgstr "Eliminar directorio vacío"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.target"
+msgstr "Nueva ruta absoluta"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.target_changed"
+msgstr "La Session o el extremo seleccionado cambió."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.timeout"
+msgstr "La operación agotó el tiempo de espera."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "sshManage.unknown"
+msgstr "El estado final es desconocido. Revise el destino original antes de otra operación."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.close"
+msgstr "Cerrar pestaña (desadjuntar)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.empty"
+msgstr "Nueva pestaña"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.list"
+msgstr "Pestañas de terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.move"
+msgstr "Mover pestaña a una nueva ventana"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.moveFailed"
+msgstr "No se pudo mover la pestaña. Se conservó la original; no se reabrió ningún dispositivo ni se repitió ninguna entrada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.moving"
+msgstr "Moviendo pestaña..."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.new"
+msgstr "Nueva pestaña"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.next"
+msgstr "Pestaña siguiente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.previous"
+msgstr "Pestaña anterior"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.rename"
+msgstr "Renombrar pestaña…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.reorderHint"
+msgstr "Arrastre para reordenar, o pulse Mayús+Izquierda/Derecha con este botón de pestaña enfocado."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.resetName"
+msgstr "Restaurar nombre predeterminado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.restoreHint"
+msgstr "La pestaña movida se restauró desde la salida reciente del host (hasta 64 KiB). El estado completo de la pantalla y el historial anterior podrían no estar disponibles."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.splitDown"
+msgstr "Dividir hacia abajo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "tab.splitRight"
+msgstr "Dividir a la derecha"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "target.copied"
+msgstr "Instrucciones del destino copiadas."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "target.copy"
+msgstr "Copiar para IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "target.empty"
+msgstr "Sin Session"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "target.failed"
+msgstr "No se pudo copiar el destino. Actualice las Sessions, seleccione un destino abierto y reintente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "target.hint"
+msgstr "Copiar el ID completo y los datos de conexión sin salida del terminal ni credenciales."
+
+#. js-lingui-explicit-id
+#: src/main/target-copy.ts
+#: src/shared/menu-messages.ts
+msgid "target.instructions"
+msgstr ""
+"Usa el ChannelTerm MCP conectado para operar en este destino:\n"
+"Nombre: {name}\n"
+"Host: {host}\n"
+"session_id: {sessionId}\n"
+"Referencia corta: {reference}\n"
+"Conexión: {transport} / {endpoint}\n"
+"\n"
+"Primero consulta Sessions y confirma que coinciden el ID completo, el destino de conexión y el estado.\n"
+"Si no coinciden, detente. No selecciones automáticamente otro dispositivo.\n"
+"Indicaré la operación por separado."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.agentActivity"
+msgstr "Ver actividad del agente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.apply"
+msgstr "Aplicar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.auxiliary"
+msgstr "Visualización auxiliar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.clear"
+msgstr "Limpiar la vista local"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.collapseOutput"
+msgstr "Contraer la salida del comando"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.copy"
+msgstr "Copiar selección del terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.copySelectionAI"
+msgstr "Copiar selección para IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.description"
+msgstr "Descripción local (opcional)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.embedded"
+msgstr "Depuración de sistemas embebidos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.encoding"
+msgstr "Codificación de caracteres"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.expandOutput"
+msgstr "Expandir la salida del comando"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.find"
+msgstr "Buscar en el terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.focus"
+msgstr "Enfocar el terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.fold"
+msgstr "Expandir todas las salidas de comandos"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.foldMarkers"
+msgstr "Mostrar marcadores de plegado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.hex"
+msgstr "Hexadecimal (solo lectura)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.localHint"
+msgstr "Seleccione la codificación del dispositivo. Los ajustes solo se aplican a este cliente; las transferencias conservan los bytes originales. Descripción: una línea, hasta 512 bytes UTF-8."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.paste"
+msgstr "Pegar en el terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.resume"
+msgstr "Reanudar entrada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.scrollBottom"
+msgstr "Desplazar al final"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.selectAll"
+msgstr "Seleccionar todo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.sequence"
+msgstr "Mostrar números de secuencia"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.serialSizeInsert"
+msgstr "Insertar comando stty"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.settings"
+msgstr "Configuración del terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.sizeHint"
+msgstr "Cambiar el control del tamaño impide que otras vistas redimensionen este terminal SSH compartido. No cambia los permisos de entrada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.sizeLocal"
+msgstr "Solo ajuste local"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.sizeOwned"
+msgstr "El tamaño remoto sigue esta vista"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.sizeRelease"
+msgstr "Liberar el control del tamaño"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.sizeTake"
+msgstr "Usar esta vista para el tamaño remoto"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.startRecording"
+msgstr "Iniciar grabación continua"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.text"
+msgstr "Texto"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.timestamps"
+msgstr "Mostrar marcas de tiempo del sistema"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "terminal.view"
+msgstr "Modo de vista"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.archiveFailed"
+msgstr "No se pudo crear el archivo de diagnóstico."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "uboot.bootStarted"
+msgstr "Marcadores de inicio del arranque (uno por línea)"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "uboot.capture"
+msgstr "Conservar datos originales del terminal en un archivo de diagnóstico hasta 15 minutos. Pueden contener información sensible."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "uboot.command"
+msgstr "Orden de reinicio verificada"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "uboot.confirm"
+msgstr "Confirmar este intento de U-Boot para la placa"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "uboot.countdown"
+msgstr "Marcador literal de cuenta atrás"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.evidence"
+msgstr "Pruebas del Host: bytes escritos · tiempo transcurrido · cursores de salida"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.help"
+msgstr "Use ajustes verificados para esta placa y su firmware. No se adivinan teclas de interrupción ni órdenes de reinicio. No lo use en un prompt U-Boot que ya esté inactivo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.idle"
+msgstr "He verificado un prompt Bash interactivo inactivo y autorizo esta orden de reinicio."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "uboot.interrupt"
+msgstr "Bytes exactos de interrupción (pares HEX sin espacios)"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "uboot.mode"
+msgstr "Modo de reinicio"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "uboot.noRetry"
+msgstr "Un solo intento. Cancelar no envía teclas de recuperación ni deshace un reinicio ya enviado. Nunca se repite el reinicio automáticamente."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.open"
+msgstr "Entrar en U-Boot…"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "uboot.prompt"
+msgstr "Línea exacta del prompt, incluidos los espacios"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.ready"
+msgstr "El observador del Host está listo para este intento. Puede realizar el reinicio manual autorizado."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.reboot"
+msgstr "Enviar una orden de reinicio explícita una vez"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.rebootReady"
+msgstr "Observador del Host preparado; esperando el reinicio solicitado explícitamente. No vuelva a reiniciar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.result.boot_started"
+msgstr "El arranque continuó; no se confirmó la entrada en U-Boot."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.result.cancelled"
+msgstr "El Host confirmó la cancelación."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.result.cleanup_failed"
+msgstr "Se observó la entrada, pero falló la liberación del control."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.result.entered"
+msgstr "Se confirmó un nuevo prompt U-Boot."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.result.failed"
+msgstr "El Host no pudo confirmar la entrada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.result.input_pending"
+msgstr "El Host rechazó el reinicio porque hay entrada pendiente en el terminal."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.result.output_lost"
+msgstr "Se perdieron pruebas de salida; se detuvo la interrupción automática."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.result.session_closed"
+msgstr "La Session se cerró durante el intento."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.result.timeout"
+msgstr "Se agotó el tiempo sin confirmar la entrada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.result.unsupported_shell"
+msgstr "La orden de reinicio requiere un shell Bash inactivo."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.result.write_failed"
+msgstr "Falló el envío de la entrada o su entrega es incierta."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.saveEvidence"
+msgstr "Guardar archivo de diagnóstico…"
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "uboot.start"
+msgstr "Revisar e iniciar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.stop"
+msgstr "Detener intento"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.stopping"
+msgstr "Deteniendo esta solicitud. Un reinicio ya enviado no se puede deshacer."
+
+#. js-lingui-explicit-id
+#: src/main/index.ts
+#: src/shared/menu-messages.ts
+msgid "uboot.timeout"
+msgstr "Tiempo límite (milisegundos)"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.unknown"
+msgstr "Resultado sin confirmar. Revise la Session original y su actividad antes de otra acción."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.validation"
+msgstr "Marcadores: 1–256 bytes UTF-8; 1–8 marcadores de arranque. Interrupción: 1–32 bytes. Tiempo límite: 1–180000 ms. Los patrones son literales; se conservan los espacios."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.waiting"
+msgstr "Preparando el observador del Host. No reinicie todavía."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "uboot.waitReset"
+msgstr "Esperar un reinicio manual"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "view.auxiliary"
+msgstr "Barra lateral secundaria"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "view.layout"
+msgstr "Controles de diseño"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "view.panel"
+msgstr "Panel inferior"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "view.resizeAuxiliary"
+msgstr "Cambiar ancho de la barra secundaria"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "view.resizeSidebar"
+msgstr "Cambiar el ancho del panel de sesiones"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "view.resizeSidebarHelp"
+msgstr "Arrastre o use las flechas para cambiar el ancho. Haga doble clic para restablecer."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "view.sidebar"
+msgstr "Barra lateral de sesiones"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "view.single"
+msgstr "Vista única"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "view.status"
+msgstr "Estado de la sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.aiIntegration"
+msgstr "Integración de IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.documentation"
+msgstr "Documentación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.newConnection"
+msgstr "Nueva conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.recentConnections"
+msgstr "Conexiones recientes"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.subtitle"
+msgstr "Terminal compartido para personas e IA"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "welcome.viewAll"
+msgstr "Ver todo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "window.close"
+msgstr "Cerrar ventana"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "window.new"
+msgstr "Nueva ventana"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "window.next"
+msgstr "Ventana siguiente"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "window.previous"
+msgstr "Ventana anterior"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "window.tab.close"
+msgstr "Cerrar pestaña"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.attaching"
+msgstr "Adjuntando sesión…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.attachmentHost"
+msgstr "Este Host pertenece a otro cliente adjunto. Puede detenerse cuando ese cliente salga."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.closed"
+msgstr "Cerrada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.closedHint"
+msgstr "Sesión cerrada o no disponible. Sepárese y seleccione una sesión abierta."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.closing"
+msgstr "Cerrando"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.connected"
+msgstr "Host conectado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.connectHint"
+msgstr "Conéctese al Host en ejecución mediante el panel Host."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.connecting"
+msgstr "Conectando al Host…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.detachHint"
+msgstr "Separarse deja las sesiones en ejecución."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.detaching"
+msgstr "Separando sesión…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.disconnected"
+msgstr "Host desconectado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.disconnecting"
+msgstr "Desconectando el Host…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.dropped"
+msgstr "La salida del búfer del Host se sobrescribió. El terminal se reinició; los bytes anteriores no están disponibles."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.enabled"
+msgstr "Adjunto · Entrada habilitada"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.failed"
+msgstr "Error de conexión al Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.host"
+msgstr "Conexión al Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.hostOwned"
+msgstr "Sesiones gestionadas por el Host"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.io"
+msgstr "Salida y entrada del terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.lease"
+msgstr "Concesión activa. La lectura continúa; la entrada está deshabilitada."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.leaseReadOnly"
+msgstr "Solo lectura · Concesión activa"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.listHint"
+msgstr "Conecte un Host para listar las sesiones."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.loading"
+msgstr "Cargando configuración…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.menu"
+msgstr "Menú de la aplicación"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.navigation"
+msgstr "Navegación del espacio de trabajo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.noHost"
+msgstr "Ningún Host conectado"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.noMatch"
+msgstr "No hay sesiones coincidentes."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.noResults"
+msgstr "No se encontraron sesiones."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.noSessions"
+msgstr "No hay sesiones disponibles"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.notices"
+msgstr "Avisos del terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.offline"
+msgstr "Sin conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.open"
+msgstr "Abierta"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.opening"
+msgstr "Abriendo conexión…"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.paused"
+msgstr "Entrada en pausa"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.readOnly"
+msgstr "Sesión no disponible · Solo lectura"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.retry"
+msgstr "Reintentar conexión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.retryHint"
+msgstr "Compruebe que el Host configurado esté en ejecución y vuelva a intentar la conexión."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.search"
+msgstr "Buscar sesiones"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.select"
+msgstr "Seleccionar una sesión"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.selectHint"
+msgstr "Elija una sesión existente en el menú Sesión para ver su terminal."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.sessionCount"
+msgstr "{count, plural, one {# sesión} other {# sesiones}}"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.sessions"
+msgstr "Sesiones"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.sessionUnavailable"
+msgstr "Sesión no disponible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.status"
+msgstr "Estado del espacio de trabajo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.terminal"
+msgstr "Espacio de trabajo del terminal"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.toggleSessions"
+msgstr "Alternar barra lateral de sesiones"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.unattached"
+msgstr "Sin adjuntar"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.unavailable"
+msgstr "Host no disponible"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.unknown"
+msgstr "Desconocido"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.wait"
+msgstr "Espere."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workbench.workbenchMenu"
+msgstr "Menú del espacio de trabajo"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workspace.defaults"
+msgstr "Valores del terminal para vistas nuevas"
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workspace.hint"
+msgstr "Vista restaurada. Solo está disponible la salida reciente del Host (hasta 64 KiB); no se restaura la pantalla completa ni la entrada sin enviar."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workspace.missing"
+msgstr "La Session guardada está cerrada, ausente o cambió. No se ha recreado. Cierre la pestaña o elija una Session activa."
+
+#. js-lingui-explicit-id
+#: src/shared/menu-messages.ts
+msgid "workspace.storageError"
+msgstr "No se pudieron guardar o cargar las preferencias o el espacio de trabajo. Las vistas siguen disponibles; revise el almacenamiento local."

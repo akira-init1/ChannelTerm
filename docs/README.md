@@ -26,6 +26,7 @@ for command-line flags and defaults, the running program's `--help` output remai
 - [Transfer files over a shared Session or SFTP/SCP](getting-started/file-transfer.md)
 - [Debug Linux programs with managed GDB, serial RSP, or SSH/network GDB](getting-started/gdb-debugging.md)
 - [Run the MCP server](getting-started/mcp-server.md)
+- [Register HTTP Agents after upgrading and manage their credentials](getting-started/http-authentication-migration.md)
 - [Troubleshoot common failures](getting-started/troubleshooting.md)
 
 ## Agent Skills
@@ -45,11 +46,14 @@ for command-line flags and defaults, the running program's `--help` output remai
 - [MCP tools](reference/mcp-tools.md)
 - [Configuration](reference/configuration.md)
 - [Identifiers and references](reference/identifiers.md)
+- [Electron GUI menus](reference/gui-menus.md)
+- [Desktop Host API](reference/gui-host-api.md)
 
 ## Architecture
 
 - [Architecture overview](architecture/overview.md)
 - [Repository map](architecture/repository-map.md)
+- [Electron GUI architecture](architecture/electron-gui.md)
 - [Runtime data flow](architecture/data-flow.md)
 
 ## Modules
@@ -65,6 +69,7 @@ for command-line flags and defaults, the running program's `--help` output remai
 ## Development
 
 - [Development setup](development/setup.md)
+- [Electron GUI development and checks](development/electron-gui.md)
 - [Building and testing](development/building-and-testing.md)
 - [Code style](development/code-style.md)
 - [Known issues and pending investigations](development/known-issues.md)

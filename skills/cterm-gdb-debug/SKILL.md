@@ -16,9 +16,9 @@ Locate the Host, GDB, symbols, and target. Preserve the user's selected path whe
 | Linux board through serial | External serial RSP bridge with independently operated GDB. |
 | GDB installed on an SSH server | Interactive GDB in the shared SSH shell; no gdbserver needed. |
 | Workstation GDB, remote Linux program | Native SSH pipe to gdbserver, or protected TCP; RSP travels separately from ChannelTerm. |
-| Host, tools, ELF, and shell in one native Linux environment | Managed MCP GDB/MI. |
+| Host, tools, ELF, and shell in one native Linux environment | Managed MCP GDB/MI for a local operator or nondelegated human manager. |
 
-`debug_bridge_start` accepts only an open **serial** Session. `debug_start` requires the same Linux filesystem/PID environment; another machine or Windows/WSL split does not qualify.
+`debug_bridge_start` requires an open **serial** Session and, for an Agent, an explicit `rsp` grant on that registration. Ask the operator to verify this grant on the executing Host if access is denied. `debug_start` requires the same Linux filesystem/PID environment; another machine or Windows/WSL split does not qualify.
 
 Reuse the intended Session from `terminal_list_sessions`; retain its opaque ID, transport, and owning endpoint. Keep its Host alive. For setup, use `cterm-serial-debug` / `cterm-ssh-debug` when installed or CLI help. `channelterm ssh USER@HOST` creates its own sharing Host; connect MCP to its printed endpoint. No `terminal_open_ssh` tool exists. Obtain actual serial settings or SSH credentials without guessing.
 
@@ -94,7 +94,9 @@ After a confirmed stop, set breakpoints and `continue`; `target remote` does not
 
 ## Use managed native Linux MCP debugging
 
-Verify native amd64/arm64 ELF, GDB, gdbserver, Bash, `setsid`, and required utilities in the Host environment. This backend is single-inferior, multithreaded, all-stop. Attach rejects controlling TTYs, pipes, sockets, and unsafe character devices; services with sockets need an external path.
+Ordinary Agent credentials cannot launch or attach through managed GDB. Use an explicitly authorized external workflow where appropriate. A human manager using managed GDB needs a non-root Host and shell.
+
+Verify native amd64/arm64 ELF, GDB, gdbserver, Bash, `/usr/bin/setpriv`, `setsid`, and required utilities in the Host environment. This backend is single-inferior, multithreaded, all-stop. Attach rejects controlling TTYs, pipes, sockets, and unsafe character devices; services with sockets need an external path.
 
 1. Call `debug_start` with `session_id`, secret random `owner`, unique `request_id`, absolute `elf`, and launch `args` or attach `pid`. Let the backend prepare gdbserver/TTY.
 2. Retain `status.debug_id`. Consume `debug_events` from cursor zero, then each returned `next`; debug and terminal cursors differ. Use schema-supported `debug_command` actions with unique request IDs; uncertain retries keep identical arguments/ID.
@@ -106,3 +108,13 @@ Verify native amd64/arm64 ELF, GDB, gdbserver, Bash, `setsid`, and required util
 Report the selected path, target/tool versions, symbol match, actual observations, and final process/Session state. Distinguish prepared commands, local checks, and real-target evidence; redact secrets and identify uncertain recovery.
 
 Full examples: [GDB workflow](../../docs/getting-started/gdb-debugging.md). Exact interfaces: [MCP contracts](../../docs/reference/mcp-tools.md#debug-tools) and [SSH workflow](../../docs/getting-started/ssh-terminal.md). Installed bundles may omit repository docs; use the essential steps above with installed help/schemas.
+
+## Controlled Session writes
+
+Use registered HTTP identity and the [Session control protocol](../../docs/reference/mcp-tools.md#session-control)
+for shared-device mutations. Renew the instance and any explicit raw workflow scope before expiry.
+Capture the operation/version for each request; human takeover or stale/paused errors mean stop,
+discard pending input and inspect the exact outcome, never refresh and replay. Unregistered stdio is
+read-only. Bundled CLI executors adapt automatically; inherit the initiating credential and use
+target-bound instance delegation when continuing a parent-owned scope. Dedicated SFTP/SCP does not
+lock an unrelated PTY.

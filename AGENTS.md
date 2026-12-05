@@ -45,20 +45,25 @@ Place code by responsibility, using these stable boundaries:
 | `internal/core/tool/` | Protocol-neutral tools/registry; no MCP schemas |
 | `internal/core/transport/` | Transport contract; no history or presentation |
 | `internal/core/transport/serial/` | Serial setup/discovery; no Session history or CLI presentation |
-| `internal/transport/ssh/` | SSH authentication, PTY/shell setup, private stream adaptation, dedicated SFTP/SCP clients; no Session history or CLI presentation |
+| `internal/transport/ssh/` | SSH authentication, PTY/shell setup, private stream adaptation, dedicated SFTP/SCP clients and task-scoped file references on an authenticated login; no Session history or CLI presentation |
 | `internal/mcp/`, `internal/mcp/terminal/` | MCP hosting, schemas, translation to application use cases; no competing Core lifecycle/business logic |
 | `scripts/`, `.github/workflows/` | Local automation and hosted CI/tagged releases respectively; no product behavior |
 | `skills/` | AI workflows over public interfaces; no product logic, schemas, or duplicated reference docs |
+| `gui/electron/` | Independent Electron client, safe IPC, terminal presentation, authenticated Host adapter; no Core or lease authority |
+| `internal/guiapi/` | Narrow authenticated desktop HTTP adaptation to Application; no SSH implementation, Session ownership, or MCP schema changes |
 | `docs/` | Durable public technical documentation |
 
 Mandatory architecture rules:
 
 - Dependencies flow from CLI/MCP adapters to `core/app`, then Session/Core services and Transport/Channel. `internal/core/**` must not depend on CLI/MCP, GUI/TUI, LLM SDKs, cloud services, product editions, or presentation frameworks.
 - Adapters reuse application/Core use cases. Protocol setup belongs in its Transport or configuring use case, never generic Channel/Session contracts.
+- A saved Channel is a persistent resource definition in Core config. Its immutable ID is independent of its nickname. Keep credentials, observed state, leases and live Session handles out of the catalog. Discovery grants authorize metadata only.
+- Bind a saved resource to a verified endpoint and the exact live registration. Carry that registration through device work, cancellation and cleanup. A reconnect requires fresh verification.
+- The Host owns authenticated SSH connections. A PTY and an independently authorized file task hold their own references. Close the connection after the final reference and required cleanup, or through explicit disconnect. A client view owns its attachment.
 - A Transport establishes a connection and transfers its live byte stream to a Channel; it owns no history. A Channel owns established bidirectional I/O and stream lifecycle. Optional capabilities such as resizing must remain optional.
 - A Session owns buffering, activity, write serialization, and shared lifecycle above one Channel. Keep output raw; presentation belongs outside Session.
 - Use `Physical endpoint -> Transport -> Channel -> Session -> Client/Attachment`. Multiple Clients can share a Session, with independent output/activity cursors; do not invent another consumer concept.
-- Writes pass through Session without byte-level interleaving of complete payloads. This does not imply semantic multi-writer ownership, exclusive leases, transactions, priority, arbitration, or shell coordination; stronger coordination remains future work.
+- Writes pass through Session without byte-level interleaving of complete payloads. This does not imply semantic multi-writer ownership, exclusive leases, transactions, priority, arbitration, or shell coordination; Application control scopes and human takeover coordinate authenticated operation ownership above Session; they do not infer shell safety or stop arbitrary remote processes.
 - Session IDs are opaque. Short references such as `SER-1` are conveniences, not interchangeable IDs. Native targets such as `COM8` or `/dev/ttyUSB0` identify serial endpoints, not live Sessions.
 - CLI `TARGET` is transport-neutral: `attach`/`connect` accept native serial targets, `ssh` accepts `USER@HOST`. Document new transport grammars before use and keep them unambiguous with `<TRANSPORT>-<N>` references.
 - Keep interfaces small and near consumers, implementation under `internal/` unless an external Go API is intentionally designed/reviewed, and mutable state on owned objects rather than globals.
@@ -218,6 +223,9 @@ Terminal access and write-capable/network interfaces are security-sensitive:
 - Never commit secrets, passwords, private keys, device credentials, or personal config. Tests/examples use obviously fake credentials and non-sensitive addresses.
 - Do not weaken localhost/default-safe listeners without explicit maintainer approval, or incidentally broaden remote access, authentication/authorization, or write capability.
 - Document exposure/command/write security effects and test safe defaults. Validate untrusted protocol input at the proper boundary, use protocol-safe errors, and avoid leaking internal state or silently logging sensitive config/terminal contents.
+- Declare local operator and stdio access at their composition boundaries. Bind authenticated HTTP identity and grants before dispatch. Classify every new operation in Application and test missing identity, insufficient grants and the supported success path through its adapter.
+- Bind device grants to their actual subject, credential issuance, target and operation. Publish revocation before admitting further work, request cancellation of affected tasks, and wait for cleanup outside the authorization lock. Report partial effects and unconfirmed outcomes accurately.
+- A restarted Host may read persistent definitions and interruption records. Require fresh runtime authority before new device work. Never automatically replay a previous device operation.
 
 Add a dependency only for a concrete need; prefer the standard library. Check maintenance, all six
 platforms, CGO portability, binary/runtime cost, and Apache-2.0 distribution compatibility; add the
@@ -225,11 +233,16 @@ minimum needed module/package. Avoid unrelated upgrades. Never copy/vendor code 
 incompatible provenance/licensing. Review required attribution/NOTICE redistribution and update
 legal notices in the same change; do not add/remove attribution without a concrete requirement.
 
+For locally patched modules, record the verified upstream version, checksum, license, local
+delta and update procedure beside the patch. Recheck upstream advisories and run both the
+module-specific tests and the affected product paths. See the
+[dependency checks](docs/development/building-and-testing.md#required-checks).
+
 ## 8. Git and Commit Messages
 
-- On `main`/`master`, create a focused `feature/`, `fix/`, `refactor/`, `docs/`, or `chore/` branch before editing unless explicitly told to work directly there. Continue an appropriate existing branch, including its tests/docs/follow-up fixes.
+- Continue an appropriate existing branch, including its tests/docs/follow-up fixes. On `main`/`master`, obtain explicit authorization to create/switch to a focused branch or work directly there before editing; use the branch names below. Do not create or switch branches automatically.
 - Never push directly to `main`/`master`; default-branch changes go through a PR. Force-pushing/history rewriting requires an explicit maintainer request.
-- Every completed repository modification must hand off verified task changes staged. Do not stage unfinished work or work with failed required checks. Do not commit or push automatically.
+- Every completed repository modification must hand off verified task changes staged; this workflow authorizes staging those changes without a separate confirmation. Do not stage unfinished work or work with failed required checks. Provide the exact Conventional Commit command for the user to execute; do not commit or push automatically.
 - Before staging, inspect `git status`, `git diff`, and `git diff --check`. Stage only explicit task paths with `git add path/to/file`; never `git add .`/`git add -A` without an explicit request.
 - Preserve unrelated working-tree/index changes. For mixed files, safely isolate task hunks; otherwise leave them unstaged and explain why. Verify the task's index changes with `git diff --cached --stat` and the staged diff as needed. Report pre-existing staged work separately.
 - One independently acceptable feature/fix/refactor normally fits one final commit with its tests/docs. Do not split by file count or require contributors to have only one historical commit.
@@ -261,6 +274,44 @@ Without explicit maintainer/user approval, do not commit, push, force-push, rewr
 commit dates, rebase shared branches, delete branches, delete/modify tags, create/merge PRs,
 create/modify releases, change the license, or run `git reset --hard`, `git clean`,
 `git checkout -- <file>`, or `git restore <file>`. Never discard unrelated changes for convenience.
+
+### Development Tasks and Git Branches
+
+1. **Task boundaries**
+   - One independently verifiable feature, bug fix, or refactor should generally be treated as one development task.
+   - Related implementation, tests, CLI help, and documentation belong to the same task.
+   - Minor fixes and follow-up changes should remain in the current task when they share the same acceptance criteria.
+   - Split unrelated objectives into separate tasks.
+
+2. **Branch workflow**
+   - `main` is the primary integration branch.
+   - Develop independent features and fixes on short-lived branches.
+   - After validation and approval, merge completed work into `main`.
+   - When explicitly authorized to create a subsequent feature branch, base it on the latest `main` whenever practical.
+   - Do not use permanent branches for individual GUI frameworks or features.
+   - Do not automatically create, rename, switch, merge, or delete branches without explicit authorization.
+
+3. **Branch naming**
+   - `feat/<scope>-<feature>` — new functionality.
+   - `fix/<scope>-<issue>` — bug fixes.
+   - `refactor/<scope>-<goal>` — refactoring.
+   - `test/<scope>-<goal>` — tests.
+   - `docs/<scope>-<goal>` — documentation.
+   - `build/<scope>-<goal>` — build and release tooling.
+   - Prefer names describing a concrete deliverable, not an indefinite development area.
+
+4. **Multiple frontends**
+   - CLI, Electron GUI, and potential future GUI implementations must remain independently buildable.
+   - GUI implementations should reside in separate directories.
+   - Frontends should reuse the existing Go Host/Core rather than duplicate its business logic.
+   - A new frontend does not require a permanent Git branch or a separate repository.
+   - Future GUI frameworks must not be treated as implemented until actual code exists.
+
+5. **Completion and integration**
+   - Run relevant tests and checks before recommending integration.
+   - Report changes, test results, compatibility impact, and remaining limitations.
+   - Stage only verified task changes under the staging rules above, then provide the exact Conventional Commit command for the user to execute.
+   - Do not commit, push, merge, or publish without explicit user approval.
 
 ## 9. Maintaining This File
 

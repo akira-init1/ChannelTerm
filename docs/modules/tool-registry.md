@@ -5,7 +5,8 @@ operations to be registered without importing MCP or another model/protocol SDK.
 
 A Tool supplies a stable name, human description, JSON-object input schema, and cancellable call
 returning JSON-serializable structured data. The schema subset supports object properties, primitive
-types, array item schemas, descriptions, enums, and required fields.
+types, array item schemas, descriptions, enums, required fields, and mutually exclusive
+selector alternatives (`oneOf`).
 
 ## Registry behavior
 
@@ -21,6 +22,9 @@ Registry does not replace existing Tools, own Sessions, know MCP result types, o
 output.
 
 ## MCP adaptation
+
+The Host passes its Application to `terminal.NewTools` once. Serial, discovery,
+connection decisions, and Session operations share that runtime and its authority.
 
 `internal/mcp/terminal` implements registered Tool names for serial, Session, file-transfer, device,
 decision, and user-space debug use cases. `internal/mcp/server.go` requires those names and exposes them over MCP. The
@@ -58,3 +62,10 @@ of TLS, target readiness, and debugger process ownership.
 `debug_bridge_report` translates caller-supplied command/result/state observations into Application
 report publication. It is an authenticated event-write tool, not GDB control. Its receipt confirms
 report acceptance only; observers use the existing `terminal_session_events` cursor interface.
+
+`debug_overview` exposes the Application's bounded, read-only unified debug inventory.
+`debug_observation_register` and `debug_observation_report` are write-authorized metadata operations
+with client-bound private capabilities and exact retry semantics; they do not execute debugger
+commands or renew leases. Their MCP adapters provide explicit schemas/titles/annotations while
+keeping observation state, freshness and MI interpretation in Application/Core. Existing bridge
+and managed command contracts remain unchanged. See the [unified contract](../reference/mcp-tools.md#unified-debug-observation).

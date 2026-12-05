@@ -1,10 +1,13 @@
 package config
 
 import (
+	"bytes"
 	"crypto/rand"
-	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,65 +15,160 @@ import (
 	"github.com/gofrs/flock"
 )
 
-const httpAuthTokenFile = "http-auth-token"
+// HostConfigDirectoryEnv selects an independent local HTTP authentication domain.
+// It is an absolute directory, not a credential or a remote endpoint selector.
+const HostConfigDirectoryEnv = "CHANNELTERM_HOST_CONFIG_DIR"
 
-// DefaultHTTPAuthTokenPath returns the per-user credential path used by the
-// local Streamable HTTP Host and ChannelTerm's built-in HTTP clients.
-func DefaultHTTPAuthTokenPath() (string, error) {
-	directory, err := os.UserConfigDir()
-	if err != nil {
-		return "", fmt.Errorf("resolve user configuration directory: %w", err)
-	}
-	return filepath.Join(directory, applicationDirectory, httpAuthTokenFile), nil
+// hostIdentity is published last during initialization. Its public ID
+// selects credential storage; knowledge of the ID never authorizes a request.
+type hostIdentity struct {
+	Version int    `json:"version"`
+	ID      string `json:"host_id"`
 }
 
-// LoadOrCreateHTTPAuthToken returns a stable random bearer token from path.
-// Creation is serialized across processes and installs only a complete 32-byte
-// Base64URL credential. New files use owner-only permissions where the
-// operating system honors them.
-func LoadOrCreateHTTPAuthToken(path string) (string, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return "", fmt.Errorf("create HTTP authentication directory for %q: %w", path, err)
+// DefaultHTTPAuthTokenPath identifies the retired default token for installer
+// cleanup only. Runtime authentication never loads or creates this credential.
+func DefaultHTTPAuthTokenPath() (string, error) {
+	path, err := DefaultPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(path), "http-auth-token"), nil
+}
+
+// DefaultHTTPHostPath returns the public Host identity manifest path. Explicit
+// directories isolate independent Hosts without coupling identity to any token.
+func DefaultHTTPHostPath() (string, error) {
+	if directory := os.Getenv(HostConfigDirectoryEnv); directory != "" {
+		if !filepath.IsAbs(directory) {
+			return "", fmt.Errorf("%s must be an absolute directory", HostConfigDirectoryEnv)
+		}
+		return filepath.Join(directory, "http-host.json"), nil
+	}
+	configPath, err := DefaultPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(configPath), "http-host.json"), nil
+}
+
+// DefaultClientStore resolves the stable Host identity and its registration store. Client environment tokens are ignored.
+func DefaultClientStore() (ClientStore, error) {
+	path, err := DefaultHTTPHostPath()
+	if err != nil {
+		return ClientStore{}, err
+	}
+	return loadHTTPHost(path)
+}
+
+// ReadLocalManagementToken loads the existing local management credential
+// without bootstrapping a Host domain or registering a client. The Host still
+// authenticates the credential against its current registration store.
+func ReadLocalManagementToken() (string, error) {
+	path, err := DefaultHTTPHostPath()
+	if err != nil {
+		return "", err
+	}
+	data, err := readBoundedAuthFile(path, 4096)
+	if err != nil {
+		return "", fmt.Errorf("read local Host identity: %w", err)
+	}
+	identity, err := parseHostIdentity(data)
+	if err != nil {
+		return "", err
+	}
+	store := ClientStore{Path: filepath.Join(filepath.Dir(path), "http-clients-"+identity.ID+".json")}
+	data, err = readBoundedAuthFile(store.LocalClientTokenPath(), 4096)
+	if err != nil {
+		return "", fmt.Errorf("read local management credential: %w", err)
+	}
+	token := strings.TrimSpace(string(data))
+	if !IsManagementToken(token) || strings.ContainsAny(token, "\r\n \t") {
+		return "", errors.New("invalid local management credential")
+	}
+	return token, nil
+}
+
+func readBoundedAuthFile(path string, limit int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, errors.New("authentication file exceeds size limit")
+	}
+	return data, nil
+}
+
+func parseHostIdentity(data []byte) (hostIdentity, error) {
+	var identity hostIdentity
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&identity) != nil || decoder.Decode(new(any)) != io.EOF || identity.Version != 1 {
+		return hostIdentity{}, errors.New("invalid HTTP Host identity")
+	}
+	id, err := hex.DecodeString(strings.TrimPrefix(identity.ID, "H-"))
+	if err != nil || len(id) != 16 || identity.ID != "H-"+hex.EncodeToString(id) {
+		return hostIdentity{}, errors.New("invalid HTTP Host identity")
+	}
+	return identity, nil
+}
+
+// loadHTTPHost serializes publishers. New files are prepared before publishing
+// the manifest, so a failed initialization cannot expose partial authority. Existing
+// manifests never consult legacy files; corruption/missing stores fail closed.
+func loadHTTPHost(path string) (ClientStore, error) {
+	directory := filepath.Dir(path)
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		return ClientStore{}, err
 	}
 	lock := flock.New(path + ".lock")
 	if err := lock.Lock(); err != nil {
-		return "", fmt.Errorf("lock HTTP authentication token %q: %w", path, err)
+		return ClientStore{}, err
 	}
-	defer func() { _ = lock.Unlock() }()
-
-	data, err := os.ReadFile(path)
+	defer lock.Unlock()
+	data, err := readBoundedAuthFile(path, 4096)
 	if err == nil {
-		if err := os.Chmod(path, 0o600); err != nil {
-			return "", fmt.Errorf("secure HTTP authentication token %q: %w", path, err)
+		identity, err := parseHostIdentity(data)
+		if err != nil {
+			return ClientStore{}, err
 		}
-		return validateHTTPAuthToken(path, data)
+		store := ClientStore{Path: filepath.Join(directory, "http-clients-"+identity.ID+".json")}
+		if _, err := os.Stat(store.Path); err != nil {
+			return ClientStore{}, fmt.Errorf("Host client store unavailable: %w", err)
+		}
+		if _, err := store.read(); err != nil {
+			return ClientStore{}, err
+		}
+		return store, nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("read HTTP authentication token %q: %w", path, err)
+		return ClientStore{}, err
 	}
-	random := make([]byte, 32)
-	if _, err := rand.Read(random); err != nil {
-		return "", fmt.Errorf("generate HTTP authentication token: %w", err)
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		return ClientStore{}, err
 	}
-	token := base64.RawURLEncoding.EncodeToString(random)
-	if err := writeFileAtomically(path, []byte(token+"\n"), 0o600); err != nil {
-		return "", fmt.Errorf("write HTTP authentication token %q: %w", path, err)
+	identity := hostIdentity{Version: 1, ID: "H-" + hex.EncodeToString(random[:])}
+	store := ClientStore{Path: filepath.Join(directory, "http-clients-"+identity.ID+".json")}
+	data, err = json.MarshalIndent(clientFile{Version: 1}, "", "  ")
+	if err != nil {
+		return ClientStore{}, err
 	}
-	return token, nil
-}
-
-func validateHTTPAuthToken(path string, data []byte) (string, error) {
-	raw := string(data)
-	token := strings.TrimSuffix(raw, "\r\n")
-	if token == raw {
-		token = strings.TrimSuffix(raw, "\n")
+	if err := writeFileAtomically(store.Path, append(data, '\n'), 0o600); err != nil {
+		return ClientStore{}, err
 	}
-	if token == "" || strings.ContainsAny(token, "\r\n \t") {
-		return "", fmt.Errorf("HTTP authentication token %q is empty or malformed", path)
+	data, err = json.Marshal(identity)
+	if err != nil {
+		return ClientStore{}, err
 	}
-	decoded, err := base64.RawURLEncoding.DecodeString(token)
-	if err != nil || len(decoded) != 32 {
-		return "", fmt.Errorf("HTTP authentication token %q is not a 32-byte Base64URL credential", path)
+	if err := writeFileAtomically(path, append(data, '\n'), 0o600); err != nil {
+		return ClientStore{}, err
 	}
-	return token, nil
+	return store, nil
 }

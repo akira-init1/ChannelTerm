@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -38,6 +39,7 @@ type UBootRequest struct {
 // disambiguate a real match at cursor zero from no match. DiagnosticError never
 // contains raw terminal contents.
 type UBootResult struct {
+	RecordWarning    string `json:"record_warning,omitempty"`
 	OperationID      string `json:"operation_id"`
 	SessionID        string `json:"session_id"`
 	Status           string `json:"status"`
@@ -101,14 +103,19 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	if err = ctx.Err(); err != nil {
 		return result, err
 	}
-	t, err := a.session(identifier)
+	ctx, t, source, err := a.operationTarget(ctx, identifier)
 	if err != nil {
 		return result, err
 	}
-	info := a.diagnosticSessionInfo(t.ID())
-	if info.Metadata.Transport != "serial" {
+	if source.metadata.Transport != "serial" {
 		return result, fmt.Errorf("%w: requires an open serial Session", ErrInvalidUBootRequest)
 	}
+	ctx, finish, err := a.beginHostWork(ctx, source.metadata.Reference)
+	if err != nil {
+		return result, err
+	}
+	defer finish()
+	reference := source.metadata.Reference
 	if t.State() != session.StateOpen {
 		return result, session.ErrNotOpen
 	}
@@ -122,16 +129,47 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 		return result, err
 	}
 	owner := "uboot-" + ownerToken
-	if _, err = a.AcquireLease(t.ID(), owner, LeaseTypeTerminal); err != nil {
+	effects := []terminalEffect{bootEntry}
+	if r.Mode == "reboot" {
+		// The caller supplies shell input for this mode.
+		effects = append(effects, managedTerminalCommand)
+	}
+	if r.Capture {
+		effects = append(effects, terminalObservation)
+	}
+	ctx, finishAccess, err := a.guardTerminalTask(ctx, t.ID(), reference, owner, effects...)
+	if err != nil {
 		return result, err
 	}
+	defer finishAccess(&err)
+	ctx = context.WithValue(ctx, controlKindKey{}, "uboot")
+	if _, err = a.acquireSessionLease(ctx, t, reference, owner, LeaseTypeTerminal, nil); err != nil {
+		return result, err
+	}
+	var record *config.ActiveTaskRecord
+	var outcomeObserved bool
+	defer func() {
+		if record == nil {
+			return
+		}
+		if result.BytesWritten > 0 && !outcomeObserved {
+			if record.Interrupt() != nil {
+				result.RecordWarning = "could not unlock the interrupted boot operation record"
+			}
+			return
+		}
+		if recordErr := taskRecord(record.Finish).finish(); recordErr != nil {
+			result.RecordWarning = recordErr.Error()
+		}
+	}()
 	started := time.Now()
 	result = UBootResult{OperationID: "BOOT-" + token, SessionID: t.ID(), Status: "failed"}
 	ctx, stop := context.WithTimeout(ctx, r.Timeout)
 	defer stop()
 	runCtx, cancel := context.WithCancelCause(ctx)
+	defer a.bindControlCancellation(t.ID(), reference, owner, cancel)()
 	done := make(chan struct{})
-	go a.renewTerminalCommandLease(runCtx, cancel, t.ID(), owner, done)
+	go a.renewTerminalCommandLease(runCtx, cancel, t.ID(), reference, owner, done)
 	var capture *diagnosticCapture
 	if r.Capture {
 		capture = &diagnosticCapture{}
@@ -139,23 +177,23 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	defer func() {
 		cancel(nil)
 		<-done
-		if releaseErr := a.ReleaseLease(t.ID(), owner); releaseErr != nil && !errors.Is(releaseErr, ErrSessionNotFound) {
+		if releaseErr := a.releaseTaskLease(t, reference, owner); releaseErr != nil && !errors.Is(releaseErr, ErrSessionNotFound) {
 			err = errors.Join(err, releaseErr)
 			if result.Status == "entered" {
 				result.Status = "cleanup_failed"
 			}
 		}
 		result.ElapsedMS = time.Since(started).Milliseconds()
-		if capture != nil {
-			archive, captureErr := a.exportBootDiagnostics(t, info, capture, result)
+		if capture != nil && terminalTaskFrom(runCtx).denied() == nil {
+			archive, captureErr := a.exportBootDiagnostics(context.WithoutCancel(runCtx), t, source, capture, result)
 			if captureErr != nil {
 				result.DiagnosticError = "diagnostic archive unavailable"
 			} else {
 				result.DiagnosticID = archive.ID
 			}
 		}
-		// Publish the archive ID after construction so another observer can
-		// retrieve evidence even if a cancelled MCP request has no response.
+		// The originating principal can recover the archive ID from events
+		// even if a cancelled MCP request has no response.
 		metadata := map[string]any{"operation_id": result.OperationID, "operation": "uboot", "status": result.Status, "output_cursor": result.OutputEnd}
 		if result.DiagnosticID != "" {
 			metadata["diagnostic_id"] = result.DiagnosticID
@@ -175,6 +213,10 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 			return result, ErrTerminalCommandInputPending
 		}
 	}
+	record, err = openTaskRecord(runCtx, a.interruptions, result.OperationID)
+	if err != nil {
+		return result, err
+	}
 	tail, err := t.ReadRecent(1)
 	if err != nil {
 		return result, err
@@ -187,12 +229,22 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 	startMarker := []byte("\x1e" + token + "\x1f")
 	unsupported := []byte("\x1e" + token + ":unsupported\x1f")
 	armed := r.Mode == "wait_reset"
-	if !armed {
-		bootstrap := "if [ -n \"$BASH_VERSION\" ];then " + bashDeleteCurrentHistoryEntry + ";printf '\\036%s\\037' " + quoteSplitTerminalCommandToken(token) + ";\"$BASH\" --noprofile --norc -c " + quoteTerminalCommand(r.RebootCommand) + ";else printf '\\036%s:unsupported\\037' " + quoteSplitTerminalCommandToken(token) + ";fi\n"
-		n, writeErr := a.writeSession(runCtx, t.ID(), owner, session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap)})
+	write := func(request session.WriteRequest) error {
+		n, writeErr := a.writeToRegistration(runCtx, t, reference, identifier, taskLeaseOwner(owner), request)
 		result.BytesWritten += n
 		if writeErr != nil {
 			result.Status = "write_failed"
+			if n > 0 {
+				// The input prefix can remain in a shell or bootloader line editor.
+				// Never hand this stream to another writer or guess a recovery key.
+				return errors.Join(writeErr, a.closeTaskRegistration(t.ID(), reference, "boot_write_failed"))
+			}
+		}
+		return writeErr
+	}
+	if !armed {
+		bootstrap := "if [ -n \"$BASH_VERSION\" ];then " + bashDeleteCurrentHistoryEntry + ";printf '\\036%s\\037' " + quoteSplitTerminalCommandToken(token) + ";\"$BASH\" --noprofile --norc -c " + quoteTerminalCommand(r.RebootCommand) + ";else printf '\\036%s:unsupported\\037' " + quoteSplitTerminalCommandToken(token) + ";fi\n"
+		if writeErr := write(session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap)}); writeErr != nil {
 			return result, writeErr
 		}
 	}
@@ -212,6 +264,10 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 			result.Status = bootErrorStatus(readErr)
 			return result, readErr
 		}
+		if denied := terminalTaskFrom(runCtx).denied(); denied != nil {
+			result.Status = "cancelled"
+			return result, denied
+		}
 		cursor = chunk.Next
 		result.OutputEnd = uint64(cursor)
 		if capture != nil {
@@ -226,6 +282,7 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 		if !armed {
 			handshake = append(handshake, data...)
 			if bytes.Contains(handshake, unsupported) {
+				outcomeObserved = true
 				result.Status = "unsupported_shell"
 				return result, ErrTerminalCommandRequiresBash
 			}
@@ -251,18 +308,17 @@ func (a *Application) EnterUBoot(ctx context.Context, identifier string, r UBoot
 			continue
 		}
 		if matcher.booted {
+			outcomeObserved = true
 			result.Status = "boot_started"
 			return result, ErrUBootFailed
 		}
 		if matcher.countdown && matcher.prompt {
+			outcomeObserved = true
 			result.Status = "entered"
 			return result, nil
 		}
 		if matcher.countdown && !sent {
-			n, writeErr := a.writeSession(runCtx, t.ID(), owner, session.WriteRequest{Actor: session.ActorAgent, Data: r.Interrupt})
-			result.BytesWritten += n
-			if writeErr != nil {
-				result.Status = "write_failed"
+			if writeErr := write(session.WriteRequest{Actor: session.ActorAgent, Data: r.Interrupt}); writeErr != nil {
 				return result, writeErr
 			}
 			sent = true
@@ -274,7 +330,7 @@ func bootErrorStatus(err error) string {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
-	case errors.Is(err, context.Canceled):
+	case errors.Is(err, context.Canceled), errors.Is(err, ErrClientPermissionDenied):
 		return "cancelled"
 	case errors.Is(err, session.ErrNotOpen), errors.Is(err, io.EOF):
 		return "session_closed"
@@ -326,12 +382,15 @@ func (m *bootMatcher) feed(data []byte, start uint64) {
 	}
 }
 
-func (a *Application) exportBootDiagnostics(t session.Session, info session.SessionInfo, c *diagnosticCapture, result UBootResult) (DiagnosticArchive, error) {
+func (a *Application) exportBootDiagnostics(ctx context.Context, t session.Session, source operationSource, c *diagnosticCapture, result UBootResult) (DiagnosticArchive, error) {
 	a.diagnostics.mu.Lock()
 	defer a.diagnostics.mu.Unlock()
+	if denied := terminalTaskFrom(ctx).denied(); denied != nil {
+		return DiagnosticArchive{}, denied
+	}
 	var failures []map[string]any
 	if result.Status != "entered" {
 		failures = []map[string]any{{"operation_id": result.OperationID, "tool": "terminal_enter_uboot", "code": result.Status, "output_cursor": result.OutputEnd}}
 	}
-	return a.buildDiagnosticLocked(context.Background(), t, info, c, true, "operation", &result, failures)
+	return a.buildDiagnosticLocked(ctx, t, source, c, true, "operation", &result, failures)
 }

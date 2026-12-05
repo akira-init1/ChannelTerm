@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -27,6 +28,9 @@ const (
 )
 
 var (
+	// No terminal marker confirmed the device outcome before isolation.
+	errCommandOutcomeUnknown = errors.New("terminal command device outcome unknown")
+
 	// ErrTerminalCommandRequired is returned when terminal_exec has no command.
 	ErrTerminalCommandRequired = errors.New("terminal command is required")
 	// ErrTerminalCommandTooLarge is returned before acquiring a lease when one
@@ -50,11 +54,12 @@ var (
 // OutputStart and OutputEnd delimit only command output in the raw Session
 // stream; each observer retains its own independent output cursor.
 type TerminalCommandResult struct {
-	SessionID   string
-	CommandID   string
-	ExitCode    int
-	OutputStart session.OutputCursor
-	OutputEnd   session.OutputCursor
+	RecordWarning string `json:"record_warning,omitempty"`
+	SessionID     string
+	CommandID     string
+	ExitCode      int
+	OutputStart   session.OutputCursor
+	OutputEnd     session.OutputCursor
 }
 
 // ExecuteTerminalCommand runs command in a non-interactive child shell of an
@@ -67,16 +72,23 @@ type TerminalCommandResult struct {
 // the wrapper to restore terminal echo. If recovery cannot be confirmed, the
 // Session is closed rather than releasing a possibly corrupted terminal.
 func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, command string) (result TerminalCommandResult, err error) {
+	ctx = context.WithValue(ctx, controlKindKey{}, "command")
 	if err := ctx.Err(); err != nil {
 		return TerminalCommandResult{}, err
 	}
 	if err := validateTerminalCommand(command); err != nil {
 		return TerminalCommandResult{}, err
 	}
-	terminal, err := a.session(identifier)
+	ctx, terminal, source, err := a.operationTarget(ctx, identifier)
 	if err != nil {
 		return TerminalCommandResult{}, err
 	}
+	ctx, finish, err := a.beginHostWork(ctx, source.metadata.Reference)
+	if err != nil {
+		return TerminalCommandResult{}, err
+	}
+	defer finish()
+	reference := source.metadata.Reference
 	token, err := newTerminalCommandToken()
 	if err != nil {
 		return TerminalCommandResult{}, err
@@ -86,18 +98,43 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		return TerminalCommandResult{}, err
 	}
 	owner := "terminal-command-" + ownerToken
-	_, err = a.AcquireLease(terminal.ID(), owner, LeaseTypeTerminal)
+	ctx, finishAccess, err := a.guardTerminalTask(ctx, terminal.ID(), reference, owner, managedTerminalCommand)
+	if err != nil {
+		return TerminalCommandResult{}, err
+	}
+	defer finishAccess(&err)
+	ctx, finishApproval, err := a.guardCollaboration(ctx, reference, "terminal.exec")
+	if err != nil {
+		return TerminalCommandResult{}, err
+	}
+	defer finishApproval()
+	_, err = a.acquireSessionLease(ctx, terminal, reference, owner, LeaseTypeTerminal, nil)
 	if err != nil {
 		return TerminalCommandResult{}, err
 	}
 	commandID := "CMD-" + token
 	result = TerminalCommandResult{SessionID: terminal.ID(), CommandID: commandID}
+	var record *config.ActiveTaskRecord
+	defer func() {
+		if record == nil {
+			return
+		}
+		if errors.Is(err, errCommandOutcomeUnknown) {
+			if record.Interrupt() != nil {
+				err = errors.Join(err, errors.New("could not unlock interrupted command record"))
+			}
+			return
+		}
+		if recordErr := taskRecord(record.Finish).finish(); recordErr != nil {
+			result.RecordWarning = recordErr.Error()
+		}
+	}()
 	released := false
 	defer func() {
 		if released {
 			return
 		}
-		if releaseErr := a.ReleaseLease(terminal.ID(), owner); releaseErr != nil && !errors.Is(releaseErr, ErrSessionNotFound) {
+		if releaseErr := a.releaseTaskLease(terminal, reference, owner); releaseErr != nil && !errors.Is(releaseErr, ErrSessionNotFound) {
 			err = errors.Join(err, fmt.Errorf("release terminal command lease: %w", releaseErr))
 		}
 	}()
@@ -109,10 +146,24 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		return result, ErrTerminalCommandInputPending
 	}
 
+	executionCtx, cancelExecution := context.WithCancelCause(ctx)
+	defer a.bindControlCancellation(terminal.ID(), reference, owner, cancelExecution)()
+	renewDone := make(chan struct{})
+	go a.renewTerminalCommandLease(executionCtx, cancelExecution, terminal.ID(), reference, owner, renewDone)
+	defer func() {
+		cancelExecution(nil)
+		<-renewDone
+	}()
+
+	record, err = openTaskRecord(executionCtx, a.interruptions, commandID)
+	if err != nil {
+		return result, err
+	}
 	startCursor := sessionOutputCursor(terminal)
+	actor := clientActor(ctx, session.ActorUser)
 	terminal.PublishEvent(session.Event{
 		Type:  session.EventTerminalCommandStarted,
-		Actor: string(session.ActorAgent),
+		Actor: string(actor),
 		Metadata: map[string]any{
 			"command_id":    commandID,
 			"command":       command,
@@ -120,20 +171,21 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		},
 	})
 
-	executionCtx, cancelExecution := context.WithCancelCause(ctx)
-	renewDone := make(chan struct{})
-	go a.renewTerminalCommandLease(executionCtx, cancelExecution, terminal.ID(), owner, renewDone)
-	defer func() {
-		cancelExecution(nil)
-		<-renewDone
-	}()
-
 	protocol := &terminalCommandProtocol{terminal: terminal, cursor: startCursor, token: token}
 	bootstrap := terminalCommandBootstrap(command, token)
-	if _, writeErr := a.writeSession(executionCtx, terminal.ID(), owner, session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap + "\n")}); writeErr != nil {
-		a.publishTerminalCommandFailed(terminal, commandID, writeErr)
-		cancelExecution(writeErr)
-		return result, fmt.Errorf("start terminal command: %w", writeErr)
+	n, writeErr := a.writeToRegistration(executionCtx, terminal, reference, identifier, taskLeaseOwner(owner), session.WriteRequest{Actor: session.ActorSystem, Data: []byte(bootstrap + "\n")})
+	if writeErr != nil {
+		startErr := fmt.Errorf("start terminal command %s after submitting %d bootstrap bytes: %w", commandID, n, writeErr)
+		cancelExecution(startErr)
+		if n == 0 {
+			a.publishTerminalCommandFailed(terminal, commandID, startErr)
+			return result, startErr
+		}
+		// A prefix can remain in the line editor. Even a complete write with
+		// an error does not confirm execution or safe shell recovery.
+		startErr = errors.Join(startErr, errCommandOutcomeUnknown)
+		a.publishTerminalCommandFailed(terminal, commandID, startErr)
+		return result, errors.Join(startErr, a.closeTaskRegistration(terminal.ID(), reference, "command_recovery"))
 	}
 
 	outputStart, startErr := protocol.waitStart(executionCtx)
@@ -144,7 +196,7 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 			cancelExecution(startErr)
 			return result, startErr
 		}
-		return a.recoverTerminalCommand(terminal, owner, commandID, protocol, result, startErr, cancelExecution)
+		return a.recoverTerminalCommand(terminal, reference, owner, commandID, protocol, result, startErr, cancelExecution)
 	}
 	result.OutputStart = outputStart
 	terminal.PublishEvent(session.Event{
@@ -159,13 +211,14 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 	exitCode, outputEnd, markerEnd, waitErr := protocol.waitEnd(executionCtx)
 	if waitErr != nil {
 		waitErr = terminalCommandExecutionError(executionCtx, waitErr)
-		return a.recoverTerminalCommand(terminal, owner, commandID, protocol, result, waitErr, cancelExecution)
+		return a.recoverTerminalCommand(terminal, reference, owner, commandID, protocol, result, waitErr, cancelExecution)
 	}
 	result.ExitCode = exitCode
 	result.OutputEnd = outputEnd
+	a.controlRecovered(terminal.ID(), reference, owner)
 	terminal.PublishEvent(session.Event{
 		Type:  session.EventTerminalCommandCompleted,
-		Actor: string(session.ActorAgent),
+		Actor: string(actor),
 		Metadata: map[string]any{
 			"command_id":    commandID,
 			"exit_code":     exitCode,
@@ -175,7 +228,7 @@ func (a *Application) ExecuteTerminalCommand(ctx context.Context, identifier, co
 		},
 	})
 	cancelExecution(nil)
-	if releaseErr := a.ReleaseLease(terminal.ID(), owner); releaseErr != nil {
+	if releaseErr := a.releaseTaskLease(terminal, reference, owner); releaseErr != nil {
 		return result, fmt.Errorf("release terminal command lease: %w", releaseErr)
 	}
 	released = true
@@ -273,7 +326,7 @@ func quoteSplitTerminalCommandToken(token string) string {
 	return "'" + token[:middle] + "''" + token[middle:] + "'"
 }
 
-func (a *Application) renewTerminalCommandLease(ctx context.Context, cancel context.CancelCauseFunc, sessionID, owner string, done chan<- struct{}) {
+func (a *Application) renewTerminalCommandLease(ctx context.Context, cancel context.CancelCauseFunc, sessionID, reference, owner string, done chan<- struct{}) {
 	defer close(done)
 	ticker := time.NewTicker(terminalCommandRenewInterval)
 	defer ticker.Stop()
@@ -282,7 +335,7 @@ func (a *Application) renewTerminalCommandLease(ctx context.Context, cancel cont
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if _, err := a.RenewLease(sessionID, owner); err != nil {
+			if _, err := a.renewTaskLease(sessionID, reference, owner); err != nil {
 				cancel(fmt.Errorf("renew terminal command lease: %w", err))
 				return
 			}
@@ -290,14 +343,15 @@ func (a *Application) renewTerminalCommandLease(ctx context.Context, cancel cont
 	}
 }
 
-func (a *Application) recoverTerminalCommand(terminal session.Session, owner, commandID string, protocol *terminalCommandProtocol, result TerminalCommandResult, cause error, cancel context.CancelCauseFunc) (TerminalCommandResult, error) {
+func (a *Application) recoverTerminalCommand(terminal session.Session, reference, owner, commandID string, protocol *terminalCommandProtocol, result TerminalCommandResult, cause error, cancel context.CancelCauseFunc) (TerminalCommandResult, error) {
 	cancel(cause)
-	recoveryCtx, stopRecovery := context.WithTimeout(context.Background(), terminalCommandRecoveryTimeout)
+	recoveryCtx, stopRecovery := context.WithTimeout(context.WithValue(context.Background(), controlRecoveryKey{}, true), terminalCommandRecoveryTimeout)
 	defer stopRecovery()
-	_, interruptErr := a.writeSession(recoveryCtx, terminal.ID(), owner, session.WriteRequest{Actor: session.ActorSystem, Data: []byte{0x03}})
+	_, interruptErr := a.writeToRegistration(recoveryCtx, terminal, reference, reference, taskLeaseOwner(owner), session.WriteRequest{Actor: session.ActorSystem, Data: []byte{0x03}})
 	if interruptErr == nil {
 		exitCode, outputEnd, markerEnd, waitErr := protocol.waitEnd(recoveryCtx)
 		if waitErr == nil {
+			a.controlRecovered(terminal.ID(), reference, owner)
 			result.ExitCode = exitCode
 			result.OutputEnd = outputEnd
 			a.publishTerminalCommandFailed(terminal, commandID, cause, outputEnd, markerEnd)
@@ -305,10 +359,9 @@ func (a *Application) recoverTerminalCommand(terminal session.Session, owner, co
 		}
 		interruptErr = waitErr
 	}
-	a.publishTerminalCommandFailed(terminal, commandID, errors.Join(cause, interruptErr), 0, 0)
-	_, closeErr := a.removeAndCloseSession(terminal.ID())
-	a.leases.remove(terminal.ID())
-	return result, errors.Join(cause, fmt.Errorf("terminal command recovery failed; Session closed: %w", interruptErr), closeErr)
+	failure := errors.Join(cause, errCommandOutcomeUnknown, fmt.Errorf("terminal command recovery failed: %w", interruptErr))
+	a.publishTerminalCommandFailed(terminal, commandID, failure, 0, 0)
+	return result, errors.Join(failure, a.closeTaskRegistration(terminal.ID(), reference, "command_recovery"))
 }
 
 func (a *Application) publishTerminalCommandFailed(terminal session.Session, commandID string, commandErr error, hiddenRange ...session.OutputCursor) {

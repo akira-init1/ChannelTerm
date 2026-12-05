@@ -10,6 +10,8 @@ const (
 	windowsVirtualKeyControl          uint16 = 0x11
 	windowsVirtualKeyMenu             uint16 = 0x12
 	windowsVirtualKeyEscape           uint16 = 0x1B
+	windowsVirtualKeyUp               uint16 = 0x26
+	windowsVirtualKeyDown             uint16 = 0x28
 	windowsVirtualKeyC                uint16 = 'C'
 	windowsRightAltPressed            uint32 = 0x0001
 	windowsLeftAltPressed             uint32 = 0x0002

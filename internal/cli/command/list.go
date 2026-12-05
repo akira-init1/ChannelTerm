@@ -35,13 +35,14 @@ type listSources struct {
 // CLI. The opaque ID remains available for scripts while Reference is the
 // shorter human-facing value such as SER-1.
 type mcpListedSession struct {
-	ID        string           `json:"session_id"`
-	Reference string           `json:"session_ref"`
-	Transport string           `json:"transport"`
-	Endpoint  string           `json:"endpoint"`
-	Label     string           `json:"label"`
-	State     string           `json:"state"`
-	Lease     *mcpSessionLease `json:"lease,omitempty"`
+	Generation string           `json:"registration_generation"`
+	ID         string           `json:"session_id"`
+	Reference  string           `json:"session_ref"`
+	Transport  string           `json:"transport"`
+	Endpoint   string           `json:"endpoint"`
+	Label      string           `json:"label"`
+	State      string           `json:"state"`
+	Lease      *mcpSessionLease `json:"lease,omitempty"`
 }
 
 // mcpSessionLease is the non-secret lease status included in a Host Session
@@ -56,6 +57,7 @@ type mcpSessionLease struct {
 // has a Session in the local MCP host, the MCP fields describe that Session in
 // the same row instead of duplicating the endpoint.
 type listItem struct {
+	Generation   string `json:"registration_generation,omitempty"`
 	Reference    string `json:"reference,omitempty"`
 	SessionID    string `json:"session_id,omitempty"`
 	MCPReference string `json:"mcp_session_ref,omitempty"`
@@ -259,15 +261,16 @@ func collectList(ctx context.Context, endpoint, configuredPath string, noMCP boo
 					occupancy = "locked by " + listed.Lease.Type
 				}
 				report.Items = append(report.Items, listItem{
-					Reference: listed.Reference,
-					SessionID: listed.ID,
-					Kind:      "session",
-					Transport: listed.Transport,
-					Target:    listed.Endpoint,
-					State:     listed.State,
-					Occupancy: occupancy,
-					Source:    "mcp",
-					Label:     listed.Label,
+					Reference:  listed.Reference,
+					SessionID:  listed.ID,
+					Generation: listed.Generation,
+					Kind:       "session",
+					Transport:  listed.Transport,
+					Target:     listed.Endpoint,
+					State:      listed.State,
+					Occupancy:  occupancy,
+					Source:     "mcp",
+					Label:      listed.Label,
 				})
 			}
 		}
@@ -335,6 +338,7 @@ func mergeProfileIntoTarget(target *listItem, profile listItem) {
 // reference is rendered in the dedicated MCP session column.
 func mergeSessionIntoTarget(target *listItem, listed listItem) {
 	target.SessionID = listed.SessionID
+	target.Generation = listed.Generation
 	target.MCPReference = listed.Reference
 	target.MCPState = listed.State
 	target.Occupancy = listed.Occupancy
@@ -399,15 +403,10 @@ func isLocalMCPEndpoint(endpoint string) bool {
 // closes its client immediately after the snapshot. It never attaches to or
 // changes a remote Session.
 func listMCPSessions(ctx context.Context, endpoint string) ([]mcpListedSession, error) {
-	client, _, err := connectMCPClient(ctx, strings.TrimSpace(endpoint))
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = client.Close() }()
 	var result struct {
 		Sessions []mcpListedSession `json:"sessions"`
 	}
-	if err := callMCPTool(ctx, client, "terminal_list_sessions", map[string]any{}, &result); err != nil {
+	if err := queryMCPInventory(ctx, strings.TrimSpace(endpoint), "terminal_list_sessions", &result); err != nil {
 		return nil, err
 	}
 	if result.Sessions == nil {

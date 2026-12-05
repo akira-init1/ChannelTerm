@@ -107,7 +107,7 @@ func (f *Files) runSCP(command string, transfer func(*bufio.Reader, io.Writer) e
 	}
 	s, err := f.client.NewSession()
 	if err != nil {
-		return err
+		return fileChannelError(err)
 	}
 	defer s.Close()
 	input, err := s.StdinPipe()

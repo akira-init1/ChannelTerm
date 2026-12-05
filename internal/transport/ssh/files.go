@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"path"
 	"sync"
 	"time"
 
@@ -20,6 +21,47 @@ type FileInfo struct {
 	Size     int64       `json:"size"`
 	Mode     fs.FileMode `json:"mode"`
 	Modified time.Time   `json:"modified"`
+}
+
+// FileStorage reports available allocation units and inodes from the peer.
+// It is a snapshot, not a reservation. Zero TotalFiles means
+// the server does not advertise an inode limit.
+type FileStorage struct {
+	AvailableBlocks uint64
+	BlockSize       uint64
+	AvailableFiles  uint64
+	TotalFiles      uint64
+}
+
+// Storage queries the destination filesystem without creating anything. SFTP
+// uses statvfs on the nearest existing ancestor. Managed SCP checks the existing
+// parent with stat -f. Missing capacity information is an error.
+func (f *Files) Storage(remote string) (FileStorage, error) {
+	if f.sftp == nil {
+		return f.scpStorage(remote)
+	}
+	if err := f.requireSFTP(); err != nil {
+		return FileStorage{}, err
+	}
+	for {
+		_, err := f.Stat(remote)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return FileStorage{}, err
+		}
+		parent := path.Dir(remote)
+		if parent == remote {
+			return FileStorage{}, err
+		}
+		remote = parent
+	}
+	v, err := f.sftp.StatVFS(remote)
+	if err != nil {
+		return FileStorage{}, fmt.Errorf("SFTP statvfs is required for capacity checks: %w", err)
+	}
+	return FileStorage{AvailableBlocks: v.Bavail, BlockSize: v.Frsize, AvailableFiles: v.Favail, TotalFiles: v.Files}, nil
 }
 
 // fileInfo rejects uint64 wire sizes that overflow the backend's int64 view
@@ -80,7 +122,8 @@ func (t *Transport) OpenFiles(ctx context.Context, protocol string) (*Files, err
 	return f, nil
 }
 
-// Close interrupts active file operations and releases the dedicated connection.
+// Close interrupts active file operations and releases their SSH client. A Session-bound
+// client closes only its logical file channels.
 // It is idempotent and safe to call concurrently with cancellation or I/O.
 func (f *Files) Close() error {
 	f.once.Do(func() {
@@ -111,6 +154,9 @@ func (f *Files) requireSFTP() error {
 
 // List returns the immediate children of a remote directory, including symlinks.
 func (f *Files) List(path string) ([]FileInfo, error) {
+	if f.sftp == nil {
+		return f.scpList(path)
+	}
 	if err := f.requireSFTP(); err != nil {
 		return nil, err
 	}
@@ -131,6 +177,9 @@ func (f *Files) List(path string) ([]FileInfo, error) {
 
 // Stat reports an entry itself, without following its final symlink.
 func (f *Files) Stat(path string) (FileInfo, error) {
+	if f.sftp == nil {
+		return f.scpStat(path)
+	}
 	if err := f.requireSFTP(); err != nil {
 		return FileInfo{}, err
 	}
@@ -211,4 +260,31 @@ func (f *Files) Create(path string, overwrite bool) (io.WriteCloser, error) {
 		flags = os.O_WRONLY | os.O_CREATE | os.O_TRUNC
 	}
 	return f.sftp.OpenFile(path, flags)
+}
+
+// OpenResume opens a regular file without truncation and returns its current
+// length. Existing must reflect the caller's explicit preflight: a missing new
+// destination uses exclusive creation, and a missing existing one is an error.
+// The caller compares the existing prefix before writing through the same handle.
+// Concurrent remote writers are not excluded by SFTP and must be avoided.
+func (f *Files) OpenResume(path string, existing bool) (io.ReadWriteCloser, int64, error) {
+	if err := f.requireSFTP(); err != nil {
+		return nil, 0, err
+	}
+	flags := os.O_RDWR | os.O_CREATE | os.O_EXCL
+	if existing {
+		flags = os.O_RDWR
+	}
+	file, err := f.sftp.OpenFile(path, flags)
+	if err != nil {
+		return nil, 0, err
+	}
+	info, err := file.Stat()
+	if err == nil && (!info.Mode().IsRegular() || info.Size() < 0) {
+		err = errors.New("resume destination must be a regular file with a valid size")
+	}
+	if err != nil {
+		return nil, 0, errors.Join(err, file.Close())
+	}
+	return file, info.Size(), nil
 }

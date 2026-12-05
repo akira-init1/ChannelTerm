@@ -34,7 +34,7 @@ func ReadLine(ctx context.Context, input *os.File, output io.Writer, prompt stri
 		_, newlineErr := io.WriteString(output, "\r\n")
 		err = errors.Join(err, newlineErr)
 	}()
-	return readPromptLine(ctx, promptByteReader(ctx, input), output, secret)
+	return readPromptLine(ctx, promptByteReader(ctx, input, false), output, secret)
 }
 
 func readPromptLine(ctx context.Context, readByte func() (byte, error), output io.Writer, secret bool) ([]byte, error) {

@@ -5,10 +5,21 @@ HTTP Host. The foreground `ssh` command owns that Host. For dedicated SFTP or le
 use the [file-transfer workflow](file-transfer.md#sftp-and-scp-over-ssh); those connections do not share
 the terminal Session or insert protocol bytes into its history. Arbitrary SSH exec is not exposed.
 
+In Electron, **Session → New Connection… → SSH** opens an independent shell for
+each connection, including repeated connections to the same login. Each shell
+has its own working directory, input and output. To share a shell, choose
+**View an existing Session in a new tab** and select its SSH reference. The CLI keeps its
+existing endpoint reuse behavior.
+
 To debug a Linux C/C++ program, run GDB interactively in this shared shell or use an independent
 native SSH/TCP connection to gdbserver. See the [GDB workflow](gdb-debugging.md#debug-a-linux-server-over-ssh-or-tcp)
 for prerequisites, examples, and cleanup. ChannelTerm's external RSP bridge accepts serial Sessions
 only; it does not provide SSH forwarding.
+
+Foreground `ssh` supports the same [limited local status bar](../reference/cli.md#local-status-bar)
+as `attach`, enabled for eligible interactive terminals. Disable it with `--status-bar=false`.
+It does not reduce the remote PTY's negotiated dimensions or change resize ownership. Full-screen
+controls or resizing disable the footer and restore ordinary terminal presentation for this attachment.
 
 ## Prerequisites
 
@@ -38,6 +49,18 @@ Prompts require a real terminal on stdin. Piped/scripted connections require an 
 and an already-trusted server. Cancel a prompt with Ctrl+C, Ctrl+D, or Ctrl+Z. The original console
 mode is restored on success and failure. Authentication allows up to three password attempts,
 subject to the server's own limits. Connection profiles and remembered passwords are not added.
+
+### When the server rejects a public key
+
+First confirm the server fingerprint through a trusted channel. If the server is recognized but
+refuses the client key, verify the login account and its actual home directory on the target. Check
+that the matching **public** key appears in the authorized-keys file used by that SSH server.
+Inspect the ownership and modes of the home directory, `.ssh` and `authorized_keys`. A server may
+reject a correct key if another user can write the home directory or key files. Common per-user
+settings are an account-owned home with no group or other write access, `.ssh` mode `0700` and
+`authorized_keys` mode `0600`. Check the server's account policy and authentication log before
+changing permissions. On the Host, verify that the executor's service account can read the approved
+private key and trust file and that both fingerprints match the delegation.
 
 ## Open and share a shell
 
@@ -80,7 +103,11 @@ output terminal, or its input terminal when output is redirected, with an 80-by-
 size querying is unavailable. `--cols` and `--rows` override the initial dimensions; after the
 owner's window changes, both dimensions follow the local terminal. Use `--term` for terminal type.
 Secondary `attach` windows share output but never resize the remote PTY, even if they are larger
-or smaller. There is no size-control handoff. With no local terminal, dimensions stay fixed.
+or smaller. Electron offers **Use this view for remote size** to explicitly take size control,
+including from the CLI creator. The previous CLI watcher stops on its next size notification;
+input and Host lifetime are unchanged. **Release size control** leaves the last remote dimensions
+in place, with no automatic successor. With no local terminal and no explicit takeover, dimensions
+stay fixed. A CLI secondary attachment has no takeover shortcut.
 
 Linux/macOS detect changes through `SIGWINCH`; Windows queries the visible console window every
 250 ms. Resizing the owner from 36 rows by 100 columns to 43 by 132 should make remote `stty size`
@@ -106,12 +133,36 @@ by default. No input is replayed, and reconnection still requires a new command.
 
 ## Host lifetime and other listeners
 
-The default Host listens only on `127.0.0.1:37099/mcp` and requires the existing ChannelTerm Bearer
-token. Clients with the token can control its Sessions through existing tools. Do not share it with
-untrusted clients. SSH private keys stay in the opening process and never enter Session metadata.
+The default Host listens only on `127.0.0.1:37099/mcp` and requires ChannelTerm Bearer
+authentication. Its foreground owner uses a separate local management credential. The retired
+shared token is rejected; independent AI credentials require an explicit write grant. See the
+[HTTP migration workflow](http-authentication-migration.md). SSH private keys stay in the
+opening process and never enter Session metadata.
 
-If another Host already occupies the default address, SSH fails before opening a remote connection.
-It does not add Sessions to that separate Host. Select another loopback port:
+To keep several shells and serial devices on one MCP endpoint, start a separate HTTP Host with Session retention
+and run each interactive command in its own terminal:
+
+```powershell
+channelterm mcp --transport http --idle-session-timeout 0s --idle-exit-timeout 0s
+channelterm ssh user@192.168.1.50 --shared
+channelterm ssh user@192.168.1.51 --shared
+channelterm attach COM3
+channelterm list
+```
+
+`--shared` uses an existing local Host (default port 37099). If the first shell was
+opened with plain `channelterm ssh`, subsequent shells can also use `--shared`
+while the first command runs. Exiting the owning command closes every Session on that
+Host. With the retention settings above, you can leave the last shared attachment with
+`Ctrl+] q` and reattach to the same shell using the printed Session ID while the Host and
+SSH connection are running. With default settings the Host closes the Session on the last
+normal departure if no other client or task uses it. See [Shared Sessions](shared-session.md#choose-what-stays-open-after-you-leave).
+For password login with identities configured, use `--ask-password`. Use
+`--ask-passphrase` for an encrypted key. Both prompts require an interactive terminal.
+Unknown keys prompt there for explicit trust. Pipes require an existing trusted key and identity.
+
+Use `ssh USER@HOST --endpoint http://127.0.0.1:37100/mcp` to select another trusted
+local Host. Plain `ssh` still requires a free listener. To own a *separate* Host:
 
 ```bash
 channelterm ssh user@192.168.1.50 --listen 127.0.0.1:37100
@@ -198,3 +249,21 @@ Localhost testing verifies real OpenSSH and Linux PTY behavior, including on WSL
 verify Windows/macOS native console behavior, a LAN firewall, NAT, physical link loss, or another
 SSH server implementation. Repeat the shared-shell workflow with the real remote address for
 those deployment boundaries.
+
+## Unattended saved SSH connections
+
+To keep a designated executor available between requests, run a separately launched HTTP Host under
+a stable service account. Set `CHANNELTERM_HOST_CONFIG_DIR` and `CHANNELTERM_CHANNEL_CATALOG_DIR`
+to separate, existing absolute directories. Use the actual `host_id` from that authentication domain
+in place of `H-EXAMPLE`. Keep the same account, directories and identity on restart.
+
+```sh
+channelterm mcp --transport http --executor-id H-EXAMPLE --idle-session-timeout=0s --idle-exit-timeout=0s
+```
+
+This example keeps both idle Sessions and the idle Host alive until explicitly released or stopped.
+To reclaim idle Sessions while keeping the listener available, set a finite Session timeout and
+keep the exit timeout at zero. The service manager is responsible for launching the process at boot
+or after a crash. Startup alone initiates no SSH login. [Identity, directory and trust requirements](../reference/configuration.md#ssh-login-delegation).
+
+Use a dedicated key and verify the board and client public key fingerprints. A manager publishes a login grant with `channel set-login`. The authenticated Agent can request `channel_connect` with the saved Channel ID alone; ChannelTerm also provides `channelterm channel connect CHANNEL_ID` and **Connect Saved SSH Channel** for an eligible Agent in Electron. The Host verifies the grant and pinned peer. For unattended work after restart, the designated Host must be running and reachable, with a persistent login delegation and separate business grants for the Agent’s current credential issuance. Each Agent activates its own permissions on a verified registration. Independent authorized SSH file tasks then use ordinary business arguments. Terminal writes and managed commands have their own control requirements. Inspect or revoke grants through `channelterm grants` or **Channel permissions**. [Configuration and example policy](../reference/cli.md#saved-channels).

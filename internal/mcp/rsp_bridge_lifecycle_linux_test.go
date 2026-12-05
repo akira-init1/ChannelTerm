@@ -128,10 +128,7 @@ func waitExternalBridge(t *testing.T, x *externalBridgeFixture, want string) app
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		s, err := x.app.RSPBridgeStatus(x.bridgeID, x.owner)
-		if err != nil {
-			t.Fatal(err)
-		}
+		s := x.status(t)
 		if s.State == want {
 			return s
 		}
@@ -160,6 +157,8 @@ func TestGDBExternalPTYLongIdle(t *testing.T) {
 	defer deadline.Stop()
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
+	presence := time.NewTicker(app.ClientInstanceTTL / 3)
+	defer presence.Stop()
 idle:
 	for {
 		select {
@@ -169,6 +168,10 @@ idle:
 			t.Fatalf("GDB ended during idle: %v", p.err)
 		case <-x.ctx.Done():
 			t.Fatal(x.ctx.Err())
+		case <-presence.C:
+			// Renew only the operator's presence for the later restore. The
+			// connected bridge must renew its own lease without any RSP traffic.
+			x.call(t, "client_instance", map[string]any{"action": "renew", "credential": x.proof})
 		case <-ticker.C:
 			s := waitExternalBridge(t, x, "connected")
 			if !s.AutoKeepalive || !s.ExpiresAt.After(before) {
@@ -204,7 +207,7 @@ idle:
 	waitExternalBridge(t, x, "disconnected")
 	x.call(t, "debug_bridge_restore", map[string]any{"bridge_id": x.bridgeID, "owner": x.owner, "confirm_shell_ready": true, "tty_state": x.ttyState})
 	x.assertShell(t)
-	t.Log("310-second real GDB breakpoint idle; no RSP/renew calls; step/next/finish, variable/register/backtrace, detach and shell/TTY restoration passed")
+	t.Log("310-second real GDB breakpoint idle; only client presence renewed; bridge lease, silent RSP stream, stepping, registers, backtrace, detach and shell/TTY restoration passed")
 }
 
 // TestGDBExternalPTYAbnormalExit uses actual process death and MCP closure. It
@@ -235,11 +238,13 @@ func TestGDBExternalPTYAbnormalExit(t *testing.T) {
 				if _, err := x.app.WriteSession(x.ctx, x.terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe\n")}); !errors.Is(err, app.ErrSessionBusy) {
 					t.Fatalf("crash reopened writes: %v", err)
 				}
-				if _, err := x.app.RestoreRSPBridge(x.bridgeID, x.owner, x.ttyState, false); err == nil {
+				if result := callTool(t, x.client, "debug_bridge_restore", map[string]any{
+					"bridge_id": x.bridgeID, "owner": x.owner, "tty_state": x.ttyState, "confirm_shell_ready": false,
+				}); !result.IsError || !strings.Contains(resultText(t, result), "confirm_shell_ready") {
 					t.Fatal("unconfirmed shell restored")
 				}
 				time.Sleep(1100 * time.Millisecond) // allow a monitor pass to prove renewal stopped
-				later, _ := x.app.RSPBridgeStatus(x.bridgeID, x.owner)
+				later := x.status(t)
 				if !later.ExpiresAt.Equal(s.ExpiresAt) {
 					t.Fatal("auto renewal survived client death")
 				}

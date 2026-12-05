@@ -36,10 +36,20 @@ type Config struct {
 	// paths are tried once. Invalid/missing files fail before network access.
 	PrivateKeyPaths []string
 	KnownHostsPath  string
-	Timeout         time.Duration
-	Term            string
-	Columns         int
-	Rows            int
+	// LoginKeyFingerprint restricts delegated login to one noninteractive private
+	// key. A peer accepting anonymous authentication cannot open a shell.
+	LoginKeyFingerprint string
+	// HostKeyFingerprint optionally restricts the verified server to one
+	// OpenSSH SHA256 public key before any client authentication or trust prompt.
+	HostKeyFingerprint string
+	// AcquirePeer reserves the verified server key and connected address before
+	// client authentication. Failed setup releases the reservation.
+	// The root socket holds the returned release function through disconnect.
+	AcquirePeer func(key, address string) (func() error, error)
+	Timeout     time.Duration
+	Term        string
+	Columns     int
+	Rows        int
 
 	// KeepAliveInterval enables periodic authenticated probes after setup.
 	// Zero disables probes. KeepAliveCountMax defaults to 3 and bounds the
@@ -142,6 +152,11 @@ func New(config Config) (*Transport, error) {
 	if err != nil {
 		return nil, err
 	}
+	if config.LoginKeyFingerprint != "" && (len(identities) != 1 || identities[0].signer == nil ||
+		gossh.FingerprintSHA256(identities[0].signer.PublicKey()) != config.LoginKeyFingerprint ||
+		config.Password != nil || config.ConfirmHostKey != nil || config.HostKeyFingerprint == "") {
+		return nil, errors.New("delegated SSH login requires a single unlocked key and a pinned trusted host")
+	}
 	verifyHostKey, err := knownhosts.New(config.KnownHostsPath)
 	var authorities map[int]string
 	if err == nil {
@@ -170,15 +185,7 @@ func (t *Transport) Endpoint() string {
 // After success, ctx no longer controls the Channel: only Channel.Close owns
 // its lifetime. Concurrent Connect calls require concurrency-safe callbacks.
 func (t *Transport) Connect(ctx context.Context) (_ channel.Channel, err error) {
-	var stream channel.Channel
-	_, err = t.open(ctx, func(client *liveClient) error {
-		stream, err = openShell(client, t.config)
-		return err
-	})
-	if err != nil && stream != nil {
-		_ = stream.Close()
-		stream = nil
-	}
+	_, stream, err := t.OpenShellConnection(ctx)
 	return stream, err
 }
 
@@ -251,6 +258,8 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 	// Rekeying can occur after setup context ownership has ended. Pin the
 	// verified server identity to this connection so it never prompts again.
 	var establishedKey []byte
+	var verifiedServerKey gossh.PublicKey
+	var release func() error
 	sshConn, channels, requests, err := gossh.NewClientConn(conn, address, &gossh.ClientConfig{
 		User: t.config.User, Auth: auth,
 		HostKeyAlgorithms: preferredHostKeyAlgorithms(t.verifyHostKey, t.hostKeyAuthorities, address, conn.RemoteAddr()),
@@ -276,10 +285,28 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 				}
 				return nil
 			}
+			fingerprint := gossh.FingerprintSHA256(key)
+			if pin := t.config.HostKeyFingerprint; pin != "" && pin != fingerprint {
+				return stageError("host-key", errors.New("SSH peer does not match the authorized host key"))
+			}
 			if err := t.checkHostKey(setup, budget, host, remote, key); err != nil {
 				return stageError("host-key", err)
 			}
+			if t.config.AcquirePeer != nil {
+				peerKey := fingerprint
+				if cert, ok := key.(*gossh.Certificate); ok {
+					peerKey = gossh.FingerprintSHA256(cert.Key)
+				}
+				// Rekeys keep the initial claim. A competing Host must stop here,
+				// before the server can receive even a client authentication attempt.
+				claim, err := t.config.AcquirePeer(peerKey, remote.String())
+				if err != nil {
+					return stageError("ownership", err)
+				}
+				release = claim
+			}
 			establishedKey = key.Marshal()
+			verifiedServerKey = key
 			return nil
 		},
 	})
@@ -290,14 +317,34 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 		if strings.Contains(err.Error(), "unable to authenticate") {
 			stage = "authentication"
 		}
+		// NewClientConn closes the socket on every handshake or login failure.
+		if release != nil {
+			err = errors.Join(err, release())
+		}
 		return nil, stageError(stage, err)
 	}
 	client := newLiveClient(gossh.NewClient(sshConn, channels, requests), t.config)
+	if release != nil {
+		client.ownershipDone = make(chan struct{})
+		go func() {
+			<-client.FileConnectionDone()
+			client.ownershipErr = release()
+			close(client.ownershipDone)
+		}()
+	}
+	client.serverKey = verifiedServerKey
+	client.hostFingerprint = gossh.FingerprintSHA256(verifiedServerKey)
+	if t.config.LoginKeyFingerprint != "" && nextIdentity == 1 {
+		client.loginKey = gossh.FingerprintSHA256(t.identities[0].signer.PublicKey())
+	}
 	defer func() {
 		if err != nil {
 			_ = client.Close()
 		}
 	}()
+	if t.config.LoginKeyFingerprint != "" && client.loginKey == "" {
+		return nil, stageError("authentication", errors.New("server did not authenticate the delegated key"))
+	}
 	if err := start(client); err != nil {
 		return nil, stageError("shell", err)
 	}
@@ -312,8 +359,18 @@ func (t *Transport) open(ctx context.Context, start func(*liveClient) error) (_ 
 	return client, nil
 }
 
-func openShell(client *liveClient, config Config) (_ channel.Channel, err error) {
-	shell, err := client.NewSession()
+func openShell(owner *Connection, config Config) (_ channel.Channel, err error) {
+	client := owner.client
+	view, err := client.TerminalClient(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = view.Close()
+		}
+	}()
+	shell, err := view.NewSession()
 	if err != nil {
 		return nil, fmt.Errorf("open SSH shell channel: %w", err)
 	}
@@ -337,7 +394,7 @@ func openShell(client *liveClient, config Config) (_ channel.Channel, err error)
 	if err := shell.Shell(); err != nil {
 		return nil, fmt.Errorf("start SSH shell: %w", err)
 	}
-	stream := &shellStream{reader: reader, writer: writer, stdin: stdin, client: client, done: make(chan struct{}), writeTimeout: config.WriteTimeout}
+	stream := &shellStream{reader: reader, writer: writer, stdin: stdin, client: client, owner: owner, view: view, done: make(chan struct{}), writeTimeout: config.WriteTimeout}
 	go func() {
 		defer close(stream.done)
 		_ = writer.CloseWithError(shell.Wait())
@@ -350,7 +407,7 @@ func openShell(client *liveClient, config Config) (_ channel.Channel, err error)
 	return &shellChannel{Stream: base, shell: shell, client: client, writeTimeout: config.WriteTimeout}, nil
 }
 
-// shellStream owns the SSH client and the two output-copy workers managed by
+// shellStream owns the PTY view and the two output-copy workers managed by
 // ssh.Session. The pipe merges stdout/stderr without retaining terminal history.
 // channel.Stream supplies lifecycle state and exactly-once Close around it.
 type shellStream struct {
@@ -358,6 +415,8 @@ type shellStream struct {
 	writer       *io.PipeWriter
 	stdin        io.WriteCloser
 	client       *liveClient
+	owner        *Connection
+	view         *gossh.Client
 	writeTimeout time.Duration
 	done         chan struct{}
 }
@@ -386,14 +445,12 @@ func (s *shellStream) Write(p []byte) (n int, err error) {
 // Close breaks both local pipe backpressure and remote SSH flow control before
 // joining the copy workers. It cannot wait for a cooperative remote shell.
 func (s *shellStream) Close() error {
+	s.owner.stopAdmissions()
 	_ = s.reader.Close()
 	_ = s.writer.Close()
-	err := s.client.Close()
+	err := s.view.Close()
 	<-s.done
-	if errors.Is(err, net.ErrClosed) || errors.Is(err, io.EOF) {
-		return nil
-	}
-	return err
+	return errors.Join(err, s.owner.release())
 }
 
 // shellChannel adds the optional terminal capability to the generic lifecycle

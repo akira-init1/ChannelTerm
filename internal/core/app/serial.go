@@ -22,14 +22,15 @@ const (
 )
 
 var (
-	// ErrNilSessionManager is returned when a SerialService has no Session owner.
+	// ErrNilSessionManager is returned when a serialService has no Session owner.
 	ErrNilSessionManager = errors.New("session manager must not be nil")
 )
 
-// SerialSessionFactory creates one unconnected serial Session for an ID.
-type SerialSessionFactory func(string, serialtransport.Config) (ConnectedSession, error)
+// SerialSessionOpener returns a Session with an established terminal stream.
+// The opening service owns any returned candidate until Manager publishes it.
+type SerialSessionOpener func(context.Context, string, serialtransport.Config) (session.Session, error)
 
-// SerialDependencies supplies replaceable boundaries for SerialService tests
+// SerialDependencies supplies replaceable boundaries for serialService tests
 // and for presentation adapters that need an in-memory terminal implementation.
 // Nil values use the normal production implementation.
 type SerialDependencies struct {
@@ -37,7 +38,7 @@ type SerialDependencies struct {
 	LoadConfig   configLoader
 	SaveConfig   configSaver
 	UpdateConfig configUpdater
-	NewSession   SerialSessionFactory
+	OpenSession  SerialSessionOpener
 	NewSessionID sessionIDGenerator
 }
 
@@ -46,19 +47,20 @@ type configLoader func(string) (config.File, error)
 type configSaver func(string, config.File) error
 type configUpdater func(string, func(*config.File) error) error
 
-// SerialService owns serial connection use cases over one shared Session Manager.
+// serialService owns serial connection use cases over one shared Session Manager.
 //
 // The service resolves a profile, creates the Serial Transport and Session,
 // connects it, and registers fixed Session metadata as one operation. It does
 // not own the Manager itself; the embedding application closes that owner at
 // process shutdown.
-type SerialService struct {
+type serialService struct {
+	guardAccess  func(context.Context, config.ManualConnection) (context.Context, func() error, error)
 	manager      *session.Manager
 	configPath   configPathResolver
 	loadConfig   configLoader
 	saveConfig   configSaver
 	updateConfig configUpdater
-	newSession   SerialSessionFactory
+	openSession  SerialSessionOpener
 	newSessionID sessionIDGenerator
 }
 
@@ -81,27 +83,17 @@ type OpenSerialResult struct {
 	Reused  bool
 }
 
-// NewSerialService creates the normal production serial application service.
-func NewSerialService(manager *session.Manager) (*SerialService, error) {
-	return NewSerialServiceWithDependencies(manager, SerialDependencies{})
-}
-
-// NewSerialServiceWithDependencies creates a serial application service with
-// explicitly replaceable construction dependencies.
-//
-// It is intended for adapters and unit tests that must avoid opening physical
-// serial hardware. Production callers should use NewSerialService.
-func NewSerialServiceWithDependencies(manager *session.Manager, dependencies SerialDependencies) (*SerialService, error) {
+func newSerialService(manager *session.Manager, dependencies SerialDependencies) (*serialService, error) {
 	if manager == nil {
 		return nil, ErrNilSessionManager
 	}
-	service := &SerialService{
+	service := &serialService{
 		manager:      manager,
 		configPath:   config.DefaultPath,
 		loadConfig:   config.LoadOrCreate,
 		saveConfig:   config.Save,
 		updateConfig: config.Update,
-		newSession:   newSerialSession,
+		openSession:  openSerialSession,
 		newSessionID: newSessionID,
 	}
 	if dependencies.ConfigPath != nil {
@@ -126,8 +118,8 @@ func NewSerialServiceWithDependencies(manager *session.Manager, dependencies Ser
 	if dependencies.UpdateConfig != nil {
 		service.updateConfig = dependencies.UpdateConfig
 	}
-	if dependencies.NewSession != nil {
-		service.newSession = dependencies.NewSession
+	if dependencies.OpenSession != nil {
+		service.openSession = dependencies.OpenSession
 	}
 	if dependencies.NewSessionID != nil {
 		service.newSessionID = dependencies.NewSessionID
@@ -135,14 +127,14 @@ func NewSerialServiceWithDependencies(manager *session.Manager, dependencies Ser
 	return service, nil
 }
 
-// OpenSerial resolves configuration and opens or reuses one Manager-owned
+// open resolves configuration and opens or reuses one Manager-owned
 // serial Session.
 //
 // ctx cancels profile opening, connection, and duplicate-open waiting. A wake
 // carriage return is sent only when the final resolved profile explicitly
 // enables it. A reused Session keeps the metadata and connection settings from
 // its original open operation.
-func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialRequest) (OpenSerialResult, error) {
+func (s *serialService) open(ctx context.Context, request OpenSerialRequest) (opened OpenSerialResult, openErr error) {
 	if err := ctx.Err(); err != nil {
 		return OpenSerialResult{}, err
 	}
@@ -169,6 +161,21 @@ func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialReques
 	if err := config.RequireSerialPort(profile); err != nil {
 		return OpenSerialResult{}, err
 	}
+	key := connectionKey("serial", profile.Port)
+	if s.guardAccess != nil {
+		var finish func() error
+		ctx, finish, err = s.guardAccess(ctx, key)
+		if err != nil {
+			return OpenSerialResult{}, err
+		}
+		defer func() {
+			if denied := finish(); denied != nil {
+				opened = OpenSerialResult{}
+				openErr = denied
+			}
+		}()
+	}
+
 	if strings.TrimSpace(request.Save) != "" {
 		if err := s.updateConfig(path, func(latest *config.File) error {
 			latest.SaveSerialProfile(request.Save, profile)
@@ -178,13 +185,13 @@ func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialReques
 		}
 	}
 	serialConfig := serialProfileToTransportConfig(profile)
-	info, created, err := s.manager.GetOrCreate(ctx, session.SessionMetadata{
+	info, created, err := s.manager.Open(ctx, session.SessionMetadata{
 		Transport: serialTransportName,
 		Endpoint:  serialConfig.Port,
 		Label:     request.Label,
-	}, func() (session.Session, error) {
+	}, key.Endpoint, false, func(ctx context.Context) (session.Session, error) {
 		return s.createConnectedSerialSession(ctx, profile, serialConfig)
-	})
+	}, nil)
 	if err != nil {
 		return OpenSerialResult{}, err
 	}
@@ -192,23 +199,34 @@ func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialReques
 }
 
 // createConnectedSerialSession keeps failed candidates outside Manager ownership.
-func (s *SerialService) createConnectedSerialSession(ctx context.Context, profile config.SerialProfile, serialConfig serialtransport.Config) (session.Session, error) {
+func (s *serialService) createConnectedSerialSession(ctx context.Context, profile config.SerialProfile, serialConfig serialtransport.Config) (session.Session, error) {
 	id, err := allocateSessionID(ctx, s.manager, s.newSessionID)
 	if err != nil {
 		return nil, err
 	}
-	terminal, err := s.newSession(id, serialConfig)
+	terminal, err := s.openSession(ctx, id, serialConfig)
 	if err != nil {
-		return nil, fmt.Errorf("create serial session: %w", err)
+		if terminal != nil {
+			err = closeSessionCandidate(err, terminal, "serial session")
+		}
+		return nil, err
 	}
-	if err := terminal.Connect(ctx); err != nil {
-		return nil, closeSessionCandidate(fmt.Errorf("connect serial port %q: %w", profile.Port, err), terminal, "serial session")
+	if terminal == nil {
+		return nil, errors.New("serial opener returned no Session")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, closeSessionCandidate(err, terminal, "serial session")
 	}
 	if profile.Wake {
-		if err := writeAll(ctx, terminal, session.WriteRequest{Actor: session.ActorSystem, Data: []byte{wakeByte}}); err != nil {
+		// Closing this unpublished stream is the only way to interrupt an OS
+		// write blocked by serial flow control. Join it before releasing the reservation.
+		closed := make(chan error, 1)
+		stop := context.AfterFunc(ctx, func() { closed <- terminal.Close() })
+		err := writeAll(ctx, terminal, session.WriteRequest{Actor: session.ActorSystem, Data: []byte{wakeByte}})
+		if !stop() {
+			return nil, errors.Join(ctx.Err(), err, <-closed)
+		}
+		if err != nil {
 			return nil, closeSessionCandidate(fmt.Errorf("wake serial session %q: %w", id, err), terminal, "serial session")
 		}
 	}
@@ -228,13 +246,23 @@ func serialProfileToTransportConfig(profile config.SerialProfile) serialtranspor
 	}
 }
 
-// newSerialSession constructs the normal Serial Transport and its Session Core.
-func newSerialSession(id string, configuration serialtransport.Config) (ConnectedSession, error) {
+// openSerialSession acquires the serial port under the Host endpoint reservation.
+// The returned stream owns the physical handle. If Session cannot accept the
+// stream, the opening service must release it before yielding the reservation.
+func openSerialSession(ctx context.Context, id string, configuration serialtransport.Config) (session.Session, error) {
 	transport, err := serialtransport.New(configuration)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("create serial session: %w", err)
 	}
-	return session.New(id, transport)
+	stream, err := transport.Connect(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("connect serial port %q: %w", configuration.Port, err)
+	}
+	core, err := session.New(id, stream)
+	if err != nil {
+		return nil, errors.Join(err, stream.Close())
+	}
+	return core, nil
 }
 
 // writeAll retries short writes so the opt-in wake byte follows Session's

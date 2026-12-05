@@ -11,19 +11,29 @@ func terminalToolAnnotations(name string) (*protocol.ToolAnnotations, bool) {
 	idempotent := false
 
 	switch name {
+	case "channel_connect":
+		openWorld = true
+	case "channel_info", "channel_list":
+		readOnly = true
+	case "terminal_control":
+		destructive, openWorld = true, true
+	case "client_instance":
+		// Bounded presence bookkeeping; does not grant device access.
+	case "file_transfer":
+		destructive, openWorld = true, true
 	case "terminal_enter_uboot":
 		destructive, openWorld = true, true
 	case "terminal_export_diagnostics":
 		// Creates a bounded Host-local evidence archive without terminal writes.
-	case "terminal_read_diagnostic":
+	case "terminal_read_diagnostic", "file_transfer_list", "host_idle_status":
 		readOnly = true
-	case "debug_bridge_report":
+	case "debug_observation_register", "debug_observation_report", "debug_bridge_report":
 		idempotent = true // Sequence retries never duplicate a report.
 	case "debug_bridge_start", "debug_bridge_close", "debug_bridge_restore", "debug_start", "debug_command", "debug_stop":
 		destructive = true
 		openWorld = true
 		idempotent = true
-	case "debug_bridge_list", "debug_bridge_status":
+	case "debug_overview", "debug_bridge_list", "debug_bridge_status":
 		readOnly = true
 	case "debug_bridge_renew", "debug_events":
 		// Reading events extends the debug heartbeat.

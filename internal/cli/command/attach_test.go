@@ -3,6 +3,7 @@ package command
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -18,7 +21,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	mcpadapter "github.com/akira-init1/ChannelTerm/internal/mcp"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -63,6 +68,75 @@ func TestMCPAttachRejectsMissingSession(t *testing.T) {
 	}
 	if !errors.Is(err, ErrAttachedSessionNotFound) {
 		t.Errorf("newMCPAttachSession() error = %v, want ErrAttachedSessionNotFound", err)
+	}
+}
+
+func TestMCPAttachmentCannotFollowReusedSessionID(t *testing.T) {
+	host := newAttachTestHost(t)
+	defer host.close()
+	view, err := newMCPAttachSession(t.Context(), host.server.URL, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := false
+	defer func() {
+		if !closed {
+			_ = view.Close()
+		}
+	}()
+	original, ok := host.manager.Remove("board")
+	if !ok {
+		t.Fatal("missing original Session")
+	}
+	if err := original.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stream := newAttachTestTransport()
+	replacement, err := session.New("board", stream)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := host.manager.Register(replacement); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := view.ReadRecent(t.Context(), 128); err == nil {
+		t.Error("old attachment read the replacement")
+	}
+	if n, err := view.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("x")}); err == nil || n != 0 {
+		t.Errorf("old attachment wrote to the replacement: n=%d err=%v", n, err)
+	}
+	if err := view.Close(); err == nil {
+		t.Error("old attachment reported a departure on the replacement")
+	}
+	closed = true
+	events, err := replacement.ReadRecentEvents(session.DefaultEventBufferCapacity)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, event := range events.Events {
+		if event.Type == session.EventSessionDetached {
+			t.Error("replacement contains a departure from the old view")
+		}
+	}
+}
+
+func TestMCPAttachByReferenceCanTakeControlOfOriginalSession(t *testing.T) {
+	host := newAttachTestHost(t)
+	defer host.close()
+	ref := host.manager.ListInfo()[0].Metadata.Reference
+	view, err := newMCPAttachSession(t.Context(), host.server.URL, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer view.Close()
+	control := view.(attachControlClient)
+	status, err := control.controlStatus(t.Context())
+	if err != nil || status.SessionID != "board" {
+		t.Fatal("original control status", status, err)
+	}
+	reply, err := control.controlAction(t.Context(), attachControlRequest{action: "takeover", target: status})
+	if err != nil || reply.result.SessionID != status.SessionID {
+		t.Fatal("takeover through a registration reference", reply, err)
 	}
 }
 
@@ -120,9 +194,6 @@ func TestMCPAttachDelayedRecoveryAbortDoesNotCloseReplacement(t *testing.T) {
 	_ = original.Close()
 	replacement, err := session.New("board", newAttachTestTransport())
 	if err != nil {
-		t.Fatal(err)
-	}
-	if err := replacement.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if err := host.manager.Register(replacement); err != nil {
@@ -595,13 +666,13 @@ func TestMCPAttachReadsIndependentFileTransferEvents(t *testing.T) {
 	}
 }
 
-func TestMCPAttachWriteAndAgentWriteAreAtomic(t *testing.T) {
+func TestMCPAttachAndSecondHumanWriteAreAtomic(t *testing.T) {
 	host := newAttachTestHost(t)
 	defer host.close()
 	host.device.shortWrites = true
 	attached := newAttachedForTest(t, host.server.URL)
 	defer func() { _ = attached.Close() }()
-	agent, closeAgent := newAttachTestAgent(t, host.server.URL)
+	agent, closeAgent := newAttachTestPeer(t, host.server.URL, "user")
 	defer closeAgent()
 
 	cliPayload := []byte("AAAAAAAA")
@@ -654,6 +725,39 @@ func TestRenderAgentActivityShowsCommandsButSkipsUserAndLineEndings(t *testing.T
 		if got := renderAgentActivity(event); len(got) != 0 {
 			t.Errorf("renderAgentActivity(%+v) = %q, want no block", event, got)
 		}
+	}
+}
+
+// Exercise the CLI observer over HTTP with a non-echoing simulated device.
+// The writer populates Session history directly so the test measures observation only.
+func TestAttachObserverReportsLostInputAndConfirmedAgentSource(t *testing.T) {
+	host := newAttachTestHost(t)
+	defer host.close()
+	observer := newAttachedForTest(t, host.server.URL)
+	defer observer.Close()
+	board, ok := host.manager.Get("board")
+	if !ok {
+		t.Fatal("fixture registration missing")
+	}
+	const agent = "CL-abcdef0123456789abcdef0123456789"
+	input := session.WriteRequest{Client: session.ClientIdentity{ID: agent, Kind: "agent"}, Actor: session.ActorAgent, Data: []byte("x")}
+	for i := 0; i <= session.DefaultActivityBufferCapacity; i++ {
+		if n, err := board.Write(input); n != 1 || err != nil {
+			t.Fatalf("simulated write returned %d, %v", n, err)
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	var notices []string
+	forwardAgentActivity(ctx, observer, 0, func(p []byte) error {
+		notices = append(notices, string(p))
+		if len(notices) == 2 {
+			return io.EOF
+		}
+		return nil
+	})
+	if len(notices) != 2 || !strings.Contains(notices[0], "Activity history gap") || !strings.Contains(notices[1], "["+agent+"] >> x") {
+		t.Fatalf("unexpected observer records %q", notices)
 	}
 }
 
@@ -906,9 +1010,10 @@ func TestAttachReferenceClassification(t *testing.T) {
 // HTTP adapter used by production MCP. Its transport has no physical device,
 // so CLI client tests exercise the real shared-session boundary deterministically.
 type attachTestHost struct {
-	manager *session.Manager
-	device  *attachTestTransport
-	server  *httptest.Server
+	application *app.Application
+	manager     *session.Manager
+	device      *attachTestTransport
+	server      *httptest.Server
 }
 
 // newAttachTestHost creates an open board Session before serving MCP requests.
@@ -924,13 +1029,20 @@ func newAttachTestHostWithLifetime(t *testing.T, temporary bool) *attachTestHost
 	if err != nil {
 		t.Fatalf("session.New() error = %v", err)
 	}
-	if err := terminal.Connect(context.Background()); err != nil {
-		t.Fatalf("Session.Connect() error = %v", err)
-	}
 	if err := manager.Register(terminal); err != nil {
 		t.Fatalf("Manager.Register() error = %v", err)
 	}
-	registry, err := newMCPRegistry(manager, newTestDeviceRegistry(t))
+	application, err := app.New(app.Dependencies{Manager: manager, Devices: newTestDeviceRegistry(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const agentID = "CL-abcdef0123456789abcdef0123456789"
+	const agentToken = "fixture-attach-agent"
+	grantTestSessionAccess(t, application, "board", agentID, agentToken, "read", "write")
+	if _, err := application.ManageMasterValve(testManagementContext(t), "open"); err != nil {
+		t.Fatal(err)
+	}
+	registry, err := newMCPRegistryForApplication(application)
 	if err != nil {
 		t.Fatalf("newMCPRegistry() error = %v", err)
 	}
@@ -939,7 +1051,68 @@ func newAttachTestHostWithLifetime(t *testing.T, temporary bool) *attachTestHost
 		t.Fatalf("NewStreamableHTTPHandler() error = %v", err)
 	}
 	handler = advertiseHostLifetime(temporary, handler)
-	return &attachTestHost{manager: manager, device: device, server: httptest.NewServer(handler)}
+	base := handler
+	handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		if app.ClientIdentityFromContext(ctx).ID == "" {
+			kind := "user"
+			id := "CL-test-user"
+			if r.Header.Get("X-ChannelTerm-Test-Actor") == "agent" {
+				kind = "agent"
+				id = agentID
+				ctx = app.WithCredentialGeneration(ctx, config.CredentialGenerationTag(agentToken))
+			}
+			ctx = app.WithClientIdentity(ctx, session.ClientIdentity{ID: id, Name: "Test " + kind, Kind: kind})
+			ctx = app.WithClientAccess(ctx, app.ClientAccess{Write: true, Manage: kind == "user"})
+		}
+		base.ServeHTTP(w, r.WithContext(ctx))
+	})
+	return &attachTestHost{application: application, manager: manager, device: device, server: httptest.NewServer(handler)}
+}
+
+func testManagementContext(t *testing.T) context.Context {
+	return app.WithClientAccess(app.WithClientIdentity(t.Context(), session.ClientIdentity{ID: "fixture-operator", Kind: "user"}), app.ClientAccess{Manage: true})
+}
+
+func grantTestSessionAccess(t *testing.T, application *app.Application, sessionID, clientID, token string, operations ...string) {
+	t.Helper()
+	for _, info := range application.ListSessions() {
+		if info.ID == sessionID {
+			for _, op := range operations {
+				if err := application.SetTemporaryTerminalAccess(testManagementContext(t), sessionID, info.Generation, op, clientID, config.CredentialGenerationTag(token)); err != nil {
+					t.Fatal(err)
+				}
+				if op == "write" || op == "exec" {
+					approveAttachFixture(t, application, info.ID, info.Generation, op, clientID, token)
+				}
+			}
+			return
+		}
+	}
+	t.Fatal("missing fixture Session", sessionID)
+}
+
+// These adapter fixtures already simulate an authenticated identity. Provide
+// the matching operator-side registry for the explicit collaboration as well.
+func approveAttachFixture(t *testing.T, application *app.Application, target, generation, effect, id, token string) {
+	t.Helper()
+	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
+	entry := map[string]any{"client_id": id, "name": "fixture", "kind": "agent", "agent_type": "private", "created_at": time.Now().UTC().Format(time.RFC3339Nano), "sha256": fmt.Sprintf("%x", sha256.Sum256([]byte(token))), "write_allowed": true}
+	record, err := json.Marshal(map[string]any{"version": 1, "clients": []any{entry}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(store.Path, record, 0600); err != nil {
+		t.Fatal(err)
+	}
+	human := testManagementContext(t)
+	if _, err := application.ManageMasterValve(human, "open"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = application.ManageCollaborations(human, store, app.CollaborationRequest{Action: "start", AgentID: id, SessionID: target, Registration: generation, Effects: []string{"terminal." + effect}, Duration: "manual"})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 // close shuts down the HTTP client entry point before releasing the Manager's
@@ -961,14 +1134,31 @@ func newAttachedForTest(t *testing.T, endpoint string) attachSession {
 
 // newAttachTestAgent creates an independent MCP cursor and writer, modeling
 // the Agent side of a shared Session without opening another Transport.
-func newAttachTestAgent(t *testing.T, endpoint string) (*protocol.ClientSession, func()) {
+func newAttachTestAgent(t *testing.T, endpoint string) (*instanceMCPClient, func()) {
+	return newAttachTestPeer(t, endpoint, "agent")
+}
+
+type testActorTransport struct{ kind string }
+
+func (t testActorTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	q := r.Clone(r.Context())
+	q.Header = q.Header.Clone()
+	q.Header.Set("X-ChannelTerm-Test-Actor", t.kind)
+	return http.DefaultTransport.RoundTrip(q)
+}
+
+func newAttachTestPeer(t *testing.T, endpoint, kind string) (*instanceMCPClient, func()) {
 	t.Helper()
 	client := protocol.NewClient(&protocol.Implementation{Name: "attach-test-agent", Version: "test"}, nil)
-	attached, err := client.Connect(context.Background(), &protocol.StreamableClientTransport{Endpoint: endpoint, DisableStandaloneSSE: true}, nil)
+	attached, err := client.Connect(context.Background(), &protocol.StreamableClientTransport{Endpoint: endpoint, DisableStandaloneSSE: true, HTTPClient: &http.Client{Transport: testActorTransport{kind: kind}}}, nil)
 	if err != nil {
 		t.Fatalf("Agent Connect() error = %v", err)
 	}
-	return attached, func() { _ = attached.Close() }
+	controlled, err := newInstanceMCPClient(context.Background(), attached, endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return controlled, func() { _ = controlled.Close() }
 }
 
 // attachTestTransport provides one blocking read path for Core's dedicated
@@ -1216,5 +1406,52 @@ func decodeStructured(t *testing.T, value any, destination any) {
 	}
 	if err := json.Unmarshal(encoded, destination); err != nil {
 		t.Fatalf("unmarshal structured result: %v", err)
+	}
+}
+
+func TestAttachRequiresTargetBeforeOptions(t *testing.T) {
+	for _, args := range [][]string{
+		{"--endpoint", defaultMCPEndpoint, "SER-1"},
+		{"--private", "COM8"},
+		{"--baud", "9600", "/dev/ttyUSB0"},
+	} {
+		err := runAttach(t.Context(), args, strings.NewReader(""), io.Discard, func(context.Context, string, string) (attachSession, error) {
+			t.Fatal("flag-first invocation opened a Session")
+			return nil, nil
+		})
+		if err == nil || !strings.Contains(err.Error(), "before options") {
+			t.Fatalf("args=%q err=%v", args, err)
+		}
+	}
+}
+
+func TestSavedAttachRejectsInvalidTargetAndSerialOptions(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--channel"}, "requires a saved Channel"},
+		{[]string{"--channel-id", "COM8"}, "valid saved Channel ID"},
+		{[]string{"--channel", "COM8", "--baud", "9600"}, "serial options require"},
+		{[]string{"--channel", "COM8", "--private"}, "--private requires"},
+		{[]string{"--channel", "-fixture", "--no-mcp"}, "--private requires"},
+	} {
+		err := runAttach(t.Context(), tc.args, strings.NewReader(""), io.Discard, nil)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("args=%q err=%v, want %q", tc.args, err, tc.want)
+		}
+	}
+}
+
+func TestAttachmentReceiptRequiresConfirmedActionAndDistinctReference(t *testing.T) {
+	for _, receipt := range []map[string]any{
+		{"attached": true, "session_id": "board"},
+		{"attached": true, "session_id": "board", "session_ref": "board"},
+		{"attached": true, "detached": true, "session_id": "board", "session_ref": "SER-1"},
+		{"detached": true, "session_id": "board", "session_ref": "SER-1"},
+	} {
+		if _, err := decodeAttachmentReceipt("terminal_session_attach", receipt); err == nil {
+			t.Fatalf("accepted invalid attach receipt %v", receipt)
+		}
 	}
 }

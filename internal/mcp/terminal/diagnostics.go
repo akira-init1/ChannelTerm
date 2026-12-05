@@ -45,7 +45,7 @@ func (*readDiagnosticTool) Name() string { return "terminal_read_diagnostic" }
 
 // Description distinguishes archive offsets from Session cursors.
 func (*readDiagnosticTool) Description() string {
-	return "Read up to 65536 ZIP bytes by diagnostic_id and archive byte offset as base64. This offset is not a Session cursor. Download before expiry/eviction; verify the exported SHA256."
+	return "Read up to 65536 ZIP bytes by diagnostic_id and archive byte offset as base64. Use the credential issuance or live delegation that created the archive. Download before expiry/eviction and verify the exported SHA256."
 }
 
 // InputSchema describes bounded archive offsets.
@@ -70,15 +70,11 @@ func (t *readDiagnosticTool) Call(ctx context.Context, input json.RawMessage) (t
 	if args.MaxBytes != nil {
 		limit = *args.MaxBytes
 	}
-	data, next, eof, err := t.application.ReadDiagnostic(ctx, args.ID, *args.Offset, limit)
+	chunk, err := t.application.ReadDiagnostic(ctx, args.ID, *args.Offset, limit)
 	if err != nil {
 		return nil, err
 	}
-	info, err := t.application.DiagnosticInfo(args.ID)
-	if err != nil {
-		return nil, err
-	}
-	return tool.Result{"data": base64.StdEncoding.EncodeToString(data), "encoding": "base64", "next": next, "eof": eof, "bytes_read": len(data), "size": info.Size, "sha256": info.SHA256}, nil
+	return tool.Result{"data": base64.StdEncoding.EncodeToString(chunk.Data), "encoding": "base64", "next": chunk.Next, "eof": chunk.EOF, "bytes_read": len(chunk.Data), "size": chunk.Archive.Size, "sha256": chunk.Archive.SHA256}, nil
 }
 
 // jsonToolResult is used only with the JSON-safe operation/archive structs.

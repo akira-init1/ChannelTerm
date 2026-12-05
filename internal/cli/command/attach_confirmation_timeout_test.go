@@ -82,7 +82,7 @@ func TestExternalConfirmationChecksDeadlineBeforeTimerDispatch(t *testing.T) {
 }
 
 func TestExternalConfirmationFinishesTimerOnAnswerOrDetach(t *testing.T) {
-	for _, end := range []string{"answer", "detach", "host-expired"} {
+	for _, end := range []string{"answer", "detach", "host-expired", "revoked", "expired"} {
 		t.Run(end, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				attached := &timeoutConfirmationSession{fakeAttachSession: &fakeAttachSession{}, state: "resumed"}
@@ -94,14 +94,19 @@ func TestExternalConfirmationFinishesTimerOnAnswerOrDetach(t *testing.T) {
 				} else {
 					if end == "host-expired" {
 						attached.state = "invalid"
+					} else if end == "revoked" || end == "expired" {
+						attached.state = end
 					}
-					d.resolveExternalTransferCancellationConfirmation(false)
+					d.resolveExternalTransferCancellationConfirmation(end == "revoked" || end == "expired")
 				}
 				if d.externalCancelTimer != nil || d.externalCancelRequest != "" {
 					t.Fatal("finished prompt retained timer/request")
 				}
 				if end == "host-expired" && (!strings.Contains(output.String(), "answer could not be confirmed") || strings.Contains(output.String(), "File transfer resumed")) {
 					t.Fatal("rejected answer presented as resumed")
+				}
+				if (end == "revoked" || end == "expired") && !strings.Contains(output.String(), "lease "+end+". Device outcome is unconfirmed.") {
+					t.Fatal("lost lease omitted from confirmation result", output.String())
 				}
 			})
 		})

@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	mcpadapter "github.com/akira-init1/ChannelTerm/internal/mcp"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -28,6 +29,7 @@ func TestSharedArbitrationAcrossCLIAndMCP(t *testing.T) {
 			host := newAttachTestHost(t)
 			defer host.close()
 			otherDevice := registerArbitrationSession(t, host.manager, "other")
+			grantTestSessionAccess(t, host.application, "other", "CL-abcdef0123456789abcdef0123456789", "fixture-attach-agent", "write")
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			cli, err := adapter.open(ctx, host.server.URL, "board")
@@ -59,7 +61,7 @@ func TestSharedArbitrationAcrossCLIAndMCP(t *testing.T) {
 			assertSharedLease(t, ctx, attached.client, agent, attached.transferID)
 			for _, name := range []string{"terminal_write", "terminal_write_leased", "terminal_acquire_lease", "terminal_renew_lease", "terminal_release_lease"} {
 				args := arbitrationArguments(name, "board", "agent")
-				assertArbitrationToolError(t, ctx, agent, name, args, "locked by file-transfer", "not owned by caller")
+				assertArbitrationToolError(t, ctx, agent, name, args, "locked by file-transfer", "not owned by caller", "control is occupied")
 			}
 			if _, err := cli.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("cli-owned")}); err != nil {
 				t.Fatal(err)
@@ -109,7 +111,7 @@ func TestSharedArbitrationAcrossCLIAndMCP(t *testing.T) {
 				if localOwner != "" {
 					wantError = "not owned by caller"
 				}
-				if n, err := cli.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("rejected")}); n != 0 || err == nil || !strings.Contains(err.Error(), wantError) {
+				if n, err := cli.Write(session.WriteRequest{Actor: session.ActorUser, Data: []byte("rejected")}); n != 0 || err == nil || !strings.Contains(err.Error(), wantError) && !strings.Contains(err.Error(), "control is occupied") {
 					t.Fatalf("CLI owner %q write = %d, %v", localOwner, n, err)
 				}
 			}
@@ -172,16 +174,20 @@ func TestSharedArbitrationAcrossMCPClientsAfterLeaseExpiry(t *testing.T) {
 			t.Fatal(err)
 		}
 		ctx := context.Background()
-		clients := make([]*protocol.ClientSession, 2)
+		clients := make([]*instanceMCPClient, 2)
+		serverCtx := app.WithClientAccess(app.WithClientIdentity(ctx, session.ClientIdentity{ID: "CL-test", Kind: "user"}), app.ClientAccess{Write: true, Manage: true})
 		for i := range clients {
 			serverTransport, clientTransport := protocol.NewInMemoryTransports()
-			serverSession, err := server.Connect(ctx, serverTransport, nil)
+			serverSession, err := server.Connect(serverCtx, serverTransport, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer func() { _ = serverSession.Close() }()
 			client := protocol.NewClient(&protocol.Implementation{Name: "arbitration-test", Version: "test"}, nil)
-			clients[i], err = client.Connect(ctx, clientTransport, nil)
+			remote, err := client.Connect(ctx, clientTransport, nil)
+			if err == nil {
+				clients[i], err = newInstanceMCPClient(ctx, remote, "memory")
+			}
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -197,7 +203,7 @@ func TestSharedArbitrationAcrossMCPClientsAfterLeaseExpiry(t *testing.T) {
 		if !lease.ExpiresAt.After(time.Now()) {
 			t.Fatal("lease did not return a future expiry")
 		}
-		assertArbitrationToolError(t, ctx, clients[1], "terminal_write", map[string]any{"session_id": "board", "data": "blocked"}, "locked by file-transfer")
+		assertArbitrationToolError(t, ctx, clients[1], "terminal_write", map[string]any{"session_id": "board", "data": "blocked"}, "locked by file-transfer", "control is occupied")
 		time.Sleep(time.Until(lease.ExpiresAt) + time.Nanosecond)
 		synctest.Wait()
 		if original.State() != session.StateClosed {
@@ -230,9 +236,6 @@ func registerArbitrationSession(t *testing.T, manager *session.Manager, id strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := terminal.Connect(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	if err := manager.Register(terminal); err != nil {
 		_ = terminal.Close()
 		t.Fatal(err)
@@ -241,10 +244,10 @@ func registerArbitrationSession(t *testing.T, manager *session.Manager, id strin
 }
 
 // Compare the Host's complete public lease summaries, not adapter-local tokens.
-func assertSharedLease(t *testing.T, ctx context.Context, first, second *protocol.ClientSession, transferID string) {
+func assertSharedLease(t *testing.T, ctx context.Context, first, second mcpToolClient, transferID string) {
 	t.Helper()
 	var leases [2]map[string]any
-	for i, client := range []*protocol.ClientSession{first, second} {
+	for i, client := range []mcpToolClient{first, second} {
 		var result struct {
 			Sessions []struct {
 				ID    string         `json:"session_id"`
@@ -277,10 +280,15 @@ func assertSharedLease(t *testing.T, ctx context.Context, first, second *protoco
 	}
 }
 
-func assertArbitrationToolError(t *testing.T, ctx context.Context, client *protocol.ClientSession, name string, args map[string]any, messages ...string) {
+func assertArbitrationToolError(t *testing.T, ctx context.Context, client mcpToolClient, name string, args map[string]any, messages ...string) {
 	t.Helper()
 	result, err := client.CallTool(ctx, &protocol.CallToolParams{Name: name, Arguments: args})
 	if err != nil {
+		for _, message := range messages {
+			if strings.Contains(err.Error(), message) {
+				return
+			}
+		}
 		t.Fatalf("%s transport failed instead of returning a Host decision: %v", name, err)
 	}
 	if !result.IsError {

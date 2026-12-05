@@ -11,21 +11,124 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
-func TestFileTransferConfirmationExpiresWhileOwnerRenews(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
+func TestRestartedHostRejectsPriorFileTransferAndConfirmationIDs(t *testing.T) {
+	operator := WithLocalOperator(t.Context())
+	start := func() (*Application, string, string, string) {
+		t.Helper()
 		a, terminal := newSerialTestApplication(t)
-		lease, err := a.AcquireLease(terminal.ID(), "owner", LeaseTypeFileTransfer)
+		lease, err := a.AcquireLease(operator, terminal.ID(), "test-owner", LeaseTypeFileTransfer)
 		if err != nil {
 			t.Fatal(err)
 		}
-		request, err := a.BeginFileTransferCancel(terminal.ID())
+		t.Cleanup(func() {
+			if err := a.ReleaseLease(context.WithoutCancel(operator), terminal.ID(), "test-owner"); err != nil {
+				t.Error(err)
+			}
+		})
+		prompt, err := a.BeginFileTransferCancel(operator, terminal.ID())
+		if err != nil || !prompt.Active {
+			t.Fatal(prompt, err)
+		}
+		return a, terminal.ID(), lease.TransferID, prompt.RequestID
+	}
+	_, _, previousLease, previousPrompt := start()
+	a, target, currentLease, currentPrompt := start()
+	if currentLease == previousLease {
+		t.Error("two Hosts issued the same file lease ID")
+	}
+	if err := a.ReportFileTransferEvent(operator, target, "test-owner", previousLease, session.EventFileTransferProgress, "user", nil); !errors.Is(err, ErrFileTransferIDMismatch) {
+		t.Errorf("previous Host's progress reached the current transfer: %v", err)
+	}
+	if _, err := a.ResolveFileTransferCancel(operator, target, previousPrompt, false); !errors.Is(err, ErrFileTransferCancelRequest) {
+		t.Errorf("previous Host's prompt changed the current transfer: %v", err)
+	}
+	if _, err := a.ResolveFileTransferCancel(operator, target, currentPrompt, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFileTransferConfirmationRequiresCurrentManagementAndOriginalRegistration(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	operator := WithLocalOperator(t.Context())
+	writer := controlTestWriter(t, a, "board")
+	human := controlTestClient(t, a, "operator", "user")
+	idle, err := a.SessionControlProof(writer, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, err := a.AcquireLease(WithControlProof(writer, idle), "board", "owner", LeaseTypeFileTransfer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer = WithControlProof(writer, lease.Control)
+	human = WithControlProof(human, lease.Control)
+	for _, denied := range []context.Context{t.Context(), writer, WithClientAccess(human, ClientAccess{Write: true}), WithControlProof(human, idle)} {
+		if _, err := a.BeginFileTransferCancel(denied, "board"); err == nil {
+			t.Fatal("unadmitted caller paused the file task")
+		}
+	}
+	if _, err := a.FileTransferCheckpoint(t.Context(), "board", "owner"); err == nil {
+		t.Fatal("anonymous checkpoint accepted")
+	}
+	if _, err := a.FileTransferCheckpoint(human, "board", "owner"); err == nil {
+		t.Fatal("another instance used the file owner's checkpoint")
+	}
+	if action, err := a.FileTransferCheckpoint(writer, "board", "owner"); err != nil || action != FileTransferContinue {
+		t.Fatal(action, err)
+	}
+	target, err := a.transferConfirmationTarget(human, "board")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := a.BeginFileTransferCancel(human, "board")
+	if err != nil || !request.Active {
+		t.Fatal(request, err)
+	}
+	if _, err := a.ResolveFileTransferCancel(writer, "board", request.RequestID, false); err == nil {
+		t.Fatal("file writer resolved a management decision")
+	}
+	if _, err := a.ResolveFileTransferCancel(human, "board", request.RequestID, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.CloseSession(operator, "board"); err != nil {
+		t.Fatal(err)
+	}
+	next := newFakeConnectedSession("board")
+	if err := next.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.manager.Register(next); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.AcquireLease(operator, "board", "owner", LeaseTypeFileTransfer); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.leases.beginFileTransferCancel(target); !errors.Is(err, ErrSessionNotFound) {
+		t.Fatal("queued confirmation reached replacement", err)
+	}
+	if action, err := a.FileTransferCheckpoint(operator, "board", "owner"); err != nil || action != FileTransferContinue {
+		t.Fatal(action, err)
+	}
+	if err := a.ReleaseLease(operator, "board", "owner"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestFileTransferConfirmationExpiresWhileOwnerRenews(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, terminal := newSerialTestApplication(t)
+		lease, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "owner", LeaseTypeFileTransfer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request, err := a.BeginFileTransferCancel(WithLocalOperator(t.Context()), terminal.ID())
 		if err != nil {
 			t.Fatal(err)
 		}
 		control := a.leases.fileTransfers[terminal.ID()]
 		done := make(chan FileTransferControlAction, 1)
 		go func() {
-			action, err := a.FileTransferCheckpoint(context.Background(), terminal.ID(), "owner")
+			action, err := a.FileTransferCheckpoint(WithLocalOperator(t.Context()), terminal.ID(), "owner")
 			if err != nil {
 				t.Error(err)
 			}
@@ -35,7 +138,7 @@ func TestFileTransferConfirmationExpiresWhileOwnerRenews(t *testing.T) {
 		// The initiating client sends nothing else, including no disconnect.
 		for range 3 {
 			time.Sleep(10 * time.Second)
-			if _, err := a.RenewLease(terminal.ID(), "owner"); err != nil {
+			if _, err := a.RenewLease(WithLocalOperator(t.Context()), terminal.ID(), "owner"); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -52,16 +155,16 @@ func TestFileTransferConfirmationExpiresWhileOwnerRenews(t *testing.T) {
 		if !ok || current.TransferID != lease.TransferID {
 			t.Fatal("confirmation timeout replaced or released lease")
 		}
-		if _, err := a.ResolveFileTransferCancel(context.Background(), terminal.ID(), request.RequestID, true); !errors.Is(err, ErrFileTransferCancelRequest) {
+		if _, err := a.ResolveFileTransferCancel(WithLocalOperator(t.Context()), terminal.ID(), request.RequestID, true); !errors.Is(err, ErrFileTransferCancelRequest) {
 			t.Fatalf("late answer: %v", err)
 		}
-		if _, err := a.WriteSession(context.Background(), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionBusy) {
+		if _, err := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionBusy) {
 			t.Fatalf("ordinary write: %v", err)
 		}
-		if _, err := a.WriteSessionWithLease(context.Background(), terminal.ID(), "owner", session.WriteRequest{Actor: session.ActorSystem, Data: []byte("next block")}); err != nil {
+		if _, err := a.WriteSessionWithLease(WithLocalOperator(context.Background()), terminal.ID(), "owner", session.WriteRequest{Actor: session.ActorSystem, Data: []byte("next block")}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := a.CloseSession(terminal.ID()); err != nil {
+		if _, err := a.CloseSession(WithLocalOperator(t.Context()), terminal.ID()); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -74,7 +177,7 @@ func TestFileTransferConfirmationDecisionStopsTimer(t *testing.T) {
 				c, request, control := newConfirmationTest(t)
 				result := make(chan FileTransferCancelResolution, 1)
 				go func() {
-					r, err := c.resolveFileTransferCancel(context.Background(), "s", request.RequestID, cancel)
+					r, err := c.resolveFileTransferCancel(context.Background(), confirmationFixtureTarget("s"), request.RequestID, cancel)
 					if err != nil {
 						t.Error(err)
 					}
@@ -86,7 +189,7 @@ func TestFileTransferConfirmationDecisionStopsTimer(t *testing.T) {
 				}
 				time.Sleep(FileTransferCancelConfirmationTimeout)
 				c.expireFileTransferConfirmation("s", control, request.RequestID)
-				action, err := c.fileTransferCheckpoint(context.Background(), "s", "owner")
+				action, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), clientLeaseOwner("owner"))
 				want := FileTransferContinue
 				if cancel {
 					want = FileTransferCancel
@@ -94,7 +197,7 @@ func TestFileTransferConfirmationDecisionStopsTimer(t *testing.T) {
 				if err != nil || action != want {
 					t.Fatalf("checkpoint = %q, %v", action, err)
 				}
-				if _, _, _, err := c.release("s", "owner"); err != nil {
+				if _, _, _, err := c.release("s", "", "owner", nil); err != nil {
 					t.Fatal(err)
 				}
 				resolution := <-result
@@ -109,6 +212,30 @@ func TestFileTransferConfirmationDecisionStopsTimer(t *testing.T) {
 	}
 }
 
+func TestFileTransferConfirmationEndsWhenOriginalRegistrationIsRemoved(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c, request, control := newConfirmationTest(t)
+		done := make(chan error, 1)
+		go func() {
+			_, err := c.resolveFileTransferCancel(t.Context(), confirmationFixtureTarget("s"), request.RequestID, true)
+			done <- err
+		}()
+		synctest.Wait()
+		if control.state != "cancelled" {
+			t.Fatal(control.state)
+		}
+		c.removeRegistration("s", "")
+		if err := <-done; !errors.Is(err, ErrSessionNotFound) {
+			t.Fatal("removal was reported as confirmed cleanup", err)
+		}
+	})
+}
+
+// Coordinator-only fixtures create their lease with an empty registration.
+func confirmationFixtureTarget(id string) transferLeaseTarget {
+	return transferLeaseTarget{sessionID: id, check: func() error { return nil }}
+}
+
 // newConfirmationTest uses a long lease to isolate the confirmation deadline.
 // Call from a synctest bubble so no wall-clock wait is needed.
 func newConfirmationTest(t *testing.T) (*leaseCoordinator, FileTransferCancelRequest, *fileTransferControl) {
@@ -117,7 +244,7 @@ func newConfirmationTest(t *testing.T) (*leaseCoordinator, FileTransferCancelReq
 	if _, err := c.acquire("s", "owner", LeaseTypeFileTransfer); err != nil {
 		t.Fatal(err)
 	}
-	r, err := c.beginFileTransferCancel("s")
+	r, err := c.beginFileTransferCancel(confirmationFixtureTarget("s"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +260,7 @@ func TestFileTransferConfirmationDeadlineDoesNotDependOnTimerScheduling(t *testi
 				time.Sleep(FileTransferCancelConfirmationTimeout)
 				switch entry {
 				case "begin":
-					next, err := c.beginFileTransferCancel("s")
+					next, err := c.beginFileTransferCancel(confirmationFixtureTarget("s"))
 					if err != nil || next.RequestID == old.RequestID {
 						t.Fatalf("begin = %#v, %v", next, err)
 					}
@@ -142,15 +269,15 @@ func TestFileTransferConfirmationDeadlineDoesNotDependOnTimerScheduling(t *testi
 						t.Fatal("old timer changed next request")
 					}
 				case "resolve":
-					if _, err := c.resolveFileTransferCancel(context.Background(), "s", old.RequestID, true); !errors.Is(err, ErrFileTransferCancelRequest) {
+					if _, err := c.resolveFileTransferCancel(context.Background(), confirmationFixtureTarget("s"), old.RequestID, true); !errors.Is(err, ErrFileTransferCancelRequest) {
 						t.Fatalf("late answer = %v", err)
 					}
 				case "checkpoint":
-					if action, err := c.fileTransferCheckpoint(context.Background(), "s", "owner"); action != FileTransferContinue || err != nil {
+					if action, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), clientLeaseOwner("owner")); action != FileTransferContinue || err != nil {
 						t.Fatalf("checkpoint = %q, %v", action, err)
 					}
 				}
-				if _, err := c.resolveFileTransferCancel(context.Background(), "s", old.RequestID, true); !errors.Is(err, ErrFileTransferCancelRequest) {
+				if _, err := c.resolveFileTransferCancel(context.Background(), confirmationFixtureTarget("s"), old.RequestID, true); !errors.Is(err, ErrFileTransferCancelRequest) {
 					t.Fatalf("old answer = %v", err)
 				}
 				c.remove("s")
@@ -163,9 +290,12 @@ func TestFileTransferConfirmationOldRequestCannotAffectReplacementTransfer(t *te
 	synctest.Test(t, func(t *testing.T) {
 		c, old, control := newConfirmationTest(t)
 		done := make(chan error, 1)
-		go func() { _, err := c.fileTransferCheckpoint(context.Background(), "s", "owner"); done <- err }()
+		go func() {
+			_, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), clientLeaseOwner("owner"))
+			done <- err
+		}()
 		synctest.Wait()
-		if _, _, _, err := c.release("s", "owner"); err != nil {
+		if _, _, _, err := c.release("s", "", "owner", nil); err != nil {
 			t.Fatal(err)
 		}
 		// Reuse the same owner as well as ID: the waiting call must remain
@@ -174,7 +304,7 @@ func TestFileTransferConfirmationOldRequestCannotAffectReplacementTransfer(t *te
 			t.Fatal(err)
 		}
 		time.Sleep(time.Second)
-		next, err := c.beginFileTransferCancel("s")
+		next, err := c.beginFileTransferCancel(confirmationFixtureTarget("s"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -183,7 +313,7 @@ func TestFileTransferConfirmationOldRequestCannotAffectReplacementTransfer(t *te
 		}
 		time.Sleep(FileTransferCancelConfirmationTimeout - time.Second)
 		c.expireFileTransferConfirmation("s", control, old.RequestID)
-		if _, err := c.resolveFileTransferCancel(context.Background(), "s", old.RequestID, true); !errors.Is(err, ErrFileTransferCancelRequest) {
+		if _, err := c.resolveFileTransferCancel(context.Background(), confirmationFixtureTarget("s"), old.RequestID, true); !errors.Is(err, ErrFileTransferCancelRequest) {
 			t.Fatalf("old answer = %v", err)
 		}
 		if c.fileTransfers["s"].requestID != next.RequestID {
@@ -207,7 +337,10 @@ func TestFileTransferConfirmationConcurrentDecisionAndExpiry(t *testing.T) {
 			var wg sync.WaitGroup
 			for range 16 {
 				wg.Go(func() { <-start; c.expireFileTransferConfirmation("s", control, request.RequestID) })
-				wg.Go(func() { <-start; _, _ = c.resolveFileTransferCancel(ctx, "s", request.RequestID, true) })
+				wg.Go(func() {
+					<-start
+					_, _ = c.resolveFileTransferCancel(ctx, confirmationFixtureTarget("s"), request.RequestID, true)
+				})
 			}
 			close(start)
 			wg.Wait()
@@ -231,7 +364,7 @@ func TestFileTransferConfirmationConcurrentBeginHasOneWinner(t *testing.T) {
 		}
 		results := make(chan error, 16)
 		for range 16 {
-			go func() { _, err := c.beginFileTransferCancel("s"); results <- err }()
+			go func() { _, err := c.beginFileTransferCancel(confirmationFixtureTarget("s")); results <- err }()
 		}
 		winners := 0
 		for range 16 {
@@ -258,24 +391,27 @@ func TestFileTransferConfirmationTerminalCleanup(t *testing.T) {
 				if end == "lease-expiry" {
 					a.leases.ttl = time.Second
 				}
-				if _, err := a.AcquireLease(terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
+				if _, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
 					t.Fatal(err)
 				}
-				request, err := a.BeginFileTransferCancel(terminal.ID())
+				request, err := a.BeginFileTransferCancel(WithLocalOperator(t.Context()), terminal.ID())
 				if err != nil {
 					t.Fatal(err)
 				}
 				control := a.leases.fileTransfers[terminal.ID()]
 				done := make(chan error, 1)
-				go func() { _, err := a.FileTransferCheckpoint(context.Background(), terminal.ID(), "owner"); done <- err }()
+				go func() {
+					_, err := a.FileTransferCheckpoint(WithLocalOperator(t.Context()), terminal.ID(), "owner")
+					done <- err
+				}()
 				synctest.Wait()
 				switch end {
 				case "complete":
-					if err := a.ReleaseLease(terminal.ID(), "owner"); err != nil {
+					if err := a.ReleaseLease(WithLocalOperator(t.Context()), terminal.ID(), "owner"); err != nil {
 						t.Fatal(err)
 					}
 				case "close":
-					if _, err := a.CloseSession(terminal.ID()); err != nil {
+					if _, err := a.CloseSession(WithLocalOperator(t.Context()), terminal.ID()); err != nil {
 						t.Fatal(err)
 					}
 				case "lease-expiry":
@@ -296,19 +432,19 @@ func TestFileTransferConfirmationTerminalCleanup(t *testing.T) {
 				}
 				time.Sleep(FileTransferCancelConfirmationTimeout)
 				a.leases.expireFileTransferConfirmation(terminal.ID(), control, request.RequestID)
-				if _, err := a.RenewLease(terminal.ID(), "owner"); err == nil {
+				if _, err := a.RenewLease(WithLocalOperator(t.Context()), terminal.ID(), "owner"); err == nil {
 					t.Fatal("timeout restored lease")
 				}
 				if end == "complete" {
-					r, err := a.ResolveFileTransferCancel(context.Background(), terminal.ID(), request.RequestID, true)
+					r, err := a.ResolveFileTransferCancel(WithLocalOperator(t.Context()), terminal.ID(), request.RequestID, true)
 					if err != nil || r.State != "completed" {
 						t.Fatalf("completed answer = %#v, %v", r, err)
 					}
 				} else if terminal.State() != session.StateClosed {
 					t.Fatal("timeout reopened Session")
 				}
-				_, _ = a.CloseSession(terminal.ID())
-				_, _ = a.CloseSession(terminal.ID())
+				_, _ = a.CloseSession(WithLocalOperator(t.Context()), terminal.ID())
+				_, _ = a.CloseSession(WithLocalOperator(t.Context()), terminal.ID())
 			})
 		})
 	}
@@ -317,7 +453,7 @@ func TestFileTransferConfirmationTerminalCleanup(t *testing.T) {
 func TestFileTransferConfirmationCompletedPromptCanCloseWithoutDoubleCleanup(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c, _, control := newConfirmationTest(t)
-		if _, _, _, err := c.release("s", "owner"); err != nil {
+		if _, _, _, err := c.release("s", "", "owner", nil); err != nil {
 			t.Fatal(err)
 		}
 		c.remove("s")
@@ -328,20 +464,55 @@ func TestFileTransferConfirmationCompletedPromptCanCloseWithoutDoubleCleanup(t *
 	})
 }
 
+func TestCompletedTransferConfirmationSurvivesNextTerminalLease(t *testing.T) {
+	for _, end := range []string{"release", "expire"} {
+		t.Run(end, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c, request, _ := newConfirmationTest(t)
+				if _, _, _, err := c.release("s", "", "owner", nil); err != nil {
+					t.Fatal(err)
+				}
+				lease, err := c.acquire("s", "next", LeaseTypeTerminal)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if end == "release" {
+					if _, _, _, err := c.release("s", "", "next", nil); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					time.Sleep(time.Until(lease.ExpiresAt))
+					synctest.Wait()
+				}
+				if _, active := c.status("s"); active {
+					t.Fatal("successor terminal lease still active")
+				}
+				result, err := c.resolveFileTransferCancel(t.Context(), confirmationFixtureTarget("s"), request.RequestID, true)
+				if err != nil || result.State != "completed" {
+					t.Fatalf("original transfer outcome: %+v, %v", result, err)
+				}
+			})
+		})
+	}
+}
+
 func TestFileTransferConfirmationTimeoutCannotBypassOverdueLeaseTimer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, terminal := newSerialTestApplication(t)
-		if _, err := a.AcquireLease(terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
+		if _, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := a.BeginFileTransferCancel(terminal.ID()); err != nil {
+		if _, err := a.BeginFileTransferCancel(WithLocalOperator(t.Context()), terminal.ID()); err != nil {
 			t.Fatal(err)
 		}
 		a.leases.mu.Lock()
 		a.leases.stopExpiryLocked(terminal.ID()) // the confirmation timer fires first
 		a.leases.mu.Unlock()
 		done := make(chan error, 1)
-		go func() { _, err := a.FileTransferCheckpoint(context.Background(), terminal.ID(), "owner"); done <- err }()
+		go func() {
+			_, err := a.FileTransferCheckpoint(WithLocalOperator(t.Context()), terminal.ID(), "owner")
+			done <- err
+		}()
 		synctest.Wait()
 		time.Sleep(FileTransferCancelConfirmationTimeout)
 		if err := <-done; !errors.Is(err, ErrLeaseNotOwned) {
@@ -351,7 +522,7 @@ func TestFileTransferConfirmationTimeoutCannotBypassOverdueLeaseTimer(t *testing
 		if terminal.State() != session.StateClosed {
 			t.Fatal("overdue lease did not follow task A closure")
 		}
-		if _, err := a.WriteSession(context.Background(), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionNotFound) {
+		if _, err := a.WriteSession(WithLocalOperator(context.Background()), terminal.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("blocked")}); !errors.Is(err, ErrSessionNotFound) {
 			t.Fatalf("timeout reopened writing: %v", err)
 		}
 	})
@@ -369,12 +540,12 @@ func TestFileTransferConfirmationDecisionExpiryAndEndRace(t *testing.T) {
 				wg.Go(func() { <-start; c.expireFileTransferConfirmation("s", control, request.RequestID) })
 				wg.Go(func() {
 					<-start
-					_, _ = c.resolveFileTransferCancel(context.Background(), "s", request.RequestID, true)
+					_, _ = c.resolveFileTransferCancel(context.Background(), confirmationFixtureTarget("s"), request.RequestID, true)
 				})
 				wg.Go(func() {
 					<-start
 					if end == "release" {
-						if _, _, _, err := c.release("s", "owner"); err != nil {
+						if _, _, _, err := c.release("s", "", "owner", nil); err != nil {
 							t.Error(err)
 						}
 					} else {
@@ -386,7 +557,7 @@ func TestFileTransferConfirmationDecisionExpiryAndEndRace(t *testing.T) {
 				if control.confirmationTimer != nil {
 					t.Fatal("racing terminal path retained timer")
 				}
-				if _, err := c.fileTransferCheckpoint(context.Background(), "s", "owner"); !errors.Is(err, ErrLeaseNotOwned) {
+				if _, err := c.fileTransferCheckpoint(context.Background(), confirmationFixtureTarget("s"), clientLeaseOwner("owner")); !errors.Is(err, ErrLeaseNotOwned) {
 					t.Fatalf("racing end resumed transfer: %v", err)
 				}
 				c.remove("s")
@@ -401,14 +572,18 @@ func TestFileTransferConfirmationWakeRechecksSessionLifecycle(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a, terminal := newSerialTestApplication(t)
 				a.leases.ttl = time.Hour
-				if _, err := a.AcquireLease(terminal.ID(), "owner", LeaseTypeFileTransfer); err != nil {
+				lease, err := a.AcquireLease(WithLocalOperator(t.Context()), terminal.ID(), "owner", LeaseTypeFileTransfer)
+				if err != nil {
 					t.Fatal(err)
 				}
-				if _, err := a.BeginFileTransferCancel(terminal.ID()); err != nil {
+				if _, err := a.BeginFileTransferCancel(WithLocalOperator(t.Context()), terminal.ID()); err != nil {
 					t.Fatal(err)
 				}
 				done := make(chan error, 1)
-				go func() { _, err := a.FileTransferCheckpoint(context.Background(), terminal.ID(), "owner"); done <- err }()
+				go func() {
+					_, err := a.FileTransferCheckpoint(WithLocalOperator(t.Context()), terminal.ID(), "owner")
+					done <- err
+				}()
 				synctest.Wait()
 				want := session.ErrNotOpen
 				if end == "stream-closed" {
@@ -422,7 +597,7 @@ func TestFileTransferConfirmationWakeRechecksSessionLifecycle(t *testing.T) {
 				if err := <-done; !errors.Is(err, want) {
 					t.Fatalf("closed Session checkpoint = %v, want %v", err, want)
 				}
-				a.leases.remove(terminal.ID())
+				a.leases.removeRegistration(terminal.ID(), lease.sessionReference)
 				_ = terminal.Close()
 			})
 		})

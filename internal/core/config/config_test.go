@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
@@ -73,6 +72,39 @@ func TestSaveAtomicallyReplacesConfigurationWithoutTemporaryFiles(t *testing.T) 
 	}
 }
 
+func TestUpdatePreservesUnrecognizedConfiguration(t *testing.T) {
+	for _, tc := range []struct{ name, section string }{
+		{"terminal grant", "[terminal_access.saved]\nendpoint = 'test-port'\n[terminal_access.saved.future_rule]\nagent = 'example'\n"},
+		{"file grant", "[[file_transfer.channel_grants.saved.allow]]\nfuture_condition = 'example'\n"},
+		{"unrelated table", "[extension]\nsetting = 'example'\n"},
+		{"empty table", "[extension]\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			original := "# operator notes\n[connection]\ndefault_policy = 'ask'\n" + tc.section
+			if err := os.WriteFile(path, []byte(original), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := LoadOrCreate(path); err != nil {
+				t.Fatalf("read-only load: %v", err)
+			}
+			called := false
+			err := Update(path, func(file *File) error {
+				called = true
+				file.SaveSerialProfile("new", SerialProfile{Port: "test-port"})
+				return nil
+			})
+			if err == nil || !strings.Contains(err.Error(), "unrecognized fields") || called {
+				t.Errorf("update = %v, callback called = %v, want rejection before editing", err, called)
+			}
+			got, err := os.ReadFile(path)
+			if err != nil || string(got) != original {
+				t.Errorf("original configuration was not preserved: read error = %v", err)
+			}
+		})
+	}
+}
+
 func TestUpdatePreservesConcurrentChanges(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	started := make(chan struct{}, 2)
@@ -107,69 +139,6 @@ func TestUpdatePreservesConcurrentChanges(t *testing.T) {
 		if file.Serial.Profiles[name].Port != name {
 			t.Errorf("profile %q = %+v, want preserved", name, file.Serial.Profiles[name])
 		}
-	}
-}
-
-func TestLoadOrCreateHTTPAuthTokenPersistsOwnerOnlyCredential(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "nested", "http-auth-token")
-	first, err := LoadOrCreateHTTPAuthToken(path)
-	if err != nil {
-		t.Fatalf("LoadOrCreateHTTPAuthToken() error = %v", err)
-	}
-	second, err := LoadOrCreateHTTPAuthToken(path)
-	if err != nil {
-		t.Fatalf("second LoadOrCreateHTTPAuthToken() error = %v", err)
-	}
-	if first == "" || second != first {
-		t.Errorf("tokens = %q and %q, want one stable non-empty token", first, second)
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Windows reports synthesized mode bits; access there is controlled by the
-	// ACL inherited from the per-user configuration directory.
-	if runtime.GOOS != "windows" {
-		if permissions := info.Mode().Perm(); permissions != 0o600 {
-			t.Errorf("token permissions = %o, want 600", permissions)
-		}
-	}
-}
-
-func TestLoadOrCreateHTTPAuthTokenSerializesConcurrentCreation(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "http-auth-token")
-	const callers = 16
-	results := make(chan string, callers)
-	errs := make(chan error, callers)
-	for range callers {
-		go func() {
-			token, err := LoadOrCreateHTTPAuthToken(path)
-			results <- token
-			errs <- err
-		}()
-	}
-	var want string
-	for range callers {
-		if err := <-errs; err != nil {
-			t.Fatalf("LoadOrCreateHTTPAuthToken() error = %v", err)
-		}
-		token := <-results
-		if want == "" {
-			want = token
-		}
-		if token != want {
-			t.Errorf("concurrent token = %q, want %q", token, want)
-		}
-	}
-}
-
-func TestLoadOrCreateHTTPAuthTokenRejectsTruncatedCredential(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "http-auth-token")
-	if err := os.WriteFile(path, []byte("a"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadOrCreateHTTPAuthToken(path); err == nil || !strings.Contains(err.Error(), "32-byte Base64URL") {
-		t.Fatalf("LoadOrCreateHTTPAuthToken() error = %v, want credential length rejection", err)
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -47,6 +48,19 @@ var (
 // Serial and ListSerialPorts are test seams; nil values select production
 // configuration, Serial Transport construction, and port enumeration.
 type Dependencies struct {
+	// Catalog selects the local Host's persistent terminal resource definitions.
+	Catalog config.ChannelCatalog
+	// LoginClients authenticates SSH login delegations in the serving HTTP domain.
+	LoginClients config.ClientStore
+	// ExecutorID is set only while composition holds the designated Host reservation.
+	ExecutorID string
+	// ConfigPath and ManualOnly supply the durable operator policy loaded before serving requests.
+	ConfigPath string
+	ManualOnly []config.ManualConnection
+	// Idle is immutable Host policy; zero durations retain existing lifetimes.
+	Idle IdlePolicy
+	// Lifecycle receives sanitized Host decisions outside admission locks. It must support concurrent calls.
+	Lifecycle func(LifecycleEvent)
 	// Build identifies the running executable in diagnostic manifests. Unknown
 	// fields remain explicit when a caller does not supply release provenance.
 	Build           BuildProvenance
@@ -55,18 +69,32 @@ type Dependencies struct {
 	Policy          connectionpolicy.Policy
 	Serial          SerialDependencies
 	ListSerialPorts func() ([]serialtransport.Port, error)
+	// FileTransfer is an explicit Host filesystem/SSH grant. Empty disables it.
+	FileTransfer config.FileTransfer
+	// TaskInterruptions records admitted device tasks for serving Hosts.
+	TaskInterruptions config.TaskInterruptions
 }
 
 // Application is the UI-independent entry point for ChannelTerm use cases.
 //
-// It delegates each concern to the existing SerialService, Session Manager,
+// It delegates each concern to the internal serial service, Session Manager,
 // Device Registry, and Connection Policy packages. Application intentionally
 // owns managed debug operations but no terminal presentation, protocol schema,
 // host stdin/stdout, or Host process lifetime. The Composition Root owns the
 // supplied Manager and Registry.
 type Application struct {
+	masterValve     masterValve
+	shutdownOnce    sync.Once
+	shutdownErr     error
+	interruptions   config.TaskInterruptions
+	catalog         config.ChannelCatalog
+	logins          channelLogins
+	bindMu          sync.Mutex // serialize human confirmations within this Host
+	observe         func(LifecycleEvent)
+	configPath      string
+	access          connectionAccess
 	manager         *session.Manager
-	serial          *SerialService
+	serial          *serialService
 	leases          *leaseCoordinator
 	devices         *device.Registry
 	policy          connectionpolicy.Policy
@@ -75,18 +103,28 @@ type Application struct {
 	bridges         bridgeCoordinator
 	diagnostics     diagnosticStore
 	build           BuildProvenance
+	resize          resizeControls
+	observations    debugObservations
+	transfers       transferCoordinator
+	sshConnections  sshConnections
+	sshOwner        config.SSHExecutionOwner
+	instances       clientInstances
+	idle            idleState // protected by instances.mu; admission shares this lock
 }
 
 // New creates an Application from Core runtime dependencies.
 //
 // New does not start or close the supplied Device Registry and does not close
 // Manager. The caller that assembled those long-lived resources retains their
-// lifecycle ownership, allowing one Application to serve multiple adapters.
+// lifecycle ownership. A Manager can serve one Application, shared by its adapters.
 func New(dependencies Dependencies) (*Application, error) {
+	if err := dependencies.Idle.Validate(); err != nil {
+		return nil, err
+	}
 	if dependencies.Manager == nil {
 		return nil, ErrNilApplicationManager
 	}
-	serial, err := NewSerialServiceWithDependencies(dependencies.Manager, dependencies.Serial)
+	serial, err := newSerialService(dependencies.Manager, dependencies.Serial)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +140,11 @@ func New(dependencies Dependencies) (*Application, error) {
 		listPorts = serialtransport.ListPorts
 	}
 	application := &Application{
+		catalog:         dependencies.Catalog,
+		logins:          channelLogins{clients: dependencies.LoginClients, executor: dependencies.ExecutorID},
+		configPath:      dependencies.ConfigPath,
 		build:           dependencies.Build,
+		observe:         dependencies.Lifecycle,
 		manager:         dependencies.Manager,
 		serial:          serial,
 		leases:          newLeaseCoordinator(),
@@ -110,7 +152,38 @@ func New(dependencies Dependencies) (*Application, error) {
 		policy:          policy,
 		listSerialPorts: listPorts,
 	}
-	application.leases.onExpired = application.publishExpiredLease
+	application.access.blocked = make(map[config.ManualConnection]bool)
+	if dependencies.LoginClients.Path != "" {
+		closed, err := dependencies.LoginClients.ClosedChannelValves()
+		if err != nil {
+			return nil, fmt.Errorf("load Host Channel Valves: %w", err)
+		}
+		application.access.channelValves = make(map[string]channelVeto, len(closed))
+		for id, key := range closed {
+			application.access.channelValves[id] = channelVeto{closed: true, endpoint: key}
+		}
+	}
+	for _, key := range dependencies.ManualOnly {
+		application.access.blocked[connectionKey(key.Transport, key.Endpoint)] = true
+	}
+	application.serial.guardAccess = application.guardConnection
+	application.leases.onLoss = application.publishLeaseLoss
+	application.idle.policy = dependencies.Idle
+	application.transfers.settings = dependencies.FileTransfer
+	// Ordinary Host configuration is restorable. Only an explicit management
+	// publication may grant an Agent access to a dedicated SSH profile.
+	application.transfers.settings.ProfileGrants = nil
+	application.interruptions = dependencies.TaskInterruptions
+	// Live grants require an explicit reload after the target Session exists.
+	application.transfers.settings.LiveSessions = nil
+	application.transfers.settings.ChannelGrants = nil
+	application.transfers.settings.SSH = make(map[string]config.FileTransferSSH, len(dependencies.FileTransfer.SSH))
+	for name, profile := range dependencies.FileTransfer.SSH {
+		application.transfers.settings.SSH[name] = profile
+	}
+	if err := application.manager.BindRegistrationFinalizer(application.leases.removeRegistration); err != nil {
+		return nil, err
+	}
 	return application, nil
 }
 
@@ -124,7 +197,15 @@ func (a *Application) OpenSerial(ctx context.Context, request OpenSerialRequest)
 	if a == nil || a.serial == nil {
 		return OpenSerialResult{}, ErrNilApplicationManager
 	}
-	return a.serial.OpenSerial(ctx, request)
+	if err := a.checkOpenAccess(ctx); err != nil {
+		return OpenSerialResult{}, err
+	}
+	ctx, finish, err := a.beginHostWork(ctx, "")
+	if err != nil {
+		return OpenSerialResult{}, err
+	}
+	defer finish()
+	return a.serial.open(ctx, request)
 }
 
 // ListSessions returns a point-in-time snapshot of Application-managed
@@ -139,47 +220,18 @@ func (a *Application) ListSessions() []session.SessionInfo {
 // ReadSession returns retained terminal output or waits for output after the
 // supplied cursor. A nil cursor reads recent output without waiting.
 //
-// ctx controls only cursor waits. The returned OutputChunk is raw terminal
-// data and is never converted to CLI or protocol presentation text.
+// The caller needs read access. Endpoint protection interrupts pending reads
+// and discards their data. Returned bytes retain their raw terminal encoding.
 func (a *Application) ReadSession(ctx context.Context, identifier string, cursor *session.OutputCursor, maxBytes int) (session.OutputChunk, error) {
-	terminal, err := a.session(identifier)
-	if err != nil {
-		return session.OutputChunk{}, err
-	}
-	if cursor == nil {
-		return terminal.ReadRecent(maxBytes)
-	}
-	return terminal.ReadOutput(ctx, *cursor, maxBytes)
-}
-
-// ResizeSession forwards character dimensions to a managed Session's optional
-// Channel capability. It returns the existing lookup, lifecycle, or unsupported
-// errors unchanged. Callers own resize authority; this method does not grant a
-// lease or expose resizing through any network adapter. Closing the Session
-// interrupts an in-flight resize when the underlying transport supports it.
-func (a *Application) ResizeSession(identifier string, cols, rows uint16) error {
-	terminal, err := a.session(identifier)
-	if err != nil {
-		return err
-	}
-	return terminal.Resize(cols, rows)
+	return readSessionStream(ctx, a, identifier, cursor, maxBytes, session.Session.ReadRecent, session.Session.ReadOutput)
 }
 
 // ReadSessionActivity returns retained operation activity or waits after the
 // supplied cursor. A nil cursor reads the most recent retained events.
 //
-// ctx controls only cursor waits. Activity remains separate from terminal
-// output so adapters cannot accidentally interpret local metadata as device
-// bytes.
+// Read access and cancellation follow the same policy as raw output.
 func (a *Application) ReadSessionActivity(ctx context.Context, identifier string, cursor *session.ActivityCursor, maxEvents int) (session.ActivityChunk, error) {
-	terminal, err := a.session(identifier)
-	if err != nil {
-		return session.ActivityChunk{}, err
-	}
-	if cursor == nil {
-		return terminal.ReadRecentActivity(maxEvents)
-	}
-	return terminal.ReadActivity(ctx, *cursor, maxEvents)
+	return readSessionStream(ctx, a, identifier, cursor, maxEvents, session.Session.ReadRecentActivity, session.Session.ReadActivity)
 }
 
 // ReadSessionEvents returns retained structured Session events or waits after
@@ -187,72 +239,150 @@ func (a *Application) ReadSessionActivity(ctx context.Context, identifier string
 // are separate from raw output and activity, so each observer has an
 // independent cursor and cannot consume terminal data for another client.
 func (a *Application) ReadSessionEvents(ctx context.Context, identifier string, cursor *session.EventCursor, maxEvents int) (session.EventChunk, error) {
-	terminal, err := a.session(identifier)
+	return readSessionStream(ctx, a, identifier, cursor, maxEvents, session.Session.ReadRecentEvents, session.Session.ReadEvents)
+}
+
+// Resolve observations against the registration captured by the adapter. An
+// earlier check on an opaque ID cannot authorize its replacement.
+func (a *Application) observerTarget(ctx context.Context, identifier string) (session.Session, string, config.ManualConnection, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, "", config.ManualConnection{}, err
+	}
+	if err := CheckClientAccess(ctx, ClientRead); err != nil {
+		return nil, "", config.ManualConnection{}, err
+	}
+	if a == nil || a.manager == nil {
+		return nil, "", config.ManualConnection{}, ErrNilApplicationManager
+	}
+	terminal, metadata, endpoint := a.manager.LookupRegistration(strings.TrimSpace(identifier))
+	if terminal == nil {
+		return nil, "", config.ManualConnection{}, ErrSessionNotFound
+	}
+	if !a.matchesRequestRegistration(ctx, metadata.Reference) {
+		return nil, "", config.ManualConnection{}, ErrSessionNotFound
+	}
+	client := ClientIdentityFromContext(ctx)
+	if client.InstanceID != "" || client.ParentInstanceID != "" || client.OperationID != "" || ctx.Value(instanceProofKey{}) != nil {
+		scope, err := a.verifiedInstanceTarget(ctx)
+		if err != nil {
+			return nil, "", config.ManualConnection{}, err
+		}
+		if scope != "" && scope != metadata.Reference {
+			return nil, "", config.ManualConnection{}, ErrClientInstance
+		}
+	}
+	return terminal, metadata.Reference, registeredConnectionKey(metadata.Transport, endpoint), nil
+}
+
+// The final guard check discards buffered results if protection raced a read.
+func readSessionStream[C, R any](ctx context.Context, a *Application, identifier string, cursor *C, limit int,
+	recent func(session.Session, int) (R, error), wait func(session.Session, context.Context, C, int) (R, error)) (R, error) {
+	var zero R
+	terminal, ref, endpoint, err := a.observerTarget(ctx, identifier)
 	if err != nil {
-		return session.EventChunk{}, err
+		return zero, err
 	}
+	readCtx, finish, err := a.guardTerminalObservation(ctx, terminal.ID(), ref, endpoint)
+	if err != nil {
+		return zero, err
+	}
+	a.observeAgentRegistration(readCtx, terminal.ID(), ref)
+	var chunk R
 	if cursor == nil {
-		return terminal.ReadRecentEvents(maxEvents)
+		chunk, err = recent(terminal, limit)
+	} else {
+		chunk, err = wait(terminal, readCtx, *cursor, limit)
 	}
-	return terminal.ReadEvents(ctx, *cursor, maxEvents)
+	if denied := finish(); denied != nil {
+		return zero, denied
+	}
+	return chunk, err
 }
 
 // AttachSession records one adapter attachment to an active Session. It does
 // not acquire writer ownership or alter Session lifecycle; it only publishes
-// observer-visible metadata on the separate Session event stream.
-func (a *Application) AttachSession(identifier, actor string) error {
-	terminal, err := a.session(identifier)
-	if err != nil {
-		return err
-	}
-	terminal.PublishEvent(session.Event{Type: session.EventSessionAttached, Actor: eventActor(actor)})
-	return nil
+// observer-visible metadata. The returned ID and reference identify that exact registration.
+func (a *Application) AttachSession(ctx context.Context, identifier string) (id, reference string, err error) {
+	return a.recordAttachment(ctx, identifier, session.EventSessionAttached)
 }
 
 // DetachSession records one adapter detachment from an active Session. It does
-// not close the shared Session or affect any other attachment.
-func (a *Application) DetachSession(identifier, actor string) error {
-	terminal, err := a.session(identifier)
+// not close the shared Session or affect any other attachment. It returns the recorded target.
+func (a *Application) DetachSession(ctx context.Context, identifier string) (id, reference string, err error) {
+	return a.recordAttachment(ctx, identifier, session.EventSessionDetached)
+}
+
+func (a *Application) recordAttachment(ctx context.Context, identifier string, kind session.EventType) (id, reference string, err error) {
+	terminal, ref, key, err := a.observerTarget(ctx, identifier)
+	if err != nil {
+		return "", "", err
+	}
+	client := ClientIdentityFromContext(ctx)
+	actor := client.Kind
+	if localOperator(ctx) {
+		actor = "user"
+	} else if client.ID == "" {
+		actor = "unknown"
+	}
+	// Event publication only appends to the Session buffer. Serialize it with a
+	// policy change so a revoked observer cannot add a late attachment event.
+	a.access.mu.Lock()
+	defer a.access.mu.Unlock()
+	if err := a.checkTerminalObservationLocked(ctx, terminal.ID(), ref, key); err != nil {
+		return "", "", err
+	}
+	if err := context.Cause(ctx); err != nil {
+		return "", "", err
+	}
+	a.observeAgentRegistration(ctx, terminal.ID(), ref)
+	terminal.PublishEvent(session.Event{Type: kind, Actor: actor, Client: client})
+	return terminal.ID(), ref, nil
+}
+
+// ReportFileTransferEvent records a transition for the active writer's file
+// transfer. Client provenance comes from the original lease. Reporting a
+// transition never extends the lease or writes to the device.
+func (a *Application) ReportFileTransferEvent(ctx context.Context, identifier, owner, transferID string, typ session.EventType, actor string, metadata map[string]any) error {
+	ctx, terminal, ref, err := a.writeTarget(ctx, identifier)
 	if err != nil {
 		return err
 	}
-	terminal.PublishEvent(session.Event{Type: session.EventSessionDetached, Actor: eventActor(actor)})
-	return nil
+	if client := ClientIdentityFromContext(ctx); client.ID != "" {
+		actor = client.Kind
+	}
+	return a.reportTransferEvent(terminal, ref, clientLeaseOwner(owner), transferID, typ, actor, metadata, a.leaseMutationCheck(ctx, terminal, ref))
 }
 
-// ReportFileTransferEvent publishes one validated file-transfer transition on
-// the Session event stream. owner and transferID must match the active
-// file-transfer lease. Metadata is presentation data only and must not include
-// transfer payload bytes or lease owner capabilities.
-func (a *Application) ReportFileTransferEvent(identifier, owner, transferID string, typ session.EventType, actor string, metadata map[string]any) error {
+// A managed worker can report its final cleanup outcome after cancellation.
+// It retains the original stream, registration and private lease capability.
+func (a *Application) reportTransferEvent(terminal session.Session, ref string, owner leaseOwner, transferID string, typ session.EventType, actor string, metadata map[string]any, check func() error) error {
 	switch typ {
 	case session.EventFileTransferStarted, session.EventFileTransferProgress, session.EventFileTransferCompleted, session.EventFileTransferFailed:
 	default:
 		return fmt.Errorf("unsupported file transfer event type %q", typ)
 	}
-	terminal, err := a.session(identifier)
-	if err != nil {
-		return err
-	}
 	transferID = strings.TrimSpace(transferID)
-	if err := a.leases.validateFileTransferReporter(terminal.ID(), owner, transferID); err != nil {
+	eventMetadata := copyFileTransferEventMetadata(metadata)
+	if err := normalizeCheckpointEventMetadata(eventMetadata); err != nil {
 		return err
 	}
-	eventMetadata := copyFileTransferEventMetadata(metadata)
 	eventMetadata["transfer_id"] = transferID
 	if typ == session.EventFileTransferCompleted {
 		if err := validateCompletedFileTransferMetadata(eventMetadata); err != nil {
 			return err
 		}
 	}
-	a.leases.recordFileTransferProgress(terminal.ID(), eventMetadata)
+	initiator, cancelled, err := a.leases.recordFileTransferProgress(terminal.ID(), ref, owner, transferID, eventMetadata, check)
+	if err != nil {
+		return err
+	}
 	// A Host-confirmed cancellation is emitted after lease release below. Do
 	// not expose the transfer process's context cancellation as a duplicate
 	// failure before cleanup has completed.
-	if typ == session.EventFileTransferFailed && a.leases.fileTransferCancelConfirmed(terminal.ID()) {
+	if typ == session.EventFileTransferFailed && cancelled {
 		return nil
 	}
-	terminal.PublishEvent(session.Event{Type: typ, Actor: eventActor(actor), Metadata: eventMetadata})
+	terminal.PublishEvent(session.Event{Type: typ, Actor: eventActor(actor), Client: initiator, Metadata: eventMetadata})
 	return nil
 }
 
@@ -290,11 +420,12 @@ func eventActor(actor string) string {
 //
 // ctx is checked before the operation and between short-write retries. The
 // Session retains responsibility for serializing concurrent writers and for
-// recording the supplied Actor; Application never changes request.Data. A
+// recording actor and authenticated client provenance; Application never changes
+// request.Data. Registered user/agent labels come from the credential. A
 // request larger than MaxSessionWriteBytes returns ErrWritePayloadTooLarge
 // without looking up or writing to a Session.
 func (a *Application) WriteSession(ctx context.Context, identifier string, request session.WriteRequest) (int, error) {
-	return a.writeSession(ctx, identifier, "", request)
+	return a.writeForClient(ctx, identifier, "", request)
 }
 
 // WriteSessionWithLease writes one complete payload using owner as the
@@ -305,31 +436,132 @@ func (a *Application) WriteSessionWithLease(ctx context.Context, identifier, own
 	if strings.TrimSpace(owner) == "" {
 		return 0, ErrInvalidLeaseOwner
 	}
-	return a.writeSession(ctx, identifier, owner, request)
+	return a.writeForClient(ctx, identifier, owner, request)
 }
 
-func (a *Application) writeSession(ctx context.Context, identifier, owner string, request session.WriteRequest) (int, error) {
+// A client-facing write requires a declared principal even when it presents
+// a lease. Credentialed callers must pass the instance and generation fence
+// at the write gate regardless of which adapter admitted the request.
+func (a *Application) writeForClient(ctx context.Context, id, owner string, request session.WriteRequest) (int, error) {
+	ctx, terminal, ref, err := a.writeTarget(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	ctx, err = a.admitRawWriter(ctx, ref)
+	if err != nil {
+		return 0, err
+	}
+	ctx, finishApproval, err := a.guardCollaboration(ctx, ref, "terminal.write")
+	if err != nil {
+		return 0, err
+	}
+	defer finishApproval()
+	ctx, finish, err := a.beginHostWork(ctx, ref)
+	if err != nil {
+		return 0, err
+	}
+	defer finish()
+	grant := requestTerminalGrant(ctx)
+	written, err := a.writeToRegistration(ctx, terminal, ref, strings.TrimSpace(id), clientLeaseOwner(owner), request)
+	if grant.revoked() {
+		return written, errors.Join(ErrClientPermissionDenied, err)
+	}
+	return written, err
+}
+
+// writeTarget establishes caller identity before resolving a terminal for a device
+// effect. The caller must recheck the captured registration after taking its gate.
+func (a *Application) writeTarget(ctx context.Context, id string) (context.Context, session.Session, string, error) {
+	if err := ctx.Err(); err != nil {
+		return ctx, nil, "", err
+	}
+	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
+		return ctx, nil, "", err
+	}
+	if a.hostDraining() {
+		return ctx, nil, "", ErrHostDraining
+	}
+	if !localOperator(ctx) {
+		ctx = ExternalControl(ctx)
+		if err := RequireControlIdentity(ctx); err != nil {
+			return ctx, nil, "", err
+		}
+	}
+	terminal, ref, err := a.activityRegistration(ctx, id)
+	return ctx, terminal, ref, err
+}
+
+// writeToRegistration uses the captured stream through every short write.
+// checkControlLocked rechecks its registration after acquiring the write gate.
+func (a *Application) writeToRegistration(ctx context.Context, terminal session.Session, ref, display string, writer leaseOwner, request session.WriteRequest) (int, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
 	if len(request.Data) > MaxSessionWriteBytes {
 		return 0, fmt.Errorf("%w: got %d bytes, maximum %d", ErrWritePayloadTooLarge, len(request.Data), MaxSessionWriteBytes)
 	}
-	terminal, err := a.session(identifier)
-	if err != nil {
-		return 0, err
-	}
 	if !request.Actor.Valid() {
 		return 0, session.ErrInvalidActor
 	}
-	return a.leases.write(terminal.ID(), owner, strings.TrimSpace(identifier), func() (int, error) {
+	request.Client = ClientIdentityFromContext(ctx)
+	request.Actor = clientActor(ctx, request.Actor)
+	// The Session can submit several Channel writes while this payload holds
+	// the gate. Recheck the original control and lease on every submission:
+	// takeover publishes its fence before recovery can close a blocked stream.
+	request.BeforeWrite = func() error {
+		a.leases.mu.Lock()
+		defer a.leases.mu.Unlock()
+		return a.checkControlLocked(ctx, terminal, ref, writer)
+	}
+	owner := writer.token
+	return a.leases.write(ctx, terminal.ID(), writer, display, func() (int, error) {
+		a.leases.mu.Lock()
+		controlErr := a.checkControlLocked(ctx, terminal, ref, writer)
+		if controlErr == nil && controlExternal(ctx) && owner == "" {
+			r := a.leases.controls.entries[ref]
+			if ClientIdentityFromContext(ctx).Kind == "agent" && (r.view.State != "active" || r.lifetime == managedScope) {
+				controlErr = ErrControlRequired
+			}
+		}
+		if controlErr == nil {
+			r := a.leases.controls.entries[ref]
+			if r.view.State == "active" {
+				r.touched = true
+			}
+		}
+		a.leases.mu.Unlock()
+		if controlErr != nil {
+			return 0, controlErr
+		}
+		if owner != "" {
+			request.Client = a.leases.writeClient(terminal.ID(), writer)
+		}
 		remaining := request.Data
 		written := 0
 		for len(remaining) > 0 {
 			if err := ctx.Err(); err != nil {
 				return written, err
 			}
-			n, err := terminal.Write(session.WriteRequest{Actor: request.Actor, Data: remaining})
+			a.leases.mu.Lock()
+			controlErr = a.checkControlLocked(ctx, terminal, ref, writer)
+			if controlErr == nil && owner == "" && controlExternal(ctx) {
+				r := a.leases.controls.entries[ref]
+				if r.credential != nil || r.writer != nil {
+					r.rawWriteAttempted = true
+				}
+			}
+			if controlErr == nil && owner != "" {
+				if lease := a.leases.leases[terminal.ID()]; (lease.credential != nil || lease.writer != nil || len(terminalTaskFrom(ctx)) > 0) && !lease.writeAttempted {
+					lease.writeAttempted = true
+					a.leases.leases[terminal.ID()] = lease
+				}
+			}
+			a.leases.mu.Unlock()
+			if controlErr != nil {
+				return written, controlErr
+			}
+			request.Data = remaining
+			n, err := terminal.Write(request)
 			written += n
 			if err != nil {
 				return written, err
@@ -339,6 +571,17 @@ func (a *Application) writeSession(ctx context.Context, identifier, owner string
 			}
 			remaining = remaining[n:]
 		}
+		// The write gate still excludes successor writes. A concurrent takeover
+		// may already have fenced this operation while the transport was writing.
+		if owner == "" && controlExternal(ctx) {
+			a.leases.mu.Lock()
+			r := a.leases.controls.entries[ref]
+			p, _ := ctx.Value(controlProofKey{}).(ControlProof)
+			if r != nil && r.lifetime == singleOperationScope && r.view.State == "active" && r.view.Version == p.Version && r.view.OperationID == p.OperationID && (r.credential == nil || !r.credential.accessDenied()) && !r.writer.revoked() {
+				finishControlLocked(r)
+			}
+			a.leases.mu.Unlock()
+		}
 		return written, nil
 	})
 }
@@ -347,36 +590,100 @@ func (a *Application) writeSession(ctx context.Context, identifier, owner string
 // Session. Readers and raw output are unaffected. Expired file-transfer and
 // debug leases close the Session because terminal restoration is unconfirmed.
 // File transfers reject pending interactive input before publishing acquisition.
-func (a *Application) AcquireLease(identifier, owner string, typ LeaseType) (SessionLease, error) {
-	terminal, err := a.session(identifier)
+func (a *Application) AcquireLease(ctx context.Context, identifier, owner string, typ LeaseType) (SessionLease, error) {
+	ctx, terminal, reference, err := a.writeTarget(ctx, identifier)
 	if err != nil {
 		return SessionLease{}, err
 	}
-	presentationCursor := sessionOutputCursor(terminal)
-	reference, ok := a.manager.Reference(terminal.ID())
-	if !ok {
-		return SessionLease{}, ErrSessionNotFound
-	}
-	lease, err := a.leases.acquireReferenced(terminal.ID(), owner, typ, reference)
+	ctx, err = a.admitRawWriter(ctx, reference)
 	if err != nil {
 		return SessionLease{}, err
 	}
+	ctx, finish, err := a.guardCollaboration(ctx, reference, "terminal.write")
+	if err != nil {
+		return SessionLease{}, err
+	}
+	defer finish()
+	return a.acquireSessionLease(ctx, terminal, reference, owner, typ, &clientLeaseResources{a.interruptions, requestCredentialUse(ctx)})
+}
+
+// Subordinate task leases use their enclosing task's credential and journal.
+// A directly issued lease must own these resources itself.
+type clientLeaseResources struct {
+	journal config.TaskInterruptions
+	issuer  *credentialUse
+}
+
+func (a *Application) acquireSessionLease(ctx context.Context, terminal session.Session, reference, owner string, typ LeaseType, client *clientLeaseResources) (SessionLease, error) {
+	// Publish the acquisition and its output cursor before a competing writer
+	// or normal release can use this Session gate.
+	gate, releaseGate := a.leases.borrowGate(terminal.ID())
+	defer releaseGate()
+	if err := gate.lockForWrite(ctx); err != nil {
+		return SessionLease{}, err
+	}
+	defer gate.Unlock()
+	check := func() error { return a.checkControlLocked(ctx, terminal, reference, leaseOwner{}) }
+	draft, err := a.leases.prepareUnderGate(terminal.ID(), owner, typ, reference, ClientIdentityFromContext(ctx), check)
+	if err != nil {
+		return SessionLease{}, err
+	}
+	draft.taskOwned = client == nil
+	draft.operationUse = explicitUseID(ctx)
 	if typ == LeaseTypeFileTransfer {
-		// Inspect after acquiring ownership so another client cannot append input
-		// between validation and the transfer bootstrap. Never clear or execute a
-		// user's unfinished command merely to make a transfer possible.
-		pending, inspectErr := terminalHasPendingInteractiveInput(terminal)
-		if inspectErr != nil || pending {
-			_, _, _, releaseErr := a.leases.release(terminal.ID(), lease.Owner)
-			if inspectErr == nil {
-				inspectErr = fmt.Errorf("%w; clear the shell line with Ctrl+C before starting file transfer", ErrTerminalCommandInputPending)
-			}
-			return SessionLease{}, errors.Join(inspectErr, releaseErr)
+		// The Session gate excludes other writers throughout inspection and
+		// storage. No control scope or expiry timer exists for an unissued lease.
+		var pending bool
+		pending, err = terminalHasPendingInteractiveInput(terminal)
+		if pending && err == nil {
+			err = fmt.Errorf("%w; clear the shell line with Ctrl+C before starting file transfer", ErrTerminalCommandInputPending)
+		}
+		if err == nil && client != nil {
+			admission, cancel := context.WithTimeout(ctx, 5*time.Second)
+			draft.fileRecord, err = openTaskRecord(admission, client.journal, draft.TransferID)
+			cancel()
+		}
+		if err != nil {
+			a.retireFailedLeaseProof(ctx, terminal.ID(), reference)
+			return SessionLease{}, err
 		}
 	}
+	presentationCursor := sessionOutputCursor(terminal)
+	lease, err := a.leases.publishUnderGate(draft, check, func(lease *SessionLease) error {
+		if client != nil && client.issuer != nil {
+			if err := a.leases.bindCredentialLocked(lease, client.issuer); err != nil {
+				return err
+			}
+		}
+		if grant := requestTerminalGrant(ctx); client != nil && grant != nil {
+			lease.writer = &leaseWriter{grant: grant}
+			lease.writer.stop = context.AfterFunc(grant.lifetime, func() { a.leases.revokeClientLease(lease) })
+			if window := collaborationWindow(ctx); window != nil {
+				lease.writer.approval = window
+				lease.writer.stopApproval = context.AfterFunc(window, func() { a.leases.revokeClientLease(lease) })
+			}
+		}
+		if controlExternal(ctx) {
+			r := a.leases.controls.entries[reference]
+			if r.view.State != "active" {
+				a.startControlLocked(r, ctx, managedScope)
+			}
+			lease.controlVersion = r.view.Version
+			lease.Control = ControlProof{Version: r.view.Version, OperationID: r.view.OperationID}
+			lease.controlKind, _ = ctx.Value(controlKindKey{}).(string)
+		}
+		return nil
+	})
+	if err != nil {
+		if draft.fileRecord != nil {
+			err = errors.Join(err, taskRecord(draft.fileRecord.Finish).finish())
+		}
+		return SessionLease{}, err
+	}
 	terminal.PublishEvent(session.Event{
-		Type:  session.EventLeaseAcquired,
-		Actor: string(session.ActorSystem),
+		Type:   session.EventLeaseAcquired,
+		Client: lease.Client,
+		Actor:  string(session.ActorSystem),
 		Metadata: fileTransferLeaseEventMetadata(lease, map[string]any{
 			"type":          string(lease.Type),
 			"created_at":    lease.CreatedAt.Format(time.RFC3339Nano),
@@ -385,47 +692,99 @@ func (a *Application) AcquireLease(identifier, owner string, typ LeaseType) (Ses
 			"output_cursor": uint64(presentationCursor),
 		}),
 	})
+	if client != nil && typ == LeaseTypeFileTransfer {
+		lease.CheckpointTarget = a.fileCheckpointTarget(ctx, terminal.ID(), reference)
+	}
+	if lease.authorityRevoked() {
+		return SessionLease{}, ErrClientPermissionDenied
+	}
 	return lease, nil
 }
 
 // RenewLease extends an active lease only when owner matches its opaque
 // capability. Callers must renew before ExpiresAt to retain writer ownership.
-func (a *Application) RenewLease(identifier, owner string) (SessionLease, error) {
-	terminal, err := a.session(identifier)
+func (a *Application) RenewLease(ctx context.Context, identifier, owner string) (SessionLease, error) {
+	ctx, terminal, reference, err := a.writeTarget(ctx, identifier)
 	if err != nil {
 		return SessionLease{}, err
 	}
-	return a.leases.renew(terminal.ID(), owner)
+	return a.renewSessionLease(terminal.ID(), reference, clientLeaseOwner(owner), a.leaseMutationCheck(ctx, terminal, reference))
+}
+
+// leaseMutationCheck runs under the lease lock. A client
+// cannot renew or release another instance's lease by presenting its owner token.
+func (a *Application) leaseMutationCheck(ctx context.Context, terminal session.Session, reference string) func() error {
+	return func() error {
+		if err := a.checkControlLocked(ctx, terminal, reference, leaseOwner{}); err != nil {
+			return err
+		}
+		if lease, ok := a.leases.leases[terminal.ID()]; ok {
+			if lease.authorityRevoked() {
+				return ErrClientPermissionDenied
+			}
+			// The file worker already passed its private submission check above.
+			// All mutation callers also check the exact lease owner token.
+			fileWorker := lease.taskOwned && ctx.Value(serialFileSubmissionKey{}) != nil
+			if controlExternal(ctx) && !fileWorker && !ownsControlUse(ctx, lease.Client, lease.operationUse) {
+				return ErrLeaseNotOwned
+			}
+		}
+		return nil
+	}
+}
+
+// renewTaskLease extends an admitted worker's lease on its captured registration.
+func (a *Application) renewTaskLease(id, reference, owner string) (SessionLease, error) {
+	return a.renewSessionLease(id, reference, taskLeaseOwner(owner), nil)
+}
+
+func (a *Application) renewSessionLease(id, reference string, owner leaseOwner, check func() error) (SessionLease, error) {
+	lease, err := a.leases.renew(id, reference, owner, check)
+	if err == nil {
+		a.leases.mu.Lock()
+		if r := a.leases.controls.entries[reference]; r != nil && r.lifetime != explicitScope && r.view.State == "active" && r.view.Version == lease.controlVersion {
+			a.renewControlLocked(r)
+		}
+		a.leases.mu.Unlock()
+	}
+	return lease, err
 }
 
 // ReleaseLease releases identifier's lease only when owner matches its owner
 // capability. Releasing an already absent lease is successful and idempotent.
 // Managed debug leases must end through their MI or RSP bridge lifecycle to
 // verify terminal restoration or close the Session.
-func (a *Application) ReleaseLease(identifier, owner string) error {
-	terminal, err := a.session(identifier)
+func (a *Application) ReleaseLease(ctx context.Context, identifier, owner string) error {
+	ctx, terminal, reference, err := a.writeTarget(ctx, identifier)
 	if err != nil {
 		return err
 	}
-	if a.bridges.owns(terminal.ID(), owner) {
-		return errors.New("managed RSP bridge lease must end through bridge close or verified restoration")
-	}
-	if a.debug.owns(terminal.ID(), owner) {
-		return errors.New("managed debug lease must end through StopDebug")
-	}
-	return a.releaseLease(terminal, owner)
+	return a.releaseLease(terminal, reference, clientLeaseOwner(owner), a.leaseMutationCheck(ctx, terminal, reference))
 }
 
-func (a *Application) releaseLease(terminal session.Session, owner string) error {
-	lease, released, cancelled, err := a.leases.release(terminal.ID(), owner)
+// releaseTaskLease lets a worker finish cleanup after its initiating request has ended.
+func (a *Application) releaseTaskLease(terminal session.Session, reference, owner string) error {
+	return a.releaseLease(terminal, reference, taskLeaseOwner(owner), nil)
+}
+
+func (a *Application) releaseLease(terminal session.Session, reference string, owner leaseOwner, check func() error) error {
+	// Keep successor output outside this lease's release cursor. Publication
+	// runs without the global lease lock and never waits for an observer.
+	gate, releaseGate := a.leases.borrowGate(terminal.ID())
+	defer releaseGate()
+	gate.Lock()
+	defer gate.Unlock()
+	lease, released, cancelled, err := a.leases.releaseUnderGate(terminal.ID(), reference, owner, check)
 	if err != nil {
 		return err
 	}
 	if released {
+		defer lease.finishCredential()
 		presentationCursor := sessionOutputCursor(terminal)
 		terminal.PublishEvent(session.Event{
-			Type:  session.EventLeaseReleased,
-			Actor: string(session.ActorSystem),
+			Type:   session.EventLeaseReleased,
+			Client: lease.Client,
+			Actor:  string(session.ActorSystem),
 			Metadata: fileTransferLeaseEventMetadata(lease, map[string]any{
 				"type":          string(lease.Type),
 				"created_at":    lease.CreatedAt.Format(time.RFC3339Nano),
@@ -447,6 +806,9 @@ func (a *Application) releaseLease(terminal session.Session, owner string) error
 				},
 			})
 		}
+		if lease.fileRecord != nil {
+			return taskRecord(lease.fileRecord.Finish).finish()
+		}
 	}
 	return nil
 }
@@ -458,66 +820,64 @@ func fileTransferLeaseEventMetadata(lease SessionLease, metadata map[string]any)
 	return metadata
 }
 
-func (a *Application) publishExpiredLease(lease SessionLease, abortSession bool) {
-	identifier := lease.SessionID
-	if lease.Type == LeaseTypeFileTransfer {
-		identifier = lease.sessionReference
+func (a *Application) publishLeaseLoss(lease SessionLease, abortSession bool) {
+	reason, message := "lease_expired", "lease expired"
+	if lease.State == "revoked" {
+		reason, message = "permission_revoked", "lease credential retired"
 	}
 	if abortSession {
-		// Expiry must not wait for the per-Session lease gate: the active write
-		// holds it until Channel.Write returns. Close runs asynchronously so the
-		// Channel is released first, which unblocks the write and lets lease-state
-		// cleanup acquire the gate afterward.
+		// Publish the events before closing. The timer cannot wait for the
+		// write gate, because closing the stream may be what releases it.
 		defer func() {
-			go func() {
-				if lease.Type == LeaseTypeFileTransfer {
-					if removed, _ := a.removeAndCloseSession(identifier); removed {
-						a.leases.finishFileTransferExpiry(lease)
-					}
-					// Another closer may have removed the registration but not
-					// closed its Channel yet. It owns exclusion cleanup too.
-					return
-				}
-				a.closeSessionAfterExpiredWrite(lease.SessionID)
-			}()
+			go a.closeTaskRegistration(lease.SessionID, lease.sessionReference, reason)
 		}()
+	} else {
+		defer lease.finishCredential()
 	}
-	terminal, err := a.session(identifier)
-	if err != nil {
+	terminal, ref, ok := a.manager.GetWithReference(lease.SessionID)
+	if !ok || ref != lease.sessionReference || terminal.ID() != lease.SessionID {
 		return
 	}
 	presentationCursor := sessionOutputCursor(terminal)
 	if lease.Type == LeaseTypeFileTransfer {
 		terminal.PublishEvent(session.Event{
-			Type:  session.EventFileTransferFailed,
-			Actor: string(session.ActorSystem),
+			Type:   session.EventFileTransferFailed,
+			Client: lease.Client,
+			Actor:  string(session.ActorSystem),
 			Metadata: map[string]any{
 				"transfer_id":    lease.TransferID,
-				"error":          "lease expired",
-				"reason":         "lease_expired",
+				"error":          message,
+				"reason":         reason,
 				"lease_released": true,
 			},
 		})
 	}
 	terminal.PublishEvent(session.Event{
-		Type:  session.EventLeaseReleased,
-		Actor: string(session.ActorSystem),
+		Type:   session.EventLeaseReleased,
+		Client: lease.Client,
+		Actor:  string(session.ActorSystem),
 		Metadata: fileTransferLeaseEventMetadata(lease, map[string]any{
 			"type":          string(lease.Type),
 			"created_at":    lease.CreatedAt.Format(time.RFC3339Nano),
 			"expires_at":    lease.ExpiresAt.Format(time.RFC3339Nano),
-			"state":         "expired",
+			"state":         lease.State,
 			"output_cursor": uint64(presentationCursor),
 		}),
 	})
 }
 
-// closeSessionAfterExpiredWrite removes the Manager-owned Session before
-// clearing its recovering lease state. Session.Close interrupts the write that
-// still holds the lease gate, after which remove can acquire that gate safely.
-func (a *Application) closeSessionAfterExpiredWrite(sessionID string) {
-	_, _ = a.removeAndCloseSession(sessionID)
-	a.leases.remove(sessionID)
+// closeTaskRegistration quarantines a task's terminal when recovery is
+// uncertain. The closer that removes this exact registration also releases
+// its lease exclusion after Close has interrupted any blocked stream write.
+// Independent SSH file tasks retain their own references to the connection. A nil
+// result includes loss of close ownership; takeover receipts must join the
+// captured registration completion to confirm cleanup.
+func (a *Application) closeTaskRegistration(id, ref, reason string) error {
+	terminal, ok := a.manager.TakeRegistrationForClose(id, ref)
+	if !ok {
+		return nil
+	}
+	return a.manager.CloseRemoved(terminal, ref, reason)
 }
 
 // BeginFileTransferCancel atomically opens a confirmation request only when
@@ -525,12 +885,28 @@ func (a *Application) closeSessionAfterExpiredWrite(sessionID string) {
 // input can therefore preserve its existing Ctrl+C byte semantics. The Host
 // withdraws an unanswered request after FileTransferCancelConfirmationTimeout,
 // independently of client disconnection and lease renewal.
-func (a *Application) BeginFileTransferCancel(identifier string) (FileTransferCancelRequest, error) {
-	terminal, err := a.session(identifier)
+func (a *Application) BeginFileTransferCancel(ctx context.Context, identifier string) (FileTransferCancelRequest, error) {
+	target, err := a.transferConfirmationTarget(ctx, identifier)
 	if err != nil {
 		return FileTransferCancelRequest{}, err
 	}
-	return a.leases.beginFileTransferCancel(terminal.ID())
+	return a.leases.beginFileTransferCancel(target)
+}
+
+func (a *Application) transferConfirmationTarget(ctx context.Context, identifier string) (transferLeaseTarget, error) {
+	if err := CheckClientAccess(ctx, ClientManage); err != nil {
+		return transferLeaseTarget{}, err
+	}
+	if !localOperator(ctx) && !controlIdentity(ctx) {
+		return transferLeaseTarget{}, ErrControlRequired
+	}
+	terminal, ref, err := a.activityRegistration(ctx, identifier)
+	if err != nil {
+		return transferLeaseTarget{}, err
+	}
+	return transferLeaseTarget{sessionID: terminal.ID(), reference: ref, check: func() error {
+		return a.checkControlGenerationLocked(ctx, terminal, ref)
+	}}, nil
 }
 
 // ResolveFileTransferCancel answers a Host-owned confirmation. A negative
@@ -538,11 +914,11 @@ func (a *Application) BeginFileTransferCancel(identifier string) (FileTransferCa
 // restores protocol state and releases its lease. Answers after the confirmation
 // deadline are rejected; a confirmed cancellation never times out into resume.
 func (a *Application) ResolveFileTransferCancel(ctx context.Context, identifier, requestID string, cancel bool) (FileTransferCancelResolution, error) {
-	terminal, err := a.session(identifier)
+	target, err := a.transferConfirmationTarget(ctx, identifier)
 	if err != nil {
 		return FileTransferCancelResolution{}, err
 	}
-	return a.leases.resolveFileTransferCancel(ctx, terminal.ID(), requestID, cancel)
+	return a.leases.resolveFileTransferCancel(ctx, target, requestID, cancel)
 }
 
 // FileTransferCheckpoint blocks a lease owner at a safe protocol boundary
@@ -550,15 +926,16 @@ func (a *Application) ResolveFileTransferCancel(ctx context.Context, identifier,
 // unanswered confirmation expires independently; continuation still requires
 // the original transfer's valid lease.
 func (a *Application) FileTransferCheckpoint(ctx context.Context, identifier, owner string) (FileTransferControlAction, error) {
-	terminal, err := a.session(identifier)
+	ctx, terminal, reference, err := a.writeTarget(ctx, identifier)
 	if err != nil {
 		return "", err
 	}
-	reference, ok := a.manager.Reference(terminal.ID())
-	if !ok {
-		return "", ErrSessionNotFound
-	}
-	action, err := a.leases.fileTransferCheckpoint(ctx, terminal.ID(), owner)
+	return a.transferCheckpoint(ctx, terminal, reference, clientLeaseOwner(owner))
+}
+
+func (a *Application) transferCheckpoint(ctx context.Context, terminal session.Session, reference string, owner leaseOwner) (FileTransferControlAction, error) {
+	target := transferLeaseTarget{sessionID: terminal.ID(), reference: reference, check: a.leaseMutationCheck(ctx, terminal, reference)}
+	action, err := a.leases.fileTransferCheckpoint(ctx, target, owner)
 	if err != nil {
 		return "", err
 	}
@@ -594,23 +971,22 @@ func (a *Application) LeaseStatus(identifier string) (SessionLease, bool, error)
 	return lease, ok, nil
 }
 
-// CloseSession removes and closes a managed Session identified by its opaque
-// ID or short reference. It returns the pre-close SessionInfo so adapters can
-// report stable metadata without retaining the Session object.
-func (a *Application) CloseSession(identifier string) (session.SessionInfo, error) {
-	identifier = strings.TrimSpace(identifier)
-	if identifier == "" {
+// closeSession releases the local operator's selected registration. Task
+// recovery uses its captured ID and reference directly.
+func (a *Application) closeSession(ctx context.Context, identifier string) (session.SessionInfo, error) {
+	t, ref, ok := a.manager.GetWithReference(strings.TrimSpace(identifier))
+	if !ok || !a.matchesRequestRegistration(ctx, ref) {
 		return session.SessionInfo{}, ErrSessionNotFound
 	}
 	for _, info := range a.ListSessions() {
-		if info.ID != identifier && info.Metadata.Reference != identifier {
+		if info.ID != t.ID() || info.Metadata.Reference != ref {
 			continue
 		}
-		closed, closeErr := a.removeAndCloseSession(info.Metadata.Reference)
+		terminal, closed := a.manager.TakeRegistrationForClose(info.ID, ref)
 		if !closed {
 			return session.SessionInfo{}, ErrSessionNotFound
 		}
-		a.leases.removeRegistration(info.ID, info.Metadata.Reference)
+		closeErr := a.closeDisconnectedRegistration(terminal, ref, "close_requested")
 		if closeErr != nil {
 			return session.SessionInfo{}, closeErr
 		}
@@ -648,6 +1024,19 @@ func (a *Application) ListDevices(ctx context.Context) ([]device.Device, error) 
 		return nil, ErrNilDeviceRegistry
 	}
 	return a.devices.List(), nil
+}
+
+// DeviceSnapshot returns discovery and scan freshness without opening endpoints.
+// Failed or stale snapshots retain the last successful enumeration as historical
+// evidence; callers must not present it as current device availability.
+func (a *Application) DeviceSnapshot(ctx context.Context) (device.DiscoverySnapshot, error) {
+	if err := ctx.Err(); err != nil {
+		return device.DiscoverySnapshot{}, err
+	}
+	if a == nil || a.devices == nil {
+		return device.DiscoverySnapshot{}, ErrNilDeviceRegistry
+	}
+	return a.devices.Snapshot(), nil
 }
 
 // ReadDeviceEvents returns retained device transitions or waits after cursor.
@@ -688,7 +1077,7 @@ func (a *Application) ConnectionDecision(ctx context.Context, transport, endpoin
 	}
 	var connectedID string
 	for _, info := range a.ListSessions() {
-		if info.Metadata.Transport != transport || info.Metadata.Endpoint != endpoint || !activeSessionState(info.State) {
+		if info.Metadata.Transport != transport || info.Metadata.Endpoint != endpoint || !info.State.OwnsEndpoint() {
 			continue
 		}
 		if connectedID == "" || info.ID < connectedID {
@@ -805,29 +1194,4 @@ func (a *Application) session(identifier string) (session.Session, error) {
 		return nil, ErrSessionNotFound
 	}
 	return terminal, nil
-}
-
-// removeAndCloseSession transfers one Session out of Manager ownership before
-// closing its Channel. Transport-specific services open Sessions but do not
-// own transport-neutral lookup or cleanup after registration.
-func (a *Application) removeAndCloseSession(identifier string) (bool, error) {
-	if a == nil || a.manager == nil {
-		return false, ErrNilApplicationManager
-	}
-	terminal, ok := a.manager.Remove(strings.TrimSpace(identifier))
-	if !ok {
-		return false, nil
-	}
-	return true, terminal.Close()
-}
-
-// activeSessionState identifies lifecycles that still own an endpoint and
-// therefore suppress a discovery-driven duplicate connection attempt.
-func activeSessionState(state session.SessionState) bool {
-	switch state {
-	case session.StateNew, session.StateConnecting, session.StateOpen, session.StateClosing:
-		return true
-	default:
-		return false
-	}
 }

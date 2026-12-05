@@ -1,0 +1,115 @@
+package command
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// capturedInputControlKey binds queued foreground input to its original control proof.
+type capturedInputControlKey struct{}
+
+// commandControls keeps the exact proofs returned by lease and debugger admission.
+type commandControls struct {
+	mu      sync.Mutex
+	kind    string
+	leases  map[string]app.ControlProof
+	targets map[string]string
+}
+
+func (c *instanceMCPClient) controlCall(ctx context.Context, args map[string]any, out any) error {
+	return callMCPTool(ctx, controlProofClient{ClientSession: c.ClientSession, proof: c.proof}, "terminal_control", args, out)
+}
+
+type controlProofClient struct {
+	*protocol.ClientSession
+	proof app.InstanceProof
+}
+
+func (c controlProofClient) CallTool(ctx context.Context, q *protocol.CallToolParams) (*protocol.CallToolResult, error) {
+	copy := *q
+	copy.Meta = protocol.Meta{"io.channelterm/instance": c.proof}
+	return c.ClientSession.CallTool(ctx, &copy)
+}
+
+func (c *instanceMCPClient) controlMetadata(ctx context.Context, q *protocol.CallToolParams) (string, error) {
+	// Reads never start/renew scopes or require generation metadata.
+	switch q.Name {
+	case "debug_start", "debug_command", "debug_stop", "debug_events", "debug_bridge_start", "debug_bridge_renew", "debug_bridge_close", "debug_bridge_restore", "debug_bridge_report", "terminal_write", "terminal_write_leased", "terminal_acquire_lease", "terminal_renew_lease", "terminal_release_lease", "terminal_report_file_transfer", "terminal_file_transfer_checkpoint", "terminal_exec", "terminal_enter_uboot", "terminal_close", "terminal_begin_file_transfer_cancel", "terminal_resolve_file_transfer_cancel", "terminal_export_diagnostics":
+	default:
+		return "", nil
+	}
+	encoded, err := json.Marshal(q.Arguments)
+	if err != nil {
+		return "", err
+	}
+	var args struct {
+		SessionID string `json:"session_id"`
+		DebugID   string `json:"debug_id"`
+		BridgeID  string `json:"bridge_id"`
+	}
+	if json.Unmarshal(encoded, &args) != nil {
+		return "", nil
+	}
+	if args.SessionID == "" {
+		c.controls.mu.Lock()
+		args.SessionID = c.controls.targets[args.DebugID]
+		if args.SessionID == "" {
+			args.SessionID = c.controls.targets[args.BridgeID]
+		}
+		c.controls.mu.Unlock()
+	}
+	if args.SessionID == "" {
+		return "", nil
+	}
+	if captured, ok := ctx.Value(capturedInputControlKey{}).(app.ControlProof); ok {
+		if q.Meta == nil {
+			q.Meta = protocol.Meta{}
+		}
+		q.Meta["io.channelterm/control"] = captured
+		return args.SessionID, nil
+	}
+	c.controls.mu.Lock()
+	defer c.controls.mu.Unlock()
+	p, ok := c.controls.leases[args.SessionID]
+	if !ok {
+		var result struct {
+			Control app.ControlStatus `json:"control"`
+		}
+		if err = c.controlCall(ctx, map[string]any{"action": "status", "session_id": args.SessionID}, &result); err != nil {
+			return "", err
+		}
+		p = app.ControlProof{Version: result.Control.Version, OperationID: result.Control.OperationID}
+		if q.Name == "terminal_write" && c.controls.kind == "agent" {
+			if err = c.controlCall(ctx, map[string]any{"action": "begin", "session_id": args.SessionID, "version": p.Version, "operation_id": p.OperationID}, &result); err != nil {
+				return "", err
+			}
+			p = app.ControlProof{Version: result.Control.Version, OperationID: result.Control.OperationID}
+		}
+	}
+	if q.Meta == nil {
+		q.Meta = protocol.Meta{}
+	}
+	q.Meta["io.channelterm/control"] = p
+	return args.SessionID, nil
+}
+
+// captureControlInput pins queued foreground input before it waits behind I/O.
+func (s *mcpAttachSession) captureControlInput(ctx context.Context) (context.Context, error) {
+	c, ok := s.client.(*instanceMCPClient)
+	if !ok {
+		return ctx, nil
+	}
+	q := &protocol.CallToolParams{Name: "terminal_write", Arguments: map[string]any{"session_id": s.reference}}
+	if _, err := c.controlMetadata(ctx, q); err != nil {
+		return ctx, err
+	}
+	p, ok := q.Meta["io.channelterm/control"].(app.ControlProof)
+	if !ok {
+		return ctx, app.ErrControlRequired
+	}
+	return context.WithValue(ctx, capturedInputControlKey{}, p), nil
+}

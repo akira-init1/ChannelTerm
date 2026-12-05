@@ -30,7 +30,11 @@ func (p *debugProcess) close() {
 	_ = unix.Close(p.fd)
 }
 
-func validateDebugStart(q *DebugStartRequest) error {
+func (r *debugRun) validateStart() error {
+	if os.Getuid() == 0 || os.Geteuid() == 0 {
+		return errors.New("managed GDB requires a non-root Host")
+	}
+	q := r.request
 	if !filepath.IsAbs(q.ELF) {
 		return errors.New("elf must be an absolute local path")
 	}
@@ -46,33 +50,19 @@ func validateDebugStart(q *DebugStartRequest) error {
 	if f.Type != elf.ET_EXEC && f.Type != elf.ET_DYN {
 		return errors.New("ELF must be an executable or PIE")
 	}
-	for _, p := range []*string{&q.GDB, &q.GDBServer} {
-		if *p == "" {
-			name := "gdb"
-			if p == &q.GDBServer {
-				name = "gdbserver"
-			}
-			*p, e = exec.LookPath(name)
-			if e != nil {
-				return e
-			}
-		}
-		if !filepath.IsAbs(*p) {
-			return errors.New("gdb and gdbserver must be absolute local executable paths")
-		}
-		info, e := os.Stat(*p)
-		if e != nil {
-			return e
-		}
-		if !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
-			return errors.New("debugger path is not executable")
-		}
+	r.gdbPath, e = hostDebuggerPath("gdb")
+	if e != nil {
+		return e
+	}
+	r.gdbserverPath, e = hostDebuggerPath("gdbserver")
+	if e != nil {
+		return e
 	}
 	if q.PID < 0 || len(q.Args) > 128 {
 		return errors.New("invalid PID or too many inferior arguments")
 	}
 	size := 0
-	for _, arg := range append([]string{q.ELF, q.GDB, q.GDBServer}, q.Args...) {
+	for _, arg := range append([]string{q.ELF, r.gdbPath, r.gdbserverPath}, q.Args...) {
 		size += len(arg)
 		if strings.ContainsAny(arg, "\x00\r\n") {
 			return errors.New("debug paths and arguments must not contain NUL or newline")
@@ -88,6 +78,24 @@ func validateDebugStart(q *DebugStartRequest) error {
 		return validateDebugAttach(q.PID, q.ELF)
 	}
 	return nil
+}
+
+func hostDebuggerPath(name string) (string, error) {
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(path) {
+		return "", fmt.Errorf("Host PATH must locate %s in an absolute directory", name)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+		return "", fmt.Errorf("Host %s is not a regular executable", name)
+	}
+	return path, nil
 }
 
 func validateDebugAttach(pid int, path string) error {
@@ -170,7 +178,7 @@ func (r *debugRun) start(ctx context.Context) error {
 	if e = os.Chmod(socket, 0600); e != nil {
 		return e
 	}
-	r.client, e = debugger.Start(r.request.GDB, r.record)
+	r.client, e = debugger.Start(r.gdbPath, r.record)
 	if e != nil {
 		return e
 	}
@@ -184,8 +192,7 @@ func (r *debugRun) start(ctx context.Context) error {
 	if len(bootstrap)+1 > 4095 {
 		return errors.New("debug bootstrap exceeds Linux canonical input limit; shorten paths or arguments")
 	}
-	r.touched = true
-	if e = r.write(ctx, []byte(bootstrap+"\n")); e != nil {
+	if e = r.writeShellCommand(ctx, bootstrap+"\n"); e != nil {
 		return e
 	}
 	cursor, e := r.protocol.waitStart(ctx)
@@ -195,7 +202,11 @@ func (r *debugRun) start(ctx context.Context) error {
 	if e = r.openServer(ctx); e != nil {
 		return e
 	}
-	bridgeCtx, cancel := context.WithCancel(context.Background())
+	relay := context.Background()
+	if r.credential != nil {
+		relay = context.WithValue(relay, credentialUseKey{}, r.credential)
+	}
+	bridgeCtx, cancel := context.WithCancel(relay)
 	r.bridgeCancel = cancel
 	r.bridgeDone = make(chan struct{})
 	r.bridgeStarted = true
@@ -299,7 +310,7 @@ func (r *debugRun) openServer(ctx context.Context) error {
 						}
 					}
 					actual, ae := os.Stat(fmt.Sprintf("/proc/%d/exe", pid))
-					expected, ee := os.Stat(r.request.GDBServer)
+					expected, ee := os.Stat(r.gdbserverPath)
 					if r.server != nil && ae == nil && ee == nil && os.SameFile(actual, expected) {
 						return nil
 					}
@@ -316,7 +327,7 @@ func (r *debugRun) openServer(ctx context.Context) error {
 
 func (r *debugRun) bootstrap() string {
 	q := quoteTerminalCommand
-	command := "env SHELL=/bin/sh " + q(r.request.GDBServer) + " --once "
+	command := "env SHELL=/bin/sh " + q(r.gdbserverPath) + " --once "
 	if r.request.PID > 0 {
 		command += "--attach stdio " + strconv.Itoa(r.request.PID)
 	} else {
@@ -334,7 +345,7 @@ func (r *debugRun) bootstrap() string {
 	watchdog := "while [ \"$(" + statStart + "/proc/$$/stat 2>/dev/null)\" = \"$ct_birth\" ];do sleep 2;ct_beat=$(cat " + q(filepath.Join(r.dir, "heartbeat")) + " 2>/dev/null);case $ct_beat in ''|*[!0-9]*) ct_beat=0;;esac;if [ \"$(" + statStart + "/proc/" + strconv.Itoa(os.Getpid()) + "/stat 2>/dev/null)\" != " + q(hostStart) + " ] || [ $(( $(date +%s) - ct_beat )) -ge 45 ];then [ \"$(" + statStart + "/proc/$$/stat 2>/dev/null)\" != \"$ct_birth\" ] || kill -KILL $$;exit;fi;done"
 	server := "umask 077;ct_birth=$(" + statStart + "/proc/$$/stat)||exit;printf '%s %s' \"$$\" \"$ct_birth\" > " + q(filepath.Join(r.dir, "server.pid")) + "||exit;(" + watchdog + ") </dev/null >/dev/null 2>&1 & exec " + command + " 2>" + q(filepath.Join(r.dir, "server.log"))
 	token := quoteSplitTerminalCommandToken(r.token)
-	return "if [ -n \"$BASH_VERSION\" ];then " + bashDeleteTokenHistoryEntry(r.token) + "(ct_tty=$(stty -g)||exit;trap 'stty \"$ct_tty\"' 0;[ \"$(cat " + q(filepath.Join(r.dir, "identity")) + ")\" = " + token + " ]||exit;stty raw -echo||exit;printf '\\036\\037%s\\037\\036' " + token + ";/usr/bin/setsid --wait /bin/sh -c " + q(server) + ";ct_rc=$?;stty \"$ct_tty\"||exit;trap - 0;printf '\\035\\034%s:%s\\034\\035' " + token + " \"$ct_rc\");else printf '\\035\\034%s:UNSUPPORTED\\034\\035' " + token + ";fi"
+	return bashDeleteTokenHistoryEntry(r.token) + "if [ -n \"$BASH_VERSION\" ] && [ \"$UID\" -gt 0 ] && [ \"$EUID\" -gt 0 ];then (ct_tty=$(stty -g)||exit;trap 'stty \"$ct_tty\"' 0;[ \"$(cat " + q(filepath.Join(r.dir, "identity")) + ")\" = " + token + " ]||exit;stty raw -echo||exit;printf '\\036\\037%s\\037\\036' " + token + ";/usr/bin/setsid --wait /usr/bin/setpriv --no-new-privs -- /bin/sh -c " + q(server) + ";ct_rc=$?;stty \"$ct_tty\"||exit;trap - 0;printf '\\035\\034%s:%s\\034\\035' " + token + " \"$ct_rc\");else printf '\\035\\034%s:UNSUPPORTED\\034\\035' " + token + ";fi"
 }
 
 type debugSessionStream struct {
@@ -347,38 +358,53 @@ func (s *debugSessionStream) Read(ctx context.Context) ([]byte, bool, error) {
 	s.cursor = chunk.Next
 	return chunk.Data, chunk.Dropped, e
 }
-func (s *debugSessionStream) Write(ctx context.Context, b []byte) error { return s.run.write(ctx, b) }
+func (s *debugSessionStream) Write(ctx context.Context, b []byte) error {
+	_, err := s.run.write(ctx, b)
+	return err
+}
 
-func (r *debugRun) stop(terminate bool) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+// stop detaches under the run's bounded recovery authority. A requested
+// termination needs its own admission after any wait for the inferior to stop.
+func (r *debugRun) stop(authorizeTermination func() error) error {
+	// The MI stop sequence also needs its authenticated RSP relay to deliver ACKs.
+	// op excludes caller commands; this private permission ends before op unlocks.
+	r.mu.Lock()
+	r.controlRecovery = true
+	r.mu.Unlock()
+	defer func() { r.mu.Lock(); r.controlRecovery = false; r.mu.Unlock() }()
+	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), controlRecoveryKey{}, true), 10*time.Second)
 	defer cancel()
 	s := r.status()
 	if s.State == "running" {
 		if _, e := r.client.Command(ctx, "-exec-interrupt"); e != nil {
-			r.fail(e)
-			return e
+			return r.fail("interrupt", e)
 		}
 		if e := r.waitStopped(ctx); e != nil {
-			r.fail(e)
-			return e
+			return r.fail("interrupt", e)
 		}
 	}
+	var terminationErr error
+	terminate := false
 	if r.status().State != "exited" {
 		command := "-target-detach"
+		stage := "detach"
+		if authorizeTermination != nil {
+			terminationErr = authorizeTermination()
+			terminate = terminationErr == nil
+		}
 		if terminate {
 			command = `-interpreter-exec console "kill"`
+			stage = "terminate"
 		}
 		if _, e := r.client.Command(ctx, command); e != nil {
-			r.fail(e)
-			return e
+			return r.fail(stage, e)
 		}
 	}
 	if r.status().State == "exited" || terminate {
 		select {
 		case <-r.bridgeDone:
 		case <-ctx.Done():
-			r.fail(ctx.Err())
-			return ctx.Err()
+			return r.fail("final_ack", ctx.Err())
 		}
 		r.mu.Lock()
 		ack, bridgeErr := r.bridgeFinalACK, r.bridgeErr
@@ -386,10 +412,11 @@ func (r *debugRun) stop(terminate bool) error {
 			ack = r.bridgeLastACK
 		}
 		r.mu.Unlock()
-		if !ack || bridgeErr != nil {
-			e := fmt.Errorf("final RSP exit ACK was not confirmed: %v", bridgeErr)
-			r.fail(e)
-			return e
+		if bridgeErr != nil {
+			return r.fail("final_ack", bridgeErr)
+		}
+		if !ack {
+			return r.fail("final_ack", errors.New("final RSP acknowledgement missing"))
 		}
 		// gdbserver stdio can wait forever for EOF after W/X. The inferior has
 		// exited and its final packet is acknowledged, so only this pidfd-owned
@@ -402,50 +429,41 @@ func (r *debugRun) stop(terminate bool) error {
 	// Keep both bridge directions alive while gdbserver consumes the last ACK.
 	// Its shell footer is independent evidence of protocol termination. A socket
 	// EOF or a quiet interval alone is never accepted as successful restoration.
-	_, _, _, e := r.protocol.waitEnd(ctx)
-	if e != nil {
-		e = fmt.Errorf("gdbserver footer: %w", e)
+	if _, _, _, err := r.protocol.waitEnd(ctx); err != nil {
+		return r.fail("footer", err)
 	}
-	if e == nil {
-		if r.bridgeCancel != nil {
-			r.bridgeCancel()
-		}
-		if r.listener != nil {
-			_ = r.listener.Close()
-		}
-		if r.bridgeStarted {
-			select {
-			case <-r.bridgeDone:
-				r.mu.Lock()
-				bridgeErr := r.bridgeErr
-				r.mu.Unlock()
-				r.bridgeStarted = false
-				if bridgeErr != nil && !errors.Is(bridgeErr, context.Canceled) && !errors.Is(bridgeErr, net.ErrClosed) && !errors.Is(bridgeErr, io.EOF) {
-					e = bridgeErr
-				}
-			case <-ctx.Done():
-				e = ctx.Err()
+	if r.bridgeCancel != nil {
+		r.bridgeCancel()
+	}
+	if r.listener != nil {
+		_ = r.listener.Close()
+	}
+	if r.bridgeStarted {
+		select {
+		case <-r.bridgeDone:
+			r.mu.Lock()
+			bridgeErr := r.bridgeErr
+			r.mu.Unlock()
+			r.bridgeStarted = false
+			if bridgeErr != nil && !errors.Is(bridgeErr, context.Canceled) && !errors.Is(bridgeErr, net.ErrClosed) && !errors.Is(bridgeErr, io.EOF) {
+				return r.fail("rsp", bridgeErr)
 			}
+		case <-ctx.Done():
+			return r.fail("rsp", ctx.Err())
 		}
 	}
-	if e == nil {
-		e = r.probeShell(ctx)
-		if e != nil {
-			e = fmt.Errorf("shell probe: %w", e)
-		}
+	if err := r.probeShell(ctx); err != nil {
+		return r.fail("shell_probe", err)
 	}
-	if e != nil {
-		r.fail(fmt.Errorf("debug recovery failed; Session closed: %w", e))
-		return r.err
-	}
-	if e = r.app.releaseLease(r.terminal, r.owner); e != nil {
-		r.fail(e)
-		return e
+	// The shell probe confirmed recovery, even if releasing local ownership fails.
+	r.shellUnconfirmed = false
+	if err := r.app.releaseTaskLease(r.terminal, r.reference, r.owner); err != nil {
+		return r.fail("lease", err)
 	}
 	r.transition("closed", nil)
 	r.cleanup()
 	close(r.finished)
-	return nil
+	return terminationErr
 }
 func (r *debugRun) waitStopped(ctx context.Context) error {
 	for {
@@ -470,11 +488,35 @@ func (r *debugRun) probeShell(ctx context.Context) error {
 	}
 	p := &terminalCommandProtocol{terminal: r.terminal, cursor: sessionOutputCursor(r.terminal), token: token}
 	command := debugShellProbeCommand(token)
-	if e = r.write(ctx, []byte(command)); e != nil {
+	if e = r.writeShellCommand(ctx, command); e != nil {
 		return e
 	}
 	_, e = p.waitStart(ctx)
 	return e
+}
+
+// A blocked transport write may ignore the setup or recovery deadline. Once
+// the bootstrap or probe is in flight its effects are uncertain, so close
+// only the captured stream and join that close before reporting cancellation.
+func (r *debugRun) writeShellCommand(ctx context.Context, command string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	r.touched = true
+	closed := make(chan struct{})
+	interrupt := context.AfterFunc(ctx, func() {
+		_ = r.terminal.Close()
+		close(closed)
+	})
+	written, err := r.write(ctx, []byte(command))
+	if written > 0 {
+		r.shellUnconfirmed = true
+	}
+	if !interrupt() {
+		<-closed
+		return context.Cause(ctx)
+	}
+	return err
 }
 
 // debugShellProbeCommand proves shell readiness without retaining its own

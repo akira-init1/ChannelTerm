@@ -43,6 +43,9 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 	overwrite := flags.Bool("overwrite", false, "allow replacing existing files (failed transfers can leave partial files)")
 	safeReplace := flags.Bool("safe-replace", false, "stage each SFTP file before replacement; requires --overwrite (upload needs POSIX rename)")
 	verify := flags.String("verify", "none", "file verification: none or sha256 (put/get; SCP requires remote sha256sum)")
+	resume := flags.Bool("resume", false, "continue a single SFTP file after comparing its existing prefix; implies SHA-256 verification")
+	machine := flags.Bool("json", false, "emit bounded JSON-line results for put/get and SFTP listing or file management")
+	credentials := flags.Bool("credentials-stdin", false, "read one bounded JSON credential object from stdin; requires --json; never prompts")
 	flags.Usage = func() {
 		fmt.Fprintf(output, "Usage: channelterm %s USER@HOST OPERATION [paths] [options]\n", protocol)
 		fmt.Fprintln(output, "  put LOCAL REMOTE     Upload a file or directory")
@@ -58,6 +61,7 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 			fmt.Fprintln(output, "Uses legacy SCP with a remote POSIX scp command, not modern OpenSSH's SFTP default.")
 		}
 		fmt.Fprintln(output, "Dedicated SSH connection: no PTY, shared Session, or MCP listener. Ctrl+C cancels.")
+		fmt.Fprintln(output, "Desktop companion mode: --via-local-host immediately after the command requests execution by the selected Session's local Host.")
 		fmt.Fprintln(output, "Terminal output shows per-file progress, speed and ETA; redirected output omits the progress bar.")
 		fmt.Fprintln(output, "Paths are literal; no glob or ~ expansion. Existing destination directories receive the source basename.")
 		fmt.Fprintln(output, "Passwords are not saved. Unknown host keys require confirmation; changed keys are rejected.")
@@ -67,7 +71,7 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 		flags.Usage()
 		return nil
 	}
-	ordered, err := sshFileFlagOrder(flags, args)
+	ordered, err := interspersedFlagArgs(flags, args)
 	if err != nil {
 		return err
 	}
@@ -96,6 +100,7 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 	r.Config.KeepAliveInterval, r.Config.KeepAliveCountMax = *keepAlive, *keepAliveCount
 	r.SafeReplace = *safeReplace
 	r.Verify = *verify
+	r.Resume = *resume
 	paths := positional[2:]
 	if r.Operation == "ls" && len(paths) == 0 {
 		paths = []string{"."}
@@ -134,13 +139,35 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 	if *verify == "sha256" && r.Operation != "put" && r.Operation != "get" {
 		return errors.New("--verify=sha256 requires put or get")
 	}
-	if err := configureSSHAuthentication(&r.Config, input, output); err != nil {
+	if *resume && (protocol != "sftp" || r.Operation != "put" && r.Operation != "get" || *recursive || *overwrite || *safeReplace) {
+		return errors.New("--resume requires a single SFTP put/get without --recursive, --overwrite or --safe-replace")
+	}
+	if *resume {
+		r.Verify = "sha256"
+	}
+	if *credentials && !*machine {
+		return errors.New("--credentials-stdin requires --json")
+	}
+	if *credentials {
+		if err := readSSHFileCredentials(input, &r.Config); err != nil {
+			return err
+		}
+	}
+	authInput := input
+	if *machine {
+		// Machine output must never mix with interactive authentication prompts.
+		authInput = strings.NewReader("")
+	}
+	if err := configureSSHAuthentication(&r.Config, authInput, output); err != nil {
 		return err
 	}
 	if *operationTimeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, *operationTimeout)
 		defer cancel()
+	}
+	if *machine {
+		return runSSHFilesJSON(ctx, output, r, run)
 	}
 	var progress *sshFileProgress
 	if interactive && (r.Operation == "put" || r.Operation == "get") {
@@ -168,10 +195,13 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 	}
 	result, err := run(ctx, r)
 	if progress != nil {
-		return errors.Join(err, progress.Finish(result, err))
+		err = errors.Join(err, progress.Finish(result, err))
 	}
 	if err != nil {
-		return err
+		return errors.Join(err, writeSSHResumeGuidance(output, r, result))
+	}
+	if progress != nil {
+		return nil
 	}
 	if r.Operation == "ls" || r.Operation == "stat" {
 		for _, info := range result.Entries {
@@ -183,39 +213,4 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 	}
 	_, err = fmt.Fprintf(output, "%s %s completed.\n", strings.ToUpper(protocol), r.Operation)
 	return err
-}
-
-// sshFileFlagOrder accepts options around positional paths without treating
-// Windows drive colons as remote separators. -- ends option recognition.
-func sshFileFlagOrder(flags *flag.FlagSet, args []string) ([]string, error) {
-	var options, positional []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			positional = append(positional, args[i+1:]...)
-			break
-		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
-			positional = append(positional, arg)
-			continue
-		}
-		options = append(options, arg)
-		name, _, inline := strings.Cut(strings.TrimLeft(arg, "-"), "=")
-		if name == "help" || name == "h" {
-			continue
-		}
-		option := flags.Lookup(name)
-		if option == nil {
-			return nil, fmt.Errorf("unknown option %q", arg)
-		}
-		boolean, isBoolean := option.Value.(interface{ IsBoolFlag() bool })
-		if !inline && !(isBoolean && boolean.IsBoolFlag()) {
-			i++
-			if i == len(args) {
-				return nil, fmt.Errorf("option %s requires a value", arg)
-			}
-			options = append(options, args[i])
-		}
-	}
-	return append(append(options, "--"), positional...), nil
 }

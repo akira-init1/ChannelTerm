@@ -1,10 +1,14 @@
 package config
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	"github.com/gofrs/flock"
 	"github.com/pelletier/go-toml/v2"
@@ -41,34 +45,132 @@ func DefaultStatePath() (string, error) {
 	return filepath.Join(directory, applicationDirectory, stateFile), nil
 }
 
+// DefaultTransferPath returns the private client checkpoint directory beside
+// config.toml. It holds file snapshots and resume records, never credentials.
+func DefaultTransferPath() (string, error) {
+	configuration, err := DefaultPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(configuration), "transfers"), nil
+}
+
 // Load reads and decodes a TOML configuration file at path.
 //
 // It begins with DefaultPreferences so fields added in future releases can
 // default correctly when absent from an existing config.toml. It validates the
-// connection discovery policy but leaves serial value validation to the serial
+// connection discovery policy and client preferences but leaves serial value validation to the serial
 // opening boundary, preserving the existing resolution lifecycle.
 func Load(path string) (File, error) {
-	data, err := os.ReadFile(path)
+	return loadConfiguration(path, readSettings)
+}
+
+type configReadMode uint8
+
+const (
+	readSettings configReadMode = iota
+	startHost
+	editSettings
+)
+
+func loadConfiguration(path string, mode configReadMode) (File, error) {
+	f, err := os.Open(path)
 	if err != nil {
 		return File{}, fmt.Errorf("read configuration %q: %w", path, err)
 	}
+	defer f.Close()
 	file := File{Preferences: DefaultPreferences()}
-	if err := toml.Unmarshal(data, &file); err != nil {
+	switch mode {
+	case startHost:
+		// Startup publishes file permissions from this same configuration snapshot.
+		err = decodeGrantSection(f, "file_transfer", &file)
+	case editSettings:
+		// The update rewrites the whole file and must recognize every field.
+		err = toml.NewDecoder(f).DisallowUnknownFields().Decode(&file)
+		var unknown *toml.StrictMissingError
+		if errors.As(err, &unknown) {
+			return File{}, fmt.Errorf("cannot update configuration %q with unrecognized fields; review it with a compatible editor", path)
+		}
+	default:
+		err = toml.NewDecoder(f).Decode(&file)
+	}
+	if err != nil {
 		return File{}, fmt.Errorf("decode configuration %q: %w", path, err)
 	}
 	if _, err := file.ConnectionPolicy(); err != nil {
 		return File{}, err
 	}
+	if _, err := file.Preferences.FileTransfer.Mode(); err != nil {
+		return File{}, err
+	}
 	return file, nil
+}
+
+// LoadFileTransfer reads a fresh grant from an existing Host configuration.
+// Other sections may evolve independently. Unknown fields within the grant
+// are errors so a misspelled setting cannot silently replace a live policy.
+func LoadFileTransfer(path string) (FileTransfer, error) {
+	var candidate struct {
+		Grant FileTransfer `toml:"file_transfer"`
+	}
+	if err := loadGrantSection(path, "file_transfer", &candidate); err != nil {
+		return FileTransfer{}, err
+	}
+	return candidate.Grant, nil
+}
+
+// LoadTerminalAccess reads only the durable terminal grant section for an
+// explicit owner publication. Unknown fields in this section reject the change.
+func LoadTerminalAccess(path string) (map[string]TerminalAccessRule, error) {
+	var candidate struct {
+		Grants map[string]TerminalAccessRule `toml:"terminal_access"`
+	}
+	if err := loadGrantSection(path, "terminal_access", &candidate); err != nil {
+		return nil, err
+	}
+	return candidate.Grants, nil
+}
+
+func loadGrantSection(path, section string, candidate any) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return decodeGrantSection(f, section, candidate)
+}
+
+func decodeGrantSection(r io.Reader, section string, candidate any) error {
+	err := toml.NewDecoder(r).DisallowUnknownFields().Decode(candidate)
+	var unknown *toml.StrictMissingError
+	if errors.As(err, &unknown) {
+		for _, field := range unknown.Errors {
+			if key := field.Key(); len(key) > 0 && strings.EqualFold(key[0], section) {
+				return fmt.Errorf("unknown %s configuration field", section)
+			}
+		}
+	} else if err != nil {
+		return err
+	}
+	return nil
 }
 
 // LoadOrCreate loads a TOML configuration file, creating the minimal template
 // when it does not exist. Existing configuration files are read only.
 //
-// The template intentionally contains no preferences section because the
-// current Preferences model has no persisted fields.
+// The template omits preferences, whose zero values resolve to defaults.
 func LoadOrCreate(path string) (File, error) {
-	file, err := Load(path)
+	return loadOrCreate(path, readSettings)
+}
+
+// LoadHostOrCreate loads one startup snapshot and rejects unknown fields in
+// the file grant it will publish. Missing configuration uses the normal template.
+func LoadHostOrCreate(path string) (File, error) {
+	return loadOrCreate(path, startHost)
+}
+
+func loadOrCreate(path string, mode configReadMode) (File, error) {
+	file, err := loadConfiguration(path, mode)
 	if err == nil {
 		return file, nil
 	}
@@ -80,7 +182,7 @@ func LoadOrCreate(path string) (File, error) {
 	}
 	configuration, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, os.ErrExist) {
-		return Load(path)
+		return loadConfiguration(path, mode)
 	}
 	if err != nil {
 		return File{}, fmt.Errorf("create configuration %q: %w", path, err)
@@ -96,7 +198,7 @@ func LoadOrCreate(path string) (File, error) {
 	if err := configuration.Close(); err != nil {
 		return File{}, fmt.Errorf("close configuration %q: %w", path, err)
 	}
-	return Load(path)
+	return loadConfiguration(path, mode)
 }
 
 // Save writes file as TOML to path, creating its parent directory if needed.
@@ -120,27 +222,57 @@ func Save(path string, file File) error {
 
 // Update serializes one read-modify-write transaction across ChannelTerm
 // processes. update receives the latest on-disk value while an adjacent lock
-// file is held; returning an error leaves the configuration unchanged.
+// file is held. Unrecognized fields reject the transaction before its callback
+// runs. Returning an error from the callback leaves the configuration unchanged.
 func Update(path string, update func(*File) error) error {
+	return UpdateContext(context.Background(), path, update)
+}
+
+// UpdateContext is Update with cancellable lock acquisition. Cancellation before
+// saving leaves existing contents intact; once atomic saving starts its result
+// may be committed even if the caller stops waiting. Callers must not replay it.
+func UpdateContext(ctx context.Context, path string, update func(*File) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if update == nil {
 		return errors.New("configuration update function must not be nil")
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	return withConfigLock(ctx, path, 0o755, func() error {
+		file, err := loadOrCreate(path, editSettings)
+		if err != nil {
+			return err
+		}
+		if err := update(&file); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return Save(path, file)
+	})
+}
+
+// withConfigLock serializes local writers sharing a configuration path.
+// The transaction checks cancellation before publishing its final value.
+func withConfigLock(ctx context.Context, path string, directoryMode os.FileMode, transaction func() error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), directoryMode); err != nil {
 		return fmt.Errorf("create configuration directory for %q: %w", path, err)
 	}
 	lock := flock.New(path + ".lock")
-	if err := lock.Lock(); err != nil {
+	defer func() { _ = lock.Close() }()
+	locked, err := lock.TryLockContext(ctx, 25*time.Millisecond)
+	if err != nil {
 		return fmt.Errorf("lock configuration %q: %w", path, err)
 	}
+	if !locked {
+		return errors.New("configuration lock was not acquired")
+	}
 	defer func() { _ = lock.Unlock() }()
-	file, err := LoadOrCreate(path)
-	if err != nil {
-		return err
-	}
-	if err := update(&file); err != nil {
-		return err
-	}
-	return Save(path, file)
+	return transaction()
 }
 
 // writeFileAtomically replaces path only after a complete same-directory

@@ -20,6 +20,11 @@ var ErrWriteTimeout = errors.New("SSH write timed out; connection closed")
 // Shutdown closes the socket before joining workers, including a blocked probe.
 type liveClient struct {
 	*gossh.Client
+	serverKey            gossh.PublicKey
+	loginKey             string // Verified noninteractive client identity on a delegated login.
+	hostFingerprint      string // Set on the authenticated root client before publishing it.
+	ownershipDone        chan struct{}
+	ownershipErr         error // published by closing ownershipDone
 	ready, stopped, done chan struct{}
 	once                 sync.Once
 	mu                   sync.Mutex
@@ -53,6 +58,10 @@ func (c *liveClient) failure() error {
 func (c *liveClient) Close() error {
 	c.shutdown(nil)
 	<-c.done
+	if c.ownershipDone != nil {
+		<-c.ownershipDone
+		return errors.Join(c.closeErr, c.ownershipErr)
+	}
 	return c.closeErr
 }
 

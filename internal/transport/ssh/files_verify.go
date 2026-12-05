@@ -68,6 +68,10 @@ func (f *Files) SHA256(remote string) (string, error) {
 // runFileCheck is private so callers can only invoke the fixed file operations
 // above. Output is bounded while being fully drained to avoid SSH backpressure.
 func (f *Files) runFileCheck(command string) (output string, err error) {
+	return f.runFileCheckLimit(command, 4096)
+}
+
+func (f *Files) runFileCheckLimit(command string, limit int) (output string, err error) {
 	defer func() {
 		if f.ctx.Err() != nil {
 			err = errors.Join(f.ctx.Err(), err)
@@ -81,30 +85,33 @@ func (f *Files) runFileCheck(command string) (output string, err error) {
 	}
 	session, err := f.client.NewSession()
 	if err != nil {
-		return "", err
+		return "", fileChannelError(err)
 	}
 	defer session.Close()
-	stdout := &fileCheckOutput{}
+	stdout := &fileCheckOutput{limit: limit}
 	stderr := &scpDiagnostic{}
 	session.Stdout, session.Stderr = stdout, stderr
 	if err := session.Run(command); err != nil {
 		return "", fmt.Errorf("remote file check: %w (stderr %q)", err, stderr.data)
 	}
 	if stdout.overflow {
-		return "", errors.New("remote file check response exceeds 4096 bytes")
+		return "", fmt.Errorf("remote file check response exceeds %d bytes", limit)
 	}
 	return string(stdout.data), nil
 }
 
 type fileCheckOutput struct {
-	scpDiagnostic
+	data     []byte
+	limit    int
 	overflow bool
 }
 
 // Write detects oversized stdout without retaining it or blocking the peer.
 func (w *fileCheckOutput) Write(data []byte) (int, error) {
-	if len(data) > 4096-len(w.data) {
+	n := min(len(data), w.limit-len(w.data))
+	if n < len(data) {
 		w.overflow = true
 	}
-	return w.scpDiagnostic.Write(data)
+	w.data = append(w.data, data[:n]...)
+	return len(data), nil
 }

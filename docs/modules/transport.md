@@ -1,5 +1,40 @@
 # Channel and Transport Modules
 
+Unix serial discovery lists matching character devices by metadata. A UART can appear
+while another process holds it, or when its driver has created an unused device node.
+Opening the selected port verifies availability. Enumeration does not configure the port.
+On Unix, opening reserves the device descriptor with a nonblocking file lock, then obtains
+terminal exclusivity before applying serial settings. A competing ChannelTerm process
+opening a symlink to that device fails before changing termios. Kernel or driver busy
+errors still require the existing holder to release the device.
+After abrupt process exit the descriptor lock is released. A PTY with a surviving
+master can retain the driver's exclusive flag. A successor reports busy until
+the driver releases it and must verify the newly opened target.
+
+Separate interfaces on one device can have different executing Hosts. Each Channel has its
+own authorization and runtime resources. For example, a serial operation that reboots a
+board can interrupt an SSH operation on the same board.
+
+After the server proves its identity and passes trust checks, Application reserves the peer key
+and connected network address before SSH client authentication. A competing Host stops before
+prompting for credentials or attempting account login. Failed setup releases the reservation.
+For a host certificate the ownership key is its underlying public key. Trust checks and
+saved Channel pins still validate the actual presented credential. Independent connections
+in one Host share its reservations; physical disconnect releases each connection's use.
+
+SSH `Files.Storage` obtains allocation and inode counters using SFTP `statvfs` or
+the legacy SCP peer's filesystem `stat` on the existing parent. Neither query creates a path.
+Unsupported queries return errors. Application decides the required
+footprint and headroom. The Host owns each authenticated SSH connection. The terminal and each
+authorized live file task hold separate references. Closing a logical client wakes its own
+channel opens, requests and payload I/O. The physical multiplexor joins its writer on disconnect.
+It reserves one primary terminal channel and permits up to 16 active or unresolved file channel
+IDs until peer rejection, both close halves, or disconnect. Exhausted capacity fails new file
+opens. Each file client's input queue holds at most 128 packets and one 2 MiB receive window.
+The primary terminal accepts a full receive window of fragmented output, with a separate
+bounded queue budget for control messages. Physical connection loss ends all its channels.
+See [the transfer contract](../reference/mcp-tools.md#file_transfer).
+
 ## Channel contract
 
 `internal/core/channel.Channel` is an established protocol-neutral bidirectional byte stream:
@@ -43,8 +78,10 @@ to enumerate and open operating-system endpoints.
 
 Validated configuration includes port, positive baud rate, 5-8 data bits, supported parity,
 supported stop bits, and flow control. Empty optional values normalize to 8-N-1 with no flow
-control. Although `software` and `hardware` are stable accepted names, the current backend cannot
-configure portable XON/XOFF or RTS/CTS and returns `ErrFlowControlUnsupported` for both.
+control. `software` enables native bidirectional XON/XOFF (DC1/DC3); `hardware` enables RTS/CTS.
+The pinned [serial patch](../../third_party/serial/CHANNELTERM.md) applies Windows DCB and Unix
+termios flags. Driver rejection is returned to the caller; framing and physical wiring must match
+the peer. Software flow control consumes control bytes and is not transparent to raw binary data.
 
 Serial `Connect` checks context before and immediately after the operating-system open. The
 library's blocking open itself cannot be interrupted after it starts; if cancellation is detected
@@ -55,6 +92,10 @@ Channel `Read` and `Write` delegate to the driver. Channel `Close` closes the dr
 exactly once, causes later operations to fail immediately, and unblocks an active read through the
 driver. A Serial Transport can open another independent Channel after the first closes, although
 normal ChannelTerm Session workflows create a new Transport for a new lifecycle.
+
+Unix writes use nonblocking syscalls and the existing close-signal pipe so Close can release
+a flow-stopped writer without resuming transmission. The fd stays owned until active I/O has
+left; partial writes report their committed prefix and are never replayed automatically.
 
 Serial Channels do not implement `channel.Resizer` because physical serial ports have no terminal
 dimensions. Transport connection itself never sends wake or line-ending bytes; Application sends an
@@ -122,6 +163,11 @@ conversion to the backend's string API; Go/backend string copies cannot be guara
 Passwords are not persisted, logged, or added to Session metadata. Callbacks must honor their context
 and return promptly after cancellation. No keyboard-interactive provider is installed.
 
+A delegated terminal login requires an explicit signing key and matching client fingerprint.
+SSH checks the approved server fingerprint and current known-hosts trust. Reuse checks the
+authenticated account, both fingerprints, and current trust before returning the same connection.
+The administrator configures the credential through the [SSH login delegation policy](../reference/configuration.md#ssh-login-delegation).
+
 Backend client, signer, SSH session, and host-key callback types never appear in exported
 configuration or method signatures. `Connect` returns only the existing `channel.Channel` contract.
 Channel and Session do not depend on the SSH library, so replacing the backend stays within the
@@ -140,8 +186,10 @@ The returned private SSH Channel embeds `channel.Stream`, which delegates `Read`
 Reads merge stdout and stderr through an unbuffered pipe; there is no cross-stream ordering
 promise, though ordinary PTY output uses stdout. Writes go to SSH stdin. Session still owns the
 only continuous Channel reader and retained terminal history. Concurrent readers use Session
-cursors, not SSH readers. Close releases the socket and pipes before joining output workers, so
-remote flow control cannot prevent shutdown. The existing Channel wrapper makes Close repeatable.
+cursors. Closing the PTY interrupts its logical client, closes its pipes, joins its output
+workers and releases the terminal reference. A previously admitted file task retains its own
+reference through cleanup. Releasing the final reference closes the socket and joins its workers.
+The existing Channel wrapper makes Close repeatable.
 Remote shell EOF or a connection failure reaches the existing Session lifecycle/reaping path.
 FIN/EOF and TCP-reset tests verify that blocked readers end and Manager closes/unregisters the
 Session. Reconnection creates a fresh Channel; the Transport neither reconnects automatically
@@ -171,12 +219,16 @@ Each Connect can establish an independent Channel. Sharing and reuse instead hap
 ssh-agent, ssh_config, keyboard-interactive authentication, jump
 hosts, or arbitrary SSH exec.
 
-`StageError` identifies identity, DNS, connection, host-key, authentication, handshake, shell,
+`StageError` identifies identity, DNS, connection, host-key, ownership, authentication, handshake, shell,
 subsystem, transfer, or liveness failure while unwrapping the original cause. Backend-specific
 authentication rejection detection stays inside Transport. Watchdog failures do not masquerade as
 normal EOF in the Session read path. No credentials are added to diagnostics.
 
 ### Dedicated file clients
+
+When a dedicated file grant supplies a host-key fingerprint, SSH verifies the presented
+key against the pin before prompting or sending client authentication. The normal
+`known_hosts` trust and revocation checks still apply to a matching key.
 
 `OpenFiles(ctx, "sftp"|"scp")` reuses the same private authenticated setup as `Connect`, then returns
 an owned `Files` client instead of a terminal Channel. SFTP requests the `sftp` subsystem with no PTY.
@@ -224,7 +276,11 @@ SFTP clients: SFTP verification uses ordinary file reads and needs no exec permi
 owns comparisons and replacement policy. Concurrent filesystem changes remain outside the contract.
 
 SFTP rename replacement requires the server's POSIX rename extension. There is no destructive
-delete-then-rename fallback. SFTP create-without-overwrite uses exclusive creation. Filesystem
+delete-then-rename fallback. `Files.OpenResume` opens an existing regular file read/write without
+truncation, or creates a new file exclusively, and returns the opened handle's length. Application
+owns prefix comparison, offsets, progress and final verification; Transport owns no resume jobs.
+Concurrent remote writers are not excluded by this handle. SFTP create-without-overwrite uses
+exclusive creation. Filesystem
 preflight checks do not constitute locking against unrelated local or remote writers.
 `RequirePOSIXRename` checks the advertised extension before Application stages a safe upload.
 

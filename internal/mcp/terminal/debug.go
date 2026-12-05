@@ -31,17 +31,17 @@ func (t *debugTool) Name() string { return t.name }
 func (t *debugTool) Description() string {
 	switch t.name {
 	case "debug_start":
-		return "Start native Linux user-space GDB/MI on an idle Bash Session using an exclusive managed lease. ChannelTerm, GDB, gdbserver, and ELF must share one Linux environment. PID omitted launches with isolated I/O; attach rejects controlling terminals, pipes, sockets, or shared character devices. Single inferior, multithreaded, all-stop only. Reuse owner and request_id unchanged to retry."
+		return "Start native Linux user-space GDB/MI on an idle Bash Session using an exclusive managed lease. Requires a local operator or nondelegated human manager and a non-root Host and shell. Agent target grants for managed GDB are unavailable. ChannelTerm, GDB, gdbserver, and ELF must share one Linux environment. PID omitted launches with isolated I/O; attach rejects controlling terminals, pipes, sockets, or shared character devices. Single inferior, multithreaded, all-stop only. Retry from the initiating instance with its original credential, live registration, owner, arguments and current control."
 	case "debug_command":
 		return "Execute one supported GDB action, or renew the 60-second debug heartbeat. Reuse request_id and parameters unchanged after a lost response. Execution is asynchronous: consume debug_events for stops. Raw MI/console and multi-inferior control are unavailable."
 	case "debug_events":
 		return "Wait for ordered MI records and lifecycle events after a debug cursor; renews the client heartbeat. A stale cursor is an error, never silently skipped. Invalid UTF-8 MI values use explicit base64 objects."
 	default:
-		return "End debugging, detach by default, wait for protocol completion, restore original terminal modes and confirm the shell with a unique harmless probe. terminate is allowed only for launched processes. Recovery failure closes the Session and returns an error. Safe to retry."
+		return "End debugging, detach by default, wait for protocol completion, restore original terminal modes and confirm the shell with a unique harmless probe. Termination requires a launched process and current caller authority after any interrupt. Recovery failure closes the Session and returns an error. Safe to retry."
 	}
 }
 func (t *debugTool) InputSchema() tool.InputSchema {
-	props := map[string]tool.InputProperty{"owner": {Type: "string", Description: "Secret random capability, 32..128 characters; retain for retries and all calls. Never publish it in events."}}
+	props := map[string]tool.InputProperty{"owner": {Type: "string", Description: "Secret capability, 32..128 characters. Keep it with the initiating credential and instance for management calls and retries. Never publish it in events."}}
 	required := []string{"owner"}
 	if t.name == "debug_start" {
 		props["session_id"] = tool.InputProperty{Type: "string", Description: activeSessionIDDescription}
@@ -49,9 +49,6 @@ func (t *debugTool) InputSchema() tool.InputSchema {
 		props["elf"] = tool.InputProperty{Type: "string", Description: "Absolute executable ELF path; must match native Linux architecture and attached /proc/PID/exe."}
 		props["args"] = tool.InputProperty{Type: "array", Items: &tool.InputProperty{Type: "string"}, Description: "Launch arguments; at most 128. No shell expansion."}
 		props["pid"] = tool.InputProperty{Type: "integer", Description: "Existing isolated process PID; omit or zero to launch. Attach never permits terminate."}
-		for _, key := range []string{"gdb", "gdbserver"} {
-			props[key] = tool.InputProperty{Type: "string", Description: "Absolute executable path; defaults to executable found on Host PATH."}
-		}
 		required = append(required, "session_id", "request_id", "elf")
 	} else {
 		props["debug_id"] = tool.InputProperty{Type: "string", Description: "Opaque debug_id returned by debug_start."}

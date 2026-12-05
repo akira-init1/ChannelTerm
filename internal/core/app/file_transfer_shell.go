@@ -99,7 +99,7 @@ func newShellFileTransferSession(ctx context.Context, terminal FileTransferSessi
 		return nil, errors.Join(startErr, shell.close(closeCtx))
 	}
 	shell.heartbeatOn = true
-	go shell.heartbeatLoop()
+	go shell.heartbeatLoop(ctx)
 	return shell, nil
 }
 
@@ -211,7 +211,7 @@ func (s *shellFileTransferSession) close(ctx context.Context) error {
 	return nil
 }
 
-func (s *shellFileTransferSession) heartbeatLoop() {
+func (s *shellFileTransferSession) heartbeatLoop(ctx context.Context) {
 	defer close(s.done)
 	ticker := time.NewTicker(fileTransferShellHeartbeat)
 	defer ticker.Stop()
@@ -219,19 +219,21 @@ func (s *shellFileTransferSession) heartbeatLoop() {
 		select {
 		case <-s.stop:
 			return
+		case <-ctx.Done():
+			return
 		case <-ticker.C:
-			s.heartbeat()
+			s.heartbeat(ctx)
 		}
 	}
 }
 
-func (s *shellFileTransferSession) heartbeat() {
+func (s *shellFileTransferSession) heartbeat(parent context.Context) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	if !s.idle || s.closed || s.heartbeatErr != nil || s.failedRecovery() != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), fileTransferShellWriteTimeout)
+	ctx, cancel := context.WithTimeout(parent, fileTransferShellWriteTimeout)
 	defer cancel()
 	if _, err := writeFilePayload(ctx, s.terminal, []byte("if [ -n \"$CTERM_FT\" ]; then ct_active; ct_idle; fi\n")); err != nil {
 		s.heartbeatErr = fmt.Errorf("keep remote file-transfer shell alive: %w", err)
@@ -379,7 +381,8 @@ func fileTransferShellCloseCommand() string {
 
 // isFileTransferCommandComplete keeps the shell busy across each raw block:
 // READY and DATA announce that dd still owns the terminal, while every other
-// protocol phase is emitted at a safe command boundary.
+// protocol phase is emitted at a safe command boundary. LIST and TREE are
+// multi-record directory responses; readers complete the command after DONE.
 func isFileTransferCommandComplete(phase string) bool {
-	return !strings.EqualFold(phase, "READY") && !strings.EqualFold(phase, "DATA")
+	return !strings.EqualFold(phase, "READY") && !strings.EqualFold(phase, "DATA") && !strings.EqualFold(phase, "LIST") && !strings.EqualFold(phase, "TREE")
 }

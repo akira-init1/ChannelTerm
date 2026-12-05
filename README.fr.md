@@ -2,16 +2,24 @@
 
 # ChannelTerm
 
-**Déboguez votre carte avec l’IA. Restez dans le même terminal.**
+**Des terminaux série et SSH pour le travail quotidien et le débogage de périphériques**
 
-ChannelTerm vous permet de partager un vrai terminal série ou SSH avec votre client IA. Lisez la même sortie, suivez les commandes de terminal de l’IA et utilisez la carte à tour de rôle. Il fonctionne sous Windows, Linux et macOS et connecte les clients IA externes via MCP.
+Utilisez l’interface graphique ou la ligne de commande sous Windows, Linux ou macOS sans client IA. Via MCP, un agent autorisé peut lire un terminal ou effectuer des transferts de fichiers SSH indépendants sans intervention humaine. Vous pouvez suivre la sortie du périphérique et reprendre la main sur le terminal partagé. Chaque agent peut disposer de ses propres identifiants et autorisations révocables séparément.
 
-Avec GDB, l’IA peut poser des points d’arrêt, parcourir un programme Linux et examiner ses variables. Connectez le port série sous Windows et lancez GDB dans WSL2, ou gardez la console partagée pendant que GDB utilise Ethernet. [Choisir une configuration](#gdb-debugging).
+Enregistrez un port série ou une destination SSH sous un nom et choisissez quels agents peuvent le voir avec leurs identifiants actuels. Une fois que le Host a vérifié l’association, l’agent peut utiliser ce nom pour lire la sortie du terminal, envoyer des données au terminal ou transférer des fichiers. Chaque opération nécessite sa propre autorisation. Les connexions sont manuelles par défaut. Un administrateur peut autoriser un Agent à demander une connexion SSH avec une clé de serveur vérifiée pendant l’exécution du Host ou après le redémarrage du Host désigné. L’administrateur peut autoriser séparément les opérations de terminal et les transferts par protocole et par sens pour que l’Agent lance de nouvelles tâches après le redémarrage. Les tâches de l’appareil ne sont jamais rejouées. Dans les Channels enregistrés, un administrateur peut consulter les droits effectifs de chaque Agent et révoquer ensemble les autorisations temporaires et persistantes d’une opération. La commande `channelterm grants` permet aussi de le faire sans GUI. [Gérer les canaux enregistrés](docs/reference/cli.md#saved-channels).
+
+Avec GDB, l’IA peut poser des points d’arrêt, parcourir un programme Linux et examiner ses variables. Connectez le port série sous Windows et lancez GDB dans WSL2, ou gardez la console partagée pendant que GDB utilise Ethernet. Pour ouvrir un pont GDB externe, l'agent doit disposer du droit `rsp` sur la connexion série enregistrée. [Choisir une configuration](#gdb-debugging).
 
 > Ce document est la page d’entrée en français. Le [README anglais](README.md), le code source
 > actuel et `channelterm --help` font autorité pour le comportement, les options et la compatibilité.
 
-Pour les courtes fenêtres de démarrage, le Host peut interrompre U-Boot et vérifier l’invite. Exportez un ZIP de diagnostic, avec les octets bruts en option, pour analyser les échecs. [Procédure U-Boot et diagnostic](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
+Pour les courtes fenêtres de démarrage, le Host peut interrompre U-Boot et vérifier l’invite. Exportez un ZIP de diagnostic, avec les octets bruts en option, pour analyser les échecs. Les agents doivent disposer du droit `uboot` sur la connexion série enregistrée. [Procédure U-Boot et diagnostic](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
+
+Toutes les Sessions utilisent désormais un contrôle des opérations authentifié. Les clients CLI/Electron actuels s’adaptent automatiquement ; les anciens clients en écriture et stdio non enregistré doivent migrer. La reprise en main bloque les opérations de terminal en conflit avant la restauration. Les entrées de l’agent sur ce terminal restent suspendues jusqu’à une autorisation explicite. Les transferts de fichiers SSH autorisés séparément peuvent continuer ou démarrer pendant la reprise en main. Une restauration non confirmée peut fermer la Session ; les entrées interrompues ne sont jamais rejouées. Voir le [guide de migration](docs/getting-started/http-authentication-migration.md#default-controlled-sessions).
+
+Dans Electron, le blocage de l’accès de l’IA protège une connexion enregistrée même après reconnexion. Après une reprise en main temporaire, l’agent peut attendre une autorisation explicite pendant trois minutes par défaut. Voir le [répertoire des terminaux et leurs commandes](docs/reference/gui-menus.md#terminal-directory-and-naming).
+
+Depuis l’accueil Electron, ouvrez **Intégration de l’IA** pour enregistrer le Host connecté dans Codex, Claude Code ou Pi. OpenCode se configure manuellement. Les nouveaux agents doivent obtenir une autorisation explicite pour lire un terminal. Par défaut, les écritures sont désactivées. Sous **Identités des agents**, ouvrez **Autorisations des agents** pour autoriser les opérations sur les appareils de cet hôte. [Connecter un agent](docs/reference/gui-menus.md#ai-integration).
 
 ## Pourquoi ChannelTerm ?
 
@@ -25,12 +33,12 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-Chaque client lit indépendamment : l’IA ne consomme pas la sortie que vous observez. ChannelTerm affiche les écritures de terminal de l’IA ; les débogueurs externes ont leurs propres [règles de visibilité](#gdb-debugging).
+Chaque observateur a son propre curseur de lecture. La ligne de commande affiche un aperçu des nouvelles entrées de l’agent. Electron affiche la sortie du périphérique ainsi que la source et le nombre d’octets écrits dans le panneau d’activité. [Visibilité du débogueur externe](#gdb-debugging).
 
 ## Ce que permet ChannelTerm
 
 - **Partager la console :** humains et IA/MCP utilisent une Session série ou SSH.
-- **Suivre le travail :** voyez les commandes de terminal de l’IA à côté de la sortie de l’appareil.
+- **Suivre le travail :** Suivez les entrées de l’agent et la sortie du périphérique dans la CLI connectée.
 - **Déboguer Linux :** avec GDB géré, un pont série ou GDB par le réseau.
 - **Transférer des fichiers :** sur la Session série partagée avec SHA-256, ou par des connexions SFTP/SCP dédiées.
 - **Démarrer avec un attach :** `channelterm attach` peut créer automatiquement le Host local partagé.
@@ -67,6 +75,8 @@ Les cibles de bureau prises en charge sont Windows, Linux et macOS sur amd64/arm
 [emplacements de configuration](docs/reference/configuration.md) et le guide
 [Compilation et tests](docs/development/building-and-testing.md).
 
+La version candidate non signée a été validée pour un usage encadré sous Windows amd64 et Linux amd64 (WSL2). [Périmètre de validation par plateforme et vérifications restantes](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc).
+
 ## Démarrage rapide : une commande, un terminal
 
 Listez les périphériques série détectés, les Profile enregistrés et, lorsque le Host HTTP par défaut
@@ -81,16 +91,13 @@ continuant d’afficher les périphériques et Profile locaux.
 
 Consultez la [référence CLI](docs/reference/cli.md#list) pour le contrat complet des options.
 
-Si un client IA doit rejoindre la Session, configurez une fois un client pris en charge avant la
-connexion :
+Configuration facultative d’un agent. Pour travailler sans IA, passez directement à la commande de votre plateforme. Choisissez HTTP pour inscrire un agent installé avec sa propre identité. Définissez la variable d’environnement indiquée à partir du fichier privé de jeton, puis rechargez l’agent. Pour une configuration manuelle ou distante, utilisez `channelterm agent add`. L’écriture exige une autorisation explicite. [MCP](docs/getting-started/http-authentication-migration.md).
+
+À chaque démarrage, la Master Valve du Host est fermée. L’opérateur utilise `channelterm valve open` pour permettre les accès IA déjà autorisés et `channelterm valve close` pour les bloquer.
 
 ```bash
 channelterm init --mcp
 ```
-
-Choisissez HTTP, ou appuyez sur Entrée pour accepter HTTP par défaut. La configuration contient
-l’identifiant Bearer local. Rechargez ou redémarrez le client IA s’il ne détecte pas immédiatement
-la nouvelle configuration.
 
 Exécutez ensuite uniquement la commande correspondant à votre plateforme :
 
@@ -107,21 +114,39 @@ channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 
 Cette seule commande `attach` ouvre le périphérique série et connecte le terminal courant. Si aucun
 Host compatible n’écoute sur le point de terminaison par défaut, elle démarre automatiquement un
-Host de Session MCP HTTP local temporaire. Une sortie typique est :
+Host de Session MCP HTTP local temporaire. Le message de démarrage indique la référence et l’ID de la Session :
 
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
-[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.
 ```
+
+Pour qu’un agent HTTP puisse lire la sortie de ce terminal temporaire, autorisez la lecture pour l’enregistrement en cours. Renouvelez cette autorisation après chaque reconnexion. Pour autoriser la saisie, activez aussi l’écriture pour cet agent et accordez-lui le droit d’écriture sur cet enregistrement. [Gérer les droits sur le terminal temporaire](docs/reference/cli.md#temporary-session-terminal-access).
 
 Aucun terminal distinct n’est nécessaire pour le serveur MCP dans ce parcours rapide. Tant que
 l’attachement reste ouvert, un client MCP HTTP configuré peut utiliser
 `http://127.0.0.1:37099/mcp` et piloter la même Session `SER-1`. Le Host temporaire et toutes ses
-Sessions s’arrêtent lorsque l’attachement qui l’a créé se termine. Utilisez un Host persistant
-seulement si les Sessions doivent survivre à ce terminal.
+Sessions s’arrêtent lorsque l’attachement qui l’a créé se termine.
 
 `--label board` est un nom d’affichage facultatif, pas un identifiant. Les autres clients doivent
 utiliser `SER-1` ou l’ID opaque complet de la Session.
+
+### À la fermeture du dernier terminal
+
+Avant de vous connecter, lancez un de ces Hosts dans un terminal séparé. Le tableau suppose la
+configuration par défaut et une sortie normale du dernier terminal avec `Ctrl+] q`, sans autre client
+ni tâche utilisant la Session.
+
+| Objectif | Commande du Host | Résultat |
+| --- | --- | --- |
+| Libérer le port série après utilisation | `channelterm mcp --transport http` | Le port est libéré immédiatement. Une Session SSH se ferme et son shell devient inaccessible. Le Host s’arrête après environ 30 secondes d’inactivité complète. |
+| Garder uniquement le Host en écoute | `channelterm mcp --transport http --idle-exit-timeout 0s` | Le Host reste en écoute et libère immédiatement le port ou la Session SSH. La prochaine connexion SSH ouvre un nouveau shell. |
+| Conserver le Host et les Sessions ouvertes | `channelterm mcp --transport http --idle-session-timeout 0s --idle-exit-timeout 0s` | Le port reste occupé. Vous pouvez retrouver le même shell SSH tant que le Host et la connexion SSH restent actifs. |
+
+Dès que le Host affiche `MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp`, il accepte les
+clients et peut rester silencieux. Pour SSH, ouvrez le shell depuis un autre terminal avec
+`channelterm ssh user@host.example --shared`. Pour retrouver un shell conservé, utilisez la référence
+affichée à l’ouverture, par exemple `channelterm attach SSH-1`. Appuyez sur `Ctrl+C` dans le terminal
+du Host pour fermer toutes ses Sessions.
 
 ### Utilisations courantes
 
@@ -129,17 +154,11 @@ utiliser `SER-1` ou l’ID opaque complet de la Session.
 | --- | --- |
 | Ouvrir une Session série partagée et démarrer automatiquement un Host temporaire | `channelterm attach COM8 --baud 115200` |
 | Configurer un client IA pris en charge pour le Host HTTP partagé | `channelterm init --mcp` |
-| Maintenir le Host et les Sessions indépendamment du terminal | `channelterm mcp --transport http` |
 | Lister ou rejoindre une Session existante | `channelterm list --kind session`, puis `channelterm attach SER-1` |
 | Ouvrir une connexion série privée sans partage MCP | `channelterm attach COM8 --private --baud 115200` |
 | Observer les événements structurés d’une Session | `channelterm events SER-1` |
 | Ouvrir le menu guidé de transfert dans l’attachement partagé courant | Appuyez sur `Ctrl+]`, puis sur `f` |
 | Envoyer ou recevoir via une Session partagée | `channelterm file send firmware.bin --session SER-1` ou `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
-
-Un Host persistant est un processus distinct de longue durée. Après l’affichage de
-`MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp`, d’autres shells et les clients IA
-configurés peuvent créer ou rejoindre des Sessions. L’absence de sortie après ce message est
-normale. Appuyez sur `Ctrl+C` pour arrêter le Host et toutes ses Sessions.
 
 En usage normal du terminal, hors transfert de fichiers ou prise de contrôle par le débogueur :
 
@@ -149,19 +168,16 @@ Ctrl+] q    Quitter ce CLI ; un Host temporaire détenu par cet attachement s’
 Ctrl+] ?    Afficher l’aide locale des séquences d’échappement
 ```
 
-Consultez la [référence CLI](docs/reference/cli.md#attach) pour toutes les commandes locales et le [guide MCP](docs/getting-started/mcp-server.md) pour la configuration des clients et la création de Sessions par l’IA.
+Consultez la [référence CLI](docs/reference/cli.md#attach) pour toutes les commandes locales et le [guide MCP](docs/getting-started/mcp-server.md) pour la configuration des clients et l’accès des agents aux Sessions ouvertes par l’opérateur.
+
+Surveillez les appels des agents enregistrés avec `channelterm agent activity --watch` dans un terminal séparé ou via **Affichage > Activité des agents** dans l’application de bureau. Les deux interfaces consultent le même hôte. [Surveiller l’activité des agents](docs/getting-started/mcp-server.md#monitor-agent-activity).
 
 Pour bénéficier d’un workflow guidé réutilisable, installez l’
 [Agent Skill `cterm-serial-debug`](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)
 inclus dans un client compatible avec Agent Skills. `channelterm init --mcp` configure les clients
 MCP, mais n’installe pas le Skill.
 
-Le Host HTTP exige un token Bearer et n’écoute par défaut que sur l’interface de bouclage. Les CLI
-intégrés lisent automatiquement le token de l’utilisateur local. Le Host peut aussi
-[écouter sur un réseau local de confiance](docs/getting-started/mcp-server.md#listen-on-a-lan) ; les
-clients distants doivent employer son adresse joignable et envoyer le même token dans l’en-tête
-`Authorization`. N’exposez pas ce point de terminaison à un réseau non fiable sans TLS et contrôles
-d’accès réseau supplémentaires.
+Le Host HTTP exige des identifiants Bearer enregistrés et écoute uniquement sur l’interface de bouclage par défaut. Les clients CLI/Electron locaux utilisent un identifiant de gestion distinct ; les clients IA disposent d’identifiants indépendants et d’autorisations explicites d’écriture. Le Host peut aussi [écouter sur un réseau local de confiance](docs/getting-started/mcp-server.md#listen-on-a-lan). Les clients distants envoient leur propre identifiant dans `Authorization`. N’exposez pas ce point de terminaison sans TLS et contrôles d’accès réseau supplémentaires.
 
 <a id="exemples-de-workflows"></a>
 <a id="débogage-linux-embarqué"></a>
@@ -169,6 +185,12 @@ d’accès réseau supplémentaires.
 <a id="lutilisateur-intervient"></a>
 
 ## Un terminal partagé en pratique
+
+Pour cet exemple, autorisez l’agent à écrire sur le Host et accordez-lui le droit `exec` sur le terminal dont vous avez vérifié l’enregistrement.
+
+Sur le Host qui exécutera la commande, ouvrez la Master Valve, vérifiez la Channel Valve et autorisez `terminal.exec` pour cet Agent et cet enregistrement avec `channelterm collab start`. Tous les clients utilisant le même identifiant secret d’Agent partagent cette autorisation. Elle prend fin au redémarrage du Host. [Guide CLI](docs/reference/cli.md#approve-an-agent-on-a-terminal).
+
+Cet exemple nécessite un client qui transmet les métadonnées de contrôle du terminal. Un client MCP standard qui envoie uniquement la cible et la commande ne peut pas encore exécuter `terminal_exec`.
 
 Un CLI connecté affiche une commande de l’agent dans un bloc local d’activité `AI`. `terminal_exec` évite d’inscrire cette commande dans l’historique d’une invite Bash inactive. Les lignes suivantes restent la sortie brute du terminal de l’appareil, et l’utilisateur peut de nouveau saisir du texte une fois le court bail de commande libéré :
 
@@ -199,6 +221,9 @@ channelterm ssh user@192.168.1.50
 
 # Terminal 2 : observer et utiliser le même shell.
 channelterm attach SSH-1
+
+# Dans un troisième terminal, ouvrez une autre connexion SSH sur le même Host.
+channelterm ssh user@192.168.1.51 --shared
 ```
 
 Gardez la première commande ouverte : sa fermeture arrête ce Host et ses Sessions. Le port local par défaut doit être libre ; utilisez `--listen` et le point de connexion attach affiché pour un autre Host. Le [guide SSH](docs/getting-started/ssh-terminal.md) décrit les chemins des clés, la vérification du serveur, les ports et les limites actuelles.
@@ -213,6 +238,12 @@ channelterm sftp user@192.168.1.50 put ./firmware.bin /tmp/firmware.bin
 channelterm sftp user@192.168.1.50 get /tmp/log.txt ./log.txt
 channelterm scp user@192.168.1.50 put ./release /tmp/release --recursive
 ```
+
+L’interface Electron affiche la progression SFTP/SCP et permet l’annulation depuis les actions
+d’envoi/réception d’une Session SSH ouverte. Pour reprendre un fichier SFTP unique, activez
+l’option de reprise ou répétez la commande avec `--resume` ; le préfixe existant et le fichier
+complet sont vérifiés. SCP et les répertoires ne permettent pas la reprise. Voir le
+[parcours des fichiers SSH](docs/getting-started/file-transfer.md#electron-sftpscp-progress-and-resume).
 
 Ces commandes réutilisent l'authentification par clé/mot de passe et la vérification des hôtes SSH,
 sur une connexion indépendante des Sessions de terminal. Le remplacement de fichiers nécessite
@@ -237,6 +268,17 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 
 Les transferts nécessitent un shell Linux inactif et les outils indiqués dans le [guide de transfert](docs/getting-started/file-transfer.md). Ils vérifient SHA-256 et choisissent un nouveau nom au lieu d’écraser une destination existante. Pendant un transfert, `Ctrl+C` dans un attachement partagé demande confirmation de l’annulation ; les autres écritures restent bloquées jusqu’à la fin du nettoyage et à la libération du bail.
 
+Les transferts de fichiers GUI et CLI utilisent Base64 par défaut et nécessitent `base64` et `tr` sur le périphérique.
+Utilisez `--wire raw` uniquement sur des liaisons compatibles 8 bits sans XON/XOFF ; le contenu du fichier reste inchangé.
+
+La reprise facultative prend en charge les fichiers et dossiers dans les deux sens, même après un redémarrage de la GUI ou du Host. Activez le point de reprise dans la GUI ou utilisez `--resumable`, puis `file resume JOB_ID --session SESSION`. Consultez le [guide de reprise](docs/getting-started/file-transfer.md#manual-resume-for-serial-files-and-directories) pour les instantanés, la vérification et la publication incertaine.
+
+Les clients IA peuvent utiliser l'outil MCP unique `file_transfer` pour transférer des fichiers du
+Host, plusieurs sélections, des répertoires et des archives TAR/gzip facultatives par liaison série
+ou SSH. Configurez un répertoire de transfert dédié sur le Host et autorisez la cible, le protocole et le sens du transfert pour ce client. Consultez le
+[guide de transfert](docs/getting-started/file-transfer.md#managed-mcp-transfers).
+Une autorisation propre à la Session permet à un agent de réutiliser la connexion SSH pour SCP ou SFTP sans recevoir les identifiants.
+
 <a id="gdb-debugging"></a>
 
 ## Débogage distant avec GDB
@@ -247,7 +289,7 @@ Choisissez comment le débogueur atteint votre programme Linux. Chaque voie néc
 | --- | --- | --- |
 | [Pont série](#gdb-serial-bridge) | GDB du poste → ChannelTerm → port série de la carte ; exemple Windows + WSL2 ci-dessous | Réservée à GDB jusqu’à restauration |
 | [Console série + TCP](#gdb-serial-tcp) | GDB du poste → réseau de la carte ; WSL2, Linux, Windows ou macOS avec GDB compatible | Disponible pour le shell et les journaux indépendants |
-| [GDB/MI géré](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP contrôle GDB ; Host, shell, outils et ELF dans un même Linux natif | Session choisie réservée pendant le débogage |
+| [GDB/MI géré](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP contrôle GDB ; Host, shell, outils et ELF dans un même Linux natif. Opérateur local ou administrateur humain sans délégation. Le Host et le shell fonctionnent sans privilèges root. Les autorisations par cible pour les agents sont indisponibles. | Session choisie réservée pendant le débogage |
 
 <a id="gdb-serial-bridge"></a>
 
@@ -255,26 +297,30 @@ Choisissez comment le débogueur atteint votre programme Linux. Chaque voie néc
 
 **Windows connecte le port série ; WSL2 exécute GDB ; l’IA coordonne le débogage distant.** Le Host ChannelTerm Windows garde le port COM et la Session partagée ouverts. Un GDB compatible avec la cible dans WSL2 se connecte au gdbserver Linux de la carte via l’auxiliaire Linux `channelterm rsp-client` et le pont TLS/TCP authentifié.
 
+**Contrôle et observation**
+
 ```mermaid
-flowchart LR
+flowchart TB
     AI["Client IA"]
     Human["Terminal humain"]
-    subgraph Windows
-        Host["ChannelTerm Host"]
-        COM["Port COM"]
-        Host <--> COM
-    end
-    subgraph WSL2["WSL2 / Linux"]
-        GDB["GDB compatible avec la cible"]
-        Helper["Linux channelterm rsp-client"]
-        GDB <--> Helper
-    end
-    Board["Carte Linux / gdbserver"]
-    AI -->|"MCP : préparer et gérer"| Host
-    AI -->|"Outil de processus : commandes GDB"| GDB
+    Host["Windows<br/>ChannelTerm Host"]
+    GDB["WSL2 / Linux<br/>GDB compatible<br/>avec la cible"]
+    AI -->|"MCP :<br/>préparer et gérer"| Host
+    AI -->|"Outil de processus :<br/>commandes GDB"| GDB
     Human ---|"attach / rapports IA"| Host
+```
+
+**Chemin des données RSP**
+
+```mermaid
+flowchart TB
+    GDB["WSL2 / Linux<br/>GDB compatible<br/>avec la cible"]
+    Helper["Linux channelterm<br/>rsp-client"]
+    Host["Windows ChannelTerm Host<br/>Port COM"]
+    Board["Carte Linux<br/>gdbserver"]
+    GDB <--> Helper
     Helper <-->|"TLS/TCP"| Host
-    COM <-->|"RSP série"| Board
+    Host <-->|"RSP série"| Board
 ```
 
 Conservez le pilote série Windows et la chaîne Linux : le périphérique série reste sous Windows et la carte n’a pas besoin de port GDB réseau.
@@ -303,11 +349,11 @@ Pour ce pont série, l’IA peut publier ses commandes réelles et observations 
 La console série reste disponible pour les journaux et le shell partagés pendant que GDB utilise le réseau. Host série et GDB peuvent être sur le même ordinateur ou sur des machines différentes ; pilotes et chaîne d’outils cible se choisissent indépendamment.
 
 ```mermaid
-flowchart LR
+flowchart TB
     AI["Client IA"]
     Human["Terminal humain"]
     Host["ChannelTerm Host"]
-    GDB["GDB du poste de travail: WSL2 / Linux / Windows / macOS"]
+    GDB["GDB du poste de travail<br/>WSL2 / Linux<br/>Windows / macOS"]
     subgraph Board["Carte Linux"]
         Console["Shell série / journaux"]
         Server["gdbserver"]
@@ -347,10 +393,7 @@ Les références partagées comme `SER-1` ne sont valides que dans le processus 
 
 ## Configuration
 
-`config.toml` contient les profils série et la stratégie de connexion gérés par l’utilisateur.
-`state.json` contient l’état d’identité des périphériques géré par ChannelTerm. `http-auth-token`
-est le secret d’authentification des clients MCP HTTP ; ne le partagez pas et ne le validez pas dans
-le dépôt.
+`config.toml` contient les profils série et la politique de connexion ; `state.json` conserve les identités des périphériques. `http-host.json` sélectionne le registre des clients HTTP indépendants au moyen d’un ID public du Host. Les tokens clients sont secrets : ne les partagez pas et ne les ajoutez pas au dépôt.
 
 ```powershell
 # Enregistrer et réutiliser un profil série.
@@ -363,13 +406,21 @@ channelterm serial --config ./channelterm.toml --profile board
 
 Les options courantes sont `--profile`, `--save`, `--config`, `--port` et `--baud`. Le Host MCP
 accepte aussi `--connection-policy ask|auto|deny`. `--config` ne change que le `config.toml`
-sélectionné, pas les fichiers `state.json` ou `http-auth-token` par défaut. Consultez les
+sélectionné, pas les fichiers `state.json` ou `http-host.json` par défaut. Consultez les
 [profils série](docs/getting-started/serial-profiles.md) et la
 [référence de configuration](docs/reference/configuration.md).
 
 ## Documentation
 
 - [Index de la documentation](docs/README.md)
+- [Prototype GUI Electron et développement](docs/development/electron-gui.md) — Le Host local par défaut est connecté ou démarré automatiquement ; créez des sessions série et SSH directement dans la GUI. Parcourez les dossiers de l’appareil et transférez fichiers et dossiers par liaison série dans les deux sens avec progression dans la GUI. Ouvrez plusieurs fenêtres et onglets de terminal, et déplacez un onglet vers une nouvelle fenêtre sans fermer sa session partagée. Réorganisez les onglets et affichez deux vues de terminal côte à côte ou superposées, avec des curseurs de sortie indépendants.
+
+Ouvrez **AI Integration** pour enregistrer un agent, examiner sa configuration MCP ou confirmer une réparation pour l’identité sélectionnée. [Configuration et réparation](docs/getting-started/mcp-server.md#desktop-client-setup-and-repair).
+
+Les [paquets de bureau](docs/development/electron-gui.md#local-desktop-packages) locaux non signés incluent Electron et les auxiliaires Host/CLI correspondants ; les utilisateurs ne nécessitent ni Node ni Go. Des vérifications ZIP et installateur par utilisateur sont disponibles pour Windows x64. Les autres cibles natives et les appareils réels restent à valider. La signature et la publication du bureau ne sont pas configurées.
+
+Par défaut, les Hosts HTTP libèrent les Sessions inutilisées et s’arrêtent après une période d’inactivité. Les paramètres du Host permettent de garder MCP actif en arrière-plan. [politique d’inactivité et la migration](docs/reference/configuration.md#host-idle-policy)
+
 - [Utiliser le terminal série](docs/getting-started/serial-terminal.md)
 - [Utiliser un shell SSH](docs/getting-started/ssh-terminal.md)
 - [Partager une Session](docs/getting-started/shared-session.md)
@@ -385,7 +436,7 @@ Pour les options exactes et leurs valeurs par défaut, la sortie `--help` du pro
 
 ## Feuille de route
 
-Les connexions série et les shells SSH PTY sont des Transports implémentés ; des clients de fichiers dédiés SFTP et SCP traditionnel sont également disponibles. SSH exec arbitraire, Telnet et une coordination plus forte entre plusieurs clients en écriture restent des orientations futures, et non des fonctionnalités implémentées ou des engagements de livraison.
+Les connexions série et les shells SSH PTY sont des Transports implémentés ; des clients de fichiers dédiés SFTP et SCP traditionnel sont également disponibles. SSH exec arbitraire et Telnet restent des orientations futures, et non des fonctionnalités implémentées ou des engagements de livraison.
 
 ChannelTerm n’implémente actuellement ni JTAG/OpenOCD, ni périphériques série virtuels, ni IA intégrée, ni orchestration multi-agents.
 

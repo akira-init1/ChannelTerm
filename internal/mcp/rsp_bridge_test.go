@@ -22,9 +22,6 @@ func TestExternalBridgeMCPLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Connect(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	if err := m.RegisterWithMetadata(s, session.SessionMetadata{Transport: "serial"}); err != nil {
 		t.Fatal(err)
 	}
@@ -76,11 +73,28 @@ func TestExternalBridgeMCPLifecycle(t *testing.T) {
 	if err := json.Unmarshal([]byte(resultText(t, result)), &start); err != nil {
 		t.Fatal(err)
 	}
-	defer a.CloseRSPBridge(start.Status.BridgeID, owner)
+	defer callTool(t, client, "debug_bridge_close", map[string]any{"bridge_id": start.Status.BridgeID, "owner": owner})
 	if items := list(client); len(items) != 1 || items[0].BridgeID != start.Status.BridgeID || items[0].Address != start.Connection.Address || items[0].SessionRef != "SER-1" || !items[0].ExpiresAt.Equal(start.Status.ExpiresAt) {
 		t.Fatalf("incorrect bridge inventory: %+v", items)
 	}
 	control := map[string]any{"bridge_id": start.Status.BridgeID, "owner": owner}
+	otherIdentity := app.WithCredentialGeneration(testControlContext(t.Context()), "another-issuance")
+	other, closeOther := connectTestClientAs(t, registry, otherIdentity)
+	defer closeOther()
+	if status := callTool(t, other, "debug_bridge_status", control); !status.IsError || strings.Contains(resultText(t, status), start.Status.Address) {
+		t.Fatal("foreign credential received detailed bridge status")
+	}
+	if r := callTool(t, other, "debug_bridge_close", control); !r.IsError {
+		t.Fatal("foreign credential closed bridge")
+	}
+	if r := callTool(t, other, "debug_bridge_restore", map[string]any{
+		"bridge_id": start.Status.BridgeID, "owner": owner, "confirm_shell_ready": true, "tty_state": "1:2",
+	}); !r.IsError || !strings.Contains(resultText(t, r), app.ErrClientPermissionDenied.Error()) {
+		t.Fatalf("foreign restore: %s", resultText(t, r))
+	}
+	if r := callTool(t, other, "debug_bridge_renew", control); !r.IsError {
+		t.Fatal("foreign credential renewed the bridge heartbeat")
+	}
 	if r := callTool(t, client, "debug_bridge_renew", control); r.IsError {
 		t.Fatal(resultText(t, r))
 	}
@@ -94,6 +108,9 @@ func TestExternalBridgeMCPLifecycle(t *testing.T) {
 	// Reports use MCP events only; errors must leave the authenticated connection
 	// available to the external GDB client.
 	report := map[string]any{"bridge_id": start.Status.BridgeID, "owner": owner, "sequence": 1, "kind": "command", "text": "break main"}
+	if r := callTool(t, other, "debug_bridge_report", report); !r.IsError {
+		t.Fatal("foreign credential published a report")
+	}
 	for range 2 {
 		if r := callTool(t, client, "debug_bridge_report", report); r.IsError || !strings.Contains(resultText(t, r), `"sequence":1`) {
 			t.Fatal(resultText(t, r))

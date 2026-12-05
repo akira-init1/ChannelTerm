@@ -1,6 +1,51 @@
 # MCP Server
 
+## Desktop client setup and repair
+
+Open **Host > AI Integration** and choose the Agent on the machine running Electron. Codex,
+Claude Code and Pi support automatic user-level registration. OpenCode provides a guide for the
+installed major version. Local registration and a successful MCP connection have separate statuses.
+
+1. Connect with the target Host's management credential. Create or select the product's identity
+   under **Agent identities**. When several registrations belong to the same product, choose
+   **Use for local setup**. The service name and environment variable identify that registration.
+2. In the Agent's more menu, use **View redacted configuration** for a passive inspection.
+   Codex supports user files. Claude Code and OpenCode also support an explicitly selected
+   project folder. With no management connection, inspection can show a redacted legacy entry.
+3. For **Advanced configuration repair**, confirm the exact file and review the redacted changes.
+   Replacement requires explicit selection. A changed fingerprint requires a fresh preview.
+   The adapter preserves other settings by value. Serialization can change formatting and remove
+   TOML comments. Old fixed-name HTTP entries are left in place.
+4. Supply the selected identity's environment variable to the Agent process and reload the client.
+   Repair writes only a reference. If the original token is unavailable, explicitly rotate the
+   credential at the Host and update its variable. Use the client's MCP status or a tool call to
+   verify the connection.
+
+The adapter respects `CODEX_HOME` and OpenCode's `XDG_CONFIG_HOME`. OpenCode 1.x uses `mcp`
+and 2.x uses `mcp.servers`. Unknown versions, shadowing JSONC files and unsupported location
+overrides require manual review. Claude user scope uses `~/.claude.json` and project scope uses
+the selected folder's `.mcp.json`.
+
+After interruption, select the same identity and scope, choose **Inspect interrupted setup**,
+and confirm the target. Recovery checks the two file fingerprints. External changes and older
+recovery records require manual inspection. See the [local JSON interface](../reference/cli.md#desktop-client-configuration-interface)
+and [recovery state](../reference/configuration.md#desktop-client-repair-state).
+
+For files already on the Host, enable a dedicated
+[transfer root](../reference/configuration.md#managed-file-transfer-grants) and use `file_transfer`
+for serial/SFTP/SCP, multiple paths and optional TAR/gzip output. It is disabled by default. See the
+[managed workflow](file-transfer.md#managed-mcp-transfers) for start, status, cancellation and the
+distinction between Host paths and client-local files.
+
 ChannelTerm exposes the same terminal Tool Registry over MCP stdio and stateless Streamable HTTP.
+All Session writes now require registered HTTP identity, instance and control metadata. Unregistered
+stdio remains read-only. Upgrade third-party writers using the
+[control migration guide](http-authentication-migration.md#default-controlled-sessions); agent raw
+writers begin a scope for each payload or explicitly request a multi-call sequence and end it
+when finished. Never retry interrupted input. With ChannelTerm on PATH an authorized client
+can start `channelterm mcp --transport http` on demand and connect with its own credential.
+An idle client heartbeat alone cannot keep an agent's HTTP Host alive. See the
+[idle policy and timeouts](../reference/configuration.md#host-idle-policy).
 
 For short bootloader windows, use the Host-side U-Boot operation and
 [diagnostic export workflow](serial-terminal.md#enter-u-boot-and-export-evidence). Keep the owning
@@ -10,29 +55,51 @@ structured partial evidence on failure.
 
 ## Configure supported MCP clients
 
-To add ChannelTerm to installed or already configured Codex, Claude Code, OpenCode, and Zoo Code
-clients, run:
+Use **AI Integration** in Electron or run the CLI from the machine that runs your Agent.
 
 ```powershell
 channelterm init --mcp
 ```
 
-The command prompts for HTTP or stdio and defaults to HTTP when you press Enter. HTTP installs the
-shared endpoint `http://127.0.0.1:37099/mcp` with its Bearer credential; stdio installs an entry
-that starts `channelterm mcp`. The command preserves other entries, leaves an existing `channelterm`
-entry unchanged, and writes configuration atomically.
+Select HTTP to detect a supported Agent CLI and configure an independently registered identity.
+The CLI prints the environment variable and the location of the private credential file when
+it creates an identity. Set that variable for the Agent process and reload its configuration.
+A verified registration describes local configuration. Test an actual MCP tool to check connectivity.
 
-To print every supported client's configuration without modifying client files, run:
+Selecting stdio in the setup prompt retains the local child-process workflow.
 
-```powershell
-channelterm init --mcp-show
-```
+### Connect a third-party MCP client manually
 
-This command presents the same HTTP-or-stdio prompt and also defaults to HTTP. The HTTP examples
-contain the actual per-user Bearer credential, so they can be pasted directly into Codex, Claude
-Code, OpenCode, or Zoo Code. Do not share, log, or commit HTTP output. Selecting HTTP creates
-`http-auth-token` on first use when necessary. Append `codex`, `claude`, `opencode`, or `zoo` to
-display only one client's selected configuration.
+Use this workflow for any client that accepts a custom Streamable HTTP MCP server and a bearer
+credential.
+
+1. In **AI Integration > Agents**, choose **Connect a third-party Agent**. Enter a **Display name**
+   and choose **Create identity and generate configuration**. A connected Host must allow Agent
+   management. The Host registers a `private` identity and issues its own bearer token.
+2. Select JSON, YAML, TOML, or HTTP and adapt the example to your client's MCP settings. Copy the
+   address, token, or complete configuration as needed. **Save configuration** is optional and
+   writes a new file containing the token. Keep the token in your client's secret settings or
+   another private location. The copy/save window lasts five minutes. After it expires or closes, choose **Reissue credential** in **Agent
+   identities** if you need a replacement.
+3. Add the Streamable HTTP server in the client and reload its configuration. Check the client's
+   MCP status and call `terminal_list_sessions` to verify access. For an Agent on another machine,
+   replace a localhost or loopback URL with an MCP address reachable from that machine. Follow the
+   [remote access and credential guide](http-authentication-migration.md) for that setup.
+
+For the CLI workflow, run `channelterm agent add --type private --name NAME --credential-file NEW_FILE`,
+then `channelterm init --mcp-show --agent-id ID private` to print a template with a credential placeholder.
+
+### Grant device operations
+
+HTTP Agents also need an explicit terminal read permission to list a live
+Session and inspect its output. For an unbound registration, grant it on the
+executing Host. [Temporary Session read access](../reference/cli.md#temporary-session-terminal-access).
+
+New Agent identities are read-only. In **AI Integration > Agent identities**, open **Agent
+permissions**, check the Host and identity, select **Device operations**, and confirm the grant.
+The global status bar offers the same dialog while viewing a Session. The next explicit MCP
+request uses the new grant on the existing connection. **Restore read-only access** preserves
+the credential. A revoked credential cannot authenticate even when its saved grant permits writes.
 
 ## Install the bundled Agent Skill
 
@@ -48,7 +115,7 @@ The repository includes these independently installable Agent Skills-compatible 
 They recognize `cterm` as an alias for ChannelTerm. File transfer requires CLI access to the local
 files; installing the Skill does not add an MCP upload tool. The serial skill reserves
 `terminal_exec` for a known idle Bash prompt and uses raw writes for bare MCUs.
-The SSH skill opens connections through `channelterm ssh`; no MCP SSH-open tool is added.
+An interactive operator can use `channelterm ssh`. Saved SSH login through `channel_connect` requires a reachable Host and a login delegation for the authenticated Agent and pinned Channel. See [unattended saved SSH connections](ssh-terminal.md#unattended-saved-ssh-connections).
 The GDB skill requires the tools for its selected path: external local GDB needs process execution
 in addition to MCP, while remote interactive GDB can use an existing shared SSH shell. It does not
 turn the serial-only RSP bridge into an SSH or general TCP backend.
@@ -103,6 +170,17 @@ streams. When the process ends, its Manager closes remaining Sessions.
 
 ## Streamable HTTP
 
+After starting the Host, use the human CLI to inspect its Master Valve with
+`channelterm valve status`. Use `channelterm valve open` to permit otherwise
+authorized Agent access. Close it with `channelterm valve close`. Human
+management and the device connection keep their existing lifetimes.
+
+For Agent terminal input or managed commands, inspect the live registration
+and its business grant, then approve the matching effect with
+`channelterm collab start`. Clients sharing that Agent credential share the
+approval. The client must still support the private control required by the
+tool. [CLI approval workflow](../reference/cli.md#approve-an-agent-on-a-terminal).
+
 ```powershell
 channelterm mcp --transport http
 ```
@@ -118,13 +196,14 @@ Silence after that line is normal. Stop the server with the process cancellation
 `Ctrl+C` from a processed console. HTTP shutdown has a five-second graceful timeout; process cleanup
 then closes Manager-owned Sessions and the Device Registry.
 
-The Host requires `Authorization: Bearer <token>` on every HTTP request. On first use, ChannelTerm
-creates an owner-readable token named `http-auth-token` in its platform user configuration
-directory. Built-in commands such as `attach`, `list`, `events`, and `file` read it automatically.
-For an external MCP client, configure the same header using the client's secret/header mechanism.
-For a remote Host or an explicit secret manager, set `CHANNELTERM_HTTP_AUTH_TOKEN` to the same value
-for both Host and client instead of copying the default local token file. Built-in clients refuse
-cross-origin HTTP redirects so the credential cannot be forwarded to a different endpoint.
+The advertised MCP endpoint accepts `Authorization: Bearer <agent-token>` from registered Agents.
+Human CLI and Electron connections select a separate operator route on the same listener. First use creates a public `http-host.json` identity and a separate local
+management registration. Implicit local commands such as `attach`, `list`, `events`, and `file` use
+that management credential. External MCP clients use independent credentials through their
+secret/header mechanism. A Host operator can enable device operations in the [permission dialog](#grant-device-operations) or through the CLI.
+`CHANNELTERM_HOST_CONFIG_DIR` selects an independent absolute authentication directory when needed.
+`CHANNELTERM_HTTP_AUTH_TOKEN` supplies only a client's exact credential; Host startup ignores it.
+Built-in clients refuse cross-origin HTTP redirects so credentials cannot be forwarded elsewhere.
 
 Customize the listener and endpoint path with:
 
@@ -147,8 +226,8 @@ channelterm mcp --transport http --listen 192.168.1.20:37099
 Configure clients with `http://192.168.1.20:37099/mcp`. To listen on every IPv4 interface, use
 `--listen 0.0.0.0:37099`; `0.0.0.0` is only a bind address, so clients must still use the Host's
 reachable LAN address. Allow the selected TCP port through the Host firewall only for trusted source
-networks, and provide the same Bearer token to remote clients through their secret or header
-configuration. ChannelTerm does not provide TLS, so use TLS termination and separate network access
+networks, and provide each remote client its own registered Bearer credential through its secret
+or header configuration; grant AI writes explicitly. ChannelTerm does not provide TLS, so use TLS termination and separate network access
 controls before traffic crosses an untrusted network.
 
 An automatically started Host includes `X-ChannelTerm-Host-Lifetime: attachment` on every
@@ -156,10 +235,27 @@ authenticated response. Bundled attachments and file commands use that signal to
 including clients that join later, that the Host and its Sessions stop with the owning attachment. A
 separately started Host omits the header and persists until its own process is stopped.
 
+## Monitor Agent activity
+
+Use a management credential to view calls made by registered Agents on the selected HTTP Host.
+From a separate terminal, run these commands:
+
+```bash
+channelterm agent activity --watch
+channelterm agent activity --session SESSION_ID --status running --json
+```
+
+In the desktop app, open **View > Agent Activity**, or open the same right sidebar from
+**AI Integration**. The monitor follows the current Session by default. Choose **All activity**
+to see Host-wide calls, including global tools with no terminal target. Select a row to inspect
+its full IDs and timestamps. The monitor shows observed background transfer progress alongside
+the call that started it.
+See [CLI options](../reference/cli.md#monitor-agent-activity) and
+[desktop filters](../reference/gui-menus.md#agent-activity).
+
 ## Execute Bash commands without shell history
 
-At a known idle Bash prompt, an AI should use `terminal_exec` rather than `terminal_write` for an
-ordinary non-interactive command:
+At a known idle Bash prompt, a client with the managed-command grant and the required instance/control metadata can submit one non-interactive command. A standard client sending just the following business arguments receives `control_required` on an authorized target. Raw input has separate permissions and control requirements. The successful response carries an exit code and output cursors. Reading the output bytes requires terminal read permission.
 
 ```json
 {"session_id":"SER-1","command":"uname -a","timeout_ms":30000}
@@ -193,7 +289,8 @@ emitting `appeared` events. Discovery never opens a port or creates a Session.
 
 The discovery decision policy is `ask`, `auto`, or `deny`. `--connection-policy` overrides the
 configuration value; an omitted value defaults to `ask`. The policy only tells an MCP client what to
-do after discovery. It does not itself prompt, connect, or block a user-requested open.
+do after discovery. A human operator opens the selected port in the CLI or desktop and grants
+the Agent access to that registration. A `connect` decision carries no device permission.
 
 ## Waiting for a file transfer
 
@@ -213,13 +310,16 @@ The returned `lease_released: true` means the next ordinary Session command will
 transfer's lease. A cancelled result includes the retained byte counts and `reason: user_cancelled`
 in its event metadata.
 
+For a saved Channel, take the event snapshot by Channel ID or visible nickname and pass its
+`registration_generation` with the cursor to the transfer wait. After a rebind, obtain a fresh
+snapshot before observing transfers on the new registration.
+
 ## Network security
 
-The default listener is loopback-only, and HTTP requests require a Bearer token. Authentication does
-not provide per-tool authorization, TLS, user identity, revocation, or protection from a malicious
-process running as the same operating-system user and able to read that user's token. The same
-Bearer credential authorizes `terminal_exec`; history isolation is not a security boundary and does
-not reduce the command's authority on the connected device. Command text is retained in Session
+The default listener is loopback-only. The Host checks the registered identity and current grants on
+each request. For `terminal_exec`, an Agent needs Host write permission, a managed-command (`exec`) grant on the current registration, and current Session control. For previously configured Agents, publish the new permission explicitly. [Terminal grants](../reference/configuration.md#saved-channel-terminal-permissions).
+Keep credentials private to the intended client and protect the Host account. A process with access
+to its registration files can exercise trusted local administration. Command text is retained in Session
 events for attached observers, so credentials and other secrets must use an appropriate interactive
 or device-specific input path instead of command arguments. Binding a non-loopback address still
 prints a warning. Use TLS termination and separate network access controls; do not expose the
@@ -240,3 +340,9 @@ For an external GDB (including one independently run in WSL2), `debug_bridge_*` 
 serial Session's authenticated TCP bridge. Keep renewing its management heartbeat independently of
 GDB commands. Connection credentials differ from MCP authentication and must remain private. See
 [the external GDB workflow](gdb-debugging.md#external-gdb-over-a-prepared-serial-session).
+
+
+## HTTP credential upgrade
+
+See [HTTP Agent credentials](http-authentication-migration.md) to reauthenticate human clients
+and register Agents after upgrading the Host.

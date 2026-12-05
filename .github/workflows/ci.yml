@@ -13,6 +13,41 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  gui:
+    name: GUI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: gui/electron
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: gui/electron/package-lock.json
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install desktop icon build tools
+        run: python -m pip install -r ../../scripts/icon-requirements.txt
+      - run: npm ci
+      - name: Check GUI formatting, types, catalogs, tests and build
+        if: runner.os != 'Windows'
+        run: npm run check
+      - name: Check GUI and test production and development desktops with isolated Host
+        if: runner.os == 'Windows'
+        run: npm run check:desktop
+
   test:
     name: Test (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
@@ -39,7 +74,14 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache-dependency-path: go.sum
+      - name: Provide Linux target shell tools for transfer tests on macOS
+        if: runner.os == 'macOS'
+        run: |
+          brew list --versions coreutils >/dev/null || brew install coreutils
+          echo "$(brew --prefix coreutils)/libexec/gnubin" >> "$GITHUB_PATH"
       - run: go test ./...
+      - run: go test go.bug.st/serial -run 'TestFlowControl|TestDiscovery|TestSerialAliasOwnership' -count=1
+      - run: go test golang.org/x/crypto/ssh
       - name: Validate PowerShell release build
         if: runner.os == 'Windows'
         shell: pwsh
@@ -112,5 +154,21 @@ jobs:
           done
       - run: go vet ./...
       - run: go test -race ./...
+      - run: go test -race go.bug.st/serial -run 'TestFlowControl|TestDiscovery|TestSerialAliasOwnership' -count=1
+      - run: go test -race golang.org/x/crypto/ssh
       - run: ./scripts/build.sh
+      - name: Verify unattended SSH business after executor restart
+        run: |
+          export CHANNELTERM_TEST_EXECUTOR_CLI="$PWD/dist/channelterm-linux-$(go env GOARCH)"
+          go test -race ./internal/mcp -run '^TestSSHLoginAfterExecutorCrash$' -count=1
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
+      - name: Check advisories for the pinned upstream SSH package
+        shell: bash
+        run: |
+          version=$(go list -m -f '{{.Version}}' golang.org/x/crypto)
+          audit=$(mktemp -d "$RUNNER_TEMP/channelterm-upstream.XXXXXXXX")
+          cp go.sum "$audit/"
+          cd "$audit"
+          go mod init channelterm.invalid/upstream-audit
+          go get "golang.org/x/crypto/ssh@$version"
+          go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 -scan=package golang.org/x/crypto/ssh

@@ -1,5 +1,28 @@
 # MCP Tool Reference
 
+## Host AI access
+
+A newly started Host denies automated device tools until a human opens its
+Master Valve. A closed valve can return `valve_closed` on reads and writes.
+An Agent cannot open the valve. A subsequent opening permits a new request
+under the original authorization rules. Never replay an interrupted write.
+Standalone stdio starts a separate Host and has no authenticated operator
+management route. Use the managed HTTP Host for operator-controlled access.
+
+Agent raw writes and managed Bash commands also require an active human
+collaboration approval for the same Agent issuance, live terminal registration
+and effect. All runs sharing that credential can match the approval. The
+approval does not supply an instance credential, private operation proof or
+Control Generation. A client sending only business arguments can still receive
+`control_required`. See the [operator workflow](cli.md#approve-an-agent-on-a-terminal).
+
+A confirmed byte count describes input accepted by the stream. An interactive
+program may still be consuming input, including on a device with echo disabled.
+The existing single-operation control can finish when its payload has been
+written. Clients managing a continuing conversation with a device must retain
+multi-call control and coordinate release or human takeover. A short write or
+unknown outcome requires inspection of the original operation before further input.
+
 The MCP adapter exposes terminal, command execution, discovery, lease, activity, file-transfer, user-space debug, and
 structured Session-event tools. It also provides cursor-required wait tools for raw output,
 activity, device events, and file-transfer terminal results.
@@ -11,7 +34,7 @@ distinguish single non-interactive Bash commands from raw or interactive writes,
 output or file-transfer wait tool, apply the discovery connection decision before a discovery-driven
 open, obtain explicit approval for an `ask` decision, treat Session close as shared-client
 destructive, reserve lease and file-transfer control tools for managed multi-step operations, and
-select debug_start/command/events/stop for native Linux user-space GDB.
+require registered instances and control versions for terminal writers. Tool descriptions retain the native Linux GDB routing guidance.
 
 Every tool advertised by `tools/list` includes an `outputSchema` for its structured result. Required
 properties are present on every successful result; optional properties describe conditional data,
@@ -24,6 +47,110 @@ Recoverable tool failures return an MCP tool result with `isError: true` and tex
 `session_closed`, `invalid_utf8`, and fallback `tool_error`; U-Boot adds its operation states,
 `invalid_input`, `session_busy`, and `session_not_found`. Successful result shapes are unchanged.
 Structured inputs decoded by the terminal adapter reject unknown fields.
+
+Serial open failures can report `serial_not_found`, `serial_permission_denied`, `serial_busy`,
+`serial_busy_or_denied`, or `serial_open_failed`. These use typed OS/driver evidence, not message
+matching. Windows driver access-denied errors can mean either busy or denied; that ambiguity is
+preserved. Unknown causes remain `serial_open_failed`. These are distinct from Host authorization
+`permission_denied`; cancellation/deadline semantics remain unchanged. Discovery never probes access
+by opening a port. Check ownership/permissions before retrying; ChannelTerm does not stop other processes.
+
+## Saved Channel discovery
+
+For a saved Channel selector, `channel_disconnected` identifies a discoverable resource
+without a verified connection on this Host. A hidden resource retains a generic permission
+denial. `resource_busy` identifies a conflicting resource holder and `control_busy` an
+active control operation. An invalid or retired HTTP bearer receives HTTP 401 before dispatch.
+
+`channel_list` takes `{}` and returns `channels` in creation order. `channel_info` takes an exact nickname, for example `{"channel":"board-console"}`, and returns a single `channel`. The authenticated standalone HTTP Host filters both results using the credential's discovery grants. A management credential can inspect all definitions. Unregistered stdio, delegated operations and Hosts without a catalog see an empty list. Absent, retired and undisclosed nicknames produce the same lookup error. When a human explicitly reassigns a retired nickname, its new owner retains its own discovery grants.
+
+Each row includes `id`, `name`, `type` (terminal), `backend` (serial or ssh), `capabilities`, `permissions`, `state` and `availability`. Backend capabilities include `terminal.read`, `terminal.write`, `terminal.exec` and the supported `file.<protocol>.<direction>` operations. Serial uses `serial`; SSH uses `scp` and `sftp`. `send` means upload to the device and `receive` means download to the Host. These describe backend support. They do not authorize an operation.
+
+`permissions` starts with `channel.discover`. A verified open binding can also report the exact protocol and direction independently granted to this credential issuance on this registration. For example, `file.sftp.send` only covers SFTP uploads. The Host withholds file permissions when the service is disabled, the credential lacks write access, or an operator has blocked Agent operations on that endpoint. An unbound resource reports `unbound` and `no_bound_session`. A bound resource reports `connected`. Its availability is `file_granted` when a file permission is effective, `terminal_granted` when a terminal permission is effective without a file grant, and `discovery_only` otherwise. `terminal.exec` permits a managed command subject to the Host write setting and current control checks. `terminal.read` permits inspection of the bound terminal. `terminal.write` permits raw input when the Host write ceiling and live control checks also allow it. Serial transfers require current terminal control. Independent SSH transfers require file admission on the verified connection or approved profile. Login names, Session identifiers, ports, addresses, credentials and local paths are omitted.
+
+`channel_connect` accepts only `{"channel_id":"CH-<id>"}`. Use the authenticated Agent HTTP route. An optional instance proof must identify a live unrestricted root instance. The executing Host verifies an independent connection delegation. Success returns `channel_id` and a boolean `reused`. A new connection takes ownership and opens the pinned account's PTY. Reuse checks the live connection against current trust and approved credentials. The receipt carries no terminal data or control proof. Discovery can advertise `channel.connect` for a visible, eligible SSH Channel. Reading the directory never initiates SSH. A new request after Host restart requires a persistent delegation. A verified connect also activates any separately approved persistent business operations for this caller on the current registration. Inspect `channel_info` for effective permissions and obtain control proofs for operations that require them. Bounded reads and independent SSH file tasks can use ordinary arguments. [Administrator setup](cli.md#saved-channels).
+
+The SSH host key fingerprint stays in the operator's catalog. Agent discovery does not expose it.
+
+## Client instance presence
+
+`client_instance` is presence bookkeeping, used by terminal writers and persistent monitors. Bounded terminal reads and independent SSH file tasks can use a credential without registering an instance.
+It grants no device writes, management authority, lease or cross-call control scope. The existing
+per-request credential/grant checks continue to apply. All successful results include `action`.
+
+| Action | Inputs beyond `action` | Result |
+| --- | --- | --- |
+| `register` | `name`, `entry`; optional `delegation` | `instance`, private `credential: {id, secret}` |
+| `renew` | `credential` | `instance` |
+| `end` | `credential` | `ended: true` |
+| `list` | None | public `instances` |
+| `use` | `credential`, `key`, `session_id`, `kind` | `use` |
+| `unuse` | `credential`, `use_id` | `ended: true` |
+| `delegate` | `credential`, operation `use_id` | private `delegation` |
+
+Names/keys are nonempty trimmed UTF-8 up to 128 bytes; `entry` is up to 32 bytes. Control characters
+are rejected. The action payload is limited to 4096 bytes. `entry` is an unverified display claim
+(for example `cli`, `electron` or `agent`), not the authenticated `kind`. Host binds the registration
+to the request credential issuance. A rotated token needs a new registration and fresh child
+delegations even if its public client ID is unchanged. Stdio/local registration has
+`kind: unknown` and no registered client ID.
+
+Instances expire after 60 seconds; renew every 20 seconds. End is idempotent while its record is
+retained, but expired/ended instances cannot be renewed or used for new calls. There are at most
+128 records and 64 uses per instance. Inactive history is retained for up to five minutes after
+expiry/end, with earlier eviction under capacity pressure. Accepted calls, transfer workers and
+existing leases retain their source while active. A full live registry rejects admission with
+`capacity`; it never discards live work. Host restart discards presence and invalidates all proofs.
+
+Public instances contain `id`, authenticated `client`, `name`, `declared_entry`, `state`
+(`online`, `expired`, `ended`), `expires_at`, `uses`, `uses_truncated` and optional parent instance/
+operation IDs. Uses contain `id`, full `session_id`, `kind` (`observe`, `monitor`, `operation`),
+`label` and `active`. Explicit uses are client intent (`active: false`); accepted calls/workers and
+lease snapshots are Host activity (`active: true`). Lease snapshots can make the bounded use list
+incomplete, indicated by `uses_truncated`. This inventory is not an idle-resource authority or a
+complete audit. List polling neither renews presence nor claims every Session. Repeating `use`
+with the same key/target/kind is idempotent while the use remains valid. An Agent needs terminal
+read access on the selected registration for `observe` or `monitor`. Withdrawing that grant or
+retiring its credential ends the observation. Register a fresh use after reauthorization.
+An explicit `operation` use scopes delegation. Only admitted work or an active lease retains
+the Session on its behalf. Rebinding a live key fails. Missing `unuse` succeeds;
+active Host uses cannot be removed by that action. Under the default persistent HTTP policy,
+`unuse` of a human management client's final monitor or `end` of its live instance immediately
+reclaims the original Session if idle. Other users, work and explicit retention policy take
+precedence. See [Host idle policy](configuration.md#host-idle-policy).
+
+For an operation that needs instance ownership, or a read explicitly made under an instance, the private proof travels in MCP request metadata. This example shows an instance-bound read; an ordinary bounded read can omit the metadata.
+
+```json
+{
+  "name": "terminal_read",
+  "arguments": {"session_id": "<full-session-id>"},
+  "_meta": {"io.channelterm/instance": {"id": "<instance-id>", "secret": "<private-secret>"}}
+}
+```
+
+Metadata is limited to 512 encoded bytes. An optional `use_id` must refer to this instance's
+operation use and the call’s Session. Bounded reads and independent authorized SSH file tasks can omit instance metadata. A delegated saved SSH login can also omit instance metadata. A registered HTTP Agent can start a direction-authorized serial file task on an idle stream with business arguments alone. Controlled raw input requires instance and control proofs. Invalid, foreign, ended or expired proofs fail before device work.
+Malformed metadata returns `invalid_input`. Never retry without metadata to bypass a failure.
+Reconnect/register explicitly and do not replay uncertain writes.
+
+`delegate` returns a one-use secret valid for 30 seconds, bound to the same authenticated client,
+live parent instance, operation use and exact registration. The registration must still be open
+both when issuing and when redeeming the ticket. A reconnect with the same opaque Session ID
+requires a new parent use and delegation. A child's `register` consumes it; the child
+gets its own proof and renewal lifetime. Child calls retain `parent_instance_id` and the parent
+`operation_id` and cannot use this proof on another Session. The ticket provides attribution,
+not a sandbox for a client already holding the underlying Host credential. Pass that credential
+separately to the child. Public IDs alone cannot delegate or impersonate an instance.
+
+Session activity/events, leases, and managed transfer status can carry optional public `client`
+fields `instance_id`, `parent_instance_id`, `operation_id`, `entry` and `declared_entry` alongside
+the registered identity. `entry: mcp` is adapter-bound; `declared_entry` is a client claim. Accepted
+asynchronous work keeps its initial source after end/expiry. End/expiry changes no credential
+grant, Session, lease or recovery behavior; existing lease expiry still applies independently.
+Capabilities must stay out of renderer state, public snapshots, logs and persistent configuration.
+
+## Tool metadata
 
 Every advertised tool also includes MCP behavioral annotations. These are planning hints, not
 authorization or safety enforcement:
@@ -46,6 +173,10 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 
 | Tool name | Display title |
 | --- | --- |
+| `client_instance` | Client Instance Presence |
+| `host_idle_status` | Read Host Idle Policy |
+| `file_transfer_list` | List File Transfer Summaries |
+| `file_transfer` | Transfer Files and Directories |
 | `terminal_enter_uboot` | Enter U-Boot |
 | `terminal_export_diagnostics` | Export Session Diagnostics |
 | `terminal_read_diagnostic` | Download Diagnostic Archive |
@@ -92,6 +223,136 @@ attachment-owned Host returns `X-ChannelTerm-Host-Lifetime: attachment` on every
 response so clients can distinguish it from a separately started persistent Host. The header does
 not change tool schemas or result objects.
 
+Retired shared credentials are rejected with HTTP 401. Newly registered AI credentials are
+read-only until a Host operator explicitly grants device operations through **AI Integration > Agent identities > Agent permissions** or `channelterm clients grant CLIENT_ID`. Management remains separate.
+Tool invocations rejected by authorization return
+`isError: true` with `error.code: permission_denied` before the tool runs. Descriptive MCP annotations
+do not authorize operations. See the [HTTP upgrade workflow](../getting-started/http-authentication-migration.md).
+
+## `file_transfer`
+
+### Public source inventory
+
+`file_transfer_list` accepts an empty object and returns `transfers`, at most 128 retained public
+Host-managed task summaries. Agents see their current credential issuance's tasks within the
+same delegation scope. An unrestricted human administrator can review summaries across credentials.
+A device-scoped operation sees only its owner's transfers on the original registration, including
+when the same credential has independent SSH profile tasks or tasks on another device. Unregistered
+stdio has an empty inventory. Each summary contains `transfer_id`, optional full
+`session_id` and `session_transfer_id`, optional public `client`, `transport`, `direction`,
+`state`, `phase`, `bytes`, `total_bytes`, and optional `stop_reason`. Independent SSH tasks have no terminal Session;
+no artificial Session ID is created. The list omits paths, SSH profiles, errors, digests and
+capabilities. It is a read-only observation, available to authenticated readers, with no heartbeat,
+device I/O or cancellation side effect. Retention follows the existing managed-task coordinator.
+
+A managed transfer cancelled by file-grant reload or enforcement of its credential retirement records `stop_reason=permission_revoked`
+unless an earlier interruption already requested cancellation. A running result means cleanup
+is still pending. A final result retains the observed progress and any reported partial effects.
+
+This projection does not authorize private `file_transfer status` or `cancel`: those remain bound
+to the initiating credential issuance and delegation. Any supplied instance and operation must
+still be valid for the original registration, including on status waits and exact start retries.
+A rotated credential starts a new request
+namespace even when its client ID is unchanged. Inspect the previous device outcome before
+deliberately starting another transfer. Independent CLI/desktop SSH copies do not
+appear here. Serial managed tasks also emit Session events with `managed_transfer_id`, correlating
+with their `session_transfer_id` without duplicate jobs.
+
+### Managed task operations
+
+Status retains the initial public `client` and optional full `session_id`. Instance/operation
+provenance survives the initiator going offline; it does not imply current liveness or control.
+
+One managed entry point transfers files between the **Host computer** and a remote endpoint.
+It does not upload bytes from another MCP client's computer. Enable the
+[Host transfer grant](configuration.md#managed-file-transfer-grants) first.
+
+- A dedicated SSH profile must authorize the caller's credential generation, protocol and
+  direction for the configured account and pinned host key. The Host checks admission
+  before accepting a new task or dialing its target.
+- `action=start` requires `request_id`, `direction=send|receive`,
+  `sources` (1..128 literal paths) and `destination`. Select one target. Use `channel` for an exact visible nickname, `channel_id` for an immutable saved ID, or `session_id` for a live Session. A saved Channel needs a verified open binding. Resolving a nickname requires catalog visibility for this credential.
+  With a saved Channel, omit `transport` to use serial or the first authorized SSH protocol for this direction (SFTP, then SCP). An explicit protocol must be authorized. The task fixes its protocol before device I/O; a service or transfer failure ends that attempt. Live Session and dedicated profile starts require `transport=serial|sftp|scp` as appropriate.
+  A saved Channel file rule becomes effective after the executing Host binds the verified registration and publishes the rule. See [persistent Channel file permissions](configuration.md#persistent-channel-file-permissions).
+  For a registered HTTP Agent's serial start, the Host binds the request to the authorized direction, original registration and current idle control generation. The worker owns exclusive stream control and a private file lease through cleanup. A caller using an explicit instance must submit its original control proof on start. SFTP/SCP on a verified SSH registration or
+  dedicated `ssh_profile` needs only the business arguments and the corresponding file grant.
+  An explicitly supplied instance or control proof still constrains the request; a rejected
+  request must not be resubmitted with its constraints removed.
+  The Host checks the saved endpoint and SSH peer against the captured registration. An admitted
+  SSH task can finish after the remote shell exits. Explicit disconnect or loss of the physical
+  connection interrupts its file tasks. No credentials, key paths, globs or
+  shell expressions are accepted. Host paths are relative children of the configured root;
+  remote paths are absolute, normalized POSIX paths. Source basenames must be distinct,
+  including case-insensitive comparison.
+- `mode=auto` (default) preserves ordinary files and directory structure. A single directory
+  copies its **contents** into `destination`; multiple sources retain their basenames below it.
+  One file uses the exact destination filename. Existing archives are never implicitly unpacked.
+- `mode=files` forces per-file serial copies. In `auto`, serial uploads with at least 16 files
+  use temporary TAR when remote TAR and archive-plus-tree capacity are available; otherwise
+  they use per-file copying. Both verify every file and the complete tree. SSH and serial
+  downloads use per-file copying. `wire_mode` and `selection_reason` report the choice.
+- `mode=tar|tar.gz` explicitly delivers one retained archive. TAR is uncompressed; tar.gz uses
+  gzip. Receive bundles are assembled on the Host after verified downloads, not compressed
+  remotely. This output choice is separate from temporary transport bundling. Archive output
+  reports `checksum_scope=archive` and `files_total=files_verified=1`; these identify the archive,
+  not a remote extracted tree.
+- `timeout_seconds` defaults to 3600, maximum 86400, including preparation and publication.
+  Serial recovery has a separate bounded cleanup allowance.
+- Start returns `{ "status": { "transfer_id": "FT-...", "state": "running", ... } }` immediately.
+  `action=status|cancel` accepts only `transfer_id` and optional `wait_ms` (0..30000). A wait
+  timeout returns a snapshot without cancelling work. Accepted tasks survive request cancellation
+  and client disconnects while the Host remains running.
+  Cancel is idempotent; wait for a terminal state before treating cleanup as finished.
+
+- `action=interrupt` accepts only an immutable `transfer_id` (and no nonzero `wait_ms`). It
+  requires a live registered **user** instance and management permission, and cancels only an
+  independent Host-managed SFTP/SCP task. Serial tasks must use Session takeover. The result is
+  `{ "transfer": { ... } }` with the public inventory fields, never private paths or credentials.
+  The output schema accepts either the existing `status` shape or this `transfer` shape. Poll
+  `file_transfer_list` for that exact ID until cleanup finishes. Running interrupted tasks retain
+  optional `stop_reason=user_interrupted` in public summaries and their owner's private status.
+  Duplicate/late requests cannot affect a successor; already completed tasks stay completed.
+  No terminal input, Session closure, automatic retry or global AI pause is implied.
+
+States are `running`, `completed`, `failed`, and `cancelled`. Status includes phase, transport,
+effective mode, current transfer-unit bytes (`current_bytes/current_total`), file counts and final
+byte count, SHA-256, checksum scope and resolved path. Failures after admission return a task state
+with `error`; invocation failures use the usual MCP error result. Completion follows verification
+and serial shell restoration/lease release. Local resolved paths remain root-relative. Serial also
+reports `session_transfer_id`, correlating the existing Session events; use the managed task ID for
+this tool's status/cancel. Existing CLI events, waits and cancellation tools remain compatible.
+
+Start/cancel require write access, even for downloads. Status requires read access and the same
+authenticated client. Unregistered stdio is read-only under default Session control; start requires a verified credential and configured grants. Serial starts with explicit instance metadata also require the matching control proof. At most four tasks run concurrently and 128 retry records are retained; admission evicts
+the oldest completed record. Exact `request_id` retries are deduplicated only while retained in
+this Host process; conflicting reuse fails. No persistent resume/replay survives Host restart.
+On a standalone Host, a start that cannot record the transfer ID fails before device work.
+An optional `record_warning` in a final status means local interruption-record cleanup failed.
+Use the reported device verification results and inspect the local record independently.
+After a process exit the operator can list interrupted IDs with an unknown device outcome.
+[Local interruption inspection](cli.md#file).
+
+Space checks fail closed when capacity is unavailable. They include headroom but cannot reserve
+space against other writers. SFTP uploads require `statvfs`. Managed SCP uses the selected SSH connection for all channels in a task. The peer must support legacy `scp -t/-f --` (also `-r` for directories),
+a POSIX shell, `stat -c '%f %s'` for entry type and size, and `sha256sum` reading stdin. Uploads
+also need filesystem counters from `stat -f -c '%a %S %d %c'`. Check these options on embedded
+builds, where individual BusyBox features may be omitted. Use an existing searchable parent
+with no symlink components for managed SCP paths. The SCP worker opens exec channels for
+these fixed operations. The peer must allow overlapping SSH session channels for the SCP stream
+and per-file checksum commands. A live PTY occupies one additional channel throughout the transfer. Refusal fails the task and preserves the PTY. A single-channel limit such as OpenSSH `MaxSessions 1` is insufficient.
+Both metadata and payload work on servers with SFTP disabled. The worker
+compares the published upload manifest or rechecks the download source before Host publication.
+
+Host/SSH destination parents must exist. Host and SSH collisions fail; serial retains collision-name
+selection. No mode requests overwrite; SCP's existing-path guard is not an atomic reservation
+against concurrent remote namespace changes, so use SFTP when that matters. Failed SSH uploads or Host publication may leave partial data
+at the reported destination: inspect it and choose a new path before retrying with a new request ID.
+Host access uses `os.Root` and private temporary snapshots. Symlinks/special entries are rejected;
+trees use the existing portable manifest contract and a 10000-entry bound. Keep sources stable
+during snapshot creation. Copies do not preserve all filesystem metadata or provide a filesystem-wide
+transaction. The combined tool advertises destructive/open-world behavior conservatively; annotations
+do not replace authorization.
+
 ## Common cursor rules
 
 - Output, activity, Session-event, and device-event cursors are independent monotonically increasing
@@ -109,10 +370,10 @@ not change tool schemas or result objects.
 Session-addressed tools accept either an opaque `session_id` or a current short Session reference
 such as `SER-1` in the property named `session_id`. Their schemas describe this transport-neutral
 input as an active Session ID or short reference. These tools are transport-neutral once a Session
-is active; `terminal_open_serial` is currently the only MCP tool that creates a Session.
-The CLI `ssh` command can host SSH Sessions accessible through the existing generic Session
-tools, including `SSH-N` references. There is no MCP tool for opening SSH connections. Labels and
-`device_id` values are not Session addresses.
+is active. `terminal_open_serial` opens or reuses a serial Session. For SSH, `channel_connect`
+opens or reuses a shell for an authorized saved Channel ID. Interactive SSH creation through the
+CLI or desktop also produces a Session accessible by its ID or `SSH-N` reference. Labels and
+`device_id` values are not Session addresses. [Saved Channel discovery](#saved-channel-discovery).
 
 Dedicated `sftp`/`scp` CLI operations do not create terminal Sessions and are not new MCP tools.
 They use independent authenticated file connections rather than `terminal_write` protocol bytes.
@@ -139,23 +400,26 @@ it does not load profiles, change Device Registry state, create a Session, or se
 
 ## `terminal_list_devices`
 
-Purpose: return the Device Registry's current presence and identity snapshot.
+Purpose: return the Device Registry's last successful presence and identity snapshot with scan health.
 
 - Required input: none; use `{}`.
 - Optional input: none.
 - Result: `devices`, an array with `device_id`, `identity_method`, `persistent`, `transport`,
-  `endpoint`, `state`, USB metadata fields, `first_seen`, and `last_seen`.
+  `endpoint`, `state`, USB metadata fields, `first_seen`, and `last_seen`; `scan_state`
+  (`current`, `failed`, `stale`, `unknown`); `last_scan_at` (RFC3339 timestamp, or empty before any success).
 
 ```json
 {}
 ```
 
 ```json
-{"devices":[{"device_id":"dev_0123456789abcdef0123456789abcdef","identity_method":"usb_serial","persistent":true,"transport":"serial","endpoint":"COM8","state":"present","vid":"0403","pid":"6010","usb_serial":"ABC123","manufacturer":"FTDI","product":"USB UART","usb_path":"1-2","first_seen":"2026-08-28T09:00:00Z","last_seen":"2026-08-28T09:00:03Z"}]}
+{"scan_state":"current","last_scan_at":"2026-08-28T09:00:03Z","devices":[{"device_id":"dev_0123456789abcdef0123456789abcdef","identity_method":"usb_serial","persistent":true,"transport":"serial","endpoint":"COM8","state":"present","vid":"0403","pid":"6010","usb_serial":"ABC123","manufacturer":"FTDI","product":"USB UART","usb_path":"1-2","first_seen":"2026-08-28T09:00:00Z","last_seen":"2026-08-28T09:00:03Z"}]}
 ```
 
-Important errors: cancellation or an unavailable/uninitialized application Device Registry. Safety:
-read-only; presence does not imply an open Session.
+Important errors: cancellation or an unavailable application Device Registry. Safety: read-only;
+presence does not imply an open Session, OS permission, or exclusive availability. Failed/stale scans
+retain the previous devices list; do not treat it as current presence or infer disappearance from a
+scan failure. See [Registry scan health](../modules/device-registry.md#scanning-and-events).
 
 ## `terminal_read_device_events`
 
@@ -215,18 +479,20 @@ action.
 {"transport":"serial","endpoint":"COM8","present":true,"connected":false,"policy":"ask","action":"ask"}
 ```
 
-Actions are `none`, `ask`, `connect`, or `deny`. `new`, `connecting`, `open`, and `closing` Sessions
+Actions are `none`, `ask`, `connect`, or `deny`. `open` and `closing` Sessions
 count as connected; `failed` and `closed` Sessions do not.
 
 Important errors: missing/blank fields, cancellation, or unavailable Device Registry. Safety: the
 tool never prompts, opens, closes, or writes. `ask` requires client-obtained user approval;
-`connect` permits a client-controlled open only when connection settings are known. `deny` affects
-discovery-driven behavior, not an explicit user request.
+`connect` recommends opening the endpoint with known settings. The operator still needs
+management authority. `deny` applies to discovery-driven opens.
 
 ## `terminal_open_serial`
 
-Purpose: resolve serial configuration, optionally save it, connect or reuse a Session, and register
-it with the host Manager.
+A human management client can resolve serial configuration, optionally save it, and open or
+reuse a Session. Agent credentials receive `permission_denied` before profile resolution,
+including when requesting reuse. To migrate an Agent workflow, have the operator open the
+verified device in the CLI or desktop and grant the required operations on its registration.
 
 - Required input: no schema field is always required, but profile resolution and overrides must
   produce a non-empty port.
@@ -250,18 +516,20 @@ input unless `wake` resolves to true, in which case one system-attributed carria
 after connect. `save` persists the resolved profile before the physical open.
 
 Important errors: missing port after resolution, unknown profile, invalid serial settings,
-unsupported non-`none` flow control, control characters in `label`, configuration read/write
+driver-rejected framing or flow control, control characters in `label`, configuration read/write
 failure, busy/missing/inaccessible port, cancellation, connection failure, or repeated ID collision.
 Safety: this tool can open real hardware and `wake` can transmit data. For a discovery-driven open,
 call it only after user approval or a decision action of `connect`.
 
 ## `terminal_list_sessions`
 
+The Host filters all Agent-visible registrations by terminal read permission. Discovery and file grants alone do not expose live Session metadata. An operation-scoped or delegated caller cannot enumerate the Host. See [saved Channel terminal read permissions](configuration.md#saved-channel-terminal-permissions) and [temporary Session read access](cli.md#temporary-session-terminal-access).
+
 Purpose: list the host Manager's current Session snapshot.
 
 - Required input: none; use `{}`.
 - Optional input: none.
-- Result: `sessions`, sorted by short reference. Each object contains `session_id`, `session_ref`,
+- Result: `sessions`, sorted by short reference. Each object contains `session_id`, `session_ref`, `registration_generation`,
   `transport`, `endpoint`, `label`, and `state`. An actively leased Session also has `lease` with
   `type`, `created_at`, `expires_at`, and `state`; a file-transfer lease adds `transfer_id`. Owner
   capabilities are never returned.
@@ -281,10 +549,21 @@ after the call. Empty and duplicate labels are valid and are not lookup keys.
 
 Purpose: read recent raw Session output, or read/wait from an output cursor.
 
-- Required input: `session_id`.
+- Choose exactly one of `channel` (an exact visible nickname), `channel_id` (an immutable saved ID), or `session_id` (an active registration).
 - Optional input: `cursor`, `max_bytes` (0 means 65536), `encoding` (`utf8`, `hex`, or `base64`;
   default `utf8`), and `timeout_ms`.
 - Result: `data`, `encoding`, `bytes_read`, `next`, and `dropped`.
+
+For all terminal output, activity and Session event streams, a saved Channel
+selector requires a verified open binding and current terminal read permission.
+A Channel snapshot also returns `registration_generation`. Supply this value
+with its next cursor on every Channel wait or cursor read. The Host reports
+`stale_registration` if the Channel has since been rebound. Start a fresh
+snapshot with the cursor and generation omitted. Each stream has its own cursor.
+
+```json
+{"channel":"bench","max_bytes":4096}
+```
 
 ```json
 {"session_id":"SER-1","max_bytes":4096,"encoding":"utf8"}
@@ -308,7 +587,7 @@ Purpose: wait for raw terminal output after a known cursor. It invokes `terminal
 an accidental recent snapshot. It does not return file-transfer state; use
 `terminal_wait_file_transfer` for completion, cancellation, or failure.
 
-- Required input: `session_id`, `cursor`.
+- Choose one [terminal stream selector](#terminal_read) and supply `cursor`. Saved Channel selectors also require the snapshot's `registration_generation`.
 - Optional input: `max_bytes`, `encoding`, `timeout_ms`.
 - Result: `data`, `encoding`, `bytes_read`, `next`, `dropped`.
 
@@ -324,7 +603,7 @@ the wait and does not close the Session; the same HTTP client can continue with 
 Purpose: read recent Session operation metadata, or read/wait from an activity cursor. Activity is
 separate from remote terminal output.
 
-- Required input: `session_id`.
+- Choose one [terminal stream selector](#terminal_read). Saved Channel cursors require the returned `registration_generation`.
 - Optional input: `cursor`, `max_events` (0 means 1024), `timeout_ms`.
 - Result: `events`, `next`, and `dropped`. Each event contains `timestamp`, `actor`, `operation`,
   `data`, and `encoding`.
@@ -338,7 +617,8 @@ separate from remote terminal output.
 ```
 
 The current operation is `write`; event data is always Base64 and contains only bytes confirmed
-written by the Transport.
+written by the Transport. Disabling echo on the target only affects target output. An authorized
+activity reader can still retrieve retained input bytes, including sensitive input.
 
 Important errors: missing/unknown Session, Session not open, invalid limit or timeout, timeout
 without cursor, cancellation, deadline, EOF, or activity-buffer failure. Safety: reading activity
@@ -349,7 +629,7 @@ never reads or alters remote output cursors.
 Purpose: wait for Session activity after a known activity cursor. It invokes
 `terminal_read_activity` with a required cursor.
 
-- Required input: `session_id`, `cursor`.
+- Choose one [terminal stream selector](#terminal_read) and supply `cursor`. Saved Channel selectors also require the snapshot's `registration_generation`.
 - Optional input: `max_events`, `timeout_ms`.
 - Result: `events`, `next`, `dropped`.
 
@@ -365,7 +645,7 @@ ends only this wait and does not affect the Session or another consumer.
 Purpose: read retained structured Session state, or wait after an event cursor. It is read-only:
 events do not include or consume terminal output.
 
-- Required input: `session_id`.
+- Choose one [terminal stream selector](#terminal_read). Saved Channel cursors require the returned `registration_generation`.
 - Optional input: `cursor`, `max_events` (0 means 1024), `timeout_ms`.
 - Result: `events`, `next`, and `dropped`. Each event has `id`, `timestamp`, `session_id`, `type`,
   `actor`, and optional JSON `metadata`.
@@ -375,7 +655,7 @@ events do not include or consume terminal output.
 ```
 
 ```json
-{"events":[{"id":3,"timestamp":"2026-09-02T09:02:00Z","session_id":"0123456789abcdef0123456789abcdef","type":"FILE_TRANSFER_PROGRESS","actor":"user","metadata":{"transfer_id":"FT-123","sent":622592,"total":1048576,"percent":59.4,"speed":850000}}],"next":4,"dropped":false}
+{"events":[{"id":3,"timestamp":"2026-09-02T09:02:00Z","session_id":"0123456789abcdef0123456789abcdef","type":"FILE_TRANSFER_PROGRESS","actor":"user","metadata":{"transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","sent":622592,"total":1048576,"percent":59.4,"speed":850000}}],"next":4,"dropped":false}
 ```
 
 Current event types are `SESSION_CREATED`, `SESSION_ATTACHED`, `SESSION_DETACHED`, `LEASE_ACQUIRED`,
@@ -402,7 +682,10 @@ completes, is cancelled, or fails and its matching `file-transfer` lease has bee
 tool rather than `terminal_wait` for a transfer outcome; `terminal_wait` observes raw terminal bytes
 and a cancellation does not guarantee another byte or shell prompt.
 
-- Required input: `session_id`, `transfer_id`, `cursor`.
+- Supply `transfer_id`, the Session event `cursor`, and exactly one of `session_id`, `channel_id`, or
+  `channel` (visible saved nickname). For a saved Channel, include the `registration_generation` from
+  its `terminal_session_events` snapshot. The wait requires terminal read permission and returns
+  the same generation on success. A replacement registration rejects the old cursor.
 - Optional input: `max_events` (0 means 1024), `timeout_ms`.
 - Result: `state` (`completed`, `cancelled`, or `failed`), `transfer_id`, `lease_released: true`,
   the terminal `event`, `next`, and `dropped`. Every completed transfer also returns top-level
@@ -427,17 +710,17 @@ history while `transfer_id` prevents another transfer's terminal event or lease 
 satisfying the wait.
 
 ```json
-{"session_id":"SER-1","transfer_id":"FT-123","cursor":7,"timeout_ms":30000}
+{"session_id":"SER-1","transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","cursor":7,"timeout_ms":30000}
 ```
 
 ```json
-{"state":"cancelled","transfer_id":"FT-123","lease_released":true,"event":{"id":11,"timestamp":"2026-09-15T08:51:51Z","session_id":"0123456789abcdef0123456789abcdef","type":"FILE_TRANSFER_CANCELLED","actor":"user","metadata":{"transfer_id":"FT-123","transferred":32768,"total":98304,"percent":33.3,"reason":"user_cancelled","lease_released":true}},"next":12,"dropped":false}
+{"state":"cancelled","transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","lease_released":true,"event":{"id":11,"timestamp":"2026-09-15T08:51:51Z","session_id":"0123456789abcdef0123456789abcdef","type":"FILE_TRANSFER_CANCELLED","actor":"user","metadata":{"transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","transferred":32768,"total":98304,"percent":33.3,"reason":"user_cancelled","lease_released":true}},"next":12,"dropped":false}
 ```
 
 A successful send whose requested name already exists returns the resolved name directly:
 
 ```json
-{"state":"completed","transfer_id":"FT-123","lease_released":true,"source_path":"app.bin","requested_path":"/tmp/cterm/mcp-files/app.bin","resolved_path":"/tmp/cterm/mcp-files/app_1.bin","renamed":true,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","event":{"type":"FILE_TRANSFER_COMPLETED","metadata":{"transfer_id":"FT-123","source_path":"app.bin","requested_path":"/tmp/cterm/mcp-files/app.bin","resolved_path":"/tmp/cterm/mcp-files/app_1.bin","renamed":true,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}},"next":14,"dropped":false}
+{"state":"completed","transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","lease_released":true,"source_path":"app.bin","requested_path":"/tmp/cterm/mcp-files/app.bin","resolved_path":"/tmp/cterm/mcp-files/app_1.bin","renamed":true,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","event":{"type":"FILE_TRANSFER_COMPLETED","metadata":{"transfer_id":"FL-KP2FK32MS3WMAY7CX3EY2DRZ7A","source_path":"app.bin","requested_path":"/tmp/cterm/mcp-files/app.bin","resolved_path":"/tmp/cterm/mcp-files/app_1.bin","renamed":true,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}},"next":14,"dropped":false}
 ```
 
 Clients should always use the top-level `resolved_path` for subsequent operations on the saved file.
@@ -460,15 +743,42 @@ invalid limit or timeout, cancellation, deadline, EOF, or event-buffer failure.
 
 ## Attachment and file-transfer reporting tools
 
-`terminal_session_attach` and `terminal_session_detach` record a CLI attachment lifecycle event.
-They require `session_id` and accept an optional `actor`; they neither acquire a lease nor write or
-close a Session. The bundled CLI calls them while opening and closing an MCP attachment.
+For client-executed file transfers, `terminal_acquire_lease` returns `checkpoint_target.registration`,
+an opaque nonsecret value unique to the open registration. An authenticated, nondelegated human
+manager may also receive `checkpoint_target.channel_id` after the Host verifies an explicit saved
+Channel binding. The receipt is for target comparison only. A new operation requires a new lease.
+
+Lease acquisition/renewal results include optional public `client` provenance. Transfer event
+reports retain that lease's initiator and operation ID across separate reporting calls; a later
+reporter cannot replace the initiating identity. Legacy leases without identity retain request
+provenance when available.
+
+Resumable CLI reports add `checkpoint_id` (24 lowercase hex characters), boolean `resumed`, and
+optional `checkpoint_origin` to event metadata. The origin is a bounded, client-retained report,
+**not authenticated evidence of the original Host initiator**. Host projects only public identity
+fields, rejects malformed/oversized values and strips unknown origin fields. This claim never
+replaces the event's independently assigned `client`, changes permissions or authorizes resume.
+New executions have new transfer IDs even when the checkpoint ID remains the same. Old records
+without these fields have unknown original provenance; missing event history is not reconstructed.
+
+`terminal_session_attach` and `terminal_session_detach` record one client's arrival or departure
+on the Session event stream. Attach accepts exactly one of `session_id`, `channel_id` or
+`channel`. A saved selector requires an authorized live binding. A nickname also requires
+discovery access. Pass `registration_generation` with a saved selector to reject a changed
+binding. The receipt contains `attached`, `session_id` and `session_ref`, plus
+`registration_generation` for a saved selector. Use that `session_ref` as the `session_id`
+on subsequent calls, including detach. Detach returns `detached` and both Session identifiers.
+The Host checks observer access to the original registration and derives the event
+actor from the authenticated client. An unidentified stdio observer is recorded as `unknown`.
+Other clients keep their attachments and any current writer retains its lease.
 
 `terminal_report_file_transfer` is the bundled CLI's status bridge to the host-owned event stream.
 It requires `session_id`, the active lease's opaque `owner`, its `transfer_id`, and `type`
 (`FILE_TRANSFER_STARTED`, `FILE_TRANSFER_PROGRESS`, `FILE_TRANSFER_COMPLETED`, or
 `FILE_TRANSFER_FAILED`); it accepts optional `actor` and JSON-compatible `metadata`. The Host
-rejects a missing lease, non-owner reporter, or mismatched transfer ID. It never writes terminal
+requires the reporting client to hold current writer control on the original registration and
+validates the unexpired lease and transfer ID before updating progress. The recorded initiator
+comes from the lease. An authenticated reporter cannot select another actor label. It never writes terminal
 bytes. Both directions use `source_path` for the origin and `requested_path` for the requested
 destination. Completion is rejected unless non-empty string `source_path`, `requested_path`, and
 `resolved_path` plus boolean `renamed` are present; a regular file also records `sha256`.
@@ -482,12 +792,17 @@ Bundled CLI progress metadata carries `sent` or `received`, `total`, `percent`, 
 `speed`. A failed event retains those last confirmed progress values. User-confirmed cancellation
 uses the stable `reason` value `user_cancelled`. A successful regular-file completion additionally
 carries full lowercase `local_sha256` and `remote_sha256` values; because completion follows
-verification, they match. Directory completion uses the same fields for the verified tar-stream
-digest.
+verification, they match. Default directory completion uses the same fields for the verified
+tar-stream digest. The optional CLI per-file directory mode uses `directory_mode: "files"` and
+`checksum_scope: "manifest"`; those hashes identify the verified manifest. It adds `files_verified`
+to completion, and `current_file`, `files_verified`, and `files_total` to progress metadata.
+These are additive metadata fields; the tools and result schemas are unchanged. See
+[directory modes](../getting-started/file-transfer.md#choose-how-to-transfer-a-directory).
 
 ## `terminal_enter_uboot`
 
 Purpose: interrupt one serial boot countdown in the Host and confirm a fresh U-Boot prompt.
+An Agent needs Host write access and `uboot` permission on the current serial registration. `reboot` also requires `exec`, and `diagnostics: capture` requires `read`. Losing any required grant cancels that task.
 This is a write-capable, non-idempotent operation that can reboot the target. It uses the existing
 terminal lease and refuses competing managed operations. Stay within explicit user authorization;
 an existing request to enter U-Boot need not be reconfirmed, but does not authorize repeated resets.
@@ -523,6 +838,12 @@ This example is board-dependent. Before manual reset, observe the matching `OPER
 event with `operation: "uboot"`, `status: "ready"`, `operation_id`, and `output_cursor` through
 `terminal_session_events`. Readiness means the observer cursor is armed, not that the device reset.
 Clients must allow the requested call duration and can observe events in a separate request.
+HTTP tool discovery advertises `_meta["io.channelterm/uboot-http-cancellation"]: 1` when aborting
+the original HTTP request cancels this operation, including legacy negotiated protocol versions.
+This capability is absent from stdio discovery. Clients must abort that original request;
+a separate cancellation notification alone is insufficient for legacy stateless HTTP calls.
+Cancellation is scoped to the request. Other requests and healthy shared Sessions remain available. This
+metadata adds no input/result fields and grants no additional write permission.
 Save the event cursor before starting the operation and ignore older readiness events. Completion
 events include the diagnostic ID when capture succeeded, allowing another client to retrieve it
 after request cancellation. The archive's independently sampled event snapshot can precede this
@@ -532,7 +853,7 @@ Result fields: `operation_id`, full `session_id`, `status`, `output_start`, `out
 `countdown_cursor`, `prompt_cursor`, `countdown_matched`, `prompt_matched`, `bytes_written`, `elapsed_ms`, `dropped`, and optional
 `diagnostic_id` / `diagnostic_error`. Bytes written include the reboot bootstrap when used. Cursors
 count raw bytes; matched flags distinguish a real match at cursor zero from no match.
-Only `entered` is confirmed entry.
+Only `entered` is confirmed entry. A failed write that accepted bytes isolates the original Session. A serving Host keeps an interruption record for submitted input whose outcome it could not confirm.
 Failure statuses include `boot_started`, `timeout`, `cancelled`, `session_closed`, `output_lost`,
 `write_failed`, `input_pending`, `unsupported_shell`, `cleanup_failed`, and fallback `failed`.
 Failed calls carry partial results under `structuredContent.result` with `isError: true`.
@@ -556,7 +877,12 @@ contain sensitive data; true explicitly opts into retaining them. Event metadata
 and excludes command text, arbitrary errors, credentials and lease owner capabilities.
 
 Returns `diagnostic_id`, ZIP `size`, lowercase `sha256`, and UTC `expires_at`. Archives are held in
-the owning Application's memory, shared under the existing Host authorization. There are no new
+the owning Application's memory. Download requires the credential issuance that created the
+archive and current terminal read permission on its original registration. A delegated instance
+also needs its own valid delegation. Download an Agent's temporary Session archive before
+the registration closes. Reopening the endpoint cannot authorize an old archive.
+The Host rechecks the original endpoint's manual-only policy for each chunk, including after
+disconnect. A diagnostic ID in an event grants no download permission. There are no new
 listeners, arbitrary Host path arguments, or automatic uploads. At most four archives, each at most
 16 MiB, are retained for 15 minutes with oldest eviction. Expired data is reclaimed on store access;
 expired IDs cannot be read. Host exit loses all archives. Download promptly to persist evidence.
@@ -590,16 +916,16 @@ Required: `diagnostic_id`, `offset` (nonnegative ZIP byte offset). Optional `max
 equal to archive size returns an empty EOF chunk. These offsets are not Session cursors.
 
 Use `next` until EOF, then verify total size and SHA-256. A CLI on another machine can save the
-same archive with `channelterm diagnostics --diagnostic-id ID --output capture.zip --endpoint URL`.
+same archive under the originating credential with `channelterm diagnostics --diagnostic-id ID --output capture.zip --endpoint URL`.
 
 ## `terminal_exec`
 
 Purpose: execute one non-interactive command through an idle interactive Bash prompt without adding
 the command or ChannelTerm's bootstrap to Bash history.
 
-- Required input: `session_id`, `command`.
+- Supply `command` and exactly one of `session_id`, `channel_id` or an exact visible `channel` nickname. A participating client supplies its live instance and captured control proof in request metadata. On an otherwise authorized target, a standard client sending business arguments alone receives `control_required`. The example below shows business arguments only.
 - Optional input: `timeout_ms` (default `30000`, maximum `86400000`).
-- Result: canonical `session_id`, `command_id`, `exit_code`, `output_start`, and `output_end`.
+- A successful call returns the canonical `session_id`, `command_id`, `exit_code`, `output_start` and `output_end`. These cursors delimit device output. Reading the bytes requires separate terminal read permission on the original registration. A nonzero exit code is a command result.
 
 ```json
 {"session_id":"SER-1","command":"sha256sum /tmp/app.bin","timeout_ms":30000}
@@ -609,6 +935,8 @@ the command or ChannelTerm's bootstrap to Bash history.
 {"session_id":"8f6f3c76a3903ca393b6ace8812f91fe","command_id":"CMD-0123456789abcdef01234567","exit_code":0,"output_start":420,"output_end":512}
 ```
 
+An Agent needs Host write access and an explicit `exec` grant for the live registration and credential issuance. A command grant imported for the registration uses the Session selector. A temporary command grant explicitly approved on a saved Channel and an activated persistent SSH command grant also accept that Channel selector. Withdrawing that grant cancels its active command and fences further device writes. A fresh grant never resumes the earlier command. [Terminal permissions](configuration.md#saved-channel-terminal-permissions).
+
 The command must be one non-empty UTF-8 line of at most 64 KiB and cannot contain control
 characters. ChannelTerm acquires a `terminal` lease, checks retained write activity for unsubmitted
 interactive input, hides the echoed internal bootstrap through cursor metadata, and runs the command
@@ -616,6 +944,12 @@ in a non-interactive child Bash without profile or rc files. The bundled attachm
 original command once in its local `AI` block; raw command output remains in the Session between
 `output_start` and `output_end`. Internal wrapper writes use the `system` actor and do not create a
 second Agent activity block.
+
+For managed commands and U-Boot operations, the standalone Host records the task ID before
+device I/O. A successful device result can carry an optional `record_warning` if cleanup
+could not clear the local interruption record. Inspect the original result before starting
+any new work. GDB and RSP status can report the same warning independently of debugger
+cleanup or confirmed shell restoration. [Interruption records](configuration.md#device-task-interruption-records).
 
 The parent prompt must be interactive Bash so it can delete the current bootstrap history entry. The
 child cannot persist `cd`, `export`, aliases, shell functions, or other state into the human shell
@@ -630,7 +964,7 @@ or Agent input line, the call fails before writing any bootstrap bytes. ChannelT
 prove that an arbitrary terminal is showing a shell prompt, so clients must call this tool only at a
 known idle prompt. Cancellation or timeout sends Ctrl+C, waits up to five seconds for remote echo
 restoration, then releases the lease. If restoration cannot be confirmed, the Host closes the
-Session instead of returning it in an unknown TTY state.
+original Session and retains the interrupted command ID for inspection. A failed startup write reports the command ID and confirmed bootstrap byte count. If the count is positive, the Host isolates that registration immediately because it cannot confirm the state of the remote line editor. A zero-byte failure releases the lease.
 
 Important errors: empty, multiline, control-character, invalid UTF-8, or oversized command;
 unknown/non-open Session; active lease; pending interactive input; non-Bash parent; timeout or MCP
@@ -642,10 +976,15 @@ Session events for observable `AI` presentation.
 
 Purpose: write an explicitly encoded payload to an active Session without adding delimiters.
 
-- Required input: `session_id`, `data`.
+- Required input: `data` and exactly one of `channel`, `channel_id`, or `session_id`.
 - Optional input: `encoding` (`utf8`, `hex`, or `base64`; default `utf8`) and `actor` (`user`,
   `agent`, or `system`; default `agent`).
-- Result: `bytes_written`.
+- Result: `bytes_written`. If the write fails after the Channel accepts a prefix, the error reports that count in `result.bytes_written`. The count measures submitted bytes. Inspect the target before sending further input.
+
+When human takeover interrupts a write and the caller can still receive its wait notice,
+the reply includes the confirmed prefix count alongside `result.wait`. This also applies to
+`terminal_write_leased`. A bounded payload can leave a partial line or an interactive program
+waiting for more input.
 
 ```json
 {"session_id":"SER-1","data":"status\r","encoding":"utf8","actor":"agent"}
@@ -672,10 +1011,13 @@ For files and debugging ELFs, run `channelterm file send` / `receive` from an en
 read the local file and reach the Session's HTTP Host. Select `--session` and the owning `--endpoint`,
 then observe `terminal_wait_file_transfer` as described in the [transfer workflow](../getting-started/file-transfer.md).
 Do not construct Base64/heredoc uploads with `terminal_write`: they bypass managed transfer progress
-and payload suppression. If CLI or file access is unavailable, report that limitation. MCP provides
-transfer control and observation, not a client-file upload tool; the CLI opens no additional serial port.
+and payload suppression. For files already under a configured Host root, use
+[`file_transfer`](#file_transfer). Otherwise, if CLI or file access is unavailable, report that
+limitation. MCP does not upload bytes from another client's filesystem; the CLI opens no additional serial port.
 
-When another operation owns an exclusive lease, this unchanged tool returns a busy error such as
+A saved target uses the current control proof from [`terminal_control`](#session-control). The Host resolves the exact visible nickname or immutable ID and checks the write grant on that registration. A reconnect requires a fresh proof.
+
+When another operation owns an exclusive lease, this tool returns a busy error such as
 `Session SER-1 is locked by file-transfer`. It never waits for the lease or accepts an owner
 capability.
 
@@ -683,7 +1025,7 @@ capability.
 
 Purpose: acquire one exclusive application-level writer lease for an active Session.
 
-- Required input: `session_id`, caller-generated opaque `owner`, and `type` (`terminal`,
+- Required input: one of `channel`, `channel_id`, or `session_id`, caller-generated opaque `owner`, and `type` (`terminal`,
   `file-transfer`, or `debug`).
 - Optional input: none.
 - Result: canonical `session_id`, `type`, UTC `created_at`, UTC `expires_at`, and `state`
@@ -697,6 +1039,23 @@ Purpose: acquire one exclusive application-level writer lease for an active Sess
 Only one lease may be active for a Session. Readers and their cursors continue normally. Other
 ordinary writers fail immediately; a separate Session is unaffected. A lease expires 30 seconds
 after acquire or its latest successful renewal.
+
+Authenticated calls to acquire, renew or release a lease need write access, a live client
+instance and the current Session control proof. Renewal and release require the initiating
+instance or its authorized delegate as well as the owner capability.
+
+For an Agent, standalone control and client lease acquisition require the registration's
+terminal write permission in addition to the Host write setting. `terminal_write` and
+`terminal_write_leased` recheck the grant before each device write. A later grant cannot
+revive already withdrawn work. Managed debugger and bridge start responses include
+`status.control` for follow-up calls.
+
+The generic lease tools operate on client-issued leases. Host-managed transfers, commands
+and debuggers retain their own leases. Use each operation's controls to manage its work.
+
+On a persistent Host, acquisition records the client file lease before returning its ID. If Host storage
+is unavailable, acquisition fails before device I/O. Release after cleanup retires the record.
+An interrupted lease can be inspected with the [local operator command](cli.md#task-interrupted).
 
 A `file-transfer` acquisition rejects unsubmitted interactive input, including a recalled shell
 history line. The error instructs the user to clear the line with `Ctrl+C` at the normal prompt
@@ -713,6 +1072,13 @@ access revocation, not proof of remote program exit, TTY restoration, or safe re
 events may be lost to observers when closure releases the retained buffers; `lease_released` does
 not mean the Session is reusable.
 
+If this Host enforces retirement of the HTTP Agent credential that acquired a
+lease, it releases an unused terminal lease and its control proof. A terminal
+lease that attempted device I/O, a file-transfer lease, or a debug lease requires
+closing the original Session. Affected file transfers publish
+`FILE_TRANSFER_FAILED(reason=permission_revoked)` and `LEASE_RELEASED(state=revoked)`.
+A persisted interruption record reports an unknown device outcome.
+
 Important errors: missing Session, invalid owner/type, or an already active lease. Safety: an owner
 is a bearer capability and should be generated randomly, retained only for the operation, and never
 logged.
@@ -721,7 +1087,7 @@ logged.
 
 Purpose: extend an active exclusive lease before its Host-side TTL elapses.
 
-- Required input: `session_id`, `owner`.
+- Required input: `owner` and one of `channel`, `channel_id`, or `session_id`.
 - Optional input: none.
 - Result: the same non-secret lease state as acquisition, with an updated `expires_at`.
 
@@ -730,6 +1096,13 @@ ownership error. Long-running operations must renew more frequently than the 30-
 bundled CLI renews every 10 seconds.
 
 ## File-transfer cancellation control tools
+
+Cancellation has two stages: begin a confirmation when the user requests stopping a transfer,
+then submit the user's answer with resolve. Beginning confirmation alone does not cancel the
+transfer or release its lease. Both decisions require a human management credential and a
+current instance and control proof for the original registration. A replacement Session
+requires a fresh observation. A checkpoint requires the admitted writer's authority as well
+as the lease owner value.
 
 `terminal_begin_file_transfer_cancel` requires `session_id`. It returns `active: false` and
 `state: "inactive"` when no `file-transfer` lease exists, preserving ordinary terminal Ctrl+C
@@ -743,28 +1116,37 @@ deadline or a separate confirmation-status query.
 `cancel`. `cancel: false` returns `state: "resumed"` immediately. `cancel: true` signals the lease
 owner and normally returns `state: "cancelled"` with last confirmed `transferred`, `total`, and
 `percent` after lease release. If the owner disappeared, TTL expiry returns `state: "expired"`
-instead of waiting indefinitely. A stale request ID is rejected. Only a direct user `y`/`Y` answer
+instead of waiting indefinitely. A stale request ID, including an answer carried over from another Host, is rejected. Only a direct user `y`/`Y` answer
 should set `cancel: true`. An answer after the confirmation deadline uses the existing invalid-request
 error. A completed transfer can still return its existing `completed` result if release won before
-the answer. A delayed confirmation timer never revokes an already accepted cancellation.
+the answer. Removing the registration while the answer is waiting ends the call with an error
+when the Host has no confirmed cleanup result. A delayed confirmation timer never revokes an
+already accepted cancellation.
+
+If credential retirement ends the lease while a confirmed cancellation is
+waiting for release, the resolution reports `state: "revoked"` with the last
+reported progress. Physical cleanup can still be in progress on the Host.
 
 `terminal_file_transfer_checkpoint` requires `session_id` and the active lease `owner`. The bundled
 transfer process calls it only at safe protocol block boundaries. It returns `action: "continue"`,
 blocks while confirmation is pending, or returns `action: "cancel"`; a non-owner is rejected.
 Unconfirmed expiry wakes the checkpoint, which revalidates the original transfer and lease before
-returning `continue`. It does not release a lease, cancel a transfer, or close a Session. File-transfer
-lease expiry and unconfirmed protocol recovery retain their separate fail-closed behavior. These
-three tools carry control state only, never terminal bytes. The bundled attachment uses them for
+returning `continue`. It does not release a lease, cancel a transfer, or close a Session. Transfer
+owners receiving `action: "cancel"` must perform protocol cleanup and release their lease;
+`terminal_report_file_transfer` publishes their progress/results. The checkpoint neither reports
+progress nor answers a confirmation; use `terminal_resolve_file_transfer_cancel` for the answer.
+File-transfer lease expiry and unconfirmed protocol recovery retain their separate fail-closed
+behavior. These three tools carry control state only, never terminal bytes. The bundled attachment uses them for
 Ctrl+C. AI clients should wait for the final result with `terminal_wait_file_transfer` rather than
 initiating the user interaction themselves or waiting for raw terminal output.
 
 ## `terminal_write_leased`
 
-Purpose: write through an active lease without changing the stable `terminal_write` schema.
+Purpose: write through the active lease issued to this client.
 
-- Required input: `session_id`, `owner`, and `data`.
+- Required input: `data`, `owner`, and one of `channel`, `channel_id`, or `session_id`.
 - Optional input: `encoding` and `actor`, with the same semantics as `terminal_write`.
-- Result: `bytes_written`.
+- Result: `bytes_written`. If the write fails after the Channel accepts a prefix, the error reports that count in `result.bytes_written`. The count measures submitted bytes. Inspect the target before sending further input.
 
 The owner must exactly match the active lease for this Session. The same 1 MiB decoded-payload limit
 and encoding validation as `terminal_write` apply. This tool exists for multi-step operations such
@@ -774,7 +1156,7 @@ as the CLI file transfer; normal terminal clients should continue to use `termin
 
 Purpose: release an exclusive Session lease after its operation completes or fails.
 
-- Required input: `session_id`, `owner`.
+- Required input: `owner` and one of `channel`, `channel_id`, or `session_id`.
 - Optional input: none.
 - Result: `released: true`.
 
@@ -783,7 +1165,9 @@ Closing a Session also discards its lease state.
 
 ## `terminal_close`
 
-Purpose: remove one Session from the Manager, close its Transport, and release the endpoint.
+An authenticated human manager can explicitly remove a Session and release its endpoint using
+the current instance and control generation. For SSH this disconnects the login and joins its
+managed file tasks. A remote shell exiting on its own releases only the terminal use.
 
 - Required input: non-empty `session_id` (opaque ID or short Session reference).
 - Optional input: none.
@@ -806,6 +1190,14 @@ open.
 
 `debug_start`, `debug_command`, `debug_events`, and `debug_stop` implement native Linux user-space
 GDB/MI. The Host, GDB, gdbserver, ELF, and idle Bash Session must share one Linux environment.
+Local managed startup requires a local operator or a human manager using a nondelegated instance
+without an operation-scoped credential. Ordinary Agents cannot currently obtain a managed target
+grant. The Host rejects their launch and attach requests before looking up a Session, ELF or PID.
+The Host and Bash shell must run as non-root users. Linux `no_new_privs` applies to GDB, the
+gdbserver wrapper and launched children.
+The Host resolves both debugger executables on its own PATH. Older clients must omit the
+`gdb` and `gdbserver` fields. Launching the requested inferior still executes that program
+with the permissions of the target shell.
 Only one inferior, multiple threads, and all-stop execution are supported. See the
 [workflow and examples](../getting-started/gdb-debugging.md) and
 [Application lifecycle contract](../modules/application.md#user-space-debug-operations).
@@ -816,9 +1208,19 @@ Existing HTTP bearer authentication and loopback defaults remain unchanged. `deb
 `debug_command`, and `debug_stop` are destructive, open-world, and idempotent-with-identical-request
 operations. `debug_events` changes the client heartbeat and therefore is not annotated read-only.
 
+For `debug_start` and `debug_bridge_start`, send the current control version. An authenticated
+instance receives its task's control proof in `status.control`. Send that proof on subsequent calls.
+
+A start retry requires current control of the original live Session registration, the same
+credential issuance and delegation, and the original arguments and owner. A reconnect or
+credential rotation requires fresh authorization for a new operation.
+
+An external serial bridge has its own `rsp` grant. Remote gdbserver accessed through an
+independent debugger remains an external workflow. Neither grants local managed startup.
+
 | Tool | Required additional parameters | Optional parameters | Successful result |
 | --- | --- | --- | --- |
-| `debug_start` | `session_id`, `request_id`, `elf` | `args` string array, `pid`, absolute `gdb` / `gdbserver` paths | `status` |
+| `debug_start` | `session_id`, `request_id`, `elf` | `args` string array, `pid` | `status` |
 | `debug_command` | `debug_id`, `request_id`, `action` | `argument` | parsed MI `record` |
 | `debug_events` | `debug_id`, integer `cursor` | `timeout_ms` (default 10000, range 1..30000) | `status`, ordered `events`, `next` |
 | `debug_stop` | `debug_id` | `terminate` (default false) | `status` |
@@ -827,7 +1229,17 @@ operations. `debug_events` changes the client heartbeat and therefore is not ann
 heartbeat `expires_at`, and optional `error`. States are `starting`, `stopped`, `running`, `exited`,
 `recovering`, `closed`, and `failed`. `closed` means shell restoration was verified. A failed call
 uses the ordinary MCP `isError` result, not a successful status object; subsequent authenticated
-event reads can still inspect the retained failure.
+event reads can still inspect the retained failure. When submitted shell input leaves recovery
+unconfirmed, `debug_events.status.recovery_failure` identifies the failed stage. For example,
+`detach` identifies the MI detach command, `footer` the wait for the gdbserver wrapper, and
+`shell_probe` the final shell check. Other possible stages are `setup`, `interrupt`, `terminate`,
+`final_ack`, `rsp`, `mi`, `session`, `lease`, and `heartbeat`. The original registration is isolated
+and `status.error` retains the underlying diagnostic. A read between transport disconnect and
+publication of the final debugger event waits within its requested timeout. After the original Session disconnects,
+the starting instance can read retained events with its original credential issuance, delegation,
+owner capability and current write grant. The same identity and current writer control on the
+original registration and lease are required for live event reads, commands and stop. The original endpoint's manual-only policy still applies.
+These reads do not renew the heartbeat or restore the Session.
 
 `elf` is an absolute native amd64/arm64 executable/PIE path. Start accepts at most 128 launch
 arguments and 8192 combined path/argument bytes; NUL and newlines are rejected. The resulting
@@ -838,12 +1250,14 @@ descriptors. `/dev/null`, `/dev/zero`, `/dev/random`, and `/dev/urandom` are all
 state is refused. Pipes and sockets are rejected because their peers could forward Session I/O.
 The target must not reopen terminal devices during debugging.
 
-Start and command request IDs are 1..128 characters. Reusing the same start ID and exact arguments
-returns the same operation; reusing a command ID returns its cached response/error. Changed
+Start and command request IDs are 1..128 characters. The initiating instance can retry the same start ID and exact arguments
+to retrieve the original operation. During a live debug heartbeat, the authorized writer can reuse a command ID to read its cached response or error. Changed
 arguments are an error. No state-mutating command is automatically replayed after a timeout.
 Start/MI commands have a 30-second maximum; uncertain execution fails closed. Stop uses an
 independent 10-second recovery context even if its caller disconnects. A repeat successful stop
 succeeds; a repeat failed stop remains an error. `terminate: true` is forbidden for attached PIDs.
+After interrupting a running process, the Host rechecks the caller's authority before issuing termination.
+If the caller has disconnected or lost permission, the Host attempts to detach and verify shell recovery.
 
 Supported command actions:
 
@@ -871,7 +1285,9 @@ use a new request ID for each explicit `renew`. Idle expiry attempts detach/rest
 lease expiry, transport loss, overwritten RSP bytes, or failed restoration closes the Session.
 Application retains at most 128 operations, 512 events / 4 MiB per operation, and 4096 cached commands
 / approximately 16 MiB per operation. Exhausted retention requires ending debugging; Host restart
-clears retained operation IDs. No persistent debug log or credentials are created.
+clears retained operation IDs. If the Host submitted shell input and could not confirm recovery, its
+`DBG-` interruption record remains available through `task interrupted`. The record contains only
+the task ID.
 
 
 ## External RSP bridge tools
@@ -883,25 +1299,38 @@ The [target workflow](../getting-started/gdb-debugging.md#external-gdb-over-a-pr
 supports Linux boards with a compatible gdbserver over serial; it has no board-model or target-CPU
 restriction. Bare-metal debugging is outside scope.
 
+An Agent needs Host write access and an independent `rsp` grant on the original serial registration. Withdrawal stops the relay and closes the original Session. Republishing the grant cannot revive an old descriptor. A start retry after the bridge has ended returns an error. Use `debug_bridge_status` to retrieve the outcome. The original principal can inspect the final status with its management capability. If serial input was submitted without verified restoration, the Host retains an interruption record.
+
+An HTTP Agent can leave after starting a bridge. If the executing Host enforces
+retirement of that Agent credential, it shuts down the bridge and closes its
+original serial Session. The resulting failure leaves target state unverified.
+An already completed, verified restoration retains its recorded outcome.
+
 `debug_bridge_list` accepts an empty argument object and returns `bridges`, an array of all
 unfinished external bridges in this Host, ordered by numeric port, address, then bridge ID.
 Each entry contains `bridge_id`, canonical `session_id`, `session_ref`, serial `target`, actual
 bound `address`, integer `port`, `state`, `expires_at`, and `auto_keepalive`. Session metadata can
-be empty during concurrent removal. Empty inventory is `[]`, never `null`. Listed states are
+be empty after removal of the original registration, even when a new Session uses the same ID.
+Empty inventory is `[]`, never `null`. Listed states are
 `listening`, `connected`, `disconnected`, and `recovering`; terminal `closed`, `failed`, and
 `restored` records are excluded. A concurrent transition can immediately supersede the snapshot.
 It does not scan OS ports or include managed MI operations, other Hosts, or standalone gdbservers.
 
 The list is read-only: it sends no target bytes and renews no heartbeat or lease. Cancellation
-affects only the query. Security impact: clients authorized to access the Host can observe bridge
+affects only the query. Clients with Host-wide read access can observe bridge
 IDs, addresses, and the listed Session metadata without individual bridge owners. The result omits
-all capabilities, connection descriptors, fingerprints, error messages, and terminal/debugger output. Existing HTTP
-authentication and bridge mutation authorization remain unchanged. The CLI exposes this observation
+all capabilities, connection descriptors, fingerprints, error messages, and terminal/debugger output. The CLI exposes this observation
 as [`gdb-list`](cli.md#gdb-list).
 
 The management, single-status, and reporting calls below require the secret management `owner`
 (32..128 characters on start). Management ownership is distinct from the generated connection
-token and internal debug lease capability.
+token and internal debug lease capability. A detailed status read also requires the original
+credential issuance or scoped delegation and read access under the original endpoint policy.
+Closing or restoring a live bridge also requires the original credential, a live authorized
+instance and writer control on its registration. A retry of a completed close or restore can
+return the existing outcome to its authorized owner. The owner can inspect a retained failure
+after the Session closes. A replacement Session cannot
+change which endpoint is checked.
 
 | Tool | Required arguments besides `owner` | Optional arguments | Result |
 | --- | --- | --- | --- |
@@ -946,8 +1375,9 @@ Authentication attempts have a three-second deadline
 and are processed sequentially. Use the `rsp-client` CLI helper, not an unauthenticated raw TCP GDB
 connection. The MCP listener's authentication/configuration is unchanged.
 
-Start `request_id` is 1..128 characters, scoped to the supplied owner. Exact retries return the
-retained operation/descriptor, including its current terminal state. Reusing that request ID with
+Start `request_id` is 1..128 characters, scoped to the authenticated credential issuance and
+delegation. A retry with current control, the original live registration and identical owner
+and arguments returns the retained descriptor. Reusing that request ID with
 different arguments is an error. At most 128 bridges are retained per Host lifetime. Requests are
 limited to 32 KiB and reject unknown fields. Start refuses non-serial/closed Sessions, conflicting
 leases, pending interactive input, and incomplete input history when no persistent summary exists.
@@ -975,6 +1405,10 @@ Control liveness proves helper responsiveness, not target execution or acknowled
 write. A failure isolated to the data socket with unacknowledged traffic can still follow the OS's
 TCP retransmission timeout; idle keepalive is not a per-write delivery deadline. The absolute
 lifetime below remains a bound. Validate packet-loss behavior on the deployed OS/network separately.
+
+Manual renewal requires the initiating credential and delegation, a live writer instance and the
+current control proof on the original registration. A denied renewal leaves the running bridge
+and its existing deadlines intact.
 
 Call `debug_bridge_renew` every thirty seconds **while listening, arranging recovery after a
 disconnect, or using a legacy helper**. It also renews the internal lease and fails closed if that
@@ -1013,9 +1447,10 @@ RSP. Report after executing/observing the action externally. A `state` report ca
 Host's bridge/target state or prove recovery. No GDB log file is watched.
 
 `sequence` is an increasing integer from 1 through 9007199254740991, scoped to one bridge.
-Gaps are allowed. An exact retry of the latest accepted sequence returns the same receipt without
-another event, including after the bridge ends. Older sequences and conflicting retries fail.
-New reports require a nonexpired bridge in an open Session, before recovery/termination. Reporting
+Gaps are allowed. While the bridge and its lease are live, an exact retry of the latest accepted
+sequence returns the same receipt without another event. Publication and retries require the
+original credential and delegation, the management capability and current writer control on the
+original Session registration. A closed bridge, an older sequence or a conflicting retry fails. Reporting
 does not renew the heartbeat. Invalid input, wrong owner, cancellation, and reporting failures never
 close the bridge or Session. External drivers must continue GDB independently; keepalive and any needed manual renewal remain separate;
 do not gate debugging on delivery or re-execute a GDB command to retry its report.
@@ -1034,3 +1469,262 @@ rejected if included in text, but this is not a general secret detector. The rel
 reports from protocol bytes. CLI previews escape control characters. The tool is non-destructive,
 closed-world, and idempotent with respect to sequence retries; it is not read-only because it
 publishes events. MCP transport authentication and the bridge owner capability are required.
+
+## Authenticated client provenance
+
+The public MCP endpoint accepts only registered Agent Bearer credentials. Human CLI/Electron operations use a separate operator route;
+see [Agent and management credentials](configuration.md#independent-http-client-credentials).
+The optional `client` object on activity and Session events contains public
+`client_id`, `name`, and `kind` (`user` or `agent`). It is established by Host
+credential verification, never an input argument, actor label, header-supplied
+client ID or lease owner token. For an HTTP Agent, `client_id` is the Host-issued
+`agent_id`. Renaming or rotating its credential preserves that ID. The HTTP MCP server
+verifies the bearer on each request, including requests from an already connected client.
+Attachment, transfer reports, managed operation
+events and lease-related activity preserve the initiating registration. System
+writes may retain `actor: system` while identifying an agent as the initiator.
+Trusted internal callers and stdio observations without a registration omit `client`; this does not establish human
+identity. HTTP rejects unregistered credentials, including the retired shared token, with 401.
+Existing required fields and tool names are unchanged. Removal rejects future
+HTTP requests with 401; an invalid registration store returns 503 for independent
+credentials. It does not retroactively cancel work already accepted.
+
+## Unified debug observation
+
+`debug_overview` takes `{}` and returns `{observed_at, operations}` from the same Application
+used by `channelterm gdb-list --all`. It is read-only, needs no per-operation capability and
+never renews a heartbeat/lease, opens a target, scans ports/processes or reads terminal text.
+The bounded inventory includes unfinished external serial bridges, retained managed runs and
+explicit external registrations (at most 128 of each). Collection copies each owner's state;
+concurrent transitions can supersede a row. Both debugger inventories require Host-wide read
+access and reject delegated instances. They share one source for Host-observed bridge endpoints.
+
+Each operation contains `id`, `name`, `mode`, optional-in-meaning `session_id` (empty when absent),
+`connection`, `target_state`, `last_target_state`, `tunnel_state`, `source`, `client`, `updated_at`,
+`stale`, and `ports`. `client` contains public authenticated `client_id`, `name`, and `kind`;
+empty identity means unknown/local, never a verified human. Association uses the full Session ID,
+not a short reference or endpoint. Missing Session metadata must not be matched to a replacement.
+
+Modes are `serial_bridge`, `managed`, `tcp`, `ssh_tunnel`, `ssh_stdio`, `ssh_terminal`, and
+`ssh_terminal_tcp`. Connection evidence is independent of target state (`unknown`, `running`,
+`stopped`, `exited`). Serial bridges retain their listening/connected/disconnected/recovering
+states; an authenticated bridge connection does not prove the target is running or stopped.
+Managed state comes from the existing GDB/MI controller. Managed debugging uses its existing
+Unix-socket/serial relay and has no invented TCP target port; its Linux restrictions remain.
+
+Every port entry has `role`, `perspective`, `configured`, `address`, `port`, and `state`:
+
+| Role | Meaning |
+| --- | --- |
+| `authenticated_bridge` | Actual Host TLS bridge listener, not a bare RSP target. |
+| `local_forward` | Executor's local SSH forwarding endpoint. |
+| `ssh` | SSH server endpoint, including any explicit non-default port. |
+| `target` | Debug target endpoint; tunnel targets use the remote host's perspective. |
+
+`state` is `observed`, `unknown`, or `not_applicable`. Only observed endpoints carry a nonzero
+numeric `port` and `address`; configured endpoints remain separate, may contain port zero and
+are not evidence of a bound listener. IPv6 uses `[address]:port`. No DNS resolution or connection
+probe occurs. `perspective` is `host`, `executor`, or `remote`. SSH stdio and remote local GDB
+have a non-applicable target TCP port. SSH-terminal TCP debugging retains a separate target role.
+
+### External registration and structured reports
+
+`debug_observation_register` requires write authorization and accepts:
+
+- `owner`: private 32..128-character capability; never publish it in metadata.
+- `request_id`: 1..128 characters, deduplicated within the credential issuance and delegation. Exact retries
+  return the original operation; conflicting reuse fails.
+- `name`: nonempty printable UTF-8 display name, at most 128 bytes.
+- `mode`: `tcp`, `ssh_tunnel`, `ssh_stdio`, `ssh_terminal`, or `ssh_terminal_tcp`.
+- `executor`: `manual` or `mi`. This declares the integration path, not trusted provenance.
+- `session_id`: optional full ID; SSH-terminal modes require an existing SSH Session.
+- `ports`: optional role objects with configured endpoints only. Missing roles are explicitly
+  unknown/non-applicable; duplicate/irrelevant roles and invented stdio target ports fail.
+
+It returns `{operation}` with an opaque `OBS-...` ID. Registration performs no target/process I/O
+and grants no input lease. Manual registration remains unobserved. Registrations are in-memory
+and retained until Host restart, including ended operations; the 128-item bound rejects further
+registration rather than growing without limit. There is no speculative process discovery.
+
+`debug_observation_report` accepts `id`, `owner`, increasing `sequence` (1..9007199254740991),
+`connection` (`unknown`, `connecting`, `connected`, `disconnected`), optional `mi` (one structured
+GDB/MI record, at most 8192 bytes), and `ports` containing the current endpoint evidence.
+`ssh_tunnel` also requires independent `tunnel_state` using the same connection states; other
+modes omit it or use `not_applicable`. Configured endpoints cannot change. Omitted observed
+endpoints become unknown. Reports require the original credential issuance, the same delegation
+when one was used, and the private owner capability. After credential rotation, register a new
+observation. A delegated reporter can associate only its original Session registration and must
+have a live instance to report. The response is `{operation}`. Manual registrations
+cannot report an observed state. A new MI registration is needed to install a structured observer.
+
+Reports are always labelled `source=client_report`, even when MI parses successfully. The adapter
+extracts running/stopped/exited transitions, discards raw MI text and never injects commands into
+an existing GDB. An executor should forward its own MI stream and report connection/endpoint
+changes plus a fresh connection snapshot at intervals shorter than 30 seconds. Replaying the
+latest identical sequence is idempotent and does not refresh time; conflicting/older sequences
+fail. A fresh connected snapshot with no MI does not itself prove a running/stopped target.
+After 30 seconds without a new report, current connection/target state becomes unknown and
+`stale=true`; the last observed target state remains separately available. Disconnect likewise
+invalidates current target state. Neither reporting nor observation extends debugger leases.
+
+The Host timestamp is receipt time, not proof of when an external target changed. Reports require
+caller redaction of unrelated secrets; do not send raw RSP, credentials, expressions or program
+output merely to drive this overview. Reporting failures must not trigger debugger commands or
+automatic re-execution. Manual shell GDB that has no registered structured observer is not detected.
+
+## Session control
+
+All Sessions are controlled by default. For terminal writers, missing registered
+identity, live instance proof or control version returns `control_required`. Unregistered stdio is
+read-only. Bounded reads can use ordinary arguments on both reclaiming and keep-mode Hosts.
+Independent SSH file tasks use their own operation grants and resource references. See [migration](../getting-started/http-authentication-migration.md#default-controlled-sessions).
+
+Each mutating Session request carries both `_meta["io.channelterm/instance"] = {id, secret}` and
+`_meta["io.channelterm/control"] = {version, operation_id?}`. Control metadata is public fencing data,
+not a credential. Debug/bridge ID-based mutations carry the same Session generation. The version
+must be captured for that request, never silently refreshed after rejection. New connection creation
+has no existing Session generation; authentication/instance and connection grants still apply.
+
+`terminal_control` returns `action` on success. An Agent with a matching raw-write, activated persistent SSH command, or file permission can select a saved `channel_id` or an exact visible `channel` nickname for `status`. The response contains only `action` and `proof`. A terminal writer can `begin`, `renew` and `end` standalone control with the same selector and the captured proof fields. Use the returned `proof` in the metadata of subsequent raw writes. Client lease acquisition also accepts the idle proof directly and returns `control` for that lease. Host-managed scopes follow the lifecycle of their owning task.
+
+The following table describes calls addressed by `session_id`.
+
+An HTTP Agent's control scope survives the request that began it. Enforcing retirement of
+the issuing credential on this Host releases an unused scope. If that scope attempted a raw
+write, the Host closes its original registration because a partial command can remain on the
+device. A new connection receives a fresh control proof.
+
+| Action | Additional input | Successful result |
+| --- | --- | --- |
+| `status` | None | `control` with the full snapshot for a terminal observer, or only fencing fields for an authorized device operation |
+| `begin` | Captured `version`, current `operation_id` if any, optional `multi_call` | `control` for one agent operation by default |
+| `renew`, `end` | Exact scope `version` and `operation_id` | `control` |
+| `takeover` | Exact observed `version` and `operation_id` if active | `result`; requires user + management |
+| `allow` | Exact current `version` and `operation_id` if present | `control`; requires user + management |
+| `result` | Original takeover/expired `version` and `operation_id` | Retained `result`, including after Session closure |
+
+Session-addressed business clients can continue reading `control.version` and the optional
+`control.operation_id`. A live instance with the corresponding raw-write, command, boot, RSP
+or file permission can obtain these fields without terminal read permission. Discovery alone
+does not permit either control query. A hidden Session and an absent Session return the same
+lookup error. A full snapshot requires observation rights on the original registration.
+
+The full `control` snapshot has `session_id`, `version`, `state` (`idle`, `active`, `stopping`, `human`, `failed`),
+`writable`, `ai_paused`, and optional `operation_id`, public `client`, `expires_at`. `writable` is a
+human-input hint for the requesting instance, never authorization. Session lists include the same
+snapshot. Scope TTL is 30 seconds; renew before expiry. Reading does not renew it. Agent raw writes
+require `begin` and the returned operation ID; managed operations associate their existing lease
+with control automatically. Lease acquisition returns optional public `control` metadata; use it
+for subsequent leased requests. By default an agent's scope ends on successful delivery of
+one raw payload or release of its lease. A human can use the fresh version immediately.
+Uncertain partial writes retain fencing. Clients that previously used one proof across several
+raw writes or leases must now request `multi_call: true` at `begin` and call `end` as soon as
+the sequence finishes. End explicit monitor/operation uses with `client_instance unuse` and
+end the instance when finished. Human-initiated scopes retain their explicit end semantics.
+
+`result` contains `session_id`, original `version`/`operation_id`, `status` (`stopping`, `taken_over`,
+`failed`), `reason` (`user_interrupted`, `control_expired`), `recovery` (see below), optional public `requested_by`, and `retry_allowed: false`. Poll the exact captured
+key; never substitute the current operation. Outcomes last up to five minutes, with at most 128
+retained entries and earlier capacity eviction. Completion also publishes `OPERATION_STATE` with
+`metadata.operation: "control"` and `metadata.result`. This is bounded observation, not an audit log.
+
+| Status | Recovery | Evidence for the original registration |
+| --- | --- | --- |
+| `stopping` | `pending` | The old operation is fenced. Restoration is being assessed. |
+| `stopping` | `session_closing` | The registration has left lookup. Its close or resource release is in progress. |
+| `taken_over` | `restored` | Recovery is confirmed. The requesting human holds control. |
+| `failed` | `session_closed` | The stream closed and its registration cleanup completed successfully. |
+| `failed` | `close_failed` | The registration was isolated. Stream close, resource release or finalization reported an error. |
+| `failed` | `close_unknown` | The registration left Manager ownership without a verifiable cleanup result. |
+
+Only `restored` permits handoff. Cleanup receipts carry no device error text and cannot authorize
+input, device reuse or replay. Independent SSH file work can delay release of a saved Channel claim.
+
+The Host checks the original registration and its endpoint protection on each lookup. Its
+authorized observers and the operator can read the full result. The credential issuance that
+started an operation can also retrieve its own receipt after closure or loss of terminal read
+permission. In that case the Host omits `requested_by`. A target-bound human delegate can poll
+the takeover it requested while its instance and management permission remain valid. Read
+permission on a replacement Session does not unlock the old result.
+
+Takeover revokes old writes before recovery. Only verified recovery grants the requesting human
+instance input; another human must explicitly take over. Only the controlling human instance or its valid target-bound delegate can directly release a human takeover. AI remains paused until `allow`, which
+permits new work without restarting old work. Unknown raw/external execution or failed recovery
+closes the captured Session. Expiry also closes it. Closing does not prove all remote processes
+stopped. Ordinary reads and dedicated SFTP/SCP do not hold PTY control. Errors include `control_stale`,
+`control_busy`, `ai_paused`, `instance_unavailable` and `user_interrupted`; discard unsent input and
+never retry automatically. Private Host recovery can finish only the originally captured lease.
+
+A validated, single-use, target-bound child delegation may execute its parent instance's control
+scope under the same credential. Automatic child leases return paused human ownership to the
+original parent; unrelated instances cannot inherit it.
+
+Control rejection errors (`control_required`, `control_stale`, `control_busy`, `ai_paused`,
+`user_interrupted`) include `error.retry_allowed=false`. This forbids automatic write retry; it
+does not claim a particular recovery result. Executing calls, `OPERATION_STATE` control events
+and exact-key `terminal_control action=result` queries provide complementary feedback. A reader
+can reconnect and query a retained original key; no notification is sent to an AI chat.
+
+## Host idle status
+
+`host_idle_status` takes an empty object and returns `policy`: `mode` (`keep`, `release`, `exit`),
+`origin` (`manual`, `desktop`), `session_timeout_ms`, `exit_timeout_ms`, `draining`, `sessions`, and
+`truncated`. Optional `background_switch: true` advertises live desktop idle-exit management.
+Each entry contains `session_id`, `reference`, `reason`, and an optional `idle_since`.
+Reasons are `keep`, `idle`, `setup`, `debug`, `operation`, `lease`, `recovery`, `human_pause`,
+`control`, `observe`, or `monitor`. At most 256 entries are shown; truncation never affects the
+underlying complete decision. A source label describes composition, not authenticated client identity.
+
+The tool requires Host-wide read access. It does not renew instances, acquire control, alter policy or open devices.
+See [configuration](configuration.md#host-idle-policy) and
+[reclamation semantics](../modules/application.md#host-idle-reclamation). On reclaiming Hosts,
+a bounded read holds its registration until that call finishes. Without a registered instance, stream waits default to the existing 24-hour maximum. Closing the HTTP request cancels its wait. Persistent monitoring requires an explicit instance and Session use. Once an
+idle Host exit commits, new work receives `host_draining`. Neither error permits automatic input
+replay. `OPERATION_STATE` with `operation=idle_release`, `state=closing` and
+`reason=no_registered_use` records removal before ordinary Session Close.
+
+### Interrupted tasks and manual-only connections
+
+A human `terminal_control` takeover accepts optional `locale` and `wait_seconds` (1–3600,
+default 180). On a paused write the structured error includes `result.wait` when the calling
+instance owns the interrupted task. A subsequent `status` from that instance can also return
+`wait`. The object contains the original `version` and `operation_id`, status, endpoint,
+UTC deadline, wait limit, `write_forbidden`, `retry_allowed` and a localized message.
+
+Call `terminal_control` with `action: "wait"`, the full `session_id` and the **original**
+version/operation pair, using the same registered instance. Keep its heartbeat alive. Allow
+the MCP request to remain pending through the indicated deadline. The Host accepts one live
+waiter. An explicit release before registration is observable until that deadline. On
+`allowed`, read fresh terminal output and obtain current control before continuing the
+user's goal. Never replay a discarded command. On `timed_out`, failed recovery, cancellation,
+expired identity or unavailable Session, end the terminal task and await new instructions.
+A client without this wait call does not register a continuation.
+
+For example, an MCP TypeScript SDK client can set the transport timeout from the Host
+deadline. Here, `client` is already connected, `credential` is its registered instance
+credential, and `wait` is the interruption notice returned for `sessionId`.
+
+```js
+const result = await client.callTool(
+  {
+    name: "terminal_control",
+    arguments: {
+      action: "wait", session_id: sessionId,
+      version: wait.version, operation_id: wait.operation_id,
+    },
+    _meta: { "io.channelterm/instance": credential },
+  },
+  undefined,
+  { timeout: Math.max(1000, Date.parse(wait.deadline) - Date.now() + 5000) },
+);
+```
+
+Registered user management may call `protect` or `unprotect` from its own instance with
+the captured Session generation. These actions apply to the whole endpoint, so a
+delegate scoped to one target cannot change them. Cleanup targets each sibling's
+original registration. `policies` returns protected connection keys. For a saved connection without an
+open Session, use `protect_saved` or `unprotect_saved` with `transport` and `endpoint`.
+All three connection-level actions omit `session_id`. Live connections require the Session
+operation. Protected targets are omitted from agent Session listings. Reads, pending output
+waits and writes fail with `manual_only`. Management changes use the authenticated user
+identity. The `actor` argument provides no permission.

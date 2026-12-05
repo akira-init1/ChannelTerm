@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -26,8 +27,8 @@ var (
 	ErrInvalidStopBits = errors.New("serial stop bits must be 1, 1.5, or 2")
 	// ErrInvalidFlowControl is returned when a serial configuration uses an unknown flow control mode.
 	ErrInvalidFlowControl = errors.New("serial flow control must be none, software, or hardware")
-	// ErrFlowControlUnsupported is returned when the selected flow control mode
-	// cannot be configured by the cross-platform serial backend.
+	// ErrFlowControlUnsupported is retained for callers of older backends.
+	// Deprecated: the native backend now configures both modes and returns driver errors.
 	ErrFlowControlUnsupported = errors.New("serial flow control is unsupported by the serial backend")
 )
 
@@ -76,9 +77,8 @@ const (
 // Port is the platform port name, such as COM3 on Windows, /dev/ttyUSB0 on
 // Linux, or /dev/cu.usbserial-123 on macOS. BaudRate must be positive. Zero
 // DataBits, empty Parity, empty StopBits, and empty FlowControl select the
-// conventional 8-N-1 configuration with no flow control. Software and hardware
-// FlowControl are validated but currently return ErrFlowControlUnsupported;
-// go.bug.st/serial v1.6.2 does not expose a portable way to configure them.
+// conventional 8-N-1 configuration with no flow control. Software uses XON/XOFF;
+// hardware requires RTS/CTS wiring and support from the driver and peer.
 type Config struct {
 	Port        string
 	BaudRate    int
@@ -145,6 +145,21 @@ func SamePortName(discovered, supplied string) bool {
 // discovered name when opening a port or presenting it to a user.
 func PortNameKey(name string) string {
 	return portNameKey(runtime.GOOS, name)
+}
+
+// EndpointKey compares aliases of the same physical port when possible. The
+// caller keeps the original OS endpoint for the actual open and display.
+func EndpointKey(name string) string {
+	key := PortNameKey(name)
+	if runtime.GOOS == "windows" {
+		return strings.TrimPrefix(key, `\\.\`)
+	}
+	if filepath.IsAbs(key) {
+		if resolved, err := filepath.EvalSymlinks(key); err == nil {
+			return resolved
+		}
+	}
+	return key
 }
 
 func portNameKey(platform, name string) string {
@@ -223,9 +238,9 @@ const (
 	openFailureBusy
 )
 
-// diagnoseOpenError adds an actionable, platform-specific explanation while
+// diagnoseOpenErrorMessage adds an actionable, platform-specific explanation while
 // wrapping err so callers can still inspect the exact driver or OS failure.
-func diagnoseOpenError(platform, port string, err error) error {
+func diagnoseOpenErrorMessage(platform, port string, err error) error {
 	switch classifyOpenFailure(platform, err) {
 	case openFailureMissingDevice:
 		return fmt.Errorf("serial device %q does not exist or may have been disconnected: %w", port, err)
@@ -307,12 +322,6 @@ func validateConfig(config *Config) error {
 	if config.FlowControl != FlowControlNone && config.FlowControl != FlowControlSoftware && config.FlowControl != FlowControlHardware {
 		return ErrInvalidFlowControl
 	}
-	if config.FlowControl != FlowControlNone {
-		// go.bug.st/serial v1.6.2 exposes neither XON/XOFF nor RTS/CTS in
-		// Mode. Its native open paths explicitly disable both, so accepting the
-		// setting would falsely report a configured device.
-		return fmt.Errorf("%w: %s", ErrFlowControlUnsupported, config.FlowControl)
-	}
 	return nil
 }
 
@@ -321,11 +330,18 @@ func validateConfig(config *Config) error {
 func toMode(config Config) *goserial.Mode {
 	parity, _ := parityMode(config.Parity)
 	stopBits, _ := stopBitsMode(config.StopBits)
+	flow := goserial.NoFlowControl
+	if config.FlowControl == FlowControlSoftware {
+		flow = goserial.SoftwareFlowControl
+	} else if config.FlowControl == FlowControlHardware {
+		flow = goserial.HardwareFlowControl
+	}
 	return &goserial.Mode{
-		BaudRate: config.BaudRate,
-		DataBits: config.DataBits,
-		Parity:   parity,
-		StopBits: stopBits,
+		FlowControl: flow,
+		BaudRate:    config.BaudRate,
+		DataBits:    config.DataBits,
+		Parity:      parity,
+		StopBits:    stopBits,
 	}
 }
 

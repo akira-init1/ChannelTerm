@@ -4,6 +4,28 @@ package mcp
 // MCP tool. Machine-readable terminal_* names remain the compatibility key.
 func terminalToolTitle(name string) (string, bool) {
 	switch name {
+	case "channel_connect":
+		return "Connect Saved SSH Channel", true
+	case "channel_info":
+		return "Inspect Saved Channel", true
+	case "channel_list":
+		return "List Saved Channels", true
+	case "host_idle_status":
+		return "Read Host Idle Policy", true
+	case "terminal_control":
+		return "Session Control and Human Takeover", true
+	case "file_transfer_list":
+		return "List File Transfer Summaries", true
+	case "client_instance":
+		return "Client Instance Presence", true
+	case "file_transfer":
+		return "Transfer Files and Directories", true
+	case "debug_overview":
+		return "Read Unified GDB Overview", true
+	case "debug_observation_register":
+		return "Register External Debug Observation", true
+	case "debug_observation_report":
+		return "Report Structured Debug Observation", true
 	case "terminal_enter_uboot":
 		return "Enter U-Boot", true
 	case "terminal_export_diagnostics":
