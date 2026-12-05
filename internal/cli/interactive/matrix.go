@@ -40,6 +40,9 @@ type Row struct {
 // so its fields omit the row number. Only RowDefault accepts a bare list row.
 type Page struct {
 	Title, Scope, Prompt, Revision string
+	// Summary describes the displayed snapshot. EmptyMessage is local guidance
+	// shown in place of a table when the snapshot contains no rows.
+	Summary, EmptyMessage string
 	// Instruction and EscapeLabel describe local controls handled outside Parse.
 	Instruction, EscapeLabel string
 	Property                 bool

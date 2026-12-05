@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"strconv"
+	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -22,19 +23,31 @@ type connectionInventory struct {
 	ssh      config.ProfileList[config.SSHConnection]
 	devices  []serialtransport.Port
 	sessions []mcpListedSession
+	channels []config.SavedChannel
 	host     string
+	queryErr error
 }
 
 func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
-	p := interactive.Page{Title: "Connections", Scope: endpoint + " | " + s.host, Prompt: "ChannelTerm:connections> ", RowDefault: "connect or review a discovered port",
-		Fields:     []interactive.Field{{Label: "Name"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session"}, {Label: "State"}},
-		RowActions: []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}, {Key: "e", Label: "Edit profile", Kind: interactive.ActionField}},
-		Actions:    append([]interactive.Field{{Key: "s", Label: "Serial profiles", Kind: interactive.ActionField}, {Key: "h", Label: "SSH profiles", Kind: interactive.ActionField}, {Key: "c", Label: "Channels", Kind: interactive.ActionField}, {Key: "a", Label: "Sessions", Kind: interactive.ActionField}}, matrixNavigation()...)}
+	p := interactive.Page{Title: "Connections", Scope: s.host, Prompt: "ChannelTerm:connections> ", RowDefault: "connect, attach, inspect a Channel or create a profile from a port",
+		EmptyMessage: "No resources to display. Check the selected filters, connect a serial device or save a Serial or SSH profile.",
+		Fields:       []interactive.Field{{Label: "Kind"}, {Label: "Name"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session"}, {Label: "State"}},
+		RowActions:   []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}},
+		Actions:      append([]interactive.Field{{Key: "s", Label: "Serial profiles", Kind: interactive.ActionField}, {Key: "h", Label: "SSH profiles", Kind: interactive.ActionField}, {Key: "c", Label: "Channels", Kind: interactive.ActionField}, {Key: "a", Label: "Sessions", Kind: interactive.ActionField}}, matrixNavigation()...)}
 	if long {
+		p.Scope += " | " + endpoint
 		p.Fields = append(p.Fields, interactive.Field{Label: "Stable ID"})
 	}
-	add := func(key, name, protocol, addr, ref, state, id string) {
-		cells := []string{name, protocol, addr, ref, state}
+	counts := make(map[string]int)
+	add := func(key, kind, name, protocol, addr, ref, state, id string) {
+		counts[strings.ToLower(protocol)]++
+		switch strings.ToLower(protocol) {
+		case "serial":
+			protocol = "Serial"
+		case "ssh":
+			protocol = "SSH"
+		}
+		cells := []string{kind, name, protocol, addr, ref, state}
 		if long {
 			cells = append(cells, id)
 		}
@@ -42,17 +55,23 @@ func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
 	}
 	for _, v := range s.serial.Connections {
 		ref, state := "-", "Unknown"
-		if s.host == "Host online" {
+		if s.host == "Host: Online" {
 			ref, state = profileUsage(resolvedOrigin(s.defaults, v), s.sessions)
 		}
-		add("serial:"+v.ID, v.Name, "Serial", v.Port, ref, state, v.ID)
+		add("serial:"+v.ID, "Profile", v.Name, "Serial", v.Port, ref, state, v.ID)
 	}
 	for _, v := range s.ssh.Connections {
 		ref, state := "-", "Unknown"
-		if s.host == "Host online" {
+		if s.host == "Host: Online" {
 			ref, state = profileUsage(resolvedOrigin(s.defaults, v), s.sessions)
 		}
-		add("ssh:"+v.ID, v.Name, "SSH", sshProfileEndpoint(s.defaults, v), ref, state, v.ID)
+		add("ssh:"+v.ID, "Profile", v.Name, "SSH", sshProfileEndpoint(s.defaults, v), ref, state, v.ID)
+	}
+	for _, v := range s.devices {
+		add("port:"+v.Name, "Device", v.Product, "Serial", v.Name, "-", "Found (create profile)", "-")
+	}
+	for _, v := range s.channels {
+		add("channel:"+v.ID, "Channel", v.Name, v.Backend, channelTarget(v), "-", "Saved", v.ID)
 	}
 	for _, v := range s.sessions {
 		state := v.State
@@ -63,10 +82,16 @@ func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
 		if v.Binding != nil {
 			name = bindingLabel(v)
 		}
-		add("session:"+v.Generation, name, v.Transport, v.Endpoint, v.Reference, state, v.ID)
+		add("session:"+v.ID+"\x00"+v.Generation, "Session", name, v.Transport, v.Endpoint, v.Reference, state, v.ID)
 	}
-	for _, v := range s.devices {
-		add("port:"+v.Name, v.Product, "Serial", v.Name, "-", "Found", "-")
+	p.Summary = fmt.Sprintf("Displayed resources | Serial: %d | SSH: %d", counts["serial"], counts["ssh"])
+	if len(s.serial.Connections)+len(s.ssh.Connections) > 0 {
+		p.RowActions = append(p.RowActions, interactive.Field{Key: "e", Label: "Edit saved profile", Kind: interactive.ActionField})
+	} else if len(s.devices) > 0 {
+		p.RowActions = append(p.RowActions, interactive.Field{Key: "e", Label: "Create profile", Kind: interactive.ActionField})
+		if len(s.sessions)+len(s.channels) == 0 {
+			p.RowDefault = "create a serial profile draft"
+		}
 	}
 	return p
 }
@@ -132,23 +157,36 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				return err
 			}
 		}
-		snapshot.host = "Host query disabled"
+		if allowsListKind(kinds, "channel") {
+			catalog, err := config.DefaultChannelCatalog()
+			if err != nil {
+				return err
+			}
+			rows, err := catalog.List()
+			if err != nil {
+				return err
+			}
+			for _, row := range rows {
+				if allowsListTransport(transports, row.Backend) {
+					snapshot.channels = append(snapshot.channels, row)
+				}
+			}
+		}
+		snapshot.host = "Host: Not queried"
 		if !noMCP && allowsListKind(kinds, "session") {
-			sessions, err := sources.listSessions(ctx, endpoint)
+			sessions, err := querySessionSnapshot(ctx, endpoint, sources.listSessions)
 			if err == nil {
-				snapshot.host = "Host online"
+				snapshot.host = "Host: Online"
 				for _, row := range sessions {
 					if allowsListTransport(transports, row.Transport) {
 						snapshot.sessions = append(snapshot.sessions, row)
 					}
 				}
 			} else {
-				snapshot.host = "Host query failed: " + err.Error()
-				if hostListenerRefused(err) {
-					snapshot.host = "Host offline"
-				}
-				if errors.Is(err, context.Canceled) {
-					return err
+				snapshot.queryErr = err
+				snapshot.host = "Host: " + hostQueryState(err)
+				if ctx.Err() != nil {
+					return ctx.Err()
 				}
 			}
 		}
@@ -167,9 +205,12 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 			page.RowDefault = "switch to an open Session"
 			page.Actions = append([]interactive.Field{{Key: "s", Label: "Serial profiles", Kind: interactive.ActionField}, {Key: "h", Label: "SSH profiles", Kind: interactive.ActionField}}, matrixNavigation()...)
 		}
+		page.Actions = append(page.Actions, interactive.Field{Key: "i", Label: "Host details", Kind: interactive.ActionField})
 		refresh, err := c.interact(ctx, page, func(sel interactive.Selection) (bool, error) {
 			if sel.ID == "" {
 				switch sel.Key {
+				case "i":
+					return false, showHostQueryDetails(c, endpoint, snapshot.host, snapshot.queryErr)
 				case "s", "h":
 					protocol := "serial"
 					if sel.Key == "h" {
@@ -193,6 +234,14 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 						return false, err
 					}
 					return true, runChannelList(ctx, nil, input, c.out, catalog)
+				}
+			}
+			for _, row := range snapshot.channels {
+				if sel.ID == "channel:"+row.ID {
+					if sel.Key == "e" {
+						return false, errors.New("select a saved profile to edit")
+					}
+					return false, c.details(row)
 				}
 			}
 			for _, v := range snapshot.serial.Connections {
@@ -246,7 +295,7 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				return true, openSSHProfile(ctx, input, c.out, path, endpoint, existing, snapshot.defaults, snapshot.ssh, v.ID)
 			}
 			for _, row := range snapshot.sessions {
-				if sel.ID != "session:"+row.Generation {
+				if sel.ID != "session:"+row.ID+"\x00"+row.Generation {
 					continue
 				}
 				if sel.Key == "i" {
@@ -254,6 +303,9 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				}
 				if sel.Key == "e" {
 					return false, errors.New("select a saved profile to edit")
+				}
+				if row.ID == "" || row.Generation == "" {
+					return false, errSessionListChanged
 				}
 				return true, useSession(row)
 			}
@@ -322,8 +374,9 @@ func showDiscoveredPorts(ctx context.Context, c matrixConsole, path string, scan
 			return err
 		}
 		page := interactive.Page{Title: "Discovered serial ports", Scope: "Local operating system", Prompt: "ChannelTerm:ports> ", RowDefault: "create a profile draft",
-			Fields:     []interactive.Field{{Label: "Port"}, {Label: "Manufacturer"}, {Label: "Product"}, {Label: "USB serial"}},
-			RowActions: []interactive.Field{{Key: "i", Label: "Hardware details", Kind: interactive.ActionField}}, Actions: matrixNavigation()}
+			EmptyMessage: "No serial ports discovered. Connect a device and refresh.",
+			Fields:       []interactive.Field{{Label: "Port"}, {Label: "Manufacturer"}, {Label: "Product"}, {Label: "USB serial"}},
+			RowActions:   []interactive.Field{{Key: "i", Label: "Hardware details", Kind: interactive.ActionField}}, Actions: matrixNavigation()}
 		for _, p := range ports {
 			page.Rows = append(page.Rows, interactive.Row{ID: p.Name, Cells: []string{p.Name, p.Manufacturer, p.Product, p.USBSerial}})
 		}

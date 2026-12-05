@@ -114,7 +114,7 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	flags := flag.NewFlagSet("list", flag.ContinueOnError)
 	flags.SetOutput(output)
 	transport := flags.String("transport", "", "comma-separated transport names, for example serial")
-	kind := flags.String("kind", "", "comma-separated result kinds: device, profile, or session")
+	kind := flags.String("kind", "", "comma-separated result kinds: device, profile, session (human output also accepts channel)")
 	endpoint := flags.String("endpoint", defaultMCPEndpoint, "MCP Streamable HTTP endpoint for active sessions")
 	configPath := flags.String("config", "", "path to an existing TOML configuration file")
 	plain := flags.Bool("plain", false, "print one connection snapshot without prompts")
@@ -127,7 +127,7 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm list [--transport NAME] [--kind KIND] [options]")
 		fmt.Fprintln(output)
-		fmt.Fprintln(output, "List detected local ports, saved connection profiles, and sessions from an existing MCP HTTP server.")
+		fmt.Fprintln(output, "List detected local ports, saved connection profiles, local Channels, and sessions from an existing MCP HTTP server.")
 		fmt.Fprintln(output, "Rendering a list never opens a connection. In a terminal, select a row for a reviewed connection or profile draft.")
 		fmt.Fprintln(output, "Use serial PORT for a native port or attach SESSION for an existing Session.")
 		fmt.Fprintln(output)
@@ -148,7 +148,7 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	}
 
 	transports := parseListFilter(*transport)
-	kinds, err := parseListKinds(*kind)
+	kinds, err := parseListKinds(*kind, !*jsonOutput)
 	if err != nil {
 		return err
 	}
@@ -402,12 +402,18 @@ func parseListFilter(value string) map[string]bool {
 // parseListKinds limits kinds because they control which local sources run;
 // silently accepting a misspelled kind could hide the inventory a user asked
 // to inspect.
-func parseListKinds(value string) (map[string]bool, error) {
+func parseListKinds(value string, human bool) (map[string]bool, error) {
 	result := parseListFilter(value)
 	for kind := range result {
+		if human && kind == "channel" {
+			continue
+		}
 		switch kind {
 		case "device", "profile", "session":
 		default:
+			if human {
+				return nil, fmt.Errorf("unsupported list kind %q; use device, profile, channel, or session", kind)
+			}
 			return nil, fmt.Errorf("unsupported list kind %q; use device, profile, or session", kind)
 		}
 	}

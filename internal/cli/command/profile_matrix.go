@@ -124,7 +124,7 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 		}
 		page := build(defaults, list)
 		var sessions []mcpListedSession
-		if c.profileSessions != nil {
+		if c.profileSessions != nil && len(list.Connections) != 0 {
 			sessions, err = c.profileSessions(ctx)
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -264,6 +264,7 @@ func profileDefault(id, selected string) string {
 
 func serialProfilePage(d config.UserDefaults, list config.ProfileList[config.SerialConnection]) interactive.Page {
 	p := profilePage("serial", "Serial Profiles", list.Revision, serialProperties[:3])
+	p.EmptyMessage = "No saved Serial profiles. Use Add to create a profile or Discover ports to select a local port."
 	p.Actions = append([]interactive.Field{{Key: "f", Label: "Discover ports", Kind: interactive.ActionField}}, p.Actions...)
 	for _, v := range list.Connections {
 		settings, _ := config.ResolveSerialSettings(d.Serial.Defaults, v.SerialSettings, config.SerialSettings{})
@@ -274,6 +275,7 @@ func serialProfilePage(d config.UserDefaults, list config.ProfileList[config.Ser
 
 func sshProfilePage(d config.UserDefaults, list config.ProfileList[config.SSHConnection]) interactive.Page {
 	p := profilePage("ssh", "SSH Profiles", list.Revision, sshProperties[:4])
+	p.EmptyMessage = "No saved SSH profiles. Use Add to save a login for a future connection."
 	for _, v := range list.Connections {
 		settings, _ := config.ResolveSSHSettings(d.SSH.Defaults.SSHSettings, v.SSHSettings, config.SSHSettings{})
 		p.Rows = append(p.Rows, interactive.Row{ID: v.ID, Cells: []string{v.Name, v.User, v.Host, strconv.Itoa(*settings.Port), profileDefault(v.ID, list.DefaultID)}})

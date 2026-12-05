@@ -79,9 +79,10 @@ func showChannelList(ctx context.Context, c matrixConsole, catalog config.Channe
 			return err
 		}
 		page := interactive.Page{Title: "Saved Channels", Scope: "Local catalog", Prompt: "ChannelTerm:channel> ",
-			Fields:     []interactive.Field{{Key: "n", Label: "Name", Kind: interactive.Value}, {Label: "Backend"}, {Label: "Target"}, {Label: "Host binding"}},
-			RowActions: []interactive.Field{{Key: "e", Label: "Edit linked profile", Kind: interactive.ActionField}, {Key: "b", Label: "Bind", Kind: interactive.ActionField}, {Key: "d", Label: "Retire", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}},
-			Actions:    append([]interactive.Field{{Key: "a", Label: "Add", Kind: interactive.ActionField}}, matrixNavigation()...)}
+			EmptyMessage: "No saved Channels. Use Add to define a Channel in the local catalog.",
+			Fields:       []interactive.Field{{Key: "n", Label: "Name", Kind: interactive.Value}, {Label: "Backend"}, {Label: "Target"}, {Label: "Host binding"}},
+			RowActions:   []interactive.Field{{Key: "e", Label: "Edit linked profile", Kind: interactive.ActionField}, {Key: "b", Label: "Bind", Kind: interactive.ActionField}, {Key: "d", Label: "Retire", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}},
+			Actions:      append([]interactive.Field{{Key: "a", Label: "Add", Kind: interactive.ActionField}}, matrixNavigation()...)}
 		var states map[string]string
 		if len(rows) > 0 {
 			states, err = readStates(ctx)
@@ -170,7 +171,7 @@ func bindFromChannelPage(ctx context.Context, c matrixConsole, catalog config.Ch
 	if err != nil {
 		return false, err
 	}
-	p := sessionListPage(defaultMCPEndpoint, rows)
+	p := sessionListPage(rows)
 	p.Title = "Bind " + row.Name
 	p.RowDefault = "select registration"
 	p.RowActions = nil

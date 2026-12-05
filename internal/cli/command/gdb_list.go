@@ -126,7 +126,7 @@ func queryMCPInventory(ctx context.Context, endpoint, tool string, result any) e
 			return err
 		}
 		defer client.Close()
-		return callMCPTool(ctx, client, tool, map[string]any{}, result)
+		return inventoryResponseError(callMCPTool(ctx, client, tool, map[string]any{}, result))
 	}
 	token, err := loadHTTPClientToken()
 	if owned, ok := ctx.Value(localHTTPTokenKey{}).(string); ok {
@@ -147,10 +147,24 @@ func queryMCPInventory(ctx context.Context, endpoint, tool string, result any) e
 		HTTPClient: &http.Client{Transport: &queryHTTPTransport{ctx: ctx, base: transport}},
 	}, nil)
 	if err != nil {
-		return err
+		return inventoryResponseError(err)
 	}
 	defer client.Close()
-	return callMCPTool(ctx, client, tool, map[string]any{}, result)
+	return inventoryResponseError(callMCPTool(ctx, client, tool, map[string]any{}, result))
+}
+
+// inventoryResponseFailure marks errors from the MCP exchange after local
+// credential and endpoint configuration succeeded. Preserve the SDK diagnostic
+// and its cause for noninteractive callers and network error classification.
+type inventoryResponseFailure struct{ error }
+
+func (e inventoryResponseFailure) Unwrap() error { return e.error }
+
+func inventoryResponseError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return inventoryResponseFailure{err}
 }
 
 // queryHTTPTransport bounds every request by both its own context and the

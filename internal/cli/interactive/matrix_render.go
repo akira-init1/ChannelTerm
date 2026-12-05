@@ -20,7 +20,12 @@ func (p Page) Render(width int, hints bool) string {
 	if p.Scope != "" {
 		sections = append(sections, CellText(p.Scope))
 	}
-	if len(p.Fields) > 0 {
+	if p.Summary != "" {
+		sections = append(sections, CellText(p.Summary))
+	}
+	if len(p.Rows) == 0 && p.EmptyMessage != "" {
+		sections = append(sections, p.EmptyMessage)
+	} else if len(p.Fields) > 0 {
 		sections = append(sections, p.table(width))
 	}
 	if hints {
@@ -141,7 +146,7 @@ func (p Page) guide() string {
 		return p.Instruction
 	}
 	if len(p.Rows) == 0 {
-		if len(p.Fields) == 0 && len(p.Actions) > 0 {
+		if p.EmptyMessage == "" && len(p.Fields) == 0 && len(p.Actions) > 0 {
 			return "Enter a shortcut."
 		}
 		return ""

@@ -7,6 +7,9 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
+	"strings"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
@@ -25,11 +28,15 @@ func sameSessionRegistration(want mcpListedSession, live []mcpListedSession) boo
 	return false
 }
 
-func sessionListPage(endpoint string, rows []mcpListedSession) interactive.Page {
-	p := interactive.Page{Title: "Sessions", Scope: endpoint, Prompt: "ChannelTerm:session> ", RowDefault: "attach",
-		Fields:     []interactive.Field{{Label: "Label"}, {Label: "Endpoint"}, {Label: "Session"}, {Label: "State"}},
-		RowActions: []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}, {Key: "x", Label: "Release", Kind: interactive.ActionField}},
-		Actions:    append([]interactive.Field{{Key: "xa", Label: "Release all", Kind: interactive.ActionField}}, matrixNavigation()...)}
+func sessionListPage(rows []mcpListedSession) interactive.Page {
+	p := interactive.Page{Title: "Sessions", Scope: "Host: Online", Prompt: "ChannelTerm:session> ", RowDefault: "attach",
+		EmptyMessage: "No active Sessions. Start a shared Serial or SSH connection, then refresh.",
+		Fields:       []interactive.Field{{Label: "Label"}, {Label: "Endpoint"}, {Label: "Session"}, {Label: "State"}},
+		RowActions:   []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}, {Key: "x", Label: "Release", Kind: interactive.ActionField}},
+		Actions:      matrixNavigation()}
+	if len(rows) > 0 {
+		p.Actions = append([]interactive.Field{{Key: "xa", Label: "Release all", Kind: interactive.ActionField}}, p.Actions...)
+	}
 	for _, row := range rows {
 		p.Rows = append(p.Rows, interactive.Row{ID: row.Generation, Cells: []string{row.Label, row.Endpoint, row.Reference, row.State}})
 	}
@@ -52,26 +59,100 @@ func runSessionList(ctx context.Context, args []string, input io.Reader, out io.
 	if flags.NArg() != 0 || *plain && *jsonMode {
 		return errors.New("session list accepts only options; select one output mode")
 	}
-	list := func() ([]mcpListedSession, error) {
+	c := standaloneMatrix(input, out, *plain || *jsonMode)
+	if *jsonMode {
 		query, cancel := context.WithTimeout(ctx, 10*time.Second)
 		defer cancel()
-		return listMCPSessions(query, *endpoint)
-	}
-	c := standaloneMatrix(input, out, *plain || *jsonMode)
-	for {
-		rows, err := list()
+		rows, err := listMCPSessions(query, *endpoint)
 		if err != nil {
 			return err
 		}
-		if *jsonMode {
-			return json.NewEncoder(out).Encode(struct {
-				Sessions []mcpListedSession `json:"sessions"`
-			}{rows})
+		return json.NewEncoder(out).Encode(struct {
+			Sessions []mcpListedSession `json:"sessions"`
+		}{rows})
+	}
+	return showSessionList(ctx, c, input, *endpoint)
+}
+
+// querySessionSnapshot bounds a human refresh, including HTTP response reads.
+// The SDK may report cancellation when the enclosing query deadline expires.
+func querySessionSnapshot(ctx context.Context, endpoint string, read func(context.Context, string) ([]mcpListedSession, error)) ([]mcpListedSession, error) {
+	query, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	rows, err := read(query, endpoint)
+	if err != nil && query.Err() != nil {
+		return nil, query.Err()
+	}
+	return rows, err
+}
+
+func hostQueryState(err error) string {
+	var networkError net.Error
+	var responseFailure inventoryResponseFailure
+	switch {
+	case hostListenerRefused(err):
+		return "Offline"
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &networkError) && networkError.Timeout():
+		return "Timed out"
+	// The MCP SDK exposes non-success HTTP statuses as a trailing StatusText.
+	case strings.HasSuffix(err.Error(), ": "+http.StatusText(http.StatusUnauthorized)):
+		return "Authentication failed"
+	case strings.HasSuffix(err.Error(), ": "+http.StatusText(http.StatusForbidden)):
+		return "Access denied"
+	case errors.As(err, &networkError):
+		return "Connection error"
+	case errors.As(err, &responseFailure):
+		return "MCP response error"
+	default:
+		return "Query error"
+	}
+}
+
+func showHostQueryDetails(c matrixConsole, endpoint, state string, err error) error {
+	detail := listMCPStatus{Endpoint: endpoint, State: state}
+	if err != nil {
+		detail.Detail = err.Error()
+	}
+	return c.details(detail)
+}
+
+func showSessionList(ctx context.Context, c matrixConsole, input io.Reader, endpoint string) error {
+	list := func() ([]mcpListedSession, error) {
+		return querySessionSnapshot(ctx, endpoint, listMCPSessions)
+	}
+	for {
+		rows, queryErr := list()
+		p := sessionListPage(rows)
+		if queryErr != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			state := hostQueryState(queryErr)
+			p.Scope = "Host: " + state
+			p.EmptyMessage = "Unable to query active sessions."
+			if state == "Offline" {
+				if endpoint == defaultMCPEndpoint {
+					p.EmptyMessage += "\n\nStart a connection or run:\n  cterm mcp --transport http"
+				} else {
+					p.EmptyMessage += "\n\nCheck the selected Host endpoint and start its listener."
+				}
+			} else {
+				p.EmptyMessage += " Inspect Host details for the diagnostic."
+			}
+			if c.prompt == nil {
+				if state == "Offline" {
+					return fmt.Errorf("%s. %s", p.Scope, p.EmptyMessage)
+				}
+				return fmt.Errorf("%s: %w", p.Scope, queryErr)
+			}
 		}
-		p := sessionListPage(*endpoint, rows)
+		p.Actions = append(p.Actions, interactive.Field{Key: "i", Label: "Host details", Kind: interactive.ActionField})
 		refresh, err := c.interact(ctx, p, func(cmd interactive.Selection) (bool, error) {
+			if cmd.Key == "i" && cmd.ID == "" {
+				return false, showHostQueryDetails(c, endpoint, p.Scope, queryErr)
+			}
 			if cmd.Key == "xa" {
-				return true, releaseListedSessions(ctx, c, *endpoint, rows, true, list)
+				return true, releaseListedSessions(ctx, c, endpoint, rows, true, list)
 			}
 			for _, row := range rows {
 				if row.Generation == "" || row.Generation != cmd.ID {
@@ -81,7 +162,7 @@ func runSessionList(ctx context.Context, args []string, input io.Reader, out io.
 				case "i":
 					return false, c.details(row)
 				case "x":
-					return true, releaseListedSessions(ctx, c, *endpoint, []mcpListedSession{row}, false, list)
+					return true, releaseListedSessions(ctx, c, endpoint, []mcpListedSession{row}, false, list)
 				case "":
 					path, err := config.DefaultPath()
 					if err != nil {
@@ -91,7 +172,7 @@ func runSessionList(ctx context.Context, args []string, input io.Reader, out io.
 					if err != nil {
 						return false, err
 					}
-					return true, openReviewedSession(ctx, input, out, path, *endpoint, d, row)
+					return true, openReviewedSession(ctx, input, c.out, path, endpoint, d, row)
 				}
 			}
 			return false, errSessionListChanged

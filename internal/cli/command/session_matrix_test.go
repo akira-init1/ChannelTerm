@@ -10,9 +10,79 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
+
+func TestSessionInventoryFailuresThroughHTTP(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		state  string
+	}{
+		{"credentials", http.StatusUnauthorized, "Authentication failed"},
+		{"forbidden", http.StatusForbidden, "Access denied"},
+		{"unexpected MCP reply", http.StatusOK, "MCP response error"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Error(w, "test response", tc.status)
+			}))
+			defer server.Close()
+			_, err := querySessionSnapshot(t.Context(), server.URL, listMCPSessions)
+			if err == nil || hostQueryState(err) != tc.state {
+				t.Fatalf("want %s, got %v", tc.state, err)
+			}
+			var out bytes.Buffer
+			if err := runSessionList(t.Context(), []string{"--json", "--endpoint", server.URL}, nil, &out); err == nil || out.Len() != 0 {
+				t.Fatalf("machine failure: %v, stdout=%q", err, &out)
+			}
+		})
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		select {
+		case <-r.Context().Done():
+		case <-time.After(2 * time.Second):
+		}
+	}))
+	defer slow.Close()
+	_, err := querySessionSnapshot(ctx, slow.URL, listMCPSessions)
+	if err == nil || hostQueryState(err) != "Timed out" {
+		t.Fatalf("slow Host: %v", err)
+	}
+}
+
+func TestSessionOfflinePageRefreshDetailsAndExit(t *testing.T) {
+	server := httptest.NewServer(http.NotFoundHandler())
+	server.Close()
+	var out bytes.Buffer
+	keys := []string{"?", "i", "r", "q"}
+	c := matrixConsole{out: &out, prompt: func(ctx context.Context, prompt string) (string, error) {
+		if prompt != "ChannelTerm:session> " || len(keys) == 0 {
+			t.Fatal(prompt)
+		}
+		if len(keys) >= 3 && strings.Contains(out.String(), server.URL) {
+			t.Fatal("compact output includes the endpoint", out.String())
+		}
+		key := keys[0]
+		keys = keys[1:]
+		return key, nil
+	}}
+	if err := showSessionList(t.Context(), c, nil, server.URL); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(out.String(), "[ChannelTerm] Sessions") != 3 || !strings.Contains(out.String(), "Host: Offline") || !strings.Contains(out.String(), server.URL) || strings.Contains(out.String(), "Release all") {
+		t.Fatal(out.String())
+	}
+	out.Reset()
+	if err := runSessionList(t.Context(), []string{"--plain", "--endpoint", server.URL}, nil, &out); err == nil || !strings.Contains(err.Error(), "Host: Offline") || out.Len() != 0 {
+		t.Fatal(err, out.String())
+	}
+}
 
 func TestSessionListSelectsReviewedRegistrationAndConfirmsRelease(t *testing.T) {
 	host := newAttachTestHost(t)

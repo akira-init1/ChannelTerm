@@ -241,7 +241,7 @@ func TestRunListKeepsLocalResultsWhenMCPIsOffline(t *testing.T) {
 	if err := runListWithSources(context.Background(), nil, &output, sources); err != nil {
 		t.Fatalf("runListWithSources() error = %v", err)
 	}
-	if got := output.String(); !strings.Contains(got, "Host offline") || !strings.Contains(got, "COM9") {
+	if got := output.String(); !strings.Contains(got, "Host: Offline") || !strings.Contains(got, "COM9") {
 		t.Errorf("offline list output = %q, want MCP offline and COM9", got)
 	}
 	if err := runListWithSources(context.Background(), []string{"--kind", "unknown"}, &output, sources); err == nil || !strings.Contains(err.Error(), "unsupported list kind") {
@@ -250,6 +250,15 @@ func TestRunListKeepsLocalResultsWhenMCPIsOffline(t *testing.T) {
 }
 
 func TestConnectionsPreserveSeparateProfileAndRegistrationIdentities(t *testing.T) {
+	t.Setenv(config.ChannelCatalogDirectoryEnv, t.TempDir())
+	catalog, err := config.DefaultChannelCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	channel, err := catalog.Create(t.Context(), "bench", "serial", "COM9", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 	path := filepath.Join(t.TempDir(), "config.toml")
 	store := config.SerialStore(path)
 	list, err := store.List()
@@ -272,11 +281,30 @@ func TestConnectionsPreserveSeparateProfileAndRegistrationIdentities(t *testing.
 		t.Fatal(err)
 	}
 	sources := listSources{listPorts: func() ([]serialtransport.Port, error) { return []serialtransport.Port{{Name: "COM9"}}, nil }, listSessions: func(context.Context, string) ([]mcpListedSession, error) {
-		return []mcpListedSession{{ID: "session-id", Generation: "exact-generation", Reference: "SER-1", Endpoint: "COM9", Transport: "serial", State: "open"}}, nil
+		return []mcpListedSession{
+			{ID: "first-session", Generation: "generation-A", Reference: "SER-1", Endpoint: "COM9", Transport: "serial", State: "open"},
+			{ID: "second-session", Generation: "generation-B", Reference: "SER-2", Endpoint: "COM9", Transport: "serial", State: "open"},
+		}, nil
 	}}
 	var out bytes.Buffer
 	err = showConnections(t.Context(), matrixConsole{out: &out}, nil, defaultMCPEndpoint, path, true, false, false, nil, nil, sources)
-	if err != nil || strings.Count(out.String(), "COM9") != 4 || !strings.Contains(out.String(), "tester@example.test:22") || !strings.Contains(out.String(), "SER-1") {
+	if err != nil || strings.Count(out.String(), "COM9") != 6 {
+		t.Fatal(err, out.String())
+	}
+	for _, want := range []string{"Serial: 6 | SSH: 1", "first-session", "second-session", "first", "second", channel.ID, "tester@example.test:22", "SER-1", "SER-2", defaultMCPEndpoint} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in %s", want, &out)
+		}
+	}
+	sources.listSessions = func(context.Context, string) ([]mcpListedSession, error) { return nil, syscall.ECONNREFUSED }
+	out.Reset()
+	err = showConnections(t.Context(), matrixConsole{out: &out}, nil, defaultMCPEndpoint, path, false, false, false, nil, nil, sources)
+	if err != nil || !strings.Contains(out.String(), "Host: Offline") || !strings.Contains(out.String(), "Serial: 4 | SSH: 1") || !strings.Contains(out.String(), "bench") || strings.Contains(out.String(), defaultMCPEndpoint) {
+		t.Fatal(err, out.String())
+	}
+	out.Reset()
+	err = showConnections(t.Context(), matrixConsole{out: &out}, nil, defaultMCPEndpoint, path, false, false, false, map[string]bool{"serial": true}, map[string]bool{"channel": true}, sources)
+	if err != nil || !strings.Contains(out.String(), "Serial: 1 | SSH: 0") || strings.Count(out.String(), "COM9") != 1 || !strings.Contains(out.String(), "bench") {
 		t.Fatal(err, out.String())
 	}
 }
@@ -300,5 +328,58 @@ func TestDiscoverySelectionStartsDraftWithoutOpeningPort(t *testing.T) {
 	list, readErr := config.SerialStore(path).List()
 	if err != nil || readErr != nil || len(list.Connections) != 1 || list.Connections[0].Port != "COM9" || list.Connections[0].Name != "bench" || !strings.Contains(out.String(), "abcd") {
 		t.Fatal(list, err, readErr, out.String())
+	}
+}
+
+func TestGlobalDiscoveredPortOffersCreationWithoutInventingSSH(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	var out bytes.Buffer
+	keys := []string{"1e", "n=discovered", "a", "q"}
+	c := matrixConsole{out: &out, prompt: func(context.Context, string) (string, error) {
+		if len(keys) == 0 {
+			t.Fatal("unexpected prompt", &out)
+		}
+		if len(keys) == 4 {
+			got := out.String()
+			if !strings.Contains(got, "Serial: 1 | SSH: 0") || !strings.Contains(got, "1e: Create profile") || strings.Contains(got, "Edit saved profile") {
+				t.Fatal(got)
+			}
+		}
+		next := keys[0]
+		keys = keys[1:]
+		return next, nil
+	}}
+	sources := listSources{listPorts: func() ([]serialtransport.Port, error) {
+		return []serialtransport.Port{{Name: "COM9"}}, nil
+	}}
+	err := showConnections(t.Context(), c, nil, defaultMCPEndpoint, path, false, true, false, nil, map[string]bool{"device": true, "profile": true}, sources)
+	list, readErr := config.SerialStore(path).List()
+	if err != nil || readErr != nil || len(list.Connections) != 1 || list.Connections[0].Port != "COM9" || list.Connections[0].Name != "discovered" {
+		t.Fatal(err, readErr, list, out.String())
+	}
+}
+
+func TestEmptyHumanInventoriesExplainNextStep(t *testing.T) {
+	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())
+	t.Setenv(config.ChannelCatalogDirectoryEnv, t.TempDir())
+	path := filepath.Join(t.TempDir(), "config.toml")
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"serial", "list", "--config", path, "--plain"}, "No saved Serial profiles"},
+		{[]string{"ssh", "list", "--config", path, "--plain"}, "No saved SSH profiles"},
+		{[]string{"channel", "list", "--plain"}, "No saved Channels"},
+		{[]string{"agent", "list", "--plain"}, "No registered Agents"},
+	} {
+		var out bytes.Buffer
+		err := Run(t.Context(), tc.args, nil, &out, io.Discard)
+		if err != nil || !strings.Contains(out.String(), tc.want) || !strings.Contains(out.String(), "Add") || strings.Contains(out.String(), "No entries.") {
+			t.Fatal(tc.args, err, out.String())
+		}
+	}
+	got := sessionListPage(nil).Render(80, true)
+	if !strings.Contains(got, "No active Sessions") || !strings.Contains(got, "Start a shared") || strings.Contains(got, "Release all") {
+		t.Fatal(got)
 	}
 }
