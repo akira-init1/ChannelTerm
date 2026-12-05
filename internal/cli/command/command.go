@@ -211,7 +211,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runControl(ctx, args[1:], output)
 	}
 	if len(args) > 0 && args[0] == "channel" {
-		return runChannel(ctx, args[1:], output)
+		return runChannel(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "agent" {
 		return runAgent(ctx, args[1:], input, output)

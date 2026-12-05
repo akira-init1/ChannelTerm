@@ -144,6 +144,14 @@ channelterm channel list
 channelterm channel info board-shell
 ```
 
+In a terminal, `channel list` displays a Matrix. Use `1n=Bench` to rename the
+displayed resource, `1e` to edit an explicitly linked connection profile, `1b`
+to select and confirm a live registration for binding, or `1d` to review
+retirement. Renaming and retirement check the displayed definition inside the
+catalog transaction. `Unknown` means the CLI could not verify the binding on
+the local Host. Use `--plain` for a table or `--json` for the offline catalog
+array. Piped output retains the JSON array by default.
+
 Use the ID printed by `create` for `rename`, `remove`, `show-to` and `hide-from`.
 For example, `channelterm channel show-to CHANNEL_ID AGENT_ID` grants that Agent's current credential discovery of one resource. Substitute both actual IDs. Reverse it with `hide-from`. A renamed resource keeps its ID. Recreating a removed resource gives it a new ID and requires a new grant. These catalog edits use local filesystem access and work with the Host stopped.
 

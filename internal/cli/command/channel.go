@@ -17,12 +17,12 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
 
-func runChannel(ctx context.Context, args []string, output io.Writer) error {
+func runChannel(ctx context.Context, args []string, input io.Reader, output io.Writer) error {
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		_, err := fmt.Fprintln(output, `Usage: channelterm channel <action>
   create NAME serial PORT
   create NAME ssh USER@HOST [PORT]
-  list
+  list [--plain | --json]
   info NAME
   rename CHANNEL_ID NEW_NAME [--previous-owner RETIRED_CHANNEL_ID]
   remove CHANNEL_ID
@@ -35,7 +35,7 @@ func runChannel(ctx context.Context, args []string, output io.Writer) error {
   set-business POLICY_JSON_FILE [--endpoint MCP_URL]
   connect CHANNEL_ID [--endpoint MCP_URL]
 
-Manage the saved catalog of the local Host account. Create, list and info return JSON.
+Manage the saved catalog of the local Host account. Create and info return JSON. Use list --json for a catalog snapshot.
 Use the ID returned by create for changes. Removing a definition leaves live Sessions alone.
 Retired names remain reserved. Reassignment requires both the new and previous resource IDs.
 Pin an SSH resource to its independently verified host key before binding it.
@@ -123,16 +123,15 @@ For bind, take session_id and registration_generation from list --json on the Ho
 		return err
 	}
 	switch args[0] {
-	case "list", "info":
-		if (args[0] == "list" && len(args) != 1) || (args[0] == "info" && len(args) != 2) {
+	case "list":
+		return runChannelList(ctx, args[1:], input, output, catalog)
+	case "info":
+		if len(args) != 2 {
 			break
 		}
 		channels, err := catalog.List()
 		if err != nil {
 			return err
-		}
-		if args[0] == "list" {
-			return json.NewEncoder(output).Encode(channels)
 		}
 		for _, c := range channels {
 			if c.Name == args[1] {

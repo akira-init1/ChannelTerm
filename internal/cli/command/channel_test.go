@@ -89,7 +89,7 @@ func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
 		}
 	}()
 	bind := func(id, ref string) error {
-		return runChannel(ctx, []string{"bind", id, "fixture-session", ref, "--endpoint", "http://" + listener.Addr().String() + "/custom"}, io.Discard)
+		return runChannel(ctx, []string{"bind", id, "fixture-session", ref, "--endpoint", "http://" + listener.Addr().String() + "/custom"}, nil, io.Discard)
 	}
 	reader := app.WithCredentialGeneration(app.WithClientAccess(app.WithClientIdentity(ctx, session.ClientIdentity{ID: agent.ID, Kind: "agent"}), app.ClientAccess{}), config.CredentialGenerationTag(token))
 	check := func(want string) {
@@ -339,7 +339,7 @@ func TestChannelCatalogDiscoveryThroughAuthenticatedHost(t *testing.T) {
 	if err := json.Unmarshal(cli("create", "new-board", "serial", "COM9"), &replacement); err != nil {
 		t.Fatal(err)
 	}
-	if err := runChannel(ctx, []string{"rename", replacement.ID, "bench"}, io.Discard); err == nil {
+	if err := runChannel(ctx, []string{"rename", replacement.ID, "bench"}, nil, io.Discard); err == nil {
 		t.Fatal("ordinary CLI rename reused the old nickname")
 	}
 	cli("rename", replacement.ID, "bench", "--previous-owner", saved.ID)

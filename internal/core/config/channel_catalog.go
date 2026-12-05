@@ -341,10 +341,23 @@ func (s ChannelCatalog) Create(ctx context.Context, name, backend, endpoint stri
 // Rename changes the nickname of the exact resource ID. Reassigning another
 // resource's retired name requires an explicit, matching previous owner ID.
 func (s ChannelCatalog) Rename(ctx context.Context, id, name, previousOwner string) error {
+	return s.rename(ctx, id, name, previousOwner, nil)
+}
+
+// RenameReviewed checks the operator's displayed definition inside the catalog
+// write transaction. A changed name, target or SSH pin requires a fresh review.
+func (s ChannelCatalog) RenameReviewed(ctx context.Context, expected SavedChannel, name string) error {
+	return s.rename(ctx, expected.ID, name, "", &expected)
+}
+
+func (s ChannelCatalog) rename(ctx context.Context, id string, name, previousOwner string, expected *SavedChannel) error {
 	return s.update(ctx, func(f *channelCatalogFile) error {
 		i, err := channelIndex(f.Channels, id)
 		if err != nil {
 			return err
+		}
+		if expected != nil && f.Channels[i].SavedChannel != *expected {
+			return fmt.Errorf("%w: Channel definition changed; refresh and review the target", ErrRevisionConflict)
 		}
 		if err := f.claimName(name, id, previousOwner); err != nil {
 			return err
@@ -379,10 +392,23 @@ func (f *channelCatalogFile) retire(name, id string) {
 
 // Remove deletes a saved definition by ID without changing any live Session.
 func (s ChannelCatalog) Remove(ctx context.Context, id string) error {
+	return s.remove(ctx, id, nil)
+}
+
+// RemoveReviewed checks the operator's displayed definition inside the catalog
+// write transaction. A changed name, target or SSH pin requires a fresh review.
+func (s ChannelCatalog) RemoveReviewed(ctx context.Context, expected SavedChannel) error {
+	return s.remove(ctx, expected.ID, &expected)
+}
+
+func (s ChannelCatalog) remove(ctx context.Context, id string, expected *SavedChannel) error {
 	return s.update(ctx, func(f *channelCatalogFile) error {
 		i, err := channelIndex(f.Channels, id)
 		if err != nil {
 			return err
+		}
+		if expected != nil && f.Channels[i].SavedChannel != *expected {
+			return fmt.Errorf("%w: Channel definition changed; refresh and review the target", ErrRevisionConflict)
 		}
 		f.retire(f.Channels[i].Name, id)
 		f.Channels = slices.Delete(f.Channels, i, i+1)
