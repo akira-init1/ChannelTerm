@@ -491,6 +491,11 @@ func (s ChannelCatalog) setVisibility(ctx context.Context, store ClientStore, id
 			if _, err := store.AgentGrantAuthority(ctx, agentID, issuance); err != nil {
 				return err
 			}
+			// Another issuance can have a dormant entry in a shared catalog.
+			// A reviewed no-op on this issuance must preserve that record.
+			if previous == visible {
+				return nil
+			}
 			if visible {
 				if record.Readers == nil {
 					record.Readers = make(map[string]string)

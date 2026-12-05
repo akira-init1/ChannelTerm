@@ -328,3 +328,38 @@ func TestChannelCatalogPreservesInvalidUTF8(t *testing.T) {
 		t.Fatal("original catalog changed", err)
 	}
 }
+
+func TestReviewedVisibilityNoOpPreservesOtherIssuance(t *testing.T) {
+	dir := t.TempDir()
+	store := ClientStore{Path: filepath.Join(dir, "clients.json")}
+	catalog := ChannelCatalog{Path: filepath.Join(dir, "channels.json")}
+	agent, old, err := store.AddAgent("fixture", "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := catalog.Create(t.Context(), "bench", "serial", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.SetVisibility(t.Context(), store, target.ID, agent.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := store.RotateAgent(agent.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.SetReviewedVisibility(t.Context(), store, target, agent.ID, CredentialGenerationTag(token), false, false); err != nil {
+		t.Fatal(err)
+	}
+	oldRows, err := catalog.VisibleTo(agent.ID, CredentialGenerationTag(old))
+	if err != nil || len(oldRows) != 1 {
+		t.Fatal("unreviewed catalog entry changed", err)
+	}
+	rows, err := catalog.VisibleTo(agent.ID, CredentialGenerationTag(token))
+	if err != nil || len(rows) != 0 {
+		t.Fatal("new issuance inherited visibility", err)
+	}
+	if _, ok, err := store.Authenticate(old); err != nil || ok {
+		t.Fatal("retired issuance was admitted", err)
+	}
+}
