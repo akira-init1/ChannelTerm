@@ -30,7 +30,7 @@ func TestSSHMatrixDraftQuickEditsAndDeleteConsent(t *testing.T) {
 		return line, nil
 	},
 		confirm: func(context.Context, string) (bool, error) { confirmations++; return false, nil }}
-	if err := showProfileList(t.Context(), con, false, path, store, sshProfilePage); err != nil {
+	if err := showProfileList(t.Context(), con, false, path, store, sshProfilePage, nil); err != nil {
 		t.Fatal(err)
 	}
 	list, err := store.List()
@@ -64,7 +64,7 @@ func TestDeleteConfirmationRechecksRevision(t *testing.T) {
 			_, err := store.Update(ctx, s.Revision, s.DefaultID, func(p *config.SerialConnection) error { p.Port = "updated-port"; return nil })
 			return true, err
 		}}
-	if err := showProfileList(t.Context(), c, false, path, store, serialProfilePage); err != nil {
+	if err := showProfileList(t.Context(), c, false, path, store, serialProfilePage, nil); err != nil {
 		t.Fatal(err)
 	}
 	list, err := store.List()

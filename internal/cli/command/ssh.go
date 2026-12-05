@@ -26,6 +26,16 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 // runSSHAt prefers an existing Host. The foreground owner reserves its
 // listener before opening SSH, and only that owner closes the Manager.
 func runSSHAt(ctx context.Context, args []string, input io.Reader, output io.Writer, interrupts <-chan os.Signal, defaultListen string) (err error) {
+	return runSSHShell(ctx, args, input, output, interrupts, defaultListen, nil)
+}
+
+// reviewedSSH holds effective settings from the selected Matrix snapshot.
+type reviewedSSH struct {
+	profile config.SSHConnection
+	display config.DisplaySettings
+}
+
+func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.Writer, interrupts <-chan os.Signal, defaultListen string, reviewed *reviewedSSH) (err error) {
 	flags := flag.NewFlagSet("ssh", flag.ContinueOnError)
 	flags.SetOutput(output)
 	profileName := flags.String("profile", "", "SSH profile name or CP-ID")
@@ -105,9 +115,15 @@ func runSSHAt(ctx context.Context, args []string, input io.Reader, output io.Wri
 		values := []string(identities)
 		request.IdentityFiles = &values
 	}
-	profile, displaySettings, _, err := config.ResolveSSHConnection(path, *profileName, user, remoteHost, request)
-	if err != nil {
-		return err
+	var profile config.SSHConnection
+	var displaySettings config.DisplaySettings
+	if reviewed != nil {
+		profile, displaySettings = reviewed.profile, reviewed.display
+	} else {
+		profile, displaySettings, _, err = config.ResolveSSHConnection(path, *profileName, user, remoteHost, request)
+		if err != nil {
+			return err
+		}
 	}
 	user, remoteHost = profile.User, profile.Host
 	*port, *terminalType, *keepAliveCount = *profile.Port, *profile.Term, *profile.KeepaliveCount

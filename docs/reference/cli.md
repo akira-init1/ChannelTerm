@@ -570,7 +570,9 @@ The local JSON interface reads and edits ordinary defaults and connection profil
 uses the same local management page for SSH profiles. Both accept `--config PATH`,
 `--plain` for a single table, and `--json` for the versioned profile snapshot.
 Piped input or output selects a single table by default. In a terminal, use
-`1i` for details of the first displayed row, `r` to refresh, and `q` to leave.
+`1` to connect using the first displayed profile, `1i` for its details, `r` to
+refresh, and `q` to leave. A change to either the protocol file or the global
+defaults requires another review before connecting. Detaching returns to the list.
 Opening these lists performs no device discovery, login or Session attachment.
 
 The displayed row number selects a profile in that snapshot. Use `1n=Bench A`

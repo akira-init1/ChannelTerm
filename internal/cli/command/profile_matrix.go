@@ -74,15 +74,39 @@ func runProfileList(ctx context.Context, protocol string, args []string, input i
 	console := standaloneMatrix(input, output, *plain || *jsonMode)
 	switch protocol {
 	case "serial":
-		return showProfileList(ctx, console, *jsonMode, *path, config.SerialStore(*path), serialProfilePage)
+		open := func(d config.UserDefaults, rows config.ProfileList[config.SerialConnection], id string) error {
+			p, _, err := (config.SerialSnapshot{Defaults: d, Profiles: rows}).ResolveConnection(id, config.SerialOverrides{})
+			if err != nil {
+				return err
+			}
+			view := flag.NewFlagSet("view", flag.ContinueOnError)
+			display, err := defineTerminalFlags(view).display(view, p.Display, new(true))
+			if err != nil {
+				return err
+			}
+			return runSharedSerial(ctx, defaultMCPEndpoint, false, p, "", display, input, output, newMCPAttachSession, nil)
+		}
+		return showProfileList(ctx, console, *jsonMode, *path, config.SerialStore(*path), serialProfilePage, open)
 	case "ssh":
-		return showProfileList(ctx, console, *jsonMode, *path, config.SSHStore(*path), sshProfilePage)
+		store := config.SSHStore(*path)
+		open := func(d config.UserDefaults, rows config.ProfileList[config.SSHConnection], id string) error {
+			selected, err := store.Select(rows, id, false)
+			if err != nil {
+				return err
+			}
+			p, display, _, err := config.ResolveSSHSelection(d, selected, "", "", config.SSHSettings{})
+			if err != nil {
+				return err
+			}
+			return runSSHShell(ctx, []string{"--config", *path}, input, output, nil, defaultMCPListen, &reviewedSSH{profile: p, display: display})
+		}
+		return showProfileList(ctx, console, *jsonMode, *path, store, sshProfilePage, open)
 	default:
 		return errors.New("unknown profile protocol")
 	}
 }
 
-func showProfileList[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, jsonMode bool, path string, store config.ProfileStore[T], build func(config.UserDefaults, config.ProfileList[T]) interactive.Page) error {
+func showProfileList[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, jsonMode bool, path string, store config.ProfileStore[T], build func(config.UserDefaults, config.ProfileList[T]) interactive.Page, open func(config.UserDefaults, config.ProfileList[T], string) error) error {
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -100,6 +124,20 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 		}
 		page := build(defaults, list)
 		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
+			if cmd.Key == "" && cmd.ID != "" {
+				current, err := store.List()
+				if err != nil {
+					return false, err
+				}
+				currentDefaults, err := config.ReadDefaults(path)
+				if err != nil {
+					return false, err
+				}
+				if current.Revision != list.Revision || currentDefaults.Revision != defaults.Revision {
+					return false, fmt.Errorf("%w. Enter r to refresh and review the connection settings", config.ErrRevisionConflict)
+				}
+				return true, open(defaults, list, cmd.ID)
+			}
 			if cmd.Key == "i" {
 				p, err := store.Select(list, cmd.ID, false)
 				if err != nil {
@@ -124,7 +162,7 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 }
 
 func profilePage(protocol, title, revision string, properties []profileProperty) interactive.Page {
-	page := interactive.Page{Title: title, Scope: "Saved settings", Prompt: "ChannelTerm:" + protocol + "> ", Revision: revision,
+	page := interactive.Page{Title: title, Scope: "Saved settings", RowDefault: "connect", Prompt: "ChannelTerm:" + protocol + "> ", Revision: revision,
 		RowActions: []interactive.Field{{Key: "e", Label: "Edit", Kind: interactive.ActionField}, {Key: "d", Label: "Delete", Kind: interactive.ActionField}, {Key: "m", Label: "Make default", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}},
 		Actions:    []interactive.Field{{Key: "a", Label: "Add", Kind: interactive.ActionField}, {Key: "da", Label: "Delete all", Kind: interactive.ActionField}, {Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Quit", Kind: interactive.ActionField}},
 	}

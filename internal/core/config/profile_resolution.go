@@ -124,6 +124,13 @@ func ResolveSSHConnection(path, selector, user, host string, request SSHSettings
 			return profile, DisplaySettings{}, nil, err
 		}
 	}
+	return ResolveSSHSelection(defaults, profile, user, host, request)
+}
+
+// ResolveSSHSelection computes login settings from an already selected snapshot.
+// Callers can open exactly the destination displayed to the operator without a
+// second profile lookup. A Channel ID on the profile confers no device access.
+func ResolveSSHSelection(defaults UserDefaults, profile SSHConnection, user, host string, request SSHSettings) (SSHConnection, DisplaySettings, map[string]string, error) {
 	if host != "" {
 		if profile.ID != "" && (profile.Host != host || profile.User != user) {
 			return profile, DisplaySettings{}, nil, errors.New("explicit SSH destination conflicts with selected profile")
@@ -135,7 +142,7 @@ func ResolveSSHConnection(path, selector, user, host string, request SSHSettings
 	}
 	effective, sources := ResolveSSHSettings(defaults.SSH.Defaults.SSHSettings, profile.SSHSettings, request)
 	profile.SSHSettings = effective
-	err = validateSSHConnection(profile)
+	err := validateSSHConnection(profile)
 	// These two rendering modes belong to serial clients. SSH profiles can
 	// affirm UTF-8/text explicitly, but cannot enable a serial-only mode.
 	displayDefaults := defaults.Terminal
