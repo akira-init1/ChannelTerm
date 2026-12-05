@@ -564,6 +564,10 @@ Results distinguish preserved, applied, already published, unpublished and absen
 An unexpected fingerprint or older journal requires manual review. See the
 [desktop workflow](../getting-started/mcp-server.md#desktop-client-setup-and-repair).
 
+## `config`
+
+The local JSON interface reads and edits ordinary defaults and connection profiles. Pass options before the scope and action. Lists and reads return the revision required for mutations. Pass an empty object to resolve a saved profile with its current defaults, or supply explicit request overrides. See the [configuration reference](configuration.md#precedence-and-saving).
+
 ## `serial`
 
 Purpose: open a private, process-owned serial Session and bridge local terminal input and output.

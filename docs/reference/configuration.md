@@ -428,6 +428,14 @@ known_hosts = "~/.ssh/known_hosts"
 
 Explicit connection options override profile fields, user defaults and built-in defaults in that order. An explicit endpoint skips the default profile. An explicit profile and a conflicting endpoint cause an error. An omitted SSH identity list permits default key discovery. An empty list disables discovery. SSH timeouts use Go durations. Zero disables keepalives or write timeouts. Serial display accepts the CLI's canonical encodings and text or hex view. SSH shells use UTF-8 text. Directory transfer mode accepts `ask`, `tar` or `files`. Menu refresh accepts `append`.
 
+Use `channelterm config --help` for the local JSON interface. Mutations require the exact revision returned by a previous read. Pass flags before the scope and action. The read-only `serial resolve` and `ssh resolve` actions take request overrides as JSON on stdin (use `{}` for none) and return effective connection settings and field sources. For example, in PowerShell:
+
+```powershell
+$snapshot = channelterm config ssh list | ConvertFrom-Json
+'{"name":"lab","user":"operator","host":"board.example"}' | channelterm config --revision $snapshot.revision ssh create
+channelterm ssh --profile lab
+```
+
 Create assigns a protocol-prefixed random 128-bit CP-ID. Update retains the ID. Deleting a default profile clears its reference atomically. Updates apply on subsequent reads and connections. Serial `--save NAME` stores the resolved settings before opening hardware. The first profile created this way becomes the serial default.
 
 Each file has an adjacent cross-process lock. Writers re-read and check the content digest under lock, validate the candidate, sync a private same-directory temporary file, replace the destination and read back the result. Unix also syncs the parent directory. Windows sharing violations can prevent replacement. Refresh after conflicts or an uncertain write. External editors can race the final comparison. Re-encoding normalizes formatting and drops comments. Unknown fields, invalid references, malformed TOML and unsupported versions reject ordinary edits.

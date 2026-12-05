@@ -389,7 +389,7 @@ Session Host владеет соединениями и управляет вр�
 
 ## Конфигурация
 
-`config.toml` хранит последовательные профили и политику подключения; `state.json` — управляемые идентификаторы устройств. `http-host.json` выбирает реестр независимых HTTP-клиентов по публичному ID Host. Токены клиентов являются секретными данными: не публикуйте их и не добавляйте в коммиты.
+В `config.toml` хранятся пользовательские значения по умолчанию. Профили последовательного порта и SSH находятся рядом с выбранным файлом настроек в `connections/serial.toml` и `connections/ssh.toml`. `state.json` — управляемые идентификаторы устройств. `http-host.json` выбирает реестр независимых HTTP-клиентов по публичному ID Host. Токены клиентов являются секретными данными: не публикуйте их и не добавляйте в коммиты.
 
 ```powershell
 # Сохранить и повторно использовать последовательный профиль.
@@ -397,14 +397,10 @@ channelterm serial --port COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # Использовать другой config.toml для этой операции.
-channelterm serial --config ./channelterm.toml --profile board
+channelterm config --config ./channelterm.toml serial list
 ```
 
-Часто используемые параметры: `--profile`, `--save`, `--config`, `--port` и `--baud`. MCP Host также
-поддерживает `--connection-policy ask|auto|deny`. Параметр `--config` меняет только выбранный
-`config.toml`, но не стандартные `state.json` и `http-host.json`. См. руководство по
-[последовательным профилям](docs/getting-started/serial-profiles.md) и
-[справочник по конфигурации](docs/reference/configuration.md).
+[последовательным профилям](docs/getting-started/serial-profiles.md) · [справочник по конфигурации](docs/reference/configuration.md)
 
 ## Документация
 

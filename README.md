@@ -388,7 +388,7 @@ Shared references such as `SER-1` are valid only within the owning Host process.
 
 ## Configuration
 
-`config.toml` contains user-owned serial profiles and connection policy; `state.json` stores managed device identity. `http-host.json` selects an independent HTTP client registry using a public Host ID. Client tokens are private credentials; never share or commit them.
+`config.toml` stores user defaults. Serial and SSH profiles live in `connections/serial.toml` and `connections/ssh.toml` beside the selected defaults file. `state.json` stores managed device identity. `http-host.json` selects an independent HTTP client registry using a public Host ID. Client tokens are private credentials; never share or commit them.
 
 ```powershell
 # Save and reuse a serial profile.
@@ -396,14 +396,10 @@ channelterm serial --port COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # Select a different config.toml for this operation.
-channelterm serial --config ./channelterm.toml --profile board
+channelterm config --config ./channelterm.toml serial list
 ```
 
-Common options are `--profile`, `--save`, `--config`, `--port`, and `--baud`; the MCP Host also
-accepts `--connection-policy ask|auto|deny`. `--config` changes only the selected `config.toml`, not
-the default `state.json` or `http-host.json`. See [Serial profiles](docs/getting-started/serial-profiles.md)
-and the [configuration reference](docs/reference/configuration.md) for complete fields, precedence,
-validation, and persistence behavior.
+[Serial profiles](docs/getting-started/serial-profiles.md) · [configuration reference](docs/reference/configuration.md)
 
 ## Documentation
 

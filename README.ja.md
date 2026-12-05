@@ -381,7 +381,7 @@ Session Host は接続と Session のライフサイクルを所有します。S
 
 ## 設定
 
-`config.toml` はシリアル Profile と接続ポリシー、`state.json` は管理対象デバイスの識別情報を保存します。`http-host.json` は公開 Host ID を使って独立した HTTP クライアント登録情報を選択します。クライアント token は秘密情報なので、共有したりコミットしたりしないでください。
+`config.toml` にユーザーの既定値を保存します。シリアルと SSH のプロファイルは、選択した設定ファイルと同じディレクトリの `connections/serial.toml` と `connections/ssh.toml` に保存します。`state.json` は管理対象デバイスの識別情報を保存します。`http-host.json` は公開 Host ID を使って独立した HTTP クライアント登録情報を選択します。クライアント token は秘密情報なので、共有したりコミットしたりしないでください。
 
 ```powershell
 # シリアル Profile を保存して再利用します。
@@ -389,14 +389,10 @@ channelterm serial --port COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # この操作で別の config.toml を使用します。
-channelterm serial --config ./channelterm.toml --profile board
+channelterm config --config ./channelterm.toml serial list
 ```
 
-主なオプションは `--profile`、`--save`、`--config`、`--port`、`--baud` です。MCP Host は
-`--connection-policy ask|auto|deny` にも対応します。`--config` が切り替えるのは選択した
-`config.toml` だけで、既定の `state.json` や `http-host.json` は移動しません。全フィールド、
-優先順位、検証、永続化の動作については[シリアル Profile](docs/getting-started/serial-profiles.md)と
-[設定リファレンス](docs/reference/configuration.md)を参照してください。
+[シリアル Profile](docs/getting-started/serial-profiles.md) · [設定リファレンス](docs/reference/configuration.md)
 
 ## ドキュメント
 

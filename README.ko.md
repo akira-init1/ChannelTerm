@@ -382,7 +382,7 @@ Session Host는 연결과 Session 수명을 소유합니다. Serial 또는 SSH T
 
 ## 설정
 
-`config.toml`은 시리얼 Profile과 연결 정책을, `state.json`은 관리되는 장치 식별 정보를 저장합니다. `http-host.json`은 공개 Host ID로 독립 HTTP 클라이언트 등록 정보를 선택합니다. 클라이언트 token은 비밀 인증 정보이므로 공유하거나 커밋하지 마세요.
+`config.toml`은 사용자 기본값을 저장합니다. 시리얼 및 SSH 프로필은 선택한 설정 파일과 같은 디렉터리의 `connections/serial.toml`과 `connections/ssh.toml`에 저장됩니다. `state.json`은 관리되는 장치 식별 정보를 저장합니다. `http-host.json`은 공개 Host ID로 독립 HTTP 클라이언트 등록 정보를 선택합니다. 클라이언트 token은 비밀 인증 정보이므로 공유하거나 커밋하지 마세요.
 
 ```powershell
 # 시리얼 Profile을 저장하고 다시 사용합니다.
@@ -390,14 +390,10 @@ channelterm serial --port COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # 이 작업에서 다른 config.toml을 사용합니다.
-channelterm serial --config ./channelterm.toml --profile board
+channelterm config --config ./channelterm.toml serial list
 ```
 
-주요 옵션은 `--profile`, `--save`, `--config`, `--port`, `--baud`입니다. MCP Host는
-`--connection-policy ask|auto|deny`도 지원합니다. `--config`는 선택한 `config.toml`만 변경하며
-기본 `state.json`이나 `http-host.json`은 이동하지 않습니다. 전체 필드, 우선순위, 검증 및 영속화
-동작은 [시리얼 Profile](docs/getting-started/serial-profiles.md)과
-[설정 레퍼런스](docs/reference/configuration.md)를 참고하십시오.
+[시리얼 Profile](docs/getting-started/serial-profiles.md) · [설정 레퍼런스](docs/reference/configuration.md)
 
 ## 문서
 

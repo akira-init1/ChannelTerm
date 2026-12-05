@@ -392,7 +392,7 @@ Las referencias compartidas como `SER-1` solo son válidas dentro del proceso Ho
 
 ## Configuración
 
-`config.toml` contiene perfiles serie y la política de conexión; `state.json` guarda las identidades de dispositivos administradas. `http-host.json` selecciona el registro de clientes HTTP independientes mediante un ID público del Host. Los tokens de cliente son secretos: no los compartas ni los incluyas en commits.
+`config.toml` guarda los valores predeterminados del usuario. Los perfiles serie y SSH se guardan en `connections/serial.toml` y `connections/ssh.toml`, junto al archivo de configuración seleccionado. `state.json` guarda las identidades de dispositivos administradas. `http-host.json` selecciona el registro de clientes HTTP independientes mediante un ID público del Host. Los tokens de cliente son secretos: no los compartas ni los incluyas en commits.
 
 ```powershell
 # Guardar y reutilizar un perfil serie.
@@ -400,14 +400,10 @@ channelterm serial --port COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # Usar otro config.toml para esta operación.
-channelterm serial --config ./channelterm.toml --profile board
+channelterm config --config ./channelterm.toml serial list
 ```
 
-Las opciones habituales son `--profile`, `--save`, `--config`, `--port` y `--baud`; el Host MCP
-también acepta `--connection-policy ask|auto|deny`. `--config` solo cambia el `config.toml`
-seleccionado, no los archivos predeterminados `state.json` ni `http-host.json`. Consulta
-[Perfiles serie](docs/getting-started/serial-profiles.md) y la
-[referencia de configuración](docs/reference/configuration.md).
+[Perfiles serie](docs/getting-started/serial-profiles.md) · [referencia de configuración](docs/reference/configuration.md)
 
 ## Documentación
 

@@ -370,7 +370,7 @@ Session Host 擁有連線並管理 Session 生命週期。Serial 或 SSH Transpo
 
 ## 設定
 
-`config.toml` 儲存序列埠 Profile 和連線原則，`state.json` 儲存裝置身分狀態。`http-host.json` 透過公開 Host ID 定位獨立 HTTP 用戶端註冊表。用戶端 token 是私密憑據，請勿分享或提交。
+`config.toml` 儲存使用者預設值。序列埠與 SSH 設定檔分別存放在所選設定檔旁的 `connections/serial.toml` 與 `connections/ssh.toml`。`state.json` 儲存裝置身分狀態。`http-host.json` 透過公開 Host ID 定位獨立 HTTP 用戶端註冊表。用戶端 token 是私密憑據，請勿分享或提交。
 
 ```powershell
 # 儲存並重複使用序列埠 Profile。
@@ -378,13 +378,10 @@ channelterm serial --port COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # 本次操作使用另一個 config.toml。
-channelterm serial --config ./channelterm.toml --profile board
+channelterm config --config ./channelterm.toml serial list
 ```
 
-常用參數包括 `--profile`、`--save`、`--config`、`--port` 與 `--baud`；MCP Host 也支援
-`--connection-policy ask|auto|deny`。`--config` 只會替換所選的 `config.toml`，不會移動預設的
-`state.json` 或 `http-host.json`。完整欄位、優先順序、驗證與持久化行為請參閱
-[序列埠 Profile](docs/getting-started/serial-profiles.md)與[設定參考](docs/reference/configuration.md)。
+[序列埠 Profile](docs/getting-started/serial-profiles.md) · [設定參考](docs/reference/configuration.md)
 
 ## 文件
 

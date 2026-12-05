@@ -392,7 +392,7 @@ Gemeinsame Referenzen wie `SER-1` gelten nur innerhalb des besitzenden Host-Proz
 
 ## Konfiguration
 
-`config.toml` enthält serielle Profile und die Verbindungsrichtlinie; `state.json` speichert verwaltete Geräteidentitäten. `http-host.json` wählt anhand einer öffentlichen Host-ID die unabhängige HTTP-Clientregistrierung aus. Client-Tokens sind geheim und dürfen weder geteilt noch eingecheckt werden.
+`config.toml` speichert die Benutzervorgaben. Serielle und SSH-Profile liegen neben der gewählten Konfigurationsdatei in `connections/serial.toml` und `connections/ssh.toml`. `state.json` speichert verwaltete Geräteidentitäten. `http-host.json` wählt anhand einer öffentlichen Host-ID die unabhängige HTTP-Clientregistrierung aus. Client-Tokens sind geheim und dürfen weder geteilt noch eingecheckt werden.
 
 ```powershell
 # Ein serielles Profil speichern und wiederverwenden.
@@ -400,14 +400,10 @@ channelterm serial --port COM8 --baud 115200 --save board
 channelterm serial --profile board
 
 # Für diesen Vorgang eine andere config.toml verwenden.
-channelterm serial --config ./channelterm.toml --profile board
+channelterm config --config ./channelterm.toml serial list
 ```
 
-Häufige Optionen sind `--profile`, `--save`, `--config`, `--port` und `--baud`. Der MCP-Host
-unterstützt außerdem `--connection-policy ask|auto|deny`. `--config` ändert nur die ausgewählte
-`config.toml`, nicht die standardmäßigen Dateien `state.json` oder `http-host.json`. Siehe
-[Serielle Profile](docs/getting-started/serial-profiles.md) und
-[Konfigurationsreferenz](docs/reference/configuration.md).
+[Serielle Profile](docs/getting-started/serial-profiles.md) · [Konfigurationsreferenz](docs/reference/configuration.md)
 
 ## Dokumentation
 
