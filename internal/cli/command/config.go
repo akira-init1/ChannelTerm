@@ -13,8 +13,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
-// runConfiguration is a local machine interface for the executing OS user.
-// The JSON adapter edits typed settings through the same stores as terminal clients.
+// runConfiguration serves the local Matrix and JSON configuration interfaces.
 func runConfiguration(ctx context.Context, args []string, input io.Reader, output io.Writer) error {
 	flags := flag.NewFlagSet("config", flag.ContinueOnError)
 	flags.SetOutput(output)
@@ -22,7 +21,8 @@ func runConfiguration(ctx context.Context, args []string, input io.Reader, outpu
 	revision := flags.String("revision", "", "revision returned by list/read; required for writes")
 	id := flags.String("id", "", "exact CP-ID for update, delete or default; omit to clear default")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm config [options] serial|ssh list|get|resolve|create|update|delete|delete-all|default")
+		fmt.Fprintln(output, "Usage: channelterm config [--config PATH]")
+		fmt.Fprintln(output, "       channelterm config [options] serial|ssh list|get|resolve|create|update|delete|delete-all|default")
 		fmt.Fprintln(output, "       channelterm config [options] defaults read|update")
 		fmt.Fprintln(output, "Create, update and resolve read one JSON object from stdin. Results are JSON. Refresh after a revision conflict.")
 		flags.PrintDefaults()
@@ -33,15 +33,18 @@ func runConfiguration(ctx context.Context, args []string, input io.Reader, outpu
 		}
 		return err
 	}
-	if flags.NArg() != 2 {
-		return errors.New("config requires a scope and action; see config --help")
-	}
 	if *path == "" {
 		var err error
 		*path, err = config.DefaultPath()
 		if err != nil {
 			return err
 		}
+	}
+	if flags.NArg() == 0 && !flagWasProvided(flags, "revision") && !flagWasProvided(flags, "id") {
+		return showConfiguration(ctx, standaloneMatrix(input, output, false), *path)
+	}
+	if flags.NArg() != 2 {
+		return errors.New("config requires a scope and action; see config --help")
 	}
 	scope, action := flags.Arg(0), flags.Arg(1)
 	if action != "read" && action != "list" && action != "get" && action != "resolve" && *revision == "" {

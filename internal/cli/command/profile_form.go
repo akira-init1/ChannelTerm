@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -28,16 +29,22 @@ func (f profileProperty) field() interactive.Field {
 	return interactive.Field{Key: f.key, Label: f.label, Kind: kind}
 }
 
-var serialProperties = []profileProperty{
-	{"n", "Name", "name", "text"}, {"p", "Port", "port", "text"}, {"b", "Baud", "baud", "int"},
-	{"d", "Data bits", "data_bits", "int"}, {"s", "Stop bits", "stop_bits", "text"}, {"y", "Parity", "parity", "text"}, {"f", "Flow control", "flow_control", "text"}, {"w", "Wake", "wake", "bool"},
+var serialWireFields = []profileProperty{
+	{"b", "Baud", "baud", "int"}, {"d", "Data bits", "data_bits", "int"}, {"s", "Stop bits", "stop_bits", "text"},
+	{"y", "Parity", "parity", "text"}, {"f", "Flow control", "flow_control", "text"}, {"w", "Wake", "wake", "bool"},
+}
+
+var sshWireFields = []profileProperty{
+	{"p", "Port", "port", "int"}, {"t", "Connect timeout", "connect_timeout", "text"}, {"k", "Keepalive", "keepalive_interval", "text"},
+	{"c", "Keepalive count", "keepalive_count", "int"}, {"w", "Write timeout", "write_timeout", "text"}, {"m", "TERM", "term", "text"}, {"o", "Known hosts", "known_hosts", "text"},
+}
+
+var serialProperties = slices.Concat([]profileProperty{{"n", "Name", "name", "text"}, {"p", "Port", "port", "text"}}, serialWireFields, []profileProperty{
 	{"e", "Encoding", "display.encoding", "text"}, {"v", "View", "display.view", "text"}, {"h", "Highlight", "display.highlight", "bool"}, {"t", "Timestamps", "display.timestamps", "bool"}, {"z", "Status bar", "display.status_bar", "bool"},
-}
-var sshProperties = []profileProperty{
-	{"n", "Name", "name", "text"}, {"u", "User", "user", "text"}, {"h", "Host", "host", "text"}, {"p", "Port", "port", "int"},
-	{"t", "Connect timeout", "connect_timeout", "text"}, {"k", "Keepalive", "keepalive_interval", "text"}, {"c", "Keepalive count", "keepalive_count", "int"}, {"w", "Write timeout", "write_timeout", "text"}, {"m", "TERM", "term", "text"}, {"o", "Known hosts", "known_hosts", "text"},
+})
+var sshProperties = slices.Concat([]profileProperty{{"n", "Name", "name", "text"}, {"u", "User", "user", "text"}, {"h", "Host", "host", "text"}}, sshWireFields, []profileProperty{
 	{"l", "Highlight", "display.highlight", "bool"}, {"z", "Status bar", "display.status_bar", "bool"}, {"v", "Timestamps", "display.timestamps", "bool"},
-}
+})
 
 func profileProperties[T config.SerialConnection | config.SSHConnection](v T) (string, []profileProperty) {
 	switch any(v).(type) {

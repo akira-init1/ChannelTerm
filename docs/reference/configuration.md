@@ -428,6 +428,8 @@ known_hosts = "~/.ssh/known_hosts"
 
 Explicit connection options override profile fields, user defaults and built-in defaults in that order. An explicit endpoint skips the default profile. An explicit profile and a conflicting endpoint cause an error. An omitted SSH identity list permits default key discovery. An empty list disables discovery. SSH timeouts use Go durations. Zero disables keepalives or write timeouts. Serial display accepts the CLI's canonical encodings and text or hex view. SSH shells use UTF-8 text. Directory transfer mode accepts `ask`, `tar` or `files`. Menu refresh accepts `append`.
 
+Run `channelterm config` in a terminal to edit user defaults. The Serial, SSH, terminal and file pages save through the same revision-checked store. The CLI page shows the supported append mode. Storage information displays the selected path and revision. After a conflict, refresh and review the values before submitting the edit again. Redirected input never acts as menu keystrokes.
+
 Use `channelterm config --help` for the local JSON interface. Mutations require the exact revision returned by a previous read. Pass flags before the scope and action. The read-only `serial resolve` and `ssh resolve` actions take request overrides as JSON on stdin (use `{}` for none) and return effective connection settings and field sources. For example, in PowerShell:
 
 ```powershell
