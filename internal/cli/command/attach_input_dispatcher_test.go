@@ -1060,3 +1060,27 @@ func TestAttachControlRejectionDiscardsBufferedInputAndDoesNotReplayBatch(t *tes
 		t.Fatal("input replayed", writes)
 	}
 }
+
+type blockingConsoleInput struct{ started, finished chan struct{} }
+
+func (*blockingConsoleInput) Read([]byte) (int, error) { panic("console used an uninterruptible read") }
+func (r *blockingConsoleInput) ReadContext(ctx context.Context, _ []byte) (int, error) {
+	close(r.started)
+	defer close(r.finished)
+	<-ctx.Done()
+	return 0, ctx.Err()
+}
+
+func TestAttachmentJoinsConsoleReaderOnRemoteDisconnect(t *testing.T) {
+	reader := &blockingConsoleInput{make(chan struct{}), make(chan struct{})}
+	client := &fakeAttachSession{readOutputErr: io.ErrUnexpectedEOF, onReadOutput: func() { <-reader.started }}
+	err := runAttach(t.Context(), []string{"fixture"}, reader, io.Discard, func(context.Context, string, string) (attachSession, error) { return client, nil })
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatal(err)
+	}
+	select {
+	case <-reader.finished:
+	default:
+		t.Fatal("a previous console read still owns stdin")
+	}
+}

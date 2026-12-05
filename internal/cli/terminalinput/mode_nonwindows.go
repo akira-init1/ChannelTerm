@@ -3,6 +3,7 @@
 package terminalinput
 
 import (
+	"context"
 	"io"
 
 	"golang.org/x/term"
@@ -28,5 +29,15 @@ func MakeRaw(input io.Reader) (io.Reader, func() error, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return input, func() error { return term.Restore(fd, state) }, nil
+	return rawTerminalReader{Reader: input, fd: fd}, func() error { return term.Restore(fd, state) }, nil
+}
+
+type rawTerminalReader struct {
+	io.Reader
+	fd int
+}
+
+// ReadContext stops polling on cancellation before another prompt takes stdin.
+func (r rawTerminalReader) ReadContext(ctx context.Context, data []byte) (int, error) {
+	return readTerminal(ctx, r.fd, data)
 }

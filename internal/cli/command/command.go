@@ -1282,6 +1282,7 @@ func forwardInputWithPromptTimestampContext(ctx context.Context, input io.Reader
 }, console io.Writer, writeLocal func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc, paused *pausedOutput) {
 	controller := interactive.NewController(interactive.DefaultEscapeByte)
 	pump := newAttachInputPumpContext(ctx, input)
+	defer pump.stop()
 	for {
 		result, ok := pump.next(ctx)
 		if !ok || result.err != nil || len(result.data) == 0 {

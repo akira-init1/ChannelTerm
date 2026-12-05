@@ -3,6 +3,7 @@
 package terminalinput
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"unsafe"
@@ -69,7 +70,7 @@ type fakeWindowsConsoleEvents struct {
 	characters []uint16
 }
 
-func (*fakeWindowsConsoleEvents) Wait() error {
+func (*fakeWindowsConsoleEvents) Wait(context.Context) error {
 	return nil
 }
 
@@ -86,7 +87,7 @@ func (s *fakeWindowsConsoleEvents) Consume(count int) error {
 	return nil
 }
 
-func (s *fakeWindowsConsoleEvents) ReadUTF16(limit int) ([]uint16, error) {
+func (s *fakeWindowsConsoleEvents) ReadUTF16(_ context.Context, limit int) ([]uint16, error) {
 	if len(s.characters) == 0 {
 		return nil, errors.New("unexpected ReadUTF16 call")
 	}

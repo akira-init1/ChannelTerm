@@ -28,6 +28,7 @@ const (
 // local Ctrl+C can cancel only that transfer without ending the attachment.
 type attachInputPump struct {
 	results <-chan attachInputResult
+	stop    func()
 	mu      sync.Mutex
 	pending []byte
 }
@@ -45,12 +46,25 @@ func newAttachInputPump(input io.Reader) attachInputPump {
 // newAttachInputPumpContext isolates a potentially blocking Reader while
 // allowing result delivery to stop with its owning command Context.
 func newAttachInputPumpContext(ctx context.Context, input io.Reader) attachInputPump {
+	ctx, cancel := context.WithCancel(ctx)
 	results := make(chan attachInputResult)
+	done := make(chan struct{})
+	contextReader, cancellable := input.(interface {
+		ReadContext(context.Context, []byte) (int, error)
+	})
+	read := input.Read
+	if cancellable {
+		read = func(data []byte) (int, error) { return contextReader.ReadContext(ctx, data) }
+	}
 	go func() {
+		defer close(done)
 		defer close(results)
 		buffer := make([]byte, 4*1024)
 		for {
-			n, err := input.Read(buffer)
+			if ctx.Err() != nil {
+				return
+			}
+			n, err := read(buffer)
 			if n > 0 {
 				data := append([]byte(nil), buffer[:n]...)
 				if !sendAttachInputResult(ctx, results, attachInputResult{data: data, readAt: time.Now()}) {
@@ -63,7 +77,14 @@ func newAttachInputPumpContext(ctx context.Context, input io.Reader) attachInput
 			}
 		}
 	}()
-	return attachInputPump{results: results}
+	return attachInputPump{results: results, stop: func() {
+		cancel()
+		// An embedded caller can supply an arbitrary blocking io.Reader. Real
+		// consoles support cancellation and must release stdin before we return.
+		if cancellable {
+			<-done
+		}
+	}}
 }
 
 // sendAttachInputResult prevents a completed attachment or direct serial
@@ -129,6 +150,7 @@ func forwardAttachInputWithInterrupts(ctx context.Context, input io.Reader, term
 // UI text distinct from status blocks that must begin at a line boundary.
 func forwardAttachInputWithPresentation(ctx context.Context, input io.Reader, terminal attachSession, console io.Writer, writeLocal func([]byte) error, writeStatus func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc, interrupts <-chan os.Signal, paused *pausedOutput, remoteWriter func([]byte) error) {
 	pump := newAttachInputPumpContext(ctx, input)
+	defer pump.stop()
 	dispatcher := newAttachInputDispatcherWithPumpAndInterrupts(ctx, &pump, terminal, writeLocal, togglePromptTimestamp, cancel, runAttachShortcutFileTransfer, interrupts)
 	dispatcher.writeStatus = writeStatus
 	dispatcher.paused = paused

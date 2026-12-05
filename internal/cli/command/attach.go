@@ -238,7 +238,7 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 	attachCtx, cancel := context.WithCancel(ctx)
 	var activityWait sync.WaitGroup
 	var eventWait sync.WaitGroup
-	var ownerInputDone chan struct{}
+	var inputDone chan struct{}
 	originalOutput := output
 	if bar != nil {
 		output = bar
@@ -261,8 +261,8 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 	defer func() {
 		cancel()
 		stopStatus()
-		if ownerInputDone != nil {
-			<-ownerInputDone
+		if inputDone != nil {
+			<-inputDone
 		}
 		activityWait.Wait()
 		eventWait.Wait()
@@ -368,18 +368,18 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 			return err
 		}
 	}
-	if onInputEnd != nil {
-		ownerInputDone = make(chan struct{})
-		go func() {
-			defer close(ownerInputDone)
+	inputDone = make(chan struct{})
+	go func() {
+		defer close(inputDone)
+		if onInputEnd != nil {
 			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, onInputEnd, paused)
-		}()
-	} else {
-		writer := encodedTerminalWriter{target: attached, codec: codec}
-		go forwardAttachInputWithPresentation(attachCtx, input, attached, originalOutput, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, paused, func(data []byte) error {
+			return
+		}
+		writer := encodedTerminalWriter{target: contextAttachWriter{ctx: attachCtx, terminal: attached}, codec: codec}
+		forwardAttachInputWithPresentation(attachCtx, input, attached, originalOutput, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, paused, func(data []byte) error {
 			return writeSession(writer, session.ActorUser, data)
 		})
-	}
+	}()
 	events, hasEvents := attached.(attachEventSession)
 	if hasEvents {
 		eventChunk, eventErr := events.ReadRecentEvents(session.DefaultEventBufferCapacity)
@@ -442,6 +442,8 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 				// The Activity observer shares the local Writer. Wait for its context
 				// cancellation before emitting the detach status so local-only blocks
 				// cannot interleave with this final terminal status line.
+				cancel()
+				<-inputDone
 				activityWait.Wait()
 				eventWait.Wait()
 				if flushErr := flushTerminalOutput(); flushErr != nil {

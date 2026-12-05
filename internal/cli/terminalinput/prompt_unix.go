@@ -17,37 +17,42 @@ import (
 func promptByteReader(ctx context.Context, input *os.File, _ bool) func() (byte, error) {
 	fd := int(input.Fd())
 	return func() (byte, error) {
-		for {
-			if err := ctx.Err(); err != nil {
-				return 0, err
-			}
-			fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
-			n, err := unix.Poll(fds, 50)
-			if errors.Is(err, unix.EINTR) {
-				continue
-			}
-			if err != nil {
-				return 0, err
-			}
-			if n == 0 {
-				continue
-			}
-			if fds[0].Revents&unix.POLLNVAL != 0 {
-				return 0, os.ErrClosed
-			}
-			var b [1]byte
-			n, err = unix.Read(fd, b[:])
-			if errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN) {
-				continue
-			}
-			if err != nil {
-				return 0, err
-			}
-			if n == 0 {
-				return 0, io.EOF
-			}
-			return b[0], nil
+		var b [1]byte
+		_, err := readTerminal(ctx, fd, b[:])
+		return b[0], err
+	}
+}
+
+func readTerminal(ctx context.Context, fd int, data []byte) (int, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return 0, err
 		}
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		n, err := unix.Poll(fds, 50)
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			continue
+		}
+		if fds[0].Revents&unix.POLLNVAL != 0 {
+			return 0, os.ErrClosed
+		}
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		n, err = unix.Read(fd, data)
+		if errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN) {
+			continue
+		}
+		if err == nil && n == 0 {
+			err = io.EOF
+		}
+		return n, err
 	}
 }
 

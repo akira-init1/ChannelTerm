@@ -45,7 +45,7 @@ func forwardSSHOwnerInput(ctx context.Context, input io.Reader, terminal attachS
 				if ctx.Err() != nil {
 					return
 				}
-				err := writeSession(sshOwnerWriter{ctx: item.ctx, terminal: terminal}, session.ActorUser, item.data)
+				err := writeSession(contextAttachWriter{ctx: item.ctx, terminal: terminal}, session.ActorUser, item.data)
 				pending.Add(-1)
 				if err != nil {
 					epoch.Add(1)
@@ -64,6 +64,7 @@ func forwardSSHOwnerInput(ctx context.Context, input io.Reader, terminal attachS
 	}()
 	defer func() { shutdown(); <-done }()
 	pump := newAttachInputPumpContext(ctx, input)
+	defer pump.stop()
 	// A file shortcut must not overtake already queued shell input. Waiting
 	// happens in its existing cancellable worker, so local controls stay live.
 	runner := func(ctx context.Context, terminal attachSession, output io.Writer, cancelRequested func() bool, direction, first, second string) error {
@@ -112,16 +113,15 @@ func forwardSSHOwnerInput(ctx context.Context, input io.Reader, terminal attachS
 	d.run()
 }
 
-// sshOwnerWriter cancels the local MCP request independently of closing the
-// owned remote Channel. Closing only SSH must not leave an HTTP write waiting
-// for a response while shutdown is joining the input worker.
-type sshOwnerWriter struct {
+// contextAttachWriter cancels an attachment request without closing the shared
+// Session, allowing the input dispatcher to join before console restoration.
+type contextAttachWriter struct {
 	ctx      context.Context
 	terminal attachSession
 }
 
 // Write uses the attachment's contextual request API when available.
-func (w sshOwnerWriter) Write(request session.WriteRequest) (int, error) {
+func (w contextAttachWriter) Write(request session.WriteRequest) (int, error) {
 	if err := w.ctx.Err(); err != nil {
 		return 0, err
 	}

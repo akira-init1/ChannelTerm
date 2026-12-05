@@ -105,7 +105,9 @@ Activity records actor and confirmed bytes but actor metadata is not sent to the
 Each CLI view buffers its own paused display after file/debug filtering and before character
 decoding. Its output and event cursors continue to advance while the operator uses a local
 menu. Other readers retain independent cursors. The [CLI reference](../reference/cli.md)
-describes replay limits and recovery after a gap.
+describes replay limits and recovery after a gap. On detach or disconnect, the
+CLI cancels the active console read and joins its input dispatcher before
+restoring the terminal. The next local management prompt then owns stdin.
 
 ## Session events
 

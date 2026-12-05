@@ -3,8 +3,11 @@
 package terminalinput
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"runtime"
+	"time"
 	"unicode/utf16"
 	"unicode/utf8"
 	"unsafe"
@@ -17,6 +20,7 @@ const windowsInputRecordBatch = 32
 var (
 	windowsKernel32         = windows.NewLazySystemDLL("kernel32.dll")
 	windowsPeekConsoleInput = windowsKernel32.NewProc("PeekConsoleInputW")
+	cancelSynchronousIO     = windowsKernel32.NewProc("CancelSynchronousIo")
 	windowsReadConsoleInput = windowsKernel32.NewProc("ReadConsoleInputW")
 )
 
@@ -31,10 +35,10 @@ type windowsConsoleReader struct {
 }
 
 type windowsConsoleEventSource interface {
-	Wait() error
+	Wait(context.Context) error
 	Peek() ([]windowsInputRecord, error)
 	Consume(int) error
-	ReadUTF16(int) ([]uint16, error)
+	ReadUTF16(context.Context, int) ([]uint16, error)
 }
 
 type win32ConsoleEventSource struct {
@@ -46,10 +50,19 @@ func newWindowsConsoleReader(handle windows.Handle) io.Reader {
 }
 
 func (r *windowsConsoleReader) Read(data []byte) (int, error) {
+	return r.ReadContext(context.Background(), data)
+}
+
+// ReadContext preserves native VT translation and cancels an outstanding
+// console wait or synchronous ReadConsole when the attachment ends.
+func (r *windowsConsoleReader) ReadContext(ctx context.Context, data []byte) (int, error) {
 	if len(data) == 0 {
 		return 0, nil
 	}
 	for {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
 		if len(r.pendingBytes) > 0 {
 			count := copy(data, r.pendingBytes)
 			r.pendingBytes = r.pendingBytes[count:]
@@ -57,7 +70,7 @@ func (r *windowsConsoleReader) Read(data []byte) (int, error) {
 		}
 
 		if r.pendingHighSurrogate == 0 {
-			if err := r.events.Wait(); err != nil {
+			if err := r.events.Wait(ctx); err != nil {
 				return 0, err
 			}
 		}
@@ -92,7 +105,7 @@ func (r *windowsConsoleReader) Read(data []byte) (int, error) {
 			}
 			continue
 		}
-		characters, err := r.events.ReadUTF16(readLimit)
+		characters, err := r.events.ReadUTF16(ctx, readLimit)
 		if err != nil {
 			return 0, err
 		}
@@ -116,11 +129,19 @@ func (r *windowsConsoleReader) appendUTF16(characters []uint16) {
 	}
 }
 
-func (s win32ConsoleEventSource) Wait() error {
-	if _, err := windows.WaitForSingleObject(s.handle, windows.INFINITE); err != nil {
-		return fmt.Errorf("wait for console input: %w", err)
+func (s win32ConsoleEventSource) Wait(ctx context.Context) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		status, err := windows.WaitForSingleObject(s.handle, 50)
+		if err != nil {
+			return fmt.Errorf("wait for console input: %w", err)
+		}
+		if status != uint32(windows.WAIT_TIMEOUT) {
+			return nil
+		}
 	}
-	return nil
 }
 
 func (s win32ConsoleEventSource) Peek() ([]windowsInputRecord, error) {
@@ -159,7 +180,42 @@ func (s win32ConsoleEventSource) Consume(count int) error {
 	return nil
 }
 
-func (s win32ConsoleEventSource) ReadUTF16(limit int) ([]uint16, error) {
+func (s win32ConsoleEventSource) ReadUTF16(ctx context.Context, limit int) ([]uint16, error) {
+	// A navigation or partial UTF-16 record can wake a wait without completing
+	// ReadConsole. Cancel only this reader's synchronous I/O. Pin the thread
+	// until its cancellation callback has joined so it cannot cancel later work.
+	if ctx.Done() != nil {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		thread, err := windows.OpenThread(windows.THREAD_TERMINATE, false, windows.GetCurrentThreadId())
+		if err != nil {
+			return nil, err
+		}
+		defer windows.CloseHandle(thread)
+		finished, joined := make(chan struct{}), make(chan struct{})
+		stop := context.AfterFunc(ctx, func() {
+			defer close(joined)
+			tick := time.NewTicker(10 * time.Millisecond)
+			defer tick.Stop()
+			for {
+				cancelSynchronousIO.Call(uintptr(thread))
+				select {
+				case <-finished:
+					return
+				case <-tick.C:
+				}
+			}
+		})
+		defer func() {
+			close(finished)
+			if !stop() {
+				<-joined
+			}
+		}()
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
 	characters := make([]uint16, limit)
 	var count uint32
 	if err := windows.ReadConsole(s.handle, &characters[0], uint32(len(characters)), &count, nil); err != nil {
