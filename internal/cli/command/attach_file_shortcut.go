@@ -26,6 +26,7 @@ const (
 type attachInputPump struct {
 	results <-chan attachInputResult
 	stop    func()
+	restart func(*attachInputPump) error
 }
 
 type attachInputResult struct {
@@ -41,6 +42,7 @@ func newAttachInputPump(input io.Reader) attachInputPump {
 // newAttachInputPumpContext isolates a potentially blocking Reader while
 // allowing result delivery to stop with its owning command Context.
 func newAttachInputPumpContext(ctx context.Context, input io.Reader) attachInputPump {
+	parent := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	results := make(chan attachInputResult)
 	done := make(chan struct{})
@@ -72,7 +74,7 @@ func newAttachInputPumpContext(ctx context.Context, input io.Reader) attachInput
 			}
 		}
 	}()
-	return attachInputPump{results: results, stop: func() {
+	pump := attachInputPump{results: results, stop: func() {
 		cancel()
 		// An embedded caller can supply an arbitrary blocking io.Reader. Real
 		// consoles support cancellation and must release stdin before we return.
@@ -80,6 +82,17 @@ func newAttachInputPumpContext(ctx context.Context, input io.Reader) attachInput
 			<-done
 		}
 	}}
+	if console, ok := input.(interface{ DiscardQueued(context.Context) error }); cancellable && ok {
+		pump.restart = func(p *attachInputPump) error {
+			p.stop()
+			if err := console.DiscardQueued(parent); err != nil {
+				return err
+			}
+			*p = newAttachInputPumpContext(parent, input)
+			return nil
+		}
+	}
+	return pump
 }
 
 // sendAttachInputResult prevents a completed attachment or direct serial
@@ -110,12 +123,12 @@ func forwardAttachInputWithInterrupts(ctx context.Context, input io.Reader, term
 
 // forwardAttachInputWithPresentation routes input while keeping ordinary local
 // UI text distinct from status blocks that must begin at a line boundary.
-func forwardAttachInputWithPresentation(ctx context.Context, input io.Reader, terminal attachSession, console io.Writer, writeLocal func([]byte) error, writeStatus func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc, interrupts <-chan os.Signal, paused *pausedOutput, remoteWriter func([]byte) error) {
+func forwardAttachInputWithPresentation(ctx context.Context, input io.Reader, terminal attachSession, console io.Writer, writeLocal func([]byte) error, writeStatus func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc, interrupts <-chan os.Signal, view *attachmentMenuView, remoteWriter func([]byte) error) {
 	pump := newAttachInputPumpContext(ctx, input)
-	defer pump.stop()
+	defer func() { pump.stop() }()
 	dispatcher := newAttachInputDispatcherWithPumpAndInterrupts(ctx, &pump, terminal, writeLocal, togglePromptTimestamp, cancel, runAttachShortcutFileTransfer, interrupts)
 	dispatcher.writeStatus = writeStatus
-	dispatcher.paused = paused
+	dispatcher.setMenuView(view)
 	dispatcher.console = console
 	dispatcher.writeRemote = remoteWriter
 	dispatcher.run()

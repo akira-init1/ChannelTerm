@@ -41,3 +41,8 @@ type rawTerminalReader struct {
 func (r rawTerminalReader) ReadContext(ctx context.Context, data []byte) (int, error) {
 	return readTerminal(ctx, r.fd, data)
 }
+
+// DiscardQueued drops bytes typed before a sensitive local prompt.
+func (r rawTerminalReader) DiscardQueued(ctx context.Context) error {
+	return discardTerminalBytes(ctx, r.fd)
+}

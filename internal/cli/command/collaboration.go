@@ -14,7 +14,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
 
-func runCollab(ctx context.Context, args []string, out io.Writer) error {
+func runCollab(ctx context.Context, args []string, input io.Reader, out io.Writer) error {
 	const usage = "Usage: channelterm collab start --agent ID (--channel ID | --session ID) --registration GENERATION --effects terminal.exec,terminal.write [--duration fixed|2h|manual]\n       channelterm collab list\n       channelterm collab status|pause|resume|end ID\nAll actions accept --endpoint MCP_URL. All runs using this Agent issuance can submit independent operations. fixed = 1h. Private control remains operation-specific."
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
 		_, err := fmt.Fprintln(out, usage)
@@ -34,6 +34,8 @@ func runCollab(ctx context.Context, args []string, out io.Writer) error {
 		f.StringVar(&q.Duration, "duration", "fixed", "fixed, custom duration or manual")
 		f.Func("effects", "comma-separated terminal permissions", func(value string) error { q.Effects = strings.Split(value, ","); return nil })
 	case "list":
+		return runCollaborationList(ctx, args, input, out)
+
 	case "status", "pause", "resume", "end":
 		if len(args) == 0 || !strings.HasPrefix(args[0], "CA-") {
 			return errors.New("expected original collaboration ID before options")
@@ -48,24 +50,32 @@ func runCollab(ctx context.Context, args []string, out io.Writer) error {
 	if f.NArg() != 0 {
 		return errors.New("unexpected collaboration arguments")
 	}
-	resp, err := channelManagementRequest(ctx, *endpoint, guiapi.CollaborationPath, q)
+	rows, err := requestCollaborations(ctx, *endpoint, q)
 	if err != nil {
 		return err
+	}
+	return json.NewEncoder(out).Encode(rows)
+}
+
+func requestCollaborations(ctx context.Context, endpoint string, q app.CollaborationRequest) ([]app.Collaboration, error) {
+	resp, err := channelManagementRequest(ctx, endpoint, guiapi.CollaborationPath, q)
+	if err != nil {
+		return nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		detail, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("collaboration rejected (HTTP %d): %q", resp.StatusCode, strings.TrimSpace(string(detail)))
+		return nil, fmt.Errorf("collaboration rejected (HTTP %d): %q", resp.StatusCode, strings.TrimSpace(string(detail)))
 	}
 	var rows []app.Collaboration
 	d := json.NewDecoder(io.LimitReader(resp.Body, 1<<20))
 	if d.Decode(&rows) != nil || d.Decode(new(any)) != io.EOF || rows == nil || q.Action != "list" && len(rows) != 1 {
-		return errors.New("invalid collaboration receipt")
+		return nil, errors.New("invalid collaboration receipt")
 	}
 	for _, row := range rows {
 		if !strings.HasPrefix(row.ID, "CA-") || q.ID != "" && row.ID != q.ID || row.AgentID == "" || row.Registration == "" || q.Action == "start" && (row.AgentID != q.AgentID || row.Registration != q.Registration || row.State != "active") {
-			return errors.New("invalid collaboration scope in receipt")
+			return nil, errors.New("invalid collaboration scope in receipt")
 		}
 	}
-	return json.NewEncoder(out).Encode(rows)
+	return rows, nil
 }

@@ -145,7 +145,7 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 - `Ctrl+] q` exits the local terminal client.
 - `Ctrl+] ?` displays local escape help.
 - `Ctrl+] ]` sends a literal `Ctrl+]` byte (`0x1d`) to the remote terminal.
-- `Ctrl+] t` toggles local-only `[HH:MM:SS]` timestamps before recognized shell prompts. It is off
+- `Ctrl+] s` opens Settings. Use `t+` or `t-` to change local-only `[HH:MM:SS]` timestamps before recognized shell prompts. It is off
   by default and does not timestamp ordinary output or change Session data.
 - `Ctrl+] f` is available in shared terminal views. Private `serial PORT --private` connections report that file transfer requires shared attach. See
   [file transfer](file-transfer.md) for the shared workflow.

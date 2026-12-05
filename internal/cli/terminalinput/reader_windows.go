@@ -230,3 +230,22 @@ func windowsConsoleCallError(operation string, err error) error {
 	}
 	return fmt.Errorf("%s: %w", operation, err)
 }
+
+// DiscardQueued runs after the sole console reader has joined. Clear both its
+// UTF-8 tail and the native event queue before soliciting a fresh confirmation.
+func (r *windowsConsoleReader) DiscardQueued(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	r.pendingBytes = nil
+	r.pendingHighSurrogate = 0
+	source, ok := r.events.(win32ConsoleEventSource)
+	if !ok {
+		return fmt.Errorf("native console queue unavailable")
+	}
+	result, _, err := flushConsoleInput.Call(uintptr(source.handle))
+	if result == 0 {
+		return windowsConsoleCallError("discard queued console input", err)
+	}
+	return nil
+}

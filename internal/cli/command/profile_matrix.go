@@ -81,6 +81,7 @@ func runProfileList(ctx context.Context, protocol string, args []string, input i
 			}
 			view := flag.NewFlagSet("view", flag.ContinueOnError)
 			display, err := defineTerminalFlags(view).display(view, p.Display, new(true))
+			display.configPath = *path
 			if err != nil {
 				return err
 			}

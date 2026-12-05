@@ -60,6 +60,7 @@ type terminalCommandActivity interface {
 // attachInputPump is its sole stdin/Console reader; menu, path, and transfer
 // modes consume only the pump's ordered results and never read stdin directly.
 type attachInputDispatcher struct {
+	menuView           *attachmentMenuView
 	paused             *pausedOutput
 	keepCheckpoint     bool
 	listingCheckpoints bool
@@ -205,7 +206,11 @@ func (d *attachInputDispatcher) dispatchInterrupt(interrupt os.Signal) bool {
 // handleControlC is the single mode-aware Ctrl+C decision for both a raw byte
 // and a process-level Console interruption.
 func (d *attachInputDispatcher) handleControlC() bool {
-	if d.terminalCommandInputActive() {
+	if d.mode == attachInputModeControlConfirm {
+		d.confirmControlRequest(false)
+		return true
+	}
+	if d.mode == attachInputModeAttach && !d.controller.MenuOpen() && d.terminalCommandInputActive() {
 		return d.ignoreTerminalCommandInput()
 	}
 	if d.mode != attachInputModeFileTransfer && time.Now().Before(d.ignoreControlCUntil) {
@@ -215,6 +220,9 @@ func (d *attachInputDispatcher) handleControlC() bool {
 	case attachInputModeDirectoryChoice:
 		d.answerDirectoryChoice(0x1b)
 	case attachInputModeAttach:
+		if d.controller.MenuOpen() {
+			return d.dispatchAttach([]byte{3})
+		}
 		if d.beginExternalTransferCancellationConfirmation() {
 			return true
 		}
@@ -255,8 +263,15 @@ func (d *attachInputDispatcher) dispatch(data []byte) bool {
 	}
 	for len(data) > 0 {
 		if data[0] == 0x03 {
+			if d.mode == attachInputModeAttach && d.controller.MenuOpen() {
+				return d.dispatchAttach(data)
+			}
+			previous := d.mode
 			if !d.handleControlC() {
 				return false
+			}
+			if d.mode != previous || previous != attachInputModeAttach {
+				return true
 			}
 			data = data[1:]
 			continue
@@ -304,6 +319,9 @@ func (d *attachInputDispatcher) dispatch(data []byte) bool {
 			// this input batch rather than treating it as transfer input.
 			return true
 		}
+		if d.mode == attachInputModeAttach {
+			return true
+		} // A cancelled local prompt owns the remaining paste.
 		data = data[1:]
 	}
 	return true
@@ -340,14 +358,32 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 		remote = remote[:0]
 		return true
 	}
+	_, checksExternalTransfer := d.terminal.(fileTransferCancelController)
 	for index, value := range data {
+		wasMenu := d.controller.MenuOpen()
+		if value == 3 && !wasMenu && len(data) > 1 && (checksExternalTransfer || d.mode != attachInputModeAttach) {
+			if !flushRemote() {
+				return false
+			}
+			previous := d.mode
+			if !d.handleControlC() {
+				return false
+			}
+			if previous != attachInputModeAttach || d.mode != previous {
+				return true
+			}
+			continue
+		}
 		for _, action := range d.controller.Process([]byte{value}) {
 			switch action.Kind {
 			case interactive.ActionRemote:
 				remote = append(remote, action.Data...)
+				if wasMenu {
+					return flushRemote()
+				}
 			case interactive.ActionEscapePending:
 				d.paused.pause()
-				if !flushRemote() || d.writeLocal == nil || d.writeLocal(escapePendingText) != nil {
+				if !flushRemote() || d.writeLocal == nil || d.drawMenu() != nil {
 					d.cancelAttach()
 					return false
 				}
@@ -356,6 +392,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 					d.cancelAttach()
 					return false
 				}
+				return true
 			case interactive.ActionQuit:
 				if d.mode == attachInputModeFileTransfer {
 					d.beginTransferCancellationConfirmation()
@@ -363,6 +400,13 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 				}
 				if !flushRemote() {
 					d.cancelAttach()
+					return false
+				}
+				if d.menuView != nil && d.menuView.quitImpact != "" {
+					yes, err := d.localConsole().confirm(d.ctx, d.menuView.quitImpact+" [y/N] ")
+					if err != nil || !yes {
+						return d.afterPage(err)
+					}
 				}
 				d.cancelAttach()
 				return false
@@ -371,33 +415,19 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 					d.cancelAttach()
 					return false
 				}
-			case interactive.ActionTogglePromptTimestamp:
-				if !flushRemote() || d.togglePromptTimestamp == nil || d.togglePromptTimestamp() != nil {
-					d.cancelAttach()
-					return false
-				}
-			case interactive.ActionTakeControl, interactive.ActionAllowAI, interactive.ActionControlResult:
+				return true
+			case interactive.ActionLocalPage:
 				if !flushRemote() {
 					return false
 				}
-				if d.mode == attachInputModeFileTransfer {
-					if action.Kind == interactive.ActionTakeControl {
-						d.beginTransferCancellationConfirmation()
-					}
-					return true
-				}
-				if d.controlDone != nil {
-					return true
-				}
-				d.beginControlRequest(action.Kind)
-				return true
+				return d.openManagementPage(action.Command)
 			case interactive.ActionFileTransfer:
 				if d.terminal == nil {
 					if !flushRemote() || d.writeLocal == nil || d.writeLocal(fileTransferUnavailableText) != nil {
 						d.cancelAttach()
 						return false
 					}
-					continue
+					return true
 				}
 				if d.mode != attachInputModeAttach || d.controlInputPaused || d.terminalCommandInputActive() {
 					return true
@@ -411,6 +441,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 					d.cancelAttach()
 					return false
 				}
+				return true
 			}
 		}
 	}
@@ -636,11 +667,24 @@ func (d *attachInputDispatcher) startTransfer(direction, firstPath, secondPath s
 	}()
 }
 
+// prepareConfirmation consumes queued native input before a fresh decision.
+func (d *attachInputDispatcher) prepareConfirmation() bool {
+	if d.pump != nil && d.pump.restart != nil {
+		if err := d.pump.restart(d.pump); err != nil {
+			d.controlNotice("Could not prepare console confirmation.")
+			d.cancelAttach()
+			return false
+		}
+	}
+	d.discardControlInput()
+	return true
+}
+
 // beginTransferCancellationConfirmation pauses the worker at its next safe
 // block boundary and asks locally before converting that pause into a cancel.
 // The file-transfer lease remains held while the answer is pending.
 func (d *attachInputDispatcher) beginTransferCancellationConfirmation() {
-	if d.transferCancellation == nil || !d.transferCancellation.BeginConfirmation() {
+	if d.transferCancellation == nil || !d.prepareConfirmation() || !d.transferCancellation.BeginConfirmation() {
 		return
 	}
 	d.mode = attachInputModeFileTransferCancelConfirm
@@ -673,6 +717,10 @@ func (d *attachInputDispatcher) beginExternalTransferCancellationConfirmation() 
 		return false
 	}
 	d.externalCancelRequest = requestID
+	if !d.prepareConfirmation() {
+		d.abandonExternalTransferCancellation()
+		return true
+	}
 	d.externalCancelDeadline = deadline
 	d.externalCancelTimer = time.NewTimer(time.Until(deadline))
 	d.mode = attachInputModeFileTransferCancelConfirm

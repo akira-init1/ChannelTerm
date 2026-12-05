@@ -46,10 +46,14 @@ func TestSSHUnknownPromptAndEchoBeforeEnter(t *testing.T) {
 			go func() { done <- Run(ctx, append([]string{"ssh"}, args...), input, &output, io.Discard) }()
 			waitSSHOutput(t, &output, "vendor console [A] ? ")
 			if timestamps {
-				if _, err := writer.Write([]byte{0x1d, 't'}); err != nil {
+				if _, err := writer.Write([]byte{0x1d, 's'}); err != nil {
 					t.Fatal(err)
 				}
+				waitSSHOutput(t, &output, "ChannelTerm:settings> ")
+				writer.Write([]byte("t+\r"))
 				waitSSHOutput(t, &output, "Prompt timestamps: ON")
+				writer.Write([]byte("q\r"))
+				writer.Write([]byte{27})
 			}
 			if _, err := writer.Write([]byte{'\r'}); err != nil {
 				t.Fatal(err)
@@ -62,6 +66,10 @@ func TestSSHUnknownPromptAndEchoBeforeEnter(t *testing.T) {
 			}
 			waitSSHOutput(t, &output, "next vendor [B] ? echo ERROR\b \b")
 			if _, err := writer.Write([]byte{0x1d, 'q'}); err != nil {
+				t.Fatal(err)
+			}
+			waitSSHOutput(t, &output, "close its Sessions? [y/N]")
+			if _, err := writer.Write([]byte("y\r")); err != nil {
 				t.Fatal(err)
 			}
 			select {

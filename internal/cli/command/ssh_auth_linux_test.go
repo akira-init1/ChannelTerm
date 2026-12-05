@@ -71,6 +71,8 @@ func TestSSHInteractiveAuthentication(t *testing.T) {
 				owner.write("uname -a\n")
 				owner.wait(0, "Linux test-kernel")
 				owner.write("\x1dq")
+				owner.wait(0, "close its Sessions? [y/N]")
+				owner.write("y\r")
 				owner.waitExit(true)
 			}
 			if strings.Contains(owner.output.String(), "fixture-password") || strings.Contains(owner.output.String(), "fixture-wrong-password") {

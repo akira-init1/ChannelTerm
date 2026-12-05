@@ -72,6 +72,10 @@ func (d *attachInputDispatcher) discardControlInput() {
 	d.discardBefore = time.Now()
 }
 func (d *attachInputDispatcher) beginControlRequest(kind interactive.ActionKind) {
+	d.beginReviewedControlRequest(kind, nil)
+}
+
+func (d *attachInputDispatcher) beginReviewedControlRequest(kind interactive.ActionKind, reviewed *app.ControlStatus) {
 	client, ok := d.terminal.(attachControlClient)
 	if !ok {
 		d.controlNotice("Shared control is unavailable.")
@@ -95,11 +99,18 @@ func (d *attachInputDispatcher) beginControlRequest(kind interactive.ActionKind)
 		d.controlNotice("Control status unavailable: " + err.Error())
 		return
 	}
+	if reviewed != nil && (reviewed.SessionID != target.SessionID || reviewed.Version != target.Version || reviewed.OperationID != target.OperationID) {
+		d.controlNotice("Control changed; refresh and review the operation.")
+		return
+	}
 	action := "takeover"
 	warning := "Stop this captured operation and take control? Recovery may close the Session; remote background work may continue."
 	if kind == interactive.ActionAllowAI {
 		action = "allow"
 		warning = "Allow new AI operations? Cancelled work and discarded input will not restart."
+	}
+	if !d.prepareConfirmation() {
+		return
 	}
 	d.controlDraft = &attachControlRequest{action: action, target: target}
 	d.mode = attachInputModeControlConfirm
@@ -169,7 +180,7 @@ func (d *attachInputDispatcher) finishControlRequest(reply attachControlReply) {
 	d.mode = attachInputModeAttach
 	d.discardControlInput()
 	if reply.err != nil {
-		d.controlNotice("Control result unconfirmed or request rejected: " + reply.err.Error() + ". Do not retry input. Ctrl+] r queries the original takeover.")
+		d.controlNotice("Control result unconfirmed or request rejected: " + reply.err.Error() + ". Do not retry input. Control > Original takeover result queries the original takeover.")
 		return
 	}
 	if reply.control.SessionID != "" {
@@ -188,7 +199,7 @@ func (d *attachInputDispatcher) finishControlRequest(reply attachControlReply) {
 	case reply.result.Status == "failed" && reply.result.Recovery == "close_unknown":
 		d.controlNotice("Original Session isolated; cleanup outcome unknown. Input remains paused.")
 	default:
-		d.controlNotice("Recovery pending or unknown; keep input paused. Ctrl+] r queries the original result.")
+		d.controlNotice("Recovery pending or unknown; keep input paused. Control > Original takeover result queries the original result.")
 	}
 }
 

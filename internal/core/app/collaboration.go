@@ -26,6 +26,7 @@ type CollaborationRequest struct {
 	Registration string   `json:"registration_generation,omitempty"`
 	Effects      []string `json:"effects,omitempty"`
 	Duration     string   `json:"duration,omitempty"`
+	Issuance     string   `json:"expected_issuance,omitempty"`
 }
 
 // Collaboration is the operator's Host-local approval receipt. Its ID selects
@@ -116,13 +117,13 @@ func (a *Application) ManageCollaborations(ctx context.Context, store config.Cli
 		a.access.mu.Lock()
 		revision := a.access.collabRevision
 		a.access.mu.Unlock()
-		authority, err := store.AgentGrantAuthority(ctx, q.AgentID, "")
+		authority, err := store.AgentGrantAuthority(ctx, q.AgentID, q.Issuance)
 		if err != nil || !authority.WriteAllowed {
 			return nil, ErrClientPermissionDenied
 		}
 		return a.startCollaboration(context.WithValue(ctx, approvalRevisionKey{}, revision), q, authority.Generation)
 	}
-	if q.AgentID != "" || q.ChannelID != "" || q.SessionID != "" || q.Registration != "" || len(q.Effects) != 0 || q.Duration != "" {
+	if q.AgentID != "" || q.ChannelID != "" || q.SessionID != "" || q.Registration != "" || len(q.Effects) != 0 || q.Duration != "" || q.Issuance != "" {
 		return nil, errors.New("scope and duration apply only to start")
 	}
 	p := &a.access

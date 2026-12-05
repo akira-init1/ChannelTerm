@@ -641,7 +641,7 @@ Side effects and lifecycle:
 - Pressing `Ctrl+]` enters local escape mode and displays the available escape commands locally;
   press `Esc` to cancel that local mode without sending a byte. Cancellation reports
   `[ChannelTerm] Escape cancelled` locally and returns the next input to normal remote forwarding.
-  `Ctrl+] t` toggles this CLI instance's prompt timestamps, which are off by default. The timestamp
+  `Ctrl+] s` opens Settings. Use `t+` or `t-` to change this CLI instance's prompt timestamps, which are off by default. The timestamp
   uses local `[HH:MM:SS]` format and appears only before conservatively recognized shell prompts,
   not ordinary output lines. This feedback is not Session output.
   Lines containing cursor controls bypass timestamp recognition through the next line boundary,
@@ -1045,7 +1045,7 @@ later transfer can show it again. Pressing `Ctrl+]` enters local escape mode and
 available escape commands locally; press `Esc` to cancel that local mode without sending a byte.
 Cancellation reports `[ChannelTerm] Escape cancelled` locally and returns the next input to normal
 remote forwarding. Local status output resets the prompt presentation boundary, so later prompts
-remain eligible for timestamps and highlighting. `Ctrl+] t` toggles local-only prompt timestamps for
+remain eligible for timestamps and highlighting. `Ctrl+] s` opens Settings. Use `t+` or `t-` to change local-only prompt timestamps for
 this attachment, off by default; it does not change the shared Session or MCP output. `Ctrl+] f`
 opens a local file-transfer menu with a `Select:` prompt. Press `f`/`g` to send/receive using the
 [shared directory preference](configuration.md#toml-schema). The default asks only after detecting
@@ -1128,7 +1128,7 @@ commands receive no footer or extra status polling. This preference is not persi
 
 In an ordinary primary screen, the CLI reserves one local bottom row. Shared attachments show a
 bounded target name/reference, controller kind/name, control state, caller-relative input permission,
-AI pause and current operation when present, followed by the `Ctrl+] i` takeover hint (`^] i`).
+AI pause and current operation when present, followed by the local menu hint.
 Long status text is truncated to available cells. Direct private serial instead identifies its local
 target and lack of shared control; hex view remains read-only. Status observations poll the existing
 public Session list once per second with a 750 ms request deadline. Failures replace stale state
@@ -1580,9 +1580,15 @@ waiting and is discarded after rejection. No old payload is retried under a refr
 Unregistered stdio is read-only. See [migration](../getting-started/http-authentication-migration.md#default-controlled-sessions)
 and [control semantics](mcp-tools.md#session-control).
 
+### Connected management menu
+
+Press Ctrl+] once. Choose **Files**, **Permissions**, **Collaboration**, **AI Valve**, **Control**, **Agents**, **Connections**, **Settings**, or **Information** with the displayed key. A Matrix subpage accepts a line followed by Enter. Esc returns one level. In the main menu Esc or Ctrl+C resumes this terminal view. A literal closing bracket sends the configured escape byte subject to normal write authorization. Unknown keys and pasted tails after a return stay local.
+
+Administrative pages use the original authenticated operator connection to this Host. Temporary permissions apply to the selected Agent issuance and Session registration. Collaboration shows all effects of a grouped approval before changing its state. An ordinary attachment can quit without closing the shared Session. The owner of a foreground Host or private connection receives an additional confirmation describing what will close.
+
 ### Human interruption from an attachment
 
-With a current authenticated Host, `Ctrl+] i` captures the full Session ID, control version and
+With a current authenticated Host, `Ctrl+] c` then `t` captures the full Session ID, control version and
 operation ID, shows the target and asks `[y/N]`. Only `y`/`Y` submits that captured request. Input
 received with the shortcut or confirmation is discarded, including pasted tails. Changing or
 finishing the operation while the question is open cannot retarget the request. Human takeover
@@ -1590,16 +1596,16 @@ requires a live **user** instance with management permission.
 
 The local dispatcher remains responsive to escape commands during managed commands. While a
 control request is pending it discards ordinary input; `Ctrl+] q` detaches. It queries the original
-result for up to twelve seconds, then leaves uncertain input paused. `Ctrl+] r` queries the same
+result for up to twelve seconds, then leaves uncertain input paused. `Ctrl+] c` then `i` queries the same
 original takeover again without repeating the mutation. Successful recovery still requires a
 fresh writable Host observation before local input resumes. An expired/unavailable result is
 unknown, not proof of failure or permission to retry. The key is shown locally; after leaving the
 attachment, an authorized MCP reader can query it while Host retention lasts.
 
-The controlling instance uses `Ctrl+] a` to confirm allowing **new** AI operations. A different instance must explicitly take over first. It never restarts a cancelled
+The controlling instance uses `Ctrl+] c` then `a` to confirm allowing **new** AI operations. A different instance must explicitly take over first. It never restarts a cancelled
 operation or restores discarded input. Ordinary Ctrl+C retains its existing behavior. During a
-file transfer owned by this local attachment, `Ctrl+] i` opens the existing safe file-cancellation
-confirmation, just like its existing Ctrl+C path; this cancels that transfer rather than acquiring
+file transfer owned by this local attachment, Ctrl+C opens the safe file-cancellation
+confirmation; this cancels that transfer rather than acquiring
 a persistent human pause. Finish recovery before a later Session takeover. Direct private serial
 input reports these shared-control shortcuts unavailable.
 

@@ -94,6 +94,7 @@ func runSerial(ctx context.Context, args []string, input io.Reader, output io.Wr
 		return formatCLISerialOpenError(config.ErrSerialPortRequired, *path)
 	}
 	display, err := prefs.display(flags, p.Display, highlight)
+	display.configPath = *path
 	if err != nil {
 		return err
 	}

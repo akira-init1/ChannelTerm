@@ -61,7 +61,7 @@ func runControl(ctx context.Context, args []string, output io.Writer) error {
 // connectOperatorMCP keeps explicit targets separate from the default local
 // credential and selects the Host's authenticated human operator audience.
 func connectOperatorMCP(ctx context.Context, endpoint string) (*instanceMCPClient, error) {
-	_, token, err := hostManagementTarget(endpoint, "")
+	_, token, err := hostManagementTarget(ctx, endpoint, "")
 	if err != nil {
 		return nil, err
 	}

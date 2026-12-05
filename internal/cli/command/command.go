@@ -204,7 +204,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runValve(ctx, args[1:], output)
 	}
 	if len(args) > 0 && args[0] == "collab" {
-		return runCollab(ctx, args[1:], output)
+		return runCollab(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "control" {
 		return runControl(ctx, args[1:], output)
@@ -1011,7 +1011,7 @@ func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, ne
 		if codec.hex {
 			mode = "HEX read-only; " + mode
 		}
-		return opened.Profile.Port + " | " + mode + " | Ctrl+] q: exit", nil
+		return opened.Profile.Port + " | " + mode + " | Ctrl+] Menu", nil
 	}, cancel)
 	defer stopStatus()
 	// Input has an independent goroutine because a blocked serial Write must not
@@ -1025,7 +1025,8 @@ func runPrivateSerial(ctx context.Context, input io.Reader, output io.Writer, ne
 	go func() {
 		defer close(inputFinished)
 		writer := encodedTerminalWriter{target: terminal, codec: codec}
-		forwardAttachInputWithPresentation(sessionCtx, input, nil, originalOutput, writeLocalOutput, writeLocalOutput, togglePromptTimestamps, cancel, nil, paused, func(data []byte) error { return writeSession(writer, session.ActorUser, data) })
+		menuView := &attachmentMenuView{configPath: display.configPath, paused: paused, endpoint: opened.Profile.Port, timestamps: display.timestamps, quitImpact: "Close this private serial connection?"}
+		forwardAttachInputWithPresentation(sessionCtx, input, nil, originalOutput, writeLocalOutput, writeLocalOutput, togglePromptTimestamps, cancel, nil, menuView, func(data []byte) error { return writeSession(writer, session.ActorUser, data) })
 	}()
 
 	cursor := session.OutputCursor(0)
@@ -1144,7 +1145,7 @@ func writeConnectionStatus(output io.Writer, port string, baudRate int) error {
 	// Raw mode disables the local terminal's automatic LF-to-CRLF conversion.
 	// This status is local CLI output, unlike serial RX data, so it must include
 	// explicit CRLF delimiters to keep subsequent local lines at column zero.
-	return writeAll(output, []byte(fmt.Sprintf("Connected: %s @ %d\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\nEscape: Ctrl+]  |  Help: Ctrl+] ?  |  Prompt time: Ctrl+] t\r\n", port, baudRate)))
+	return writeAll(output, []byte(fmt.Sprintf("Connected: %s @ %d\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\n[ChannelTerm] Ctrl+] Menu\r\n", port, baudRate)))
 }
 
 // writeDisconnectStatus keeps local status separate from unmodified remote
@@ -1257,7 +1258,7 @@ func rootCause(err error) error {
 // escapePendingText confirms locally that Ctrl+] entered escape mode. Its
 // leading and trailing line breaks keep it readable beside unstructured remote
 // terminal output; it is never sent to the remote Session.
-var escapePendingText = []byte("\r\n[ChannelTerm] Escape: q quit | ? help | ] send Ctrl+] | f file transfer | i take control | a allow AI | r control result | t prompt time | Esc cancel\r\n")
+var escapePendingText = []byte("\r\n[ChannelTerm] Terminal display paused. Connection remains active.\r\nf: Files          p: Permissions      g: Collaboration\r\nv: AI Valve       c: Control          u: Agents\r\nl: Connections    s: Settings         i: Information\r\nq: Quit           ?: Help             ]: Send Ctrl+]\r\nEsc: Return to terminal\r\nChannelTerm> ")
 
 // writeFailureText renders a remote-write failure locally. In particular, a
 // file-transfer lease remains visible to an attached human without detaching
@@ -1271,7 +1272,7 @@ func writeFailureText(err error) []byte {
 var escapeCancelledText = []byte("\r\n[ChannelTerm] Escape cancelled\r\n")
 
 // escapeHelpText is local CLI output and is never sent to the remote Session.
-var escapeHelpText = []byte("\r\nChannelTerm escape commands:\r\n\r\n  q    Quit session\r\n  ?    Show this help\r\n  ]    Send Ctrl+] to remote\r\n  f    Open file transfer (attach)\r\n  i    Confirm takeover / cancel local transfer (attach)\r\n  a    Confirm allowing new AI operations (attach)\r\n  r    Query original takeover result (attach)\r\n  t    Toggle prompt timestamps\r\n  Esc  Cancel escape mode\r\n")
+var escapeHelpText = []byte("\r\nSelect a local page with one key. Enter submits a Matrix command. Esc returns to the preceding page. Use ] to send a literal Ctrl+] subject to input access.\r\n")
 
 var fileTransferUnavailableText = []byte("\r\n[ChannelTerm] File transfer is available from shared attach only.\r\n")
 
@@ -1304,9 +1305,9 @@ func promptTimestampStatusText(enabled bool) []byte {
 }
 
 // unknownEscapeText explains a discarded local command without sending its
-// byte to the remote endpoint, then leaves the controller in normal mode.
+// byte to the remote endpoint. The local menu stays open.
 func unknownEscapeText(command byte) []byte {
-	return []byte(fmt.Sprintf("\r\nUnknown escape command %q. Use Ctrl+] ? for help.\r\n", command))
+	return []byte(fmt.Sprintf("\r\nUnknown menu key %q. Use ? for help.\r\n", command))
 }
 
 // writeSession retries short successful writes so serial input is forwarded as

@@ -229,6 +229,10 @@ func TestSSHCommandSharesShellWithAttach(t *testing.T) {
 	if _, err := writer.Write([]byte{0x1d, 'q'}); err != nil {
 		t.Fatal(err)
 	}
+	waitSSHOutput(t, &output, "close its Sessions? [y/N]")
+	if _, err := writer.Write([]byte("y\r")); err != nil {
+		t.Fatal(err)
+	}
 	select {
 	case err := <-commandDone:
 		if err != nil {
@@ -464,6 +468,10 @@ func TestSSHAndAttachAcrossProcesses(t *testing.T) {
 	}
 	waitSSHOutput(t, &ownerOutput, "owner-still-connected")
 	if _, err := ownerInput.Write([]byte{0x1d, 'q'}); err != nil {
+		t.Fatal(err)
+	}
+	waitSSHOutput(t, &ownerOutput, "close its Sessions? [y/N]")
+	if _, err := ownerInput.Write([]byte("y\r")); err != nil {
 		t.Fatal(err)
 	}
 	waitOwner()

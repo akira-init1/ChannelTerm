@@ -62,7 +62,7 @@ func (s *mcpAttachSession) statusBarText(ctx context.Context) (string, error) {
 			}
 			state = strings.Join(parts, " | ")
 		}
-		return fmt.Sprintf("%s | %s | ^] i: take control", target, state), nil
+		return fmt.Sprintf("%s | %s | Ctrl+] Menu", target, state), nil
 	}
 	return "", ErrAttachedSessionNotFound
 }

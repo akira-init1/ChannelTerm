@@ -150,7 +150,7 @@ func manageAgent(ctx context.Context, endpoint string, q app.AgentRequest) (app.
 		}
 		return app.ManageAgent(app.WithLocalOperator(ctx), store, q)
 	}
-	u, token, err := hostManagementTarget(endpoint, guiapi.AgentsPath)
+	u, token, err := hostManagementTarget(ctx, endpoint, guiapi.AgentsPath)
 	if err != nil {
 		return app.AgentResult{}, err
 	}
@@ -248,7 +248,7 @@ func agentManagementEndpoint(endpoint string) (*url.URL, error) {
 
 // hostManagementTarget uses the existing local operator credential only for
 // the implicit default Host. Explicit targets require an explicit credential.
-func hostManagementTarget(endpoint, path string) (*url.URL, string, error) {
+func hostManagementTarget(ctx context.Context, endpoint, path string) (*url.URL, string, error) {
 	address := endpoint
 	if address == "" {
 		address = defaultMCPEndpoint
@@ -258,6 +258,12 @@ func hostManagementTarget(endpoint, path string) (*url.URL, string, error) {
 		return nil, "", err
 	}
 	u.Path, u.RawPath = path, ""
+	if target, ok := ctx.Value(attachedManagementKey{}).(*attachedManagement); ok {
+		if target == nil || target.endpoint != endpoint || !config.IsManagementToken(target.token) {
+			return nil, "", errors.New("management target differs from the active attachment")
+		}
+		return u, target.token, nil
+	}
 	var token string
 	if endpoint == "" && os.Getenv(httpAuthTokenEnvVar) == "" {
 		token, err = config.ReadLocalManagementToken()

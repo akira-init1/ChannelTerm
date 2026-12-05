@@ -79,6 +79,13 @@ func readConsoleLine(ctx context.Context, input *os.File, output io.Writer, prom
 	return readPromptLine(ctx, promptByteReader(ctx, input, false), output, secret, escapeCancels)
 }
 
+// ReadMatrixResponse edits a local line from an already owned raw input stream.
+// The attachment controls its reader, cancellation and display serialization.
+func ReadMatrixResponse(ctx context.Context, readByte func() (byte, error), output io.Writer) (string, error) {
+	line, err := readPromptLine(ctx, readByte, output, false, true)
+	return string(line), err
+}
+
 func readPromptLine(ctx context.Context, readByte func() (byte, error), output io.Writer, secret, escapeCancels bool) ([]byte, error) {
 	// A fixed backing array can be fully cleared even after backspace. Never
 	// include this buffer in diagnostics or leave a secret in an input pump.

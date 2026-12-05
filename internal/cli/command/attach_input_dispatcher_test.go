@@ -56,7 +56,7 @@ func TestAttachInputDispatcherRoutesControlCByMode(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForSignal(t, transferStarted, "file-transfer worker start")
-	if _, err := inputWriter.Write([]byte{0x03}); err != nil {
+	if _, err := inputWriter.Write([]byte{0x03, 'y', 'x'}); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(time.Second)
@@ -1047,6 +1047,7 @@ func TestAttachControlRejectionDiscardsBufferedInputAndDoesNotReplayBatch(t *tes
 		t.Fatal("local help became unavailable")
 	}
 	fail = false
+	d.dispatch([]byte{27})
 	if !d.dispatchResult(attachInputResult{data: []byte("queued-before-rejection"), readAt: queued}) {
 		t.Fatal("discard ended attachment")
 	}

@@ -51,16 +51,18 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 		}
 		cmd, err := page.Parse(line)
 		if err == nil {
-			switch cmd.Key {
-			case "r":
-				return true, nil
-			case "q":
-				return false, nil
-			case "?":
-				if err := render(); err != nil {
-					return false, err
+			if cmd.Kind == interactive.ActionField && (page.Property || cmd.ID == "") {
+				switch cmd.Key {
+				case "r":
+					return true, nil
+				case "q":
+					return false, nil
+				case "?":
+					if err := render(); err != nil {
+						return false, err
+					}
+					continue
 				}
-				continue
 			}
 			var refresh bool
 			refresh, err = handle(cmd)

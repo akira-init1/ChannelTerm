@@ -41,39 +41,54 @@ func runValve(ctx context.Context, args []string, output io.Writer) error {
 	if flags.NArg() != 0 {
 		return errors.New("unexpected valve arguments")
 	}
-	response, err := channelManagementRequest(ctx, *endpoint, guiapi.ValvePath, request)
+	status, err := requestValve(ctx, *endpoint, action, request["channel_id"])
 	if err != nil {
 		return err
 	}
+	return json.NewEncoder(output).Encode(status)
+}
+
+type valveState struct {
+	Scope      string `json:"scope"`
+	Open       *bool  `json:"open"`
+	ChannelID  string `json:"channel_id,omitempty"`
+	MasterOpen *bool  `json:"master_open,omitempty"`
+	ManualOnly *bool  `json:"endpoint_manual_only,omitempty"`
+}
+
+func requestValve(ctx context.Context, endpoint, action, channelID string) (status valveState, err error) {
+	request := map[string]string{"action": action}
+	if channelID != "" {
+		request["action"] = "channel_" + action
+		request["channel_id"] = channelID
+	}
+	response, err := channelManagementRequest(ctx, endpoint, guiapi.ValvePath, request)
+	if err != nil {
+		return status, err
+	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusInternalServerError && request["channel_id"] != "" {
-		return errors.New("Channel Valve persistence unconfirmed; inspect this Host and retry before relying on restart behavior")
+		return status, errors.New("Channel Valve persistence unconfirmed; inspect this Host and retry before relying on restart behavior")
 	}
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("valve request rejected (HTTP %d); verify the Host, operator credential and any saved Channel ID", response.StatusCode)
+		return status, fmt.Errorf("valve request rejected (HTTP %d); verify the Host, operator credential and any saved Channel ID", response.StatusCode)
 	}
-	var status struct {
-		Scope      string `json:"scope"`
-		Open       *bool  `json:"open"`
-		ChannelID  string `json:"channel_id,omitempty"`
-		MasterOpen *bool  `json:"master_open,omitempty"`
-		ManualOnly *bool  `json:"endpoint_manual_only,omitempty"`
-	}
+
 	d := json.NewDecoder(io.LimitReader(response.Body, 4096))
 	if d.Decode(&status) != nil || d.Decode(new(any)) != io.EOF || status.Open == nil {
-		return errors.New("invalid valve receipt")
+		return status, errors.New("invalid valve receipt")
 	}
 	if id := request["channel_id"]; id != "" {
 		if status.Scope != "channel" || status.ChannelID != id || status.MasterOpen == nil || status.ManualOnly == nil {
-			return errors.New("invalid Channel Valve receipt")
+			return status, errors.New("invalid Channel Valve receipt")
 		}
 	} else {
 		if status.Scope != "host" || status.ChannelID != "" || status.MasterOpen != nil || status.ManualOnly != nil {
-			return errors.New("invalid Host scope in Master Valve receipt")
+			return status, errors.New("invalid Host scope in Master Valve receipt")
 		}
 	}
 	if action == "open" && !*status.Open || action == "close" && *status.Open {
-		return errors.New("unexpected valve state")
+		return status, errors.New("unexpected valve state")
 	}
-	return json.NewEncoder(output).Encode(status)
+	return status, nil
 }

@@ -207,7 +207,7 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 		return errors.New("--ask-password and --ask-passphrase require an existing shared Host")
 	}
 	if useHost {
-		return runSharedSSH(ctx, *endpointFlag, configuration, *label, *askPassword, *askPassphrase, attachmentDisplay{highlight: *highlight, statusBar: *statusBar, timestamps: *displaySettings.Timestamps}, input, output, interrupts)
+		return runSharedSSH(ctx, *endpointFlag, configuration, *label, *askPassword, *askPassphrase, attachmentDisplay{configPath: path, highlight: *highlight, statusBar: *statusBar, timestamps: *displaySettings.Timestamps}, input, output, interrupts)
 	}
 	if _, err := sshtransport.New(configuration); err != nil {
 		return err
@@ -340,7 +340,7 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 		return err
 	}
 	ownerCtx := context.WithValue(hostCtx, localHTTPTokenKey{}, ownerToken)
-	display := attachmentDisplay{highlight: *highlight, statusBar: *statusBar, timestamps: *displaySettings.Timestamps}
+	display := attachmentDisplay{configPath: path, highlight: *highlight, statusBar: *statusBar, timestamps: *displaySettings.Timestamps}
 	return runAttachedSession(ownerCtx, endpoint, opened.Info.Metadata.Reference, display, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = host.Close() })
 }
 

@@ -47,7 +47,7 @@ func runFileReload(ctx context.Context, args []string, output io.Writer) error {
 	} else if channelID != "" {
 		return errors.New("--channel-id requires --import-grants")
 	}
-	u, token, err := hostManagementTarget(*endpoint, path)
+	u, token, err := hostManagementTarget(ctx, *endpoint, path)
 	if err != nil {
 		return err
 	}

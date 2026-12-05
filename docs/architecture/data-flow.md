@@ -71,7 +71,9 @@ Session still owns write serialization and no Core contract depends on this pres
 
 ```mermaid
 flowchart TB
-    cli["CLI raw input"] --> controller["Ctrl+] local controller"]
+    cli["CLI raw input"] --> controller["Per-attachment input dispatcher"]
+    controller --> matrix["Local menu and Matrix line editor"]
+    matrix --> settings["Revision-checked settings or authenticated Host use case"]
     mcp["MCP JSON input"] --> decode["Size preflight, then decode"]
     controller --> application["Application.WriteSession"]
     decode --> application

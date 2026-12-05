@@ -25,16 +25,17 @@ func TestSSHOpensSecondSessionOnForegroundHost(t *testing.T) {
 	second, _ := sshCommandServer(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	start := func(address string, args []string) (string, *io.PipeWriter, <-chan error) {
+	start := func(address string, args []string) (*lockedBuffer, *io.PipeWriter, <-chan error) {
 		in, keys := io.Pipe()
 		t.Cleanup(func() { keys.Close(); in.Close() })
 		var out lockedBuffer
 		done := make(chan error, 1)
 		go func() { done <- runSSHAt(ctx, args, in, &out, nil, address) }()
-		return waitSSHOutput(t, &out, "test-shell$ "), keys, done
+		waitSSHOutput(t, &out, "test-shell$ ")
+		return &out, keys, done
 	}
 	output, owner, ownerDone := start(defaultMCPListen, first)
-	_, after, ok := strings.Cut(output, "Shared Host: ")
+	_, after, ok := strings.Cut(output.String(), "Shared Host: ")
 	if !ok {
 		t.Fatal("missing Host address")
 	}
@@ -79,6 +80,10 @@ func TestSSHOpensSecondSessionOnForegroundHost(t *testing.T) {
 		}
 	}
 	if _, err := owner.Write([]byte{0x1d, 'q'}); err != nil {
+		t.Fatal(err)
+	}
+	waitSSHOutput(t, output, "close its Sessions? [y/N]")
+	if _, err := owner.Write([]byte("y\r")); err != nil {
 		t.Fatal(err)
 	}
 	select {

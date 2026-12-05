@@ -41,15 +41,18 @@ type Row struct {
 type Page struct {
 	Title, Scope, Prompt, Revision string
 	Property                       bool
-	RowDefault                     string
-	Fields, RowActions, Actions    []Field
-	Rows                           []Row
+	// BooleanArgument permits one duration after an explicit enable, on approval pages.
+	BooleanArgument             bool
+	RowDefault                  string
+	Fields, RowActions, Actions []Field
+	Rows                        []Row
 }
 
 // Selection carries the displayed identity and revision to the caller for
 // revalidation. Assignment distinguishes an explicit empty value from a prompt.
 type Selection struct {
 	ID, Revision, Key, Value string
+	Argument                 string
 	Kind                     FieldKind
 	Assigned                 bool
 }
@@ -59,6 +62,12 @@ func (p Page) Parse(line string) (Selection, error) {
 	head, value, assigned := strings.Cut(line, "=")
 	head = strings.TrimSpace(head)
 	result := Selection{Revision: p.Revision}
+	if p.BooleanArgument && !assigned {
+		parts := strings.Fields(head)
+		if len(parts) == 2 && strings.HasSuffix(parts[0], "+") {
+			head, result.Argument = parts[0], parts[1]
+		}
+	}
 	i := 0
 	for i < len(head) && head[i] >= '0' && head[i] <= '9' {
 		i++

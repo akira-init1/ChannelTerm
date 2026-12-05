@@ -58,7 +58,10 @@ func readTerminal(ctx context.Context, fd int, data []byte) (int, error) {
 
 // The local prompt is the only reader and the descriptor is already raw.
 func discardQueuedInput(ctx context.Context, input *os.File) error {
-	fd := int(input.Fd())
+	return discardTerminalBytes(ctx, int(input.Fd()))
+}
+
+func discardTerminalBytes(ctx context.Context, fd int) error {
 	var scratch [1024]byte
 	for {
 		if err := ctx.Err(); err != nil {

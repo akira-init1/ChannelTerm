@@ -240,7 +240,7 @@ func postChannelManagement(ctx context.Context, endpoint, path string, request a
 }
 
 func channelManagementRequest(ctx context.Context, endpoint, path string, request any) (*http.Response, error) {
-	u, token, err := hostManagementTarget(endpoint, path)
+	u, token, err := hostManagementTarget(ctx, endpoint, path)
 	if err != nil {
 		return nil, err
 	}
@@ -274,18 +274,25 @@ func runGrants(ctx context.Context, args []string, output io.Writer) error {
 	if err := readChannelRequest(args[0], &request); err != nil {
 		return err
 	}
-	response, err := channelManagementRequest(ctx, endpoint, guiapi.BusinessGrantsPath, request)
+	state, err := requestBusinessGrants(ctx, endpoint, request)
 	if err != nil {
 		return err
 	}
+	return json.NewEncoder(output).Encode(state)
+}
+
+func requestBusinessGrants(ctx context.Context, endpoint string, request app.BusinessGrantRequest) (state app.BusinessGrantView, err error) {
+	response, err := channelManagementRequest(ctx, endpoint, guiapi.BusinessGrantsPath, request)
+	if err != nil {
+		return state, err
+	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("Channel grant request rejected (HTTP %d). Verify the executing Host, management identity, reviewed subject and grant scope", response.StatusCode)
+		return state, fmt.Errorf("Channel grant request rejected (HTTP %d). Verify the executing Host, management identity, reviewed subject and grant scope", response.StatusCode)
 	}
-	var state app.BusinessGrantView
 	decoder := json.NewDecoder(io.LimitReader(response.Body, 64<<10))
 	if decoder.Decode(&state) != nil || decoder.Decode(new(any)) != io.EOF || state.Channel.ID != request.ChannelID || state.SessionID != request.SessionID || state.SSHProfile != request.SSHProfile || state.AgentID != request.AgentID || !config.ValidCredentialGeneration(state.Generation) || state.Effective == nil {
-		return errors.New("invalid Channel grant response")
+		return state, errors.New("invalid Channel grant response")
 	}
-	return json.NewEncoder(output).Encode(state)
+	return state, nil
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
@@ -131,7 +132,8 @@ func TestAttachControlPinsConfirmedTargetAndDiscardsInput(t *testing.T) {
 	}
 	var out bytes.Buffer
 	d := newAttachInputDispatcherWithPump(context.Background(), nil, f, func(p []byte) error { _, err := out.Write(p); return err }, nil, func() {}, nil)
-	d.dispatch([]byte("ignored\x1diYpasted"))
+	d.dispatch([]byte("ignored"))
+	d.beginControlRequest(interactive.ActionTakeControl)
 	if d.mode != attachInputModeControlConfirm || !strings.Contains(out.String(), "original") {
 		t.Fatal(out.String())
 	}
@@ -142,7 +144,7 @@ func TestAttachControlPinsConfirmedTargetAndDiscardsInput(t *testing.T) {
 	if q.target != old || q.action != "takeover" {
 		t.Fatalf("retargeted: %+v", q)
 	}
-	d.dispatch([]byte("pending-input\x1di"))
+	d.dispatch([]byte("pending-input"))
 	close(release)
 	select {
 	case reply := <-d.controlDone:
@@ -154,7 +156,7 @@ func TestAttachControlPinsConfirmedTargetAndDiscardsInput(t *testing.T) {
 		t.Fatal("read-only observation enabled input")
 	}
 	d.dispatch([]byte("still-ignored"))
-	d.dispatch([]byte("\x1dr"))
+	d.beginControlRequest(interactive.ActionControlResult)
 	q = <-calls
 	if q.target != old || q.action != "result" {
 		t.Fatalf("query retargeted: %+v", q)
@@ -177,19 +179,19 @@ func TestAttachControlDenialKeepsInputPausedAndAllowIsExplicit(t *testing.T) {
 	}
 	var out bytes.Buffer
 	d := newAttachInputDispatcherWithPump(context.Background(), nil, f, func(p []byte) error { _, err := out.Write(p); return err }, nil, func() {}, nil)
-	d.dispatch([]byte("\x1di"))
+	d.beginControlRequest(interactive.ActionTakeControl)
 	d.dispatch([]byte("nnever-send"))
 	if count != 0 {
 		t.Fatal("dismissed request sent")
 	}
-	d.dispatch([]byte("\x1di"))
+	d.beginControlRequest(interactive.ActionTakeControl)
 	d.dispatch([]byte("y"))
 	d.finishControlRequest(<-d.controlDone)
 	d.dispatch([]byte("stale-input"))
 	if !d.controlInputPaused || len(f.writtenData()) != 0 {
 		t.Fatal("denial replayed input")
 	}
-	d.dispatch([]byte("\x1da"))
+	d.beginControlRequest(interactive.ActionAllowAI)
 	d.dispatch([]byte("yold-tail"))
 	d.finishControlRequest(<-d.controlDone)
 	if count != 2 || d.controlInputPaused {
@@ -217,5 +219,35 @@ func TestAttachShowsCleanupEvidenceAndKeepsInputPaused(t *testing.T) {
 		if !strings.Contains(out.String(), tc.message) || !d.controlInputPaused {
 			t.Fatal(tc, out.String())
 		}
+	}
+}
+
+func TestControlPageRequiresFreshInputAfterReview(t *testing.T) {
+	f := &controlAttachFixture{status: app.ControlStatus{SessionID: "original", Version: "v1", OperationID: "op"}}
+	rows := make(chan attachInputResult, 1)
+	rows <- attachInputResult{data: []byte("t\ry\r")}
+	var output bytes.Buffer
+	drains := 0
+	pump := &attachInputPump{results: rows, restart: func(*attachInputPump) error { drains++; return nil }}
+	d := newAttachInputDispatcherWithPump(t.Context(), pump, f, func(p []byte) error { _, err := output.Write(p); return err }, nil, func() {}, nil)
+	if !d.dispatch([]byte("\x1dc")) || d.mode != attachInputModeControlConfirm || drains != 1 || !strings.Contains(output.String(), "original") {
+		t.Fatal(output.String(), d.mode, drains)
+	}
+	d.dispatch([]byte("\x03ySHOULD-NOT-WRITE"))
+	if d.controlDone != nil || d.controlDraft != nil || len(f.writtenData()) != 0 {
+		t.Fatal("cancel or pasted input escaped the confirmation")
+	}
+}
+
+func TestPermissionReadFieldDoesNotRefreshList(t *testing.T) {
+	p := interactive.Page{Fields: []interactive.Field{{Key: "r", Label: "Read", Kind: interactive.Boolean}}, Rows: []interactive.Row{{ID: "agent1", Cells: []string{"OFF"}}}, Actions: matrixNavigation()}
+	c := matrixConsole{out: new(bytes.Buffer), prompt: func(context.Context, string) (string, error) { return "1r+", nil }}
+	called := false
+	_, err := c.interact(t.Context(), p, func(s interactive.Selection) (bool, error) {
+		called = s.ID == "agent1" && s.Value == "true"
+		return true, nil
+	})
+	if err != nil || !called {
+		t.Fatal("permission field was intercepted by page navigation", err)
 	}
 }

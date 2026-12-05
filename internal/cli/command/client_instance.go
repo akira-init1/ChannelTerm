@@ -34,7 +34,9 @@ func (s *cliInstances) close() {
 }
 
 type instanceMCPClient struct {
-	controls commandControls
+	controls     commandControls
+	management   *attachedManagement
+	rootOperator bool
 	*protocol.ClientSession
 	proof     app.InstanceProof
 	scoped    bool
@@ -90,6 +92,7 @@ func newInstanceMCPClient(ctx context.Context, remote *protocol.ClientSession, e
 		return nil, errors.New("invalid instance registration response")
 	}
 	c.proof = registered.Credential
+	c.rootOperator = registered.Instance.Client.Kind == "user" && registered.Instance.ParentInstanceID == "" && delegation == ""
 	c.controls.kind = registered.Instance.Client.Kind
 	go c.renew()
 	return c, nil

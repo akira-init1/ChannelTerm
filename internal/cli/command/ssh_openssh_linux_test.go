@@ -236,6 +236,8 @@ func TestOpenSSHPTYInteractivePrograms(t *testing.T) {
 	owner.write("printf '\\n__CT_INTERRUPTED__\\n'\r")
 	owner.wait(0, "\r\n__CT_INTERRUPTED__\r\n")
 	owner.write("\x1dq")
+	owner.wait(0, "close its Sessions? [y/N]")
+	owner.write("y\r")
 	owner.waitExit(true)
 }
 
@@ -252,6 +254,8 @@ func TestOpenSSHOwnerCloseEndsAttachments(t *testing.T) {
 	owner.wait(0, "\r\n__CT_SHARED__\r\n")
 	observer.wait(0, "\r\n__CT_SHARED__\r\n")
 	owner.write("\x1dq")
+	owner.wait(0, "close its Sessions? [y/N]")
+	owner.write("y\r")
 	owner.waitExit(true)
 	observer.waitExit(false)
 	observer.wait(0, "read attached session output")
@@ -306,6 +310,8 @@ func TestOpenSSHPTYResize(t *testing.T) {
 	owner.resize(132, 43)
 	owner.expectSize(132, 43)
 	owner.write("\x1dq")
+	owner.wait(0, "close its Sessions? [y/N]")
+	owner.write("y\r")
 	owner.waitExit(true)
 	observer.waitExit(false)
 }
@@ -321,6 +327,8 @@ func TestOpenSSHExplicitInitialSize(t *testing.T) {
 	owner.resize(132, 43)
 	owner.expectSize(132, 43)
 	owner.write("\x1dq")
+	owner.wait(0, "close its Sessions? [y/N]")
+	owner.write("y\r")
 	owner.waitExit(true)
 }
 
@@ -382,6 +390,8 @@ func TestOpenSSHServerDisconnectEndsAttachments(t *testing.T) {
 	reopened := startSSHPTYProcess(t, config.args())
 	reopened.ready()
 	reopened.write("\x1dq")
+	reopened.wait(0, "close its Sessions? [y/N]")
+	reopened.write("y\r")
 	reopened.waitExit(true)
 }
 
@@ -468,6 +478,8 @@ func TestOpenSSHNetworkBlackholeCanExitLocally(t *testing.T) {
 		t.Fatal("relay did not drop the SSH command/output")
 	}
 	owner.write("\x1dq")
+	owner.wait(0, "close its Sessions? [y/N]")
+	owner.write("y\r")
 	owner.waitExit(true)
 }
 

@@ -46,7 +46,7 @@ func newConsoleStatusBar(input io.Reader, output io.Writer, enabled bool) *statu
 	if err != nil || size.Columns < 40 || size.Rows < 4 || size.Columns > 1000 || size.Rows > 1000 || !enableANSIOutput(out) {
 		return nil
 	}
-	return &statusBar{output: output, size: size, measure: func() (terminalinput.Size, error) { return terminalinput.ReadSize(out) }, active: true, text: "Control unknown | Ctrl+] i: take control"}
+	return &statusBar{output: output, size: size, measure: func() (terminalinput.Size, error) { return terminalinput.ReadSize(out) }, active: true, text: "Control unknown | Ctrl+] Menu"}
 }
 
 // startLocked scrolls existing screen contents into scrollback rather than
@@ -351,7 +351,7 @@ func runStatusBar(ctx context.Context, b *statusBar, read func(context.Context) 
 				return
 			}
 			if err != nil {
-				text = "Control unknown (Host unavailable) | Ctrl+] i: take control"
+				text = "Control unknown (Host unavailable) | Ctrl+] Menu"
 			}
 			if err := b.update(text); err != nil {
 				b.mu.Lock()

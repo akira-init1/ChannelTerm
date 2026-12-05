@@ -193,7 +193,7 @@ func runAttach(ctx context.Context, args []string, input io.Reader, output io.Wr
 type attachmentDisplay struct {
 	codec                            terminalCodec
 	highlight, statusBar, timestamps bool
-	description                      string
+	description, configPath          string
 }
 
 // runAttachedSession opens a view of the exact Session chosen by its caller.
@@ -244,7 +244,7 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 		output = bar
 	}
 	renderer := resolveHighlightRenderer(display.highlight && !codec.hex, originalOutput, output)
-	readStatus := func(context.Context) (string, error) { return "Control unknown | Ctrl+] i: take control", nil }
+	readStatus := func(context.Context) (string, error) { return "Control unknown | Ctrl+] Menu", nil }
 	if source, ok := attached.(interface {
 		statusBarText(context.Context) (string, error)
 	}); ok {
@@ -368,15 +368,19 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 			return err
 		}
 	}
+	menuView := &attachmentMenuView{configPath: display.configPath, paused: paused, ref: id, endpoint: endpoint, timestamps: display.timestamps}
+	if onInputEnd != nil {
+		menuView.quitImpact = "Stop the foreground Host and close its Sessions?"
+	}
 	inputDone = make(chan struct{})
 	go func() {
 		defer close(inputDone)
 		if onInputEnd != nil {
-			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, onInputEnd, paused)
+			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, onInputEnd, menuView)
 			return
 		}
 		writer := encodedTerminalWriter{target: contextAttachWriter{ctx: attachCtx, terminal: attached}, codec: codec}
-		forwardAttachInputWithPresentation(attachCtx, input, attached, originalOutput, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, paused, func(data []byte) error {
+		forwardAttachInputWithPresentation(attachCtx, input, attached, originalOutput, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, menuView, func(data []byte) error {
 			return writeSession(writer, session.ActorUser, data)
 		})
 	}()
@@ -548,6 +552,7 @@ func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader
 		return err
 	}
 	display, err := presentationOptions.display(flags, defaults.Terminal, highlightEnabled)
+	display.configPath = *path
 	if err != nil {
 		return err
 	}
@@ -588,7 +593,7 @@ func writeAttachTargetUsage(output io.Writer) {
 	fmt.Fprintln(output, "Saved Channel selectors join an authorized, already bound Session on the selected Host.")
 	fmt.Fprintln(output, "Use channelterm serial PORT to open a serial connection.")
 	fmt.Fprintln(output, "attach SER-1 or a full session_id joins an existing shared Session.")
-	fmt.Fprintln(output, "Ctrl+C is sent to the remote session. Use Ctrl+] q to leave this CLI window; Ctrl+] f opens file transfer; Ctrl+] t toggles local prompt timestamps.")
+	fmt.Fprintln(output, "Ctrl+C is sent to the remote session. Use Ctrl+] q to leave this CLI window; Ctrl+] f opens file transfer; Ctrl+] s opens local display settings.")
 	fmt.Fprintln(output, "In the file menu, k toggles checkpoint retention (off initially); j lists retained jobs for explicit resume on this shared serial Session.")
 }
 
@@ -1160,6 +1165,9 @@ func connectMCPClient(ctx context.Context, endpoint string) (*instanceMCPClient,
 		return nil, false, err
 	}
 	wrapped.temporary = transport.temporaryHost.Load()
+	if wrapped.rootOperator && config.IsManagementToken(token) {
+		wrapped.management = &attachedManagement{endpoint: endpoint, token: token}
+	}
 	if scope != nil {
 		wrapped.scoped = true
 		scope.clients[instanceConnectionKey(endpoint, token)] = wrapped

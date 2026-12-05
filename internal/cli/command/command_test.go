@@ -531,7 +531,7 @@ func TestRunSerialForwardsOutputAndClosesOnCancellation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
-	if got := output.String(); got != "Connected: COM3 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\nEscape: Ctrl+]  |  Help: Ctrl+] ?  |  Prompt time: Ctrl+] t\r\nready\nDisconnected.\r\n" {
+	if got := output.String(); got != "Connected: COM3 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\n[ChannelTerm] Ctrl+] Menu\r\nready\nDisconnected.\r\n" {
 		t.Errorf("output = %q, want CRLF status, unchanged serial data, and disconnect status", got)
 	}
 	wantConfig := serialtransport.Config{Port: "COM3", BaudRate: 115200, DataBits: 7, Parity: serialtransport.ParityEven, StopBits: serialtransport.StopBitsTwo, FlowControl: serialtransport.FlowControlNone}
@@ -552,7 +552,7 @@ func TestRunSerialSeparatesDisconnectStatusFromUnterminatedRemoteOutput(t *testi
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
-	if got := output.String(); got != "Connected: COM8 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\nEscape: Ctrl+]  |  Help: Ctrl+] ?  |  Prompt time: Ctrl+] t\r\nroot@board:~# \r\nDisconnected.\r\n" {
+	if got := output.String(); got != "Connected: COM8 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\n[ChannelTerm] Ctrl+] Menu\r\nroot@board:~# \r\nDisconnected.\r\n" {
 		t.Errorf("output = %q, want disconnect status on a new line", got)
 	}
 }
@@ -628,7 +628,7 @@ func TestRunSerialDoesNotWakeRemoteByDefault(t *testing.T) {
 			if got := terminal.writtenData(); len(got) != 0 {
 				t.Errorf("default connection wrote %q, want no remote input", got)
 			}
-			if !strings.HasPrefix(output.String(), "Connected: COM8 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\nEscape: Ctrl+]  |  Help: Ctrl+] ?  |  Prompt time: Ctrl+] t\r\n") {
+			if !strings.HasPrefix(output.String(), "Connected: COM8 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\n[ChannelTerm] Ctrl+] Menu\r\n") {
 				t.Errorf("output = %q, want connection status", output.String())
 			}
 		})
@@ -843,7 +843,17 @@ func TestForwardInputReportsLeaseWriteFailureAndKeepsInputActive(t *testing.T) {
 	var local bytes.Buffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	forwardInput(&oneByteInputReader{data: []byte("ab")}, terminal, func(data []byte) error {
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	rejected := make(chan struct{})
+	go func() {
+		defer writer.Close()
+		_, _ = writer.Write([]byte("a"))
+		<-rejected
+		_, _ = writer.Write([]byte("b"))
+	}()
+	forwardInput(reader, terminal, func(data []byte) error {
+		close(rejected)
 		_, err := local.Write(data)
 		return err
 	}, cancel)
@@ -921,10 +931,10 @@ func TestForwardInputControlCCancelsEscapePending(t *testing.T) {
 	if ctx.Err() != nil {
 		t.Fatal("forwardInput() cancelled on Ctrl+C during escape mode")
 	}
-	if got := string(terminal.writtenData()); got != "\x03next" {
-		t.Errorf("written input = %q, want remote Ctrl+C followed by normal input", got)
+	if got := string(terminal.writtenData()); got != "" {
+		t.Errorf("written input = %q, menu cancellation forwarded remote bytes", got)
 	}
-	if got := local.String(); got != string(escapePendingText) {
+	if got := local.String(); got != string(escapePendingText)+string(escapeCancelledText) {
 		t.Errorf("local output = %q, want only escape-pending feedback", got)
 	}
 }
@@ -941,7 +951,7 @@ func TestForwardInputDisplaysEscapePendingLocally(t *testing.T) {
 	if got := terminal.writtenData(); len(got) != 0 {
 		t.Errorf("written input = %q, want no remote input", got)
 	}
-	const want = "\r\n[ChannelTerm] Escape: q quit | ? help | ] send Ctrl+] | f file transfer | i take control | a allow AI | r control result | t prompt time | Esc cancel\r\n"
+	want := string(escapePendingText)
 	if got := local.String(); got != want {
 		t.Errorf("local output = %q, want %q", got, want)
 	}
@@ -957,7 +967,7 @@ func TestForwardInputCancelsEscapeLocally(t *testing.T) {
 		_, err := local.Write(data)
 		return err
 	}, func() {})
-	if got, want := string(terminal.writtenData()), "next"; got != want {
+	if got, want := string(terminal.writtenData()), ""; got != want {
 		t.Errorf("remote input = %q, want %q", got, want)
 	}
 	if got, want := local.String(), string(escapePendingText)+string(escapeCancelledText); got != want {
@@ -995,17 +1005,17 @@ func TestForwardInputHandlesEscapeCommands(t *testing.T) {
 	var local bytes.Buffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	forwardInput(strings.NewReader("a\x1d?b\x1d]c\x1dxd\x1dqignored"), terminal, func(data []byte) error {
+	forwardInput(&oneByteInputReader{data: []byte("a\x1d?]\x1dx\x1b\x1dq")}, terminal, func(data []byte) error {
 		_, err := local.Write(data)
 		return err
 	}, cancel)
 	if !errors.Is(ctx.Err(), context.Canceled) {
 		t.Fatal("forwardInput() did not cancel on Ctrl+] q")
 	}
-	if got := string(terminal.writtenData()); got != "ab\x1dcd" {
+	if got := string(terminal.writtenData()); got != "a\x1d" {
 		t.Errorf("written input = %q, want ab\\x1dcd", got)
 	}
-	if got := local.String(); strings.Count(got, string(escapePendingText)) != 4 || !strings.Contains(got, "ChannelTerm escape commands:") || !strings.Contains(got, "Esc  Cancel escape mode") || !strings.Contains(got, "Unknown escape command 'x'") {
+	if got := local.String(); strings.Count(got, string(escapePendingText)) != 3 || !strings.Contains(got, "Select a local page") || !strings.Contains(got, "Unknown menu key 'x'") {
 		t.Errorf("local escape output = %q, want pending prompts plus help and unknown command messages", got)
 	}
 }
@@ -1016,7 +1026,7 @@ func TestForwardInputTogglesPromptTimestampsLocally(t *testing.T) {
 	terminal := &fakeCLISession{}
 	var local bytes.Buffer
 	toggles := 0
-	forwardInputWithPromptTimestamp(strings.NewReader("a\x1dtb\x1dtc"), terminal, func(data []byte) error {
+	forwardInputWithPromptTimestamp(&oneByteInputReader{data: []byte("a\x1dst+\rq\r\x1bb\x1dst-\rq\r\x1bc")}, terminal, func(data []byte) error {
 		_, err := local.Write(data)
 		return err
 	}, func() error {
@@ -1067,7 +1077,7 @@ func TestWriteConnectionStatusUsesCRLF(t *testing.T) {
 	if err := writeConnectionStatus(&output, "/dev/ttyUSB0", 115200); err != nil {
 		t.Fatalf("writeConnectionStatus() error = %v", err)
 	}
-	if got := output.String(); got != "Connected: /dev/ttyUSB0 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\nEscape: Ctrl+]  |  Help: Ctrl+] ?  |  Prompt time: Ctrl+] t\r\n" {
+	if got := output.String(); got != "Connected: /dev/ttyUSB0 @ 115200\r\nNo wake character sent by default; use --wake for an idle shell without a prompt.\r\n[ChannelTerm] Ctrl+] Menu\r\n" {
 		t.Errorf("status = %q, want explicit CRLF delimiters", got)
 	}
 }

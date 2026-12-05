@@ -6,6 +6,8 @@
 // serve serial, SSH, and future interactive terminal clients.
 package interactive
 
+import "bytes"
+
 // DefaultEscapeByte is the byte conventionally emitted by Ctrl+].
 const DefaultEscapeByte byte = 0x1D
 
@@ -19,9 +21,8 @@ const (
 	ActionQuit
 	// ActionHelp asks the local interactive client to display escape help.
 	ActionHelp
-	// ActionTogglePromptTimestamp asks the local interactive client to toggle
-	// its presentation-only shell prompt timestamps.
-	ActionTogglePromptTimestamp
+	// ActionLocalPage opens the management page named by Command.
+	ActionLocalPage
 	// ActionFileTransfer asks the local interactive client to open its
 	// file-transfer menu. The menu and transfer remain local to that client.
 	ActionFileTransfer
@@ -43,11 +44,8 @@ const (
 
 // Action describes one ordered effect requested by a Controller.
 //
-// Data is populated for ActionRemote and contains caller-owned bytes copied by
-// Controller. Command is populated for ActionUnknownEscape. ActionQuit,
-// ActionHelp, ActionTogglePromptTimestamp, ActionFileTransfer, ActionTakeControl,
-// ActionAllowAI, ActionControlResult, ActionEscapePending, and
-// ActionCancelEscape do not carry payload data.
+// Data contains copied remote bytes. Command identifies a local page or the
+// unsupported key that was consumed by the menu.
 type Action struct {
 	Kind    ActionKind
 	Data    []byte
@@ -84,63 +82,45 @@ func (c *Controller) EscapeByte() byte {
 	return c.escapeByte
 }
 
-// Process consumes data in input order and returns the remote and local
-// actions it represents.
-//
-// In normal mode, Ctrl+C is byte 0x03 and is emitted as ActionRemote. In local
-// escape mode, Ctrl+C cancels that mode and is still emitted as ActionRemote.
-// Esc emits ActionCancelEscape without reaching the remote input. An
-// unsupported command after the escape prefix is reported locally and always
-// returns the controller to normal input mode.
+// Process translates one input batch. In menu mode help and unknown input
+// stay local. Returning to the terminal discards the rest of the same batch
+// so appended command text cannot become a device write.
 func (c *Controller) Process(data []byte) []Action {
 	var actions []Action
-	remoteStart := 0
-	flushRemote := func(end int) {
-		if end == remoteStart {
-			return
-		}
-		payload := append([]byte(nil), data[remoteStart:end]...)
-		actions = append(actions, Action{Kind: ActionRemote, Data: payload})
-	}
-
-	for index, value := range data {
-		if c.pending {
-			flushRemote(index)
-			switch value {
-			case 'q':
-				actions = append(actions, Action{Kind: ActionQuit})
-			case '?':
-				actions = append(actions, Action{Kind: ActionHelp})
-			case 't':
-				actions = append(actions, Action{Kind: ActionTogglePromptTimestamp})
-			case 'f':
-				actions = append(actions, Action{Kind: ActionFileTransfer})
-			case 'i':
-				actions = append(actions, Action{Kind: ActionTakeControl})
-			case 'a':
-				actions = append(actions, Action{Kind: ActionAllowAI})
-			case 'r':
-				actions = append(actions, Action{Kind: ActionControlResult})
-			case ']':
-				actions = append(actions, Action{Kind: ActionRemote, Data: []byte{c.EscapeByte()}})
-			case 0x03:
-				actions = append(actions, Action{Kind: ActionRemote, Data: []byte{value}})
-			case 0x1B:
-				actions = append(actions, Action{Kind: ActionCancelEscape})
-			default:
-				actions = append(actions, Action{Kind: ActionUnknownEscape, Command: value})
+	for len(data) > 0 {
+		if !c.pending {
+			i := bytes.IndexByte(data, c.EscapeByte())
+			if i < 0 {
+				return append(actions, Action{Kind: ActionRemote, Data: bytes.Clone(data)})
 			}
-			c.pending = false
-			remoteStart = index + 1
-			continue
-		}
-		if value == c.EscapeByte() {
-			flushRemote(index)
+			if i > 0 {
+				actions = append(actions, Action{Kind: ActionRemote, Data: bytes.Clone(data[:i])})
+			}
 			c.pending = true
 			actions = append(actions, Action{Kind: ActionEscapePending})
-			remoteStart = index + 1
+			data = data[i+1:]
+			continue
+		}
+		key := data[0]
+		switch key {
+		case 'q':
+			return append(actions, Action{Kind: ActionQuit})
+		case '?':
+			return append(actions, Action{Kind: ActionHelp})
+		case 'f':
+			c.pending = false
+			return append(actions, Action{Kind: ActionFileTransfer})
+		case 'p', 'g', 'v', 'c', 'u', 'l', 's', 'i':
+			return append(actions, Action{Kind: ActionLocalPage, Command: key})
+		case ']':
+			c.pending = false
+			return append(actions, Action{Kind: ActionRemote, Data: []byte{c.EscapeByte()}})
+		case 0x03, 0x1b:
+			c.pending = false
+			return append(actions, Action{Kind: ActionCancelEscape})
+		default:
+			return append(actions, Action{Kind: ActionUnknownEscape, Command: key})
 		}
 	}
-	flushRemote(len(data))
 	return actions
 }

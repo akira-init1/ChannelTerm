@@ -824,7 +824,7 @@ permission, or explicitly disconnect the connection to stop the corresponding wo
 
 For a Host-managed serial task, use the current Session's explicit takeover through CLI/Electron
 and wait for the Host recovery result. An attachment's own transfer continues to support its safe
-Ctrl+C confirmation (also available through `Ctrl+] i` while that local worker is running). A
+local Ctrl+C confirmation. A
 remote or unknown executor may require closing the original Session rather than claiming recovery.
 
 For an independent Host-managed SFTP/SCP task, Electron's transfer-panel cancel confirmation

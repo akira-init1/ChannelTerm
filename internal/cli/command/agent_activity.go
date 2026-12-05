@@ -42,7 +42,7 @@ func runAgentActivity(ctx context.Context, args []string, output io.Writer) erro
 		return errors.New("invalid activity filters; see agent activity --help")
 	}
 
-	u, token, err := hostManagementTarget(*endpoint, guiapi.AgentActivityPath)
+	u, token, err := hostManagementTarget(ctx, *endpoint, guiapi.AgentActivityPath)
 	if err != nil {
 		return err
 	}
