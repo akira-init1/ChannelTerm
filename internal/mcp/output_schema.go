@@ -256,14 +256,16 @@ func connectionDecisionSchema() jsonSchema {
 
 func sessionSummarySchema() jsonSchema {
 	return objectSchema(map[string]jsonSchema{
-		"session_id":  stringSchema(),
-		"session_ref": stringSchema(),
-		"transport":   stringSchema(),
-		"endpoint":    stringSchema(),
-		"label":       stringSchema(),
-		"state":       stringSchema("open", "closing", "closed", "failed"),
-		"lease":       leaseSummarySchema(),
-		"control":     controlStatusSchema(),
+		"registration_generation": stringSchema(),
+		"channel_binding":         objectSchema(map[string]jsonSchema{"id": stringSchema(), "name": stringSchema()}),
+		"session_id":              stringSchema(),
+		"session_ref":             stringSchema(),
+		"transport":               stringSchema(),
+		"endpoint":                stringSchema(),
+		"label":                   stringSchema(),
+		"state":                   stringSchema("open", "closing", "closed", "failed"),
+		"lease":                   leaseSummarySchema(),
+		"control":                 controlStatusSchema(),
 	}, "session_id", "session_ref", "transport", "endpoint", "label", "state")
 }
 

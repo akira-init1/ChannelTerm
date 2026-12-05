@@ -20,16 +20,24 @@ type attachedManagement struct{ endpoint, token string }
 func (s *mcpAttachSession) menuAttachment() *mcpAttachSession { return s }
 
 func (s *mcpAttachSession) reviewedRegistration(ctx context.Context) (mcpListedSession, error) {
+	row, err := s.observedRegistration(ctx)
+	if err == nil && (row.Generation == "" || row.State != "open") {
+		err = errSessionListChanged
+	}
+	return row, err
+}
+
+func (s *mcpAttachSession) observedRegistration(ctx context.Context) (mcpListedSession, error) {
 	var result struct{ Sessions []mcpListedSession }
 	if err := s.call(ctx, "terminal_list_sessions", map[string]any{}, &result); err != nil {
 		return mcpListedSession{}, err
 	}
 	for _, row := range result.Sessions {
-		if row.ID == s.id && row.Reference == s.reference && row.Generation != "" && row.State == "open" {
+		if row.ID == s.id && row.Reference == s.reference {
 			return row, nil
 		}
 	}
-	return mcpListedSession{}, errSessionListChanged
+	return mcpListedSession{}, ErrAttachedSessionNotFound
 }
 
 func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
@@ -90,14 +98,14 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 	if key == 'u' {
 		return showAgentList(ctx, c, view.endpoint)
 	}
-	if key == 'v' {
-		return showValvePage(ctx, c, view.endpoint, "")
-	}
+
 	row, err := view.reviewedRegistration(ctx)
 	if err != nil {
 		return err
 	}
 	switch key {
+	case 'v':
+		return showValvePage(ctx, c, view.endpoint, row)
 	case 'p':
 		return showPermissionPage(ctx, c, view.endpoint, row)
 	case 'g':
@@ -106,36 +114,64 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 	return errors.New("unknown management page")
 }
 
-func showValvePage(ctx context.Context, c matrixConsole, endpoint, channel string) error {
+func showValvePage(ctx context.Context, c matrixConsole, endpoint string, row mcpListedSession) error {
 	for {
-		status, err := requestValve(ctx, endpoint, "status", channel)
+		master, err := requestValve(ctx, endpoint, "status", "")
 		if err != nil {
 			return err
 		}
-		p := interactive.Page{Title: "AI Valve", Scope: status.Scope + " " + channel, Prompt: "ChannelTerm:valve> ", Property: true,
-			Fields: []interactive.Field{{Key: "v", Label: "Open", Kind: interactive.Boolean}},
-			Rows:   []interactive.Row{{Cells: []string{onOff(*status.Open)}}}, Actions: matrixNavigation()}
+		p := interactive.Page{Title: "AI Valve", Scope: publicHostLocation(endpoint), Prompt: "ChannelTerm:valve> ", Fields: []interactive.Field{{Label: "Scope"}, {Key: "v", Label: "Open", Kind: interactive.Boolean}, {Label: "Admission"}}, Actions: matrixNavigation()}
+		byID := map[string]valveState{"master": master}
+		state := "Closed"
+		if *master.Open {
+			state = "Open"
+		}
+		p.Rows = []interactive.Row{{ID: "master", Cells: []string{"Master", onOff(*master.Open), state}}}
+		if row.Binding != nil && row.Binding.ID != "" {
+			channel, err := requestValve(ctx, endpoint, "status", row.Binding.ID)
+			if err != nil {
+				return err
+			}
+			state = "Open"
+			switch {
+			case !*channel.MasterOpen:
+				state = "Blocked by Master"
+			case !*channel.Open:
+				state = "Closed"
+			case *channel.ManualOnly:
+				state = "Endpoint manual-only"
+			}
+			byID[channel.ChannelID] = channel
+			p.Rows = append(p.Rows, interactive.Row{ID: channel.ChannelID, Cells: []string{row.Binding.Name, onOff(*channel.Open), state}})
+		}
 		refresh, err := c.interact(ctx, p, func(cmd interactive.Selection) (bool, error) {
+			original, ok := byID[cmd.ID]
+			if !ok {
+				return false, errors.New("select a displayed Valve scope")
+			}
 			want := cmd.Value == "true"
-			if *status.Open == want {
+			if *original.Open == want {
 				return false, nil
 			}
 			action := "close"
 			if want {
 				action = "open"
 			}
-			yes, err := c.confirm(ctx, fmt.Sprintf("%s the %s AI Valve on %s? [y/N] ", action, status.Scope, interactive.CellText(endpoint)))
+			yes, err := c.confirm(ctx, fmt.Sprintf("%s the %s AI Valve (%s) on %s? [y/N] ", action, original.Scope, cmd.ID, publicHostLocation(endpoint)))
 			if err != nil || !yes {
 				return false, err
 			}
-			current, err := requestValve(ctx, endpoint, "status", channel)
+			current, err := requestValve(ctx, endpoint, "status", original.ChannelID)
 			if err != nil {
 				return false, err
 			}
-			if *current.Open != *status.Open {
+			if *current.Open != *original.Open {
 				return false, errors.New("Valve changed; refresh and review")
 			}
-			_, err = requestValve(ctx, endpoint, action, channel)
+			result, err := requestValve(ctx, endpoint, action, original.ChannelID)
+			if err == nil {
+				err = c.details(result)
+			}
 			return true, err
 		})
 		if err != nil || !refresh {
@@ -144,20 +180,59 @@ func showValvePage(ctx context.Context, c matrixConsole, endpoint, channel strin
 	}
 }
 
-var terminalGrantFields = []struct{ key, name, operation string }{
+type grantField struct{ key, name, operation string }
+
+var terminalGrantFields = []grantField{
 	{"r", "Read", "terminal.read"}, {"w", "Write", "terminal.write"}, {"e", "Exec", "terminal.exec"}, {"b", "U-Boot", "terminal.uboot"}, {"x", "RSP", "terminal.rsp"},
 }
 
+var serialFileFields = []grantField{{"s", "Serial send", "file.serial.send"}, {"r", "Serial receive", "file.serial.receive"}}
+var sshFileFields = []grantField{{"s", "SFTP send", "file.sftp.send"}, {"r", "SFTP receive", "file.sftp.receive"}, {"u", "SCP send", "file.scp.send"}, {"d", "SCP receive", "file.scp.receive"}}
+
+func grantSubject(session mcpListedSession, agent string) app.BusinessGrantRequest {
+	q := app.BusinessGrantRequest{Action: "inspect", AgentID: agent}
+	if session.Binding != nil && session.Binding.ID != "" {
+		q.ChannelID = session.Binding.ID
+	} else {
+		q.SessionID, q.Registration = session.ID, session.Generation
+	}
+	return q
+}
+
+func selectedGrants(view app.BusinessGrantView, lifetime string) []string {
+	if lifetime == "persistent" {
+		return view.Persistent
+	}
+	return view.Temporary
+}
+
 func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, session mcpListedSession) error {
+	lifetime := "temporary"
+	files := false
 	for {
 		agents, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list"})
 		if err != nil {
 			return err
 		}
-		p := interactive.Page{Title: "Temporary permissions", Scope: session.Reference + " " + session.Endpoint, Prompt: "ChannelTerm:permissions> ", Fields: []interactive.Field{{Label: "Agent"}}, Actions: matrixNavigation(), RowActions: []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}}}
+		p := interactive.Page{Title: "Business permissions", Scope: lifetime + " | " + session.Reference + " " + session.Endpoint, Prompt: "ChannelTerm:permissions> ", Fields: []interactive.Field{{Label: "Agent"}}, Actions: matrixNavigation(), RowActions: []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}}}
 		fields := terminalGrantFields
 		if session.Transport != "serial" {
 			fields = fields[:3]
+		}
+		group := "File permissions"
+		if files {
+			group = "Terminal permissions"
+			fields = serialFileFields
+			if session.Transport == "ssh" {
+				fields = sshFileFields
+			}
+		}
+		p.Actions = append(p.Actions, interactive.Field{Key: "f", Label: group, Kind: interactive.ActionField})
+		if session.Binding != nil && session.Binding.ID != "" {
+			if session.Transport == "ssh" {
+				p.Actions = append(p.Actions, interactive.Field{Key: "l", Label: "Change lifetime", Kind: interactive.ActionField})
+			}
+			p.RowActions = append(p.RowActions, interactive.Field{Key: "v", Label: "Visibility / login policy", Kind: interactive.ActionField})
 		}
 		for _, f := range fields {
 			p.Fields = append(p.Fields, interactive.Field{Key: f.key, Label: f.name, Kind: interactive.Boolean})
@@ -168,7 +243,7 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 			cells := []string{agent.Name}
 			var state app.BusinessGrantView
 			if agent.Status == "active" {
-				state, err = requestBusinessGrants(ctx, endpoint, app.BusinessGrantRequest{Action: "inspect", SessionID: session.ID, Registration: session.Generation, AgentID: agent.ID})
+				state, err = requestBusinessGrants(ctx, endpoint, grantSubject(session, agent.ID))
 				if err != nil {
 					return err
 				}
@@ -180,7 +255,7 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 			for _, f := range fields {
 				v := "N/A"
 				if slices.Contains(state.Supported, f.operation) {
-					v = onOff(slices.Contains(state.Temporary, f.operation))
+					v = onOff(slices.Contains(selectedGrants(state, lifetime), f.operation))
 				}
 				cells = append(cells, v)
 			}
@@ -188,9 +263,34 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 			p.Rows = append(p.Rows, interactive.Row{ID: agent.ID, Cells: cells})
 		}
 		refresh, err := c.interact(ctx, p, func(cmd interactive.Selection) (bool, error) {
+			switch cmd.Key {
+			case "f":
+				files = !files
+				return true, nil
+			case "l":
+				if lifetime == "temporary" {
+					supported := false
+					for _, v := range views {
+						if v.ExecutorID != "" && v.Channel.Backend == "ssh" {
+							supported = true
+							break
+						}
+					}
+					if !supported {
+						return false, errors.New("no designated SSH executor for a persistent grant")
+					}
+					lifetime = "persistent"
+				} else {
+					lifetime = "temporary"
+				}
+				return true, nil
+			}
 			v, ok := views[cmd.ID]
 			if !ok {
 				return false, errors.New("no active credential for this Agent")
+			}
+			if cmd.Key == "v" {
+				return true, reviewResourcePolicy(ctx, c, endpoint, v)
 			}
 			if cmd.Key == "i" {
 				return false, c.details(v)
@@ -203,27 +303,47 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 					return false, errors.New("operation unavailable on this registration")
 				}
 				want := cmd.Value == "true"
-				if slices.Contains(v.Temporary, f.operation) == want {
+				if slices.Contains(selectedGrants(v, lifetime), f.operation) == want {
 					return false, nil
 				}
 				action := "revoke"
 				if want {
 					action = "grant"
 				}
-				yes, err := c.confirm(ctx, fmt.Sprintf("%s %s for %s on %s (%s)? [y/N] ", action, f.operation, v.AgentID, session.Reference, session.Generation))
+				q := grantSubject(session, v.AgentID)
+				root := ""
+				if want && strings.HasPrefix(f.operation, "file.") {
+					if v.Root == "" {
+						return false, errors.New("enable a Host file root before granting file access")
+					}
+					root = v.Root
+				}
+				review := fmt.Sprintf("%s %s %s for %s on %s (%s)", action, lifetime, f.operation, v.AgentID, session.Reference, session.Generation)
+				if root != "" {
+					review += " under " + interactive.CellText(root)
+				}
+				yes, err := c.confirm(ctx, review+"? [y/N] ")
 				if err != nil || !yes {
 					return false, err
 				}
-				q := app.BusinessGrantRequest{Action: "inspect", SessionID: session.ID, AgentID: v.AgentID, Registration: session.Generation}
 				current, err := requestBusinessGrants(ctx, endpoint, q)
 				if err != nil {
 					return false, err
 				}
-				if current.Generation != v.Generation || current.ExecutorID != v.ExecutorID || current.Registration != session.Generation || slices.Contains(current.Temporary, f.operation) == want {
+				if current.Generation != v.Generation || current.ExecutorID != v.ExecutorID || current.Registration != session.Generation || current.Channel != v.Channel || root != "" && current.Root != root || slices.Contains(selectedGrants(current, lifetime), f.operation) == want {
 					return false, errors.New("grant target or setting changed; refresh and review")
 				}
-				q.Action, q.Lifetime, q.Operation, q.Generation, q.ExecutorID = action, "temporary", f.operation, v.Generation, v.ExecutorID
-				_, err = requestBusinessGrants(ctx, endpoint, q)
+				q.Action, q.Lifetime, q.Operation, q.Generation, q.ExecutorID, q.Root = action, lifetime, f.operation, v.Generation, v.ExecutorID, root
+				if lifetime == "temporary" {
+					q.Registration = session.Generation
+				}
+				if q.ChannelID != "" && want {
+					q.Target = &v.Channel
+				}
+				result, err := requestBusinessGrants(ctx, endpoint, q)
+				if err == nil {
+					err = c.details(result)
+				}
 				return true, err
 			}
 			return false, errors.New("unknown grant operation")

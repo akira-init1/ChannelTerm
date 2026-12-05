@@ -56,8 +56,8 @@ func NewHandler(application *app.Application) http.Handler {
 	mux.Handle(FileGrantImportPath, fileTransferReloadHandler(application))
 	mux.Handle(ChannelBindingPath, channelBindingHandler(application))
 	mux.Handle(ChannelLoginPolicyPath, channelPolicyHandler(application.SetChannelLoginPolicy))
+	mux.Handle(DiscoveryPolicyPath, channelManagementHandler(application.ManageDiscoveryPolicy))
 	mux.Handle(ChannelBusinessPolicyPath, channelPolicyHandler(application.SetSSHBusinessPolicy))
-	mux.Handle(BusinessGrantsPath, channelManagementHandler(application.ManageBusinessGrants))
 	mux.Handle(ChannelTerminalAccessPath, channelTerminalAccessHandler(application))
 	mux.Handle(BackgroundPath, backgroundHandler(application))
 	return mux
@@ -71,6 +71,7 @@ func NewSSHHostHandler(application *app.Application) http.Handler {
 
 func newSSHRoutes(application *app.Application) *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.Handle(BusinessGrantsPath, channelManagementHandler(application.ManageBusinessGrants))
 	mux.Handle(ReleasePath, releaseHandler(application))
 	ssh := NewSSHHandler(application)
 	mux.Handle(SSHPath, ssh)

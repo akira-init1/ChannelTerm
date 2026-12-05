@@ -356,6 +356,13 @@ func runAttachmentView(ctx context.Context, endpoint, id string, display attachm
 	}
 	if source, ok := attached.(interface{ menuAttachment() *mcpAttachSession }); ok {
 		current := source.menuAttachment()
+		observe, stop := context.WithTimeout(attachCtx, time.Second)
+		banner := current.connectionBanner(observe, menuView.quitImpact != "")
+		stop()
+		if err := writeLocalStatus([]byte(banner)); err != nil {
+			return err
+		}
+		menuView.ref = current.reference
 		client, ok := current.client.(*instanceMCPClient)
 		_, canDiscard := rawInput.(interface{ DiscardQueued(context.Context) error })
 		if ok && client.scoped && canDiscard {

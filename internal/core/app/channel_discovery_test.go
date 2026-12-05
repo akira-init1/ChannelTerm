@@ -70,7 +70,22 @@ func TestPersistentChannelFileGrantRequiresPublicationOnCurrentOwner(t *testing.
 		}
 	}
 	reload(first)
+	if binding := first.OperatorSessionBinding(operator, old); binding == nil || binding.ID != "" {
+		t.Fatal("expected an unbound registration", binding)
+	}
 	bind(first, old)
+	if binding := first.OperatorSessionBinding(operator, old); binding == nil || binding.ID != saved.ID || binding.Name != saved.Name {
+		t.Fatal("expected verified binding", binding)
+	}
+	for _, identity := range []session.ClientIdentity{{ID: "fixture", Kind: "agent"}, {ID: "fixture", Kind: "user", ParentInstanceID: "delegated"}, {ID: "fixture", Kind: "user", OperationID: "scoped"}} {
+		ctx := WithClientAccess(WithClientIdentity(t.Context(), identity), ClientAccess{Manage: true})
+		if got := first.OperatorSessionBinding(ctx, old); got != nil {
+			t.Fatal("disclosed catalog binding", identity, got)
+		}
+	}
+	if got := first.OperatorSessionBinding(operator, fresh); got != nil {
+		t.Fatal("accepted another Host's generation", got)
+	}
 	check(first, old, false)
 	if err := first.ReloadChannelFileGrant(operator, saved.ID); err != nil {
 		t.Fatal(err)

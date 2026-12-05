@@ -43,13 +43,17 @@ func runDiagnostics(ctx context.Context, args []string, output io.Writer) error 
 		return err
 	}
 	defer remote.Close()
+	return downloadDiagnostic(ctx, remote, *id, *diagnosticID, *destination, *includeRaw, output)
+}
+
+func downloadDiagnostic(ctx context.Context, remote mcpToolClient, id, diagnosticID, destination string, includeRaw bool, output io.Writer) error {
 	var archive app.DiagnosticArchive
-	if *id != "" {
-		if err = callMCPTool(ctx, remote, "terminal_export_diagnostics", map[string]any{"session_id": *id, "include_raw": *includeRaw}, &archive); err != nil {
+	if id != "" {
+		if err := callMCPTool(ctx, remote, "terminal_export_diagnostics", map[string]any{"session_id": id, "include_raw": includeRaw}, &archive); err != nil {
 			return err
 		}
 	} else {
-		archive.ID = *diagnosticID
+		archive.ID = diagnosticID
 		// Existing operation archives report metadata on every download chunk.
 	}
 	read := func(offset int) (diagnosticDownloadChunk, error) {
@@ -57,10 +61,10 @@ func runDiagnostics(ctx context.Context, args []string, output io.Writer) error 
 		err := callMCPTool(ctx, remote, "terminal_read_diagnostic", map[string]any{"diagnostic_id": archive.ID, "offset": offset, "max_bytes": 65536}, &chunk)
 		return chunk, err
 	}
-	if err = saveDiagnostic(ctx, *destination, archive, read); err != nil {
+	if err := saveDiagnostic(ctx, destination, archive, read); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(output, "Saved diagnostic archive %s to %s\n", archive.ID, *destination)
+	_, err := fmt.Fprintf(output, "Saved diagnostic archive %s to %s\n", archive.ID, destination)
 	return err
 }
 

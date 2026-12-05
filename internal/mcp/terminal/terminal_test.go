@@ -241,8 +241,8 @@ func TestOpenSerialBindsMetadataToEachSession(t *testing.T) {
 		t.Fatal("expected independent live registrations")
 	}
 	want := []sessionSummary{
-		{ID: "session-a", Generation: left, Reference: "SER-1", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "open"},
-		{ID: "session-b", Generation: right, Reference: "SER-2", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open"},
+		{Binding: &app.SessionChannelBinding{}, ID: "session-a", Generation: left, Reference: "SER-1", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "open"},
+		{Binding: &app.SessionChannelBinding{}, ID: "session-b", Generation: right, Reference: "SER-2", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open"},
 	}
 	for i := range sessions {
 		if sessions[i].Control == nil || sessions[i].Control.State != "idle" || sessions[i].Control.Version == "" {
@@ -881,8 +881,8 @@ func TestTerminalListSessionsReturnsSortedSnapshot(t *testing.T) {
 	first, _ := manager.RegistrationIdentity("session-b", "SER-1")
 	second, _ := manager.RegistrationIdentity("session-a", "SER-2")
 	if want := []sessionSummary{
-		{ID: "session-b", Generation: first, Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open", Control: &firstControl},
-		{ID: "session-a", Generation: second, Reference: "SER-2", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "open", Control: &secondControl},
+		{Binding: &app.SessionChannelBinding{}, ID: "session-b", Generation: first, Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open", Control: &firstControl},
+		{Binding: &app.SessionChannelBinding{}, ID: "session-a", Generation: second, Reference: "SER-2", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "open", Control: &secondControl},
 	}; !reflect.DeepEqual(sessions, want) {
 		t.Errorf("sessions = %#v, want %#v", sessions, want)
 	}
@@ -894,7 +894,7 @@ func TestTerminalListSessionsReturnsSortedSnapshot(t *testing.T) {
 		t.Fatalf("terminal_list_sessions after close error = %v", err)
 	}
 	sessions = result["sessions"].([]sessionSummary)
-	if want := []sessionSummary{{ID: "session-b", Generation: first, Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open", Control: &firstControl}}; !reflect.DeepEqual(sessions, want) {
+	if want := []sessionSummary{{Binding: &app.SessionChannelBinding{}, ID: "session-b", Generation: first, Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open", Control: &firstControl}}; !reflect.DeepEqual(sessions, want) {
 		t.Errorf("sessions after close = %#v, want %#v", sessions, want)
 	}
 }

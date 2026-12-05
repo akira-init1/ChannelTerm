@@ -19,6 +19,9 @@ const ChannelBusinessPolicyPath = "/gui/v1/channels/business-policy"
 // BusinessGrantsPath manages temporary and persistent business records on this Host.
 const BusinessGrantsPath = "/gui/v1/grants"
 
+// DiscoveryPolicyPath reviews one Agent issuance's saved Channel visibility.
+const DiscoveryPolicyPath = "/gui/v1/channels/discovery-policy"
+
 func channelPolicyHandler[P any](publish func(context.Context, P) error) http.HandlerFunc {
 	return channelManagementHandler(func(ctx context.Context, q P) (any, error) {
 		return nil, publish(ctx, q)

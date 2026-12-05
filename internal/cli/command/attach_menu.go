@@ -11,7 +11,6 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
-	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
@@ -159,18 +158,7 @@ func (d *attachInputDispatcher) openManagementPage(key byte) bool {
 	case 'c':
 		err = d.controlPage(c)
 	case 'i':
-		if d.menuView != nil {
-			fmt.Fprintf(c.out, "Endpoint: %s\nSession reference: %s\n", interactive.CellText(d.menuView.endpoint), interactive.CellText(d.menuView.ref))
-		}
-		if source, ok := d.terminal.(attachControlClient); ok {
-			var status app.ControlStatus
-			status, err = source.controlStatus(d.ctx)
-			if err == nil {
-				err = c.details(status)
-			}
-		} else {
-			fmt.Fprintln(c.out, "Private connection. Shared control is unavailable.")
-		}
+		err = d.informationPage(c)
 	default:
 		err = d.hostMenuPage(key, c)
 	}

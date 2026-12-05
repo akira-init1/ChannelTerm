@@ -1,5 +1,11 @@
 # Application Module
 
+An operator Session inventory can project a verified saved Channel's ID and
+nickname. Application checks the registration generation and resource binding.
+Discovery policy edits check the reviewed Channel, credential issuance and
+previous visibility under the catalog transaction. Device rights and SSH login
+delegation have independent management operations.
+
 `internal/core/app` is ChannelTerm's UI- and protocol-neutral use-case layer. Adapters receive
 structured values and do not reproduce Session, configuration, or connection lifecycle rules.
 

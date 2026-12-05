@@ -532,7 +532,10 @@ Purpose: list the host Manager's current Session snapshot.
 - Result: `sessions`, sorted by short reference. Each object contains `session_id`, `session_ref`, `registration_generation`,
   `transport`, `endpoint`, `label`, and `state`. An actively leased Session also has `lease` with
   `type`, `created_at`, `expires_at`, and `state`; a file-transfer lease adds `transfer_id`. Owner
-  capabilities are never returned.
+  capabilities are never returned. A human management observer can also receive
+  `channel_binding` with the verified saved Channel's `id` and `name`. An empty
+  object means unbound. An absent field means the association was unavailable
+  to the observer. This metadata confers no access.
 
 ```json
 {}

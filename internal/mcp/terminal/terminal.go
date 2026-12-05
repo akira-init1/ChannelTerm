@@ -468,6 +468,7 @@ func (t *listSessionsTool) Call(ctx context.Context, _ json.RawMessage) (tool.Re
 	result := make([]sessionSummary, 0, len(sessions))
 	for _, info := range sessions {
 		summary := sessionSummary{
+			Binding:    t.application.OperatorSessionBinding(ctx, info),
 			ID:         info.ID,
 			Generation: info.Generation,
 			Reference:  info.Metadata.Reference,
@@ -1565,15 +1566,16 @@ type closeInput struct {
 }
 
 type sessionSummary struct {
-	Generation string             `json:"registration_generation"`
-	Control    *app.ControlStatus `json:"control,omitempty"`
-	ID         string             `json:"session_id"`
-	Reference  string             `json:"session_ref"`
-	Transport  string             `json:"transport"`
-	Endpoint   string             `json:"endpoint"`
-	Label      string             `json:"label"`
-	State      string             `json:"state"`
-	Lease      *leaseSummary      `json:"lease,omitempty"`
+	Binding    *app.SessionChannelBinding `json:"channel_binding,omitempty"`
+	Generation string                     `json:"registration_generation"`
+	Control    *app.ControlStatus         `json:"control,omitempty"`
+	ID         string                     `json:"session_id"`
+	Reference  string                     `json:"session_ref"`
+	Transport  string                     `json:"transport"`
+	Endpoint   string                     `json:"endpoint"`
+	Label      string                     `json:"label"`
+	State      string                     `json:"state"`
+	Lease      *leaseSummary              `json:"lease,omitempty"`
 }
 
 type leaseSummary struct {

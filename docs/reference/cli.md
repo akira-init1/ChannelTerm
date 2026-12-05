@@ -1576,6 +1576,19 @@ On an interactive console, **Connections** can switch to another open Session on
 
 Administrative pages use the original authenticated operator connection to this Host. Temporary permissions apply to the selected Agent issuance and Session registration. Collaboration shows all effects of a grouped approval before changing its state. An ordinary attachment can quit without closing the shared Session. The owner of a foreground Host or private connection receives an additional confirmation describing what will close.
 
+The Permissions page switches between terminal and file operations with `f`.
+Each new file grant displays the executing Host's root for confirmation. A
+verified saved SSH Channel with a designated executor supports changing the
+grant lifetime with `l`. The per-Agent `v` action reviews catalog visibility
+and accepts a separately reviewed SSH login-policy file for SSH resources.
+Grant receipts report configured and effective operations and pending cleanup.
+
+The AI Valve page shows the Master and, when verified, the bound Channel.
+Use a row and an explicit sign such as `1v-`. Information shows the registration,
+verified resource, selected profile ID and Host. Its `e` action reads recent
+events and `d` saves diagnostics to a new local path with raw terminal contents
+excluded. Missing binding information appears as `Channel unknown`.
+
 ### Human interruption from an attachment
 
 With a current authenticated Host, `Ctrl+] c` then `t` captures the full Session ID, control version and

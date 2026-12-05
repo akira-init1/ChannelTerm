@@ -465,12 +465,42 @@ func channelIndex(all []channelRecord, id string) (int, error) {
 // inactive or rotated credential cannot inherit an earlier grant. Withdrawal
 // also works after removal of the Agent registration.
 func (s ChannelCatalog) SetVisibility(ctx context.Context, store ClientStore, id, agentID string, visible bool) error {
+	return s.setVisibility(ctx, store, id, agentID, visible, nil, "", false)
+}
+
+// SetReviewedVisibility changes discovery only for the reviewed resource,
+// original Agent issuance and observed grant state.
+func (s ChannelCatalog) SetReviewedVisibility(ctx context.Context, store ClientStore, target SavedChannel, agentID, issuance string, previous, visible bool) error {
+	if !ValidCredentialGeneration(issuance) {
+		return ErrAgentNotFound
+	}
+	return s.setVisibility(ctx, store, target.ID, agentID, visible, &target, issuance, previous)
+}
+
+func (s ChannelCatalog) setVisibility(ctx context.Context, store ClientStore, id, agentID string, visible bool, target *SavedChannel, issuance string, previous bool) error {
 	return s.update(ctx, func(f *channelCatalogFile) error {
 		i, err := channelIndex(f.Channels, id)
 		if err != nil {
 			return err
 		}
 		record := &f.Channels[i]
+		if target != nil {
+			if record.SavedChannel != *target || (record.Readers[agentID] == issuance) != previous {
+				return ErrRevisionConflict
+			}
+			if _, err := store.AgentGrantAuthority(ctx, agentID, issuance); err != nil {
+				return err
+			}
+			if visible {
+				if record.Readers == nil {
+					record.Readers = make(map[string]string)
+				}
+				record.Readers[agentID] = issuance
+			} else {
+				delete(record.Readers, agentID)
+			}
+			return nil
+		}
 		if !visible {
 			delete(record.Readers, agentID)
 			return nil

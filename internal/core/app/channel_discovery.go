@@ -25,6 +25,73 @@ type ChannelInfo struct {
 	Availability string   `json:"availability"`
 }
 
+// SessionChannelBinding describes a verified catalog association observed by a
+// human administrator. An empty ID is a confirmed unbound registration.
+type SessionChannelBinding struct {
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
+}
+
+// DiscoveryPolicyRequest inspects or changes one issuance's catalog visibility.
+// Edits identify the observed Channel and previous value.
+type DiscoveryPolicyRequest struct {
+	Channel    config.SavedChannel `json:"channel"`
+	AgentID    string              `json:"agent_id"`
+	Generation string              `json:"credential_generation"`
+	Previous   *bool               `json:"previous,omitempty"`
+	Visible    *bool               `json:"visible,omitempty"`
+}
+
+// ManageDiscoveryPolicy reports catalog visibility independently of device
+// rights. Only unrestricted Host management may publish this change.
+func (a *Application) ManageDiscoveryPolicy(ctx context.Context, q DiscoveryPolicyRequest) (bool, error) {
+	if err := CheckHostManagement(ctx); err != nil {
+		return false, err
+	}
+	if !config.ValidCredentialGeneration(q.Generation) || !config.ValidChannelID(q.Channel.ID) || (q.Previous == nil) != (q.Visible == nil) {
+		return false, errors.New("invalid reviewed discovery subject")
+	}
+	current, err := a.catalog.ByID(q.Channel.ID)
+	if err != nil || current != q.Channel {
+		return false, ErrChannelNotOwned
+	}
+	if _, err = a.logins.clients.AgentGrantAuthority(ctx, q.AgentID, q.Generation); err != nil {
+		return false, err
+	}
+	if q.Visible != nil {
+		if err := a.catalog.SetReviewedVisibility(ctx, a.logins.clients, current, q.AgentID, q.Generation, *q.Previous, *q.Visible); err != nil {
+			return false, err
+		}
+	}
+	rows, err := a.catalog.VisibleTo(q.AgentID, q.Generation)
+	for _, row := range rows {
+		if row.ID == current.ID {
+			return true, nil
+		}
+	}
+	return false, err
+}
+
+// OperatorSessionBinding projects only the resource attached to this exact
+// registration. A missing result means the authority or evidence is unavailable.
+func (a *Application) OperatorSessionBinding(ctx context.Context, row session.SessionInfo) *SessionChannelBinding {
+	if !terminalAdministrator(ctx) || ClientIdentityFromContext(ctx).OperationID != "" || ctx.Err() != nil {
+		return nil
+	}
+	gen, id := a.manager.RegistrationIdentity(row.ID, row.Metadata.Reference)
+	if gen == "" || gen != row.Generation {
+		return nil
+	}
+	if id == "" {
+		return &SessionChannelBinding{}
+	}
+	saved, err := a.catalog.ByID(id)
+	if err != nil || a.verifyChannelTarget(saved, row.Metadata.Reference) != nil {
+		return nil
+	}
+	return &SessionChannelBinding{ID: id, Name: saved.Name}
+}
+
 // DiscoverChannels lists only explicitly visible resources of this Host. A
 // management credential may inspect all resources. Stdio and delegated
 // operation contexts have no independent catalog visibility.

@@ -230,7 +230,7 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 	if err != nil {
 		return err
 	}
-	host, err := startTerminalHost(ctx, app.Dependencies{ConfigPath: configPath, ManualOnly: file.ManualOnly}, nil)
+	host, err := startTerminalHost(ctx, app.Dependencies{ConfigPath: configPath, ManualOnly: file.ManualOnly, LoginClients: store}, nil)
 	if err != nil {
 		return err
 	}
