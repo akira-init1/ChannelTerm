@@ -16,6 +16,19 @@ import (
 // background input reader and does not consume bytes beyond the response.
 // The caller owns and should clear the returned bytes when they are secret.
 func ReadLine(ctx context.Context, input *os.File, output io.Writer, prompt string, secret bool) (value []byte, err error) {
+	return readConsoleLine(ctx, input, output, prompt, secret, false)
+}
+
+// ErrPromptEscape means the operator cancelled the current local Matrix input.
+var ErrPromptEscape = errors.New("local input cancelled")
+
+// ReadMatrixLine reads one local management command. Esc discards the pending
+// line immediately. The original console mode is restored before returning.
+func ReadMatrixLine(ctx context.Context, input *os.File, output io.Writer, prompt string) ([]byte, error) {
+	return readConsoleLine(ctx, input, output, prompt, false, true)
+}
+
+func readConsoleLine(ctx context.Context, input *os.File, output io.Writer, prompt string, secret, escapeCancels bool) (value []byte, err error) {
 	if input == nil || !term.IsTerminal(int(input.Fd())) {
 		return nil, errors.New("interactive input requires a terminal on stdin")
 	}
@@ -34,10 +47,10 @@ func ReadLine(ctx context.Context, input *os.File, output io.Writer, prompt stri
 		_, newlineErr := io.WriteString(output, "\r\n")
 		err = errors.Join(err, newlineErr)
 	}()
-	return readPromptLine(ctx, promptByteReader(ctx, input, false), output, secret)
+	return readPromptLine(ctx, promptByteReader(ctx, input, false), output, secret, escapeCancels)
 }
 
-func readPromptLine(ctx context.Context, readByte func() (byte, error), output io.Writer, secret bool) ([]byte, error) {
+func readPromptLine(ctx context.Context, readByte func() (byte, error), output io.Writer, secret, escapeCancels bool) ([]byte, error) {
 	// A fixed backing array can be fully cleared even after backspace. Never
 	// include this buffer in diagnostics or leave a secret in an input pump.
 	var storage [4096]byte
@@ -52,6 +65,13 @@ func readPromptLine(ctx context.Context, readByte func() (byte, error), output i
 			return nil, err
 		}
 		switch value {
+		case 27:
+			if escapeCancels {
+				if length > 0 {
+					return nil, nil
+				}
+				return nil, ErrPromptEscape
+			}
 		case '\r', '\n':
 			return append([]byte(nil), storage[:length]...), nil
 		case 3:

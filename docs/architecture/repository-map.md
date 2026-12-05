@@ -21,7 +21,7 @@ ChannelTerm/
 |   |-- cli/
 |   |   |-- command/                Commands, flags, local output, host/client wiring
 |   |   |-- highlight/              Presentation-only ANSI highlighting
-|   |   |-- interactive/            Ctrl+] local escape state machine
+|   |   |-- interactive/            Local escape state and snapshot-bound Matrix input/table presentation
 |   |   `-- terminalinput/          Raw console setup, cancellable prompts, restoration, and terminal-size observation
 |   |-- init/
 |   |   `-- mcp/                    MCP client discovery, shared product manifests in registry/, rendering and installation

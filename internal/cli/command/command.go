@@ -134,6 +134,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "config" {
 		return runConfiguration(ctx, args[1:], input, output)
 	}
+	if len(args) >= 2 && args[1] == "list" && (args[0] == "serial" || args[0] == "ssh") {
+		return runProfileList(ctx, args[0], args[2:], input, output)
+	}
 	if len(args) > 0 && args[0] == "serial" {
 		return runSerial(ctx, args[1:], input, output, newSession)
 	}

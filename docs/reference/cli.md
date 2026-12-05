@@ -570,6 +570,13 @@ The local JSON interface reads and edits ordinary defaults and connection profil
 
 ## `serial`
 
+`channelterm serial list` displays ordinary serial profiles. `channelterm ssh list`
+uses the same local management page for SSH profiles. Both accept `--config PATH`,
+`--plain` for a single table, and `--json` for the versioned profile snapshot.
+Piped input or output selects a single table by default. In a terminal, use
+`1i` for details of the first displayed row, `r` to refresh, and `q` to leave.
+Opening these lists performs no device discovery, login or Session attachment.
+
 Purpose: open a private, process-owned serial Session and bridge local terminal input and output.
 
 ```text
