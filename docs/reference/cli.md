@@ -45,6 +45,11 @@ independent requests within scope. Client exit leaves the approval active.
 Control of an existing private operation requires its own proof. Ended records
 cannot resume. Host restart discards approvals.
 
+Use `grants` to inspect the resource's effective **business** permissions,
+then check the approval's current state and effects with `collab status`.
+An active approval still requires an available terminal and successful private
+control admission. The shared credential identifies the Agent across runs.
+
 ### Master Valve
 
 Use `channelterm valve status|open|close [--endpoint MCP_URL]` as a human

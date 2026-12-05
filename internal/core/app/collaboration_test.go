@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -97,4 +98,86 @@ func TestCollaborationFencesFirstSubmissionAcrossIndependentAgentRequests(t *tes
 	}
 	action("status", "ended")
 	match(login(token), "terminal.exec", false)
+}
+
+func TestCollaborationDeadlinesAndValveReopen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, _, _ := instanceFixture(t)
+		human := transferOperator(t.Context())
+		agent := controlTestClient(t, a, fixtureWriterID, "agent")
+		ref, _ := a.manager.Reference("board")
+		gen, _ := a.manager.RegistrationIdentity("board", ref)
+		tag := credentialGeneration(agent)
+		if err := a.SetTemporaryTerminalAccess(human, "board", gen, "exec", fixtureWriterID, tag); err != nil {
+			t.Fatal(err)
+		}
+		q := CollaborationRequest{AgentID: fixtureWriterID, SessionID: "board", Registration: gen, Effects: []string{"terminal.exec"}}
+		if _, err := a.startCollaboration(human, q, tag); !errors.Is(err, ErrValveClosed) {
+			t.Fatal("closed Host admitted approval", err)
+		}
+		for _, tc := range []struct {
+			mode     string
+			duration time.Duration
+		}{{"fixed", time.Hour}, {"72h", 72 * time.Hour}} {
+			if _, err := a.ManageMasterValve(human, "open"); err != nil {
+				t.Fatal(err)
+			}
+			q.Duration = tc.mode
+			rows, err := a.startCollaboration(human, q, tag)
+			if err != nil || rows[0].Deadline == nil || rows[0].Deadline.Sub(rows[0].Started) != tc.duration {
+				t.Fatal(rows, err)
+			}
+			old := a.CaptureMasterValve(agent)
+			work, finish, err := a.guardCollaboration(old, ref, "terminal.exec")
+			if err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(tc.duration)
+			synctest.Wait()
+			if work.Err() == nil {
+				t.Fatal("deadline left work live")
+			}
+			finish()
+			if _, _, err := a.guardCollaboration(old, ref, "terminal.exec"); !errors.Is(err, ErrCollaborationRequired) {
+				t.Fatal("expired request", err)
+			}
+			if _, err := a.ManageMasterValve(human, "close"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := a.ManageMasterValve(human, "open"); err != nil {
+				t.Fatal(err)
+			}
+			state, err := a.ManageCollaborations(human, config.ClientStore{}, CollaborationRequest{Action: "status", ID: rows[0].ID})
+			if err != nil || state[0].State != "ended" {
+				t.Fatal("reopened an expired approval", state, err)
+			}
+		}
+	})
+}
+
+func TestCollaborationOnUnmappedTerminalEndsAtChannelClosure(t *testing.T) {
+	a, _, _ := instanceFixture(t)
+	human := transferOperator(t.Context())
+	agent := controlTestWriter(t, a, "board")
+	ref, _ := a.manager.Reference("board")
+	if key := a.connectionFor(ref); key.Endpoint != "" {
+		t.Fatal("fixture unexpectedly has a verified endpoint", key)
+	}
+	catalog := config.ChannelCatalog{Path: filepath.Join(t.TempDir(), "channels.json")}
+	saved, err := catalog.Create(human, "bench", "serial", "fixture", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, closed := range []bool{true, false} {
+		if err := a.publishChannelValve(human, saved, closed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := a.guardCollaboration(a.CaptureMasterValve(agent), ref, "terminal.write"); !errors.Is(err, ErrCollaborationRequired) {
+		t.Fatal("reopening admitted the original unmapped approval", err)
+	}
+	rows, err := a.ManageCollaborations(human, config.ClientStore{}, CollaborationRequest{Action: "list"})
+	if err != nil || len(rows) != 1 || rows[0].State != "ended" {
+		t.Fatal(rows, err)
+	}
 }

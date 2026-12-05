@@ -16,6 +16,13 @@ approval does not supply an instance credential, private operation proof or
 Control Generation. A client sending only business arguments can still receive
 `control_required`. See the [operator workflow](cli.md#approve-an-agent-on-a-terminal).
 
+A confirmed byte count describes input accepted by the stream. An interactive
+program may still be consuming input, including on a device with echo disabled.
+The existing single-operation control can finish when its payload has been
+written. Clients managing a continuing conversation with a device must retain
+multi-call control and coordinate release or human takeover. A short write or
+unknown outcome requires inspection of the original operation before further input.
+
 The MCP adapter exposes terminal, command execution, discovery, lease, activity, file-transfer, user-space debug, and
 structured Session-event tools. It also provides cursor-required wait tools for raw output,
 activity, device events, and file-transfer terminal results.

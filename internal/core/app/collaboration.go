@@ -157,6 +157,13 @@ func (a *Application) ManageCollaborations(ctx context.Context, store config.Cli
 		if r.State != "paused" {
 			return nil, errors.New("expected paused collaboration")
 		}
+		key := a.connectionFor(r.ref)
+		if p.blocked[key] {
+			return nil, ErrManualOnly
+		}
+		if err := p.channelAdmissionLocked(ctx, r.ChannelID, key); err != nil {
+			return nil, err
+		}
 		p.changeCollaboration(r, "active")
 	default:
 		return nil, errors.New("unknown collaboration action")

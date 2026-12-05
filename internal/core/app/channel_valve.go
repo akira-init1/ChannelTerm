@@ -155,13 +155,19 @@ func (p *connectionAccess) callChannelLocked(ctx context.Context, ref string) st
 func (p *connectionAccess) channelAdmissionLocked(ctx context.Context, id string, key config.ManualConnection) error {
 	capture, submitted := ctx.Value(masterValveKey{}).(valveCapture)
 	for saved, v := range p.channelValves {
-		if saved == id || id == "" && (key.Endpoint == "" || key == v.endpoint) {
+		if valveCoversTarget(saved, v.endpoint, id, key) {
 			if v.closed || submitted && capture.channelRevision < v.revision {
 				return ErrChannelValveClosed
 			}
 		}
 	}
 	return nil
+}
+
+// An unmapped target with no verified endpoint can overlap any saved Channel.
+// Use the same rule for admission, queued calls and the original approvals.
+func valveCoversTarget(saved string, endpoint config.ManualConnection, id string, key config.ManualConnection) bool {
+	return saved == id || id == "" && (key.Endpoint == "" || key == endpoint)
 }
 
 // publishChannelValve changes the executing Host's runtime veto. Keeping
@@ -193,12 +199,12 @@ func (a *Application) publishChannelValve(ctx context.Context, saved config.Save
 	}
 	if closed {
 		for _, r := range p.collabs {
-			if r.State != "ended" && (r.ChannelID == saved.ID || r.ChannelID == "" && a.connectionFor(r.ref) == key) {
+			if r.State != "ended" && valveCoversTarget(saved.ID, key, r.ChannelID, a.connectionFor(r.ref)) {
 				p.changeCollaboration(r, "ended")
 			}
 		}
 		for call, target := range p.calls {
-			if !call.manual && (call.channelID == saved.ID || call.channelID == "" && (target.Endpoint == "" || target == key)) {
+			if !call.manual && valveCoversTarget(saved.ID, key, call.channelID, target) {
 				call.revoked = ErrChannelValveClosed
 				call.cancel(ErrChannelValveClosed)
 			}
