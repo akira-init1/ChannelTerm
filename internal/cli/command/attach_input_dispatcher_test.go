@@ -1050,3 +1050,24 @@ func TestAttachmentJoinsConsoleReaderOnRemoteDisconnect(t *testing.T) {
 		t.Fatal("a previous console read still owns stdin")
 	}
 }
+
+func TestReturningFromMenuDiscardsQueuedConsolePaste(t *testing.T) {
+	for _, tc := range []struct{ command, want string }{{"\x1b", ""}, {"]\r", "\x1d"}} {
+		device := &fakeAttachSession{}
+		queued := make(chan attachInputResult, 1)
+		queued <- attachInputResult{data: []byte("queued-paste")}
+		pump := &attachInputPump{results: queued, restart: func(p *attachInputPump) error { p.results = make(chan attachInputResult); return nil }}
+		d := newAttachInputDispatcherWithPump(t.Context(), pump, device, func([]byte) error { return nil }, nil, func() {}, nil)
+		if !d.dispatch([]byte("\x1d" + tc.command + "same-batch-tail")) {
+			t.Fatal("detach")
+		}
+		select {
+		case packet := <-pump.results:
+			t.Fatalf("queued local paste survived: %q", packet.data)
+		default:
+		}
+		if !d.dispatch([]byte("fresh")) || string(device.writtenData()) != tc.want+"fresh" {
+			t.Fatal(tc, device.writtenData())
+		}
+	}
+}

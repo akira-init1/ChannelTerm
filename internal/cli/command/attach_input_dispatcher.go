@@ -378,7 +378,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 			case interactive.ActionRemote:
 				remote = append(remote, action.Data...)
 				if wasMenu {
-					return flushRemote()
+					return d.resumeTerminalInput() && flushRemote()
 				}
 			case interactive.ActionEscapePending:
 				d.paused.pause()
@@ -391,7 +391,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 					return false
 				}
 			case interactive.ActionCancelEscape:
-				if !flushRemote() || d.writeLocal == nil || d.writeLocal(escapeCancelledText) != nil {
+				if !d.resumeTerminalInput() || !flushRemote() || d.writeLocal == nil || d.writeLocal(escapeCancelledText) != nil {
 					d.cancelAttach()
 					return false
 				}
@@ -449,6 +449,19 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 		}
 	}
 	return flushRemote()
+}
+
+// A console paste may span the pump's read buffer. Drop bytes already queued
+// under local menu ownership before accepting new remote input.
+func (d *attachInputDispatcher) resumeTerminalInput() bool {
+	if d.pump != nil && d.pump.restart != nil {
+		if err := d.pump.restart(d.pump); err != nil {
+			d.controlNotice("Could not clear queued menu input.")
+			d.cancelAttach()
+			return false
+		}
+	}
+	return true
 }
 
 func (d *attachInputDispatcher) terminalCommandInputActive() bool {
