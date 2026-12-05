@@ -259,6 +259,10 @@ func (a *Application) ExplainChannelDenial(ctx context.Context, id, nickname str
 // of a live terminal. It verifies the configured endpoint and exact registration.
 // A catalog nickname, endpoint match or discovery grant alone cannot bind it.
 func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID, generation string) error {
+	return a.bindSavedChannel(ctx, channelID, sessionID, generation, nil)
+}
+
+func (a *Application) bindSavedChannel(ctx context.Context, channelID, sessionID, generation string, expected *config.SavedChannel) error {
 	if err := checkReleaseAccess(ctx); err != nil {
 		return err
 	}
@@ -277,6 +281,9 @@ func (a *Application) BindSavedChannel(ctx context.Context, channelID, sessionID
 	saved, err := a.catalog.ByID(channelID)
 	if err != nil {
 		return errors.New("saved Channel unavailable")
+	}
+	if expected != nil && saved != *expected {
+		return config.ErrRevisionConflict
 	}
 	a.bindMu.Lock()
 	defer a.bindMu.Unlock()

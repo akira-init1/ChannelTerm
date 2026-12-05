@@ -71,6 +71,7 @@ func NewSSHHostHandler(application *app.Application) http.Handler {
 
 func newSSHRoutes(application *app.Application) *http.ServeMux {
 	mux := http.NewServeMux()
+	mux.Handle(CurrentChannelPath, channelManagementHandler(application.ManageCurrentChannel))
 	mux.Handle(BusinessGrantsPath, channelManagementHandler(application.ManageBusinessGrants))
 	mux.Handle(ReleasePath, releaseHandler(application))
 	ssh := NewSSHHandler(application)

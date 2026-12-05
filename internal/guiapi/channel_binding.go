@@ -10,6 +10,9 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
+// CurrentChannelPath manages a reviewed binding on the executing Host.
+const CurrentChannelPath = "/gui/v1/channels/current"
+
 // ChannelBindingPath binds one saved resource to an operator-confirmed live terminal.
 const ChannelBindingPath = "/gui/v1/channels/bind"
 

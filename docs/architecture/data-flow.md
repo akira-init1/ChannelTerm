@@ -515,3 +515,7 @@ flowchart TD
 ```
 
 The manager serializes edits with grant imports and verified connection publication. The terminal and file gates retain continuously approved operations. A full revocation removes both lifetimes for the selected scope and signals affected workers at the same publication. Worker cleanup runs independently on its original resource. [Grant management contract](../reference/cli.md#business-grants).
+
+### Managing the current Channel
+
+An attachment sends its reviewed Session ID, reference and generation to the executing Host through the authenticated management route. Application resolves the live endpoint, checks the saved definition and delegates binding to the existing registration and endpoint checks. The CLI renders the resulting catalog identity after a fresh observation. [Current Channel management](../modules/application.md#current-channel-management)

@@ -38,16 +38,20 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 			host = "Temporary"
 		}
 		channelID, profileID := "Unavailable", "None selected"
-		if row.Binding != nil {
+		if row.Binding != nil && row.Binding.ID != "" {
 			channelID = row.Binding.ID
 		}
 		if d.menuView != nil && d.menuView.profileID != "" {
 			profileID = d.menuView.profileID
 		}
-		p := interactive.Page{Title: "Session information", Scope: row.Reference, Property: true, Prompt: "ChannelTerm:info> ", Fields: []interactive.Field{{Label: "Channel"}, {Label: "Channel ID"}, {Label: "Profile ID"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session ID"}, {Label: "Registration"}, {Label: "Host"}}, Rows: []interactive.Row{{Cells: []string{bindingLabel(row), channelID, profileID, row.Transport, row.Endpoint, row.ID, row.Generation, host + " " + publicHostLocation(view.endpoint)}}}, Actions: append([]interactive.Field{{Key: "e", Label: "Recent events", Kind: interactive.ActionField}, {Key: "d", Label: "Save diagnostics", Kind: interactive.ActionField}, {Key: "i", Label: "Control details", Kind: interactive.ActionField}}, matrixNavigation()...)}
+		p := interactive.Page{Title: "Session Information", Scope: row.Reference, Property: true, Prompt: "ChannelTerm:information> ", Fields: []interactive.Field{{Label: "Channel"}, {Label: "Channel ID"}, {Label: "Profile ID"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session ID"}, {Label: "Registration"}, {Label: "Host"}, {Label: "MCP endpoint"}}, Rows: []interactive.Row{{Cells: []string{bindingLabel(row), channelID, profileID, row.Transport, row.Endpoint, row.ID, row.Generation, host, publicHostLocation(view.endpoint)}}}, Actions: append([]interactive.Field{channelAction("c", "Channel management"), {Key: "e", Label: "Recent events", Kind: interactive.ActionField}, {Key: "d", Label: "Save diagnostics", Kind: interactive.ActionField}, {Key: "i", Label: "Control details", Kind: interactive.ActionField}}, matrixNavigation()...)}
 		if row.ProfileOrigin != "" {
 			p.Fields = append(p.Fields, interactive.Field{Label: "Opening profile"})
 			p.Rows[0].Cells = append(p.Rows[0].Cells, row.ProfileOrigin.ID())
+		}
+		if row.Control != nil {
+			p.Fields = append(p.Fields, interactive.Field{Label: "Control"}, interactive.Field{Label: "Human input allowed"})
+			p.Rows[0].Cells = append(p.Rows[0].Cells, row.Control.State, onOff(row.Control.Writable))
 		}
 		if row.SerialWire != "" {
 			p.Fields = append(p.Fields, interactive.Field{Label: "Baud/data/parity/stop/flow"})
@@ -55,6 +59,8 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 		}
 		refresh, err := c.interact(d.ctx, p, func(s interactive.Selection) (bool, error) {
 			switch s.Key {
+			case "c":
+				return true, d.currentChannelPage(c)
 			case "i":
 				return false, c.details(row.Control)
 			case "e":

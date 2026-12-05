@@ -180,6 +180,8 @@ func (d *attachInputDispatcher) openManagementPage(key byte) bool {
 	c := d.localConsole()
 	var err error
 	switch key {
+	case 2:
+		err = d.currentChannelPage(c)
 	case 9:
 		err = d.settingsPage(c)
 	case 8:
@@ -187,7 +189,7 @@ func (d *attachInputDispatcher) openManagementPage(key byte) bool {
 	case 10:
 		err = d.informationPage(c)
 	default:
-		err = d.hostMenuPage(map[byte]byte{1: 'l', 2: 'b', 4: 'u', 5: 'p', 6: 'g', 7: 'v'}[key], c)
+		err = d.hostMenuPage(map[byte]byte{1: 'l', 4: 'u', 5: 'p', 6: 'g', 7: 'v'}[key], c)
 	}
 	return d.afterPage(err)
 }

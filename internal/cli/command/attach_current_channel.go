@@ -1,0 +1,230 @@
+package command
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+
+	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/akira-init1/ChannelTerm/internal/guiapi"
+)
+
+func currentChannelRequest(ctx context.Context, endpoint string, q app.CurrentChannelRequest) (app.CurrentChannelView, error) {
+	var v app.CurrentChannelView
+	response, err := channelManagementRequest(ctx, endpoint, guiapi.CurrentChannelPath, q)
+	if err != nil {
+		return v, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return v, fmt.Errorf("Host rejected Channel %s (HTTP %d). Refresh and check the registration, name and management access", q.Action, response.StatusCode)
+	}
+	decoder := json.NewDecoder(response.Body)
+	if decoder.Decode(&v) != nil || decoder.Decode(new(any)) != io.EOF || v.Generation != q.Generation {
+		return v, errors.New("invalid Channel receipt; refresh to check the actual result")
+	}
+	return v, nil
+}
+
+func channelAction(key, label string) interactive.Field {
+	return interactive.Field{Key: key, Label: label, Kind: interactive.ActionField}
+}
+
+func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
+	for {
+		p := interactive.Page{Title: "Current Channel", Prompt: "ChannelTerm:channel:current> ", Actions: matrixNavigation(), EmptyMessage: "Private connection. Channel management requires a verified shared Session."}
+		source, ok := d.terminal.(interface{ menuAttachment() *mcpAttachSession })
+		var q app.CurrentChannelRequest
+		var endpoint, deviceEndpoint string
+		var current *config.SavedChannel
+		ctx := d.ctx
+		if ok {
+			view := source.menuAttachment()
+			row, err := view.reviewedRegistration(ctx)
+			if err != nil {
+				return err
+			}
+			endpoint, deviceEndpoint = view.endpoint, row.Endpoint
+			p.Scope = "Endpoint: " + row.Endpoint + " | Session: " + row.Reference
+			p.Property = true
+			profile := "None selected"
+			if row.ProfileOrigin != "" {
+				profile = row.ProfileOrigin.ID()
+			}
+			p.Fields = []interactive.Field{{Label: "Channel"}, {Label: "Profile"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session"}}
+			p.Rows = []interactive.Row{{Cells: []string{bindingLabel(row), profile, row.Transport, row.Endpoint, row.Reference}}}
+			p.Summary = "Read-only. This Host's unrestricted operator credential is required."
+			client, allowed := view.client.(*instanceMCPClient)
+			if allowed && client.management != nil {
+				ctx = context.WithValue(ctx, attachedManagementKey{}, client.management)
+				q = app.CurrentChannelRequest{Action: "inspect", SessionID: row.ID, Generation: row.Generation, Reference: row.Reference}
+				state, err := currentChannelRequest(ctx, endpoint, q)
+				if err != nil {
+					return err
+				}
+				current = state.Current
+				p.Actions = append([]interactive.Field{channelAction("l", "Channel catalog"), channelAction("i", "Details")}, p.Actions...)
+				if current == nil {
+					p.Rows[0].Cells[0] = "Unbound"
+					p.Summary = "This Session is not bound to a saved Channel."
+					p.Actions = append([]interactive.Field{channelAction("b", "Bind existing")}, p.Actions...)
+					if row.Transport == "serial" {
+						p.Actions = append([]interactive.Field{channelAction("n", "Create and bind")}, p.Actions...)
+					} else {
+						p.Summary += " SSH binding requires a matching saved host key pin."
+					}
+				} else {
+					p.Fields[0] = interactive.Field{Key: "n", Label: "Name", Kind: interactive.Value, ExampleValue: "DebugBoard"}
+					p.Rows[0].Cells[0] = current.Name
+					p.Summary = "Binding: Verified"
+				}
+			}
+		}
+		refresh, err := c.interact(ctx, p, func(s interactive.Selection) (bool, error) {
+			switch s.Key {
+			case "i":
+				return false, c.details(struct {
+					Reference, SessionID, Generation string
+					Channel                          *config.SavedChannel
+				}{q.Reference, q.SessionID, q.Generation, current})
+			case "b", "l":
+				return true, channelCatalogPage(ctx, c, endpoint, q, s.Key == "b")
+			case "n":
+				if current == nil {
+					return true, createChannelDraft(ctx, c, endpoint, q, deviceEndpoint)
+				}
+				name := s.Value
+				if !s.Assigned {
+					var err error
+					name, err = c.prompt(ctx, "New Channel name (empty cancels): ")
+					if err != nil || name == "" {
+						return false, err
+					}
+				}
+				q.Action, q.Expected, q.Name = "rename", current, name
+				return true, submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Rename %s to %s?", current.Name, name))
+			}
+			return false, errors.New("unknown Channel action")
+		})
+		if err != nil || !refresh {
+			return err
+		}
+	}
+}
+
+func createChannelDraft(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest, deviceEndpoint string) error {
+	name := ""
+	for {
+		p := interactive.Page{Title: "Create Channel", Scope: "Endpoint: " + deviceEndpoint + " | Session: " + q.Reference, Prompt: "ChannelTerm:channel:create> ", EscapeLabel: "Cancel", Property: true, Fields: []interactive.Field{{Key: "n", Label: "Name", Kind: interactive.Value, ExampleValue: "DebugBoard"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session"}}, Rows: []interactive.Row{{Cells: []string{name, "Serial", deviceEndpoint, q.Reference}}}, Actions: []interactive.Field{channelAction("a", "Create and bind"), channelAction("?", "Help")}}
+		finished := false
+		refresh, err := c.interact(ctx, p, func(s interactive.Selection) (bool, error) {
+			if s.Key == "n" {
+				if s.Assigned {
+					name = s.Value
+				} else {
+					value, err := c.prompt(ctx, "Channel name: ")
+					if err != nil {
+						return false, err
+					}
+					name = value
+				}
+				return true, nil
+			}
+			if name == "" {
+				return false, errors.New("enter a Channel name first")
+			}
+			q.Name, q.Action = name, "create"
+			err := submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Create Channel %s and bind it to %s / %s?", name, deviceEndpoint, q.Reference))
+			finished = err == nil
+			return finished, err
+		})
+		if err != nil || !refresh || finished {
+			return err
+		}
+	}
+}
+
+func channelCatalogPage(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest, bind bool) error {
+	for {
+		q.Action = "catalog"
+		p := interactive.Page{Title: "Channel Catalog", Scope: "Executing Host | Session: " + q.Reference, Prompt: "ChannelTerm:channel:catalog> ", Fields: []interactive.Field{{Label: "Channel"}, {Label: "Backend"}, {Label: "Target"}}, RowDefault: "inspect", Actions: matrixNavigation(), EmptyMessage: "No saved Channels on this Host."}
+		if bind {
+			q.Action = "candidates"
+			p.Title = "Bind Existing Channel"
+			p.Prompt = "ChannelTerm:channel:bind> "
+			p.RowDefault = "review and bind"
+			p.EmptyMessage = "No matching saved Channel for this registration."
+			p.Fields = append(p.Fields, interactive.Field{Label: "Status"})
+		}
+		v, err := currentChannelRequest(ctx, endpoint, q)
+		if err != nil {
+			return err
+		}
+		rows := make(map[string]config.SavedChannel, len(v.Channels))
+		for _, s := range v.Channels {
+			cells := []string{s.Name, s.Backend, s.Endpoint}
+			if bind {
+				cells = append(cells, "Candidate")
+			}
+			p.Rows = append(p.Rows, interactive.Row{ID: s.ID, Cells: cells})
+			rows[s.ID] = s
+		}
+		finished := false
+		refresh, err := c.interact(ctx, p, func(s interactive.Selection) (bool, error) {
+			target, ok := rows[s.ID]
+			if !ok {
+				return false, errors.New("select a displayed Channel")
+			}
+			if !bind {
+				return false, c.details(target)
+			}
+			q.Action, q.Expected = "bind", &target
+			err := submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Bind %s (%s) to %s?", target.Name, target.ID, q.Reference))
+			finished = err == nil
+			return finished, err
+		})
+		if err != nil || !refresh || finished {
+			return err
+		}
+	}
+}
+
+func submitCurrentChannel(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest, prompt string) error {
+	yes, err := c.confirm(ctx, interactive.CellText(prompt)+" [y/N] ")
+	if err != nil || !yes {
+		return err
+	}
+	v, err := currentChannelRequest(ctx, endpoint, q)
+	if err != nil {
+		return err
+	}
+	if q.Action == "create" {
+		if v.Created == nil {
+			return errors.New("missing creation receipt; refresh before retrying")
+		}
+		if v.BindingFailed {
+			fmt.Fprintf(c.out, "[ChannelTerm] Channel created (%s); binding failed. Refresh to review existing candidates.\n", interactive.CellText(v.Created.ID))
+			return nil
+		}
+		if v.Current == nil || v.Current.ID != v.Created.ID {
+			fmt.Fprintf(c.out, "[ChannelTerm] Channel created (%s); binding unconfirmed. Refresh and review before binding.\n", interactive.CellText(v.Created.ID))
+			return nil
+		}
+		fmt.Fprintln(c.out, "[ChannelTerm] Channel created and bound.")
+	} else if v.Current == nil || v.Current.ID != q.Expected.ID {
+		return errors.New("current binding could not be confirmed; refresh before retrying")
+	} else if q.Action == "rename" {
+		if v.Current.Name != q.Name {
+			return errors.New("Channel name changed; refresh and review")
+		}
+		fmt.Fprintf(c.out, "[ChannelTerm] Channel renamed: %s -> %s.\n", interactive.CellText(q.Expected.Name), interactive.CellText(v.Current.Name))
+	} else {
+		fmt.Fprintln(c.out, "[ChannelTerm] Channel bound.")
+	}
+	return nil
+}

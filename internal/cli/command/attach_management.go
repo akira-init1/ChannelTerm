@@ -88,9 +88,6 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 		return errors.New("This page requires this Host's unrestricted operator credential.")
 	}
 	ctx := context.WithValue(d.ctx, attachedManagementKey{}, client.management)
-	if key == 'b' {
-		return d.informationPage(c)
-	}
 	if key == 'u' {
 		return showAgentList(ctx, c, view.endpoint)
 	}
