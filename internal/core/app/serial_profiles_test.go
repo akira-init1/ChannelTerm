@@ -30,20 +30,28 @@ func TestSerialProfilesShareConfigurationWithoutOpeningHardware(t *testing.T) {
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("read created configuration")
 	}
-	file, err := config.LoadOrCreate(path)
+	file, err := config.ReadSerialSnapshot(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	profile, err := file.ResolveSerial("")
+	profile, err := file.Resolve("", config.SerialOverrides{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	revision := func() string {
+		t.Helper()
+		s, err := application.ReadSerialProfiles(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.Revision
 	}
 	profile.Port = "FAKE-NOT-OPENED"
 	profile.Wake = true
-	if err := application.SaveSerialProfile(ctx, "first", profile, false); err != nil {
+	if err := application.SaveSerialProfile(ctx, "first", profile, false, revision()); err != nil {
 		t.Fatal(err)
 	}
-	if err := application.SaveSerialProfile(ctx, "first", profile, false); !errors.Is(err, ErrSerialProfileExists) {
+	if err := application.SaveSerialProfile(ctx, "first", profile, false, revision()); !errors.Is(err, ErrSerialProfileExists) {
 		t.Fatalf("overwrite: %v", err)
 	}
 	var wg sync.WaitGroup
@@ -51,20 +59,27 @@ func TestSerialProfilesShareConfigurationWithoutOpeningHardware(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := application.SaveSerialProfile(ctx, name, profile, false); err != nil {
-				t.Error(err)
+			for {
+				err := application.SaveSerialProfile(ctx, name, profile, false, revision())
+				if errors.Is(err, config.ErrRevisionConflict) {
+					continue
+				}
+				if err != nil {
+					t.Error(err)
+				}
+				break
 			}
 		}()
 	}
 	wg.Wait()
-	if err := application.SetSerialDefault(ctx, "missing"); !errors.Is(err, config.ErrProfileNotFound) {
+	if err := application.SetSerialDefault(ctx, "missing", revision()); !errors.Is(err, config.ErrProfileNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
-	if err := application.SetSerialDefault(ctx, "second"); err != nil {
+	if err := application.SetSerialDefault(ctx, "second", revision()); err != nil {
 		t.Fatal(err)
 	}
 	profile.BaudRate = 9600
-	if err := application.SaveSerialProfile(ctx, "first", profile, true); err != nil {
+	if err := application.SaveSerialProfile(ctx, "first", profile, true, revision()); err != nil {
 		t.Fatal(err)
 	}
 	snapshot, err = application.ReadSerialProfiles(ctx)
@@ -76,14 +91,14 @@ func TestSerialProfilesShareConfigurationWithoutOpeningHardware(t *testing.T) {
 	if err != nil || len(cli) != 3 || !cli[0].Profile.Wake {
 		t.Fatalf("CLI: %+v %v", cli, err)
 	}
-	lock := flock.New(path + ".lock")
+	lock := flock.New(filepath.Join(filepath.Dir(path), "connections", "serial.toml.lock"))
 	if err := lock.Lock(); err != nil {
 		t.Fatal(err)
 	}
 	defer lock.Unlock()
 	cancelled, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
-	if err := application.SetSerialDefault(cancelled, "first"); !errors.Is(err, context.DeadlineExceeded) {
+	if err := application.SetSerialDefault(cancelled, "first", revision()); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("lock cancellation: %v", err)
 	}
 	snapshot, err = application.ReadSerialProfiles(ctx)
@@ -91,7 +106,7 @@ func TestSerialProfilesShareConfigurationWithoutOpeningHardware(t *testing.T) {
 		t.Fatalf("cancel changed default: %+v %v", snapshot, err)
 	}
 	profile.BaudRate = -1
-	if err := application.SaveSerialProfile(ctx, "bad", profile, false); err == nil {
+	if err := application.SaveSerialProfile(ctx, "bad", profile, false, revision()); err == nil {
 		t.Fatal("invalid settings saved")
 	}
 }

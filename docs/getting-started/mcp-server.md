@@ -283,7 +283,7 @@ block, so never place passwords or tokens in the command text.
 
 ## Discovery and policy
 
-At startup, the MCP process loads or creates `config.toml` and `state.json`, performs an initial
+At startup, the MCP process checks ordinary defaults and loads or creates `host-policy.toml` and `state.json`, performs an initial
 device scan, and then scans periodically. The initial scan establishes a presence baseline without
 emitting `appeared` events. Discovery never opens a port or creates a Session.
 

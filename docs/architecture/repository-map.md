@@ -129,8 +129,7 @@ The main ownership distinctions are deliberate:
   propagates authenticated public provenance through leases and operation events without adding
   a Session owner. Application owns request access checks; terminal/desktop adapters classify
   effects, and CLI composition owns HTTP authentication and local credential bootstrap.
-  `config` keeps connection profiles, discovery policy, and user preferences separate despite
-  sharing one TOML file.
+  `config` owns revision-checked ordinary defaults and per-protocol profile files. Host policy belongs to the executing identity domain.
 - **Transport:** `internal/core/transport` defines protocol-specific Channel establishment.
   `internal/core/transport/serial` owns serial connection setup and discovery; its opened port is
   transferred to a Channel. Application opens that stream under the Host's endpoint reservation

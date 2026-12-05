@@ -19,8 +19,8 @@ const SerialProfilesPath = "/gui/v1/serial-profiles"
 
 type serialProfilesService interface {
 	ReadSerialProfiles(context.Context) (app.SerialProfiles, error)
-	SaveSerialProfile(context.Context, string, config.SerialProfile, bool) error
-	SetSerialDefault(context.Context, string) error
+	SaveSerialProfile(context.Context, string, config.SerialProfile, bool, string) error
+	SetSerialDefault(context.Context, string, string) error
 }
 
 type serialProfile struct {
@@ -116,6 +116,7 @@ func newSerialProfilesHandler(application serialProfilesService) http.Handler {
 				return
 			}
 			type namedProfile struct {
+				ID      string        `json:"id"`
 				Name    string        `json:"name"`
 				Profile serialProfile `json:"profile"`
 			}
@@ -127,9 +128,9 @@ func newSerialProfilesHandler(application serialProfilesService) http.Handler {
 					fail(422, "configuration")
 					return
 				}
-				profiles = append(profiles, namedProfile{entry.Name, wire})
+				profiles = append(profiles, namedProfile{entry.ID, entry.Name, wire})
 			}
-			reply(w, 200, map[string]any{"default": snapshot.Default, "profiles": profiles})
+			reply(w, 200, map[string]any{"revision": snapshot.Revision, "default": snapshot.Default, "profiles": profiles})
 			return
 		}
 		media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -141,14 +142,15 @@ func newSerialProfilesHandler(application serialProfilesService) http.Handler {
 		_ = controller.SetReadDeadline(time.Now().Add(5 * time.Second))
 		defer controller.SetReadDeadline(time.Time{})
 		var input struct {
-			Action  string         `json:"action"`
-			Name    string         `json:"name"`
-			Profile *serialProfile `json:"profile,omitempty"`
-			Replace bool           `json:"replace,omitempty"`
+			Revision string         `json:"revision"`
+			Action   string         `json:"action"`
+			Name     string         `json:"name"`
+			Profile  *serialProfile `json:"profile,omitempty"`
+			Replace  bool           `json:"replace,omitempty"`
 		}
 		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
 		decoder.DisallowUnknownFields()
-		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || !validProfileName(input.Name) {
+		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF || input.Revision == "" || len(input.Revision) > 64 || !validProfileName(input.Name) {
 			fail(400, "invalid_input")
 			return
 		}
@@ -158,15 +160,19 @@ func newSerialProfilesHandler(application serialProfilesService) http.Handler {
 				fail(400, "invalid_input")
 				return
 			}
-			err = application.SaveSerialProfile(ctx, input.Name, input.Profile.config(), input.Replace)
+			err = application.SaveSerialProfile(ctx, input.Name, input.Profile.config(), input.Replace, input.Revision)
 		case "default":
 			if input.Profile != nil || input.Replace {
 				fail(400, "invalid_input")
 				return
 			}
-			err = application.SetSerialDefault(ctx, input.Name)
+			err = application.SetSerialDefault(ctx, input.Name, input.Revision)
 		default:
 			fail(400, "invalid_input")
+			return
+		}
+		if errors.Is(err, config.ErrRevisionConflict) {
+			fail(412, "revision_conflict")
 			return
 		}
 		if errors.Is(err, app.ErrSerialProfileExists) {

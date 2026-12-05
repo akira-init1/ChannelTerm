@@ -50,7 +50,7 @@ func runFilePreferences(ctx context.Context, args []string, output io.Writer) er
 				return err
 			}
 		}
-		if err := config.UpdateContext(ctx, *path, func(file *config.File) error { file.Preferences.FileTransfer = preference; return nil }); err != nil {
+		if err := config.SaveTransferPreferences(ctx, *path, preference); err != nil {
 			return err
 		}
 	}

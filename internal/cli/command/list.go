@@ -9,13 +9,11 @@ import (
 	"io"
 	"net"
 	"net/url"
-	"os"
 	"sort"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
-	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
 )
@@ -24,8 +22,6 @@ import (
 // opens a terminal transport; these dependencies enumerate local ports, read
 // existing configuration, and query an already-running MCP HTTP service.
 type listSources struct {
-	configPath   func() (string, error)
-	loadConfig   func(string) (config.File, error)
 	listPorts    func() ([]serialtransport.Port, error)
 	listProfiles func(context.Context, string) ([]app.SerialProfileInfo, error)
 	listSessions func(context.Context, string) ([]mcpListedSession, error)
@@ -106,7 +102,7 @@ func runList(ctx context.Context, args []string, output io.Writer) error {
 // from concrete devices and HTTP so tests never need to open a serial port or
 // start a real server.
 func runListWithSources(ctx context.Context, args []string, output io.Writer, sources listSources) error {
-	if sources.listPorts == nil || sources.listSessions == nil || (sources.listProfiles == nil && (sources.configPath == nil || sources.loadConfig == nil)) {
+	if sources.listPorts == nil || sources.listSessions == nil || sources.listProfiles == nil {
 		return errors.New("list sources must not be nil")
 	}
 	flags := flag.NewFlagSet("list", flag.ContinueOnError)
@@ -190,58 +186,16 @@ func collectList(ctx context.Context, endpoint, configuredPath string, noMCP boo
 	}
 
 	if includeProfiles {
-		if sources.listProfiles != nil {
-			profiles, err := sources.listProfiles(ctx, configuredPath)
-			if err != nil {
-				return listReport{}, err
+		profiles, err := sources.listProfiles(ctx, configuredPath)
+		if err != nil {
+			return listReport{}, err
+		}
+		for _, listed := range profiles {
+			state := "configured"
+			if strings.TrimSpace(listed.Profile.Port) == "" {
+				state = "incomplete"
 			}
-			for _, listed := range profiles {
-				state := "configured"
-				if strings.TrimSpace(listed.Profile.Port) == "" {
-					state = "incomplete"
-				}
-				report.Items = append(report.Items, listItem{Reference: strings.TrimSpace(listed.Profile.Port), Kind: "profile", Transport: "serial", Target: listed.Profile.Port, State: state, Occupancy: "not connected", Source: "config", Label: listed.Name})
-			}
-		} else {
-			path := configuredPath
-			if path == "" {
-				var err error
-				path, err = sources.configPath()
-				if err != nil {
-					return listReport{}, fmt.Errorf("resolve list configuration path: %w", err)
-				}
-			}
-			file, err := sources.loadConfig(path)
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return listReport{}, fmt.Errorf("load list configuration %q: %w", path, err)
-			}
-			if err == nil {
-				profileNames := make([]string, 0, len(file.Serial.Profiles))
-				for name := range file.Serial.Profiles {
-					profileNames = append(profileNames, name)
-				}
-				sort.Strings(profileNames)
-				for _, name := range profileNames {
-					profile, resolveErr := file.ResolveSerial(name)
-					if resolveErr != nil {
-						return listReport{}, fmt.Errorf("resolve serial profile %q: %w", name, resolveErr)
-					}
-					state := "configured"
-					if strings.TrimSpace(profile.Port) == "" {
-						state = "incomplete"
-					}
-					report.Items = append(report.Items, listItem{
-						Reference: strings.TrimSpace(profile.Port),
-						Kind:      "profile",
-						Transport: "serial",
-						Target:    profile.Port,
-						State:     state,
-						Occupancy: "not connected",
-						Source:    "config",
-						Label:     name,
-					})
-				}
-			}
+			report.Items = append(report.Items, listItem{Reference: strings.TrimSpace(listed.Profile.Port), Kind: "profile", Transport: "serial", Target: listed.Profile.Port, State: state, Occupancy: "not connected", Source: "config", Label: listed.Name})
 		}
 	}
 

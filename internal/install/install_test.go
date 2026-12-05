@@ -161,7 +161,11 @@ func TestManagerPurgeRemovesOnlyKnownUserData(t *testing.T) {
 	if _, err := manager.Install(InstallOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{manager.layout.statePath, manager.layout.tokenPath} {
+	profiles := filepath.Join(filepath.Dir(manager.layout.configPath), "connections")
+	if err := os.MkdirAll(profiles, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{manager.layout.statePath, manager.layout.tokenPath, filepath.Join(profiles, "serial.toml"), filepath.Join(profiles, "ssh.toml")} {
 		if err := os.WriteFile(path, []byte("state"), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -174,8 +178,8 @@ func TestManagerPurgeRemovesOnlyKnownUserData(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(result.Purged) != 3 {
-		t.Errorf("purged files = %v, want config, state, and token", result.Purged)
+	if len(result.Purged) != 6 {
+		t.Errorf("purged files = %v, want config, config lock, two profiles, state and token", result.Purged)
 	}
 	if _, err := os.Stat(unknown); err != nil {
 		t.Errorf("purge removed unknown user file: %v", err)

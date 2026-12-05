@@ -81,7 +81,7 @@ func isolatedTransferPreference(t *testing.T) string {
 func TestDirectoryChoiceRememberCancelAndLocalInput(t *testing.T) {
 	path := isolatedTransferPreference(t)
 	for _, answer := range []byte{'t', 'f', 'F', 0x1b, 0x03} {
-		if err := config.Update(path, func(file *config.File) error { file.Preferences.FileTransfer.DirectoryMode = "ask"; return nil }); err != nil {
+		if err := config.SaveTransferPreferences(t.Context(), path, config.TransferPreferences{DirectoryMode: "ask"}); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)

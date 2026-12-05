@@ -139,11 +139,11 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		return fmt.Errorf("reserve SSH sharing address %s (use --endpoint %s to join a running Host, or --listen with a free address): %w", *listen, httpEndpoint(*listen, defaultMCPPath), err)
 	}
 	defer listener.Close()
-	configPath, err := config.DefaultPath()
+	configPath, err := config.HostPolicyPath()
 	if err != nil {
 		return err
 	}
-	file, err := config.LoadOrCreate(configPath)
+	file, err := config.LoadHostOrCreate(configPath)
 	if err != nil {
 		return err
 	}
@@ -273,4 +273,14 @@ func newSSHOwnerAttachment(ctx context.Context, endpoint, id string) (attachSess
 		return nil, err
 	}
 	return &sshOwnerAttachment{attached.(*mcpAttachSession)}, nil
+}
+
+// provided retains explicit zero and false flag values, including aliases.
+func provided[T any](flags *flag.FlagSet, value *T, names ...string) *T {
+	for _, name := range names {
+		if flagWasProvided(flags, name) {
+			return value
+		}
+	}
+	return nil
 }

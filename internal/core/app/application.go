@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -1121,6 +1119,7 @@ type ConnectionDecision struct {
 // Name identifies the configuration entry; Profile contains inherited values
 // after resolution and is never rendered for a particular Adapter.
 type SerialProfileInfo struct {
+	ID      string
 	Name    string
 	Profile config.SerialProfile
 }
@@ -1140,27 +1139,8 @@ func (a *Application) ListSerialProfiles(ctx context.Context, configuredPath str
 			return nil, fmt.Errorf("resolve serial configuration path: %w", err)
 		}
 	}
-	file, err := config.Load(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return []SerialProfileInfo{}, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("load serial configuration %q: %w", path, err)
-	}
-	names := make([]string, 0, len(file.Serial.Profiles))
-	for name := range file.Serial.Profiles {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	profiles := make([]SerialProfileInfo, 0, len(names))
-	for _, name := range names {
-		profile, err := file.ResolveSerial(name)
-		if err != nil {
-			return nil, fmt.Errorf("resolve serial profile %q: %w", name, err)
-		}
-		profiles = append(profiles, SerialProfileInfo{Name: name, Profile: profile})
-	}
-	return profiles, nil
+	profiles, err := readSerialProfiles(ctx, path)
+	return profiles.Profiles, err
 }
 
 // ResolveSerialTarget verifies that an operating-system serial endpoint is

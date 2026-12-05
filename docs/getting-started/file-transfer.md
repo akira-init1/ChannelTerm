@@ -49,7 +49,7 @@ file permission for the selected target, protocol and direction. Unregistered st
 a managed transfer. [MCP transfer contract](../reference/mcp-tools.md#file_transfer).
 
 To add a board or change the root while a standalone HTTP Host is running, edit the Host's
-`config.toml`, save it, and run `channelterm file reload --import-grants` from the Host account. Keep the current
+`host-policy.toml`, save it, and run `channelterm file reload --import-grants` from the Host account. Keep the current
 MCP connection and terminal Sessions open. After a successful reload, start a new request with
 the updated profile or a path relative to the updated root. Check affected jobs with
 `file_transfer status` to see when cleanup finishes and inspect any partial results.

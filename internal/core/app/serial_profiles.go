@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 
@@ -13,11 +12,12 @@ import (
 )
 
 // ErrSerialProfileExists requires an explicit replacement decision when saving.
-var ErrSerialProfileExists = errors.New("serial profile already exists")
+var ErrSerialProfileExists = config.ErrProfileExists
 
 // SerialProfiles reports resolved profiles and the persisted default name.
 // It contains no configuration path or unrelated configuration sections.
 type SerialProfiles struct {
+	Revision string
 	Default  string
 	Profiles []SerialProfileInfo
 }
@@ -32,33 +32,33 @@ func (a *Application) ReadSerialProfiles(ctx context.Context) (SerialProfiles, e
 	if err != nil {
 		return SerialProfiles{}, err
 	}
-	file, err := config.Load(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return SerialProfiles{Profiles: []SerialProfileInfo{}}, nil
-	}
+	return readSerialProfiles(ctx, path)
+}
+
+func readSerialProfiles(ctx context.Context, path string) (SerialProfiles, error) {
+	file, err := config.ReadSerialSnapshot(path)
 	if err != nil {
 		return SerialProfiles{}, err
 	}
-	result := SerialProfiles{Default: file.Serial.Default, Profiles: []SerialProfileInfo{}}
-	names := make([]string, 0, len(file.Serial.Profiles))
-	for name := range file.Serial.Profiles {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		profile, err := file.ResolveSerial(name)
+	result := SerialProfiles{Revision: file.Profiles.Revision, Profiles: []SerialProfileInfo{}}
+	for _, entry := range file.Profiles.Connections {
+		profile, err := file.Resolve(entry.ID, config.SerialOverrides{})
 		if err != nil {
 			return SerialProfiles{}, err
 		}
-		result.Profiles = append(result.Profiles, SerialProfileInfo{Name: name, Profile: profile})
+		result.Profiles = append(result.Profiles, SerialProfileInfo{ID: entry.ID, Name: entry.Name, Profile: profile})
+		if entry.ID == file.Profiles.DefaultID {
+			result.Default = entry.Name
+		}
 	}
+	sort.Slice(result.Profiles, func(i, j int) bool { return result.Profiles[i].Name < result.Profiles[j].Name })
 	return result, ctx.Err()
 }
 
 // SaveSerialProfile persists a complete profile without connecting. Existing
 // names require replace; the first saved profile becomes default as in the CLI.
 // SetSerialDefault provides an independent, explicit default-selection operation.
-func (a *Application) SaveSerialProfile(ctx context.Context, name string, profile config.SerialProfile, replace bool) error {
+func (a *Application) SaveSerialProfile(ctx context.Context, name string, profile config.SerialProfile, replace bool, revision string) error {
 	if strings.TrimSpace(name) == "" || name != strings.TrimSpace(name) {
 		return errors.New("invalid serial profile name")
 	}
@@ -73,27 +73,35 @@ func (a *Application) SaveSerialProfile(ctx context.Context, name string, profil
 	if err != nil {
 		return err
 	}
-	return config.UpdateContext(ctx, path, func(file *config.File) error {
-		if _, exists := file.Serial.Profiles[name]; exists && !replace {
-			return ErrSerialProfileExists
-		}
-		file.SaveSerialProfile(name, profile)
-		return nil
-	})
+	snapshot, err := config.SerialStore(path).List()
+	if err != nil {
+		return err
+	}
+	if revision != snapshot.Revision {
+		return config.ErrRevisionConflict
+	}
+	return config.SaveSerialSelection(ctx, path, snapshot, name, profile, replace)
 }
 
 // SetSerialDefault selects an existing profile in the same locked configuration
 // transaction used by saves. It neither rewrites that profile nor opens a device.
-func (a *Application) SetSerialDefault(ctx context.Context, name string) error {
+func (a *Application) SetSerialDefault(ctx context.Context, name, revision string) error {
 	path, err := a.serial.configPath()
 	if err != nil {
 		return err
 	}
-	return config.UpdateContext(ctx, path, func(file *config.File) error {
-		if _, exists := file.Serial.Profiles[name]; !exists {
-			return config.ErrProfileNotFound
-		}
-		file.Serial.Default = name
-		return nil
-	})
+	store := config.SerialStore(path)
+	snapshot, err := store.List()
+	if err != nil {
+		return err
+	}
+	if revision != snapshot.Revision {
+		return config.ErrRevisionConflict
+	}
+	profile, err := store.Select(snapshot, name, false)
+	if err != nil {
+		return err
+	}
+	_, err = store.SetDefault(ctx, snapshot.Revision, profile.ID)
+	return err
 }

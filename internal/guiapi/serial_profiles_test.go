@@ -20,14 +20,17 @@ func (f *profileFixture) ReadSerialProfiles(context.Context) (app.SerialProfiles
 	f.calls++
 	return app.SerialProfiles{}, f.err
 }
-func (f *profileFixture) SaveSerialProfile(context.Context, string, config.SerialProfile, bool) error {
+func (f *profileFixture) SaveSerialProfile(context.Context, string, config.SerialProfile, bool, string) error {
 	f.calls++
 	return f.err
 }
-func (f *profileFixture) SetSerialDefault(context.Context, string) error { f.calls++; return f.err }
+func (f *profileFixture) SetSerialDefault(context.Context, string, string) error {
+	f.calls++
+	return f.err
+}
 
 func TestSerialProfilesRejectUnsafeInputAndSanitizeErrors(t *testing.T) {
-	valid := `{"action":"save","name":"board","replace":false,"profile":{"port":"FAKE","baud":115200,"dataBits":8,"parity":"none","stopBits":"1","flowControl":"none","wake":false}}`
+	valid := `{"revision":"missing","action":"save","name":"board","replace":false,"profile":{"port":"FAKE","baud":115200,"dataBits":8,"parity":"none","stopBits":"1","flowControl":"none","wake":false}}`
 	for _, tc := range []struct {
 		name, method, body, origin, content string
 		err                                 error
@@ -37,14 +40,14 @@ func TestSerialProfilesRejectUnsafeInputAndSanitizeErrors(t *testing.T) {
 		{"origin", "GET", "", "https://example.invalid", "", nil, 403, 0},
 		{"method", "DELETE", "", "", "", nil, 405, 0},
 		{"save", "POST", valid, "", "application/json", nil, 200, 1},
-		{"default", "POST", `{"action":"default","name":"board"}`, "", "application/json", nil, 200, 1},
+		{"default", "POST", `{"revision":"missing","action":"default","name":"board"}`, "", "application/json", nil, 200, 1},
 		{"type", "POST", valid, "", "text/plain", nil, 415, 0},
-		{"path", "POST", `{"action":"default","name":"board","path":"private"}`, "", "application/json", nil, 400, 0},
+		{"path", "POST", `{"revision":"missing","action":"default","name":"board","path":"private"}`, "", "application/json", nil, 400, 0},
 		{"invalid", "POST", strings.Replace(valid, "115200", "-1", 1), "", "application/json", nil, 400, 0},
 		{"trailing", "POST", valid + "{}", "", "application/json", nil, 400, 0},
 		{"oversized", "POST", strings.Repeat("x", 8193), "", "application/json", nil, 400, 0},
 		{"conflict", "POST", valid, "", "application/json", app.ErrSerialProfileExists, 409, 1},
-		{"missing", "POST", `{"action":"default","name":"board"}`, "", "application/json", config.ErrProfileNotFound, 404, 1},
+		{"missing", "POST", `{"revision":"missing","action":"default","name":"board"}`, "", "application/json", config.ErrProfileNotFound, 404, 1},
 		{"private", "POST", valid, "", "application/json", errors.New("private-config-path"), 422, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

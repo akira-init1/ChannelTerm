@@ -1211,6 +1211,11 @@ export class HostClient {
           "incompatible",
           "This Host does not provide serial profiles. Update the standalone Host.",
         );
+      if (response.status === 412)
+        throw new HostError(
+          "busy",
+          "Profiles changed. Load the profiles again before saving.",
+        );
       if (response.status === 409)
         throw new HostError(
           "busy",

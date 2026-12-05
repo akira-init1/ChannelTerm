@@ -11,9 +11,7 @@ See the [desktop repair workflow](../getting-started/mcp-server.md#desktop-clien
 
 ## Host configuration files
 
-ChannelTerm keeps connection configuration, connection policy, user preferences and explicit
-managed file-transfer grants in one `config.toml`. It separately stores
-automatically managed device identity state.
+User defaults belong to the ordinary configuration directory. The Host stores manual-only endpoints, discovery and idle policy, terminal access and managed transfer settings in `host-policy.toml` beside its HTTP identity. Credentials, grants, Channel definitions and device state retain their independent stores.
 
 Diagnostic archives are ephemeral Host memory, not files under the configuration directory.
 Their fixed retention limits and explicit raw-content opt-in are documented in the
@@ -161,7 +159,7 @@ paths, credentials or authority to replay a task. [Operator commands](cli.md#tas
 
 ### Grant configuration
 
-Managed MCP transfers are disabled until the Host's `config.toml` contains an absolute existing
+Managed MCP transfers are disabled until the Host's `host-policy.toml` contains an absolute existing
 `file_transfer.root`. On a running standalone HTTP Host, save the file and run
 `channelterm file reload --import-grants` with human management credentials to import reviewed grants. To update only service settings, use `channelterm file reload`. The Host reads its own startup
 configuration path and applies only `[file_transfer]`. Removing the section or clearing the
@@ -306,6 +304,8 @@ The default directory is the platform directory returned by Go's `os.UserConfigD
 
 - User configuration: `config.toml`
 - Managed device identity state: `state.json`
+- Protocol files: `connections/serial.toml` and `connections/ssh.toml`
+- Host policy: `host-policy.toml` alongside its HTTP identity
 - Public HTTP Host identity: `http-host.json`
 - Retired shared credential: `http-auth-token` (retired installer cleanup only)
 - Independent client registrations and local credential: see [HTTP clients](#independent-http-client-credentials)
@@ -337,17 +337,13 @@ its destination if publication was uncertain, and remove only that job's local d
 owned remote staging directory described in the [resume workflow](../getting-started/file-transfer.md#manual-resume-for-serial-files-and-directories).
 No CLI/GUI action recursively removes arbitrary device paths or a published destination.
 
-Operator-authorized CLI and MCP serial opens use `LoadOrCreate`, which creates a minimal `config.toml` with owner-only
-file permissions where the platform honors them. `channelterm list` treats a missing configuration
-file as an empty profile list and does not create it. `channelterm install` also calls the same
-`LoadOrCreate` implementation: it creates a missing minimal file, preserves an existing valid file,
-and reports malformed configuration without resetting it.
+Missing ordinary files resolve to built-in defaults. Installation initializes a missing global file and validates an existing file before replacing the executable. Each protocol file is created on its first save.
 
 `--config` and MCP `config_path` select an alternate TOML path for that operation. They do not move
 the default `state.json` or HTTP authentication directory.
 
 `channelterm uninstall` preserves configuration and credential files. `channelterm uninstall --purge` explicitly
-removes the default `config.toml`, `state.json`, `http-auth-token`, and their known adjacent lock
+removes the two known protocol files and their locks, the default `config.toml`, `state.json`, `http-auth-token`, and their known adjacent lock
 files after confirmation. It never recursively removes unknown files from the configuration
 directory and does not edit third-party MCP client configurations. Independent client registration
 stores, `http-host.json`, and their `.local-token` files are preserved by this existing purge operation. When retiring
@@ -358,7 +354,7 @@ ownership manifest is installer state rather than user configuration; see the
 
 `CHANNELTERM_HOST_CONFIG_DIR` selects an absolute HTTP authentication directory; by default it is
 this platform's `channelterm` directory. It affects the Host, local `clients` administration and
-implicit CLI/Electron credential lookup, not TOML, device state, endpoint selection or SSH keys.
+implicit CLI/Electron credential lookup, and Host policy, independently of ordinary TOML, device state, endpoint selection or SSH keys.
 Hosts using the same directory share one authentication domain; separate directories isolate them.
 `http-host.json` contains version 1 and a random public `host_id` (`H-` plus 32 lowercase hex digits).
 The ID selects `http-clients-<host_id>.json` and its adjacent `.local-token`; it is not a secret.
@@ -380,117 +376,63 @@ See [Agent setup](../getting-started/http-authentication-migration.md).
 
 ## TOML schema
 
-```toml
-[serial]
-default = "board"
+The global file uses version 2. Every field below except the version is optional.
 
-[serial.profiles.board]
-port = "COM8"
+```toml
+schema_version = 2
+[serial.defaults]
 baud = 115200
 data_bits = 8
-parity = "none"
 stop_bits = "1"
+parity = "none"
 flow_control = "none"
 wake = false
-
-[connection]
-default_policy = "ask"
+[ssh.defaults]
+backend = "builtin"
+port = 22
+connect_timeout = "10s"
+keepalive_interval = "0s"
+keepalive_count = 3
+write_timeout = "0s"
+term = "xterm-256color"
+[terminal]
+encoding = "utf-8"
+view = "text"
+highlight = true
+status_bar = true
+timestamps = false
+[file_transfer]
+directory_mode = "ask"
+[cli]
+menu_refresh = "append"
 ```
 
-`[serial]` and `[connection]` contain connection settings. Local transfer preferences are separate
-from connection settings and the managed Host grants above:
+Profiles live in `connections/serial.toml` and `connections/ssh.toml` under the directory containing the selected global file. Each uses version 1. Each `[[connections]]` table requires a stable ID, case-sensitive unique name and protocol endpoint. Serial requires `port`. SSH requires `user` and an unbracketed `host`. Profiles accept their protocol's connection settings, an optional `display` table and an optional `channel_id` reference. Saving a reference grants no authority. Only the builtin backend is supported. Names must be trimmed, contain at most 128 UTF-8 bytes and avoid controls and the reserved `CP-` prefix.
 
 ```toml
-[preferences.file_transfer]
-directory_mode = "ask" # ask (default), tar, files
+# connections/ssh.toml
+schema_version = 1
+default_profile_id = "CP-ssh-0123456789abcdef0123456789abcdef"
+
+[[connections]]
+id = "CP-ssh-0123456789abcdef0123456789abcdef"
+name = "lab"
+user = "operator"
+host = "board.example"
+port = 2222
+identity_files = ["~/.ssh/lab"]
+known_hosts = "~/.ssh/known_hosts"
 ```
-
-The preference is shared by CLI and Electron under the same local OS user. It does not configure
-the remote Host or grant access. `ask` prompts only in interactive preferred-mode shortcuts and GUI
-directory transfers; standalone file commands resolve it to TAR without reading stdin. `tar` uses
-an uncompressed archive and extracts it after transfer; `files` copies the tree with per-file
-verification. Explicit `--directory-mode tar|files` and explicit shortcut choices override this
-preference. SFTP/SCP continue to use recursive copies.
-
-`channelterm file preferences --directory-mode ask|tar|files` saves only this preference using the
-existing locked read/merge/write transaction. Omit the mode to read it; `--json` emits only
-`{"directory_mode":"ask"}` (with the resolved value). `--config PATH` selects a different local
-file for this command or standalone `file send`/`receive`. Electron and interactive preferred-mode
-shortcuts use the platform default config file. Reading a missing file returns `ask` without
-creating it; invalid values or malformed TOML fail rather than resetting configuration. Changes
-apply on the next transfer/settings read without restarting the Host. Existing files may omit the
-section; saving an unrelated serial profile preserves an existing preference and does not add an
-empty preferences table.
-
-| Field | Meaning | Resolution default |
-| --- | --- | --- |
-| `serial.default` | Profile selected when no profile name is supplied. | none |
-| `serial.profiles.<name>.port` | Operating-system serial endpoint. | none; required after resolution |
-| `baud` | Positive baud rate. | 115200 |
-| `data_bits` | `5`, `6`, `7`, or `8`. | 8 |
-| `parity` | `none`, `odd`, `even`, `mark`, or `space`. | `none` |
-| `stop_bits` | `1`, `1.5`, or `2`. | `1` |
-| `flow_control` | `none`, `software` (XON/XOFF), or `hardware` (RTS/CTS). | `none` |
-| `wake` | Send one carriage return after a new connection. | false |
-| `connection.default_policy` | Discovery response policy: `ask`, `auto`, or `deny`. | `ask` |
-
-An unknown named profile and an invalid connection policy are errors. Invalid serial values are
-rejected before a physical open.
 
 ## Precedence and saving
 
-Serial settings resolve in three steps:
+Explicit connection options override profile fields, user defaults and built-in defaults in that order. An explicit endpoint skips the default profile. An explicit profile and a conflicting endpoint cause an error. An omitted SSH identity list permits default key discovery. An empty list disables discovery. SSH timeouts use Go durations. Zero disables keepalives or write timeouts. Serial display accepts the CLI's canonical encodings and text or hex view. SSH shells use UTF-8 text. Directory transfer mode accepts `ask`, `tar` or `files`. Menu refresh accepts `append`.
 
-1. Select the named profile, otherwise the default profile, otherwise no profile:
+Create assigns a protocol-prefixed random 128-bit CP-ID. Update retains the ID. Deleting a default profile clears its reference atomically. Updates apply on subsequent reads and connections. Serial `--save NAME` stores the resolved settings before opening hardware. The first profile created this way becomes the serial default.
 
-```mermaid
-flowchart TB
-    named{"Named profile?"}
-    named -->|"Yes"| selected["Select named profile"]
-    named -->|"No"| fallback{"Default profile?"}
-    fallback -->|"Yes"| defaults["Select default profile"]
-    fallback -->|"No"| empty["Use no profile"]
-```
+Each file has an adjacent cross-process lock. Writers re-read and check the content digest under lock, validate the candidate, sync a private same-directory temporary file, replace the destination and read back the result. Unix also syncs the parent directory. Windows sharing violations can prevent replacement. Refresh after conflicts or an uncertain write. External editors can race the final comparison. Re-encoding normalizes formatting and drops comments. Unknown fields, invalid references, malformed TOML and unsupported versions reject ordinary edits.
 
-2. Fill omitted fields from built-in serial defaults.
-3. Apply explicitly supplied CLI/MCP overrides.
-
-Named and default profiles are alternatives, not inheritance layers. For example, if the default
-profile uses 9600 baud but a different explicitly selected profile omits baud, the selected profile
-uses the built-in 115200 baud. It does not inherit 9600 from the default profile. An unknown selected
-profile is an error rather than a fallback to another profile.
-
-Only explicitly present flags or JSON properties override profile values. The port in a target-first
-`connect` or `attach` operation is always selected by that native serial target.
-
-Terminal `--encoding`, `--view`, and `--description` are client-local invocation settings;
-they are not profile fields and are not persisted by `--save`.
-
-`--save NAME` or MCP `save` writes the final resolved profile before opening the transport. It
-creates or replaces `serial.profiles.NAME`. If `serial.default` is empty, the saved name becomes the
-default. Other connection opens leave existing configuration read-only.
-
-Writes use a synchronized temporary file in the same directory followed by replacement. Unix targets
-provide atomic rename and directory synchronization. Windows receives a fully synchronized
-replacement file but Go does not guarantee that the final rename is atomic and does not expose a
-portable directory-sync operation. Profile saving also holds an adjacent `config.toml.lock` file
-across the latest read, profile merge, and write, so concurrent ChannelTerm processes preserve
-unrelated profile updates. Lock files contain no configuration or credential data.
-
-Automatic edits, including profile saves and preference changes, read the whole file before
-writing it. If the file contains an unrecognized TOML field, the edit returns an error and
-preserves the original bytes. Use a version that understands the field, or review it manually
-before retrying. Ordinary read-only loads can still use recognized settings. Explicit grant
-reloads validate the requested permission section.
-
-The [desktop profile API](gui-host-api.md#serial-profiles) also uses this configuration and lock.
-It reads resolved profiles without creating a file, saves explicit settings without opening hardware,
-and can select an existing default. Replacement requires explicit GUI confirmation. The GUI applies
-a selected profile to editable fields and sends those fields as overrides; it resets wake to off
-until explicitly selected. GUI display/encoding preferences are not saved in serial profiles.
-
-Saving a serial profile does not create an empty `[preferences]` table. User preferences never
-supply serial values and do not participate in profile resolution or Transport opening.
+**Upgrading from the unversioned mixed file.** Stop old writers and back up the configuration directory with its original permissions. Review and copy the Host-owned sections to `host-policy.toml` in the selected Host domain before starting that Host. Preserve manual-only restrictions, transfer and terminal rules. Recreate ordinary defaults and profiles in the versioned files. Keep independent identity, grant, trust and key stores in place. The ordinary reader rejects the mixed file and leaves its bytes intact.
 
 ## Connection policy
 
@@ -699,7 +641,7 @@ Session control is default-on and volatile. A grant to write the shared stream s
 
 For unattended access, keep an HTTP Host reachable between requests. A saved Channel, persistent grant or Agent credential alone does not keep the listener running. Listener availability is independent of idle Session reclamation and fresh login authorization after restart.
 
-Persistent HTTP Hosts read optional settings from the existing `config.toml`:
+Persistent HTTP Hosts read optional settings from the `host-policy.toml`:
 
 ```toml
 [host]

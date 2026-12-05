@@ -28,6 +28,31 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 )
 
+// TestMain keeps command tests and their child Hosts away from the operator's
+// settings. Children inherit the individual test's directories and overrides.
+func TestMain(m *testing.M) {
+	const childEnv = "CHANNELTERM_TEST_COMMAND_CONFIG_ISOLATED"
+	if os.Getenv(childEnv) == "1" {
+		m.Run()
+		return
+	}
+	root, err := os.MkdirTemp("", "channelterm-command-config-*")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(root)
+	paths := map[string]string{"APPDATA": root, "XDG_CONFIG_HOME": root, config.HostConfigDirectoryEnv: filepath.Join(root, "host"), childEnv: "1"}
+	if runtime.GOOS == "darwin" {
+		paths["HOME"] = root
+	}
+	for key, value := range paths {
+		if err := os.Setenv(key, value); err != nil {
+			panic(err)
+		}
+	}
+	m.Run()
+}
+
 // validateSerialOnly exercises configuration errors without opening a real device.
 func validateSerialOnly(_ context.Context, _ string, config serialtransport.Config) (session.Session, error) {
 	if _, err := serialtransport.New(config); err != nil {
@@ -151,7 +176,8 @@ func TestRunMCPRejectsUnknownFileGrantBeforeLoadingDevices(t *testing.T) {
 	for _, key := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME", config.HostConfigDirectoryEnv} {
 		t.Setenv(key, dir)
 	}
-	path, err := config.DefaultPath()
+	t.Setenv(config.HostConfigDirectoryEnv, t.TempDir())
+	path, err := config.HostPolicyPath()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,6 +191,9 @@ func TestRunMCPRejectsUnknownFileGrantBeforeLoadingDevices(t *testing.T) {
 	// Invalid discovery state keeps a regression away from hardware and listeners.
 	state, err := config.DefaultStatePath()
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(state), 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(state, []byte("{"), 0o600); err != nil {
@@ -666,15 +695,18 @@ func TestRunSerialHelp(t *testing.T) {
 
 func TestRunSerialResolvesProfilesAndCLIOverrides(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	file := config.File{Serial: config.Serial{
-		Default: "imx6ull",
-		Profiles: map[string]config.SerialProfile{
-			"imx6ull": {Port: "/dev/ttyUSB0", BaudRate: 115200},
-			"zynq":    {Port: "/dev/ttyUSB1", BaudRate: 57600, DataBits: 7, Parity: "even", StopBits: "2"},
-		},
-	}}
-	if err := config.Save(path, file); err != nil {
-		t.Fatalf("Save() error = %v", err)
+	store := config.SerialStore(path)
+	snapshot, err := store.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err = store.Create(t.Context(), snapshot.Revision, config.SerialConnection{ProfileHeader: config.ProfileHeader{Name: "imx6ull"}, Port: "/dev/ttyUSB0"}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.Create(t.Context(), snapshot.Revision, config.SerialConnection{ProfileHeader: config.ProfileHeader{Name: "zynq"}, Port: "/dev/ttyUSB1", SerialSettings: config.SerialSettings{BaudRate: new(57600), DataBits: new(7), Parity: new("even"), StopBits: new("2")}}, false)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	tests := []struct {
@@ -714,14 +746,11 @@ func TestRunSerialSaveWritesNamedProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runWithIO() error = %v", err)
 	}
-	file, err := config.Load(path)
+	file, err := config.ReadSerialSnapshot(path)
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if file.Serial.Default != "lab" {
-		t.Errorf("default profile = %q, want lab after first save", file.Serial.Default)
-	}
-	profile, err := file.ResolveSerial("lab")
+	profile, err := file.Resolve("", config.SerialOverrides{})
 	if err != nil {
 		t.Fatalf("ResolveSerial(lab) error = %v", err)
 	}
@@ -746,7 +775,7 @@ func TestRunSerialSaveWritesNamedProfile(t *testing.T) {
 
 func TestRunSerialDoesNotWriteExistingConfigWithoutSave(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	before := "# Keep this file unchanged.\n\n[serial]\n"
+	before := "# Keep this file unchanged.\nschema_version=2\n[serial.defaults]\n"
 	if err := os.WriteFile(path, []byte(before), 0o600); err != nil {
 		t.Fatalf("WriteFile() error = %v", err)
 	}
@@ -768,11 +797,11 @@ func TestRunSerialDoesNotWriteExistingConfigWithoutSave(t *testing.T) {
 
 func TestRunSerialRejectsUnknownProfile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	if err := config.Save(path, config.File{}); err != nil {
+	if _, err := config.EnsureDefaults(t.Context(), path); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 	err := runWithIO(context.Background(), []string{"serial", "--config", path, "--profile", "missing"}, strings.NewReader(""), io.Discard, validateSerialOnly)
-	if err == nil || !strings.Contains(err.Error(), "serial profile not found") {
+	if err == nil || !strings.Contains(err.Error(), "connection profile not found") {
 		t.Fatalf("runWithIO() error = %v, want unknown profile error", err)
 	}
 }

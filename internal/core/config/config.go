@@ -21,21 +21,11 @@ type ManualConnection struct {
 	Endpoint  string `toml:"endpoint" json:"endpoint"`
 }
 
-// File is the complete ChannelTerm configuration file.
-//
-// Serial stores connection profiles, Connection stores discovery policy, and
-// Preferences stores adapter-local user preferences. Host selects idle policy.
-// FileTransfer grants
-// managed transfers access to an explicit Host root and SSH profiles. They share one
-// config.toml lifecycle, while their responsibilities remain independent.
-//
-// Empty preferences are omitted from TOML; client choices do not grant Host access.
+// File contains Host-owned policy and management settings.
 type File struct {
 	ManualOnly   []ManualConnection `toml:"manual_only,omitempty"`
 	Host         Host               `toml:"host,omitempty"`
-	Serial       Serial             `toml:"serial"`
 	Connection   Connection         `toml:"connection"`
-	Preferences  Preferences        `toml:"preferences,omitempty"`
 	FileTransfer FileTransfer       `toml:"file_transfer,omitempty"`
 	// TerminalAccess defines observation permissions keyed by saved Channel ID.
 	TerminalAccess map[string]TerminalAccessRule `toml:"terminal_access,omitempty"`

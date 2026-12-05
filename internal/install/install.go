@@ -4,6 +4,7 @@
 package install
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -227,7 +228,7 @@ func (m *Manager) Install(options InstallOptions) (_ InstallResult, returnErr er
 	if err := validateExistingConfiguration(m.layout.configPath); err != nil {
 		return InstallResult{}, err
 	}
-	if _, err := config.LoadOrCreate(m.layout.configPath); err != nil {
+	if _, err := config.EnsureDefaults(context.Background(), m.layout.configPath); err != nil {
 		return InstallResult{}, fmt.Errorf("initialize configuration: %w", err)
 	}
 
@@ -416,13 +417,25 @@ func (m *Manager) Uninstall(options UninstallOptions) (UninstallResult, error) {
 	if options.Purge {
 		// Purge is intentionally an allowlist. Files added by users or future
 		// versions are never inferred from the containing directory.
-		for _, path := range []string{
+		owned := []string{
 			m.layout.configPath,
 			m.layout.configPath + ".lock",
 			m.layout.statePath,
 			m.layout.tokenPath,
 			m.layout.tokenPath + ".lock",
-		} {
+		}
+		connections := filepath.Join(filepath.Dir(m.layout.configPath), "connections")
+		info, err := os.Lstat(connections)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return UninstallResult{}, err
+		}
+		if err == nil && info.IsDir() && info.Mode()&os.ModeSymlink == 0 {
+			for _, name := range []string{"serial.toml", "ssh.toml"} {
+				profile := filepath.Join(connections, name)
+				owned = append(owned, profile, profile+".lock")
+			}
+		}
+		for _, path := range owned {
 			if err := os.Remove(path); err == nil {
 				purged = append(purged, path)
 			} else if !errors.Is(err, os.ErrNotExist) {
@@ -523,7 +536,7 @@ func validateExistingConfiguration(path string) error {
 	if err != nil {
 		return fmt.Errorf("inspect configuration %q: %w", path, err)
 	}
-	if _, err := config.Load(path); err != nil {
+	if _, err := config.ReadDefaults(path); err != nil {
 		return fmt.Errorf("validate existing configuration: %w", err)
 	}
 	return nil

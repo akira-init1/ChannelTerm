@@ -32,6 +32,23 @@ func DefaultPath() (string, error) {
 	return filepath.Join(directory, applicationDirectory, configurationFile), nil
 }
 
+// HostPolicyPath resolves the Host-owned policy file after checking for an unconverted mixed configuration.
+// Starting a fresh policy domain over an unreviewed legacy file could silently bypass manual-only restrictions.
+func HostPolicyPath() (string, error) {
+	ordinary, err := DefaultPath()
+	if err != nil {
+		return "", err
+	}
+	if _, err := ReadDefaults(ordinary); err != nil {
+		return "", fmt.Errorf("review existing configuration before starting the Host: %w", err)
+	}
+	identity, err := DefaultHTTPHostPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(identity), "host-policy.toml"), nil
+}
+
 // DefaultStatePath returns the platform's normal location for state.json.
 //
 // State is kept beside the user configuration but has a separate lifecycle:
@@ -56,11 +73,6 @@ func DefaultTransferPath() (string, error) {
 }
 
 // Load reads and decodes a TOML configuration file at path.
-//
-// It begins with DefaultPreferences so fields added in future releases can
-// default correctly when absent from an existing config.toml. It validates the
-// connection discovery policy and client preferences but leaves serial value validation to the serial
-// opening boundary, preserving the existing resolution lifecycle.
 func Load(path string) (File, error) {
 	return loadConfiguration(path, readSettings)
 }
@@ -79,7 +91,7 @@ func loadConfiguration(path string, mode configReadMode) (File, error) {
 		return File{}, fmt.Errorf("read configuration %q: %w", path, err)
 	}
 	defer f.Close()
-	file := File{Preferences: DefaultPreferences()}
+	var file File
 	switch mode {
 	case startHost:
 		// Startup publishes file permissions from this same configuration snapshot.
@@ -98,9 +110,6 @@ func loadConfiguration(path string, mode configReadMode) (File, error) {
 		return File{}, fmt.Errorf("decode configuration %q: %w", path, err)
 	}
 	if _, err := file.ConnectionPolicy(); err != nil {
-		return File{}, err
-	}
-	if _, err := file.Preferences.FileTransfer.Mode(); err != nil {
 		return File{}, err
 	}
 	return file, nil
@@ -157,8 +166,6 @@ func decodeGrantSection(r io.Reader, section string, candidate any) error {
 
 // LoadOrCreate loads a TOML configuration file, creating the minimal template
 // when it does not exist. Existing configuration files are read only.
-//
-// The template omits preferences, whose zero values resolve to defaults.
 func LoadOrCreate(path string) (File, error) {
 	return loadOrCreate(path, readSettings)
 }
@@ -203,9 +210,7 @@ func loadOrCreate(path string, mode configReadMode) (File, error) {
 
 // Save writes file as TOML to path, creating its parent directory if needed.
 //
-// It persists all populated File sections through their shared config.toml
-// lifecycle. An empty Preferences value is omitted, so saving a serial profile
-// does not add an empty preferences table.
+// The caller owns synchronization when replacing an existing Host policy.
 func Save(path string, file File) error {
 	data, err := toml.Marshal(file)
 	if err != nil {
@@ -313,4 +318,4 @@ func writeTemporaryAndPublish(path string, data []byte, mode os.FileMode, publis
 	return syncDirectory(directory)
 }
 
-const defaultTemplate = "# ChannelTerm configuration.\n# Add named serial profiles before connecting without --port.\n\n[serial]\n# default = \"profile-name\"\n\n[connection]\n# default_policy = \"ask\"\n"
+const defaultTemplate = "# ChannelTerm Host policy.\n\n[connection]\n# default_policy = \"ask\"\n"

@@ -36,16 +36,12 @@ type SerialSessionOpener func(context.Context, string, serialtransport.Config) (
 type SerialDependencies struct {
 	ConfigPath   configPathResolver
 	LoadConfig   configLoader
-	SaveConfig   configSaver
-	UpdateConfig configUpdater
 	OpenSession  SerialSessionOpener
 	NewSessionID sessionIDGenerator
 }
 
 type configPathResolver func() (string, error)
-type configLoader func(string) (config.File, error)
-type configSaver func(string, config.File) error
-type configUpdater func(string, func(*config.File) error) error
+type configLoader func(string) (config.SerialSnapshot, error)
 
 // serialService owns serial connection use cases over one shared Session Manager.
 //
@@ -58,8 +54,6 @@ type serialService struct {
 	manager      *session.Manager
 	configPath   configPathResolver
 	loadConfig   configLoader
-	saveConfig   configSaver
-	updateConfig configUpdater
 	openSession  SerialSessionOpener
 	newSessionID sessionIDGenerator
 }
@@ -90,9 +84,7 @@ func newSerialService(manager *session.Manager, dependencies SerialDependencies)
 	service := &serialService{
 		manager:      manager,
 		configPath:   config.DefaultPath,
-		loadConfig:   config.LoadOrCreate,
-		saveConfig:   config.Save,
-		updateConfig: config.Update,
+		loadConfig:   config.ReadSerialSnapshot,
 		openSession:  openSerialSession,
 		newSessionID: newSessionID,
 	}
@@ -101,22 +93,6 @@ func newSerialService(manager *session.Manager, dependencies SerialDependencies)
 	}
 	if dependencies.LoadConfig != nil {
 		service.loadConfig = dependencies.LoadConfig
-	}
-	if dependencies.SaveConfig != nil {
-		service.saveConfig = dependencies.SaveConfig
-		service.updateConfig = func(path string, update func(*config.File) error) error {
-			file, err := service.loadConfig(path)
-			if err != nil {
-				return err
-			}
-			if err := update(&file); err != nil {
-				return err
-			}
-			return service.saveConfig(path, file)
-		}
-	}
-	if dependencies.UpdateConfig != nil {
-		service.updateConfig = dependencies.UpdateConfig
 	}
 	if dependencies.OpenSession != nil {
 		service.openSession = dependencies.OpenSession
@@ -153,11 +129,10 @@ func (s *serialService) open(ctx context.Context, request OpenSerialRequest) (op
 	if err != nil {
 		return OpenSerialResult{}, fmt.Errorf("load serial configuration %q: %w", path, err)
 	}
-	profile, err := file.ResolveSerial(request.Profile)
+	profile, err := file.Resolve(request.Profile, request.Overrides)
 	if err != nil {
 		return OpenSerialResult{}, fmt.Errorf("resolve serial profile: %w", err)
 	}
-	profile = config.ApplySerialOverrides(profile, request.Overrides)
 	if err := config.RequireSerialPort(profile); err != nil {
 		return OpenSerialResult{}, err
 	}
@@ -177,10 +152,7 @@ func (s *serialService) open(ctx context.Context, request OpenSerialRequest) (op
 	}
 
 	if strings.TrimSpace(request.Save) != "" {
-		if err := s.updateConfig(path, func(latest *config.File) error {
-			latest.SaveSerialProfile(request.Save, profile)
-			return nil
-		}); err != nil {
+		if err := config.SaveSerialSelection(ctx, path, file.Profiles, request.Save, profile, true); err != nil {
 			return OpenSerialResult{}, err
 		}
 	}

@@ -1014,7 +1014,7 @@ func choosePreferredDirectory(ctx context.Context, requests chan<- chan string) 
 		if err != nil {
 			return "", err
 		}
-		if err := config.UpdateContext(ctx, path, func(file *config.File) error { file.Preferences.FileTransfer.DirectoryMode = mode; return nil }); err != nil {
+		if err := config.SaveTransferPreferences(ctx, path, config.TransferPreferences{DirectoryMode: mode}); err != nil {
 			return "", err
 		}
 	}

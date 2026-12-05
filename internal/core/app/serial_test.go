@@ -23,10 +23,8 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 	var terminal *fakeConnectedSession
 	service, err := newSerialService(manager, SerialDependencies{
 		ConfigPath: func() (string, error) { return "test.toml", nil },
-		LoadConfig: func(string) (config.File, error) {
-			return config.File{Serial: config.Serial{Profiles: map[string]config.SerialProfile{
-				"board": {Port: "COM7", BaudRate: 57600, DataBits: 7, Parity: "even", StopBits: "2", Wake: true},
-			}}}, nil
+		LoadConfig: func(string) (config.SerialSnapshot, error) {
+			return config.SerialSnapshot{Profiles: config.ProfileList[config.SerialConnection]{Connections: []config.SerialConnection{{ProfileHeader: config.ProfileHeader{ID: "test-id", Name: "board"}, Port: "COM7", SerialSettings: config.SerialSettings{BaudRate: new(57600), DataBits: new(7), Parity: new("even"), StopBits: new("2"), Wake: new(true)}}}}}, nil
 		},
 		NewSessionID: func() (string, error) { return "session-1", nil },
 		OpenSession: func(ctx context.Context, id string, got serialtransport.Config) (session.Session, error) {
@@ -75,13 +73,8 @@ func TestOpenSerialIgnoresPreferences(t *testing.T) {
 	var got serialtransport.Config
 	service, err := newSerialService(manager, SerialDependencies{
 		ConfigPath: func() (string, error) { return "test.toml", nil },
-		LoadConfig: func(string) (config.File, error) {
-			return config.File{
-				Serial: config.Serial{Profiles: map[string]config.SerialProfile{
-					"board": {Port: "COM13", BaudRate: 57600},
-				}},
-				Preferences: config.DefaultPreferences(),
-			}, nil
+		LoadConfig: func(string) (config.SerialSnapshot, error) {
+			return config.SerialSnapshot{Profiles: config.ProfileList[config.SerialConnection]{Connections: []config.SerialConnection{{ProfileHeader: config.ProfileHeader{ID: "test-id", Name: "board"}, Port: "COM13", SerialSettings: config.SerialSettings{BaudRate: new(57600)}}}}}, nil
 		},
 		NewSessionID: func() (string, error) { return "session-preferences", nil },
 		OpenSession: func(ctx context.Context, id string, value serialtransport.Config) (session.Session, error) {
@@ -119,7 +112,7 @@ func TestSerialLateOpenClosesPortBeforeWakeOrPublication(t *testing.T) {
 	defer cancel()
 	var candidate *fakeConnectedSession
 	s, err := newSerialService(m, SerialDependencies{
-		LoadConfig: func(string) (config.File, error) { return config.File{}, nil },
+		LoadConfig: func(string) (config.SerialSnapshot, error) { return config.SerialSnapshot{}, nil },
 		OpenSession: func(ctx context.Context, id string, _ serialtransport.Config) (session.Session, error) {
 			candidate = newFakeConnectedSession(id)
 			err := candidate.Connect(ctx)
@@ -141,7 +134,7 @@ func TestSerialHostShutdownInterruptsUnpublishedWake(t *testing.T) {
 	m := session.NewManager()
 	candidate := newBlockingWriteSession("fixture")
 	s, err := newSerialService(m, SerialDependencies{
-		LoadConfig: func(string) (config.File, error) { return config.File{}, nil },
+		LoadConfig: func(string) (config.SerialSnapshot, error) { return config.SerialSnapshot{}, nil },
 		OpenSession: func(ctx context.Context, _ string, _ serialtransport.Config) (session.Session, error) {
 			return candidate, candidate.Connect(ctx)
 		},

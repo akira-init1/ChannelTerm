@@ -349,7 +349,7 @@ standard layout before any deletion occurs.
 
 Ordinary `uninstall` removes the two commands, the installer-owned PATH change, and `install.json`;
 it preserves `config.toml`, `state.json`, and `http-auth-token`. `--purge` additionally removes those
-known default files and their lock files after the user answers `y` or `Y` to the `[y/N]` prompt.
+known default files, the two protocol files in `connections/`, and their lock files after the user answers `y` or `Y` to the `[y/N]` prompt.
 `n`, an empty answer, and all other input cancel the purge. `--yes` supplies confirmation for
 automation and is invalid without `--purge`. Purge does not recursively remove
 unknown files and never edits Codex, Claude Code, OpenCode, or Zoo Code MCP configuration. Windows
@@ -584,7 +584,7 @@ channelterm serial [--profile NAME] [--port PORT] [options]
 | `--highlight` | true | Style plain text; use `--highlight=false` to disable it. |
 | `--status-bar` | true | Local interactive line-mode footer; see [status bar limits](#local-status-bar). |
 | `--encoding`, `--view`, `--description` | UTF-8 text, no description | Client-local terminal presentation; see [encoding and hex view](../getting-started/serial-terminal.md#character-encoding-description-and-hexadecimal-view). |
-| `--profile` | none | Named profile from the selected TOML file. |
+| `--profile` | none | Name or CP-ID from the sibling serial profile file. |
 | `--config` | default path | Alternate TOML configuration path. Missing files are created for an opening workflow. |
 | `--save` | none | Saves resolved settings under a non-empty profile name before opening. |
 | `--help`, `-h` | false | Print command help without opening a port. |
@@ -1366,7 +1366,7 @@ channelterm list [--transport NAME] [--kind KIND] [options]
 | `--transport` | all | Comma-separated names; unsupported names match no local source. |
 | `--kind` | all | Comma-separated `device`, `profile`, or `session`; unknown kinds are errors. |
 | `--endpoint` | `http://127.0.0.1:37099/mcp` | MCP HTTP source for active Sessions. |
-| `--config` | default path | Existing TOML file used for profile rows. It is never created by `list`. |
+| `--config` | default path | Global TOML path selecting the sibling connections directory. Listing creates no file. |
 | `--json` | false | Emit one indented JSON result object with all available fields. |
 | `--long`, `-l` | false | Add opaque Session IDs to the text table. It does not change JSON. |
 | `--no-mcp` | false | Skip the MCP query and report MCP state as `disabled`. |
@@ -1403,7 +1403,7 @@ command failure.
 
 ## `mcp`
 
-The standalone Host reads its file service settings from `config.toml`. Reviewed grant entries
+The standalone Host reads its file service settings from `host-policy.toml`. Reviewed grant entries
 require explicit publication by a human manager on the executing HTTP Host. See
 [configuration](configuration.md#managed-file-transfer-grants). Shutdown cancels and joins accepted
 transfers before closing terminal Sessions. Existing CLI file commands retain their own path access.
@@ -1423,7 +1423,7 @@ channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--con
 | `--connection-policy` | configuration, then `ask` | Explicit `ask`, `auto`, or `deny` override. |
 | `--executor-id` | unset | A separately launched HTTP service may reserve the `host_id` in its local `http-host.json` for this process lifetime. Requires a separate catalog. See [Host identity and catalog configuration](configuration.md#saved-channel-catalog). |
 
-Startup loads or creates `config.toml` and `state.json`, starts serial discovery, registers tools,
+Startup checks ordinary defaults and loads or creates `host-policy.toml` and `state.json`, starts serial discovery, registers tools,
 and then serves until cancellation or client/process termination. Stdio writes no status text to
 stdout. HTTP writes its effective endpoint to stderr and warns when the bound address is not
 loopback. HTTP requires the configured Bearer token. An attachment-owned auto-started Host also

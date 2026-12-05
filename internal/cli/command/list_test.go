@@ -15,8 +15,7 @@ import (
 
 func TestRunListHelpUsesCurrentSerialExample(t *testing.T) {
 	sources := listSources{
-		configPath:   func() (string, error) { return "config.toml", nil },
-		loadConfig:   func(string) (config.File, error) { return config.File{}, nil },
+		listProfiles: func(context.Context, string) ([]app.SerialProfileInfo, error) { return nil, nil },
 		listPorts:    func() ([]serialtransport.Port, error) { return nil, nil },
 		listSessions: func(context.Context, string) ([]mcpListedSession, error) { return nil, nil },
 	}
@@ -35,11 +34,8 @@ func TestRunListHelpUsesCurrentSerialExample(t *testing.T) {
 
 func TestRunListMergesLocalSessionIntoTargetRow(t *testing.T) {
 	sources := listSources{
-		configPath: func() (string, error) { return "config.toml", nil },
-		loadConfig: func(string) (config.File, error) {
-			return config.File{Serial: config.Serial{Profiles: map[string]config.SerialProfile{
-				"board": {Port: "COM8", BaudRate: 115200},
-			}}}, nil
+		listProfiles: func(context.Context, string) ([]app.SerialProfileInfo, error) {
+			return []app.SerialProfileInfo{{Name: "board", Profile: config.SerialProfile{Port: "COM8", BaudRate: 115200}}}, nil
 		},
 		listPorts: func() ([]serialtransport.Port, error) {
 			return []serialtransport.Port{{Name: "COM8"}}, nil
@@ -101,8 +97,7 @@ func TestRunListShowsSessionLeaseOccupancy(t *testing.T) {
 
 func TestRunListRendersNativeTargetWithoutMCP(t *testing.T) {
 	sources := listSources{
-		configPath: func() (string, error) { return "config.toml", nil },
-		loadConfig: func(string) (config.File, error) { return config.File{}, nil },
+		listProfiles: func(context.Context, string) ([]app.SerialProfileInfo, error) { return nil, nil },
 		listPorts: func() ([]serialtransport.Port, error) {
 			return []serialtransport.Port{{Name: "COM9"}}, nil
 		},
@@ -130,8 +125,7 @@ func TestRunListRendersNativeTargetWithoutMCP(t *testing.T) {
 
 func TestRunListLongFormatControlsFullSessionID(t *testing.T) {
 	sources := listSources{
-		configPath: func() (string, error) { return "config.toml", nil },
-		loadConfig: func(string) (config.File, error) { return config.File{}, nil },
+		listProfiles: func(context.Context, string) ([]app.SerialProfileInfo, error) { return nil, nil },
 		listPorts: func() ([]serialtransport.Port, error) {
 			return []serialtransport.Port{{Name: "COM8"}}, nil
 		},
@@ -172,8 +166,7 @@ func TestRunListLongFormatControlsFullSessionID(t *testing.T) {
 
 func TestRunListDoesNotMergeRemoteMCPSessionWithLocalPort(t *testing.T) {
 	sources := listSources{
-		configPath: func() (string, error) { return "config.toml", nil },
-		loadConfig: func(string) (config.File, error) { return config.File{}, nil },
+		listProfiles: func(context.Context, string) ([]app.SerialProfileInfo, error) { return nil, nil },
 		listPorts: func() ([]serialtransport.Port, error) {
 			return []serialtransport.Port{{Name: "COM8"}}, nil
 		},
@@ -197,10 +190,9 @@ func TestRunListDoesNotMergeRemoteMCPSessionWithLocalPort(t *testing.T) {
 func TestRunListJSONSkipsExcludedLocalSources(t *testing.T) {
 	localSourceCalled := false
 	sources := listSources{
-		configPath: func() (string, error) { return "config.toml", nil },
-		loadConfig: func(string) (config.File, error) {
+		listProfiles: func(context.Context, string) ([]app.SerialProfileInfo, error) {
 			localSourceCalled = true
-			return config.File{}, errors.New("config source should not run")
+			return nil, errors.New("config source should not run")
 		},
 		listPorts: func() ([]serialtransport.Port, error) {
 			localSourceCalled = true
@@ -232,8 +224,7 @@ func TestRunListJSONSkipsExcludedLocalSources(t *testing.T) {
 
 func TestRunListKeepsLocalResultsWhenMCPIsOffline(t *testing.T) {
 	sources := listSources{
-		configPath: func() (string, error) { return "config.toml", nil },
-		loadConfig: func(string) (config.File, error) { return config.File{}, nil },
+		listProfiles: func(context.Context, string) ([]app.SerialProfileInfo, error) { return nil, nil },
 		listPorts: func() ([]serialtransport.Port, error) {
 			return []serialtransport.Port{{Name: "COM9"}}, nil
 		},

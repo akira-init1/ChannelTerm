@@ -76,7 +76,8 @@ func run() error {
 	}
 	catalog := config.ChannelCatalog{Path: filepath.Join(configDirectory, "channels.json")}
 	store := config.ClientStore{Path: filepath.Join(configDirectory, "auth", "agents.json")}
-	settingsPath := filepath.Join(configDirectory, "config.toml")
+	ordinaryPath := filepath.Join(configDirectory, "config.toml")
+	settingsPath := filepath.Join(configDirectory, "host-policy.toml")
 	executor := ""
 	if os.Getenv("CHANNELTERM_FIXTURE_EXECUTOR") == "1" {
 		// Use the production identity check and OS reservation even in this
@@ -97,7 +98,7 @@ func run() error {
 		}
 		executor = identity.ID
 		catalog.Path = filepath.Join(configDirectory, "catalog", "channels.json")
-		settingsPath = filepath.Join(configDirectory, "settings", "config.toml")
+		settingsPath = filepath.Join(configDirectory, "settings", "host-policy.toml")
 		for _, path := range []string{settingsPath, catalog.Path} {
 			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 				return err
@@ -120,7 +121,7 @@ func run() error {
 			}, nil
 		},
 		Serial: app.SerialDependencies{
-			ConfigPath: func() (string, error) { return settingsPath, nil },
+			ConfigPath: func() (string, error) { return ordinaryPath, nil },
 			OpenSession: func(_ context.Context, id string, c serialtransport.Config) (session.Session, error) {
 				if err := discovery.opening(); err != nil {
 					return nil, err

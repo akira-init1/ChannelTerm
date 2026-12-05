@@ -151,8 +151,7 @@ owns storage and precedence semantics.
   `WithCancellation` forms accept an explicit safe-boundary cancellation probe for adapters that own
   local input state.
 - `ListSerialPorts`: enumerate ports without opening them or changing Registry state.
-- `ListSerialProfiles`: read and resolve named profiles; a missing file is an empty list and is not
-  created.
+- `ListSerialProfiles` resolves the selected ordinary defaults and serial profile file. The desktop reads the same file revision and CP-IDs. Save and default operations compare the reviewed revision under lock. Reads perform no device I/O.
 - `ResolveSerialTarget`: verify that a native operating-system serial endpoint is currently present.
 - `ListDevices`, `ReadDeviceEvents`: expose Registry presence lists and cursor streams.
 - `DeviceSnapshot`: atomically expose the list with Registry scan health and the last successful

@@ -177,9 +177,9 @@ func runAttach(ctx context.Context, args []string, input io.Reader, output io.Wr
 // attachmentDisplay holds validated settings for one view. The zero codec
 // preserves the default UTF-8 byte stream, including for SSH attachments.
 type attachmentDisplay struct {
-	codec                terminalCodec
-	highlight, statusBar bool
-	description          string
+	codec                            terminalCodec
+	highlight, statusBar, timestamps bool
+	description                      string
 }
 
 // runAttachedSession opens a view of the exact Session chosen by its caller.
@@ -267,6 +267,7 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 		return nil
 	}
 	promptTimestamps := newPromptTimestampRenderer(writeRenderedTerminal, terminalOutputFlusher(renderer), time.Now)
+	promptTimestamps.enabled = display.timestamps
 	writeLocalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
@@ -514,11 +515,19 @@ func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected attach argument %q", flags.Arg(0))
 	}
+	profileName := ""
+	if *private && selector == "" && classifyAttachDestination(target) == attachSerialDestination {
+		profileName = flags.Lookup("profile").Value.String()
+	}
+	timestamps, err := presentationOptions.resolve(flags, flags.Lookup("config").Value.String(), profileName, false, highlightEnabled)
+	if err != nil {
+		return err
+	}
 	codec, err := presentationOptions.codec()
 	if err != nil {
 		return err
 	}
-	display := attachmentDisplay{codec: *codec, highlight: *highlightEnabled, statusBar: presentationOptions.statusBar, description: presentationOptions.description}
+	display := attachmentDisplay{codec: *codec, timestamps: timestamps, highlight: *highlightEnabled, statusBar: presentationOptions.statusBar, description: presentationOptions.description}
 	if selector == "" && classifyAttachDestination(target) == attachSerialDestination {
 		serialArgs := stripAttachControlFlags(args)
 		if *private {

@@ -537,7 +537,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	if err != nil {
 		return err
 	}
-	configPath, err := config.DefaultPath()
+	configPath, err := config.HostPolicyPath()
 	if err != nil {
 		return fmt.Errorf("resolve MCP configuration path: %w", err)
 	}
@@ -931,6 +931,10 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected serial argument %q", flags.Arg(0))
 	}
+	timestamps, err := presentationOptions.resolve(flags, *configPath, *profileName, !flagWasProvided(flags, "port") && target == "", highlightEnabled)
+	if err != nil {
+		return err
+	}
 	codec, err := presentationOptions.codec()
 	if err != nil {
 		return err
@@ -948,6 +952,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	renderer := resolveHighlightRenderer(*highlightEnabled && !codec.hex, originalOutput, output)
 	var outputMu sync.Mutex
 	promptTimestamps := newPromptTimestampRenderer(terminalOutputWriter(output, renderer), terminalOutputFlusher(renderer), time.Now)
+	promptTimestamps.enabled = timestamps
 	writeLocalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
@@ -1389,7 +1394,7 @@ func formatCLISerialOpenError(err error, configuredPath string) error {
 		return fmt.Errorf("resolve serial configuration %q: %w", cliSerialConfigPath(configuredPath), rootCause(err))
 	}
 	if errors.Is(err, config.ErrSerialPortRequired) {
-		return fmt.Errorf("%w; set serial.profiles.<name>.port in %q or pass --port", err, cliSerialConfigPath(configuredPath))
+		return fmt.Errorf("%w; select a saved serial profile beside %q or pass --port", err, cliSerialConfigPath(configuredPath))
 	}
 	return err
 }

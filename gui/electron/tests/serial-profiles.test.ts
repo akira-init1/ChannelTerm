@@ -27,10 +27,12 @@ test("serial profiles persist in Host config without opening or waking hardware"
     const sessions = await client.list();
     assert.deepEqual(await client.serialProfiles(), {
       default: "",
+      revision: "missing",
       profiles: [],
     });
     await client.changeSerialProfile({
       action: "save",
+      revision: (await client.serialProfiles()).revision,
       name: "one",
       profile,
       replace: false,
@@ -38,6 +40,7 @@ test("serial profiles persist in Host config without opening or waking hardware"
     await assert.rejects(
       client.changeSerialProfile({
         action: "save",
+        revision: (await client.serialProfiles()).revision,
         name: "one",
         profile,
         replace: false,
@@ -46,18 +49,28 @@ test("serial profiles persist in Host config without opening or waking hardware"
     );
     await observer.changeSerialProfile({
       action: "save",
+      revision: (await client.serialProfiles()).revision,
       name: "two",
       profile: { ...profile, baud: 123456 },
       replace: false,
     });
-    await client.changeSerialProfile({ action: "default", name: "two" });
+    await client.changeSerialProfile({
+      action: "default",
+      revision: (await client.serialProfiles()).revision,
+      name: "two",
+    });
     assert.equal((await observer.serialProfiles()).default, "two");
     await assert.rejects(
-      client.changeSerialProfile({ action: "default", name: "missing" }),
+      client.changeSerialProfile({
+        action: "default",
+        revision: (await client.serialProfiles()).revision,
+        name: "missing",
+      }),
       { code: "tool_error" },
     );
     await client.changeSerialProfile({
       action: "save",
+      revision: (await client.serialProfiles()).revision,
       name: "one",
       profile: { ...profile, baud: 19200 },
       replace: true,
@@ -69,6 +82,7 @@ test("serial profiles persist in Host config without opening or waking hardware"
     await assert.rejects(
       client.changeSerialProfile({
         action: "save",
+        revision: (await client.serialProfiles()).revision,
         name: "bad",
         profile: { ...profile, baud: -1 },
         replace: false,
@@ -84,12 +98,18 @@ test("serial profiles persist in Host config without opening or waking hardware"
 
 test("serial profile boundaries reject extra paths, malformed settings, duplicate names and uncertain writes", async () => {
   assert.equal(
-    isSerialProfileChange({ action: "default", name: "one", path: "private" }),
+    isSerialProfileChange({
+      action: "default",
+      revision: "missing",
+      name: "one",
+      path: "private",
+    }),
     false,
   );
   assert.equal(
     isSerialProfileChange({
       action: "save",
+      revision: "missing",
       name: "one",
       profile: { ...profile, wake: "true" },
       replace: false,
@@ -97,7 +117,11 @@ test("serial profile boundaries reject extra paths, malformed settings, duplicat
     false,
   );
   assert.equal(
-    isSerialProfileChange({ action: "default", name: "名".repeat(100) }),
+    isSerialProfileChange({
+      action: "default",
+      revision: "missing",
+      name: "名".repeat(100),
+    }),
     false,
   );
   assert.equal(
@@ -121,7 +145,11 @@ test("serial profile boundaries reject extra paths, malformed settings, duplicat
       throw new Error("private-path-secret");
     };
     await assert.rejects(
-      client.changeSerialProfile({ action: "default", name: "one" }),
+      client.changeSerialProfile({
+        action: "default",
+        revision: "missing",
+        name: "one",
+      }),
       (error) =>
         error instanceof Error &&
         !error.message.includes("private-path-secret") &&

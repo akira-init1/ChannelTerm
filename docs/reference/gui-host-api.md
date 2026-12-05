@@ -346,7 +346,7 @@ cancels its admitted operations and waits for cleanup.
 
 ## Serial profiles
 
-`GET /gui/v1/serial-profiles` returns `{"default":"board","profiles":[{"name":"board","profile":{...}}]}`.
+`GET /gui/v1/serial-profiles` returns `{"revision":"<digest>","default":"board","profiles":[{"id":"<CP-ID>","name":"board","profile":{...}}]}`.
 The profile object contains `port`, `baud`, `dataBits`, `parity`, `stopBits`, `flowControl`, and
 `wake`, resolved through the same Core defaults as CLI profiles. Missing configuration returns
 an empty list without creating a file. The endpoint never accepts or returns configuration paths,
@@ -355,11 +355,11 @@ unrelated sections, credentials, terminal settings or Session identifiers.
 `POST` accepts one of:
 
 ```json
-{"action":"save","name":"board","replace":false,"profile":{"port":"COM8","baud":115200,"dataBits":8,"parity":"none","stopBits":"1","flowControl":"none","wake":false}}
-{"action":"default","name":"board"}
+{"action":"save","revision":"missing","name":"board","replace":false,"profile":{"port":"COM8","baud":115200,"dataBits":8,"parity":"none","stopBits":"1","flowControl":"none","wake":false}}
+{"action":"default","revision":"<digest>","name":"board"}
 ```
 
-Save persists the displayed connection settings without opening hardware. Existing names require
+Both actions require the reviewed profile-file revision. A stale snapshot returns HTTP 412 and requires a fresh GET. Save persists the displayed connection settings without opening hardware. Existing names require
 `replace:true`; otherwise the result is `409 profile_exists`. Saving the first profile sets the
 default, matching CLI saving. The default action selects an existing name without modifying its
 values; missing names return `404 profile_not_found`. Success is `200 {"saved":true}`. Delete,
@@ -381,7 +381,7 @@ mutation is replayed. Configuration errors use fixed safe codes and never disclo
 
 Persistence uses Core's existing locked read/merge/replace transaction, preserving other profiles
 and modeled configuration sections. See [configuration](configuration.md#precedence-and-saving)
-for OS atomicity limits. No second GUI profile store, new TOML fields, listener or MCP tool is added.
+for OS atomicity limits. The desktop operates on the same serial profile file as the CLI.
 
 ## Remote PTY size control
 

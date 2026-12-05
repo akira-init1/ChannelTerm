@@ -11,12 +11,19 @@ export interface SerialProfile {
   wake: boolean;
 }
 export interface SerialProfiles {
+  revision: string;
   default: string;
-  profiles: { name: string; profile: SerialProfile }[];
+  profiles: { id: string; name: string; profile: SerialProfile }[];
 }
 export type SerialProfileChange =
-  | { action: "save"; name: string; profile: SerialProfile; replace: boolean }
-  | { action: "default"; name: string };
+  | {
+      action: "save";
+      revision: string;
+      name: string;
+      profile: SerialProfile;
+      replace: boolean;
+    }
+  | { action: "default"; revision: string; name: string };
 
 export function isProfileName(value: unknown): value is string {
   return (
@@ -42,7 +49,8 @@ export function isSerialProfiles(value: unknown): value is SerialProfiles {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const s = value as Record<string, unknown>;
   return (
-    Object.keys(s).length === 2 &&
+    Object.keys(s).length === 3 &&
+    validRevision(s.revision) &&
     (s.default === "" || isProfileName(s.default)) &&
     Array.isArray(s.profiles) &&
     s.profiles.length <= 256 &&
@@ -50,7 +58,9 @@ export function isSerialProfiles(value: unknown): value is SerialProfiles {
       if (!p || typeof p !== "object" || Array.isArray(p)) return false;
       const entry = p as Record<string, unknown>;
       return (
-        Object.keys(entry).length === 2 &&
+        Object.keys(entry).length === 3 &&
+        typeof entry.id === "string" &&
+        /^CP-serial-[0-9a-f]{32}$/.test(entry.id) &&
         isProfileName(entry.name) &&
         isSerialProfile(entry.profile)
       );
@@ -64,12 +74,20 @@ export function isSerialProfileChange(
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const v = value as Record<string, unknown>;
   return (
+    validRevision(v.revision) &&
     isProfileName(v.name) &&
     (v.action === "default"
-      ? Object.keys(v).length === 2
+      ? Object.keys(v).length === 3
       : v.action === "save" &&
-        Object.keys(v).length === 4 &&
+        Object.keys(v).length === 5 &&
         typeof v.replace === "boolean" &&
         isSerialProfile(v.profile))
+  );
+}
+
+function validRevision(value: unknown): boolean {
+  return (
+    typeof value === "string" &&
+    (value === "missing" || /^[0-9a-f]{64}$/.test(value))
   );
 }

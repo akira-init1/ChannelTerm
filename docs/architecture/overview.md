@@ -73,7 +73,7 @@ The core service boundary contains:
 - `device`: current discovery state, device identity state, and a bounded device-event stream.
 - `connectionpolicy`: a pure discovery-response decision; it never connects.
 - `tool`: a protocol-neutral callable contract and registry.
-- `config`: connection profiles, discovery policy, user preferences, TOML persistence, and managed
+- `config`: revision-checked per-protocol profiles, ordinary defaults, independent Host policy, and managed
   state paths. Preferences are adapter-local and never enter Session or Transport configuration.
 - `transport`: protocol-specific Channel establishment.
 - `transport/serial`: opens serial-backed Channels and enumerates local serial endpoints.

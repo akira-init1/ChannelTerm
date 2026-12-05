@@ -83,7 +83,13 @@ export function SerialProfilesFields({
           <button
             type="button"
             disabled={!selected || selected === snapshot.default}
-            onClick={() => void run({ action: "default", name: selected })}
+            onClick={() =>
+              void run({
+                action: "default",
+                name: selected,
+                revision: snapshot.revision,
+              })
+            }
           >
             {t("profiles.setDefault")}
           </button>
@@ -117,7 +123,13 @@ export function SerialProfilesFields({
             setNotice("connection.invalid");
             return;
           }
-          void run({ action: "save", name, profile, replace });
+          void run({
+            action: "save",
+            name,
+            profile,
+            replace,
+            revision: snapshot?.revision ?? "missing",
+          });
         }}
       >
         {t("profiles.save")}

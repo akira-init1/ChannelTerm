@@ -60,7 +60,7 @@ channelterm uninstall --purge
 channelterm uninstall --purge --yes
 ```
 
-`--purge` removes the known default `config.toml`, `state.json`, and `http-auth-token` files but
+`--purge` removes the serial and SSH profile files, adjacent locks, and the known default `config.toml`, `state.json`, and `http-auth-token` files but
 does not edit third-party MCP client configurations or delete unknown files from the configuration
 directory. On Windows a temporary helper finishes deleting the running installed executable after
 the uninstall command exits.

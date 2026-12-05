@@ -1,15 +1,9 @@
 package config
 
 import (
+	"context"
 	"errors"
-	"os"
 )
-
-// Preferences contains local client preferences, independent of connection
-// profiles, Host transfer grants, and Transport construction.
-type Preferences struct {
-	FileTransfer TransferPreferences `toml:"file_transfer,omitempty"`
-}
 
 // TransferPreferences controls how local clients select directory transfers.
 // An omitted DirectoryMode means ask; it does not authorize a transfer.
@@ -25,7 +19,7 @@ func (p TransferPreferences) Mode() (string, error) {
 	case "tar", "files":
 		return p.DirectoryMode, nil
 	default:
-		return "", errors.New("preferences.file_transfer.directory_mode must be ask, tar or files")
+		return "", errors.New("file_transfer.directory_mode must be ask, tar or files")
 	}
 }
 
@@ -39,16 +33,19 @@ func LoadTransferPreferences(path string) (TransferPreferences, error) {
 			return TransferPreferences{}, err
 		}
 	}
-	file, err := Load(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return TransferPreferences{}, nil
+	file, err := ReadDefaults(path)
+	if err != nil || file.FileTransfer.DirectoryMode == nil {
+		return TransferPreferences{}, err
 	}
-	return file.Preferences.FileTransfer, err
+	return TransferPreferences{DirectoryMode: *file.FileTransfer.DirectoryMode}, nil
 }
 
-// DefaultPreferences returns the default user preferences.
-//
-// Zero values preserve omitted tables in older configuration files.
-func DefaultPreferences() Preferences {
-	return Preferences{}
+// SaveTransferPreferences edits the ordinary transfer preference in a checked transaction.
+func SaveTransferPreferences(ctx context.Context, path string, preference TransferPreferences) error {
+	current, err := ReadDefaults(path)
+	if err != nil {
+		return err
+	}
+	_, err = UpdateDefaults(ctx, path, current.Revision, func(d *UserDefaults) error { d.FileTransfer.DirectoryMode = &preference.DirectoryMode; return nil })
+	return err
 }

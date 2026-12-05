@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,9 +13,6 @@ func TestLoadOrCreateCreatesMinimalTemplateOnlyOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadOrCreate() error = %v", err)
 	}
-	if file.Serial.Default != "" || len(file.Serial.Profiles) != 0 {
-		t.Errorf("new file = %+v, want an empty serial configuration", file)
-	}
 	policy, err := file.ConnectionPolicy()
 	if err != nil {
 		t.Fatalf("ConnectionPolicy() error = %v", err)
@@ -27,9 +23,6 @@ func TestLoadOrCreateCreatesMinimalTemplateOnlyOnce(t *testing.T) {
 	before, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
-	}
-	if !strings.Contains(string(before), "[serial]") {
-		t.Errorf("template = %q, want serial section", before)
 	}
 	if !strings.Contains(string(before), "[connection]") {
 		t.Errorf("template = %q, want connection section", before)
@@ -52,7 +45,7 @@ func TestSaveAtomicallyReplacesConfigurationWithoutTemporaryFiles(t *testing.T) 
 	if err := os.WriteFile(path, []byte("invalid = ["), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	want := File{Serial: Serial{Default: "board", Profiles: map[string]SerialProfile{"board": {Port: "COM8", BaudRate: 115200}}}}
+	want := File{Host: Host{IdleExitTimeout: "5m"}}
 	if err := Save(path, want); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
@@ -60,7 +53,7 @@ func TestSaveAtomicallyReplacesConfigurationWithoutTemporaryFiles(t *testing.T) 
 	if err != nil {
 		t.Fatalf("Load() after Save error = %v", err)
 	}
-	if got.Serial.Default != "board" || got.Serial.Profiles["board"].Port != "COM8" {
+	if got.Host != want.Host {
 		t.Errorf("saved configuration = %+v, want board profile", got)
 	}
 	entries, err := os.ReadDir(directory)
@@ -91,7 +84,7 @@ func TestUpdatePreservesUnrecognizedConfiguration(t *testing.T) {
 			called := false
 			err := Update(path, func(file *File) error {
 				called = true
-				file.SaveSerialProfile("new", SerialProfile{Port: "test-port"})
+				file.Host.IdleExitTimeout = "3m"
 				return nil
 			})
 			if err == nil || !strings.Contains(err.Error(), "unrecognized fields") || called {
@@ -118,7 +111,7 @@ func TestUpdatePreservesConcurrentChanges(t *testing.T) {
 				if name == "left" {
 					<-release
 				}
-				file.SaveSerialProfile(name, SerialProfile{Port: name})
+				file.ManualOnly = append(file.ManualOnly, ManualConnection{Transport: "serial", Endpoint: name})
 				return nil
 			})
 		}()
@@ -135,10 +128,8 @@ func TestUpdatePreservesConcurrentChanges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"left", "right"} {
-		if file.Serial.Profiles[name].Port != name {
-			t.Errorf("profile %q = %+v, want preserved", name, file.Serial.Profiles[name])
-		}
+	if len(file.ManualOnly) != 2 || file.ManualOnly[0].Endpoint == file.ManualOnly[1].Endpoint {
+		t.Fatal("lost concurrent change")
 	}
 }
 
@@ -176,175 +167,6 @@ func TestLoadResolvesConnectionPolicyAndRejectsInvalidValue(t *testing.T) {
 				t.Errorf("ConnectionPolicy() = %q, want %q", policy, tt.policy)
 			}
 		})
-	}
-}
-
-func TestLoadResolvesDefaultAndMultipleProfiles(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
-	content := `[serial]
-default = "imx6ull"
-
-[serial.profiles.imx6ull]
-port = "/dev/ttyUSB0"
-baud = 115200
-wake = false
-
-[serial.profiles.zynq]
-port = "/dev/ttyUSB1"
-baud = 57600
-data_bits = 7
-parity = "even"
-stop_bits = "2"
-wake = true
-`
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-	file, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-	defaultProfile, err := file.ResolveSerial("")
-	if err != nil {
-		t.Fatalf("ResolveSerial(default) error = %v", err)
-	}
-	if defaultProfile.Port != "/dev/ttyUSB0" || defaultProfile.BaudRate != 115200 || defaultProfile.DataBits != 8 || defaultProfile.Parity != "none" || defaultProfile.StopBits != "1" || defaultProfile.FlowControl != "none" {
-		t.Errorf("default profile = %+v, want imx6ull with 8-N-1 defaults", defaultProfile)
-	}
-	zynq, err := file.ResolveSerial("zynq")
-	if err != nil {
-		t.Fatalf("ResolveSerial(zynq) error = %v", err)
-	}
-	if zynq.Port != "/dev/ttyUSB1" || zynq.BaudRate != 57600 || zynq.DataBits != 7 || zynq.Parity != "even" || zynq.StopBits != "2" || zynq.FlowControl != "none" || !zynq.Wake {
-		t.Errorf("zynq profile = %+v, want saved settings", zynq)
-	}
-}
-
-// TestLoadInitializesDefaultPreferencesWithoutChangingProfiles protects legacy
-// config.toml files that have serial profiles but no preferences section.
-func TestLoadInitializesDefaultPreferencesWithoutChangingProfiles(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
-	content := `[serial]
-default = "board"
-
-[serial.profiles.board]
-port = "COM11"
-baud = 57600
-`
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatalf("WriteFile() error = %v", err)
-	}
-
-	file, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-	if file.Preferences != DefaultPreferences() {
-		t.Errorf("Preferences = %#v, want default %#v", file.Preferences, DefaultPreferences())
-	}
-	profile, err := file.ResolveSerial("")
-	if err != nil {
-		t.Fatalf("ResolveSerial() error = %v", err)
-	}
-	if profile.Port != "COM11" || profile.BaudRate != 57600 {
-		t.Errorf("resolved profile = %+v, want saved serial profile", profile)
-	}
-}
-
-// TestResolveSerialDoesNotDependOnPreferences protects the connection-profile
-// boundary from future user-preference fields.
-func TestResolveSerialDoesNotDependOnPreferences(t *testing.T) {
-	serial := Serial{
-		Default: "board",
-		Profiles: map[string]SerialProfile{
-			"board": {Port: "COM12", BaudRate: 38400},
-		},
-	}
-	withoutPreferences, err := (File{Serial: serial}).ResolveSerial("")
-	if err != nil {
-		t.Fatalf("ResolveSerial() without preferences error = %v", err)
-	}
-	withPreferences, err := (File{Serial: serial, Preferences: DefaultPreferences()}).ResolveSerial("")
-	if err != nil {
-		t.Fatalf("ResolveSerial() with preferences error = %v", err)
-	}
-	if withPreferences != withoutPreferences {
-		t.Errorf("ResolveSerial() with preferences = %+v, want %+v", withPreferences, withoutPreferences)
-	}
-}
-
-// TestSaveSerialProfileDoesNotChangePreferences keeps profile persistence
-// ownership independent from the user-preferences model.
-func TestSaveSerialProfileDoesNotChangePreferences(t *testing.T) {
-	file := File{Preferences: DefaultPreferences()}
-	profile := SerialProfile{Port: "COM14", BaudRate: 115200}
-	file.SaveSerialProfile("board", profile)
-	if file.Serial.Default != "board" || file.Serial.Profiles["board"] != profile {
-		t.Errorf("SaveSerialProfile() file = %+v, want board profile and default", file)
-	}
-	if file.Preferences != DefaultPreferences() {
-		t.Errorf("SaveSerialProfile() preferences = %#v, want default %#v", file.Preferences, DefaultPreferences())
-	}
-}
-
-func TestResolveSerialRejectsUnknownProfileAndMissingPort(t *testing.T) {
-	file := File{Serial: Serial{Profiles: map[string]SerialProfile{"empty": {}}}}
-	if _, err := file.ResolveSerial("missing"); !errors.Is(err, ErrProfileNotFound) {
-		t.Errorf("ResolveSerial(missing) error = %v, want ErrProfileNotFound", err)
-	}
-	profile, err := file.ResolveSerial("empty")
-	if err != nil {
-		t.Fatalf("ResolveSerial(empty) error = %v", err)
-	}
-	if err := RequireSerialPort(profile); !errors.Is(err, ErrSerialPortRequired) {
-		t.Errorf("RequireSerialPort() error = %v, want ErrSerialPortRequired", err)
-	}
-}
-
-func TestApplySerialOverridesTakesPrecedence(t *testing.T) {
-	port := "COM9"
-	baud := 9600
-	wake := true
-	flowControl := "hardware"
-	profile := ApplySerialOverrides(SerialProfile{Port: "COM3", BaudRate: 115200, DataBits: 8, Parity: "none", StopBits: "1"}, SerialOverrides{
-		Port:        &port,
-		BaudRate:    &baud,
-		FlowControl: &flowControl,
-		Wake:        &wake,
-	})
-	if profile.Port != "COM9" || profile.BaudRate != 9600 || profile.FlowControl != "hardware" || !profile.Wake {
-		t.Errorf("ApplySerialOverrides() = %+v, want CLI overrides", profile)
-	}
-}
-
-func TestSaveRoundTripsProfiles(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "config.toml")
-	want := File{Serial: Serial{
-		Default: "zynq",
-		Profiles: map[string]SerialProfile{
-			"zynq": {Port: "COM7", BaudRate: 115200, DataBits: 8, Parity: "none", StopBits: "1", FlowControl: "none", Wake: true},
-		},
-	}}
-	if err := Save(path, want); err != nil {
-		t.Fatalf("Save() error = %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile() error = %v", err)
-	}
-	if strings.Contains(string(data), "[preferences]") {
-		t.Errorf("saved configuration = %q, must not add an empty preferences section", data)
-	}
-	got, err := Load(path)
-	if err != nil {
-		t.Fatalf("Load() error = %v", err)
-	}
-	profile, err := got.ResolveSerial("zynq")
-	if err != nil {
-		t.Fatalf("ResolveSerial() error = %v", err)
-	}
-	if profile != want.Serial.Profiles["zynq"] {
-		t.Errorf("saved profile = %+v, want %+v", profile, want.Serial.Profiles["zynq"])
 	}
 }
 

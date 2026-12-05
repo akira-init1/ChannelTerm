@@ -1,7 +1,6 @@
 # Serial Profiles
 
-ChannelTerm stores named serial profiles in TOML. Unless `--config` or `config_path` selects another
-file, the file is `channelterm/config.toml` below the directory returned by Go's `os.UserConfigDir`.
+Serial profiles live in `connections/serial.toml` beside the selected global configuration file. The default directory follows the platform user configuration path.
 
 ## Save a profile
 
@@ -11,7 +10,7 @@ file, the file is `channelterm/config.toml` below the directory returned by Go's
 channelterm serial --port COM8 --baud 115200 --save board
 ```
 
-If this is the first saved profile, it also becomes `[serial].default`. A failed physical open does
+If this is the first saved profile, it also becomes the default profile. A failed physical open does
 not roll back the saved profile.
 
 Use the profile later with:
@@ -30,10 +29,12 @@ channelterm attach COM8 --profile board
 ## TOML example
 
 ```toml
-[serial]
-default = "board"
+schema_version = 1
+default_profile_id = "CP-serial-0123456789abcdef0123456789abcdef"
 
-[serial.profiles.board]
+[[connections]]
+id = "CP-serial-0123456789abcdef0123456789abcdef"
+name = "board"
 port = "COM8"
 baud = 115200
 data_bits = 8
@@ -41,12 +42,9 @@ parity = "none"
 stop_bits = "1"
 flow_control = "none"
 wake = false
-
-[connection]
-default_policy = "ask"
 ```
 
-When a profile omits an optional serial value, it inherits 115200 baud, 8 data bits, `none` parity,
+When a profile omits an optional serial value, user defaults apply first. Built-in values are 115200 baud, 8 data bits, `none` parity,
 `1` stop bit, `none` flow control, and `wake = false`. A usable final profile must have a port.
 
 Only flags that were actually supplied override the selected profile. For example, this keeps every
