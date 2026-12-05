@@ -633,14 +633,20 @@ func TestGDBLocalAgentCannotLaunchOrAttachWithoutTargetAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx = app.ExternalControl(ctx)
-	idle, err := f.app.SessionControl(ctx, f.terminal.ID())
-	if err != nil {
-		t.Fatal(err)
+	if _, err := f.app.SessionControl(ctx, f.terminal.ID()); !errors.Is(err, app.ErrSessionNotFound) {
+		t.Fatalf("control snapshot without observation grant: got %v, want ErrSessionNotFound", err)
 	}
-	if _, err := f.app.BeginControl(ctx, f.terminal.ID(), app.ControlProof{Version: idle.Version}); !errors.Is(err, app.ErrTerminalWriteGrantRequired) {
+	// Supply the current version from the fixture operator so a stale proof
+	// cannot account for the denials below. The Agent's grants stay unchanged.
+	idle, err := f.app.SessionControl(app.WithLocalOperator(t.Context()), f.terminal.ID())
+	if err != nil {
+		t.Fatalf("operator control snapshot: %v", err)
+	}
+	control := app.ControlProof{Version: idle.Version}
+	if _, err := f.app.BeginControl(ctx, f.terminal.ID(), control); !errors.Is(err, app.ErrTerminalWriteGrantRequired) {
 		t.Fatal("debug fixture unexpectedly received a raw terminal grant", err)
 	}
-	ctx = app.WithControlProof(ctx, app.ControlProof{Version: idle.Version})
+	ctx = app.WithControlProof(ctx, control)
 	for _, pid := range []int{0, inferior.Process.Pid} {
 		status, err := f.app.StartDebug(ctx, app.DebugStartRequest{SessionID: f.terminal.ID(), Owner: f.owner, RequestID: "start", ELF: f.elf, PID: pid})
 		if !errors.Is(err, app.ErrManagedDebugTargetRequired) || status.DebugID != "" {
