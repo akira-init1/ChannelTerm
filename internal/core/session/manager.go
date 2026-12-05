@@ -46,10 +46,12 @@ type Manager struct {
 // alternative to the opaque Session ID. It remains valid only while Manager
 // owns the Session and is never reused during the Manager lifetime.
 type SessionMetadata struct {
-	Transport string
-	Endpoint  string
-	Label     string
-	Reference string
+	// ProfileOrigin is optional display metadata from the opener, not a reuse key.
+	ProfileOrigin string
+	Transport     string
+	Endpoint      string
+	Label         string
+	Reference     string
 }
 
 // SessionInfo is a point-in-time view of one Manager-owned Session.
@@ -66,6 +68,10 @@ type SessionInfo struct {
 	Metadata   SessionMetadata
 	State      SessionState
 }
+
+// ConnectionSettingsKey returns the non-secret transport compatibility key
+// captured when this registration opened. Empty means the opener supplied none.
+func (s SessionInfo) ConnectionSettingsKey() string { return s.openSettings }
 
 // registeredSession keeps Manager ownership and fixed display metadata in the
 // same map entry. Keeping metadata beside, rather than inside, a Transport

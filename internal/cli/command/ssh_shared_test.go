@@ -146,7 +146,7 @@ func TestSharedSSHConfirmsHandshake(t *testing.T) {
 				t.Fatal("wrong key")
 			}
 			return approve, nil
-		}}, "", false, false)
+		}}, "", "", false, false)
 		cancel()
 		host.Close()
 		if approve && (err != nil || id != "fixture-session") || !approve && (err == nil || id != "") {
@@ -203,7 +203,7 @@ func TestSharedSSHRequiresRequestedResponseProtocol(t *testing.T) {
 					return false, nil
 				}
 			}
-			id, err := createSharedSSH(context.Background(), endpoint, settings, "", false, false)
+			id, err := createSharedSSH(context.Background(), endpoint, settings, "", "", false, false)
 			if id != test.wantID || test.wantError == "" && err != nil || test.wantError != "" && (err == nil || !strings.Contains(err.Error(), test.wantError)) {
 				t.Fatalf("id=%q err=%v", id, err)
 			}

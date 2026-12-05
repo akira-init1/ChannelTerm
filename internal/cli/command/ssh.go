@@ -151,7 +151,7 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 	if err != nil {
 		return err
 	}
-	display.configPath, display.profileID, display.protocol = path, profile.ID, "ssh"
+	display.configPath, display.profileID, display.protocol, display.origin = path, profile.ID, "ssh", profile.Origin()
 	bindHost, _, splitErr := net.SplitHostPort(*listen)
 	if splitErr != nil || net.ParseIP(bindHost) == nil || !net.ParseIP(bindHost).IsLoopback() {
 		return errors.New("SSH sharing --listen must be a loopback IP and port, for example 127.0.0.1:37099")
@@ -273,7 +273,7 @@ func runSSHShell(ctx context.Context, args []string, input io.Reader, output io.
 		}
 	}()
 	defer func() { stopHost(); <-signalDone }()
-	opened, err := application.OpenSSH(app.WithLocalOperator(hostCtx), app.OpenSSHRequest{Config: configuration, Label: *label})
+	opened, err := application.OpenSSH(app.WithLocalOperator(hostCtx), app.OpenSSHRequest{Origin: display.origin, Config: configuration, Label: *label})
 	close(setupDone)
 	if err != nil {
 		return err

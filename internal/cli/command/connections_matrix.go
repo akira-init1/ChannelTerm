@@ -41,18 +41,29 @@ func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
 		p.Rows = append(p.Rows, interactive.Row{ID: key, Cells: cells})
 	}
 	for _, v := range s.serial.Connections {
-		add("serial:"+v.ID, v.Name, "Serial", v.Port, "-", "Saved", v.ID)
+		ref, state := "-", "Unknown"
+		if s.host == "Host online" {
+			ref, state = profileUsage(resolvedOrigin(s.defaults, v), s.sessions)
+		}
+		add("serial:"+v.ID, v.Name, "Serial", v.Port, ref, state, v.ID)
 	}
 	for _, v := range s.ssh.Connections {
-		settings, _ := config.ResolveSSHSettings(s.defaults.SSH.Defaults.SSHSettings, v.SSHSettings, config.SSHSettings{})
-		add("ssh:"+v.ID, v.Name, "SSH", v.User+"@"+net.JoinHostPort(v.Host, strconv.Itoa(*settings.Port)), "-", "Saved", v.ID)
+		ref, state := "-", "Unknown"
+		if s.host == "Host online" {
+			ref, state = profileUsage(resolvedOrigin(s.defaults, v), s.sessions)
+		}
+		add("ssh:"+v.ID, v.Name, "SSH", sshProfileEndpoint(s.defaults, v), ref, state, v.ID)
 	}
 	for _, v := range s.sessions {
 		state := v.State
 		if v.Lease != nil {
 			state += " | " + v.Lease.Type
 		}
-		add("session:"+v.Generation, v.Label, v.Transport, v.Endpoint, v.Reference, state, v.ID)
+		name := v.Label
+		if v.Binding != nil {
+			name = bindingLabel(v)
+		}
+		add("session:"+v.Generation, name, v.Transport, v.Endpoint, v.Reference, state, v.ID)
 	}
 	for _, v := range s.devices {
 		add("port:"+v.Name, v.Product, "Serial", v.Name, "-", "Found", "-")
@@ -60,13 +71,44 @@ func (s connectionInventory) page(endpoint string, long bool) interactive.Page {
 	return p
 }
 
+func sshProfileEndpoint(d config.UserDefaults, v config.SSHConnection) string {
+	settings, _ := config.ResolveSSHSettings(d.SSH.Defaults.SSHSettings, v.SSHSettings, config.SSHSettings{})
+	return v.User + "@" + net.JoinHostPort(v.Host, strconv.Itoa(*settings.Port))
+}
+
+// A recorded opener ID can identify a candidate row, but can never substitute
+// for checking the observed protocol, actual endpoint and exact live receipt.
+func reviewProfileSession(origin config.ProfileOrigin, protocol, target string, rows []mcpListedSession) (*mcpListedSession, error) {
+	var match *mcpListedSession
+	for i := range rows {
+		live := &rows[i]
+		if live.State != "open" || live.ProfileOrigin == "" || live.ProfileOrigin.ID() != origin.ID() {
+			continue
+		}
+		same := target == live.Endpoint
+		if protocol == "serial" {
+			same = serialtransport.PortNameKey(target) == serialtransport.PortNameKey(live.Endpoint)
+		}
+		if !same || live.Transport != protocol || live.ProfileOrigin != origin {
+			return nil, errors.New("saved settings changed or the observed endpoint differs; select a live Session row to attach or release it before opening new settings")
+		}
+		if match != nil {
+			return nil, errors.New("multiple active Sessions; select the intended live Session row")
+		}
+		match = live
+	}
+	return match, nil
+}
+
 func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endpoint, path string, long, noMCP, existing bool, transports, kinds map[string]bool, sources listSources) error {
 	for {
 		var snapshot connectionInventory
 		var err error
-		snapshot.defaults, err = config.ReadDefaults(path)
-		if err != nil {
-			return err
+		if allowsListKind(kinds, "profile") || allowsListKind(kinds, "session") {
+			snapshot.defaults, err = config.ReadDefaults(path)
+			if err != nil {
+				return err
+			}
 		}
 		if allowsListKind(kinds, "profile") {
 			if allowsListTransport(transports, "serial") {
@@ -144,6 +186,13 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				if err := verifyProfileSnapshot(path, config.SerialStore(path), snapshot.serial.Revision, snapshot.defaults.Revision); err != nil {
 					return false, err
 				}
+				live, e := reviewProfileSession(resolvedOrigin(snapshot.defaults, v), "serial", v.Port, snapshot.sessions)
+				if e != nil {
+					return false, e
+				}
+				if live != nil {
+					return true, openReviewedSession(ctx, input, c.out, path, endpoint, snapshot.defaults, *live)
+				}
 				return true, openSerialProfile(ctx, input, c.out, path, endpoint, existing, snapshot.defaults, snapshot.serial, v.ID)
 			}
 			for _, v := range snapshot.ssh.Connections {
@@ -158,6 +207,13 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				}
 				if err := verifyProfileSnapshot(path, config.SSHStore(path), snapshot.ssh.Revision, snapshot.defaults.Revision); err != nil {
 					return false, err
+				}
+				live, e := reviewProfileSession(resolvedOrigin(snapshot.defaults, v), "ssh", sshProfileEndpoint(snapshot.defaults, v), snapshot.sessions)
+				if e != nil {
+					return false, e
+				}
+				if live != nil {
+					return true, openReviewedSession(ctx, input, c.out, path, endpoint, snapshot.defaults, *live)
 				}
 				return true, openSSHProfile(ctx, input, c.out, path, endpoint, existing, snapshot.defaults, snapshot.ssh, v.ID)
 			}

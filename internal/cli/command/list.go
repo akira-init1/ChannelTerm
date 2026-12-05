@@ -32,16 +32,18 @@ type listSources struct {
 // CLI. The opaque ID remains available for scripts while Reference is the
 // shorter human-facing value such as SER-1.
 type mcpListedSession struct {
-	Binding    *app.SessionChannelBinding `json:"channel_binding,omitempty"`
-	Control    *app.ControlStatus         `json:"control,omitempty"`
-	Generation string                     `json:"registration_generation"`
-	ID         string                     `json:"session_id"`
-	Reference  string                     `json:"session_ref"`
-	Transport  string                     `json:"transport"`
-	Endpoint   string                     `json:"endpoint"`
-	Label      string                     `json:"label"`
-	State      string                     `json:"state"`
-	Lease      *mcpSessionLease           `json:"lease,omitempty"`
+	SerialWire    string                     `json:"serial_wire,omitempty"`
+	ProfileOrigin config.ProfileOrigin       `json:"profile_origin,omitempty"`
+	Binding       *app.SessionChannelBinding `json:"channel_binding,omitempty"`
+	Control       *app.ControlStatus         `json:"control,omitempty"`
+	Generation    string                     `json:"registration_generation"`
+	ID            string                     `json:"session_id"`
+	Reference     string                     `json:"session_ref"`
+	Transport     string                     `json:"transport"`
+	Endpoint      string                     `json:"endpoint"`
+	Label         string                     `json:"label"`
+	State         string                     `json:"state"`
+	Lease         *mcpSessionLease           `json:"lease,omitempty"`
 }
 
 // mcpSessionLease is the non-secret lease status included in a Host Session

@@ -85,7 +85,7 @@ func TestOpenSerialCreatesRegisteredSessionAndReturnsID(t *testing.T) {
 	manager := session.NewManager()
 	var gotConfig serialtransport.Config
 	var created *fakeSession
-	tools := newTestTools(t, manager, config.SerialSnapshot{Profiles: config.ProfileList[config.SerialConnection]{Connections: []config.SerialConnection{{ProfileHeader: config.ProfileHeader{ID: "test-id", Name: "board"}, Port: "COM7", SerialSettings: config.SerialSettings{BaudRate: new(57600), DataBits: new(7), Parity: new("even"), StopBits: new("2"), Wake: new(true)}}}}}, func(ctx context.Context, id string, serialConfig serialtransport.Config) (session.Session, error) {
+	tools := newTestTools(t, manager, config.SerialSnapshot{Profiles: config.ProfileList[config.SerialConnection]{Connections: []config.SerialConnection{{ProfileHeader: config.ProfileHeader{ID: "CP-serial-0123456789abcdef0123456789abcdef", Name: "board"}, Port: "COM7", SerialSettings: config.SerialSettings{BaudRate: new(57600), DataBits: new(7), Parity: new("even"), StopBits: new("2"), Wake: new(true)}}}}}, func(ctx context.Context, id string, serialConfig serialtransport.Config) (session.Session, error) {
 		gotConfig = serialConfig
 		created = newFakeSession(id)
 		return created, created.Connect(ctx)
@@ -105,7 +105,7 @@ func TestOpenSerialCreatesRegisteredSessionAndReturnsID(t *testing.T) {
 		t.Error("open_serial did not register the created session")
 	}
 	infos := manager.ListInfo()
-	if len(infos) != 1 || infos[0].Metadata != (session.SessionMetadata{Transport: "serial", Endpoint: "COM7", Label: "imx6ull-left", Reference: "SER-1"}) {
+	if len(infos) != 1 || config.ProfileOrigin(infos[0].Metadata.ProfileOrigin).ID() != "CP-serial-0123456789abcdef0123456789abcdef" || !config.ProfileOrigin(infos[0].Metadata.ProfileOrigin).Valid("serial") || infos[0].Metadata != (session.SessionMetadata{ProfileOrigin: infos[0].Metadata.ProfileOrigin, Transport: "serial", Endpoint: "COM7", Label: "imx6ull-left", Reference: "SER-1"}) {
 		t.Errorf("Session metadata = %#v, want serial COM7 with label", infos)
 	}
 	if !created.connected {
@@ -182,7 +182,7 @@ func TestOpenSerialAppliesExplicitProfileOverrides(t *testing.T) {
 	manager := session.NewManager()
 	var gotConfig serialtransport.Config
 	var created *fakeSession
-	tools := newTestTools(t, manager, config.SerialSnapshot{Profiles: config.ProfileList[config.SerialConnection]{Connections: []config.SerialConnection{{ProfileHeader: config.ProfileHeader{ID: "test-id", Name: "board"}, Port: "COM7", SerialSettings: config.SerialSettings{BaudRate: new(57600), DataBits: new(7), Parity: new("even"), StopBits: new("2"), Wake: new(true)}}}}}, func(ctx context.Context, id string, serialConfig serialtransport.Config) (session.Session, error) {
+	tools := newTestTools(t, manager, config.SerialSnapshot{Profiles: config.ProfileList[config.SerialConnection]{Connections: []config.SerialConnection{{ProfileHeader: config.ProfileHeader{ID: "CP-serial-0123456789abcdef0123456789abcdef", Name: "board"}, Port: "COM7", SerialSettings: config.SerialSettings{BaudRate: new(57600), DataBits: new(7), Parity: new("even"), StopBits: new("2"), Wake: new(true)}}}}}, func(ctx context.Context, id string, serialConfig serialtransport.Config) (session.Session, error) {
 		gotConfig = serialConfig
 		created = newFakeSession(id)
 		return created, created.Connect(ctx)
@@ -199,7 +199,7 @@ func TestOpenSerialAppliesExplicitProfileOverrides(t *testing.T) {
 		t.Errorf("wake data = %q, want no data after wake=false override", got)
 	}
 	infos := manager.ListInfo()
-	if len(infos) != 1 || infos[0].Metadata != (session.SessionMetadata{Transport: "serial", Endpoint: "COM7", Label: "", Reference: "SER-1"}) {
+	if len(infos) != 1 || config.ProfileOrigin(infos[0].Metadata.ProfileOrigin).ID() != "CP-serial-0123456789abcdef0123456789abcdef" || !config.ProfileOrigin(infos[0].Metadata.ProfileOrigin).Valid("serial") || infos[0].Metadata != (session.SessionMetadata{ProfileOrigin: infos[0].Metadata.ProfileOrigin, Transport: "serial", Endpoint: "COM7", Label: "", Reference: "SER-1"}) {
 		t.Errorf("Session metadata = %#v, want serial COM9 with stable empty label", infos)
 	}
 }
@@ -241,8 +241,8 @@ func TestOpenSerialBindsMetadataToEachSession(t *testing.T) {
 		t.Fatal("expected independent live registrations")
 	}
 	want := []sessionSummary{
-		{Binding: &app.SessionChannelBinding{}, ID: "session-a", Generation: left, Reference: "SER-1", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "open"},
-		{Binding: &app.SessionChannelBinding{}, ID: "session-b", Generation: right, Reference: "SER-2", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open"},
+		{SerialWire: "115200/8/none/1/none", Binding: &app.SessionChannelBinding{}, ID: "session-a", Generation: left, Reference: "SER-1", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "open"},
+		{SerialWire: "115200/8/none/1/none", Binding: &app.SessionChannelBinding{}, ID: "session-b", Generation: right, Reference: "SER-2", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open"},
 	}
 	for i := range sessions {
 		if sessions[i].Control == nil || sessions[i].Control.State != "idle" || sessions[i].Control.Version == "" {

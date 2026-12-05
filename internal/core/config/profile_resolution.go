@@ -46,7 +46,12 @@ func (s SerialSnapshot) Resolve(selector string, overrides SerialOverrides) (Ser
 	if err != nil {
 		return SerialProfile{}, err
 	}
-	return SerialProfile{Port: p.Port, BaudRate: *p.BaudRate, DataBits: *p.DataBits, Parity: *p.Parity, StopBits: *p.StopBits, FlowControl: *p.FlowControl, Wake: *p.Wake}, nil
+	return p.EffectiveProfile(), nil
+}
+
+// EffectiveProfile returns the wire parameters of a fully resolved serial connection.
+func (p SerialConnection) EffectiveProfile() SerialProfile {
+	return SerialProfile{Port: p.Port, BaudRate: *p.BaudRate, DataBits: *p.DataBits, Parity: *p.Parity, StopBits: *p.StopBits, FlowControl: *p.FlowControl, Wake: *p.Wake}
 }
 
 // ResolveConnection returns effective fields, selected identity and origins without opening hardware.

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
@@ -13,6 +14,7 @@ import (
 // metadata. Config contains ordinary settings and file paths, not SSH-library
 // objects. Authentication stays inside Transport and never enters SessionInfo.
 type OpenSSHRequest struct {
+	Origin config.ProfileOrigin
 	Config sshtransport.Config
 	Label  string
 	// Independent requests a fresh PTY shell outside endpoint-based reuse.
@@ -56,6 +58,9 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, conne
 	if a == nil || a.manager == nil {
 		return OpenSSHResult{}, ErrNilApplicationManager
 	}
+	if !request.Origin.Valid("ssh") {
+		return OpenSSHResult{}, errors.New("invalid SSH profile origin")
+	}
 	if err := a.checkOpenAccess(ctx); err != nil {
 		return OpenSSHResult{}, err
 	}
@@ -71,7 +76,7 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, conne
 	}
 	var connection *sshtransport.Connection
 	info, created, err := a.manager.Open(ctx, session.SessionMetadata{
-		Transport: "ssh", Endpoint: transport.Endpoint(), Label: request.Label,
+		ProfileOrigin: string(request.Origin), Transport: "ssh", Endpoint: transport.Endpoint(), Label: request.Label,
 	}, transport.Endpoint(), request.Independent, func(ctx context.Context) (session.Session, error) {
 		id, err := allocateSessionID(ctx, a.manager, newSessionID)
 		if err != nil {
@@ -94,6 +99,9 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, conne
 	})
 	if err != nil {
 		return OpenSSHResult{}, err
+	}
+	if !created && request.Origin != "" && info.Metadata.ProfileOrigin != string(request.Origin) {
+		return OpenSSHResult{}, errors.New("existing SSH Session was opened with different or unknown profile settings; attach it explicitly or release it before opening this profile")
 	}
 	if pin := request.Config.HostKeyFingerprint; !created && pin != "" {
 		// Another opener may have authenticated a different trusted key at

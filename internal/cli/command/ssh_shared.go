@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/guiapi"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
@@ -46,7 +47,7 @@ func runSharedSSH(ctx context.Context, endpoint string, c sshtransport.Config, l
 			return "", err
 		}
 		defer remote.Close()
-		return createSharedSSH(setup, u, c, label, password, passphrase)
+		return createSharedSSH(setup, u, c, display.origin, label, password, passphrase)
 	}()
 	if err != nil {
 		return err
@@ -63,7 +64,7 @@ var sharedSSHChallenge = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // createSharedSSH uses the same creation/confirmation protocol as Electron.
 // Relative paths are made absolute in the invoking process, before the Host
 // resolves them. Secrets are read from the terminal and sent only in the body.
-func createSharedSSH(ctx context.Context, endpoint *url.URL, c sshtransport.Config, label string, askPassword, askPassphrase bool) (string, error) {
+func createSharedSSH(ctx context.Context, endpoint *url.URL, c sshtransport.Config, origin config.ProfileOrigin, label string, askPassword, askPassphrase bool) (string, error) {
 	if c.Timeout%time.Second != 0 || c.KeepAliveInterval%time.Second != 0 || c.WriteTimeout%time.Second != 0 {
 		return "", errors.New("shared Host timeouts must use whole seconds")
 	}
@@ -73,7 +74,7 @@ func createSharedSSH(ctx context.Context, endpoint *url.URL, c sshtransport.Conf
 	if c.Rows == 0 {
 		c.Rows = 24
 	}
-	request := guiapi.SSHRequest{
+	request := guiapi.SSHRequest{Origin: origin,
 		User: c.User, Host: c.Host, Port: c.Port, Label: label,
 		ConfirmHostKey: c.ConfirmHostKey != nil,
 		Advanced: &guiapi.SSHAdvanced{

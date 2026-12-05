@@ -94,7 +94,7 @@ func runSerial(ctx context.Context, args []string, input io.Reader, output io.Wr
 		return formatCLISerialOpenError(config.ErrSerialPortRequired, *path)
 	}
 	display, err := prefs.display(flags, p.Display, highlight)
-	display.configPath, display.protocol, display.profileID = *path, "serial", p.ID
+	display.configPath, display.protocol, display.profileID, display.origin = *path, "serial", p.ID, p.Origin()
 	if err != nil {
 		return err
 	}
@@ -120,7 +120,7 @@ func runSerial(ctx context.Context, args []string, input io.Reader, output io.Wr
 				cancel()
 			}
 		}()
-		request := app.OpenSerialRequest{ConfigPath: *path, Overrides: config.SerialOverrides{
+		request := app.OpenSerialRequest{Origin: display.origin, ConfigPath: *path, Overrides: config.SerialOverrides{
 			Port: &p.Port, BaudRate: p.BaudRate, DataBits: p.DataBits, Parity: p.Parity, StopBits: p.StopBits, FlowControl: p.FlowControl, Wake: p.Wake,
 		}}
 		return runPrivateSerial(ctx, input, output, newSession, request, display)
@@ -152,6 +152,9 @@ func runSharedSerial(ctx context.Context, endpoint string, existing bool, p conf
 	args := map[string]any{
 		"port": p.Port, "baud": *p.BaudRate, "data_bits": *p.DataBits, "parity": *p.Parity, "stop_bits": *p.StopBits,
 		"flow_control": *p.FlowControl, "wake": *p.Wake, "label": label,
+	}
+	if display.origin != "" {
+		args["profile_origin"] = display.origin
 	}
 	var opened struct {
 		ID     string `json:"session_id"`

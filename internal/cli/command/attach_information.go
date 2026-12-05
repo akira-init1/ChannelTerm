@@ -45,6 +45,14 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 			profileID = d.menuView.profileID
 		}
 		p := interactive.Page{Title: "Session information", Scope: row.Reference, Property: true, Prompt: "ChannelTerm:info> ", Fields: []interactive.Field{{Label: "Channel"}, {Label: "Channel ID"}, {Label: "Profile ID"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session ID"}, {Label: "Registration"}, {Label: "Host"}}, Rows: []interactive.Row{{Cells: []string{bindingLabel(row), channelID, profileID, row.Transport, row.Endpoint, row.ID, row.Generation, host + " " + publicHostLocation(view.endpoint)}}}, Actions: append([]interactive.Field{{Key: "e", Label: "Recent events", Kind: interactive.ActionField}, {Key: "d", Label: "Save diagnostics", Kind: interactive.ActionField}, {Key: "i", Label: "Control details", Kind: interactive.ActionField}}, matrixNavigation()...)}
+		if row.ProfileOrigin != "" {
+			p.Fields = append(p.Fields, interactive.Field{Label: "Opening profile"})
+			p.Rows[0].Cells = append(p.Rows[0].Cells, row.ProfileOrigin.ID())
+		}
+		if row.SerialWire != "" {
+			p.Fields = append(p.Fields, interactive.Field{Label: "Baud/data/parity/stop/flow"})
+			p.Rows[0].Cells = append(p.Rows[0].Cells, row.SerialWire)
+		}
 		refresh, err := c.interact(d.ctx, p, func(s interactive.Selection) (bool, error) {
 			switch s.Key {
 			case "i":

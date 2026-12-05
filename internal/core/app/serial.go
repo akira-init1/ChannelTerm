@@ -63,6 +63,7 @@ type serialService struct {
 // Overrides must contain only explicitly supplied values, preserving profile
 // inheritance. Label is display metadata and is never used as an identifier.
 type OpenSerialRequest struct {
+	Origin     config.ProfileOrigin
 	Profile    string
 	ConfigPath string
 	Overrides  config.SerialOverrides
@@ -116,6 +117,9 @@ func (s *serialService) open(ctx context.Context, request OpenSerialRequest) (op
 	if s == nil || s.manager == nil {
 		return OpenSerialResult{}, ErrNilSessionManager
 	}
+	if !request.Origin.Valid("serial") {
+		return OpenSerialResult{}, errors.New("invalid serial profile origin")
+	}
 	path := strings.TrimSpace(request.ConfigPath)
 	if path == "" {
 		var err error
@@ -128,9 +132,13 @@ func (s *serialService) open(ctx context.Context, request OpenSerialRequest) (op
 	if err != nil {
 		return OpenSerialResult{}, fmt.Errorf("load serial configuration %q: %w", path, err)
 	}
-	profile, err := file.Resolve(request.Profile, request.Overrides)
+	resolved, _, err := file.ResolveConnection(request.Profile, request.Overrides)
 	if err != nil {
 		return OpenSerialResult{}, fmt.Errorf("resolve serial profile: %w", err)
+	}
+	profile := resolved.EffectiveProfile()
+	if resolved.ID != "" {
+		request.Origin = resolved.Origin()
 	}
 	if err := config.RequireSerialPort(profile); err != nil {
 		return OpenSerialResult{}, err
@@ -160,9 +168,9 @@ func (s *serialService) open(ctx context.Context, request OpenSerialRequest) (op
 	// separately so a different baud rate cannot open a second stream.
 	settings := fmt.Sprintf("%d/%d/%s/%s/%s", serialConfig.BaudRate, serialConfig.DataBits, serialConfig.Parity, serialConfig.StopBits, serialConfig.FlowControl)
 	info, created, err := s.manager.OpenMatching(ctx, session.SessionMetadata{
-		Transport: serialTransportName,
-		Endpoint:  serialConfig.Port,
-		Label:     request.Label,
+		ProfileOrigin: string(request.Origin), Transport: serialTransportName,
+		Endpoint: serialConfig.Port,
+		Label:    request.Label,
 	}, key.Endpoint, settings, func(ctx context.Context) (session.Session, error) {
 		return s.createConnectedSerialSession(ctx, profile, serialConfig)
 	})

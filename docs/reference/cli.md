@@ -1379,6 +1379,8 @@ channelterm list [--transport NAME] [--kind KIND] [options]
 
 The human Connections page shows saved Serial and SSH profiles, discovered local ports and live registrations. Select a profile to connect, a Session to attach, or a discovered port to start a profile draft. Use a row number followed by `i` for details or `e` to edit a saved profile. Two profiles for the same port remain distinct. A live Session on that port has its own row and registration. The Host query status stays visible alongside the local data.
 
+When the Host inventory is available, the human profile pages show the live reference for a Session opened from that CP-ID. Changing resolved connection settings marks the row as **Settings changed**. Select the live Session to keep using its current settings, or release it and open the profile again. A matching endpoint alone cannot identify the originating profile. Offline inventory is shown as unknown.
+
 In `serial list`, select `f` to enumerate local ports. Hardware details show the metadata the OS returned. Selecting a port starts a draft with its path filled in. Saving the draft creates a profile for a subsequent connection.
 
 The JSON inventory retains its script-facing grouping of local endpoints, configured serial targets and live Sessions. That grouping does not establish a Channel binding.

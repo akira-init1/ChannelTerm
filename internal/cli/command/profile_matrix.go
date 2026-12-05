@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
@@ -19,10 +21,12 @@ import (
 // matrixConsole owns local line input only while an external management page
 // is active. An attached terminal supplies its own input dispatcher.
 type matrixConsole struct {
-	out     io.Writer
-	width   int
-	prompt  func(context.Context, string) (string, error)
-	confirm func(context.Context, string) (bool, error)
+	attachProfile   func(context.Context, config.UserDefaults, mcpListedSession) error
+	profileSessions func(context.Context) ([]mcpListedSession, error)
+	out             io.Writer
+	width           int
+	prompt          func(context.Context, string) (string, error)
+	confirm         func(context.Context, string) (bool, error)
 }
 
 func standaloneMatrix(input io.Reader, output io.Writer, plain bool) matrixConsole {
@@ -75,6 +79,16 @@ func runProfileListAt(ctx context.Context, protocol string, args []string, input
 		}
 	}
 	console := standaloneMatrix(input, output, *plain || *jsonMode)
+	if console.prompt != nil || *plain {
+		console.attachProfile = func(ctx context.Context, d config.UserDefaults, live mcpListedSession) error {
+			return openReviewedSession(ctx, input, output, *path, endpoint, d, live)
+		}
+		console.profileSessions = func(parent context.Context) ([]mcpListedSession, error) {
+			query, cancel := context.WithTimeout(parent, 2*time.Second)
+			defer cancel()
+			return listMCPSessions(query, endpoint)
+		}
+	}
 	switch protocol {
 	case "serial":
 		open := func(d config.UserDefaults, rows config.ProfileList[config.SerialConnection], id string) error {
@@ -109,6 +123,17 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 			return err
 		}
 		page := build(defaults, list)
+		var sessions []mcpListedSession
+		if c.profileSessions != nil {
+			sessions, err = c.profileSessions(ctx)
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if err != nil {
+				page.Scope += " | Host inventory unavailable: " + err.Error()
+			}
+			addProfileUsage(&page, defaults, list, sessions, err == nil)
+		}
 		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
 			if cmd.Key == "f" && cmd.ID == "" {
 				return true, showDiscoveredPorts(ctx, c, path, listSerialPorts)
@@ -116,6 +141,26 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 			if cmd.Key == "" && cmd.ID != "" {
 				if err := verifyProfileSnapshot(path, store, list.Revision, defaults.Revision); err != nil {
 					return false, err
+				}
+				if c.attachProfile != nil {
+					entry, err := store.Select(list, cmd.ID, false)
+					if err != nil {
+						return false, err
+					}
+					var target, protocol string
+					switch v := any(entry).(type) {
+					case config.SerialConnection:
+						protocol, target = "serial", v.Port
+					case config.SSHConnection:
+						protocol, target = "ssh", sshProfileEndpoint(defaults, v)
+					}
+					live, err := reviewProfileSession(resolvedOrigin(defaults, entry), protocol, target, sessions)
+					if err != nil {
+						return false, err
+					}
+					if live != nil {
+						return true, c.attachProfile(ctx, defaults, *live)
+					}
 				}
 				return true, open(defaults, list, cmd.ID)
 			}
@@ -125,6 +170,14 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 					return false, err
 				}
 				fmt.Fprintln(c.out, interactive.CellText(cmd.ID))
+				for _, live := range sessions {
+					if live.ProfileOrigin.ID() == cmd.ID {
+						fmt.Fprintf(c.out, "Opened as %s on %s\n", interactive.CellText(live.Reference), interactive.CellText(live.Endpoint))
+						if live.SerialWire != "" {
+							fmt.Fprintf(c.out, "Wire (baud/data/parity/stop/flow): %s\n", interactive.CellText(live.SerialWire))
+						}
+					}
+				}
 				return false, c.details(p)
 			}
 			changed, err := profileCommand(ctx, c, defaults, list, store, page, cmd)
@@ -139,6 +192,49 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 		if err != nil || !refresh {
 			return err
 		}
+	}
+}
+
+func resolvedOrigin[T config.SerialConnection | config.SSHConnection](d config.UserDefaults, p T) config.ProfileOrigin {
+	switch v := any(p).(type) {
+	case config.SerialConnection:
+		v.SerialSettings, _ = config.ResolveSerialSettings(d.Serial.Defaults, v.SerialSettings, config.SerialSettings{})
+		return v.Origin()
+	case config.SSHConnection:
+		v.SSHSettings, _ = config.ResolveSSHSettings(d.SSH.Defaults.SSHSettings, v.SSHSettings, config.SSHSettings{})
+		return v.Origin()
+	}
+	return ""
+}
+
+func profileUsage(want config.ProfileOrigin, sessions []mcpListedSession) (string, string) {
+	var refs []string
+	state := "Saved"
+	for _, live := range sessions {
+		if live.State != "open" || want.ID() == "" || live.ProfileOrigin.ID() != want.ID() {
+			continue
+		}
+		refs = append(refs, live.Reference)
+		if live.ProfileOrigin != want {
+			state = "Settings changed"
+		} else if state == "Saved" {
+			state = "Open"
+		}
+	}
+	if len(refs) == 0 {
+		return "-", state
+	}
+	return strings.Join(refs, ", "), state
+}
+
+func addProfileUsage[T config.SerialConnection | config.SSHConnection](p *interactive.Page, d config.UserDefaults, list config.ProfileList[T], sessions []mcpListedSession, available bool) {
+	p.Fields = append(p.Fields, interactive.Field{Label: "Session"}, interactive.Field{Label: "State"})
+	for i, v := range list.Connections {
+		ref, state := profileUsage(resolvedOrigin(d, v), sessions)
+		if !available {
+			ref, state = "-", "Unknown"
+		}
+		p.Rows[i].Cells = append(p.Rows[i].Cells, ref, state)
 	}
 }
 
@@ -190,7 +286,7 @@ func openSerialProfile(ctx context.Context, input io.Reader, output io.Writer, p
 	}
 	view := flag.NewFlagSet("view", flag.ContinueOnError)
 	display, err := defineTerminalFlags(view).display(view, p.Display, new(true))
-	display.configPath, display.protocol, display.profileID = path, "serial", p.ID
+	display.configPath, display.protocol, display.profileID, display.origin = path, "serial", p.ID, p.Origin()
 	if err != nil {
 		return err
 	}

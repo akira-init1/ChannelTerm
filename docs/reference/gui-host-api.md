@@ -431,3 +431,5 @@ account-wide management access. Terminal instance and operation authority do not
 listener policy changes. A manual Host, draining Host or companion with Session reclamation disabled
 returns 409. Discover support and read the effective grace periods through `host_idle_status`.
 Session use, operation ownership and device release continue independently.
+
+The SSH open request accepts an optional `profile_origin` for the human Session inventory. A profiled request that encounters an existing Session with different or unknown settings requires explicit attachment or release. Clients may omit the field.

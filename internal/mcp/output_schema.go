@@ -256,6 +256,7 @@ func connectionDecisionSchema() jsonSchema {
 
 func sessionSummarySchema() jsonSchema {
 	return objectSchema(map[string]jsonSchema{
+		"profile_origin": stringSchema(), "serial_wire": stringSchema(),
 		"registration_generation": stringSchema(),
 		"channel_binding":         objectSchema(map[string]jsonSchema{"id": stringSchema(), "name": stringSchema()}),
 		"session_id":              stringSchema(),

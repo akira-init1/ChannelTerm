@@ -1731,3 +1731,5 @@ All three connection-level actions omit `session_id`. Live connections require t
 operation. Protected targets are omitted from agent Session listings. Reads, pending output
 waits and writes fail with `manual_only`. Management changes use the authenticated user
 identity. The `actor` argument provides no permission.
+
+A management caller can include an optional `profile_origin` in `terminal_open_serial`. Human management Session summaries can return this opener observation and a serial `serial_wire` string (baud/data bits/parity/stop bits/flow control). The origin consists of the CP-ID, an `@` separator and the lowercase SHA-256 digest of the resolved connection parameters. It grants no access and carries no credentials.

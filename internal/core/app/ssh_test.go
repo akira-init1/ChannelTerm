@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
@@ -45,7 +46,8 @@ func TestOpenSSHRegistersReusesAndSeparatesUsersAndPorts(t *testing.T) {
 	manager := session.NewManager()
 	defer manager.Close()
 	application, _ := New(Dependencies{Manager: manager})
-	request := OpenSSHRequest{Config: sshTestConfig(t), Label: "test shell"}
+	profile := config.SSHConnection{ProfileHeader: config.ProfileHeader{ID: "CP-ssh-0123456789abcdef0123456789abcdef"}, User: "user", Host: "host.example"}
+	request := OpenSSHRequest{Config: sshTestConfig(t), Label: "test shell", Origin: profile.Origin()}
 	var created []*fakeConnectedSession
 	factory := func(ctx context.Context, id string, _ *sshtransport.Transport) (session.Session, *sshtransport.Connection, error) {
 		terminal := newFakeConnectedSession(id)
@@ -64,6 +66,12 @@ func TestOpenSSHRegistersReusesAndSeparatesUsersAndPorts(t *testing.T) {
 	if err != nil || !second.Reused || second.Info.ID != first.Info.ID || second.Info.Metadata.Label != "test shell" || len(created) != 1 {
 		t.Fatalf("reuse=%+v, %v, creates=%d", second, err, len(created))
 	}
+	profile.Term = new("vt100")
+	request.Origin = profile.Origin()
+	if _, err := application.openSSH(WithLocalOperator(t.Context()), request, factory); err == nil || len(created) != 1 || created[0].closed {
+		t.Fatal("changed profile silently reused or displaced open Session")
+	}
+	request.Origin = ""
 	request.Config.User = "other-user"
 	third, err := application.openSSH(WithLocalOperator(t.Context()), request, factory)
 	if err != nil || third.Reused || third.Info.Metadata.Reference != "SSH-2" {

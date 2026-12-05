@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	coreconfig "github.com/akira-init1/ChannelTerm/internal/core/config"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
 
@@ -29,17 +30,18 @@ type sshOpener interface {
 
 // SSHRequest describes a management client's request to open a Host-owned SSH shell.
 type SSHRequest struct {
-	Independent    bool         `json:"independent,omitempty"`
-	ConfirmHostKey bool         `json:"confirm_host_key"`
-	Host           string       `json:"host"`
-	User           string       `json:"user"`
-	Port           int          `json:"port"`
-	Label          string       `json:"label"`
-	IdentityFiles  []string     `json:"identity_files"`
-	KnownHostsFile string       `json:"known_hosts_file"`
-	Password       *string      `json:"password"`
-	KeyPassphrase  *string      `json:"key_passphrase"`
-	Advanced       *SSHAdvanced `json:"advanced"`
+	Origin         coreconfig.ProfileOrigin `json:"profile_origin,omitempty"`
+	Independent    bool                     `json:"independent,omitempty"`
+	ConfirmHostKey bool                     `json:"confirm_host_key"`
+	Host           string                   `json:"host"`
+	User           string                   `json:"user"`
+	Port           int                      `json:"port"`
+	Label          string                   `json:"label"`
+	IdentityFiles  []string                 `json:"identity_files"`
+	KnownHostsFile string                   `json:"known_hosts_file"`
+	Password       *string                  `json:"password"`
+	KeyPassphrase  *string                  `json:"key_passphrase"`
+	Advanced       *SSHAdvanced             `json:"advanced"`
 }
 
 // SSHAdvanced bounds optional setup/liveness settings without granting resize ownership.
@@ -158,7 +160,7 @@ func newSSHHandler(application sshOpener) http.Handler {
 				return trust.confirm(promptContext, w, key)
 			}
 		}
-		opened, err := application.OpenSSH(ctx, app.OpenSSHRequest{Config: config, Label: input.Label, Independent: input.Independent})
+		opened, err := application.OpenSSH(ctx, app.OpenSSHRequest{Origin: input.Origin, Config: config, Label: input.Label, Independent: input.Independent})
 		if err != nil {
 			code := "connection_failed"
 			var stage *sshtransport.StageError
@@ -194,7 +196,7 @@ func cleanText(value string, max int) bool {
 }
 
 func validRequest(r SSHRequest) bool {
-	if r.Advanced != nil && !r.Advanced.valid() {
+	if !r.Origin.Valid("ssh") || r.Advanced != nil && !r.Advanced.valid() {
 		return false
 	}
 	if r.Host == "" || r.User == "" || !cleanText(r.Host, 253) || !cleanText(r.User, 128) || !cleanText(r.Label, 128) || r.Port < 1 || r.Port > 65535 || len(r.IdentityFiles) > 8 || !cleanText(r.KnownHostsFile, 4096) {

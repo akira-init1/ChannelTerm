@@ -384,17 +384,18 @@ func (*openSerialTool) InputSchema() tool.InputSchema {
 	return tool.InputSchema{
 		Type: "object",
 		Properties: map[string]tool.InputProperty{
-			"profile":      {Type: "string", Description: "Optional named serial profile."},
-			"config_path":  {Type: "string", Description: "Optional TOML configuration path."},
-			"save":         {Type: "string", Description: "Optional profile name used to save resolved settings before opening."},
-			"port":         {Type: "string", Description: "Serial port name, such as COM3 or /dev/ttyUSB0."},
-			"baud":         {Type: "integer", Description: "Serial baud rate."},
-			"data_bits":    {Type: "integer", Description: "Serial data bits: 5, 6, 7, or 8."},
-			"parity":       {Type: "string", Description: "Serial parity.", Enum: []string{"none", "odd", "even", "mark", "space"}},
-			"stop_bits":    {Type: "string", Description: "Serial stop bits.", Enum: []string{"1", "1.5", "2"}},
-			"flow_control": {Type: "string", Description: "Serial flow control.", Enum: []string{"none", "software", "hardware"}},
-			"wake":         {Type: "boolean", Description: "Send one carriage return after connecting."},
-			"label":        {Type: "string", Description: "Optional display-only session label; it is not an identifier."},
+			"profile_origin": {Type: "string", Description: "Optional display-only source profile ID and settings digest from the opening client."},
+			"profile":        {Type: "string", Description: "Optional named serial profile."},
+			"config_path":    {Type: "string", Description: "Optional TOML configuration path."},
+			"save":           {Type: "string", Description: "Optional profile name used to save resolved settings before opening."},
+			"port":           {Type: "string", Description: "Serial port name, such as COM3 or /dev/ttyUSB0."},
+			"baud":           {Type: "integer", Description: "Serial baud rate."},
+			"data_bits":      {Type: "integer", Description: "Serial data bits: 5, 6, 7, or 8."},
+			"parity":         {Type: "string", Description: "Serial parity.", Enum: []string{"none", "odd", "even", "mark", "space"}},
+			"stop_bits":      {Type: "string", Description: "Serial stop bits.", Enum: []string{"1", "1.5", "2"}},
+			"flow_control":   {Type: "string", Description: "Serial flow control.", Enum: []string{"none", "software", "hardware"}},
+			"wake":           {Type: "boolean", Description: "Send one carriage return after connecting."},
+			"label":          {Type: "string", Description: "Optional display-only session label; it is not an identifier."},
 		},
 	}
 }
@@ -413,7 +414,7 @@ func (t *openSerialTool) Call(ctx context.Context, input json.RawMessage) (tool.
 	}
 
 	opened, err := t.application.OpenSerial(ctx, app.OpenSerialRequest{
-		Profile:    args.Profile,
+		Origin: args.Origin, Profile: args.Profile,
 		ConfigPath: args.ConfigPath,
 		Overrides: config.SerialOverrides{
 			Port:        args.Port,
@@ -476,6 +477,12 @@ func (t *listSessionsTool) Call(ctx context.Context, _ json.RawMessage) (tool.Re
 			Endpoint:   info.Metadata.Endpoint,
 			Label:      info.Metadata.Label,
 			State:      info.State.String(),
+		}
+		if summary.Binding != nil {
+			summary.ProfileOrigin = config.ProfileOrigin(info.Metadata.ProfileOrigin)
+			if info.Metadata.Transport == "serial" {
+				summary.SerialWire = info.ConnectionSettingsKey()
+			}
 		}
 		if lease, active, err := t.application.LeaseStatus(info.Metadata.Reference); err == nil && active {
 			summary.Lease = &leaseSummary{Type: string(lease.Type), TransferID: lease.TransferID, CreatedAt: lease.CreatedAt.Format(time.RFC3339Nano), ExpiresAt: lease.ExpiresAt.Format(time.RFC3339Nano), State: lease.State}
@@ -1417,17 +1424,18 @@ func (t *closeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resul
 }
 
 type openSerialInput struct {
-	Profile     string  `json:"profile"`
-	ConfigPath  string  `json:"config_path"`
-	Save        string  `json:"save"`
-	Port        *string `json:"port"`
-	Baud        *int    `json:"baud"`
-	DataBits    *int    `json:"data_bits"`
-	Parity      *string `json:"parity"`
-	StopBits    *string `json:"stop_bits"`
-	FlowControl *string `json:"flow_control"`
-	Wake        *bool   `json:"wake"`
-	Label       string  `json:"label"`
+	Origin      config.ProfileOrigin `json:"profile_origin"`
+	Profile     string               `json:"profile"`
+	ConfigPath  string               `json:"config_path"`
+	Save        string               `json:"save"`
+	Port        *string              `json:"port"`
+	Baud        *int                 `json:"baud"`
+	DataBits    *int                 `json:"data_bits"`
+	Parity      *string              `json:"parity"`
+	StopBits    *string              `json:"stop_bits"`
+	FlowControl *string              `json:"flow_control"`
+	Wake        *bool                `json:"wake"`
+	Label       string               `json:"label"`
 }
 
 type readInput struct {
@@ -1566,16 +1574,18 @@ type closeInput struct {
 }
 
 type sessionSummary struct {
-	Binding    *app.SessionChannelBinding `json:"channel_binding,omitempty"`
-	Generation string                     `json:"registration_generation"`
-	Control    *app.ControlStatus         `json:"control,omitempty"`
-	ID         string                     `json:"session_id"`
-	Reference  string                     `json:"session_ref"`
-	Transport  string                     `json:"transport"`
-	Endpoint   string                     `json:"endpoint"`
-	Label      string                     `json:"label"`
-	State      string                     `json:"state"`
-	Lease      *leaseSummary              `json:"lease,omitempty"`
+	SerialWire    string                     `json:"serial_wire,omitempty"`
+	ProfileOrigin config.ProfileOrigin       `json:"profile_origin,omitempty"`
+	Binding       *app.SessionChannelBinding `json:"channel_binding,omitempty"`
+	Generation    string                     `json:"registration_generation"`
+	Control       *app.ControlStatus         `json:"control,omitempty"`
+	ID            string                     `json:"session_id"`
+	Reference     string                     `json:"session_ref"`
+	Transport     string                     `json:"transport"`
+	Endpoint      string                     `json:"endpoint"`
+	Label         string                     `json:"label"`
+	State         string                     `json:"state"`
+	Lease         *leaseSummary              `json:"lease,omitempty"`
 }
 
 type leaseSummary struct {

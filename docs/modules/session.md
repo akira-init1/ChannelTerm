@@ -227,3 +227,5 @@ endpoint slot. Shutdown waits for these attempts and closes rejected candidates.
 A Host opening an already approved resource can use `Manager.OpenBound` to publish its resource ID and cleanup in the initial registration. It joins the ordinary endpoint opening reservation. A reused registration must already match that resource ID. Failed creation, declined publication and reuse leave the supplied claim with the caller. Successful creation transfers cleanup to Manager.
 
 An opener can use `Manager.OpenMatching` with an opaque, non-secret connection settings key. Concurrent requests still reserve a single endpoint. Only a registration created with the same settings key can satisfy a reuse request. The key stays inside Core.
+
+Registration metadata can record the opener's profile ID and settings digest. A serial registration also retains the resolved wire settings used for reuse checks. Both remain fixed for the life of the registration. Resource access continues to use verified Channel and registration identities.

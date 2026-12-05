@@ -24,7 +24,7 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 	service, err := newSerialService(manager, SerialDependencies{
 		ConfigPath: func() (string, error) { return "test.toml", nil },
 		LoadConfig: func(string) (config.SerialSnapshot, error) {
-			return config.SerialSnapshot{Profiles: config.ProfileList[config.SerialConnection]{Connections: []config.SerialConnection{{ProfileHeader: config.ProfileHeader{ID: "test-id", Name: "board"}, Port: "COM7", SerialSettings: config.SerialSettings{BaudRate: new(57600), DataBits: new(7), Parity: new("even"), StopBits: new("2"), Wake: new(true)}}}}}, nil
+			return config.SerialSnapshot{Profiles: config.ProfileList[config.SerialConnection]{Connections: []config.SerialConnection{{ProfileHeader: config.ProfileHeader{ID: "CP-serial-0123456789abcdef0123456789abcdef", Name: "board"}, Port: "COM7", SerialSettings: config.SerialSettings{BaudRate: new(57600), DataBits: new(7), Parity: new("even"), StopBits: new("2"), Wake: new(true)}}}}}, nil
 		},
 		NewSessionID: func() (string, error) { return "session-1", nil },
 		OpenSession: func(ctx context.Context, id string, got serialtransport.Config) (session.Session, error) {
@@ -51,7 +51,11 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 	if first.Reused || !second.Reused || created != 1 {
 		t.Errorf("reuse results = first:%t second:%t created:%d, want false/true/1", first.Reused, second.Reused, created)
 	}
-	if first.Info.Metadata != (session.SessionMetadata{Transport: "serial", Endpoint: "COM7", Label: "left", Reference: "SER-1"}) {
+	origin := config.ProfileOrigin(first.Info.Metadata.ProfileOrigin)
+	if !origin.Valid("serial") || origin.ID() != "CP-serial-0123456789abcdef0123456789abcdef" || first.Info.ConnectionSettingsKey() != "57600/7/even/2/none" || first.Info.Metadata.ProfileOrigin != second.Info.Metadata.ProfileOrigin {
+		t.Fatal("incorrect registered profile or wire settings")
+	}
+	if first.Info.Metadata != (session.SessionMetadata{ProfileOrigin: string(origin), Transport: "serial", Endpoint: "COM7", Label: "left", Reference: "SER-1"}) {
 		t.Errorf("metadata = %#v, want serial COM7 with first label", first.Info.Metadata)
 	}
 	for _, change := range []config.SerialOverrides{

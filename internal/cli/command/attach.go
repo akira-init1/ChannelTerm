@@ -206,6 +206,7 @@ func runAttach(ctx context.Context, args []string, input io.Reader, output io.Wr
 // attachmentDisplay holds validated settings for one view. The zero codec
 // preserves the default UTF-8 byte stream, including for SSH attachments.
 type attachmentDisplay struct {
+	origin                                       config.ProfileOrigin
 	codec                                        terminalCodec
 	highlight, statusBar, timestamps             bool
 	description, configPath, protocol, profileID string
@@ -246,7 +247,7 @@ func runAttachedSession(ctx context.Context, endpoint, id string, display attach
 		}
 		display.switched = true
 		id = prepared.reference
-		display.description, display.profileID, display.protocol = "", "", ""
+		display.description, display.profileID, display.protocol, display.origin = "", "", "", ""
 		display.codec.resetOutput()
 		display.codec.inputTail = nil
 
