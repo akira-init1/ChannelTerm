@@ -62,7 +62,7 @@ func TestMinimalShellPromptPreservesBytesAndEcho(t *testing.T) {
 
 func TestMinimalShellPromptRejectsSimilarOutput(t *testing.T) {
 	for _, input := range []string{"sh-5.1", "sh-5.1#suffix", "log: sh-5.1# ", "bash-x# ", "/ #suffix", "[root@board ~]#suffix"} {
-		if _, ok := New(nil).renderPrompt([]byte(input)); ok {
+		if _, n := New(nil).renderPrompt([]byte(input)); n != 0 {
 			t.Errorf("recognized non-prompt %q", input)
 		}
 	}
@@ -231,8 +231,8 @@ func TestRendererStylesFirstPromptAfterTerminalSizeProbe(t *testing.T) {
 	const probe = "\x1b7\x1b[r\x1b[999;999H\x1b[6n\x1b8"
 	const prompt = "root@board:~# "
 	input := "startup complete\r\r\n\r\n" + probe + prompt
-	wantPrompt, ok := New(nil).renderPrompt([]byte(prompt))
-	if !ok {
+	wantPrompt, n := New(nil).renderPrompt([]byte(prompt))
+	if n != len(prompt) {
 		t.Fatal("expected recognized prompt")
 	}
 	want := "startup complete\r\r\n\r\n" + probe + string(wantPrompt)
@@ -713,6 +713,102 @@ func TestRendererHighlightsBootTokens(t *testing.T) {
 	for _, token := range wantTokens {
 		if !bytes.Contains(output.Bytes(), token) {
 			t.Errorf("rendered output = %q, does not contain styled token %q", output.String(), token)
+		}
+	}
+}
+
+func TestRendererBootAndNetworkOutput(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		prefix string // already released to the terminal, before the rest arrives
+		line   string
+		tokens map[tokenKind][]string
+	}{
+		{"service status", " * Starting Avahi mDNS/DNS-SD Daemon: avahi-daemon",
+			"                       [ ok ]\r\n", map[tokenKind][]string{tokenSuccess: {"ok"}, tokenDelimiter: {"[", "]"}}},
+		{"watchdog", "", "Starting watchdog: [  OK  ]\r\n",
+			map[tokenKind][]string{tokenSuccess: {"OK"}, tokenDelimiter: {"[", "]"}}},
+		{"ethernet", "    link/ether ", "02:ab:34:cd:56:ef brd ff:ff:ff:ff:ff:ff\n",
+			map[tokenKind][]string{tokenAddress: {"02:ab:34:cd:56:ef", "ff:ff:ff:ff:ff:ff"}}},
+		{"IPv6", "", "    inet6 fe80::a8b:cdef:1234:5678/64 scope link\n",
+			map[tokenKind][]string{tokenAddress: {"fe80::a8b:cdef:1234:5678/64"}}},
+		{"boot messages", "", "2 errors found\ndone.\n",
+			map[tokenKind][]string{tokenNumber: {"2"}, tokenError: {"errors"}, tokenSuccess: {"done"}}},
+		{"kernel after prompt", "root@ATK-IMX6U:~# ",
+			"[   23.274222] fec 20b4000.ethernet eth0: Link is Up - 100Mbps/Full\r\n",
+			map[tokenKind][]string{tokenDelimiter: {"[", "]"}, tokenNumber: {"23.274222", "100"},
+				tokenAddress: {"20b4000"}, tokenSuccess: {"Up"}, tokenUnit: {"Mbps"}}},
+		{"prompt and kernel together", "", "root@ATK-IMX6U:~# [   51.902699] random: nonblocking pool is initialized\n",
+			map[tokenKind][]string{tokenDelimiter: {"[", "]"}, tokenNumber: {"51.902699"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var output bytes.Buffer
+			r := New(&output)
+			if _, err := r.Write([]byte(tc.prefix)); err != nil {
+				t.Fatal(err)
+			}
+			if err := r.ReleasePending(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := r.Write([]byte(tc.line)); err != nil {
+				t.Fatal(err)
+			}
+			for kind, tokens := range tc.tokens {
+				for _, token := range tokens {
+					if !strings.Contains(output.String(), string(defaultTheme.style(kind))+token+string(styleReset)) {
+						t.Errorf("missing %s style on %q in %q", kind, token, output.String())
+					}
+				}
+			}
+			if plain := regexp.MustCompile(`\x1b\[[0-9;]*m`).ReplaceAllString(output.String(), ""); plain != tc.prefix+tc.line {
+				t.Errorf("visible bytes changed: %q", plain)
+			}
+		})
+	}
+}
+
+func TestRendererKeepsEchoAndRemoteStylesRawAroundLogRecords(t *testing.T) {
+	for _, tc := range []struct{ prefix, rest string }{
+		{"root@board:~# ", "[ -f /tmp/123 ] && echo OK\n"},
+		{"root@board:~# echo ", "[   23.274222] ERROR\n"},
+		{"Choose action? ", "Starting watchdog: [ OK ]\n"},
+		{" * Starting Avahi", "\x1b[32m[ ok ]\x1b[0m\n"},
+		{" * Starting Avahi", "\rprogress 10% [ ok ]\n"},
+	} {
+		var output bytes.Buffer
+		r := New(&output)
+		if _, err := r.Write([]byte(tc.prefix)); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.ReleasePending(); err != nil {
+			t.Fatal(err)
+		}
+		offset := output.Len()
+		if _, err := r.Write([]byte(tc.rest)); err != nil {
+			t.Fatal(err)
+		}
+		if got := output.String()[offset:]; got != tc.rest {
+			t.Errorf("after %q: got %q want %q", tc.prefix, got, tc.rest)
+		}
+	}
+}
+
+func TestKernelRecordAfterPromptAcrossReads(t *testing.T) {
+	const line = "root@board:~# [   23.274222] fec 20b4000.ethernet eth0: Link is Up\r\n"
+	var baseline bytes.Buffer
+	if _, err := New(&baseline).Write([]byte(line)); err != nil {
+		t.Fatal(err)
+	}
+	for split := 0; split <= len(line); split++ {
+		var output bytes.Buffer
+		r := New(&output)
+		for _, part := range []string{line[:split], line[split:]} {
+			if _, err := r.Write([]byte(part)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if output.String() != baseline.String() {
+			t.Fatalf("split %d: got %q want %q", split, output.String(), baseline.String())
 		}
 	}
 }

@@ -1,8 +1,16 @@
 # Serial Terminal
 
+## Find and connect to a serial port
+
+1. Run `cterm serial list`. It scans local ports on entry. After plugging in or unplugging a device, enter `r` to scan again.
+2. Find the port and check its baud rate. For row 1, enter `1b` to see **Current baud** and type a **New baud** in the table, or enter `1b=9600` directly. An unsaved port keeps this setting while it remains visible in the same list.
+3. Enter `1a` to connect immediately at the displayed rate. To review all settings first, enter `1c` on the discovered row. Use `1e` to edit a profile draft. Pressing Esc in either form rescans the ports and shows the full list.
+
+If you already know the port, open it directly from your shell, for example `cterm serial COM8 --baud 115200` on Windows. Substitute your port and the rate your device uses.
+
 ## Edit a saved serial profile
 
-Open `cterm serial list`. For a saved profile on row 2, enter `2b` to inspect its current baud rate. The arrows identify the row and its baud cell. Type `9600` and press Enter to save it for the next connection, or press Esc to return to the list. The quick form is `2b=9600`. In an attachment, open Settings with Ctrl+] then `9` and Enter. Enter `t`, review the proposed timestamp state and confirm with a fresh `y`.
+For a saved profile on row 2, enter `2b` to inspect its current baud rate. The arrows identify the row and its baud cell. Type `9600` and press Enter to save it for the next connection, or press Esc to return to the list. The quick form is `2b=9600`. In an attachment, open Settings with Ctrl+] then `9` and Enter. Enter `t`, review the proposed timestamp state and confirm with a fresh `y`.
 
 In a list with both saved profiles and discovered ports, use `?` to see examples and choose the row number from your table. For example, `2d` opens a deletion preview only if row 2 is a saved profile. Esc cancels the preview.
 
@@ -226,7 +234,10 @@ color-capable terminal. Use `--highlight=false` when ChannelTerm must not add pr
 - Invalid UTF-8, standalone carriage-return updates, and other unsafe line controls pass through
   unchanged.
 
-Highlighting is presentation-only. Session buffers and MCP reads keep the original bytes.
+For example, in `link/ether 02:ab:34:cd:56:ef brd ff:ff:ff:ff:ff:ff` each address receives
+one color across all six octets. A service can print its name first and finish with a green
+`ok` inside the brackets. ChannelTerm adds colors only to the local display. Session buffers,
+MCP reads and bytes sent to the serial port keep their original content.
 
 Unknown prompts and received key echo also appear without waiting for Enter. See the
 [CLI reference](../reference/cli.md#serial) for recognized forms and the bounded buffering fallback.

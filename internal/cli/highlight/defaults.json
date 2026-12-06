@@ -73,7 +73,7 @@
       "priority": 150
     },
     {
-      "pattern": "\\b(?:fatal|panic|critical|abort|error|failed|failure|unable|denied|invalid|disabled|unknown)\\b",
+      "pattern": "\\b(?:fatal|panic|critical|abort|errors?|failed|failure|unable|denied|invalid|disabled|unknown|no-carrier)\\b",
       "flags": "i",
       "group": 0,
       "kind": "error",
@@ -136,7 +136,7 @@
       "priority": 110
     },
     {
-      "pattern": "\\b(?:ok|ready|success|passed|connected|started|enabled|available)\\b",
+      "pattern": "\\b(?:ok|done|ready|success|passed|connected|started|enabled|available)\\b",
       "flags": "i",
       "group": 0,
       "kind": "success",
@@ -241,9 +241,9 @@
       "priority": 70
     },
     {
-      "pattern": "\\b(?:bytes?|KiB|MiB|GiB|KB|MB|GB|kB/s|MB/s|MHz|GHz|BogoMIPS|ms|ns|us|jiffies|bits?)\\b",
+      "pattern": "(?:\\b|[0-9])(bytes?|(?:KiB|MiB|GiB|KB|MB|GB)(?:/s)?|[kmg]bps|[kmg]Hz|BogoMIPS|ms|ns|us|jiffies|bits?)\\b",
       "flags": "i",
-      "group": 0,
+      "group": 1,
       "kind": "unit",
       "priority": 68
     },
@@ -288,6 +288,48 @@
       "group": 0,
       "kind": "debug",
       "priority": 30
+    },
+    {
+      "pattern": "\\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\\b",
+      "flags": "i",
+      "group": 0,
+      "kind": "address",
+      "priority": 135
+    },
+    {
+      "pattern": "\\binet6[ \\t]+([0-9a-f:]*:[0-9a-f:.]+(?:/[0-9]+)?)",
+      "flags": "i",
+      "group": 1,
+      "kind": "address",
+      "priority": 136
+    },
+    {
+      "pattern": "\\b(?:state|link is)[ \\t]+(up)\\b",
+      "flags": "i",
+      "group": 1,
+      "kind": "success",
+      "priority": 105
+    },
+    {
+      "pattern": "\\b(?:state|link is)[ \\t]+(down)\\b",
+      "flags": "i",
+      "group": 1,
+      "kind": "warning",
+      "priority": 110
+    },
+    {
+      "pattern": "\\b([0-9][0-9a-f]{4,15})\\.[a-z_]",
+      "flags": "i",
+      "group": 1,
+      "kind": "address",
+      "priority": 95
+    },
+    {
+      "pattern": "\\bid bytes:[ \\t]+([0-9a-f]{2}(?:,[ \\t]*[0-9a-f]{2})+)\\b",
+      "flags": "i",
+      "group": 1,
+      "kind": "address",
+      "priority": 95
     }
   ],
   "prompts": {

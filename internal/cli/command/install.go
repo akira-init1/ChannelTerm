@@ -64,10 +64,14 @@ func runInstallWithManager(args []string, input io.Reader, output io.Writer, man
 		AllowDowngrade: *allowDowngrade,
 		SyncRegistry:   initmcp.SyncRegistry,
 		Review: func(plan selfinstall.InstallPlan) error {
-			fmt.Fprintf(output, "Installed version : %s\nTarget version    : %s\nAction            : %s\n", plan.Installed, plan.Target, plan.Action)
+			installedHash := plan.InstalledSHA256
+			if installedHash == "" {
+				installedHash = "-"
+			}
+			fmt.Fprintf(output, "Installed version : %s\nInstalled SHA-256 : %s\nTarget version    : %s\nTarget SHA-256    : %s\nAction            : %s\n", plan.Installed, installedHash, plan.Target, plan.TargetSHA256, plan.Action)
 			if plan.Action == "Unknown" || (plan.Action == "Downgrade" && !*allowDowngrade) {
 				fmt.Fprintln(output, "Configuration compatibility may be affected.")
-				if !confirmRegistryAction(input, output, "Continue "+plan.Action+"? [y/N]: ") {
+				if !confirmYesNo(input, output, "Continue "+plan.Action+"?", true) {
 					return errors.New("installation cancelled")
 				}
 			}

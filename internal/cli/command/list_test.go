@@ -315,7 +315,7 @@ func TestDiscoverySelectionStartsDraftWithoutOpeningPort(t *testing.T) {
 	var out bytes.Buffer
 	c := matrixConsole{out: &out, prompt: func(_ context.Context, p string) (string, error) {
 		if p == "ChannelTerm:details> " {
-			return "", terminalinput.ErrPromptEscape
+			t.Fatal("discovered port offered a Details page")
 		}
 		if len(inputs) == 0 {
 			return "", io.EOF
@@ -330,8 +330,93 @@ func TestDiscoverySelectionStartsDraftWithoutOpeningPort(t *testing.T) {
 	c.scanPorts = scan
 	err := showProfileList(t.Context(), c, false, path, config.SerialStore(path), serialProfilePage, nil)
 	list, readErr := config.SerialStore(path).List()
-	if err != nil || readErr != nil || len(list.Connections) != 1 || list.Connections[0].Port != "COM9" || list.Connections[0].Name != "bench" || !strings.Contains(out.String(), "abcd") {
+	if err != nil || readErr != nil || len(list.Connections) != 1 || list.Connections[0].Port != "COM9" || list.Connections[0].Name != "bench" || !strings.Contains(out.String(), "unknown operation") {
 		t.Fatal(list, err, readErr, out.String())
+	}
+}
+
+func TestDiscoveredPortBaudAndQuickConnect(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	t.Setenv(config.ChannelCatalogDirectoryEnv, t.TempDir())
+	first, second := serialtransport.Port{Name: "A"}, serialtransport.Port{Name: "B"}
+	scans, opens := 0, 0
+	var out bytes.Buffer
+	inputs := []string{"1b", "0", "9600", "2a", "r", "1a", "1b=19200", "1e", "ESC", "q"}
+	c := matrixConsole{out: &out,
+		scanPorts: func(context.Context) ([]serialtransport.Port, error) {
+			scans++
+			switch scans {
+			case 2:
+				return []serialtransport.Port{second, first}, nil
+			case 3:
+				return []serialtransport.Port{second}, nil
+			default:
+				return []serialtransport.Port{first, second}, nil
+			}
+		},
+		openDiscovered: func(_ context.Context, selected serialtransport.Port, draft config.SerialConnection, _ config.UserDefaults) error {
+			opens++
+			if selected != first || draft.Port != first.Name {
+				t.Fatalf("opened wrong row: %+v, %+v", selected, draft)
+			}
+			if opens == 1 && (draft.BaudRate == nil || *draft.BaudRate != 9600) || opens == 2 && draft.BaudRate != nil {
+				t.Fatalf("open %d: unexpected baud override %v", opens, draft.BaudRate)
+			}
+			return nil
+		},
+		prompt: func(_ context.Context, prompt string) (string, error) {
+			if len(inputs) == 0 {
+				t.Fatalf("unexpected prompt %s", prompt)
+			}
+			line := inputs[0]
+			inputs = inputs[1:]
+			switch line {
+			case "0", "9600":
+				if prompt != "New baud: " || !strings.Contains(out.String(), "Current baud: 115200") {
+					t.Fatal(prompt, &out)
+				}
+			case "2a":
+				if !strings.Contains(out.String(), "baud must be positive") || !strings.Contains(out.String(), "9600") {
+					t.Fatal(&out)
+				}
+			case "ESC":
+				if prompt != "ChannelTerm:serial:add> " || !strings.Contains(out.String(), "19200") {
+					t.Fatal(prompt, &out)
+				}
+				out.Reset()
+				return "", terminalinput.ErrPromptEscape
+			case "q":
+				if scans != 7 || !strings.Contains(out.String(), "[ChannelTerm] Serial Connections") || !strings.Contains(out.String(), "19200") {
+					t.Fatalf("scans %d, output %s", scans, &out)
+				}
+			}
+			return line, nil
+		},
+	}
+	store := config.SerialStore(path)
+	if err := showProfileList(t.Context(), c, false, path, store, serialProfilePage, nil); err != nil {
+		t.Fatal(err)
+	}
+	list, err := store.List()
+	if err != nil || len(list.Connections) != 0 || opens != 2 {
+		t.Fatal(list, opens, err)
+	}
+}
+
+func TestDiscoveredConnectionRejectsMissingOrReplacedPort(t *testing.T) {
+	selected := serialtransport.Port{Name: "fixture", DeviceMetadata: serialtransport.DeviceMetadata{USBSerial: "original"}}
+	for _, tc := range []struct {
+		ports []serialtransport.Port
+		want  string
+	}{
+		{nil, "no longer discovered"},
+		{[]serialtransport.Port{{Name: "fixture", DeviceMetadata: serialtransport.DeviceMetadata{USBSerial: "replacement"}}}, "device changed"},
+	} {
+		open := discoveredOpener(nil, io.Discard, "", defaultMCPEndpoint, true, func(context.Context) ([]serialtransport.Port, error) { return tc.ports, nil })
+		err := open(t.Context(), selected, config.SerialConnection{Port: selected.Name}, config.UserDefaults{})
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("got %v, want %s", err, tc.want)
+		}
 	}
 }
 
@@ -368,17 +453,18 @@ func TestEmptyHumanInventoriesExplainNextStep(t *testing.T) {
 	t.Setenv(config.ChannelCatalogDirectoryEnv, t.TempDir())
 	path := filepath.Join(t.TempDir(), "config.toml")
 	for _, tc := range []struct {
-		args []string
-		want string
+		args    []string
+		want    string
+		wantAdd bool
 	}{
-		{[]string{"serial", "list", "--config", path, "--plain"}, "No saved Serial profiles"},
-		{[]string{"ssh", "list", "--config", path, "--plain"}, "No saved SSH profiles"},
-		{[]string{"channel", "list", "--plain"}, "No saved Channels"},
-		{[]string{"agent", "list", "--plain"}, "No registered Agents"},
+		{[]string{"serial", "list", "--config", path, "--plain"}, "No saved Serial profiles", false},
+		{[]string{"ssh", "list", "--config", path, "--plain"}, "No saved SSH profiles", true},
+		{[]string{"channel", "list", "--plain"}, "No saved Channels", true},
+		{[]string{"agent", "list", "--plain"}, "No registered Agents", true},
 	} {
 		var out bytes.Buffer
 		err := Run(t.Context(), tc.args, nil, &out, io.Discard)
-		if err != nil || !strings.Contains(out.String(), tc.want) || !strings.Contains(out.String(), "Add") || strings.Contains(out.String(), "No entries.") {
+		if err != nil || !strings.Contains(out.String(), tc.want) || strings.Contains(out.String(), "Add") != tc.wantAdd || strings.Contains(out.String(), "No entries.") {
 			t.Fatal(tc.args, err, out.String())
 		}
 	}
@@ -403,9 +489,12 @@ func TestSerialDiscoveryRefreshAndUnavailableScan(t *testing.T) {
 			return nil, errors.New("enumerator unavailable")
 		}
 	}, prompt: func(context.Context, string) (string, error) {
+		if strings.Contains(out.String(), "Add") || !strings.Contains(out.String(), "r: Refresh") {
+			t.Fatal(out.String())
+		}
 		switch scans {
 		case 1:
-			if strings.Count(out.String(), "fixture") != 1 || !strings.Contains(out.String(), "Default baud") || strings.Contains(out.String(), "Delete all") {
+			if strings.Count(out.String(), "fixture") != 1 || !strings.Contains(out.String(), "(b) Baud") || strings.Contains(out.String(), "Delete all") {
 				t.Fatal(out.String())
 			}
 		case 2:

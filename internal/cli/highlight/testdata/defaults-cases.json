@@ -188,11 +188,8 @@
     },
     {
       "rule": 26,
-      "input": "KiB MHz",
-      "matches": [
-        "KiB",
-        "MHz"
-      ]
+      "input": "KiB MHz 100Mbps 333ns 17.5 MiB/s 3000kHz",
+      "matches": ["KiB", "MHz", "Mbps", "ns", "MiB/s", "kHz"]
     },
     {
       "rule": 27,
@@ -235,6 +232,36 @@
       "matches": [
         "TRACE"
       ]
+    },
+    {
+      "rule": 33,
+      "input": "02:ab:34:cd:56:ef brd ff:ff:ff:ff:ff:ff 00:00:00:00:00:00 02:AB:34:CD:56:EF 12:30:45",
+      "matches": ["02:ab:34:cd:56:ef", "ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00", "02:AB:34:CD:56:EF"]
+    },
+    {
+      "rule": 34,
+      "input": "inet6 ::1/128 and inet6 fe80::a8b:cdef:1234:5678/64",
+      "matches": ["::1/128", "fe80::a8b:cdef:1234:5678/64"]
+    },
+    {
+      "rule": 35,
+      "input": "Link is Up; state UP; set up interface",
+      "matches": ["Up", "UP"]
+    },
+    {
+      "rule": 36,
+      "input": "state DOWN; Link is down",
+      "matches": ["DOWN", "down"]
+    },
+    {
+      "rule": 37,
+      "input": "fec 20b4000.ethernet 21c8000.lcdif",
+      "matches": ["20b4000", "21c8000"]
+    },
+    {
+      "rule": 38,
+      "input": "unrecognized JEDEC id bytes: ff, ff, ff",
+      "matches": ["ff, ff, ff"]
     }
   ],
   "prompts": [

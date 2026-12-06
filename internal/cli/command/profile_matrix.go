@@ -29,7 +29,7 @@ type matrixConsole struct {
 	attachProfile   func(context.Context, config.UserDefaults, mcpListedSession) error
 	scanPorts       func(context.Context) ([]serialtransport.Port, error)
 	hostEndpoint    string
-	openDiscovered  func(context.Context, config.SerialConnection, config.UserDefaults) error
+	openDiscovered  func(context.Context, serialtransport.Port, config.SerialConnection, config.UserDefaults) error
 	profileSessions func(context.Context) ([]mcpListedSession, error)
 	out             io.Writer
 	outputTerminal  *os.File
@@ -132,6 +132,9 @@ func runProfileListAt(ctx context.Context, protocol string, args []string, input
 }
 
 func showProfileList[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, jsonMode bool, path string, store config.ProfileStore[T], build func(config.UserDefaults, config.ProfileList[T]) interactive.Page, open func(config.UserDefaults, config.ProfileList[T], string) error) error {
+	// List-local overrides follow the observed port across row reordering.
+	// Forget them when the observation disappears or its metadata changes.
+	bauds := make(map[serialtransport.Port]int)
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -195,7 +198,15 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 					unsaved = append(unsaved, port)
 				}
 			}
-			addSerialDiscovery(&page, defaults, len(list.Connections), unsaved, scanErr, available, c.profileSessions != nil)
+			for port := range bauds {
+				if !slices.Contains(unsaved, port) || scanErr != nil {
+					delete(bauds, port)
+				}
+			}
+			addSerialDiscovery(&page, defaults, len(list.Connections), unsaved, bauds, scanErr, available, c.profileSessions != nil)
+			if c.openDiscovered != nil {
+				page.RowActions = slices.Insert(page.RowActions, 0, interactive.Field{Key: "a", Label: "Connect now", Kind: interactive.ActionField})
+			}
 			if len(observed) > 0 {
 				page.Summary = strings.TrimSpace(page.Summary + "\nOS reports: " + strings.Join(observed, ", "))
 			}
@@ -213,22 +224,41 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 				if cmd.ID != "port:"+port.Name {
 					continue
 				}
+				draft := config.SerialConnection{Port: port.Name}
+				if baud, ok := bauds[port]; ok {
+					draft.BaudRate = &baud
+				}
 				switch cmd.Key {
+				case "a":
+					return true, c.connectDiscovered(ctx, path, defaults, list.Revision, port, draft)
+				case "b":
+					if err := modifyDraft(&draft, cmd); err != nil {
+						return false, &fieldValueError{err}
+					}
+					if err := config.SerialStore(path).ValidateDraft(draft); err != nil {
+						return false, &fieldValueError{err}
+					}
+					if draft.BaudRate == nil {
+						delete(bauds, port)
+					} else {
+						bauds[port] = *draft.BaudRate
+					}
+					return true, nil
 				case "n":
 					if catalogErr != nil {
 						return false, catalogErr
 					}
-					draft := config.SerialConnection{Port: port.Name}
 					return nameProfileChannel(ctx, c, path, defaults, list, store, any(draft).(T), &port, catalog, channels, cmd)
-				case "e":
-					return draftDiscoveredPort(ctx, c, path, port, false)
-				case "i":
-					return false, c.details(port)
-				case "":
-					return draftDiscoveredPort(ctx, c, path, port, true)
+				case "e", "":
+					settings := config.SerialSnapshot{Defaults: defaults, Profiles: any(list).(config.ProfileList[config.SerialConnection])}
+					_, err := editDiscoveredPort(ctx, c, path, settings, port, draft, cmd.Key == "")
+					return true, err // Rescan on return, including Esc.
 				default:
 					return false, fmt.Errorf("discovered device; use %de to review a new profile", len(list.Connections)+i+1)
 				}
+			}
+			if cmd.Key == "a" && cmd.ID != "" && page.Prompt == "ChannelTerm:serial> " {
+				cmd.Key = ""
 			}
 			if cmd.Key == "n" && cmd.ID != "" {
 				if catalogErr != nil {
@@ -303,7 +333,7 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 					fmt.Fprintln(c.out, "Saved profile configuration for the next connection.")
 				}
 			}
-			return changed, err
+			return changed || (cmd.Key == "e" && page.Prompt == "ChannelTerm:serial> "), err
 		})
 		if c.prompt == nil {
 			return errors.Join(err, scanErr, catalogErr)
@@ -360,7 +390,7 @@ func addProfileUsage[T config.SerialConnection | config.SSHConnection](p *intera
 func profilePage(protocol, title, revision string, properties []profileProperty) interactive.Page {
 	page := interactive.Page{Title: title, Scope: "Saved settings", RowDefault: "connect", Prompt: "ChannelTerm:" + protocol + "> ", Revision: revision,
 		RowActions: []interactive.Field{{Key: "c", Label: "Connect", Kind: interactive.ActionField}, {Key: "e", Label: "Edit", Kind: interactive.ActionField}, {Key: "d", Label: "Delete", Kind: interactive.ActionField}, {Key: "m", Label: "Make default", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}},
-		Actions:    []interactive.Field{{Key: "a", Label: "Add", Kind: interactive.ActionField}, {Key: "da", Label: "Delete all saved profiles", Kind: interactive.ActionField}, {Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Quit", Kind: interactive.ActionField}},
+		Actions:    []interactive.Field{{Key: "da", Label: "Delete all saved profiles", Kind: interactive.ActionField}, {Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Quit", Kind: interactive.ActionField}},
 	}
 	for _, f := range properties {
 		page.Fields = append(page.Fields, f.field())
@@ -379,7 +409,7 @@ func profileDefault(id, selected string) string {
 
 func serialProfilePage(d config.UserDefaults, list config.ProfileList[config.SerialConnection]) interactive.Page {
 	p := profilePage("serial", "Serial Connections", list.Revision, serialProperties[:3])
-	p.EmptyMessage = "No saved Serial profiles. Use Add to create a profile or refresh after connecting a port."
+	p.EmptyMessage = "No saved Serial profiles. Connect a device and refresh."
 
 	for _, v := range list.Connections {
 		settings, _ := config.ResolveSerialSettings(d.Serial.Defaults, v.SerialSettings, config.SerialSettings{})
@@ -390,6 +420,7 @@ func serialProfilePage(d config.UserDefaults, list config.ProfileList[config.Ser
 
 func sshProfilePage(d config.UserDefaults, list config.ProfileList[config.SSHConnection]) interactive.Page {
 	p := profilePage("ssh", "SSH Connections", list.Revision, sshProperties[:4])
+	p.Actions = slices.Insert(p.Actions, 0, interactive.Field{Key: "a", Label: "Add", Kind: interactive.ActionField})
 	p.EmptyMessage = "No saved SSH profiles. Use Add to save a login for a future connection."
 	for _, v := range list.Connections {
 		settings, _ := config.ResolveSSHSettings(d.SSH.Defaults.SSHSettings, v.SSHSettings, config.SSHSettings{})
@@ -444,24 +475,24 @@ func distinctPorts(rows []serialtransport.Port) []serialtransport.Port {
 	return ports
 }
 
-func addSerialDiscovery(p *interactive.Page, d config.UserDefaults, saved int, ports []serialtransport.Port, scanErr error, online, hasUsage bool) {
+func addSerialDiscovery(p *interactive.Page, d config.UserDefaults, saved int, ports []serialtransport.Port, bauds map[serialtransport.Port]int, scanErr error, online, hasUsage bool) {
 	p.RowDefault = "connect or review a discovered port"
 	if scanErr != nil {
 		p.Summary = "Serial discovery unavailable: " + interactive.CellText(scanErr.Error())
-		p.EmptyMessage = "No saved Serial profiles. Check device enumeration or use Add."
+		p.EmptyMessage = "No saved Serial profiles. Check device enumeration and refresh."
 	} else if len(ports) == 0 {
-		p.EmptyMessage = "No serial ports discovered. No saved Serial profiles. Connect a device and refresh, or use Add."
+		p.EmptyMessage = "No serial ports discovered. No saved Serial profiles. Connect a device and refresh."
 	}
 	if len(ports) == 0 {
 		return
 	}
 	if saved == 0 {
-		p.Fields = []interactive.Field{{Key: "n", Label: "Channel", Kind: interactive.Value, ExampleValue: "IMX6ULL"}, {Label: "Device"}, {Label: "Port"}, {Label: "Default baud"}}
+		p.Fields = []interactive.Field{{Key: "n", Label: "Channel", Kind: interactive.Value, ExampleValue: "IMX6ULL"}, {Label: "Device"}, {Label: "Port"}, serialWireFields[0].field()}
 		if hasUsage {
 			p.Fields = append(p.Fields, interactive.Field{Label: "Session"}, interactive.Field{Label: "State"})
 		}
-		p.RowActions = []interactive.Field{{Key: "c", Label: "Review connection", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}, {Key: "e", Label: "Edit draft", Kind: interactive.ActionField}}
-		p.Summary = fmt.Sprintf("No saved Serial profiles. Discovered ports: %d. Use Add or select a device.", len(ports))
+		p.RowActions = []interactive.Field{{Key: "c", Label: "Review connection", Kind: interactive.ActionField}, {Key: "e", Label: "Edit draft", Kind: interactive.ActionField}}
+		p.Summary = fmt.Sprintf("No saved Serial profiles. Discovered ports: %d.", len(ports))
 	} else {
 		p.Summary = "* Default baud for a new connection."
 	}
@@ -469,7 +500,9 @@ func addSerialDiscovery(p *interactive.Page, d config.UserDefaults, saved int, p
 	base, _ := config.ResolveSerialSettings(d.Serial.Defaults, config.SerialSettings{}, config.SerialSettings{})
 	for _, port := range ports {
 		baud := strconv.Itoa(*base.BaudRate)
-		if saved > 0 {
+		if override, ok := bauds[port]; ok {
+			baud = strconv.Itoa(override)
+		} else if saved > 0 {
 			baud += "*"
 		}
 		cells := []string{"Unbound", port.Product, port.Name, baud}
@@ -486,6 +519,6 @@ func addSerialDiscovery(p *interactive.Page, d config.UserDefaults, saved int, p
 			}
 			cells = append(cells, ref, "Found")
 		}
-		p.Rows = append(p.Rows, interactive.Row{ID: "port:" + port.Name, Label: port.Name, Cells: cells, Unavailable: []string{"p", "b", "d", "m"}})
+		p.Rows = append(p.Rows, interactive.Row{ID: "port:" + port.Name, Label: port.Name, Cells: cells, Unavailable: []string{"p", "i", "d", "m"}})
 	}
 }

@@ -11,6 +11,7 @@ import (
 
 type fakeInstallationManager struct {
 	installOptions   selfinstall.InstallOptions
+	plan             *selfinstall.InstallPlan
 	uninstallOptions selfinstall.UninstallOptions
 	installResult    selfinstall.InstallResult
 	uninstallResult  selfinstall.UninstallResult
@@ -20,6 +21,11 @@ type fakeInstallationManager struct {
 
 func (manager *fakeInstallationManager) Install(options selfinstall.InstallOptions) (selfinstall.InstallResult, error) {
 	manager.installOptions = options
+	if manager.plan != nil {
+		if err := options.Review(*manager.plan); err != nil {
+			return selfinstall.InstallResult{}, err
+		}
+	}
 	return manager.installResult, manager.err
 }
 
@@ -44,6 +50,37 @@ func TestRunInstallParsesSafetyOptionsAndReportsPaths(t *testing.T) {
 		if !strings.Contains(output.String(), want) {
 			t.Errorf("install output = %q, want %q", output.String(), want)
 		}
+	}
+}
+
+func TestInstallReviewShowsChecksumsAndAcceptsEnter(t *testing.T) {
+	installed, target := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	for _, tc := range []struct {
+		name, action, answer string
+		confirmed            bool
+	}{
+		{"devel enter", "Unknown", "\r\n", true},
+		{"downgrade enter", "Downgrade", "\n", true},
+		{"explicit yes", "Unknown", "yes", true},
+		{"explicit no", "Unknown", "n\n", false},
+		{"closed input", "Unknown", "", false},
+		{"invalid answer", "Downgrade", "other\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager := &fakeInstallationManager{plan: &selfinstall.InstallPlan{
+				Action: tc.action, InstalledSHA256: installed, TargetSHA256: target,
+			}}
+			var out bytes.Buffer
+			err := runInstallWithManager(nil, strings.NewReader(tc.answer), &out, manager)
+			if (err == nil) != tc.confirmed {
+				t.Fatalf("confirmed = %t, err = %v", tc.confirmed, err)
+			}
+			for _, want := range []string{"Installed SHA-256 : " + installed, "Target SHA-256    : " + target, "Continue " + tc.action + "? [Y/n] (default: y): "} {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("missing %q in %s", want, &out)
+				}
+			}
+		})
 	}
 }
 

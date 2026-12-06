@@ -569,6 +569,9 @@ func TestRunSerialHighlightsTerminalOutputByDefault(t *testing.T) {
 	if strings.Contains(output.String(), "\x1b[1;91mConnected:") {
 		t.Errorf("output = %q, want local connection status to remain plain", output.String())
 	}
+	if got := terminal.writtenData(); len(got) != 0 {
+		t.Errorf("local highlighting sent %x to the serial device", got)
+	}
 }
 
 func TestRunSerialHighlightFalsePreservesTerminalBytes(t *testing.T) {

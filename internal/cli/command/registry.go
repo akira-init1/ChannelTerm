@@ -13,11 +13,19 @@ import (
 const registryUsage = "Usage: channelterm registry list | path | validate [ID] | add ID | export ID | reset ID"
 const registryTrust = "Agent definitions select local programs and command arguments. Review and trust the source before enabling one; schema validation does not establish trust."
 
-func confirmRegistryAction(input io.Reader, out io.Writer, prompt string) bool {
-	fmt.Fprint(out, prompt)
+func confirmYesNo(input io.Reader, out io.Writer, question string, defaultYes bool) bool {
+	choices := "[y/N]"
+	if defaultYes {
+		choices = "[Y/n] (default: y)"
+	}
+	fmt.Fprintf(out, "%s %s: ", question, choices)
 	answer, err := bufio.NewReader(input).ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return false
+	}
+	// A submitted empty line selects the default. EOF without an answer cancels.
+	if answer == "\n" || answer == "\r\n" {
+		return defaultYes
 	}
 	answer = strings.ToLower(strings.TrimSpace(answer))
 	return answer == "y" || answer == "yes"
@@ -66,7 +74,7 @@ func runRegistry(args []string, in io.Reader, out io.Writer) error {
 		return nil
 	case "reset", "export":
 		reset := args[0] == "reset"
-		if reset && !confirmRegistryAction(in, out, "Back up the existing definition and restore the bundled copy? [y/N]: ") {
+		if reset && !confirmYesNo(in, out, "Back up the existing definition and restore the bundled copy?", false) {
 			return errors.New("reset cancelled")
 		}
 		path, err := initmcp.ExportDefinition(dir, id, reset)

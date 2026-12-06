@@ -42,8 +42,9 @@ the command reports that PATH changed.
 On Linux and macOS the short command is a symbolic link to the single installed binary. On Windows
 the two `.exe` files are synchronized copies because creating symbolic links is not reliably
 available to an unelevated process. Rerunning a newer downloaded executable with `install` updates
-an installer-owned installation. Check the printed installed and target versions. Downgrades require
-confirmation or `--allow-downgrade`. Replacing an unorderable development build requires confirmation.
+an installer-owned installation. Compare the displayed versions and SHA-256 hashes, especially if
+both versions say `devel`. When the installer asks `Continue Unknown? [Y/n] (default: y):`,
+press Enter to install the target or enter `n` to keep the installed build. The downgrade prompt uses the same default.
 Windows retains the per-user Programs directory. On Linux and macOS, `~/.local/bin` remains the
 command directory. Installation also publishes the bundled Agent definitions and preserves edited
 files. Inspect them with `cterm registry list` and `cterm registry validate`.

@@ -237,8 +237,8 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 		// Starting another terminal here would create a competing input reader.
 		attached := c.attachProfile != nil
 		if !attached && sources.listPorts != nil {
-			c.openDiscovered = func(ctx context.Context, draft config.SerialConnection, d config.UserDefaults) error {
-				return discoveredOpener(input, c.terminalOutput(), path, endpoint, existing, func(context.Context) ([]serialtransport.Port, error) { return sources.listPorts() })(ctx, draft, d)
+			c.openDiscovered = func(ctx context.Context, port serialtransport.Port, draft config.SerialConnection, d config.UserDefaults) error {
+				return discoveredOpener(input, c.terminalOutput(), path, endpoint, existing, func(context.Context) ([]serialtransport.Port, error) { return sources.listPorts() })(ctx, port, draft, d)
 			}
 		}
 		useSession := func(row mcpListedSession) error {
@@ -373,7 +373,11 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 				if sel.Key != "" && sel.Key != "a" {
 					return false, errors.New("use the row number followed by a to create a profile")
 				}
-				return draftDiscoveredPort(ctx, c, path, port, sel.Key == "")
+				settings, err := config.ReadSerialSnapshot(path)
+				if err != nil {
+					return false, err
+				}
+				return editDiscoveredPort(ctx, c, path, settings, port, config.SerialConnection{Port: port.Name}, sel.Key == "")
 			}
 			return false, errors.New("target unavailable; refresh")
 		})
@@ -399,27 +403,22 @@ func openReviewedSession(ctx context.Context, input io.Reader, out io.Writer, pa
 	return runAttachedSession(ctx, endpoint, row.Reference, display, input, out, factory, nil, nil)
 }
 
-func draftDiscoveredPort(ctx context.Context, c matrixConsole, path string, port serialtransport.Port, review bool) (bool, error) {
-	d, err := config.ReadDefaults(path)
-	if err != nil {
-		return false, err
-	}
-	store := config.SerialStore(path)
-	list, err := store.List()
-	if err != nil {
-		return false, err
-	}
+func editDiscoveredPort(ctx context.Context, c matrixConsole, path string, settings config.SerialSnapshot, port serialtransport.Port, draft config.SerialConnection, review bool) (bool, error) {
 	var connect func(config.SerialConnection) error
 	if review && c.openDiscovered != nil {
 		connect = func(v config.SerialConnection) error {
-			if err := verifyProfileSnapshot(path, store, list.Revision, d.Revision); err != nil {
-				return err
-			}
-			c.terminalOutput()
-			return c.openDiscovered(ctx, v, d)
+			return c.connectDiscovered(ctx, path, settings.Defaults, settings.Profiles.Revision, port, v)
 		}
 	}
-	return editProfileDraft(ctx, c, d, list, store, "", config.SerialConnection{Port: port.Name}, connect)
+	return editProfileDraft(ctx, c, settings.Defaults, settings.Profiles, config.SerialStore(path), "", draft, connect)
+}
+
+func (c matrixConsole) connectDiscovered(ctx context.Context, path string, defaults config.UserDefaults, revision string, port serialtransport.Port, draft config.SerialConnection) error {
+	if err := verifyProfileSnapshot(path, config.SerialStore(path), revision, defaults.Revision); err != nil {
+		return err
+	}
+	c.terminalOutput()
+	return c.openDiscovered(ctx, port, draft, defaults)
 }
 
 func verifyProfileSnapshot[T config.SerialConnection | config.SSHConnection](path string, store config.ProfileStore[T], wantProfiles, wantDefaults string) error {
@@ -437,8 +436,8 @@ func verifyProfileSnapshot[T config.SerialConnection | config.SSHConnection](pat
 	return nil
 }
 
-func discoveredOpener(input io.Reader, output io.Writer, path, endpoint string, existing bool, scan func(context.Context) ([]serialtransport.Port, error)) func(context.Context, config.SerialConnection, config.UserDefaults) error {
-	return func(ctx context.Context, draft config.SerialConnection, defaults config.UserDefaults) error {
+func discoveredOpener(input io.Reader, output io.Writer, path, endpoint string, existing bool, scan func(context.Context) ([]serialtransport.Port, error)) func(context.Context, serialtransport.Port, config.SerialConnection, config.UserDefaults) error {
+	return func(ctx context.Context, selected serialtransport.Port, draft config.SerialConnection, defaults config.UserDefaults) error {
 		if !isLocalMCPEndpoint(endpoint) {
 			return errors.New("opening a local port requires a local Host")
 		}
@@ -448,7 +447,10 @@ func discoveredOpener(input io.Reader, output io.Writer, path, endpoint string, 
 		}
 		found := false
 		for _, port := range ports {
-			if serialtransport.PortNameKey(port.Name) == serialtransport.PortNameKey(draft.Port) {
+			if serialtransport.SamePortName(port.Name, draft.Port) {
+				if serialtransport.SamePortName(selected.Name, draft.Port) && selected.DeviceMetadata != port.DeviceMetadata {
+					return errors.New("discovered device changed; refresh and review the port")
+				}
 				found = true
 				break
 			}

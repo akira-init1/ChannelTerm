@@ -8,7 +8,13 @@ import (
 
 // InstallPlan identifies the running build, the verified installed build, and
 // the version decision shown before any program or PATH changes.
-type InstallPlan struct{ Installed, Target, Action string }
+type InstallPlan struct {
+	Installed, Target, Action string
+	// InstalledSHA256 is empty when there is no verified installation manifest.
+	InstalledSHA256 string
+	// TargetSHA256 identifies the running executable selected for installation.
+	TargetSHA256 string
+}
 
 // Semantic version identifiers can exceed a machine integer. Compare numeric
 // identifiers by length and then digits after rejecting leading zeroes.
@@ -58,11 +64,12 @@ func compareReleases(a, b []string) int {
 	return cmp.Compare(len(left), len(right))
 }
 func versionPlan(target string, previous Manifest, exists bool, hash string) InstallPlan {
-	plan := InstallPlan{Target: target, Installed: previous.Version, Action: "Install"}
+	plan := InstallPlan{Target: target, TargetSHA256: hash, Installed: previous.Version, Action: "Install"}
 	if !exists {
 		plan.Installed = "Not installed"
 		return plan
 	}
+	plan.InstalledSHA256 = previous.BinarySHA256
 	a, b := parseVersion(target), parseVersion(previous.Version)
 	switch {
 	case a == nil || b == nil:

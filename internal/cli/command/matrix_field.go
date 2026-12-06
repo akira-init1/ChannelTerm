@@ -65,7 +65,11 @@ func (c matrixConsole) editField(ctx context.Context, page interactive.Page, cmd
 		cmd.Value = fmt.Sprint(want)
 		return apply(cmd)
 	}
-	fmt.Fprintf(&header, "Current value: %s\n", interactive.CellText(current))
+	valueLabel := "value"
+	if page.Prompt == "ChannelTerm:serial> " && cmd.Key == "b" {
+		valueLabel = "baud"
+	}
+	fmt.Fprintf(&header, "Current %s: %s\n", valueLabel, interactive.CellText(current))
 	if f.Choices != "" {
 		fmt.Fprintf(&header, "Allowed values: %s\n", f.Choices)
 	}
@@ -74,7 +78,7 @@ func (c matrixConsole) editField(ctx context.Context, page interactive.Page, cmd
 		if err := draw(); err != nil {
 			return false, err
 		}
-		value, err := c.prompt(ctx, "New value: ")
+		value, err := c.prompt(ctx, "New "+valueLabel+": ")
 		if errors.Is(err, terminalinput.ErrPromptEscape) {
 			return false, nil
 		}
@@ -141,7 +145,6 @@ func (c matrixConsole) confirmAction(ctx context.Context, question string) (bool
 func (c matrixConsole) confirmTargets(ctx context.Context, ids map[string]bool, body, question string) (bool, error) {
 	if c.review != nil {
 		r := c.review
-		r.shown = true
 		s := r.selection
 		if ids == nil {
 			ids = map[string]bool{s.ID: true}

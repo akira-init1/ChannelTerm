@@ -40,14 +40,35 @@ func WithColorProfile(profile termenv.Profile) Option {
 // local status output. ReleasePending must use the same serialization. It never
 // modifies the caller's input slice.
 type Renderer struct {
-	disabled        bool
-	output          io.Writer
-	pending         []byte
-	rawUntilNewline bool
-	vtPassthrough   bool
-	vt              vtTracker
-	theme           theme
+	disabled      bool
+	output        io.Writer
+	pending       []byte
+	lineMode      lineMode
+	vtPassthrough bool
+	vt            vtTracker
+	theme         theme
 }
+
+type lineMode uint8
+
+const (
+	lineStart      lineMode = iota
+	shellPromptEnd          // No echoed command bytes have been forwarded yet.
+	logContinuation
+	rawLine
+)
+
+// Only release recognizable plain log records with semantic colors. An
+// unknown unterminated line can be a prompt awaiting immediate key echo.
+var logRecordPrefix = regexp.MustCompile(`(?i)^[ \t]*(?:(?:\*[ \t]+)?(?:starting|stopping)[ \t]+|link/(?:ether|loopback)[ \t]+)`)
+
+// printk timestamps have six fractional digits. Require the closing bracket
+// and space before treating text immediately after a prompt as a kernel log.
+var kernelLogPrefix = regexp.MustCompile(`^[ \t]*\[[ \t]*[0-9]+\.[0-9]{6}\][ \t]+`)
+
+// A partial signature after an idle prompt gets the same bounded wait as any
+// unknown prompt fragment. ReleasePending forwards it raw if typing pauses.
+var partialKernelLogPrefix = regexp.MustCompile(`^[ \t]*\[[ \t]*(?:[0-9]+(?:\.(?:[0-9]{0,6}|[0-9]{6}\]))?)?$`)
 
 // New creates a Renderer that writes styled terminal output to output. It uses
 // TrueColor unless an Option selects another local color profile.
@@ -71,8 +92,8 @@ func New(output io.Writer, options ...Option) *Renderer {
 // and any persistent SGR or alternate-screen state safely end.
 //
 // A recognized shell or bootloader prompt is emitted before a newline so the
-// remote console remains interactive. The following echoed command is forwarded
-// unchanged until its newline.
+// remote console remains interactive. A printk record can follow an idle
+// shell prompt directly. Otherwise the command echo is forwarded unchanged.
 func (r *Renderer) Write(p []byte) (int, error) {
 	if r.disabled {
 		for _, b := range p {
@@ -123,7 +144,7 @@ func (r *Renderer) Write(p []byte) (int, error) {
 			}
 			r.pending = nil
 		}
-		r.rawUntilNewline = false
+		r.lineMode = lineStart
 		r.vtPassthrough = true
 		p = p[escape:]
 	}
@@ -184,25 +205,30 @@ func (r *Renderer) Flush() error {
 		}
 		r.pending = nil
 	}
-	r.rawUntilNewline = false
+	r.lineMode = lineStart
 	// Local status output establishes a new prompt presentation boundary.
 	r.vt.lineHasText = false
 	return nil
 }
 
-// ReleasePending emits an incomplete line raw and keeps subsequent bytes raw
-// until newline. Interactive callers use it periodically so an unknown prompt
-// never waits indefinitely for Enter. Unlike Flush, this does not establish a
-// local status boundary or reset remote VT state. An empty buffer is a no-op.
+// ReleasePending displays incomplete output without waiting for Enter.
+// Recognized plain log records can receive later status text on the same
+// line. Unknown fragments and their echo stay raw until the next newline.
 func (r *Renderer) ReleasePending() error {
 	if len(r.pending) == 0 {
 		return nil
 	}
-	if err := writeAll(r.output, r.pending); err != nil {
+	data := r.pending
+	if !containsScreenControl(data) && (r.lineMode == logContinuation || logRecordPrefix.Match(data) || kernelLogPrefix.Match(data)) {
+		data = renderText(data, r.theme)
+		r.lineMode = logContinuation
+	} else {
+		r.lineMode = rawLine
+	}
+	if err := writeAll(r.output, data); err != nil {
 		return err
 	}
 	r.pending = nil
-	r.rawUntilNewline = true
 	return nil
 }
 
@@ -210,62 +236,55 @@ func (r *Renderer) ReleasePending() error {
 // keeping a bounded suffix for output that arrives in arbitrary read chunks.
 func (r *Renderer) drain() error {
 	for len(r.pending) > 0 {
-		if newline := bytes.IndexByte(r.pending, '\n'); newline >= 0 {
-			line := r.pending[:newline+1]
-			if err := r.writeLine(line, r.rawUntilNewline); err != nil {
-				return err
-			}
-			r.pending = r.pending[newline+1:]
-			r.rawUntilNewline = false
-			continue
-		}
-		if !r.rawUntilNewline && r.pending[len(r.pending)-1] == '\r' {
-			// Serial drivers commonly split CRLF at an arbitrary read boundary.
-			// Keep the CR until the next chunk determines whether it is an ordinary
-			// line ending or a screen-overwrite control sequence.
+		line := r.pending
+		newline := bytes.IndexByte(line, '\n')
+		if newline >= 0 {
+			line = line[:newline+1]
+		} else if (r.lineMode == lineStart || r.lineMode == logContinuation) && len(line) <= maxPendingBytes && line[len(line)-1] == '\r' {
+			// A serial read can end between CR and LF.
 			return nil
 		}
-		if r.rawUntilNewline || containsScreenControl(r.pending) || len(r.pending) > maxPendingBytes {
-			if err := writeAll(r.output, r.pending); err != nil {
-				return err
-			}
-			r.pending = nil
-			continue
+		if r.lineMode != rawLine && (containsScreenControl(line) || (newline < 0 && len(line) > maxPendingBytes)) {
+			r.lineMode = rawLine
 		}
-		if HasInteractivePromptPrefix(r.pending) {
-			// Interactive prompts have no newline. Emit them and their echo raw
-			// rather than holding the interactive line until the user presses Enter.
-			if err := writeAll(r.output, r.pending); err != nil {
-				return err
+		if r.lineMode == lineStart {
+			if HasInteractivePromptPrefix(line) {
+				r.lineMode = rawLine
+			} else if rendered, n := r.renderPrompt(line); n > 0 {
+				if err := writeAll(r.output, rendered); err != nil {
+					return err
+				}
+				r.pending = r.pending[n:]
+				line = line[n:]
+				r.lineMode = shellPromptEnd
 			}
-			r.pending = nil
-			r.rawUntilNewline = true
-		} else if rendered, ok := r.renderPrompt(r.pending); ok {
-			if err := writeAll(r.output, rendered); err != nil {
-				return err
-			}
-			r.pending = nil
-			r.rawUntilNewline = true
 		}
-		return nil
-	}
-	return nil
-}
-
-// writeLine chooses raw forwarding for unsafe or echoed input and otherwise
-// applies the built-in rules to one complete logical line.
-func (r *Renderer) writeLine(line []byte, raw bool) error {
-	if raw || containsScreenControl(line) || HasInteractivePromptPrefix(line) {
-		return writeAll(r.output, line)
-	}
-	content, ending := splitLineEnding(line)
-	if rendered, ok := r.renderPrompt(content); ok {
-		if err := writeAll(r.output, rendered); err != nil {
+		if r.lineMode == shellPromptEnd {
+			if kernelLogPrefix.Match(line) {
+				r.lineMode = logContinuation
+			} else if newline < 0 && partialKernelLogPrefix.Match(line) {
+				return nil
+			} else if len(bytes.Trim(line, " \t")) > 0 {
+				r.lineMode = rawLine
+			}
+		}
+		data := line
+		if r.lineMode == lineStart || r.lineMode == logContinuation {
+			if newline < 0 {
+				return nil
+			}
+			data = renderText(line, r.theme)
+		}
+		if err := writeAll(r.output, data); err != nil {
 			return err
 		}
-		return writeAll(r.output, ending)
+		r.pending = r.pending[len(line):]
+		if newline >= 0 {
+			r.lineMode = lineStart
+		}
 	}
-	return writeAll(r.output, renderText(line, r.theme))
+	r.pending = nil
+	return nil
 }
 
 func splitLineEnding(line []byte) ([]byte, []byte) {
@@ -334,22 +353,23 @@ func renderText(line []byte, colors theme) []byte {
 // renderPrompt styles user@host prompts and forwards minimal shell prompts raw.
 // Both forms must end line buffering so subsequent key echo is visible before
 // Enter. The styled path uses bright blue for contrast on dark backgrounds.
-func (r *Renderer) renderPrompt(line []byte) ([]byte, bool) {
-	index := promptPattern.FindSubmatchIndex(line)
+func (r *Renderer) renderPrompt(line []byte) ([]byte, int) {
+	content, _ := splitLineEnding(line)
+	index := promptPattern.FindSubmatchIndex(content)
 	if index == nil {
-		if minimalShellPromptPattern.Match(line) {
-			return append([]byte(nil), line...), true
+		if prefix := minimalShellPromptPattern.Find(content); prefix != nil {
+			return prefix, len(prefix)
 		}
-		return nil, false
+		return nil, 0
 	}
 	userStart, userEnd := index[2], index[3]
 	markerStart, markerEnd := index[8], index[9]
-	return renderMatches(line, []match{
+	return renderMatches(line[:index[1]], []match{
 		{start: userStart, end: userEnd, style: r.theme.promptUser, priority: 1},
 		{start: index[4], end: index[5], style: r.theme.promptHost, priority: 1},
 		{start: index[6], end: index[7], style: r.theme.promptPath, priority: 1},
 		{start: markerStart, end: markerEnd, style: r.theme.promptUser, priority: 1},
-	}), true
+	}), index[1]
 }
 
 // renderMatches gives higher-priority tokens ownership of their exact byte

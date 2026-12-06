@@ -205,9 +205,12 @@ func TestVersionPlan(t *testing.T) {
 		{"dev", "1.2.0", "Unknown"}, {"1.2.0-rc.1", "1.1.0", "Upgrade"}, {"1.0.0-rc.2", "1.0.0-rc.10", "Downgrade"},
 		{"1.0.0", "1.0.0-rc.9", "Upgrade"}, {"1.0.0+a", "1.0.0+b", "Reinstall"}, {"1.0.0-01", "1.0.0", "Unknown"},
 	} {
-		if got := versionPlan(test.target, Manifest{Version: test.installed, BinarySHA256: "old"}, true, "new"); got.Action != test.action {
+		if got := versionPlan(test.target, Manifest{Version: test.installed, BinarySHA256: "old"}, true, "new"); got.Action != test.action || got.InstalledSHA256 != "old" || got.TargetSHA256 != "new" {
 			t.Errorf("%s -> %s: %v", test.installed, test.target, got)
 		}
+	}
+	if got := versionPlan("devel", Manifest{}, false, "new"); got.InstalledSHA256 != "" || got.TargetSHA256 != "new" {
+		t.Errorf("first install checksums: %+v", got)
 	}
 }
 

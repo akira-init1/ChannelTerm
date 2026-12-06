@@ -332,11 +332,14 @@ environment-change notification. Existing processes retain their old environment
 may be required. `--no-path` skips PATH management. Uninstall removes a PATH entry or shell block
 only when the installation manifest proves ChannelTerm added it and the recorded block is unchanged.
 
-Before changing programs, the installer verifies ownership and prints the installed version, the
-running executable's target version and the action. Semantic precedence includes prerelease
-identifiers and ignores build metadata. A downgrade requires a positive answer or
-`--allow-downgrade`. When versions cannot be ordered (for example, two different development
-binaries), replacement requires a positive answer even with that flag. An identical development
+Before changing programs, the installer prints each version alongside its full SHA-256 and the
+planned action. The installed digest is verified against the owned executable. A dash in that
+field means there is no installer-owned build to compare. The target digest identifies the running
+executable. Semantic precedence includes prerelease identifiers and ignores build metadata.
+A downgrade prompts unless `--allow-downgrade` is set. When versions cannot be ordered (for
+example, two different development binaries), replacement prompts even with that flag.
+At `[Y/n] (default: y):`, press Enter to continue or enter `n` to cancel. Closing input without an answer cancels.
+An identical development
 binary with the same recorded version can be reinstalled directly. A file that exists without an
 installation manifest is never silently overwritten. `--adopt` accepts an existing regular command
 only when its SHA-256 matches the running binary, or an existing short-command link only when it
@@ -623,8 +626,9 @@ Serial enumerates OS ports on every refresh. An observed port already represente
 
 The displayed row number selects a profile in that snapshot. Use `1n=Bench A`
 to name the Channel for that row, or `1n` to enter its name. A discovered port can save a new profile and Channel definition offline. Existing candidates require an explicit selection. The list renames a linked Channel by its CH-ID. The profile name is independently editable in the full draft. Use `1e` to
-edit a draft and `a` to save multiple fields together. In the list, `a` creates
-a draft, `1m` sets the protocol default, and `1d` or `da` previews deletion.
+edit a draft and `a` to save multiple fields together. To add a serial profile,
+edit a discovered port with `1e`. In the SSH list, `a` creates a new draft.
+For saved profiles, `1m` sets the protocol default and `1d` or `da` previews deletion.
 Confirm deletion with a fresh `y`. Esc cancels a draft. Changes apply to the
 next connection. A revision conflict requires a refresh and a new decision.
 SSH identity path lists are edited inside the SSH draft. An empty saved list
@@ -722,6 +726,10 @@ Side effects and lifecycle:
   release pending display bytes on a 50 ms timer, without waiting for remote output or a keypress.
   Scheduling and a blocked local output writer can delay delivery. Released fragments and subsequent
   echo remain unstyled until newline; a slowly arriving prompt may therefore receive no timestamp.
+  Recognizable plain service-start/stop messages, Ethernet address lines and kernel records can
+  continue receiving colors after their first fragment is displayed. An idle shell prompt may
+  be followed immediately by a kernel record such as `[   23.274222] fec ...`. A partial timestamp
+  that is still ambiguous at the next timer tick is displayed raw.
   Both presentation layers use this fallback, preserving bytes and remote ANSI/VT state. Display
   errors stop the local CLI operation with an error; its existing Session ownership rules apply.
 - The highlighter assigns non-bold semantic colors to status words, boot headings, field names,
@@ -731,6 +739,10 @@ Side effects and lifecycle:
   disables generated colors, `CLICOLOR_FORCE` can force color for a non-terminal destination, and
   ordinary redirected output remains unstyled.
   Negative words and phrases such as `can't open`, `No such`, `not`, and `disabled` are red.
+  Success words are case-insensitive, so `[ ok ]` and `[  OK  ]` both have a green status word
+  and independently colored brackets. Ethernet MAC addresses (including the broadcast address),
+  IPv6 values following `inet6`, and hexadecimal device addresses such as `20b4000.ethernet`
+  use the address color. Network link state and units such as `100Mbps` are also recognized.
   Serial lines ending in repeated carriage returns before a newline (for example, CR CR LF)
   remain eligible for highlighting; the original line-ending bytes are preserved.
 - Remote ANSI/VT takes precedence. Escape-containing output is byte-transparent, including sequences
@@ -1424,7 +1436,19 @@ Select a saved profile to connect, a Session to attach, a Channel to inspect its
 
 When the Host inventory is available, the human profile pages show the live reference for a Session opened from that CP-ID. Changing resolved connection settings marks the row as **Settings changed**. Select the live Session to keep using its current settings, or release it and open the profile again. A matching endpoint alone cannot identify the originating profile. Offline inventory is shown as unknown.
 
-The human `serial list` scans local ports on entry and refresh. Discovered rows show observed hardware and the default connection speed. Select a discovered row to review an unsaved connection, or use its `n` field to name it. Only saved profiles support deletion, default selection and saved wire-setting edits. A scan error leaves saved profiles visible. Bare row selection inside an attachment offers a profile draft for a subsequent connection.
+The interactive `serial list` scans local ports on entry, on `r` and when returning from a serial profile or connection form. Discovered rows show observed hardware and the baud rate selected for the next connection. A scan error leaves saved profiles visible.
+
+The following inputs apply when a discovered port appears on row 1 in the standalone list.
+
+| Input at the list | Result |
+| --- | --- |
+| `1a` | Connect immediately using the port and baud shown, without saving a profile. |
+| `1b` or `1b=9600` | Edit the baud rate in the list. The editor shows **Current baud** and prompts for **New baud**. Enter applies the value and Esc cancels the edit. An unsaved port keeps its override until it disappears from the scan or you exit the list. |
+| `1` or `1c` | Open **Review Serial Connection**. On that page, `a` connects using the draft, `z` saves a profile, and Esc cancels. |
+| `1e` | Open a new profile draft with the port filled in. On this page, `a` saves the profile. |
+| `1n` or `1n=Bench` | Name the Channel. Confirm to save a serial profile and create or link the Channel. |
+
+Only saved profiles support deletion, default selection and saved wire-setting edits. Bare row selection inside an attachment offers a profile draft for a subsequent connection. See [Find and connect to a serial port](../getting-started/serial-terminal.md#find-and-connect-to-a-serial-port) for the standalone workflow.
 
 The JSON inventory retains its script-facing grouping of local endpoints, configured serial targets and live Sessions. That grouping does not establish a Channel binding.
 
