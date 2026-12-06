@@ -41,6 +41,24 @@ func (f profileProperty) field() interactive.Field {
 	case "directory_mode":
 		field.ExampleValue = "tar"
 	}
+	switch strings.TrimPrefix(f.path, "display.") {
+	case "parity":
+		field.Choices = "none, even, odd, space, mark"
+	case "stop_bits":
+		field.Choices = "1, 1.5, 2"
+	case "data_bits":
+		field.Choices = "5, 6, 7, 8"
+	case "flow_control":
+		field.Choices = "none, software, hardware"
+	case "encoding":
+		field.Choices = terminalEncodingNames()
+	case "view":
+		field.Choices = "text, hex"
+	case "directory_mode":
+		field.Choices = "ask, tar, files"
+	case "menu_refresh":
+		field.Choices = "inline, append"
+	}
 	return field
 }
 
@@ -195,25 +213,14 @@ func profileDraftPage[T config.SerialConnection | config.SSHConnection](draft T,
 	return page, nil
 }
 
-func modifyDraft[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, draft *T, choice interactive.Selection, current string) (bool, error) {
+func modifyDraft[T config.SerialConnection | config.SSHConnection](draft *T, choice interactive.Selection) error {
 	_, props := profileProperties(*draft)
 	for _, f := range props {
 		if f.key == choice.Key {
-			value := choice.Value
-			if !choice.Assigned {
-				s, err := c.prompt(ctx, fmt.Sprintf("%s: %s\nNew %s (empty cancels): ", f.label, interactive.CellText(current), f.label))
-				if errors.Is(err, terminalinput.ErrPromptEscape) || err == nil && s == "" {
-					return false, nil
-				}
-				if err != nil {
-					return false, err
-				}
-				value = s
-			}
-			return true, changeProfileField(draft, f, value)
+			return changeProfileField(draft, f, choice.Value)
 		}
 	}
-	return false, errors.New("unknown profile field")
+	return errors.New("unknown profile field")
 }
 
 func editIdentities(ctx context.Context, c matrixConsole, p *config.SSHConnection) error {
@@ -352,6 +359,9 @@ func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx cont
 				}
 			}
 		case cmd.Kind == interactive.ActionField && (cmd.Key == "a" || cmd.Key == "z"):
+			if err := store.CheckDefaultsRevision(d.Revision); err != nil {
+				return false, err
+			}
 			if cmd.Key == "a" && connect != nil {
 				return true, connect(draft)
 			}
@@ -368,17 +378,44 @@ func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx cont
 			}
 			fmt.Fprintf(c.out, "[ChannelTerm] Save failed: %s\n", interactive.CellText(err.Error()))
 		default:
-			current := ""
-			for i, f := range page.Fields {
-				if f.Key == cmd.Key {
-					current = page.Rows[0].Cells[i]
-					break
+			apply := func(choice interactive.Selection) (bool, error) {
+				if connect != nil && choice.Key == "sb" {
+					choice.Key = "z"
 				}
+				// A shallow copy still shares pointer-valued settings with the visible draft.
+				raw, err := json.Marshal(draft)
+				if err != nil {
+					return false, err
+				}
+				var next T
+				if err = json.Unmarshal(raw, &next); err != nil {
+					return false, err
+				}
+				if err := store.CheckDefaultsRevision(d.Revision); err != nil {
+					return false, err
+				}
+				current, err := store.List()
+				if err != nil {
+					return false, err
+				}
+				if current.Revision != list.Revision {
+					return false, config.ErrRevisionConflict
+				}
+				if err = modifyDraft(&next, choice); err != nil {
+					return false, &fieldValueError{err}
+				}
+				if err = store.ValidateDraft(next); err != nil {
+					return false, &fieldValueError{err}
+				}
+				draft = next
+				return true, nil
 			}
-			if connect != nil && cmd.Key == "sb" {
-				cmd.Key = "z"
+			if cmd.Assigned {
+				_, err = apply(cmd)
+			} else {
+				_, err = c.editField(ctx, page, cmd, apply)
 			}
-			if _, err := modifyDraft(ctx, c, &draft, cmd, current); err != nil {
+			if err != nil {
 				if errors.Is(err, io.EOF) || ctx.Err() != nil {
 					return false, err
 				}
@@ -390,7 +427,7 @@ func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx cont
 
 // profileCommand acts on the displayed revision even when a confirmation or edit
 // prompt was open for a long time. On conflict the user must review a fresh page.
-func profileCommand[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, d config.UserDefaults, list config.ProfileList[T], store config.ProfileStore[T], page interactive.Page, cmd interactive.Selection) (bool, error) {
+func profileCommand[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, d config.UserDefaults, list config.ProfileList[T], store config.ProfileStore[T], cmd interactive.Selection) (bool, error) {
 	switch cmd.Key {
 	case "a", "e":
 		return profileForm(ctx, c, d, list, store, cmd.ID)
@@ -423,30 +460,15 @@ func profileCommand[T config.SerialConnection | config.SSHConnection](ctx contex
 		_, err := store.SetDefault(ctx, list.Revision, cmd.ID)
 		return err == nil, err
 	}
-	var entry interactive.Row
-	for _, row := range page.Rows {
-		if row.ID == cmd.ID {
-			entry = row
-			break
-		}
-	}
-	if entry.ID == "" {
-		return false, errors.New("profile no longer displayed")
-	}
-	current := ""
-	for i, f := range page.Fields {
-		if f.Key == cmd.Key {
-			current = entry.Cells[i]
-			break
-		}
+	if err := store.CheckDefaultsRevision(d.Revision); err != nil {
+		return false, err
 	}
 	draft, err := editableProfile(list, store, cmd.ID)
 	if err != nil {
 		return false, err
 	}
-	changed, err := modifyDraft(ctx, c, &draft, cmd, current)
-	if err != nil || !changed {
-		return false, err
+	if err := modifyDraft(&draft, cmd); err != nil {
+		return false, &fieldValueError{err}
 	}
 	_, err = store.Update(ctx, list.Revision, cmd.ID, func(v *T) error { *v = draft; return nil })
 	return err == nil, err

@@ -127,10 +127,14 @@ func allowedSetting(value *string, options ...string) bool {
 }
 
 func validateSSHConnection(p SSHConnection) error {
-	if !validProfileText(p.User) || strings.Contains(p.User, "@") || strings.IndexFunc(p.User, unicode.IsSpace) >= 0 {
+	return validateSSHFields(p, false)
+}
+
+func validateSSHFields(p SSHConnection, partial bool) error {
+	if (!partial || p.User != "") && (!validProfileText(p.User) || strings.Contains(p.User, "@") || strings.IndexFunc(p.User, unicode.IsSpace) >= 0) {
 		return errors.New("invalid SSH user")
 	}
-	if !validChannelHost(p.Host) {
+	if (!partial || p.Host != "") && !validChannelHost(p.Host) {
 		return errors.New("host requires a hostname or unbracketed IP without a port")
 	}
 	return p.SSHSettings.validate()

@@ -64,6 +64,9 @@ func showAgentList(ctx context.Context, c matrixConsole, endpoint string) error 
 			if row.Status != "active" {
 				item.Unavailable = []string{"w"}
 			}
+			if row.Revision == "" {
+				item.Unavailable = []string{"n", "w", "k", "v", "d"}
+			}
 			page.Rows = append(page.Rows, item)
 		}
 		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
@@ -126,13 +129,6 @@ func changeAgentFromPage(ctx context.Context, c matrixConsole, endpoint string, 
 	switch cmd.Key {
 	case "n":
 		q.Action, q.Name = "rename", cmd.Value
-		if !cmd.Assigned {
-			v, err := c.prompt(ctx, "New display name for "+label+": ")
-			if err != nil || v == "" {
-				return false, err
-			}
-			q.Name = v
-		}
 	case "w":
 		if row.Status != "active" {
 			return false, errors.New("write admission requires an active credential")

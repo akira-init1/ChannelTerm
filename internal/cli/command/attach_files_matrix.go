@@ -109,7 +109,7 @@ func (d *attachInputDispatcher) transferDraft(c matrixConsole, direction string)
 			shownLocal, shownRemote = dest, source
 		}
 		p := interactive.Page{Title: strings.ToUpper(direction[:1]) + direction[1:] + " file or directory", Scope: "This transfer through the attached terminal", Property: true, Prompt: "ChannelTerm:file:" + direction + "> ",
-			Fields: []interactive.Field{{Key: "l", Label: "Local path", Kind: interactive.Value}, {Key: "d", Label: "Remote path", Kind: interactive.Value}, {Key: "m", Label: "Directory mode (preferred/tar/files)", Kind: interactive.Value}, {Key: "w", Label: "Wire (base64/raw)", Kind: interactive.Value}, {Key: "k", Label: "Retain serial checkpoint", Kind: interactive.Boolean}},
+			Fields: []interactive.Field{{Key: "l", Label: "Local path", Kind: interactive.Value}, {Key: "d", Label: "Remote path", Kind: interactive.Value}, {Key: "m", Label: "Directory mode (preferred/tar/files)", Choices: "preferred, tar, files", Kind: interactive.Value}, {Key: "w", Label: "Wire (base64/raw)", Choices: "base64, raw", Kind: interactive.Value}, {Key: "k", Label: "Retain serial checkpoint", Kind: interactive.Boolean}},
 			Rows:   []interactive.Row{{Cells: []string{shownLocal, shownRemote, mode, wire, onOff(keep)}}}, Actions: append([]interactive.Field{{Key: "a", Label: "Start transfer", Kind: interactive.ActionField}}, matrixNavigation()...)}
 		refresh, err := c.interact(d.ctx, p, func(s interactive.Selection) (bool, error) {
 			if s.Key == "a" {
@@ -129,13 +129,6 @@ func (d *attachInputDispatcher) transferDraft(c matrixConsole, direction string)
 				return true, nil
 			}
 			value := s.Value
-			if !s.Assigned {
-				var err error
-				value, err = c.prompt(d.ctx, "New value (empty cancels): ")
-				if err != nil || value == "" {
-					return false, err
-				}
-			}
 			switch s.Key {
 			case "l":
 				local = normalizeShortcutLocalPath(value)
@@ -143,12 +136,12 @@ func (d *attachInputDispatcher) transferDraft(c matrixConsole, direction string)
 				remote = value
 			case "w":
 				if value != "base64" && value != "raw" {
-					return false, errors.New("wire must be base64 or raw")
+					return false, &fieldValueError{errors.New("wire must be base64 or raw")}
 				}
 				wire = value
 			case "m":
 				if value != "preferred" && value != "tar" && value != "files" {
-					return false, errors.New("directory mode must be preferred, tar or files")
+					return false, &fieldValueError{errors.New("directory mode must be preferred, tar or files")}
 				}
 				mode = value
 			case "k":

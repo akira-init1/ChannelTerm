@@ -1,0 +1,113 @@
+package command
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
+	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
+)
+
+// editField works against the displayed object. Only explicit assignments are
+// passed to the existing mutation path, including its authorization checks.
+func (c matrixConsole) editField(ctx context.Context, page interactive.Page, cmd interactive.Selection, apply func(interactive.Selection) (bool, error)) (bool, error) {
+	column := slices.IndexFunc(page.Fields, func(f interactive.Field) bool { return f.Key == cmd.Key })
+	rowIndex := slices.IndexFunc(page.Rows, func(r interactive.Row) bool { return r.ID == cmd.ID })
+	if column < 0 || rowIndex < 0 {
+		return false, errors.New("field unavailable; refresh and review")
+	}
+	row := page.Rows[rowIndex]
+	if column >= len(row.Cells) || slices.Contains(row.Unavailable, cmd.Key) {
+		return false, errors.New("field unavailable for this object; refresh and review")
+	}
+	f := page.Fields[column]
+	current := row.Cells[column]
+	var header strings.Builder
+	label := f.Label
+	if !page.Property {
+		name := row.Label
+		if name == "" {
+			name = row.Cells[0]
+		}
+		if name == "" {
+			name = row.ID
+		}
+		label = interactive.CellText(name) + " / " + label
+	}
+	fmt.Fprintf(&header, "Editing: %s\n\n", label)
+	draw := func() error {
+		return c.frame(page.RenderInline(c.renderWidth(), interactive.InlineReview{Rows: map[string]bool{row.ID: true}, Field: f.Key, Body: strings.TrimRight(header.String(), "\n")}))
+	}
+	cmd.Assigned = true
+	if f.Kind == interactive.Boolean {
+		state, known := interactive.BooleanState(current)
+		if !known {
+			return false, errors.New("current state is unknown or unavailable; refresh and review")
+		}
+		want := !state
+		cmd.ReviewedState = &state
+		fmt.Fprintf(&header, "Current state: %s\nNew state:     %s\n\n", onOff(state), onOff(want))
+		if err := draw(); err != nil {
+			return false, err
+		}
+		action := "Disable"
+		if want {
+			action = "Enable"
+		}
+		if c.freshLine == nil {
+			return false, errors.New("fresh confirmation unavailable")
+		}
+		for {
+			answer, err := c.freshLine(ctx, action+" "+f.Label+"? [y/N]: ")
+			if errors.Is(err, terminalinput.ErrPromptEscape) {
+				return false, nil
+			}
+			if err != nil {
+				return false, err
+			}
+			switch strings.ToLower(answer) {
+			case "", "n":
+				return false, nil
+			case "y":
+				cmd.Value = fmt.Sprint(want)
+				return apply(cmd)
+			default:
+				fmt.Fprintln(c.out, "Enter y to apply or n to cancel.")
+			}
+		}
+	}
+	fmt.Fprintf(&header, "Current value: %s\n", interactive.CellText(current))
+	if f.Choices != "" {
+		fmt.Fprintf(&header, "Allowed values: %s\n", f.Choices)
+	}
+	header.WriteString("\nEnter: Apply    Esc: Cancel\n\n")
+	for {
+		if err := draw(); err != nil {
+			return false, err
+		}
+		value, err := c.prompt(ctx, "New value: ")
+		if errors.Is(err, terminalinput.ErrPromptEscape) {
+			return false, nil
+		}
+		if err != nil || value == "" {
+			return false, err
+		}
+		cmd.Value = value
+		refresh, err := apply(cmd)
+		var invalid *config.InvalidEditError
+		var bad *fieldValueError
+		if errors.As(err, &invalid) || errors.As(err, &bad) {
+			fmt.Fprintf(c.out, "[ChannelTerm] ERROR: %s\n", interactive.CellText(err.Error()))
+			continue
+		}
+		return refresh, err
+	}
+}
+
+// fieldValueError identifies an input rejected before any side effect. IO,
+// partial commits and stale reviews must never trigger an automatic retry.
+type fieldValueError struct{ error }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -98,7 +99,7 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 	}
 	switch key {
 	case 'v':
-		return showValvePage(ctx, c, view.endpoint, row)
+		return showValvePage(ctx, c, view, row)
 	case 'p':
 		return showPermissionPage(ctx, c, view.endpoint, row)
 	case 'g':
@@ -107,7 +108,8 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 	return errors.New("unknown management page")
 }
 
-func showValvePage(ctx context.Context, c matrixConsole, endpoint string, row mcpListedSession) error {
+func showValvePage(ctx context.Context, c matrixConsole, view *mcpAttachSession, row mcpListedSession) error {
+	endpoint := view.endpoint
 	for {
 		master, err := requestValve(ctx, endpoint, "status", "")
 		if err != nil {
@@ -158,7 +160,14 @@ func showValvePage(ctx context.Context, c matrixConsole, endpoint string, row mc
 			if err != nil {
 				return false, err
 			}
-			if *current.Open != *original.Open {
+			registration, err := view.reviewedRegistration(ctx)
+			if err != nil {
+				return false, err
+			}
+			if registration.Generation != row.Generation || !reflect.DeepEqual(registration.Binding, row.Binding) {
+				return false, errSessionListChanged
+			}
+			if !reflect.DeepEqual(current, original) {
 				return false, errors.New("Valve changed; refresh and review")
 			}
 			result, err := requestValve(ctx, endpoint, action, original.ChannelID)
@@ -323,7 +332,7 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 				if err != nil {
 					return false, err
 				}
-				if current.Generation != v.Generation || current.ExecutorID != v.ExecutorID || current.Registration != session.Generation || current.Channel != v.Channel || root != "" && current.Root != root || slices.Contains(selectedGrants(current, lifetime), f.operation) == want {
+				if !reflect.DeepEqual(current, v) {
 					return false, errors.New("grant target or setting changed; refresh and review")
 				}
 				q.Action, q.Lifetime, q.Operation, q.Generation, q.ExecutorID, q.Root = action, lifetime, f.operation, v.Generation, v.ExecutorID, root

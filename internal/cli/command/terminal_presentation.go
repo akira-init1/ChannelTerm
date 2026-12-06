@@ -137,13 +137,33 @@ func (p *terminalPresentation) isHex() bool {
 	return p.codec.hex
 }
 
-func (p *terminalPresentation) setDisplay(key, val string) error {
+var errDisplayChanged = errors.New("display setting changed; refresh and review")
+
+func (p *terminalPresentation) setReviewedDisplay(key, val string, previous *bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if key == "s" {
-		return p.bar.setEnabled(val == "true")
+		return p.bar.setReviewedEnabled(val == "true", previous)
+	}
+	if key == "t" {
+		current := p.timestamps.Enabled()
+		if previous != nil && current != *previous {
+			return errDisplayChanged
+		}
+		want := val == "true"
+		if current == want {
+			return nil
+		}
+		if err := p.timestamps.flushPending(); err != nil {
+			return err
+		}
+		p.timestamps.enabled = want
+		return p.writePlain(promptTimestampStatusText(want))
 	}
 	if key == "h" {
+		if previous != nil && *previous != p.highlight {
+			return errDisplayChanged
+		}
 		if p.renderer == nil {
 			return errors.New("this output has no color support")
 		}
@@ -164,7 +184,7 @@ func (p *terminalPresentation) setDisplay(key, val string) error {
 	}
 	next, err := pref.codec()
 	if err != nil {
-		return err
+		return &fieldValueError{err}
 	}
 	if next.name == p.codec.name && next.hex == p.codec.hex {
 		return nil

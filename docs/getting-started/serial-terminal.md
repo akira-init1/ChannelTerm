@@ -1,5 +1,9 @@
 # Serial Terminal
 
+## Edit a saved serial profile
+
+Open `cterm serial list`. For a saved profile on row 2, enter `2b` to inspect its current baud rate. The arrows identify the row and its baud cell. Type `9600` and press Enter to save it for the next connection, or press Esc to return to the list. The quick form is `2b=9600`. In an attachment, open Settings with Ctrl+] then `9` and Enter. Enter `t`, review the proposed timestamp state and confirm with a fresh `y`.
+
 ## Enter U-Boot and export evidence
 
 Use an existing shared serial Session and its owning MCP Host. Record the board's serial settings

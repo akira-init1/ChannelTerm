@@ -32,29 +32,36 @@ func ReadMatrixLine(ctx context.Context, input *os.File, output io.Writer, promp
 // Confirm discards input queued before displaying a local confirmation.
 // Only a freshly submitted y or Y authorizes the caller to proceed.
 func Confirm(ctx context.Context, input *os.File, output io.Writer, prompt string) (yes bool, err error) {
+	line, err := ReadFreshMatrixLine(ctx, input, output, prompt)
+	if errors.Is(err, ErrPromptEscape) {
+		return false, nil
+	}
+	return strings.EqualFold(line, "y"), err
+}
+
+// ReadFreshMatrixLine discards queued input before showing a decision that
+// needs a fresh operator response. Esc remains distinguishable from refusal.
+func ReadFreshMatrixLine(ctx context.Context, input *os.File, output io.Writer, prompt string) (value string, err error) {
 	if input == nil || !term.IsTerminal(int(input.Fd())) {
-		return false, errors.New("confirmation requires a terminal")
+		return "", errors.New("confirmation requires a terminal")
 	}
 	if err := ctx.Err(); err != nil {
-		return false, err
+		return "", err
 	}
 	_, restore, err := MakeRaw(input)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	defer func() { err = errors.Join(err, restore()) }()
 	if err := discardQueuedInput(ctx, input); err != nil {
-		return false, err
+		return "", err
 	}
 	if _, err := io.WriteString(output, prompt); err != nil {
-		return false, err
+		return "", err
 	}
 	line, err := readPromptLine(ctx, promptByteReader(ctx, input, false), output, false, true)
 	_, newlineErr := io.WriteString(output, "\r\n")
-	if errors.Is(err, ErrPromptEscape) {
-		err = nil
-	}
-	return strings.EqualFold(string(line), "y"), errors.Join(err, newlineErr)
+	return string(line), errors.Join(err, newlineErr)
 }
 
 func readConsoleLine(ctx context.Context, input *os.File, output io.Writer, prompt string, secret, escapeCancels bool) (value []byte, err error) {

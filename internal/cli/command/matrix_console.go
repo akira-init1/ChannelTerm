@@ -66,6 +66,7 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 			continue
 		}
 		cmd, err := page.Parse(line)
+		guided := err == nil && !cmd.Assigned && (cmd.Kind == interactive.Boolean || cmd.Kind == interactive.Value)
 		if err == nil {
 			if cmd.Kind == interactive.ActionField && (page.Property || cmd.ID == "") {
 				switch cmd.Key {
@@ -84,7 +85,16 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 				}
 			}
 			var refresh bool
-			refresh, err = handle(cmd)
+			if guided {
+				refresh, err = c.editField(ctx, page, cmd, handle)
+				if err == nil && !refresh {
+					if err = render(); err == nil {
+						continue
+					}
+				}
+			} else {
+				refresh, err = handle(cmd)
+			}
 			if err == nil && refresh {
 				return true, nil
 			}
@@ -98,6 +108,11 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 		if err != nil && !errors.Is(err, terminalinput.ErrPromptEscape) {
 			if _, writeErr := fmt.Fprintf(c.out, "[ChannelTerm] ERROR: %s\n", interactive.CellText(err.Error())); writeErr != nil {
 				return false, writeErr
+			}
+		}
+		if guided {
+			if err := render(); err != nil {
+				return false, err
 			}
 		}
 	}

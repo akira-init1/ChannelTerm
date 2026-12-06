@@ -117,9 +117,6 @@ func (d *attachInputDispatcher) localConsole() matrixConsole {
 			minTime = time.Now()
 		}
 		editor := echo
-		if fresh {
-			editor = out
-		}
 		if _, err := io.WriteString(editor, prompt); err != nil {
 			return "", err
 		}
@@ -159,7 +156,7 @@ func (d *attachInputDispatcher) localConsole() matrixConsole {
 		_, e := io.WriteString(editor, "\r\n")
 		return line, errors.Join(err, e)
 	}
-	c := matrixConsole{region: d.region, nested: true, out: out, prompt: func(ctx context.Context, s string) (string, error) { return read(ctx, s, false) }, confirm: func(ctx context.Context, s string) (bool, error) {
+	c := matrixConsole{region: d.region, nested: true, out: out, prompt: func(ctx context.Context, s string) (string, error) { return read(ctx, s, false) }, freshLine: func(ctx context.Context, s string) (string, error) { return read(ctx, s, true) }, confirm: func(ctx context.Context, s string) (bool, error) {
 		line, err := read(ctx, s, true)
 		if errors.Is(err, terminalinput.ErrPromptEscape) {
 			return false, nil
@@ -238,6 +235,9 @@ func (d *attachInputDispatcher) settingsPage(c matrixConsole) error {
 			}
 		}
 		if screen != nil {
+			screen.mu.Lock()
+			enabled = screen.timestamps.Enabled()
+			p.Rows[0].Cells[0] = onOff(enabled)
 			status := "Unavailable"
 			barKind := interactive.ReadOnly
 			if screen.bar != nil {
@@ -257,8 +257,9 @@ func (d *attachInputDispatcher) settingsPage(c matrixConsole) error {
 			if screen.codec.hex {
 				view = "hex"
 			}
-			p.Fields = append(p.Fields, interactive.Field{Key: "h", Label: "Highlight", Kind: highlightKind}, interactive.Field{Key: "s", Label: "Status bar", Kind: barKind}, interactive.Field{Key: "e", Label: "Encoding", Kind: interactive.Value, ExampleValue: "gbk"}, interactive.Field{Key: "v", Label: "View (text/hex)", Kind: interactive.Value})
+			p.Fields = append(p.Fields, interactive.Field{Key: "h", Label: "Highlight", Kind: highlightKind}, interactive.Field{Key: "s", Label: "Status bar", Kind: barKind}, interactive.Field{Key: "e", Label: "Encoding", Choices: terminalEncodingNames(), Kind: interactive.Value, ExampleValue: "gbk"}, interactive.Field{Key: "v", Label: "View (text/hex)", Choices: "text, hex", Kind: interactive.Value})
 			p.Rows[0].Cells = append(p.Rows[0].Cells, high, status, screen.codec.name, view)
+			screen.mu.Unlock()
 		}
 		refresh, err := c.interact(d.ctx, p, func(cmd interactive.Selection) (bool, error) {
 			switch cmd.Key {
@@ -276,17 +277,12 @@ func (d *attachInputDispatcher) settingsPage(c matrixConsole) error {
 				if d.pendingWrites != nil && d.pendingWrites() {
 					return false, errors.New("wait for pending input before changing display settings")
 				}
-				value := cmd.Value
-				if !cmd.Assigned {
-					var err error
-					value, err = c.prompt(d.ctx, "New value (empty cancels): ")
-					if err != nil || value == "" {
-						return false, err
-					}
-				}
-				return true, screen.setDisplay(cmd.Key, value)
+				return true, screen.setReviewedDisplay(cmd.Key, cmd.Value, cmd.ReviewedState)
 			}
 			want := cmd.Value == "true"
+			if screen != nil {
+				return true, screen.setReviewedDisplay("t", cmd.Value, cmd.ReviewedState)
+			}
 			if want != enabled {
 				if d.togglePromptTimestamp == nil {
 					return false, errors.New("timestamp control unavailable")

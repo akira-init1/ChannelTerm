@@ -16,14 +16,14 @@ func TestMatrixSelectionUsesDisplayedIdentityAndExactValues(t *testing.T) {
 		line, key, value string
 		assigned         bool
 	}{
-		{"12N= A=B ", "n", " A=B ", true}, {"12n=", "n", "", true}, {"12n", "n", "", false}, {"12W-", "w", "false", true}, {"12w+", "w", "true", true}, {"12e", "e", "", false}, {"12", "", "", false},
+		{"12N= A=B ", "n", " A=B ", true}, {"12n=", "n", "", true}, {"12n", "n", "", false}, {"12W-", "w", "false", true}, {"12w+", "w", "true", true}, {"12W", "w", "", false}, {"12e", "e", "", false}, {"12", "", "", false},
 	} {
 		got, err := p.Parse(tc.line)
 		if err != nil || got.ID != "saved-id" || got.Revision != "reviewed" || got.Key != tc.key || got.Value != tc.value || got.Assigned != tc.assigned {
 			t.Errorf("%q: %+v, %v", tc.line, got, err)
 		}
 	}
-	for _, line := range []string{"0w+", "13n", "12w", "12w=true", "12n+", "12e-", "12da", "n=x", "da=x", "12Ｓ", "12w+ 2h", "999999999999999999999e"} {
+	for _, line := range []string{"0w+", "13n", "12w=true", "12n+", "12e-", "12da", "n=x", "da=x", "12Ｓ", "12w+ 2h", "999999999999999999999e"} {
 		if _, err := p.Parse(line); err == nil {
 			t.Errorf("accepted %q", line)
 		}
@@ -44,7 +44,7 @@ func TestMatrixSelectionUsesDisplayedIdentityAndExactValues(t *testing.T) {
 func TestMatrixNarrowUnicodeRowsAndEmptyHints(t *testing.T) {
 	p := Page{Title: "Profiles", Scope: "User", Fields: []Field{{Key: "n", Label: "Name", Kind: Value, ExampleValue: "Bench"}}, Rows: []Row{{ID: "id", Cells: []string{"板e\u0301\x1b[2J"}}}}
 	got := p.Render(9, true)
-	if strings.ContainsRune(got, 27) || !strings.Contains(got, "# 1\n(n) Name\n  板e\u0301\\u001b[2J") || !strings.Contains(got, "1n=Bench") {
+	if strings.ContainsRune(got, 27) || !strings.Contains(got, "# 1\n(n) Name\n    板e\u0301\\u001b[2J") || !strings.Contains(got, "1n=Bench") {
 		t.Fatal(got)
 	}
 	p.Rows = nil
@@ -62,12 +62,12 @@ func TestMatrixSectionsAndPlainSnapshot(t *testing.T) {
 	if got := p.Render(80, false); got != plain {
 		t.Fatalf("plain output:\n%s", got)
 	}
-	want := plain + "\nEnter a row number to connect.\n[key] +/- Enable/Disable | (key) = Set value\n\nExample: 1w+ or 1w- for Write.\nExample: 1n=Bench or 1n to edit Name.\n\nRow actions (prefix with row number):\ni: Details\n\nPage actions:\na: Add   q: Quit\n\n"
+	want := "[ChannelTerm] Profiles\nLocal\n\n  #     (n) Name     [w] Write\n---   ----------   -----------\n  1     Lab          OFF\n\nEnter a row number to connect.\n[key] +/- Enable/Disable | key alone = Edit state\n(key) = Set value | key alone = Edit value\n\nExample: 1w+, 1w- or 1w to edit Write.\nExample: 1n=Bench or 1n to edit Name.\n\nRow actions (prefix with row number):\ni: Details\n\nPage actions:\na: Add   q: Quit\n\n"
 	if got := p.Render(80, true); got != want {
 		t.Fatalf("interactive output:\n%s", got)
 	}
 	p.Property = true
-	if got := p.Render(80, true); !strings.Contains(got, "Field       Value\n--------") || !strings.Contains(got, "Example: w+ or w-") || strings.Contains(got, "1n=") {
+	if got := p.Render(80, true); !strings.Contains(got, "  Field       Value\n--------") || !strings.Contains(got, "Example: w+, w-") || strings.Contains(got, "1n=") {
 		t.Fatal(got)
 	}
 	p.Rows = nil
@@ -110,12 +110,30 @@ func TestHelpUsesOnlyDisplayedRowsAndBindings(t *testing.T) {
 }
 
 func TestMixedRowsShowApplicableExamples(t *testing.T) {
-	p := Page{Rows: []Row{{ID: "inactive", Unavailable: []string{"w", "d"}}, {ID: "active", Unavailable: []string{"d"}}},
+	p := Page{Rows: []Row{{ID: "inactive", Unavailable: []string{"w", "d"}}, {ID: "active", Cells: []string{"ON"}, Unavailable: []string{"d"}}},
 		Fields:     []Field{{Key: "w", Label: "Write", Kind: Boolean}},
 		RowActions: []Field{{Key: "d", Label: "Delete", Kind: ActionField}}}
 	for _, output := range []string{p.Render(80, true), p.Help()} {
 		if !strings.Contains(output, "2w+") || strings.Contains(output, "1w+") || strings.Contains(output, "Delete") {
 			t.Fatalf("misleading mixed-row example: %s", output)
 		}
+	}
+}
+
+func TestInlineMarkersKeepBrowseGeometry(t *testing.T) {
+	p := Page{Title: "Permissions", Fields: []Field{{Label: "Agent"}, {Key: "w", Label: "Write", Kind: Boolean}}, Rows: []Row{{ID: "one", Cells: []string{"板e\u0301", "ON"}}, {ID: "two", Cells: []string{"Claude", "OFF"}}}}
+	for _, width := range []int{12, 40, 120} {
+		browse := p.Render(width, true)
+		review := p.RenderInline(width, InlineReview{Rows: map[string]bool{"two": true}, Field: "w", Body: "Editing: Claude / Write"})
+		table, _, _ := strings.Cut(review, "\n\n"+strings.Repeat("-", min(48, width))+"\n\n")
+		if !strings.HasPrefix(browse, strings.ReplaceAll(table, "> ", "  ")) || strings.Count(table, "> ") != 2 || strings.Contains(review, "Page actions:") {
+			t.Errorf("width %d: %s", width, review)
+		}
+	}
+	p.Property = true
+	p.Rows = p.Rows[1:]
+	view := p.RenderInline(50, InlineReview{Rows: map[string]bool{"two": true}, Field: "w", Body: "Editing: Write"})
+	if strings.Count(view, "> ") != 1 || !strings.Contains(view, "> [w] Write") {
+		t.Fatal(view)
 	}
 }

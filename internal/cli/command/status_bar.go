@@ -341,12 +341,15 @@ func (b *statusBar) setMenu(menu bool) error {
 
 // setEnabled releases the reserved row on request. Reactivation requires a
 // known primary-screen state; an unsupported device sequence requires reattach.
-func (b *statusBar) setEnabled(want bool) error {
+func (b *statusBar) setReviewedEnabled(want bool, previous *bool) error {
 	if b == nil {
 		return errors.New("status bar requires an interactive ANSI terminal with known dimensions")
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if previous != nil && (b.active != *previous || b.closed || b.disabled != "") {
+		return errDisplayChanged
+	}
 	if b.active == want {
 		return nil
 	}

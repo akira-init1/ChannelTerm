@@ -14,7 +14,7 @@ type FieldKind uint8
 const (
 	// ReadOnly fields have no input binding.
 	ReadOnly FieldKind = iota
-	// Boolean requires an explicit plus or minus.
+	// Boolean accepts an explicit sign or a request to review a state change.
 	Boolean
 	// Value accepts an assignment or a request to edit the field.
 	Value
@@ -27,11 +27,15 @@ type Field struct {
 	Key, Label string
 	// ExampleValue is a valid, non-sensitive assignment for this field, when available.
 	ExampleValue string
-	Kind         FieldKind
+	// Choices describes the finite input domain shown by the field editor.
+	Choices string
+	Kind    FieldKind
 }
 
 // Row belongs to one displayed snapshot. ID is opaque to the presentation layer.
 type Row struct {
+	// Label supplies the operator-facing object name when the first cell is a status.
+	Label string
 	ID    string
 	Cells []string
 	// Unavailable lists bindings that do not apply to this displayed object.
@@ -61,9 +65,11 @@ type Page struct {
 // revalidation. Assignment distinguishes an explicit empty value from a prompt.
 type Selection struct {
 	ID, Revision, Key, Value string
-	Argument                 string
-	Kind                     FieldKind
-	Assigned                 bool
+	// ReviewedState is set only after an operator confirms a displayed Boolean.
+	ReviewedState *bool
+	Argument      string
+	Kind          FieldKind
+	Assigned      bool
 }
 
 // Parse interprets a complete local input line against this exact snapshot.
@@ -128,10 +134,14 @@ func (p Page) Parse(line string) (Selection, error) {
 		result.Key, result.Kind = f.Key, f.Kind
 		switch f.Kind {
 		case Boolean:
-			if assigned || sign == "" {
-				return result, fmt.Errorf("%s requires + or -", f.Label)
+			if assigned {
+				return result, fmt.Errorf("use + or - to set %s", f.Label)
 			}
-			result.Value, result.Assigned = strconv.FormatBool(sign == "+"), true
+			if sign != "" {
+				result.Value, result.Assigned = strconv.FormatBool(sign == "+"), true
+			} else if p.BooleanArgument {
+				return result, errors.New("use + or - to review the approval lifecycle")
+			}
 		case Value:
 			if sign != "" {
 				return result, fmt.Errorf("use = to set %s", f.Label)
@@ -179,4 +189,17 @@ func CellText(value string) string {
 		}
 	}
 	return b.String()
+}
+
+// BooleanState returns the reviewed state for a Boolean cell. Inherited and
+// built-in values carry the same explicit ON/OFF labels as saved values.
+func BooleanState(cell string) (bool, bool) {
+	switch strings.TrimSuffix(strings.TrimSuffix(cell, " (built-in)"), " (inherited)") {
+	case "ON":
+		return true, true
+	case "OFF":
+		return false, true
+	default:
+		return false, false
+	}
 }

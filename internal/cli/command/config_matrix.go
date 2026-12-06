@@ -151,20 +151,14 @@ func editDefaultsPage(ctx context.Context, c matrixConsole, path, key string) er
 					return nil
 				}
 			} else {
-				for i, f := range group.props {
+				for _, f := range group.props {
 					if f.key != cmd.Key {
 						continue
 					}
 					value := cmd.Value
-					if !cmd.Assigned {
-						value, err = c.prompt(ctx, fmt.Sprintf("%s: %s\nNew value (empty cancels): ", f.label, interactive.CellText(row.Cells[i])))
-						if err != nil || value == "" {
-							return false, err
-						}
-					}
 					v, err := editValue(f, value)
 					if err != nil {
-						return false, err
+						return false, &fieldValueError{err}
 					}
 					data, err := json.Marshal(map[string]any{f.path: v})
 					if err != nil {

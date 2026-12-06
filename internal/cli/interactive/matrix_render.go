@@ -14,6 +14,22 @@ const columnGap = 3
 // Render formats one local page. The caller reads the prompt
 // separately so redirected snapshots can omit all interactive controls.
 func (p Page) Render(width int, hints bool) string {
+	return p.render(width, hints, nil)
+}
+
+// InlineReview identifies the displayed objects and field under review. The
+// marker slots occupy identical display columns in browsing and editing modes.
+type InlineReview struct {
+	Rows        map[string]bool
+	Field, Body string
+}
+
+// RenderInline preserves the displayed table and replaces its shortcut area.
+func (p Page) RenderInline(width int, review InlineReview) string {
+	return p.render(width, true, &review)
+}
+
+func (p Page) render(width int, hints bool, review *InlineReview) string {
 	if width <= 0 {
 		width = 80
 	}
@@ -24,13 +40,17 @@ func (p Page) Render(width int, hints bool) string {
 	if len(p.Rows) == 0 && p.EmptyMessage != "" {
 		sections = append(sections, p.EmptyMessage)
 	} else if len(p.Fields) > 0 {
-		sections = append(sections, p.table(width))
+		sections = append(sections, p.table(width, hints, review))
 	}
 	if p.Summary != "" {
 		sections = append(sections, p.Summary)
 	}
 	if len(p.Menu) > 0 {
 		sections = append(sections, numberedMenu(p.Menu, width))
+	}
+	if review != nil {
+		sections = append(sections, strings.Repeat("-", min(48, width)), review.Body)
+		return strings.Join(sections, "\n\n") + "\n\n"
 	}
 	if hints {
 		if guide := p.guide(width); guide != "" {
@@ -89,7 +109,17 @@ func ruledTable(rows [][]string, widths []int) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-func (p Page) table(width int) string {
+func marker(enabled, selected bool) string {
+	if !enabled {
+		return ""
+	}
+	if selected {
+		return "> "
+	}
+	return "  "
+}
+
+func (p Page) table(width int, marked bool, review *InlineReview) string {
 	headings := []string{"#"}
 	for _, f := range p.Fields {
 		headings = append(headings, f.heading())
@@ -107,7 +137,24 @@ func (p Page) table(width int) string {
 		rows = append(rows, row)
 	}
 	widths := columnWidths(rows, len(headings))
+	// Reserve a row marker in column zero and a field marker at editable
+	// values. Use the original cells below for the narrow vertical layout.
+	if marked {
+		widths[0] += 2
+		for j, f := range p.Fields {
+			if f.Kind == Boolean || f.Kind == Value {
+				widths[j+1] += 2
+			}
+		}
+	}
 	if !p.Property && fits(widths, width) {
+		for i, row := range rows {
+			selected := review != nil && i > 0 && review.Rows[p.Rows[i-1].ID]
+			row[0] = marker(marked, selected) + row[0]
+			for j, f := range p.Fields {
+				row[j+1] = marker(marked && (f.Kind == Boolean || f.Kind == Value), selected && review.Field != "" && review.Field == f.Key) + row[j+1]
+			}
+		}
 		table := ruledTable(rows, widths)
 		if len(p.Rows) == 0 {
 			table += "\nNo entries."
@@ -118,10 +165,14 @@ func (p Page) table(width int) string {
 		return "No entries."
 	}
 	var records []string
-	for _, row := range rows[1:] {
-		fields := [][]string{{"Field", "Value"}}
+	for i, row := range rows[1:] {
+		selected := review != nil && review.Rows[p.Rows[i].ID]
+		fields := [][]string{{marker(marked && p.Property, false) + "Field", "Value"}}
 		for j, s := range row[1:] {
-			fields = append(fields, []string{headings[j+1], s})
+			focus := selected && review.Field != "" && p.Fields[j].Key == review.Field
+			label := marker(marked && p.Property, focus) + headings[j+1]
+			value := marker(marked && !p.Property && (p.Fields[j].Kind == Boolean || p.Fields[j].Kind == Value), focus) + s
+			fields = append(fields, []string{label, value})
 		}
 		widths := columnWidths(fields, 2)
 		var record string
@@ -137,7 +188,7 @@ func (p Page) table(width int) string {
 			record = strings.TrimSuffix(b.String(), "\n")
 		}
 		if !p.Property {
-			record = "# " + row[0] + "\n" + record
+			record = marker(marked, selected) + "# " + row[0] + "\n" + record
 		}
 		records = append(records, record)
 	}
@@ -148,6 +199,15 @@ func (p Page) table(width int) string {
 // beside saved profiles. Business handlers still revalidate the chosen object.
 func (p Page) exampleKey(f Field) string {
 	for i, row := range p.Rows {
+		if f.Kind == Boolean && !p.BooleanArgument {
+			column := slices.IndexFunc(p.Fields, func(field Field) bool { return field.Key == f.Key })
+			if column < 0 || column >= len(row.Cells) {
+				continue
+			}
+			if _, known := BooleanState(row.Cells[column]); !known {
+				continue
+			}
+		}
 		if slices.Contains(row.Unavailable, f.Key) {
 			continue
 		}
@@ -189,8 +249,14 @@ func (p Page) guide(width int) string {
 	var examples []string
 	if boolean != nil {
 		key := p.exampleKey(*boolean)
-		lines = append(lines, "[key] +/- Enable/Disable")
-		examples = append(examples, "Example: "+key+"+ or "+key+"- for "+boolean.Label+".")
+		hint := "[key] +/- Enable/Disable"
+		example := "Example: " + key + "+, " + key + "-"
+		if !p.BooleanArgument {
+			hint += " | key alone = Edit state"
+			example += " or " + key + " to edit"
+		}
+		lines = append(lines, hint)
+		examples = append(examples, example+" "+boolean.Label+".")
 	}
 	if value != nil {
 		key := p.exampleKey(*value)
@@ -198,11 +264,7 @@ func (p Page) guide(width int) string {
 		if value.ExampleValue != "" {
 			example = key + "=" + value.ExampleValue + " or " + example
 		}
-		if boolean != nil && cellWidth(lines[len(lines)-1]+" | (key) = Set value") <= width {
-			lines[len(lines)-1] += " | (key) = Set value"
-		} else {
-			lines = append(lines, "(key) = Set value")
-		}
+		lines = append(lines, "(key) = Set value | key alone = Edit value")
 		examples = append(examples, "Example: "+example)
 	}
 	if len(examples) == 0 {
@@ -307,6 +369,9 @@ func (p Page) Help() string {
 			switch f.Kind {
 			case Boolean:
 				fmt.Fprintf(&b, "%s+ / %s-  Enable or disable %s.\n", key, key, f.Label)
+				if !p.BooleanArgument {
+					fmt.Fprintf(&b, "%s  Review a change to %s.\n", key, f.Label)
+				}
 			case Value:
 				fmt.Fprintf(&b, "%s  Edit %s", key, f.Label)
 				if f.ExampleValue != "" {

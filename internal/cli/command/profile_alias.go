@@ -14,13 +14,6 @@ import (
 
 func nameProfileChannel[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, path string, defaults config.UserDefaults, list config.ProfileList[T], store config.ProfileStore[T], profile T, discovery *serialtransport.Port, catalog config.ChannelCatalog, channels []config.SavedChannel, cmd interactive.Selection) (bool, error) {
 	name := cmd.Value
-	if !cmd.Assigned {
-		var err error
-		name, err = c.prompt(ctx, "Channel name: ")
-		if err != nil || name == "" {
-			return false, err
-		}
-	}
 	if name == "" {
 		return false, errors.New("enter a Channel name")
 	}
@@ -143,6 +136,10 @@ func addChannelNames[T config.SerialConnection | config.SSHConnection](page *int
 			if ok && ch.Backend == backend {
 				label = ch.Name
 			}
+		}
+		page.Rows[i].Label = h.Name
+		if ok && ch.Backend == backend {
+			page.Rows[i].Label = ch.Name
 		}
 		page.Rows[i].Cells[0] = label
 		showProfiles = showProfiles || !ok || seen[label]

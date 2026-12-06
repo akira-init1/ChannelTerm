@@ -33,6 +33,7 @@ type matrixConsole struct {
 	out             io.Writer
 	outputTerminal  *os.File
 	prompt          func(context.Context, string) (string, error)
+	freshLine       func(context.Context, string) (string, error)
 	confirm         func(context.Context, string) (bool, error)
 }
 
@@ -58,6 +59,9 @@ func standaloneMatrixAt(input io.Reader, output io.Writer, plain bool, path stri
 	console.prompt = func(ctx context.Context, prompt string) (string, error) {
 		data, err := terminalinput.ReadMatrixLine(ctx, in, echo, prompt)
 		return string(data), err
+	}
+	console.freshLine = func(ctx context.Context, prompt string) (string, error) {
+		return terminalinput.ReadFreshMatrixLine(ctx, in, echo, prompt)
 	}
 	console.confirm = func(ctx context.Context, prompt string) (bool, error) {
 		return terminalinput.Confirm(ctx, in, console.out, prompt)
@@ -278,7 +282,7 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 				}
 				return false, c.details(p)
 			}
-			changed, err := profileCommand(ctx, c, defaults, list, store, page, cmd)
+			changed, err := profileCommand(ctx, c, defaults, list, store, cmd)
 			if errors.Is(err, config.ErrRevisionConflict) {
 				return false, fmt.Errorf("%w. Enter r to refresh, review the new values and submit your change again", err)
 			}
@@ -477,6 +481,6 @@ func addSerialDiscovery(p *interactive.Page, d config.UserDefaults, saved int, p
 			}
 			cells = append(cells, ref, "Found")
 		}
-		p.Rows = append(p.Rows, interactive.Row{ID: "port:" + port.Name, Cells: cells, Unavailable: []string{"p", "b", "d", "m"}})
+		p.Rows = append(p.Rows, interactive.Row{ID: "port:" + port.Name, Label: port.Name, Cells: cells, Unavailable: []string{"p", "b", "d", "m"}})
 	}
 }

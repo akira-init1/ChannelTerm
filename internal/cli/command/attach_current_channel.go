@@ -99,13 +99,6 @@ func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
 					return true, createChannelDraft(ctx, c, endpoint, q, deviceEndpoint)
 				}
 				name := s.Value
-				if !s.Assigned {
-					var err error
-					name, err = c.prompt(ctx, "New Channel name (empty cancels): ")
-					if err != nil || name == "" {
-						return false, err
-					}
-				}
 				q.Action, q.Expected, q.Name = "rename", current, name
 				return true, submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Rename %s to %s?", current.Name, name))
 			}
@@ -124,15 +117,7 @@ func createChannelDraft(ctx context.Context, c matrixConsole, endpoint string, q
 		finished := false
 		refresh, err := c.interact(ctx, p, func(s interactive.Selection) (bool, error) {
 			if s.Key == "n" {
-				if s.Assigned {
-					name = s.Value
-				} else {
-					value, err := c.prompt(ctx, "Channel name: ")
-					if err != nil {
-						return false, err
-					}
-					name = value
-				}
+				name = s.Value
 				return true, nil
 			}
 			if name == "" {

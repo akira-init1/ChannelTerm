@@ -19,6 +19,16 @@ import (
 	"github.com/pelletier/go-toml/v2"
 )
 
+// InvalidEditError reports a rejected candidate before any configuration write.
+// Adapters may let the operator correct the input against the same revision.
+type InvalidEditError struct{ Err error }
+
+// Error preserves the validation diagnostic.
+func (e *InvalidEditError) Error() string { return e.Err.Error() }
+
+// Unwrap exposes the underlying validator error.
+func (e *InvalidEditError) Unwrap() error { return e.Err }
+
 // ErrRevisionConflict means a reviewed configuration has changed. Refresh before retrying.
 var ErrRevisionConflict = errors.New("configuration changed; refresh before saving")
 
@@ -56,19 +66,58 @@ type ProfileList[T SerialConnection | SSHConnection] struct {
 
 // ProfileStore operates on a single protocol file beside the selected global configuration.
 type ProfileStore[T SerialConnection | SSHConnection] struct {
-	path, protocol string
-	header         func(*T) *ProfileHeader
-	validate       func(T) error
+	path, defaultsPath, protocol string
+	header                       func(*T) *ProfileHeader
+	validate                     func(T) error
 }
 
 // SerialStore selects the ordinary serial profiles for the given global configuration path.
 func SerialStore(path string) ProfileStore[SerialConnection] {
-	return ProfileStore[SerialConnection]{filepath.Join(filepath.Dir(path), "connections", "serial.toml"), "serial", func(p *SerialConnection) *ProfileHeader { return &p.ProfileHeader }, validateSerialConnection}
+	return ProfileStore[SerialConnection]{filepath.Join(filepath.Dir(path), "connections", "serial.toml"), path, "serial", func(p *SerialConnection) *ProfileHeader { return &p.ProfileHeader }, validateSerialConnection}
 }
 
 // SSHStore selects the ordinary SSH profiles for the given global configuration path.
 func SSHStore(path string) ProfileStore[SSHConnection] {
-	return ProfileStore[SSHConnection]{filepath.Join(filepath.Dir(path), "connections", "ssh.toml"), "ssh", func(p *SSHConnection) *ProfileHeader { return &p.ProfileHeader }, validateSSHConnection}
+	return ProfileStore[SSHConnection]{filepath.Join(filepath.Dir(path), "connections", "ssh.toml"), path, "ssh", func(p *SSHConnection) *ProfileHeader { return &p.ProfileHeader }, validateSSHConnection}
+}
+
+// CheckDefaultsRevision verifies the separate defaults file used to display
+// inherited fields. Profile writes still compare their own revision under lock.
+func (s ProfileStore[T]) CheckDefaultsRevision(expected string) error {
+	d, err := ReadDefaults(s.defaultsPath)
+	if err != nil {
+		return err
+	}
+	if d.Revision != expected {
+		return ErrRevisionConflict
+	}
+	return nil
+}
+
+// ValidateDraft checks filled fields without requiring an unfinished draft to
+// have a name or endpoint. Saving still validates the complete protocol file.
+func (s ProfileStore[T]) ValidateDraft(draft T) error {
+	h := s.header(&draft)
+	if h.Name != "" && !validProfileName(h.Name) {
+		return errors.New("invalid profile name")
+	}
+	if err := validateDisplay(h.Display, s.protocol); err != nil {
+		return err
+	}
+	switch p := any(draft).(type) {
+	case SerialConnection:
+		if p.Port != "" {
+			return validateSerialConnection(p)
+		}
+		return p.SerialSettings.validate()
+	case SSHConnection:
+		return validateSSHFields(p, true)
+	}
+	return errors.New("unknown connection protocol")
+}
+
+func validProfileName(name string) bool {
+	return validProfileText(name) && !strings.HasPrefix(name, "CP-") && len(name) <= 128
 }
 
 func configBytes(path string) ([]byte, string, error) {
@@ -139,7 +188,7 @@ func (s ProfileStore[T]) check(list ProfileList[T]) error {
 		if !strings.HasPrefix(h.ID, prefix) || !profileIDSuffix.MatchString(strings.TrimPrefix(h.ID, prefix)) || ids[h.ID] {
 			return fmt.Errorf("connections[%d]: invalid or duplicate id", i)
 		}
-		if !validProfileText(h.Name) || strings.HasPrefix(h.Name, "CP-") || len(h.Name) > 128 || names[h.Name] {
+		if !validProfileName(h.Name) || names[h.Name] {
 			return fmt.Errorf("connections[%d]: invalid or duplicate name", i)
 		}
 		if h.ChannelID != "" && !ValidChannelID(h.ChannelID) {
@@ -183,7 +232,7 @@ func (s ProfileStore[T]) edit(ctx context.Context, revision string, change func(
 			return err
 		}
 		if err := s.check(current); err != nil {
-			return err
+			return &InvalidEditError{Err: err}
 		}
 		data, err := toml.Marshal(current)
 		if err != nil {

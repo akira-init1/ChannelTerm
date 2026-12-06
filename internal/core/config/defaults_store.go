@@ -91,7 +91,7 @@ func UpdateDefaults(ctx context.Context, path, revision string, edit func(*UserD
 			return err
 		}
 		if err := current.validate(); err != nil {
-			return err
+			return &InvalidEditError{Err: err}
 		}
 		data, err := toml.Marshal(current)
 		if err != nil {

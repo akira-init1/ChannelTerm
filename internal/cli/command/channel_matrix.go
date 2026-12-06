@@ -113,12 +113,6 @@ func showChannelList(ctx context.Context, c matrixConsole, catalog config.Channe
 					return false, c.details(row)
 				case "n":
 					value := cmd.Value
-					if !cmd.Assigned {
-						value, err = c.prompt(ctx, "New Channel name ("+interactive.CellText(row.Name)+"): ")
-						if err != nil || value == "" {
-							return false, err
-						}
-					}
 					return true, catalog.RenameReviewed(ctx, row, value)
 				case "d":
 					yes, err := c.confirm(ctx, fmt.Sprintf("Retire %s (%s) and remove its discovery entries? Its name stays reserved and live Sessions remain open. [y/N] ", interactive.CellText(row.Name), row.ID))
