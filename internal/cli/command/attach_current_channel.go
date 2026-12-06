@@ -35,6 +35,19 @@ func channelAction(key, label string) interactive.Field {
 	return interactive.Field{Key: key, Label: label, Kind: interactive.ActionField}
 }
 
+// channelOperator binds management reads and writes to this attachment's authenticated Host.
+func (s *mcpAttachSession) channelOperator(ctx context.Context) (context.Context, bool) {
+	client, ok := s.client.(*instanceMCPClient)
+	if !ok || client.management == nil {
+		return ctx, false
+	}
+	return context.WithValue(ctx, attachedManagementKey{}, client.management), true
+}
+
+func channelInspection(row mcpListedSession) app.CurrentChannelRequest {
+	return app.CurrentChannelRequest{Action: "inspect", SessionID: row.ID, Generation: row.Generation, Reference: row.Reference}
+}
+
 func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
 	return c.browse(d.ctx, func(c matrixConsole) (bool, error) {
 		p := interactive.Page{Title: "Current Channel", Prompt: "ChannelTerm:channel:current> ", Actions: matrixNavigation(), EmptyMessage: "Private connection. Channel management requires a verified shared Session."}
@@ -59,10 +72,10 @@ func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
 			p.Fields = []interactive.Field{{Label: "Channel"}, {Label: "Profile"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session"}}
 			p.Rows = []interactive.Row{{Cells: []string{bindingLabel(row), profile, row.Transport, row.Endpoint, row.Reference}}}
 			p.Summary = "Read-only. This Host's unrestricted operator credential is required."
-			client, allowed := view.client.(*instanceMCPClient)
-			if allowed && client.management != nil {
-				ctx = context.WithValue(ctx, attachedManagementKey{}, client.management)
-				q = app.CurrentChannelRequest{Action: "inspect", SessionID: row.ID, Generation: row.Generation, Reference: row.Reference}
+			var allowed bool
+			ctx, allowed = view.channelOperator(ctx)
+			if allowed {
+				q = channelInspection(row)
 				state, err := currentChannelRequest(ctx, endpoint, q)
 				if err != nil {
 					return false, err
@@ -98,12 +111,7 @@ func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
 				if current == nil {
 					return true, createChannelDraft(ctx, c.withParent(), endpoint, q, deviceEndpoint)
 				}
-				name := s.Value
-				if err := config.ValidateChannelName(name); err != nil {
-					return false, &fieldValueError{err}
-				}
-				q.Action, q.Expected, q.Name = "rename", current, name
-				return submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Rename %s to %s?", current.Name, name))
+				return renameCurrentChannel(ctx, c, endpoint, q, current, s.Value)
 			}
 			return false, errors.New("unknown Channel action")
 		})
@@ -129,9 +137,8 @@ func createChannelDraft(ctx context.Context, c matrixConsole, endpoint string, q
 			if name == "" {
 				return false, errors.New("enter a Channel name first")
 			}
-			q.Name, q.Action = name, "create"
 			var err error
-			finished, err = submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Create Channel %s and bind it to %s / %s?", name, deviceEndpoint, q.Reference))
+			finished, err = createAndBindCurrentChannel(ctx, c, endpoint, q, deviceEndpoint, name, false)
 			return finished, err
 		})
 		if err != nil || !refresh || finished {
@@ -186,13 +193,59 @@ func channelCatalogPage(ctx context.Context, c matrixConsole, endpoint string, q
 	})
 }
 
+func renameCurrentChannel(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest, current *config.SavedChannel, name string) (bool, error) {
+	if err := config.ValidateChannelName(name); err != nil {
+		return false, &fieldValueError{err}
+	}
+	q.Action, q.Expected, q.Name = "rename", current, name
+	return submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Rename %s to %s?", current.Name, name))
+}
+
+func createAndBindCurrentChannel(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest, port, name string, defaultYes bool) (bool, error) {
+	if err := config.ValidateChannelName(name); err != nil {
+		return false, &fieldValueError{err}
+	}
+	// A nickname can guide the operator to the candidate list, never select a binding.
+	q.Action = "catalog"
+	catalog, err := currentChannelRequest(ctx, endpoint, q)
+	if err != nil {
+		return false, err
+	}
+	if catalog.Current != nil {
+		return false, errors.New("Channel binding changed; refresh and review")
+	}
+	for _, saved := range catalog.Channels {
+		if saved.Name == name {
+			return false, errors.New("Channel name already exists. In Channel management choose Bind existing to review verified candidates")
+		}
+	}
+	body := fmt.Sprintf("Create and bind Channel\n\n  Channel:  %s\n  Protocol: Serial\n  Endpoint: %s\n  Session:  %s", interactive.CellText(name), interactive.CellText(port), interactive.CellText(q.Reference))
+	question := "Create and bind this Channel? [y/N] "
+	if defaultYes {
+		question = "Create and bind this Channel? [Y/n]: "
+	}
+	yes, err := c.confirmReview(ctx, nil, body, question, defaultYes)
+	if err != nil || !yes {
+		return false, err
+	}
+	q.Name, q.Action = name, "create"
+	return applyCurrentChannel(ctx, c, endpoint, q)
+}
+
 func submitCurrentChannel(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest, prompt string) (bool, error) {
 	yes, err := c.confirmAction(ctx, interactive.CellText(prompt)+" [y/N] ")
 	if err != nil || !yes {
 		return false, err
 	}
+	return applyCurrentChannel(ctx, c, endpoint, q)
+}
+
+func applyCurrentChannel(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest) (bool, error) {
 	v, err := currentChannelRequest(ctx, endpoint, q)
 	if err != nil {
+		if q.Action == "create" {
+			return false, fmt.Errorf("%w. If the name already exists, use Bind existing in Channel management", err)
+		}
 		return false, err
 	}
 	if q.Action == "create" {

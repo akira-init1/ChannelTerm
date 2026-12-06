@@ -77,7 +77,7 @@ func (c matrixConsole) editField(ctx context.Context, page interactive.Page, cmd
 	if f.Choices != "" {
 		fmt.Fprintf(&header, "Allowed values: %s\n", f.Choices)
 	}
-	header.WriteString("\nEnter: Apply    Esc: Cancel\n\n")
+	header.WriteString("\nEnter: Apply    Empty / Esc: Cancel\n\n")
 	for {
 		if err := draw(); err != nil {
 			return false, err
@@ -154,8 +154,13 @@ func (c matrixConsole) confirmAction(ctx context.Context, question string) (bool
 // confirmTargets takes the exact IDs used by the business preview, including
 // for bulk actions on pages which also contain ineligible discovered rows.
 func (c matrixConsole) confirmTargets(ctx context.Context, ids map[string]bool, body, question string) (bool, error) {
-	defaultYes := c.review != nil && c.review.booleanPreview != ""
-	if defaultYes {
+	return c.confirmReview(ctx, ids, body, question, false)
+}
+
+// confirmReview keeps the displayed target visible and accepts only a fresh decision.
+func (c matrixConsole) confirmReview(ctx context.Context, ids map[string]bool, body, question string, defaultYes bool) (bool, error) {
+	if c.review != nil && c.review.booleanPreview != "" {
+		defaultYes = true
 		body = strings.TrimSpace(c.review.booleanPreview + "\n" + body)
 		question = strings.Replace(question, "[y/N]", "[Y/n]", 1)
 	}

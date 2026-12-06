@@ -8,6 +8,12 @@
 
 If you already know the port, open it directly from your shell, for example `cterm serial COM8 --baud 115200` on Windows. Substitute your port and the rate your device uses.
 
+## Name the current shared connection
+
+Press Ctrl+], enter `2`, then enter `n=IMX6ULL` on **Current Connection**. For an unbound Session, check the proposed name, serial port and Session, then press Enter to create and bind the Channel. The refreshed table shows its assigned ID. If the name already exists, use `c` and **Bind existing** to review the candidates for this port.
+
+To rename a bound Channel, enter `n`, type the new name and answer `y` to confirm. An empty line or Esc cancels the editor. Renaming keeps the same connection and Channel ID.
+
 ## Edit a saved serial profile
 
 For a saved profile on row 2, enter `2b` to inspect its current baud rate. The arrows identify the row and its baud cell. Type `9600` and press Enter to save it for the next connection, or press Esc to return to the list. The quick form is `2b=9600`. In an attachment, open Settings with Ctrl+] then `5` and Enter. Enter `t`, review the proposed timestamp state and confirm with a fresh Enter or `y`.

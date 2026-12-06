@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
 )
 
 func publicHostLocation(endpoint string) string {
@@ -27,12 +28,15 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 		if d.menuView != nil {
 			endpoint = d.menuView.endpoint
 		}
-		page := interactive.Page{Title: "Current Connection", Prompt: "ChannelTerm:current> ", Property: true, Scope: "Scope: Current attachment", Fields: []interactive.Field{{Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Host"}}, Rows: []interactive.Row{{Cells: []string{"Serial", endpoint, "Private"}}}, Actions: matrixNavigation()}
+		page := interactive.Page{Title: "Current Connection", Prompt: "ChannelTerm:current> ", Property: true, Scope: "Scope: Current attachment", Summary: "Channel naming requires a shared Host registration.", Fields: []interactive.Field{{Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Host"}}, Rows: []interactive.Row{{Cells: []string{"Serial", endpoint, "Private"}}}, Actions: append([]interactive.Field{channelAction("c", "Channel management")}, matrixNavigation()...)}
+		if d.menuView != nil && d.menuView.profileID != "" {
+			page.Actions = append(page.Actions, channelAction("p", "Edit profile"))
+		}
 		for {
-			if d.menuView != nil && d.menuView.profileID != "" {
-				page.Actions = append([]interactive.Field{channelAction("p", "Edit profile")}, matrixNavigation()...)
-			}
-			back, err := c.interact(d.ctx, page, func(c matrixConsole, _ interactive.Selection) (bool, error) {
+			back, err := c.interact(d.ctx, page, func(c matrixConsole, s interactive.Selection) (bool, error) {
+				if s.Key == "c" {
+					return true, d.currentChannelPage(c)
+				}
 				path, err := d.configurationPath()
 				if err != nil {
 					return false, err
@@ -45,6 +49,7 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 		}
 	}
 	view := source.menuAttachment()
+	var inspectedBefore bool
 	return c.browse(d.ctx, func(c matrixConsole) (bool, error) {
 		row, err := view.reviewedRegistration(d.ctx)
 		if err != nil {
@@ -62,6 +67,34 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 			profileID = d.menuView.profileID
 		}
 		p := interactive.Page{Title: "Current Connection", Scope: row.Reference, Property: true, Prompt: "ChannelTerm:current> ", Fields: []interactive.Field{{Label: "Channel"}, {Label: "Channel ID"}, {Label: "Profile ID"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session ID"}, {Label: "Registration"}, {Label: "Host"}, {Label: "MCP endpoint"}}, Rows: []interactive.Row{{Cells: []string{bindingLabel(row), channelID, profileID, row.Transport, row.Endpoint, row.ID, row.Generation, host, publicHostLocation(view.endpoint)}}}, Actions: append([]interactive.Field{channelAction("c", "Channel management"), {Key: "e", Label: "Recent events", Kind: interactive.ActionField}, {Key: "d", Label: "Save diagnostics", Kind: interactive.ActionField}, {Key: "i", Label: "Control details", Kind: interactive.ActionField}}, matrixNavigation()...)}
+		operator, allowed := view.channelOperator(d.ctx)
+		q := channelInspection(row)
+		var inspected app.CurrentChannelView
+		if !allowed {
+			p.Summary = "Channel is read-only. Naming requires this Host's unrestricted operator credential."
+		} else {
+			inspected, err = currentChannelRequest(operator, view.endpoint, q)
+			if err != nil {
+				if inspectedBefore {
+					return false, err
+				}
+				p.Summary = "Cannot verify Channel management access or binding. Use c to inspect or r to refresh. " + interactive.CellText(err.Error())
+			} else {
+				inspectedBefore = true
+				p.Rows[0].Cells[0], p.Rows[0].Cells[1] = "Unbound", "Unavailable"
+				if inspected.Current != nil {
+					p.Rows[0].Cells[0], p.Rows[0].Cells[1] = inspected.Current.Name, inspected.Current.ID
+				}
+				switch {
+				case inspected.Current != nil || row.Transport == "serial" && row.Endpoint != "":
+					p.Fields[0] = interactive.Field{Key: "n", Label: "Channel", Kind: interactive.Value, ExampleValue: "IMX6ULL"}
+				case row.Transport == "ssh":
+					p.Summary = "SSH requires a saved Channel with a matching host key pin. Choose c, then Bind existing."
+				default:
+					p.Summary = "Direct Channel creation requires a verified serial endpoint. Choose c for Channel management."
+				}
+			}
+		}
 		if d.menuView != nil && d.menuView.profileID != "" {
 			p.Actions = append(p.Actions, channelAction("p", "Edit profile"))
 		}
@@ -79,6 +112,11 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 		}
 		refresh, err := c.interact(d.ctx, p, func(c matrixConsole, s interactive.Selection) (bool, error) {
 			switch s.Key {
+			case "n":
+				if inspected.Current != nil {
+					return renameCurrentChannel(operator, c, view.endpoint, q, inspected.Current, s.Value)
+				}
+				return createAndBindCurrentChannel(operator, c, view.endpoint, q, row.Endpoint, s.Value, true)
 			case "p":
 				path, err := d.configurationPath()
 				if err != nil {

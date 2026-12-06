@@ -582,6 +582,32 @@ func TestForegroundSSHCurrentChannelChecksPinAndReportsOwner(t *testing.T) {
 	if err != nil || v.Current != nil {
 		t.Fatal(v, err)
 	}
+	// Drive the same Current Connection page before and after pin verification.
+	page := func(lines []string) string {
+		t.Helper()
+		var output bytes.Buffer
+		console := matrixConsole{out: &output, prompt: func(_ context.Context, prompt string) (string, error) {
+			if len(lines) == 0 {
+				return "", io.EOF
+			}
+			line := lines[0]
+			lines = lines[1:]
+			return line, nil
+		}, freshLine: func(_ context.Context, prompt string) (string, error) {
+			if !strings.Contains(prompt, "Rename TestSSH to RenamedSSH? [y/N]") {
+				t.Fatal(prompt)
+			}
+			return "y", nil
+		}}
+		d := attachInputDispatcher{ctx: ctx, terminal: view}
+		if err := d.informationPage(console); err != nil {
+			t.Fatal(err)
+		}
+		return output.String()
+	}
+	if screen := page([]string{"n=TestSSH"}); !strings.Contains(screen, "matching host key pin") || strings.Contains(screen, "(n)") {
+		t.Fatal(screen)
+	}
 	catalog, err := config.DefaultChannelCatalog()
 	if err != nil {
 		t.Fatal(err)
@@ -628,4 +654,15 @@ func TestForegroundSSHCurrentChannelChecksPinAndReportsOwner(t *testing.T) {
 	if err != nil || v.Current == nil || v.Current.ID != saved.ID {
 		t.Fatal(v, err)
 	}
+	screen := page([]string{"n", "", "n", "RenamedSSH"})
+	for _, text := range []string{"Editing: Channel", "Current value: TestSSH", "Registration", "Channel renamed: TestSSH -> RenamedSSH.", "RenamedSSH"} {
+		if !strings.Contains(screen, text) {
+			t.Fatal(text, screen)
+		}
+	}
+	after, err := view.reviewedRegistration(ctx)
+	if err != nil || after.ID != row.ID || after.Generation != row.Generation || after.ProfileOrigin != row.ProfileOrigin || after.Binding == nil || after.Binding.ID != saved.ID || after.Binding.Name != "RenamedSSH" {
+		t.Fatal(after, err)
+	}
+
 }

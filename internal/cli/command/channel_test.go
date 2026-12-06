@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
@@ -105,6 +107,76 @@ func TestChannelBindingRequiresHumanAndExactLiveRegistration(t *testing.T) {
 	}
 	check("unbound")
 	t.Setenv(httpAuthTokenEnvVar, operator)
+	t.Run("Current Connection names a separate registration without borrowing grants", func(t *testing.T) {
+		stream, err := newAttachTestTransport().Connect(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		core, err := session.New("naming-fixture", stream)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := m.RegisterWithMetadata(core, session.SessionMetadata{Transport: "serial", Endpoint: "fixture-2"}); err != nil {
+			t.Fatal(err)
+		}
+		ref, _ := m.Reference(core.ID())
+		generation, _ := m.RegistrationIdentity(core.ID(), ref)
+		auth := context.WithValue(ctx, localHTTPTokenKey{}, operator)
+		view, err := newMCPAttachSession(auth, "http://"+listener.Addr().String()+"/custom", ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer view.Close()
+		d := attachInputDispatcher{ctx: ctx, terminal: view}
+		var out bytes.Buffer
+		inputs := []string{"n", "", "n", "Esc", "n=bench", "n=cancelled", "n", "new board", "n=quick rename"}
+		answers := []string{"n", "", "y"}
+		originalID := ""
+		c := matrixConsole{out: &out, prompt: func(_ context.Context, prompt string) (string, error) {
+			if len(inputs) == 0 {
+				return "", io.EOF
+			}
+			line := inputs[0]
+			inputs = inputs[1:]
+			if line == "Esc" {
+				return "", terminalinput.ErrPromptEscape
+			}
+			if line == "n=quick rename" {
+				_, originalID = m.RegistrationIdentity(core.ID(), ref)
+				if originalID == "" || originalID == resource.ID {
+					t.Fatal("unexpected binding before rename", originalID)
+				}
+			}
+			return line, nil
+		}, freshLine: func(_ context.Context, prompt string) (string, error) {
+			if len(answers) == 0 {
+				t.Fatal("unexpected confirmation", prompt)
+			}
+			answer := answers[0]
+			answers = answers[1:]
+			if answer == "y" && !strings.Contains(prompt, "Rename") || answer != "y" && !strings.Contains(prompt, "[Y/n]") {
+				t.Fatal(prompt)
+			}
+			return answer, nil
+		}}
+		if err := d.informationPage(c); err != nil {
+			t.Fatal(err)
+		}
+		for _, part := range []string{"> (n)", "Channel ID", "Profile ID", "Registration", "name already exists", "Create and bind Channel", "Channel created and bound", "Channel renamed: new board -> quick rename."} {
+			if !strings.Contains(out.String(), part) {
+				t.Fatal(part, out.String())
+			}
+		}
+		gen, id := m.RegistrationIdentity(core.ID(), ref)
+		saved, err := catalog.ByID(id)
+		if err != nil || len(inputs)+len(answers) != 0 || gen != generation || id != originalID || saved.Name != "quick rename" {
+			t.Fatal(gen, id, saved, err)
+		}
+		if rows, err := catalog.List(); err != nil || len(rows) != 2 {
+			t.Fatal("unexpected catalog after cancellation, collision or rename", rows, err)
+		}
+		check("unbound")
+	})
 	t.Run("operator inspects offline valve scope without opening the Host", func(t *testing.T) {
 		endpoint := "http://" + listener.Addr().String() + "/custom"
 		args := []string{"status", "--channel", resource.ID, "--endpoint", endpoint}
