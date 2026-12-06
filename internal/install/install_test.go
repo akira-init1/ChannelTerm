@@ -199,24 +199,47 @@ func TestManagerRollsBackProgramFilesWhenPathUpdateFails(t *testing.T) {
 	}
 }
 
-func TestCompareVersions(t *testing.T) {
-	for _, test := range []struct {
-		source    string
-		installed string
-		want      int
-	}{
-		{source: "1.2.4", installed: "1.2.3", want: 1},
-		{source: "v1.2.3", installed: "1.2.3", want: 0},
-		{source: "1.1.9", installed: "1.2.0", want: -1},
-		{source: "devel", installed: "1.2.0", want: 0},
-		{source: "1.2.0-rc.1", installed: "1.1.0", want: 0},
+func TestVersionPlan(t *testing.T) {
+	for _, test := range []struct{ target, installed, action string }{
+		{"1.2.4", "1.2.3", "Upgrade"}, {"v1.2.3", "1.2.3", "Reinstall"}, {"1.1.9", "1.2.0", "Downgrade"},
+		{"dev", "1.2.0", "Unknown"}, {"1.2.0-rc.1", "1.1.0", "Upgrade"}, {"1.0.0-rc.2", "1.0.0-rc.10", "Downgrade"},
+		{"1.0.0", "1.0.0-rc.9", "Upgrade"}, {"1.0.0+a", "1.0.0+b", "Reinstall"}, {"1.0.0-01", "1.0.0", "Unknown"},
 	} {
-		if got := compareVersions(test.source, test.installed); got != test.want {
-			t.Errorf("compareVersions(%q, %q) = %d, want %d", test.source, test.installed, got, test.want)
+		if got := versionPlan(test.target, Manifest{Version: test.installed, BinarySHA256: "old"}, true, "new"); got.Action != test.action {
+			t.Errorf("%s -> %s: %v", test.installed, test.target, got)
 		}
 	}
 }
 
+func TestUnknownVersionReviewAndResourceFailurePreserveInstall(t *testing.T) {
+	manager, _ := newTestManager(t, "devel", "previous")
+	first, err := manager.Install(InstallOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(manager.sourcePath, []byte("replacement"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = manager.Install(InstallOptions{AllowDowngrade: true}); err == nil {
+		t.Fatal("unknown version implicitly accepted")
+	}
+	var reviewed bool
+	_, err = manager.Install(InstallOptions{Review: func(plan InstallPlan) error {
+		reviewed = plan.Action == "Unknown" && plan.Installed == "devel"
+		return nil
+	}, SyncRegistry: func(dir string) ([]string, error) { return nil, errors.New("resource publication failed") }})
+	if !reviewed || err == nil || !strings.Contains(err.Error(), "resource publication failed") {
+		t.Fatal(reviewed, err)
+	}
+	b, err := os.ReadFile(first.Binary)
+	if err != nil || string(b) != "previous" {
+		t.Fatal(string(b), err)
+	}
+	m, exists, err := loadManifest(first.Manifest)
+	if err != nil || !exists || verifyOwnedBinary(m) != nil || verifyAlias(m.BinaryPath, m.AliasPath, m.AliasKind) != nil {
+		t.Fatal(m, err)
+	}
+}
 func newTestManager(t *testing.T, version, sourceContent string) (*Manager, *memoryPathEditor) {
 	t.Helper()
 	root := t.TempDir()

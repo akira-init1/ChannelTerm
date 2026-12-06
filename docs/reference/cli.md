@@ -332,9 +332,12 @@ environment-change notification. Existing processes retain their old environment
 may be required. `--no-path` skips PATH management. Uninstall removes a PATH entry or shell block
 only when the installation manifest proves ChannelTerm added it and the recorded block is unchanged.
 
-Before updating, the installer verifies its recorded binary SHA-256. Valid three-component semantic
-versions are compared: a downgrade requires `--allow-downgrade`; development, custom, and prerelease
-version strings are treated as unordered and may be reinstalled. A file that exists without an
+Before changing programs, the installer verifies ownership and prints the installed version, the
+running executable's target version and the action. Semantic precedence includes prerelease
+identifiers and ignores build metadata. A downgrade requires a positive answer or
+`--allow-downgrade`. When versions cannot be ordered (for example, two different development
+binaries), replacement requires a positive answer even with that flag. An identical development
+binary with the same recorded version can be reinstalled directly. A file that exists without an
 installation manifest is never silently overwritten. `--adopt` accepts an existing regular command
 only when its SHA-256 matches the running binary, or an existing short-command link only when it
 already resolves to the standard installed command. Directories and unrelated files are rejected.
@@ -351,6 +354,13 @@ The manifest records build provenance, expected command paths, the installed SHA
 and only the PATH change made by ChannelTerm. Paths loaded from it must still match the platform's
 standard layout before any deletion occurs.
 
+Install also publishes the bundled Agent JSON next to the default configuration. Its separate
+registry baseline records hashes of files actually installed or explicitly restored. An update
+replaces an existing file only if it matches its previous baseline. Install reports modified,
+custom, retired, disabled and untracked definitions. A missing bundled file is supplied again.
+Close running Windows commands before upgrading from the downloaded executable. Use the printed
+command path if another installation appears earlier on PATH.
+
 Ordinary `uninstall` removes the two commands, the installer-owned PATH change, and `install.json`;
 it preserves `config.toml`, `state.json`, and `http-auth-token`. `--purge` additionally removes those
 known default files, the two protocol files in `connections/`, and their lock files after the user answers `y` or `Y` to the `[y/N]` prompt.
@@ -366,6 +376,33 @@ alias, a newer installed release without `--allow-downgrade`, malformed existing
 unsafe manifest path, inability to modify PATH, and an absent or malformed installation manifest
 during uninstall.
 
+## Agent registry
+
+`cterm registry path` prints the effective per-user directory. The portable binary uses it too.
+Each `ID/agent.json` replaces the complete bundled definition of that ID or adds a custom client.
+A disabled draft or invalid override excludes that client from discovery. Deleting the external
+file restores bundled behavior on the next scan. The desktop bridge uses the released definitions.
+
+| Command | Result |
+| --- | --- |
+| `cterm registry list` | Lists ID, source, schema version for valid entries, and per-file errors. |
+| `cterm registry validate [ID]` | Checks JSON, duplicate keys, the bundled schema and capability rules. A disabled or invalid selection returns an error. No client process runs. |
+| `cterm registry add ID` | Creates a disabled custom draft. Existing and bundled IDs are reserved. |
+| `cterm registry export ID` | Writes an absent bundled definition and records its baseline. |
+| `cterm registry reset ID` | After confirmation, saves changed contents as a unique sibling backup and restores the bundled bytes and baseline. |
+
+An unreadable installation baseline prevents automatic replacement of existing files. An interrupted
+update can leave a file whose hash differs from the recorded one. Inspect it and use a confirmed
+reset to resume tracking that definition. For a damaged baseline, keep a copy before moving it
+aside. Subsequent installs conservatively preserve existing files without ownership evidence.
+If replacement stops while moving a definition, inspect `agent.json.update/previous` beside it.
+Keep copies of both versions if present. Restore the desired file as `agent.json`, move the
+pending directory aside and validate before retrying. The same recovery applies to `schema.json.update`.
+Registry publication uses same-filesystem hard links for exclusive creation. On a filesystem that
+cannot create them, publication returns a filesystem error. The embedded registry is available for
+portable use.
+See the [custom Agent walkthrough](../getting-started/mcp-server.md#add-a-custom-agent).
+
 ## `init`
 
 Purpose: discover supported local MCP clients and install a ChannelTerm MCP server entry, or print
@@ -373,7 +410,7 @@ the exact client-specific configuration for a selected transport.
 
 ```text
 channelterm init --mcp
-channelterm init --mcp-show [codex|claude|opencode|zoo|pi|private]
+channelterm init --mcp-show [CLIENT]
 channelterm init --mcp-help
 ```
 
@@ -384,6 +421,7 @@ a confirmation for that one product. `Manual` displays a guide. `N/A` means expl
 unsupported and `Unknown` means the capability could not be established. A PATH hit with
 missing help markers is `Incompatible`. Failed version or help checks show `Unknown`.
 
+`A` creates a disabled custom Agent draft from its ID, display name and executable name.
 `M` opens general connection instructions, including when the first table is empty. Use `B`
 to go back and `Q` to quit. At confirmation, Enter or Y accepts and N goes back. EOF exits
 without accepting a pending confirmation. Scripts that used to pipe just a transport into

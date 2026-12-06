@@ -315,6 +315,10 @@ The default directory is the platform directory returned by Go's `os.UserConfigD
 `channelterm`.
 
 - User configuration: `config.toml`
+- CLI Agent definitions and editor schema: `registry/<id>/agent.json`, `registry/schema.json`.
+  The install hashes in `registry/.install-baseline.json` govern updates. The CLI validates against
+  its embedded schema. Both ordinary uninstall and purge preserve the registry.
+  [Management commands](cli.md#agent-registry).
 - Managed device identity state: `state.json`
 - Protocol files: `connections/serial.toml` and `connections/ssh.toml`
 - Host policy: `host-policy.toml` alongside its HTTP identity

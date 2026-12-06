@@ -222,7 +222,10 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runInit(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "install" {
-		return runInstall(args[1:], output)
+		return runInstall(args[1:], input, output)
+	}
+	if len(args) > 0 && args[0] == "registry" {
+		return runRegistry(args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "uninstall" {
 		return runUninstall(args[1:], input, output)
@@ -257,6 +260,7 @@ Observation and setup:
   events | diagnostics | task  Inspect activity, collect diagnostics or review interruptions
   mcp | init                   Run a Host or configure an MCP client
   install | uninstall          Manage the per-user installation
+  registry                     List, validate or manage local Agent definitions
   rsp-client                   Relay an authenticated external GDB connection
   version | help               Print version information or this help
 
@@ -334,7 +338,7 @@ func runInitWithAdapters(ctx context.Context, args []string, input io.Reader, ou
 		fmt.Fprintln(output, "                  Each identity has a distinct Bearer credential. Default URL: http://127.0.0.1:37099/mcp.")
 		fmt.Fprintln(output, "  stdio           Each MCP client launches a local channelterm mcp child process over stdin/stdout.")
 		fmt.Fprintln(output)
-		fmt.Fprintln(output, "Interactive setup: init --mcp [--agent-id ID]. Select a numbered HTTP (a) or stdio (b) cell. L lists all Agents, M opens manual setup, Q quits.")
+		fmt.Fprintln(output, "Interactive setup: init --mcp [--agent-id ID]. Select a numbered HTTP (a) or stdio (b) cell. L lists all Agents, M opens manual setup, A creates a custom Agent draft, Q quits.")
 		fmt.Fprintln(output, "Manual/private/remote: agent add --type private --name NAME --credential-file NEW_FILE, then init --mcp-show --agent-id ID.")
 		fmt.Fprintln(output, "The Agent MCP URL requires an Agent credential. CLI and Electron select the human operator route automatically.")
 		fmt.Fprintln(output, "Only issuance delivers a secret. Use agent rotate --credential-file NEW_FILE ID to reissue, agent revoke ID to disable access.")
@@ -361,41 +365,67 @@ func runInitWithAdapters(ctx context.Context, args []string, input io.Reader, ou
 	if *install && flags.NArg() != 0 {
 		return fmt.Errorf("unexpected init argument %q", flags.Arg(0))
 	}
+	products, err := effectiveProducts(output)
+	if err != nil {
+		return err
+	}
 	if *install {
-		products, err := initmcp.Products()
-		if err != nil {
-			return err
-		}
+		fmt.Fprintln(output, registryTrust)
 		return runSetupMenu(ctx, input, output, *target, *id, products, adapters)
 	}
 	transport, err := promptMCPTransport(input, output)
 	if err != nil {
 		return err
 	}
-	selected := adapters
+	// Keep legacy template-only clients while suppressing file adapters removed
+	// by a full external replacement or a disabled official definition.
+	builtins, err := initmcp.Products()
+	if err != nil {
+		return err
+	}
+	enabled := map[string]bool{}
+	for _, p := range builtins {
+		if p.Repair != nil {
+			enabled[p.Repair.Adapter] = false
+		}
+	}
+	for _, p := range products {
+		if p.Repair != nil {
+			enabled[p.Repair.Adapter] = true
+		}
+	}
+	var selected []initmcp.Adapter
+	for _, a := range adapters {
+		if ok, managed := enabled[a.ID()]; !managed || ok {
+			selected = append(selected, a)
+		}
+	}
 	format := strings.ToLower(strings.TrimSpace(flags.Arg(0)))
+	if transport == initmcp.TransportStdio && (*id != "" || *target != "") {
+		return errors.New("selected Agent options require HTTP")
+	}
 	if format != "" {
 		client := format
-		adapterRequired := true
-		if transport == initmcp.TransportStreamableHTTP {
-			products, err := initmcp.Products()
-			if err != nil {
-				return err
+		adapterRequired := transport != initmcp.TransportStreamableHTTP || format != "private"
+		for _, p := range products {
+			if format != p.ID {
+				continue
 			}
-			adapterRequired = format != "private"
-			for _, p := range products {
-				if format == p.ID {
-					if p.Repair != nil {
-						client = p.Repair.Adapter
-					} else {
-						adapterRequired = false
-					}
-					break
+			if transport == initmcp.TransportStdio && p.Stdio != "adapter" {
+				if p.Stdio != "manual" {
+					return errors.New("this Agent has no declared stdio setup")
 				}
+				menu := setupMenu{out: output, stdio: initmcp.DefaultEndpoint()}
+				return menu.guide(setupCell{transport: transport, row: initmcp.Discovery{Product: p}})
 			}
+			adapterRequired = p.Repair != nil
+			if adapterRequired {
+				client = p.Repair.Adapter
+			}
+			break
 		}
 		if adapterRequired {
-			selected, err = selectMCPAdapters(adapters, client)
+			selected, err = selectMCPAdapters(selected, client)
 			if err != nil {
 				return err
 			}
@@ -405,10 +435,7 @@ func runInitWithAdapters(ctx context.Context, args []string, input io.Reader, ou
 	}
 	endpoint := initmcp.DefaultEndpoint()
 	if transport == initmcp.TransportStreamableHTTP {
-		return showAgentTemplates(ctx, output, *target, *id, format, selected)
-	}
-	if *id != "" || *target != "" {
-		return errors.New("selected Agent options require HTTP")
+		return showAgentTemplates(ctx, output, *target, *id, format, selected, products)
 	}
 
 	type renderedExample struct {

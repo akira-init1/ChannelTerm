@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 
+	initmcp "github.com/akira-init1/ChannelTerm/internal/init/mcp"
 	selfinstall "github.com/akira-init1/ChannelTerm/internal/install"
 )
 
@@ -28,15 +29,15 @@ func newInstallationManager() (installationManager, error) {
 	})
 }
 
-func runInstall(args []string, output io.Writer) error {
+func runInstall(args []string, input io.Reader, output io.Writer) error {
 	manager, err := newInstallationManager()
 	if err != nil {
 		return fmt.Errorf("initialize installer: %w", err)
 	}
-	return runInstallWithManager(args, output, manager)
+	return runInstallWithManager(args, input, output, manager)
 }
 
-func runInstallWithManager(args []string, output io.Writer, manager installationManager) error {
+func runInstallWithManager(args []string, input io.Reader, output io.Writer, manager installationManager) error {
 	flags := flag.NewFlagSet("install", flag.ContinueOnError)
 	flags.SetOutput(output)
 	noPath := flags.Bool("no-path", false, "install commands without modifying the current-user PATH")
@@ -61,6 +62,17 @@ func runInstallWithManager(args []string, output io.Writer, manager installation
 		NoPath:         *noPath,
 		Adopt:          *adopt,
 		AllowDowngrade: *allowDowngrade,
+		SyncRegistry:   initmcp.SyncRegistry,
+		Review: func(plan selfinstall.InstallPlan) error {
+			fmt.Fprintf(output, "Installed version : %s\nTarget version    : %s\nAction            : %s\n", plan.Installed, plan.Target, plan.Action)
+			if plan.Action == "Unknown" || (plan.Action == "Downgrade" && !*allowDowngrade) {
+				fmt.Fprintln(output, "Configuration compatibility may be affected.")
+				if !confirmRegistryAction(input, output, "Continue "+plan.Action+"? [y/N]: ") {
+					return errors.New("installation cancelled")
+				}
+			}
+			return nil
+		},
 	})
 	if err != nil {
 		return err
@@ -70,6 +82,9 @@ func runInstallWithManager(args []string, output io.Writer, manager installation
 	fmt.Fprintf(output, "  short:    %s\n", result.Alias)
 	fmt.Fprintf(output, "  manifest: %s\n", result.Manifest)
 	fmt.Fprintf(output, "  config:   %s\n", result.Configuration)
+	for _, row := range result.Registry {
+		fmt.Fprintln(output, "  "+row)
+	}
 	if result.PathChanged {
 		fmt.Fprintln(output, "PATH was updated. Open a new terminal before using channelterm or cterm by name.")
 	}

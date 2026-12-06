@@ -67,6 +67,8 @@ go build ./cmd/channelterm
 `channelterm uninstall --purge`는 명시적으로 확인한 뒤에만 설정, 장치 상태 및 로컬 HTTP 인증 정보를
 삭제합니다.
 
+설치 시 현재 버전과 대상 버전이 표시되며 수정한 에이전트 정의는 보존됩니다. `cterm registry list`로 정의를 확인하고 `cterm registry add my-agent`로 사용자 정의 초안을 만들 수 있습니다. [에이전트 레지스트리](docs/reference/cli.md#agent-registry).
+
 지원되는 데스크톱 대상은 Windows, Linux, macOS의 amd64/arm64입니다. 자세한 내용은
 [소스에서 빌드 및 설치](docs/getting-started/build.md),
 [`install` / `uninstall` 전체 계약](docs/reference/cli.md#install-and-uninstall),

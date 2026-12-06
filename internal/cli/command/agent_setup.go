@@ -21,7 +21,7 @@ func agentEndpoint(target string) string {
 	return httpEndpoint(defaultMCPListen, defaultMCPPath)
 }
 
-func showAgentTemplates(ctx context.Context, out io.Writer, target, id, format string, adapters []initmcp.Adapter) error {
+func showAgentTemplates(ctx context.Context, out io.Writer, target, id, format string, adapters []initmcp.Adapter, products []initmcp.Product) error {
 	endpoint := agentEndpoint(target)
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
@@ -46,10 +46,6 @@ func showAgentTemplates(ctx context.Context, out io.Writer, target, id, format s
 	fmt.Fprintln(out, "Replace <AGENT_CREDENTIAL> privately. Literal Authorization headers store the credential in clear text.")
 	e := initmcp.Endpoint{Transport: initmcp.TransportStreamableHTTP, URL: endpoint, Headers: map[string]string{"Authorization": "Bearer <AGENT_CREDENTIAL>"}}
 	if err := e.Validate(); err != nil {
-		return err
-	}
-	products, err := initmcp.Products()
-	if err != nil {
 		return err
 	}
 	byAdapter := make(map[string]initmcp.Product)

@@ -34,7 +34,7 @@ func TestRunInstallParsesSafetyOptionsAndReportsPaths(t *testing.T) {
 		Action: "updated", Binary: "bin/channelterm", Alias: "bin/cterm", Manifest: "state/install.json", Configuration: "config/config.toml", PathChanged: true,
 	}}
 	var output bytes.Buffer
-	if err := runInstallWithManager([]string{"--adopt", "--allow-downgrade"}, &output, manager); err != nil {
+	if err := runInstallWithManager([]string{"--adopt", "--allow-downgrade"}, strings.NewReader(""), &output, manager); err != nil {
 		t.Fatal(err)
 	}
 	if !manager.installOptions.Adopt || !manager.installOptions.AllowDowngrade {
@@ -82,7 +82,7 @@ func TestRunUninstallRequiresExplicitPurgeConfirmation(t *testing.T) {
 
 func TestRunInstallAndUninstallRejectUnexpectedArguments(t *testing.T) {
 	manager := &fakeInstallationManager{err: errors.New("must not be called")}
-	if err := runInstallWithManager([]string{"extra"}, &bytes.Buffer{}, manager); err == nil || !strings.Contains(err.Error(), "unexpected") {
+	if err := runInstallWithManager([]string{"extra"}, strings.NewReader(""), &bytes.Buffer{}, manager); err == nil || !strings.Contains(err.Error(), "unexpected") {
 		t.Errorf("install argument error = %v", err)
 	}
 	if err := runUninstallWithManager([]string{"--yes"}, strings.NewReader(""), &bytes.Buffer{}, manager); err == nil || !strings.Contains(err.Error(), "only with --purge") {

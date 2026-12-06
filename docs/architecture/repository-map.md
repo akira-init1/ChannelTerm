@@ -97,7 +97,9 @@ The main ownership distinctions are deliberate:
   schemas.
 - **Adapter:** `cmd/channelterm`, `internal/cli`, and `internal/mcp` own process composition and
   external protocol or presentation concerns. `internal/init/mcp` owns local MCP-client
-  configuration discovery and installation. `internal/install` owns per-user executable placement,
+  configuration discovery, embedded schema validation, effective CLI Agent definitions and
+  hash-based publication of registry JSON. CLI composition supplies the resource update to the
+  installer. `internal/install` owns per-user executable placement,
   short-command aliases, PATH changes, and the installation ownership manifest. These packages may
   depend inward; Core may not depend on them.
 - **Shared presentation data:** `internal/cli/highlight/defaults.json` owns the versioned default

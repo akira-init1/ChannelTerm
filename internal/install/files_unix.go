@@ -3,6 +3,7 @@
 package install
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -20,8 +21,7 @@ func installAlias(binaryPath, aliasPath string) (string, bool, error) {
 	if err := os.MkdirAll(filepath.Dir(aliasPath), 0o755); err != nil {
 		return "", false, fmt.Errorf("create short-command directory: %w", err)
 	}
-	temporary := aliasPath + ".channelterm-new"
-	_ = os.Remove(temporary)
+	temporary := aliasPath + ".channelterm-" + rand.Text()
 	target, err := filepath.Rel(filepath.Dir(aliasPath), binaryPath)
 	if err != nil {
 		return "", false, fmt.Errorf("resolve relative short-command target: %w", err)

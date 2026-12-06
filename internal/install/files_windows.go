@@ -32,12 +32,10 @@ func replaceFile(source, destination string) error {
 func installAlias(binaryPath, aliasPath string) (string, bool, error) {
 	// Windows locks a running executable. When invoked through cterm.exe, keep
 	// an already-correct alias and require another source for an actual update.
+	if verifyAlias(binaryPath, aliasPath, "copy") == nil {
+		return "copy", false, nil
+	}
 	if current, err := os.Executable(); err == nil && pathEqual(current, aliasPath) {
-		binaryHash, binaryErr := hashFile(binaryPath)
-		aliasHash, aliasErr := hashFile(aliasPath)
-		if binaryErr == nil && aliasErr == nil && binaryHash == aliasHash {
-			return "copy", false, nil
-		}
 		return "", false, fmt.Errorf("cannot replace the running short command %q; run channelterm install from a downloaded executable or the full channelterm command", aliasPath)
 	}
 	if err := copyExecutableAtomic(binaryPath, aliasPath); err != nil {
@@ -51,6 +49,9 @@ func installAlias(binaryPath, aliasPath string) (string, bool, error) {
 func verifyAlias(binaryPath, aliasPath, kind string) error {
 	if kind != "copy" {
 		return fmt.Errorf("unsupported Windows short-command kind %q", kind)
+	}
+	if info, err := os.Lstat(aliasPath); err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("expected regular short command at %q", aliasPath)
 	}
 	binaryHash, err := hashFile(binaryPath)
 	if err != nil {

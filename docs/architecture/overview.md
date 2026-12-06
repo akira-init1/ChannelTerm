@@ -53,6 +53,11 @@ adds, and records that ownership in a platform-local manifest. It reuses `intern
 initialize or purge known configuration files, but it does not define configuration semantics and
 does not participate in terminal runtime data flow.
 
+CLI composition connects that transaction to the Agent registry publisher in `internal/init/mcp`.
+The publisher tracks its own JSON hashes. CLI discovery resolves complete per-user definitions
+against the embedded schema before constructing selectable products. The Electron bridge loads
+the bundled definitions. [Registry ownership and update rules](../reference/cli.md#agent-registry).
+
 `internal/mcp` converts the protocol-neutral Tool Registry to MCP stdio or Streamable HTTP. MCP
 transport disconnects do not own Session lifecycle. `internal/mcp/terminal` owns public tool names,
 JSON-shaped schemas, encoding, and result translation; it calls `internal/core/app.Application` for

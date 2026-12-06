@@ -3,6 +3,7 @@
 package install
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -47,12 +48,9 @@ func (windowsPathEditor) Ensure(entry string, previous *PathRecord) (PathRecord,
 	}
 	updated := entry
 	if value != "" {
-		updated = strings.TrimRight(value, ";") + ";" + entry
+		updated = value + ";" + entry
 	}
-	if err := setRegistryPath(key, valueType, updated); err != nil {
-		return PathRecord{}, false, err
-	}
-	if err := broadcastEnvironmentChange(); err != nil {
+	if err := updateWindowsPath(key, value, valueType, err == registry.ErrNotExist, updated); err != nil {
 		return PathRecord{}, false, err
 	}
 	return PathRecord{Managed: true, Entry: entry, Scope: "user"}, true, nil
@@ -90,20 +88,34 @@ func (windowsPathEditor) Remove(record PathRecord) (bool, error) {
 			removed = true
 			continue
 		}
-		if part != "" {
-			kept = append(kept, part)
-		}
+		kept = append(kept, part)
 	}
 	if !removed {
 		return false, nil
 	}
-	if err := setRegistryPath(key, valueType, strings.Join(kept, ";")); err != nil {
-		return false, err
-	}
-	if err := broadcastEnvironmentChange(); err != nil {
+	if err := updateWindowsPath(key, value, valueType, false, strings.Join(kept, ";")); err != nil {
 		return false, err
 	}
 	return true, nil
+}
+
+// Restore the original value and type if notification fails after a write.
+// Leave intervening user edits alone.
+func updateWindowsPath(key registry.Key, old string, kind uint32, missing bool, updated string) error {
+	if err := setRegistryPath(key, kind, updated); err != nil {
+		return err
+	}
+	if err := broadcastEnvironmentChange(); err != nil {
+		current, _, readErr := key.GetStringValue("Path")
+		if readErr != nil || current != updated {
+			return errors.Join(err, errors.New("user PATH changed during notification; inspect the current value"), readErr)
+		}
+		if missing {
+			return errors.Join(err, key.DeleteValue("Path"))
+		}
+		return errors.Join(err, setRegistryPath(key, kind, old))
+	}
+	return nil
 }
 
 func setRegistryPath(key registry.Key, valueType uint32, value string) error {

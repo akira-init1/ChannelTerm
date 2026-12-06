@@ -77,6 +77,14 @@ func runSetupMenu(ctx context.Context, input io.Reader, out io.Writer, target, i
 }
 
 func (m setupMenu) ask(ctx context.Context, prompt string, fresh bool) (string, error) {
+	line, err := m.readLine(ctx, prompt, fresh)
+	if errors.Is(err, terminalinput.ErrPromptEscape) {
+		return "b", nil
+	}
+	return strings.ToLower(line), err
+}
+
+func (m setupMenu) readLine(ctx context.Context, prompt string, fresh bool) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -89,9 +97,6 @@ func (m setupMenu) ask(ctx context.Context, prompt string, fresh bool) (string, 
 			var b []byte
 			b, err = terminalinput.ReadMatrixLine(ctx, m.terminal, m.out, prompt)
 			line = string(b)
-		}
-		if errors.Is(err, terminalinput.ErrPromptEscape) {
-			return "b", nil
 		}
 		if err != nil {
 			return "", err
@@ -108,7 +113,7 @@ func (m setupMenu) ask(ctx context.Context, prompt string, fresh bool) (string, 
 		}
 		line = m.scan.Text()
 	}
-	return strings.ToLower(strings.TrimSpace(line)), ctx.Err()
+	return strings.TrimSpace(line), ctx.Err()
 }
 
 type setupCell struct {
@@ -150,7 +155,7 @@ func (m setupMenu) table(rows []initmcp.Discovery, all bool) map[string]setupCel
 	} else {
 		fmt.Fprintln(m.out, "[L] List all supported agents")
 	}
-	fmt.Fprintln(m.out, "[M] Manual configuration\n[Q] Quit")
+	fmt.Fprintln(m.out, "[M] Manual configuration\n[A] Add custom agent\n[Q] Quit")
 	return choices
 }
 
@@ -167,6 +172,15 @@ func (m setupMenu) browse(ctx context.Context, rows []initmcp.Discovery, nFound 
 			return err
 		}
 		switch line {
+		case "a":
+			if err := m.addCustom(ctx); err != nil {
+				if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) {
+					return err
+				}
+				if !errors.Is(err, terminalinput.ErrPromptEscape) {
+					fmt.Fprintln(m.out, err)
+				}
+			}
 		case "q":
 			return nil
 		case "l":
@@ -198,6 +212,32 @@ func (m setupMenu) browse(ctx context.Context, rows []initmcp.Discovery, nFound 
 			}
 		}
 	}
+}
+
+func (m setupMenu) addCustom(ctx context.Context) error {
+	fmt.Fprintln(m.out, "Add custom agent")
+	id, err := m.readLine(ctx, "Agent ID: ", false)
+	if err != nil {
+		return err
+	}
+	name, err := m.readLine(ctx, "Display name: ", false)
+	if err != nil {
+		return err
+	}
+	exe, err := m.readLine(ctx, "Executable: ", false)
+	if err != nil {
+		return err
+	}
+	dir, err := initmcp.RegistryPath()
+	if err != nil {
+		return err
+	}
+	path, err := initmcp.AddDefinition(dir, id, name, exe)
+	if err != nil {
+		return err
+	}
+	printDraft(m.out, id, path)
+	return nil
 }
 
 func (m setupMenu) confirmSetup(ctx context.Context, cell setupCell) (bool, error) {
@@ -346,6 +386,9 @@ func (m setupMenu) apply(ctx context.Context, cell setupCell) error {
 		return errors.New("another MCP setup is active")
 	}
 	defer lock.Close()
+	if err := cell.row.Product.CheckDefinition(); err != nil {
+		return err
+	}
 	row := cell.row.Product.Discover(ctx, m.adapters)
 	mode := row.HTTP
 	if cell.transport == initmcp.TransportStdio {

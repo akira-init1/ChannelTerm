@@ -31,12 +31,15 @@ func (unixPathEditor) Ensure(entry string, previous *PathRecord) (PathRecord, bo
 		if err := validateUnixPathRecord(*previous); err != nil {
 			return PathRecord{}, false, err
 		}
-		data, err := os.ReadFile(previous.ShellFile)
+		data, err := readShellFile(previous.ShellFile)
 		if err == nil && strings.Contains(string(data), previous.Block) {
 			return *previous, false, nil
 		}
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return PathRecord{}, false, err
+		}
+		if strings.Contains(string(data), pathBlockStart) || strings.Contains(string(data), pathBlockEnd) {
+			return PathRecord{}, false, fmt.Errorf("modified PATH block in %q; review it before repairing", previous.ShellFile)
 		}
 		created, err := appendPathBlock(previous.ShellFile, previous.Block)
 		if err != nil {
@@ -55,7 +58,7 @@ func (unixPathEditor) Ensure(entry string, previous *PathRecord) (PathRecord, bo
 	}
 	shellFile, fish := unixShellFile(home)
 	block := unixPathBlock(entry, fish)
-	data, readErr := os.ReadFile(shellFile)
+	data, readErr := readShellFile(shellFile)
 	if readErr == nil && strings.Contains(string(data), pathBlockStart) {
 		return PathRecord{}, false, fmt.Errorf("ChannelTerm PATH marker already exists in %q without an installation ownership record", shellFile)
 	}
@@ -88,7 +91,7 @@ func (unixPathEditor) Remove(record PathRecord) (bool, error) {
 	if err := validateUnixPathRecord(record); err != nil {
 		return false, err
 	}
-	data, err := os.ReadFile(record.ShellFile)
+	data, err := readShellFile(record.ShellFile)
 	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
@@ -157,7 +160,7 @@ func unixPathBlock(entry string, fish bool) string {
 // appendPathBlock atomically appends a block while preserving existing mode
 // bits and reports whether it created the startup file.
 func appendPathBlock(path, block string) (bool, error) {
-	data, err := os.ReadFile(path)
+	data, err := readShellFile(path)
 	created := errors.Is(err, os.ErrNotExist)
 	if err != nil && !created {
 		return false, err
@@ -175,6 +178,17 @@ func appendPathBlock(path, block string) (bool, error) {
 		return false, err
 	}
 	return created, nil
+}
+
+func readShellFile(path string) ([]byte, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("expected ordinary shell file %q; use --no-path for a linked profile", path)
+	}
+	return os.ReadFile(path)
 }
 
 // pathContains compares individual PATH elements using platform path rules.

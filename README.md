@@ -64,6 +64,8 @@ initializes a missing minimal configuration. Open a new terminal when it reports
 data; `channelterm uninstall --purge` requires explicit confirmation before deleting configuration,
 device state, and the local HTTP credential.
 
+Installation shows the current and target versions and preserves edited Agent definitions. Use `cterm registry list` to inspect them or `cterm registry add my-agent` to create a custom draft. [Agent registry](docs/reference/cli.md#agent-registry).
+
 Supported desktop targets are Windows, Linux, and macOS on amd64/arm64. See [Build and install from source](docs/getting-started/build.md), the exact
 [`install` / `uninstall` contract](docs/reference/cli.md#install-and-uninstall), and
 [configuration locations](docs/reference/configuration.md). Repository checks and cross-build

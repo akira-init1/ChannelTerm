@@ -93,6 +93,42 @@ connection fields to translate into the client's own settings. For a client-spec
 run `channelterm init --mcp-show codex` and choose HTTP or stdio. Local registration readback
 checks the saved settings. Live connection testing is a separate step.
 
+### Add a custom Agent
+
+Run `cterm registry add my-agent`, or select **A** in `cterm init --mcp` to enter a
+display name and executable. Edit the reported file. A minimal reviewed definition for
+a client that accepts `--version` and `--help` and needs manual stdio setup is:
+
+```json
+{
+  "schemaVersion": 1,
+  "draft": false,
+  "id": "my-agent",
+  "name": "My Agent",
+  "executable": "my-agent",
+  "stdio": "manual",
+  "auth": [],
+  "operations": [],
+  "commands": { "version": ["--version"], "capability": ["--help"] }
+}
+```
+
+Run `cterm registry validate my-agent`, then reopen `cterm init --mcp`. Use **L** if
+the executable is missing from PATH. To preview the example above, run
+`cterm init --mcp-show my-agent` and choose stdio. Validation reads files only. Discovery invokes the
+resolved program for version and help. Enable a definition only after reviewing both
+the program and its arguments. Schema validation cannot establish the program's behavior.
+
+For automatic HTTP registration, inspect a bundled definition such as
+[`codex/agent.json`](../../internal/init/mcp/registry/codex/agent.json). Declare the
+client's actual help markers, bearer-environment support, registration argument array
+and passive status check. Never put credentials in these files. Client-specific stdio
+writers are available only to the corresponding built-in product IDs. Client documents
+must be UTF-8 JSON within 128 KiB; the directory and ID must match. The editor schema
+is installed beside the definitions. CLI validation always uses the schema in the binary.
+
+To inspect or restore an official definition, use the [registry commands](../reference/cli.md#agent-registry).
+
 ### Connect a third-party MCP client manually
 
 Use this workflow for any client that accepts a custom Streamable HTTP MCP server and a bearer

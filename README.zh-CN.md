@@ -64,6 +64,8 @@ go build ./cmd/channelterm
 请打开新终端。`channelterm uninstall` 会删除安装器管理的命令和 PATH 修改，但保留用户数据；
 `channelterm uninstall --purge` 必须明确确认后才会删除配置、设备状态和本地 HTTP 认证信息。
 
+安装时会显示已安装版本和目标版本，并保留已编辑的 Agent 定义。使用 `cterm registry list` 查看定义，或用 `cterm registry add my-agent` 创建自定义草稿。[Agent Registry](docs/reference/cli.md#agent-registry)。
+
 支持的桌面目标为 Windows、Linux、macOS 的 amd64/arm64。详见
 [从源码构建并安装](docs/getting-started/build.md)、
 [`install` / `uninstall` 完整契约](docs/reference/cli.md#install-and-uninstall)、

@@ -4,6 +4,8 @@
   "additionalProperties": false,
   "required": ["id", "name", "executable", "auth", "operations", "commands"],
   "properties": {
+    "schemaVersion": { "enum": [1] },
+    "draft": { "type": "boolean" },
     "id": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,47}$"
@@ -12,7 +14,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
-      "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+      "pattern": "^[^\u0000-\u001f\u007f]+$"
     },
     "stdio": { "enum": ["adapter", "manual", "unsupported"] },
     "executable": {

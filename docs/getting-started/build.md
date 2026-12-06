@@ -42,9 +42,21 @@ the command reports that PATH changed.
 On Linux and macOS the short command is a symbolic link to the single installed binary. On Windows
 the two `.exe` files are synchronized copies because creating symbolic links is not reliably
 available to an unelevated process. Rerunning a newer downloaded executable with `install` updates
-an installer-owned installation. An older semantic version is rejected unless
-`--allow-downgrade` is explicit. Existing command files without an installation manifest are never
+an installer-owned installation. Check the printed installed and target versions. Downgrades require
+confirmation or `--allow-downgrade`. Replacing an unorderable development build requires confirmation.
+Windows retains the per-user Programs directory. On Linux and macOS, `~/.local/bin` remains the
+command directory. Installation also publishes the bundled Agent definitions and preserves edited
+files. Inspect them with `cterm registry list` and `cterm registry validate`.
+[Platform paths and update rules](../reference/cli.md#install-and-uninstall).
+Existing command files without an installation manifest are never
 overwritten; `--adopt` accepts them only when their checksum matches the running binary.
+
+If power loss leaves a command pair that fails ownership verification, keep the manifest and
+both commands. Compare the recorded `binary_sha256` with a trusted copy of the recorded build.
+Restore that verified executable and its corresponding short command (an identical Windows copy
+or the relative Unix symlink), then rerun the downloaded installer. If the matching build is
+unavailable, use a portable binary while investigating. Registry interruption and backup recovery
+are covered under [Agent registry](../reference/cli.md#agent-registry).
 
 Ordinary uninstall removes installed commands, an installer-added PATH entry, and installation
 state while preserving user data:

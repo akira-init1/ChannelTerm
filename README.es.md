@@ -68,6 +68,8 @@ PATH. `channelterm uninstall` elimina los comandos y el cambio de PATH propiedad
 pero conserva los datos del usuario. `channelterm uninstall --purge` exige una confirmación explícita
 antes de eliminar la configuración, el estado de dispositivos y la credencial HTTP local.
 
+La instalación muestra la versión instalada y la de destino y conserva las definiciones de agentes modificadas. Usa `cterm registry list` para consultarlas o `cterm registry add my-agent` para crear un borrador propio. [Registro de agentes](docs/reference/cli.md#agent-registry).
+
 Los destinos de escritorio compatibles son Windows, Linux y macOS en amd64/arm64. Consulta
 [Compilar e instalar desde el código fuente](docs/getting-started/build.md), el contrato completo de
 [`install` / `uninstall`](docs/reference/cli.md#install-and-uninstall), las

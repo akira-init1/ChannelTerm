@@ -13,11 +13,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/gofrs/flock"
 )
 
 const manifestSchemaVersion = 1
@@ -41,8 +41,13 @@ type InstallOptions struct {
 	NoPath bool
 	// Adopt permits matching command files that have no ownership manifest.
 	Adopt bool
-	// AllowDowngrade permits an older stable release to replace a newer one.
+	// AllowDowngrade permits a known older release, including prerelease versions.
 	AllowDowngrade bool
+	// Review displays the verified version plan and authorizes proceeding.
+	// Without a reviewer, unknown replacements and unapproved downgrades fail.
+	Review func(InstallPlan) error
+	// SyncRegistry publishes the CLI's bundled resources before install returns.
+	SyncRegistry func(string) ([]string, error)
 }
 
 // InstallResult describes the completed per-user installation.
@@ -61,6 +66,8 @@ type InstallResult struct {
 	Configuration string
 	// PathChanged reports whether persistent user PATH state was modified.
 	PathChanged bool
+	// Registry contains per-resource preservation and validation results.
+	Registry []string
 }
 
 // UninstallOptions controls removal of user-owned runtime data. Ordinary
@@ -180,6 +187,23 @@ func NewDefault(build BuildInfo) (*Manager, error) {
 	}, nil
 }
 
+// Keep the verified ownership record stable through version consent, PATH
+// changes and rollback across competing installer and uninstaller processes.
+func (m *Manager) lockInstallation() (*flock.Flock, error) {
+	if err := os.MkdirAll(filepath.Dir(m.layout.manifestPath), 0700); err != nil {
+		return nil, err
+	}
+	lock := flock.New(m.layout.manifestPath + ".lock")
+	ok, err := lock.TryLock()
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, errors.New("another installation change is active")
+	}
+	return lock, nil
+}
+
 // Install copies the running binary into the standard per-user location,
 // creates its short command, optionally manages PATH, and initializes the
 // existing ChannelTerm configuration lifecycle.
@@ -201,6 +225,11 @@ func (m *Manager) Install(options InstallOptions) (_ InstallResult, returnErr er
 		return InstallResult{}, fmt.Errorf("hash source executable: %w", err)
 	}
 
+	lock, err := m.lockInstallation()
+	if err != nil {
+		return InstallResult{}, err
+	}
+	defer lock.Close()
 	previous, manifestExists, err := loadManifest(m.layout.manifestPath)
 	if err != nil {
 		return InstallResult{}, err
@@ -219,11 +248,18 @@ func (m *Manager) Install(options InstallOptions) (_ InstallResult, returnErr er
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return InstallResult{}, fmt.Errorf("inspect short command %q: %w", previous.AliasPath, err)
 		}
-		if compareVersions(m.build.Version, previous.Version) < 0 && !options.AllowDowngrade {
-			return InstallResult{}, fmt.Errorf("installed version %s is newer than source version %s; use --allow-downgrade to replace it", previous.Version, m.build.Version)
-		}
 	} else if err := m.preflightUnmanagedTargets(sourceHash, options.Adopt); err != nil {
 		return InstallResult{}, err
+	}
+	plan := versionPlan(m.build.Version, previous, manifestExists, sourceHash)
+	if options.Review != nil {
+		if err := options.Review(plan); err != nil {
+			return InstallResult{}, err
+		}
+	} else if plan.Action == "Unknown" {
+		return InstallResult{}, errors.New("unknown installed or target version requires explicit confirmation")
+	} else if plan.Action == "Downgrade" && !options.AllowDowngrade {
+		return InstallResult{}, errors.New("installed version is newer than source; use --allow-downgrade to replace it")
 	}
 	if err := validateExistingConfiguration(m.layout.configPath); err != nil {
 		return InstallResult{}, err
@@ -302,11 +338,13 @@ func (m *Manager) Install(options InstallOptions) (_ InstallResult, returnErr er
 		action = "adopted"
 	}
 
-	if !sameFilePath(m.sourcePath, m.layout.binaryPath) || sourceHash != fileHashOrEmpty(m.layout.binaryPath) {
-		binaryChanged = true
+	if sourceHash != fileHashOrEmpty(m.layout.binaryPath) {
 		if err := copyExecutableAtomic(m.sourcePath, m.layout.binaryPath); err != nil {
+			// A directory-sync error can follow a successful replacement.
+			binaryChanged = fileHashOrEmpty(m.layout.binaryPath) == sourceHash
 			return InstallResult{}, err
 		}
+		binaryChanged = true
 	}
 	// Verify the installed bytes independently of the atomic replacement. This
 	// checksum is also the proof of ownership used by a future update/removal.
@@ -360,6 +398,13 @@ func (m *Manager) Install(options InstallOptions) (_ InstallResult, returnErr er
 	if err := writeManifest(m.layout.manifestPath, manifest); err != nil {
 		return InstallResult{}, err
 	}
+	var resources []string
+	if options.SyncRegistry != nil {
+		resources, err = options.SyncRegistry(filepath.Join(filepath.Dir(m.layout.configPath), "registry"))
+		if err != nil {
+			return InstallResult{}, fmt.Errorf("install agent registry: %w", err)
+		}
+	}
 	committed = true
 	return InstallResult{
 		Action:        action,
@@ -369,6 +414,7 @@ func (m *Manager) Install(options InstallOptions) (_ InstallResult, returnErr er
 		Manifest:      m.layout.manifestPath,
 		Configuration: m.layout.configPath,
 		PathChanged:   pathChanged,
+		Registry:      resources,
 	}, nil
 }
 
@@ -379,6 +425,11 @@ func (m *Manager) Uninstall(options UninstallOptions) (UninstallResult, error) {
 	if err := m.validate(); err != nil {
 		return UninstallResult{}, err
 	}
+	lock, err := m.lockInstallation()
+	if err != nil {
+		return UninstallResult{}, err
+	}
+	defer lock.Close()
 	manifest, exists, err := loadManifest(m.layout.manifestPath)
 	if err != nil {
 		return UninstallResult{}, err
@@ -467,6 +518,11 @@ func (m *Manager) validate() error {
 	if samePathName(m.layout.binaryPath, m.layout.aliasPath) {
 		return errors.New("installed command and short command paths must differ")
 	}
+	for _, path := range []string{m.layout.binaryPath, m.layout.aliasPath, m.layout.manifestPath, m.layout.configPath, m.layout.statePath, m.layout.tokenPath} {
+		if !filepath.IsAbs(path) {
+			return errors.New("per-user installation requires absolute program and configuration paths")
+		}
+	}
 	return nil
 }
 
@@ -514,6 +570,9 @@ func (m *Manager) preflightUnmanagedTargets(sourceHash string, adopt bool) error
 			continue
 		}
 		if info.Mode()&os.ModeSymlink != 0 {
+			if !samePathName(target, m.layout.aliasPath) {
+				return fmt.Errorf("cannot adopt symbolic link as full command %q", target)
+			}
 			resolved, resolveErr := filepath.EvalSymlinks(target)
 			if resolveErr != nil || !sameFilePath(resolved, m.layout.binaryPath) {
 				return fmt.Errorf("cannot adopt short command %q because it does not resolve to %q", target, m.layout.binaryPath)
@@ -578,6 +637,9 @@ func writeManifest(path string, manifest Manifest) error {
 // verifyOwnedBinary requires the installed bytes to still match the last
 // committed installation before update or removal is allowed.
 func verifyOwnedBinary(manifest Manifest) error {
+	if info, err := os.Lstat(manifest.BinaryPath); err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("expected owned regular executable at %q", manifest.BinaryPath)
+	}
 	hash, err := hashFile(manifest.BinaryPath)
 	if err != nil {
 		return fmt.Errorf("verify installed executable %q: %w", manifest.BinaryPath, err)
@@ -818,49 +880,4 @@ func removeEmptyParents(path, stop string) {
 func pathWithin(path, root string) bool {
 	relative, err := filepath.Rel(root, path)
 	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator))
-}
-
-// parseReleaseVersion accepts only stable three-component versions, with an
-// optional leading v, for conservative downgrade protection.
-func parseReleaseVersion(version string) ([]int, bool) {
-	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
-	if version == "" || strings.ContainsAny(version, "-+") {
-		return nil, false
-	}
-	parts := strings.Split(version, ".")
-	if len(parts) != 3 {
-		return nil, false
-	}
-	numbers := make([]int, 3)
-	for index, part := range parts {
-		if part == "" || (len(part) > 1 && part[0] == '0') {
-			return nil, false
-		}
-		value, err := strconv.Atoi(part)
-		if err != nil || value < 0 {
-			return nil, false
-		}
-		numbers[index] = value
-	}
-	return numbers, true
-}
-
-// compareVersions orders only complete stable semantic versions. Development,
-// prerelease, build-metadata, and custom version strings are intentionally
-// unordered so a local build is not accidentally classified as a downgrade.
-func compareVersions(source, installed string) int {
-	sourceParts, sourceOK := parseReleaseVersion(source)
-	installedParts, installedOK := parseReleaseVersion(installed)
-	if !sourceOK || !installedOK {
-		return 0
-	}
-	for index := range sourceParts {
-		if sourceParts[index] < installedParts[index] {
-			return -1
-		}
-		if sourceParts[index] > installedParts[index] {
-			return 1
-		}
-	}
-	return 0
 }

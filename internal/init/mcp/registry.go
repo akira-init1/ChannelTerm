@@ -25,14 +25,15 @@ var manifests embed.FS
 
 // Product is the executable and registration subset of a reviewed product manifest.
 type Product struct {
-	ID               string
-	Name             string
-	Website          string
-	Executable       string
-	ReplaceInPlace   bool
-	Auth, Operations []string
-	Stdio            string
-	Guide            *struct {
+	registryDir, definitionHash string
+	ID                          string
+	Name                        string
+	Website                     string
+	Executable                  string
+	ReplaceInPlace              bool
+	Auth, Operations            []string
+	Stdio                       string
+	Guide                       *struct {
 		Docs, ConfigEnv, ConfigDirectory, File string
 		Versions                               map[string]struct {
 			Section []string
@@ -71,9 +72,9 @@ func Products() ([]Product, error) {
 		if err != nil {
 			return nil, err
 		}
-		var p Product
-		if uniqueJSON(data) != nil || json.Unmarshal(data, &p) != nil || p.ID != entry.Name() {
-			return nil, errors.New("invalid agent manifest")
+		p, err := decodeDefinition(entry.Name(), data)
+		if err != nil {
+			return nil, fmt.Errorf("embedded registry/%s/agent.json: %w", entry.Name(), err)
 		}
 		products = append(products, p)
 	}

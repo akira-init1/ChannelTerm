@@ -67,6 +67,8 @@ go build ./cmd/channelterm
 сохраняет пользовательские данные. `channelterm uninstall --purge` требует явного подтверждения
 перед удалением конфигурации, состояния устройств и локальных HTTP-учётных данных.
 
+Установщик показывает установленную и целевую версии и сохраняет изменённые определения агентов. Команда `cterm registry list` выводит список определений, а `cterm registry add my-agent` создаёт черновик для нового агента. [Реестр агентов](docs/reference/cli.md#agent-registry).
+
 Поддерживаемые настольные цели: Windows, Linux и macOS на amd64/arm64. Подробнее:
 [сборка и установка из исходного кода](docs/getting-started/build.md), полный контракт
 [`install` / `uninstall`](docs/reference/cli.md#install-and-uninstall),

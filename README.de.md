@@ -68,6 +68,8 @@ eine fehlende minimale Konfiguration. Öffnen Sie nach einer PATH-Änderung ein 
 aber Benutzerdaten. `channelterm uninstall --purge` verlangt eine ausdrückliche Bestätigung, bevor
 Konfiguration, Gerätestatus und lokale HTTP-Anmeldedaten gelöscht werden.
 
+Die Installation zeigt die installierte und die Zielversion an und behält bearbeitete Agent-Definitionen bei. Mit `cterm registry list` lassen sie sich prüfen und mit `cterm registry add my-agent` eigene Entwürfe anlegen. [Agent-Registry](docs/reference/cli.md#agent-registry).
+
 Unterstützte Desktop-Ziele sind Windows, Linux und macOS auf amd64/arm64. Weitere Informationen:
 [Aus dem Quellcode bauen und installieren](docs/getting-started/build.md), vollständiger Vertrag für
 [`install` / `uninstall`](docs/reference/cli.md#install-and-uninstall),

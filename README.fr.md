@@ -69,6 +69,8 @@ du PATH appartenant à l’installateur, tout en conservant les données utilisa
 `channelterm uninstall --purge` exige une confirmation explicite avant de supprimer la configuration,
 l’état des périphériques et l’identifiant HTTP local.
 
+L’installation affiche la version installée et la version cible et conserve les définitions d’agents modifiées. Utilisez `cterm registry list` pour les consulter ou `cterm registry add my-agent` pour créer un brouillon personnalisé. [Registre des agents](docs/reference/cli.md#agent-registry).
+
 Les cibles de bureau prises en charge sont Windows, Linux et macOS sur amd64/arm64. Consultez
 [Compiler et installer depuis les sources](docs/getting-started/build.md), le contrat complet
 [`install` / `uninstall`](docs/reference/cli.md#install-and-uninstall), les
