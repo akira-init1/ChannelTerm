@@ -120,6 +120,32 @@ func TestMixedRowsShowApplicableExamples(t *testing.T) {
 	}
 }
 
+func TestMatrixRejectsUnavailableBindingsBeforeDispatch(t *testing.T) {
+	p := Page{
+		Fields:     []Field{{Key: "n", Label: "Name", Kind: Value}, {Key: "w", Label: "Write", Kind: Boolean}},
+		RowActions: []Field{{Key: "d", Label: "Delete", Kind: ActionField}},
+		Actions:    []Field{{Key: "d", Label: "Defaults", Kind: ActionField}},
+		Rows:       []Row{{ID: "disabled", Unavailable: []string{"n", "w", "d"}}, {ID: "enabled"}},
+	}
+	for _, line := range []string{"1N", "1n=New Name", "1W", "1w+", "1w-", "1D"} {
+		if _, err := p.Parse(line); err == nil || !strings.Contains(err.Error(), "unavailable") {
+			t.Errorf("%s: got %v, want unavailable", line, err)
+		}
+	}
+	for _, line := range []string{"2n", "2n=New Name", "2w", "2w+", "2w-", "2d", "d"} {
+		if _, err := p.Parse(line); err != nil {
+			t.Errorf("%s: %v", line, err)
+		}
+	}
+	p.Property, p.Rows = true, p.Rows[:1]
+	if _, err := p.Parse("n=value"); err == nil {
+		t.Fatal("unavailable property accepted an assignment")
+	}
+	if cmd, err := p.Parse("d"); err != nil || cmd.Kind != ActionField {
+		t.Fatalf("page action inherited a row restriction: %v, %v", cmd, err)
+	}
+}
+
 func TestInlineMarkersKeepBrowseGeometry(t *testing.T) {
 	p := Page{Title: "Permissions", Fields: []Field{{Label: "Agent"}, {Key: "w", Label: "Write", Kind: Boolean}}, Rows: []Row{{ID: "one", Cells: []string{"板e\u0301", "ON"}}, {ID: "two", Cells: []string{"Claude", "OFF"}}}}
 	for _, width := range []int{12, 40, 120} {

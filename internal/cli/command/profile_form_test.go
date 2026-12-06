@@ -123,3 +123,45 @@ func TestBulkProfileReviewMarksOnlySavedRows(t *testing.T) {
 		t.Fatal(list, err)
 	}
 }
+
+func TestSSHDeletionRejectsChangedDefaultsAfterConfirmation(t *testing.T) {
+	for _, action := range []string{"1d", "da"} {
+		t.Run(action, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			t.Setenv(config.ChannelCatalogDirectoryEnv, t.TempDir())
+			store := config.SSHStore(path)
+			before, err := store.Create(t.Context(), "missing", config.SSHConnection{
+				ProfileHeader: config.ProfileHeader{Name: "bench"}, User: "op", Host: "bench.invalid",
+			}, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var out bytes.Buffer
+			lines := []string{action, "q"}
+			c := matrixConsole{out: &out, prompt: func(context.Context, string) (string, error) {
+				if len(lines) == 0 {
+					return "", io.EOF
+				}
+				line := lines[0]
+				lines = lines[1:]
+				return line, nil
+			}, confirm: func(ctx context.Context, _ string) (bool, error) {
+				if !strings.Contains(out.String(), "op@bench.invalid:22") {
+					t.Fatal("missing reviewed endpoint", out.String())
+				}
+				_, err := config.UpdateDefaults(ctx, path, "missing", func(d *config.UserDefaults) error {
+					d.SSH.Defaults.Port = new(2222)
+					return nil
+				})
+				return true, err
+			}}
+			if err := showProfileList(t.Context(), c, false, path, store, sshProfilePage, nil); err != nil {
+				t.Fatal(err)
+			}
+			after, err := store.List()
+			if err != nil || after.Revision != before.Revision || !strings.Contains(out.String(), "Enter r to refresh") {
+				t.Fatal(after, err, out.String())
+			}
+		})
+	}
+}

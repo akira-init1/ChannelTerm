@@ -33,7 +33,6 @@ func (c matrixConsole) details(value any) error {
 		lines[i] = interactive.CellText(line)
 	}
 	if c.review != nil && c.review.selection.ID != "" && c.review.selection.Key == "i" {
-		c.review.shown = true
 		body := "[ChannelTerm] " + interactive.CellText(c.review.page.Title) + " Details\n\n" + strings.Join(lines, "\n") + "\n\nEsc: Back\n\n"
 		return c.readOnlyPage(c.review.ctx, body, "ChannelTerm:details> ")
 	}

@@ -55,6 +55,37 @@ func TestProfileListNoninteractiveAndReviewedDetails(t *testing.T) {
 	}
 }
 
+func TestCancelSSHProfileRestoresParentList(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	t.Setenv(config.ChannelCatalogDirectoryEnv, t.TempDir())
+	var out bytes.Buffer
+	prompts := 0
+	c := matrixConsole{out: &out, prompt: func(_ context.Context, prompt string) (string, error) {
+		prompts++
+		switch prompts {
+		case 1:
+			return "a", nil
+		case 2:
+			if prompt != "ChannelTerm:ssh:add> " {
+				t.Fatal(prompt)
+			}
+			out.Reset()
+			return "", terminalinput.ErrPromptEscape
+		case 3:
+			if prompt != "ChannelTerm:ssh> " || !strings.Contains(out.String(), "[ChannelTerm] SSH Connections") || strings.Contains(out.String(), "Saved profile configuration") {
+				t.Fatal(prompt, &out)
+			}
+			return "q", nil
+		default:
+			t.Fatalf("unexpected prompt %s", prompt)
+			return "", io.EOF
+		}
+	}}
+	if err := showProfileList(t.Context(), c, false, path, config.SSHStore(path), sshProfilePage, nil); err != nil || prompts != 3 {
+		t.Fatal(prompts, err)
+	}
+}
+
 func TestConnectProfileUsesReviewedDefaultsAndStableID(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	store := config.SSHStore(path)

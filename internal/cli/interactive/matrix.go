@@ -3,6 +3,7 @@ package interactive
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -88,6 +89,7 @@ func (p Page) Parse(line string) (Selection, error) {
 		i++
 	}
 	fields := p.Actions
+	var unavailable []string
 	if i != 0 && len(p.Menu) > 0 {
 		n, err := strconv.Atoi(head)
 		if err != nil || assigned || n < 1 || n > len(p.Menu) || strconv.Itoa(n) != head {
@@ -104,7 +106,8 @@ func (p Page) Parse(line string) (Selection, error) {
 		if err != nil || n < 1 || n > len(p.Rows) {
 			return result, fmt.Errorf("row %s does not exist (%d displayed)", head[:i], len(p.Rows))
 		}
-		result.ID = p.Rows[n-1].ID
+		row := p.Rows[n-1]
+		result.ID, unavailable = row.ID, row.Unavailable
 		head = head[i:]
 		if head == "" && !assigned && p.RowDefault != "" {
 			result.Kind = ActionField
@@ -115,6 +118,7 @@ func (p Page) Parse(line string) (Selection, error) {
 		fields = appendCopy(p.Fields, p.Actions)
 		if len(p.Rows) == 1 {
 			result.ID = p.Rows[0].ID
+			unavailable = p.Rows[0].Unavailable
 		}
 	}
 	sign := ""
@@ -127,9 +131,12 @@ func (p Page) Parse(line string) (Selection, error) {
 			return result, errors.New("operation keys must be ASCII")
 		}
 	}
-	for _, f := range fields {
+	for index, f := range fields {
 		if f.Key == "" || !strings.EqualFold(f.Key, head) {
 			continue
+		}
+		if (!p.Property || index < len(p.Fields)) && slices.Contains(unavailable, f.Key) {
+			return result, fmt.Errorf("%s is unavailable for the selected object; enter ? for available operations", f.Label)
 		}
 		result.Key, result.Kind = f.Key, f.Kind
 		switch f.Kind {

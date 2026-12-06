@@ -208,6 +208,11 @@ func (w matrixEcho) Write(p []byte) (int, error) {
 }
 
 func (c matrixConsole) frame(body string) error {
+	// A child frame replaces the parent menu even when the child is later
+	// cancelled. Restore that menu independently of any saved changes.
+	if c.review != nil {
+		c.review.shown = true
+	}
 	if c.region != nil {
 		return c.region.frame(body)
 	}
@@ -218,6 +223,9 @@ func (c matrixConsole) frame(body string) error {
 // terminalOutput transfers the display to a command that requires the original
 // file descriptor (raw mode, window size or a new attachment).
 func (c matrixConsole) terminalOutput() io.Writer {
+	if c.review != nil {
+		c.review.shown = true
+	}
 	if c.region != nil {
 		c.region.owned = false
 		return c.region.out

@@ -452,6 +452,10 @@ func profileCommand[T config.SerialConnection | config.SSHConnection](ctx contex
 		if err != nil || !yes {
 			return false, err
 		}
+		// The endpoints in the preview can include an inherited SSH port.
+		if err := store.CheckDefaultsRevision(d.Revision); err != nil {
+			return false, err
+		}
 		if cmd.Key == "d" {
 			_, err = store.Delete(ctx, list.Revision, cmd.ID)
 		} else {
