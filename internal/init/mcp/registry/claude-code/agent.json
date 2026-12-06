@@ -1,6 +1,7 @@
 {
   "id": "claude-code",
   "name": "Claude Code",
+  "stdio": "adapter",
   "executable": "claude",
   "website": "https://code.claude.com/",
   "capabilityIncludes": ["--transport", "--scope", "--header"],

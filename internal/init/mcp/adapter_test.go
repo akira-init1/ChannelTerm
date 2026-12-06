@@ -60,7 +60,7 @@ func TestAdaptersInstallPreservesExistingConfigurationAndIsIdempotent(t *testing
 			path := adapterPath(t, adapter)
 			writeAdapterFixture(t, adapter, path)
 
-			first, err := adapter.InstallStdio()
+			first, err := adapter.InstallStdio(DefaultEndpoint().Command)
 			if err != nil {
 				t.Fatalf("Install() error = %v", err)
 			}
@@ -69,7 +69,7 @@ func TestAdaptersInstallPreservesExistingConfigurationAndIsIdempotent(t *testing
 			}
 			assertAdapterConfiguration(t, adapter, path)
 
-			second, err := adapter.InstallStdio()
+			second, err := adapter.InstallStdio(DefaultEndpoint().Command)
 			if err != nil {
 				t.Fatalf("second Install() error = %v", err)
 			}
@@ -102,7 +102,7 @@ func TestAdaptersLeaveInvalidConfigurationUnchanged(t *testing.T) {
 				t.Fatalf("WriteFile() error = %v", err)
 			}
 
-			if _, err := adapter.InstallStdio(); err == nil {
+			if _, err := adapter.InstallStdio(DefaultEndpoint().Command); err == nil {
 				t.Fatal("Install() succeeded for invalid configuration")
 			}
 			after, err := os.ReadFile(path)
@@ -111,6 +111,36 @@ func TestAdaptersLeaveInvalidConfigurationUnchanged(t *testing.T) {
 			}
 			if string(after) != string(invalid) {
 				t.Errorf("configuration after invalid install = %q, want unchanged %q", after, invalid)
+			}
+		})
+	}
+}
+
+func TestStdioSetupPreservesConflictingPortableCommand(t *testing.T) {
+	for _, adapter := range testAdapters(t) {
+		if adapter.ID() == "zoo" {
+			continue
+		} // Format-only client outside the executable registry.
+		t.Run(adapter.ID(), func(t *testing.T) {
+			command := filepath.Join(t.TempDir(), "portable tools", "channelterm")
+			first, err := adapter.InstallStdio(command)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, err := os.ReadFile(first.Path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := adapter.InstallStdio(command + "-different"); err == nil {
+				t.Fatal("conflicting command accepted")
+			}
+			after, err := os.ReadFile(first.Path)
+			if err != nil || string(before) != string(after) {
+				t.Fatal("conflicting entry changed", err)
+			}
+			existing, err := adapter.InstallStdio(command)
+			if err != nil || !existing.AlreadyPresent {
+				t.Fatal(existing, err)
 			}
 		})
 	}

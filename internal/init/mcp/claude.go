@@ -43,30 +43,8 @@ func (*claudeAdapter) Example(endpoint Endpoint) (string, error) {
 	return jsonExample(map[string]any{"mcpServers": map[string]any{endpoint.exampleName(): entry}})
 }
 
-func (a *claudeAdapter) InstallStdio() (InstallResult, error) {
-	endpoint := DefaultEndpoint()
-	root, err := readJSON(a.path)
-	if err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	servers, err := a.serversFromRoot(root)
-	if err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	// Preserve an existing entry rather than silently replacing a user's local
-	// scope configuration with ChannelTerm's default.
-	if _, exists := servers[serverName]; exists {
-		return InstallResult{Path: a.path, AlreadyPresent: true}, nil
-	}
-	entry, err := claudeEntry(endpoint)
-	if err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	servers[serverName] = entry
-	if err := writeJSON(a.path, root); err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	return InstallResult{Path: a.path}, nil
+func (a *claudeAdapter) InstallStdio(command string) (InstallResult, error) {
+	return installStdioFile(a.path, command, false, claudeEntry, a.serversFromRoot)
 }
 
 func (a *claudeAdapter) servers(read func(string) (map[string]any, error)) (map[string]any, error) {

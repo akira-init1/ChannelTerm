@@ -73,25 +73,6 @@ func TestRunInitShowStdioDoesNotLoadHTTPToken(t *testing.T) {
 	}
 }
 
-func TestRunInitInstallsOnlyDetectedClients(t *testing.T) {
-	codex := &fakeInitAdapter{id: "codex", name: "Codex", detected: true, install: initmcp.InstallResult{Path: "codex.toml"}}
-	claude := &fakeInitAdapter{id: "claude", name: "Claude Code", detected: true, install: initmcp.InstallResult{Path: "claude.json", AlreadyPresent: true}}
-	opencode := &fakeInitAdapter{id: "opencode", name: "OpenCode"}
-	var output bytes.Buffer
-	if err := runInitWithAdapters(context.Background(), []string{"--mcp"}, strings.NewReader("stdio\n"), &output, []initmcp.Adapter{codex, claude, opencode}); err != nil {
-		t.Fatalf("runInitWithAdapters(context.Background(),--mcp) error = %v", err)
-	}
-	if codex.installs != 1 || claude.installs != 1 || opencode.installs != 0 {
-		t.Errorf("install calls = %d/%d/%d, want 1/1/0", codex.installs, claude.installs, opencode.installs)
-	}
-	if codex.installedEndpoint.Transport != initmcp.TransportStdio || claude.installedEndpoint.Transport != initmcp.TransportStdio {
-		t.Errorf("installed endpoints = %#v/%#v, want stdio", codex.installedEndpoint, claude.installedEndpoint)
-	}
-	if !strings.Contains(output.String(), "Codex: installed") || !strings.Contains(output.String(), "Claude Code: ChannelTerm MCP configuration already exists") {
-		t.Errorf("install output = %q, want installed and existing messages", output.String())
-	}
-}
-
 func TestRunInitRejectsInvalidSelection(t *testing.T) {
 	adapters := []initmcp.Adapter{&fakeInitAdapter{id: "codex", name: "Codex"}}
 	for _, args := range [][]string{{}, {"--mcp", "--mcp-show"}, {"--mcp-show", "unknown"}} {
@@ -193,8 +174,9 @@ func (a *fakeInitAdapter) Example(endpoint initmcp.Endpoint) (string, error) {
 	return a.example, a.err
 }
 
-func (a *fakeInitAdapter) InstallStdio() (initmcp.InstallResult, error) {
+func (a *fakeInitAdapter) InstallStdio(command string) (initmcp.InstallResult, error) {
 	endpoint := initmcp.DefaultEndpoint()
+	endpoint.Command = command
 	a.installs++
 	a.installedEndpoint = endpoint
 	if a.err != nil {

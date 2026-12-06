@@ -93,6 +93,8 @@ The Host starts with its Master Valve closed. An operator can run `channelterm v
 channelterm init --mcp
 ```
 
+Select the cell for your Agent and transport (for example, `1a` for the first Agent’s HTTP setup). Confirm to configure that Agent. `L` lists all supported Agents and `M` shows manual setup, even with no Agent on PATH.
+
 Then run the command for the current platform:
 
 ```bash

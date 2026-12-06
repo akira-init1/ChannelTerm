@@ -1,5 +1,17 @@
 # Configuration Reference
 
+## CLI MCP setup state
+
+After confirmation, `init --mcp` serializes local CLI setup with `channelterm/mcp-init.lock`
+under the OS user configuration directory. Newly issued HTTP credentials go into separate
+private files under its `channelterm/agent-credentials/` directory. The Agent process needs
+the indicated environment variable. An existing identity keeps its credential.
+
+For stdio the selected client stores a command and arguments. Setup uses `channelterm` when
+available on PATH, otherwise the current executable's absolute path. Keep a portable binary at
+that location. The file adapters check the saved entry and preserve conflicting entries. Adding
+an entry reserializes the client file and can change formatting or remove TOML comments.
+
 ## Desktop client repair state
 
 The file adapter stores `mcp-repair.json` beside the local `http-host.json`. Its lock serializes

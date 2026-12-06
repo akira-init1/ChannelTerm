@@ -69,8 +69,9 @@ func (*zooCodeAdapter) Example(endpoint Endpoint) (string, error) {
 	return jsonExample(map[string]any{"mcpServers": map[string]any{endpoint.exampleName(): entry}})
 }
 
-func (a *zooCodeAdapter) InstallStdio() (InstallResult, error) {
+func (a *zooCodeAdapter) InstallStdio(command string) (InstallResult, error) {
 	endpoint := DefaultEndpoint()
+	endpoint.Command = command
 	path, err := a.targetPath()
 	if err != nil {
 		return InstallResult{}, err

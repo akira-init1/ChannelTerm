@@ -147,24 +147,9 @@ func PreviewRepair(locations RepairLocations, target RepairTarget, address, agen
 		return nil, err
 	}
 	plan.Fingerprint = repairFingerprint(plan.original, plan.exists)
-	plan.root = map[string]any{}
-	if plan.exists {
-		if plan.toml {
-			err = toml.Unmarshal(plan.original, &plan.root)
-		} else {
-			if err := uniqueJSON(plan.original); err != nil {
-				return nil, err
-			}
-			decoder := json.NewDecoder(bytes.NewReader(plan.original))
-			decoder.UseNumber()
-			err = decoder.Decode(&plan.root)
-			if err == nil && (!json.Valid(plan.original) || plan.root == nil) {
-				err = errors.New("configuration must be a JSON object")
-			}
-		}
-		if err != nil {
-			return nil, errors.New("configuration is damaged or unsupported; original file preserved")
-		}
+	plan.root, err = decodeClientConfig(plan.original, plan.exists, plan.toml)
+	if err != nil {
+		return nil, err
 	}
 	plan.servers = plan.root
 	for _, key := range keys {
@@ -399,4 +384,28 @@ func uniqueJSON(data []byte) error {
 		return errors.New("unexpected trailing JSON")
 	}
 	return nil
+}
+
+func decodeClientConfig(data []byte, exists, isTOML bool) (map[string]any, error) {
+	root := map[string]any{}
+	var err error
+	if exists {
+		if isTOML {
+			err = toml.Unmarshal(data, &root)
+		} else {
+			if err := uniqueJSON(data); err != nil {
+				return nil, err
+			}
+			decoder := json.NewDecoder(bytes.NewReader(data))
+			decoder.UseNumber()
+			err = decoder.Decode(&root)
+			if err == nil && (!json.Valid(data) || root == nil) {
+				err = errors.New("configuration must be a JSON object")
+			}
+		}
+		if err != nil {
+			return nil, errors.New("configuration is damaged or unsupported; original file preserved")
+		}
+	}
+	return root, nil
 }

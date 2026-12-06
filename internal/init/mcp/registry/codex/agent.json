@@ -1,6 +1,7 @@
 {
   "id": "codex",
   "name": "Codex",
+  "stdio": "adapter",
   "executable": "codex",
   "website": "https://developers.openai.com/codex/",
   "capabilityIncludes": ["--url", "--bearer-token-env-var"],

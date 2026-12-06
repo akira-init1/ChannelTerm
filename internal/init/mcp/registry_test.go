@@ -2,12 +2,103 @@ package mcp
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 )
+
+func TestCLIRegistryEmbedsDefinitionsAndSchemaOnly(t *testing.T) {
+	products, err := Products()
+	if err != nil || len(products) == 0 {
+		t.Fatal(products, err)
+	}
+	want := map[string]bool{"registry/schema.json": true}
+	for _, p := range products {
+		path := "registry/" + p.ID + "/agent.json"
+		if want[path] {
+			t.Fatal("duplicate product", p.ID)
+		}
+		want[path] = true
+		if p.Stdio == "adapter" && p.Repair == nil {
+			t.Fatal("missing adapter", p.ID)
+		}
+	}
+	err = fs.WalkDir(manifests, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() {
+			if !want[path] {
+				t.Errorf("unexpected CLI resource %s", path)
+			}
+			delete(want, path)
+		}
+		return nil
+	})
+	if err != nil || len(want) != 0 {
+		t.Fatal(want, err)
+	}
+}
+
+func TestVersionedStdioSetupUsesReviewedSectionAndLocation(t *testing.T) {
+	products, err := Products()
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapters := testAdapters(t)
+	var d Discovery
+	for _, p := range products {
+		if p.ID == "opencode" {
+			d.Product = p
+		}
+	}
+	for _, a := range adapters {
+		if a.ID() == "opencode" {
+			d.Adapter = a
+		}
+	}
+	root := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", root)
+	for _, key := range []string{"OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_CONFIG_CONTENT"} {
+		t.Setenv(key, "")
+	}
+	d.Version = "1.7.0"
+	adapter, ok := d.stdioLocation()
+	if !ok {
+		t.Fatal("supported file scope rejected")
+	}
+	r, err := adapter.InstallStdio("channelterm")
+	if err != nil || r.Path != filepath.Join(root, "opencode", "opencode.json") {
+		t.Fatal(r, err)
+	}
+	saved, err := readJSON(r.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := saved["mcp"].(map[string]any)
+	if section["channelterm"] == nil || section["servers"] != nil {
+		t.Fatal("wrong 1.x config section")
+	}
+	d.Version = "3.0.0"
+	if _, ok := d.stdioLocation(); ok {
+		t.Fatal("unknown version admitted")
+	}
+	d.Version = "2.0.0"
+	t.Setenv("OPENCODE_CONFIG", "custom.json")
+	if _, ok := d.stdioLocation(); ok {
+		t.Fatal("ambiguous config override admitted")
+	}
+	t.Setenv("OPENCODE_CONFIG", "")
+	if err := os.WriteFile(r.Path+"c", []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := d.stdioLocation(); ok {
+		t.Fatal("shadowed config admitted")
+	}
+}
 
 func TestRegistryChecksOnlySelectedRegistrationAndRedactsResults(t *testing.T) {
 	products, err := Products()

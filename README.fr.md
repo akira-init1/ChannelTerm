@@ -99,6 +99,8 @@ Configuration facultative d’un agent. Pour travailler sans IA, passez directem
 channelterm init --mcp
 ```
 
+Choisissez la case de l’Agent et du transport souhaités (par exemple `1a` pour HTTP sur la première ligne). La confirmation configure uniquement cet Agent. Même si aucun Agent ne figure dans le PATH, `L` affiche la liste complète et `M` les instructions de configuration manuelle.
+
 Exécutez ensuite uniquement la commande correspondant à votre plateforme :
 
 ```bash

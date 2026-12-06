@@ -316,7 +316,7 @@ func runInit(ctx context.Context, args []string, input io.Reader, output io.Writ
 func runInitWithAdapters(ctx context.Context, args []string, input io.Reader, output io.Writer, adapters []initmcp.Adapter) error {
 	flags := flag.NewFlagSet("init", flag.ContinueOnError)
 	flags.SetOutput(output)
-	install := flags.Bool("mcp", false, "detect supported MCP clients and install the selected configuration")
+	install := flags.Bool("mcp", false, "scan PATH, select one Agent and transport, then confirm setup")
 	transportHelp := flags.Bool("mcp-help", false, "show MCP transport help and exit")
 	show := flags.Bool("mcp-show", false, "print configuration examples for the selected transport")
 	id := flags.String("agent-id", "", "existing Agent identity for HTTP configuration")
@@ -329,12 +329,12 @@ func runInitWithAdapters(ctx context.Context, args []string, input io.Reader, ou
 		fmt.Fprintln(output)
 		flags.PrintDefaults()
 		fmt.Fprintln(output)
-		fmt.Fprintln(output, "Transport choices:")
+		fmt.Fprintln(output, "Transports (default applies to --mcp-show):")
 		fmt.Fprintln(output, "  HTTP (default)  Connect clients to the shared ChannelTerm Host; multiple clients can share Sessions.")
 		fmt.Fprintln(output, "                  Each identity has a distinct Bearer credential. Default URL: http://127.0.0.1:37099/mcp.")
 		fmt.Fprintln(output, "  stdio           Each MCP client launches a local channelterm mcp child process over stdin/stdout.")
 		fmt.Fprintln(output)
-		fmt.Fprintln(output, "Automatic HTTP: init --mcp [--agent-id ID]. Uses detected official Agent CLIs.")
+		fmt.Fprintln(output, "Interactive setup: init --mcp [--agent-id ID]. Select a numbered HTTP (a) or stdio (b) cell. L lists all Agents, M opens manual setup, Q quits.")
 		fmt.Fprintln(output, "Manual/private/remote: agent add --type private --name NAME --credential-file NEW_FILE, then init --mcp-show --agent-id ID.")
 		fmt.Fprintln(output, "The Agent MCP URL requires an Agent credential. CLI and Electron select the human operator route automatically.")
 		fmt.Fprintln(output, "Only issuance delivers a secret. Use agent rotate --credential-file NEW_FILE ID to reissue, agent revoke ID to disable access.")
@@ -361,13 +361,20 @@ func runInitWithAdapters(ctx context.Context, args []string, input io.Reader, ou
 	if *install && flags.NArg() != 0 {
 		return fmt.Errorf("unexpected init argument %q", flags.Arg(0))
 	}
+	if *install {
+		products, err := initmcp.Products()
+		if err != nil {
+			return err
+		}
+		return runSetupMenu(ctx, input, output, *target, *id, products, adapters)
+	}
 	transport, err := promptMCPTransport(input, output)
 	if err != nil {
 		return err
 	}
 	selected := adapters
 	format := strings.ToLower(strings.TrimSpace(flags.Arg(0)))
-	if *show && format != "" {
+	if format != "" {
 		client := format
 		adapterRequired := true
 		if transport == initmcp.TransportStreamableHTTP {
@@ -398,57 +405,27 @@ func runInitWithAdapters(ctx context.Context, args []string, input io.Reader, ou
 	}
 	endpoint := initmcp.DefaultEndpoint()
 	if transport == initmcp.TransportStreamableHTTP {
-		if *show {
-			return showAgentTemplates(ctx, output, *target, *id, format, selected)
-		}
-		return installHTTPAgents(ctx, output, *target, *id)
+		return showAgentTemplates(ctx, output, *target, *id, format, selected)
 	}
 	if *id != "" || *target != "" {
 		return errors.New("selected Agent options require HTTP")
 	}
 
-	if *show {
-		type renderedExample struct {
-			name   string
-			config string
-		}
-		rendered := make([]renderedExample, 0, len(selected))
-		for _, adapter := range selected {
-			configuration, err := adapter.Example(endpoint)
-			if err != nil {
-				return fmt.Errorf("generate %s %s MCP configuration: %w", adapter.Name(), transport, err)
-			}
-			rendered = append(rendered, renderedExample{name: adapter.Name(), config: configuration})
-		}
-		fmt.Fprintln(output, "Local stdio configurations")
-		for _, example := range rendered {
-			fmt.Fprintf(output, "\n=== %s ===\n%s", example.name, example.config)
-		}
-		return nil
+	type renderedExample struct {
+		name   string
+		config string
 	}
-
-	detected := 0
-	for _, adapter := range adapters {
-		available, err := adapter.Detect()
+	rendered := make([]renderedExample, 0, len(selected))
+	for _, adapter := range selected {
+		configuration, err := adapter.Example(endpoint)
 		if err != nil {
-			return fmt.Errorf("detect %s: %w", adapter.Name(), err)
+			return fmt.Errorf("generate %s %s MCP configuration: %w", adapter.Name(), transport, err)
 		}
-		if !available {
-			continue
-		}
-		detected++
-		result, err := adapter.InstallStdio()
-		if err != nil {
-			return fmt.Errorf("install %s MCP configuration: %w", adapter.Name(), err)
-		}
-		if result.AlreadyPresent {
-			fmt.Fprintf(output, "%s: ChannelTerm MCP configuration already exists (%s).\n", adapter.Name(), result.Path)
-			continue
-		}
-		fmt.Fprintf(output, "%s: installed ChannelTerm MCP configuration (%s).\n", adapter.Name(), result.Path)
+		rendered = append(rendered, renderedExample{name: adapter.Name(), config: configuration})
 	}
-	if detected == 0 {
-		return errors.New("no supported MCP clients were detected")
+	fmt.Fprintln(output, "Local stdio configurations")
+	for _, example := range rendered {
+		fmt.Fprintf(output, "\n=== %s ===\n%s", example.name, example.config)
 	}
 	return nil
 }

@@ -6,6 +6,7 @@ for command-line flags and defaults, the running program's `--help` output remai
 ## Project Entry Points
 
 - [English README](../README.md) — canonical public landing page
+- [Changelog](../CHANGELOG.md)
 - [Third-party redistribution notices](../THIRD_PARTY_NOTICES)
 - [简体中文 README](../README.zh-CN.md)
 - [繁體中文 README](../README.zh-TW.md)

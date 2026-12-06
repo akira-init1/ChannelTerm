@@ -52,30 +52,10 @@ func (*codexAdapter) Example(endpoint Endpoint) (string, error) {
 	return string(data), nil
 }
 
-func (a *codexAdapter) InstallStdio() (InstallResult, error) {
-	endpoint := DefaultEndpoint()
-	root, err := readTOML(a.path)
-	if err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	servers, err := tomlObject(root, "mcp_servers")
-	if err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	// A pre-existing entry may carry a deliberate command or transport choice.
-	// Leave it intact so a repeat install is safe and idempotent.
-	if _, exists := servers[serverName]; exists {
-		return InstallResult{Path: a.path, AlreadyPresent: true}, nil
-	}
-	entry, err := codexEntry(endpoint)
-	if err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	servers[serverName] = entry
-	if err := writeTOML(a.path, root); err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	return InstallResult{Path: a.path}, nil
+func (a *codexAdapter) InstallStdio(command string) (InstallResult, error) {
+	return installStdioFile(a.path, command, true, codexEntry, func(root map[string]any) (map[string]any, error) {
+		return tomlObject(root, "mcp_servers")
+	})
 }
 
 // codexEntry is the sole conversion from the shared Endpoint to Codex's TOML

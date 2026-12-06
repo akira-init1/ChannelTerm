@@ -399,6 +399,13 @@ Unknown or duplicate results prevent mutation. A manifest with an empty operatio
 manual setup guidance. `probe` describes an opt-in connection check and flags commands that can
 start other servers. Its parser verifies the requested name, endpoint and scope before reporting state.
 
+The Go CLI embeds the manifests and schema. Artwork and its notices remain in the GUI resource
+bundle. The optional `stdio` field declares a reviewed file adapter (`adapter`), manual guidance
+(`manual`) or an explicit unsupported transport (`unsupported`). Omission leaves support unknown.
+An automatic HTTP cell also requires a registration operation, environment-based bearer support,
+a registration command and a passive readback contract. Match help markers to the actual
+capability command's output. Keep connection probes out of initial discovery.
+
 `replaceInPlace` opts into conflict updates through the existing registration command. Verify that
 the official CLI replaces the named entry in one operation. `guide` selects a version-specific
 OpenCode configuration section and verification command. Guide previews use an environment

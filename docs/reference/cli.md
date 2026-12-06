@@ -377,31 +377,24 @@ channelterm init --mcp-show [codex|claude|opencode|zoo|pi|private]
 channelterm init --mcp-help
 ```
 
-Both commands prompt for a transport:
+The installer looks up each registry executable on PATH and runs its version and capability-help
+commands. The first table contains PATH hits. `L` adds the missing products below them without
+renumbering the visible rows. Select a cell such as `1a` (HTTP) or `1b` (stdio). `Auto` opens
+a confirmation for that one product. `Manual` displays a guide. `N/A` means explicitly
+unsupported and `Unknown` means the capability could not be established. A PATH hit with
+missing help markers is `Incompatible`. Failed version or help checks show `Unknown`.
 
-```text
-Select MCP transport:
-  1) HTTP (default) - shared Host for multiple clients
-  2) stdio - local child process for each MCP client
-Choice [1]:
-```
+`M` opens general connection instructions, including when the first table is empty. Use `B`
+to go back and `Q` to quit. At confirmation, Enter or Y accepts and N goes back. EOF exits
+without accepting a pending confirmation. Scripts that used to pipe just a transport into
+`--mcp` now need an explicit selection and confirmation. Row numbers belong to the displayed
+scan. The preview command `--mcp-show` retains its transport prompt and defaults to HTTP on
+Enter or empty stdin. `--mcp-help` explains both modes.
 
-Pressing Enter, entering `1`, or entering `http` selects HTTP. Entering `2` or `stdio` selects
-stdio. A closed empty standard input also uses HTTP, allowing a non-interactive invocation to use
-the documented default.
-
-`--mcp-help`, `--help`, and `-h` display short descriptions of both transports and link to the
-[official MCP transport specification](https://modelcontextprotocol.io/specification/latest/basic/transports).
-
-HTTP setup discovers local Agent CLIs from the built-in registry. It checks their declared
-capabilities, uses the official registration command, then inspects the saved entry. An existing
-matching entry is reused. A conflicting entry requires review. Choose an existing identity with
-`--agent-id ID`. Set its indicated environment variable from the private credential file before
-starting the Agent. Manual-only clients can use `--mcp-show` and `agent add`. Selecting stdio keeps the
-existing configuration-file adapters and starts a separate child process.
-
-`--mcp-show` displays templates with a credential placeholder. With `--agent-id ID` it looks up
-the public identity on the selected Host. It never issues a credential or writes client files.
+Use `--agent-id ID` to configure an existing HTTP identity of the selected product and
+`--endpoint MCP_URL` for an explicit Host. Both options apply to HTTP. Registration reads
+back the local entry. Use the client's MCP status or an authorized tool call to test a live
+connection. See [client setup and compatibility](../getting-started/mcp-server.md#configure-supported-mcp-clients).
 
 ## `agent`
 

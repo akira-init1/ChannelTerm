@@ -111,7 +111,7 @@ type Adapter interface {
 	Detect() (bool, error)
 	HasChannelTerm() (bool, error)
 	Example(Endpoint) (string, error)
-	InstallStdio() (InstallResult, error)
+	InstallStdio(command string) (InstallResult, error)
 }
 
 // Options supplies locations and executable lookup to NewAdapters. Empty
@@ -271,16 +271,6 @@ func tomlObject(parent map[string]any, key string) (map[string]any, error) {
 	object := map[string]any{}
 	parent[key] = object
 	return object, nil
-}
-
-// writeTOML serializes the complete preserved document before atomicWrite
-// replaces the original file.
-func writeTOML(path string, root map[string]any) error {
-	data, err := toml.Marshal(root)
-	if err != nil {
-		return fmt.Errorf("encode TOML configuration: %w", err)
-	}
-	return atomicWrite(path, data)
 }
 
 // atomicWrite keeps a parseable original configuration in place until a

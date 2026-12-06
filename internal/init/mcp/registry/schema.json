@@ -14,6 +14,7 @@
       "maxLength": 64,
       "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
     },
+    "stdio": { "enum": ["adapter", "manual", "unsupported"] },
     "executable": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"

@@ -384,7 +384,21 @@ func TestAgentRegistrationCLIHelper(t *testing.T) {
 	if os.Getenv(httpAuthTokenEnvVar) != "" || len(args) < 1 {
 		os.Exit(2)
 	}
+	if log := os.Getenv("CHANNELTERM_TEST_REGISTRATION_LOG"); log != "" {
+		f, err := os.OpenFile(log, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+		if err != nil {
+			os.Exit(1)
+		}
+		fmt.Fprintln(f, args[0])
+		if f.Close() != nil {
+			os.Exit(1)
+		}
+	}
 	switch args[0] {
+	case "version":
+		fmt.Print("fixture 1.2.3")
+	case "help":
+		fmt.Print("--url --bearer-token-env-var")
 	case "status":
 		data, err := os.ReadFile(path)
 		if os.IsNotExist(err) {
@@ -397,6 +411,9 @@ func TestAgentRegistrationCLIHelper(t *testing.T) {
 	case "add", "remove":
 		if os.Getenv("CHANNELTERM_TEST_REGISTRATION_FAIL") != "" {
 			os.Exit(1)
+		}
+		if os.Getenv("CHANNELTERM_TEST_REGISTRATION_SKIP_WRITE") == "1" {
+			os.Exit(0)
 		}
 		var rows []map[string]string
 		existing, err := os.ReadFile(path)

@@ -1,15 +1,11 @@
 {
   "id": "pi",
   "name": "Pi",
+  "stdio": "manual",
   "executable": "pi",
   "website": "https://pi.dev/",
   "logo": "logo.svg",
-  "capabilityIncludes": [
-    "--bearer-token-env-var",
-    "--url",
-    "mcp remove",
-    "mcp list [--json]"
-  ],
+  "capabilityIncludes": ["--bearer-token-env-var", "--url"],
   "auth": ["none", "bearer-env"],
   "operations": ["register", "remove"],
   "replaceInPlace": true,

@@ -61,12 +61,37 @@ Use **AI Integration** in Electron or run the CLI from the machine that runs you
 channelterm init --mcp
 ```
 
-Select HTTP to detect a supported Agent CLI and configure an independently registered identity.
-The CLI prints the environment variable and the location of the private credential file when
-it creates an identity. Set that variable for the Agent process and reload its configuration.
-A verified registration describes local configuration. Test an actual MCP tool to check connectivity.
+Select the cell in your Agent's row and the desired transport column. For example, if
+Codex appears first, `1a` opens its HTTP confirmation and `1b` opens its stdio
+confirmation. Check the Agent and endpoint or command before pressing Enter. The scan runs
+version and help commands. It does not inspect registrations, run connection probes or issue
+credentials. A failed client check leaves the other rows usable.
 
-Selecting stdio in the setup prompt retains the local child-process workflow.
+| Built-in product | HTTP setup | stdio setup |
+| --- | --- | --- |
+| Codex | Official registration command and passive list readback | User TOML adapter |
+| Claude Code | Official user-scope registration and passive config readback | Current project's local entry in the user configuration |
+| OpenCode | Version-specific manual guide | File adapter for reviewed 1.x and 2.x layouts, manual with ambiguous locations |
+| Pi | Official registration command and passive config readback | Manual setup. [Pi MCP configuration](https://docs.pi.dev/latest/mcp) |
+
+Automatic choices require a recognized executable and matching help output. OpenCode 1.x uses
+`mcp` and 2.x uses `mcp.servers`. If the major version is unknown, consult the client's guide.
+Other installed versions or clients may need manual setup. The format previews accessible through
+`--mcp-show` also cover clients without a registry executable, including Zoo Code.
+
+For HTTP, start the shared Host with `channelterm mcp --transport http` and use its Streamable
+HTTP endpoint (by default `http://127.0.0.1:37099/mcp`). Set the indicated Agent process
+environment variable from the private credential file, then reload the Agent. A matching
+registration is reused. A conflict or unreadable entry requires review. If a write failed,
+inspect the named service before retrying. For stdio, the client launches `channelterm`
+with arguments `["mcp"]` over pipes. Setup displays the current executable's absolute path
+when the command is missing from PATH. The child has local read-only access and requires
+no HTTP bearer token.
+
+Select `M` for manual instructions even with no supported executable on PATH. The guide shows
+connection fields to translate into the client's own settings. For a client-specific example,
+run `channelterm init --mcp-show codex` and choose HTTP or stdio. Local registration readback
+checks the saved settings. Live connection testing is a separate step.
 
 ### Connect a third-party MCP client manually
 

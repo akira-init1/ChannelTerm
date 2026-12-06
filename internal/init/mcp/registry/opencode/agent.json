@@ -1,6 +1,7 @@
 {
   "id": "opencode",
   "name": "OpenCode",
+  "stdio": "adapter",
   "executable": "opencode",
   "website": "https://opencode.ai/",
   "logo": "logo.svg",

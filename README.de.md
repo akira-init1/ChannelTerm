@@ -98,6 +98,8 @@ Nach jedem Start ist das Master Valve des Hosts geschlossen. Mit `channelterm va
 channelterm init --mcp
 ```
 
+Wählen Sie die Zelle für den gewünschten Agenten und Transport, etwa `1a` für HTTP in der ersten Zeile. Nach der Bestätigung wird nur dieser Agent eingerichtet. Auch ohne Agenten im PATH zeigt `L` die vollständige Liste und `M` die Anleitung zur manuellen Einrichtung.
+
 Führen Sie anschließend nur den Befehl für Ihre Plattform aus:
 
 ```bash

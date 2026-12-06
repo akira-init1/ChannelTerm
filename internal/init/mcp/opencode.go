@@ -8,6 +8,7 @@ import (
 type openCodeAdapter struct {
 	options options
 	path    string
+	section []string
 }
 
 // newOpenCodeAdapter selects OpenCode's global JSON configuration. A detected
@@ -30,7 +31,7 @@ func (a *openCodeAdapter) HasChannelTerm() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	servers, err := openCodeServers(root)
+	servers, err := a.servers(root)
 	if err != nil {
 		return false, err
 	}
@@ -38,38 +39,22 @@ func (a *openCodeAdapter) HasChannelTerm() (bool, error) {
 	return exists, nil
 }
 
-func (*openCodeAdapter) Example(endpoint Endpoint) (string, error) {
+func (a *openCodeAdapter) Example(endpoint Endpoint) (string, error) {
 	entry, err := openCodeEntry(endpoint)
 	if err != nil {
 		return "", err
 	}
-	return jsonExample(map[string]any{"mcp": map[string]any{"servers": map[string]any{endpoint.exampleName(): entry}}})
+	root := map[string]any{}
+	servers, err := a.servers(root)
+	if err != nil {
+		return "", err
+	}
+	servers[endpoint.exampleName()] = entry
+	return jsonExample(root)
 }
 
-func (a *openCodeAdapter) InstallStdio() (InstallResult, error) {
-	endpoint := DefaultEndpoint()
-	root, err := readJSON(a.path)
-	if err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	servers, err := openCodeServers(root)
-	if err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	// Existing ChannelTerm configuration wins over the default to avoid
-	// overwriting a user-selected endpoint, timeout, or disabled state.
-	if _, exists := servers[serverName]; exists {
-		return InstallResult{Path: a.path, AlreadyPresent: true}, nil
-	}
-	entry, err := openCodeEntry(endpoint)
-	if err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	servers[serverName] = entry
-	if err := writeJSON(a.path, root); err != nil {
-		return InstallResult{Path: a.path}, err
-	}
-	return InstallResult{Path: a.path}, nil
+func (a *openCodeAdapter) InstallStdio(command string) (InstallResult, error) {
+	return installStdioFile(a.path, command, false, openCodeEntry, a.servers)
 }
 
 // openCodeServers validates OpenCode's nested MCP container before mutating
@@ -100,4 +85,19 @@ func openCodeEntry(endpoint Endpoint) (map[string]any, error) {
 	default:
 		return nil, fmt.Errorf("unsupported OpenCode transport %q", endpoint.Transport)
 	}
+}
+
+func (a *openCodeAdapter) servers(root map[string]any) (map[string]any, error) {
+	if len(a.section) == 0 {
+		return openCodeServers(root)
+	}
+	servers := root
+	for _, key := range a.section {
+		var err error
+		servers, err = jsonObject(servers, key)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return servers, nil
 }

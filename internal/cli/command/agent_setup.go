@@ -67,7 +67,7 @@ func showAgentTemplates(ctx context.Context, out io.Writer, target, id, format s
 		var example string
 		if known && c.Variable != "" {
 			var version string
-			if product.ID == "opencode" {
+			if product.Guide != nil {
 				if binary, _ := product.ResolveCLI(""); binary != "" {
 					version, _, _ = product.CheckCLI(ctx, binary)
 				}
@@ -105,11 +105,7 @@ func showAgentTemplates(ctx context.Context, out io.Writer, target, id, format s
 	return nil
 }
 
-func installHTTPAgents(ctx context.Context, out io.Writer, target, id string) error {
-	products, err := initmcp.Products()
-	if err != nil {
-		return err
-	}
+func setupSelectedHTTP(ctx context.Context, out io.Writer, target, id string, row initmcp.Discovery) error {
 	result, err := manageAgent(ctx, target, app.AgentRequest{Action: "list"})
 	if err != nil {
 		return err
@@ -125,35 +121,14 @@ func installHTTPAgents(ctx context.Context, out io.Writer, target, id string) er
 		if selected == nil {
 			return config.ErrAgentNotFound
 		}
+		if selected.Type != row.Product.ID {
+			return errors.New("selected identity belongs to another Agent product")
+		}
 		if selected.Status != "active" {
 			return errors.New("agent credential revoked; explicitly rotate it before setup")
 		}
 	}
-	count := 0
-	for _, product := range products {
-		if selected != nil && selected.Type != product.ID {
-			continue
-		}
-		binary, err := product.DetectCLI(ctx)
-		if err != nil {
-			return err
-		}
-		if binary == "" {
-			continue
-		}
-		count++
-		if len(product.Commands["registerBearer"]) == 0 {
-			fmt.Fprintf(out, "%s requires manual configuration; see init --mcp-show.\n", product.Name)
-			continue
-		}
-		if err := installHTTPProduct(ctx, out, target, binary, product, result.Agents, selected); err != nil {
-			return err
-		}
-	}
-	if count == 0 {
-		return errors.New("no supported Agent CLI detected; use agent add and init --mcp-show for manual setup")
-	}
-	return nil
+	return installHTTPProduct(ctx, out, target, row.Binary, row.Product, result.Agents, selected)
 }
 
 func installHTTPProduct(ctx context.Context, out io.Writer, target, binary string, product initmcp.Product, agents []config.AgentPermission, selected *config.AgentIdentity) error {
@@ -172,12 +147,12 @@ func installHTTPProduct(ctx context.Context, out io.Writer, target, binary strin
 				return fmt.Errorf("%s has a conflict or revoked credential for %s", product.Name, a.ID)
 			}
 			if match {
-				fmt.Fprintf(out, "%s: configuration exists for %s.\n", product.Name, a.ID)
+				fmt.Fprintf(out, "%s: matching local registration verified for %s. Set %s from its existing private credential file.\n", product.Name, a.ID, cfg.Variable)
 				return nil
 			}
 		}
 	}
-	var file string
+	var file, issuedToken string
 	if selected == nil {
 		accountDir, err := os.UserConfigDir()
 		if err != nil {
@@ -195,6 +170,7 @@ func installHTTPProduct(ctx context.Context, out io.Writer, target, binary strin
 			return errors.New("Host did not return the new identity")
 		}
 		selected = r.Identity
+		issuedToken = r.Token
 		cfg := initmcp.ConfigurationFor(url, selected.ID)
 		file = filepath.Join(dir, cfg.Variable)
 		f, err := os.OpenFile(file, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
@@ -206,14 +182,14 @@ func installHTTPProduct(ctx context.Context, out io.Writer, target, binary strin
 			}
 		}
 		if err != nil {
-			_, cleanup := manageAgent(ctx, target, app.AgentRequest{Action: "remove", ID: selected.ID})
+			cleanup := removeUndeliveredAgent(ctx, target, *selected, issuedToken)
 			return errors.Join(err, cleanup)
 		}
 	}
 	cfg := initmcp.ConfigurationFor(url, selected.ID)
 	if err := product.RegisterCLI(ctx, binary, cfg); err != nil {
 		if file != "" {
-			_, cleanup := manageAgent(ctx, target, app.AgentRequest{Action: "remove", ID: selected.ID})
+			cleanup := removeUndeliveredAgent(ctx, target, *selected, issuedToken)
 			if cleanup == nil {
 				cleanup = os.Remove(file)
 			}

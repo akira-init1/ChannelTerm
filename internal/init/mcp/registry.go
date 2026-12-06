@@ -20,16 +20,26 @@ import (
 	"time"
 )
 
-//go:embed registry/*/agent.json
+//go:embed registry/schema.json registry/*/agent.json
 var manifests embed.FS
 
 // Product is the executable and registration subset of a reviewed product manifest.
 type Product struct {
-	ID             string
-	Name           string
-	Executable     string
-	ReplaceInPlace bool
-	Repair         *struct {
+	ID               string
+	Name             string
+	Website          string
+	Executable       string
+	ReplaceInPlace   bool
+	Auth, Operations []string
+	Stdio            string
+	Guide            *struct {
+		Docs, ConfigEnv, ConfigDirectory, File string
+		Versions                               map[string]struct {
+			Section []string
+			Docs    string
+		}
+	}
+	Repair *struct {
 		Adapter string
 		Scopes  []string
 	}
@@ -54,12 +64,15 @@ func Products() ([]Product, error) {
 	}
 	var products []Product
 	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
 		data, err := manifests.ReadFile("registry/" + entry.Name() + "/agent.json")
 		if err != nil {
 			return nil, err
 		}
 		var p Product
-		if json.Unmarshal(data, &p) != nil || p.ID != entry.Name() {
+		if uniqueJSON(data) != nil || json.Unmarshal(data, &p) != nil || p.ID != entry.Name() {
 			return nil, errors.New("invalid agent manifest")
 		}
 		products = append(products, p)
@@ -223,13 +236,23 @@ func (p Product) DetectCLI(ctx context.Context) (string, error) {
 
 // ResolveCLI resolves a registry executable or validates a native picker selection.
 func (p Product) ResolveCLI(selected string) (string, error) {
+	path, err := p.locateCLI(selected)
+	if err != nil {
+		return "", err
+	}
+	return path, nil
+}
+
+// locateCLI retains an incompatible PATH hit so discovery can show the row.
+// Only a nil error permits use of the returned executable.
+func (p Product) locateCLI(selected string) (string, error) {
 	if selected == "" {
 		path, err := exec.LookPath(p.Executable)
 		if errors.Is(err, exec.ErrNotFound) {
 			return "", nil
 		}
 		if err != nil {
-			return "", err
+			return path, err
 		}
 		selected = path
 	}
@@ -239,14 +262,14 @@ func (p Product) ResolveCLI(selected string) (string, error) {
 		valid = strings.EqualFold(base, p.Executable+".cmd") || strings.EqualFold(base, p.Executable+".exe")
 	}
 	if !filepath.IsAbs(selected) || !valid {
-		return "", errors.New("invalid Agent executable")
+		return selected, errors.New("invalid Agent executable")
 	}
 	info, err := os.Stat(selected)
 	if err != nil || !info.Mode().IsRegular() {
-		return "", errors.New("Agent executable unavailable")
+		return selected, errors.New("Agent executable unavailable")
 	}
 	if runtime.GOOS != "windows" && info.Mode().Perm()&0111 == 0 {
-		return "", errors.New("Agent binary is not executable")
+		return selected, errors.New("Agent binary is not executable")
 	}
 	return selected, nil
 }
@@ -527,12 +550,9 @@ func (p Product) Template(c AgentConfiguration, version string) (string, error) 
 		for _, a := range adapters {
 			if a.ID() == p.Repair.Adapter {
 				e := c.Endpoint(a.ID())
-				if a.ID() == "opencode" && strings.HasPrefix(version, "1.") {
-					entry, err := openCodeEntry(e)
-					if err != nil {
-						return "", err
-					}
-					return jsonExample(map[string]any{"mcp": map[string]any{c.Name: entry}})
+				if adapter, ok := a.(*openCodeAdapter); ok && p.Guide != nil {
+					major, _, _ := strings.Cut(version, ".")
+					adapter.section = p.Guide.Versions[major].Section
 				}
 				return a.Example(e)
 			}

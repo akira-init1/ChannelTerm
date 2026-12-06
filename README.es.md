@@ -98,6 +98,8 @@ El Master Valve del Host se inicia cerrado. El operador usa `channelterm valve o
 channelterm init --mcp
 ```
 
+Seleccione la celda del agente y el transporte deseados (por ejemplo, `1a` para HTTP en la primera fila). Al confirmar, solo se configura ese agente. Aunque no haya agentes en el PATH, `L` muestra la lista completa y `M` las instrucciones de configuración manual.
+
 Después ejecuta únicamente el comando correspondiente a tu plataforma:
 
 ```bash
