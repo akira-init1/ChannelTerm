@@ -252,7 +252,7 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 			page.Actions = append([]interactive.Field{{Key: "s", Label: "Serial profiles", Kind: interactive.ActionField}, {Key: "h", Label: "SSH profiles", Kind: interactive.ActionField}}, matrixNavigation()...)
 		}
 		page.Actions = append(page.Actions, interactive.Field{Key: "i", Label: "Host details", Kind: interactive.ActionField})
-		refresh, err := c.interact(ctx, page, func(sel interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, page, func(c matrixConsole, sel interactive.Selection) (bool, error) {
 			if sel.ID == "" {
 				child := c
 				child.nested = true

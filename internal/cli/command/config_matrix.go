@@ -28,7 +28,7 @@ func showConfiguration(ctx context.Context, c matrixConsole, path string) error 
 			return err
 		}
 		page := interactive.Page{Title: "Configuration", Scope: "Scope: Current user", Prompt: "ChannelTerm:config> ", Revision: d.Revision, Menu: []string{"Serial defaults", "SSH defaults", "Terminal defaults", "File preferences", "CLI preferences", "Storage information"}, Instruction: "Enter a menu number.", Actions: matrixNavigation()[1:]}
-		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, page, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			child := c
 			child.nested = true
 			if cmd.Key == "6" {
@@ -136,7 +136,7 @@ func editDefaultsPage(ctx context.Context, c matrixConsole, path, key string) er
 			page.Actions = append(page.Actions, interactive.Field{Key: "j", Label: "Edit identity paths", Kind: interactive.ActionField})
 		}
 		page.Rows = []interactive.Row{row}
-		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, page, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			var edit func(*config.UserDefaults) error
 			if cmd.Key == "j" {
 				draft := config.SSHConnection{SSHSettings: d.SSH.Defaults.SSHSettings}
@@ -156,6 +156,12 @@ func editDefaultsPage(ctx context.Context, c matrixConsole, path, key string) er
 						continue
 					}
 					value := cmd.Value
+					if f.format == "bool" {
+						// An inherited value may still need an explicit override.
+						if previous, explicit := propertyValue(saved, f.path); explicit && previous == onOff(value == "true") {
+							return true, nil
+						}
+					}
 					v, err := editValue(f, value)
 					if err != nil {
 						return false, &fieldValueError{err}

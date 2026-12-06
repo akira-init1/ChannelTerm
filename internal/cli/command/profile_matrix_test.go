@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
@@ -35,7 +36,10 @@ func TestProfileListNoninteractiveAndReviewedDetails(t *testing.T) {
 	}
 	out.Reset()
 	lines := []string{"3i", "1i", "r", "q"}
-	c := matrixConsole{out: &out, prompt: func(ctx context.Context, p string) (string, error) {
+	c := matrixConsole{out: &out, prompt: func(_ context.Context, p string) (string, error) {
+		if p == "ChannelTerm:details> " {
+			return "", terminalinput.ErrPromptEscape
+		}
 		if len(lines) == 0 {
 			return "", io.EOF
 		}

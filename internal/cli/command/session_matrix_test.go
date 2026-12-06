@@ -169,6 +169,21 @@ func TestSessionListSelectsReviewedRegistrationAndConfirmsRelease(t *testing.T) 
 	if err := releaseListedSessions(t.Context(), console, endpoint, inv.Sessions, false, load); err != nil || len(host.manager.ListInfo()) != 1 || prompts != 1 {
 		t.Fatalf("declined: %v prompts=%d", err, prompts)
 	}
+	t.Run("registration changes while confirming", func(t *testing.T) {
+		calls := 0
+		reload := func() ([]mcpListedSession, error) {
+			current, err := load()
+			calls++
+			if err == nil && calls == 2 {
+				current[0].Generation = "replacement"
+			}
+			return current, err
+		}
+		c := matrixConsole{out: &out, confirm: func(context.Context, string) (bool, error) { return true, nil }}
+		if err := releaseListedSessions(t.Context(), c, endpoint, inv.Sessions, true, reload); !errors.Is(err, errSessionListChanged) || len(host.manager.ListInfo()) != 1 {
+			t.Fatal(err)
+		}
+	})
 	approved = true
 	if err := releaseListedSessions(t.Context(), console, endpoint, inv.Sessions, true, load); err != nil || len(host.manager.ListInfo()) != 0 || prompts != 2 {
 		t.Fatalf("approved: %v prompts=%d output=%s", err, prompts, &out)

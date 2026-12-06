@@ -28,8 +28,17 @@ func (c matrixConsole) details(value any) error {
 	if err != nil {
 		return err
 	}
-	for _, line := range strings.Split(string(data), "\n") {
-		if _, err := fmt.Fprintln(c.out, interactive.CellText(line)); err != nil {
+	lines := strings.Split(string(data), "\n")
+	for i, line := range lines {
+		lines[i] = interactive.CellText(line)
+	}
+	if c.review != nil && c.review.selection.ID != "" && c.review.selection.Key == "i" {
+		c.review.shown = true
+		body := "[ChannelTerm] " + interactive.CellText(c.review.page.Title) + " Details\n\n" + strings.Join(lines, "\n") + "\n\nEsc: Back\n\n"
+		return c.readOnlyPage(c.review.ctx, body, "ChannelTerm:details> ")
+	}
+	for _, line := range lines {
+		if _, err := fmt.Fprintln(c.out, line); err != nil {
 			return err
 		}
 	}
@@ -38,7 +47,7 @@ func (c matrixConsole) details(value any) error {
 
 // interact keeps row numbers bound to one displayed snapshot until a refresh.
 // The handler returns true after an operation that needs a new snapshot.
-func (c matrixConsole) interact(ctx context.Context, page interactive.Page, handle func(interactive.Selection) (bool, error)) (bool, error) {
+func (c matrixConsole) interact(ctx context.Context, page interactive.Page, handle func(matrixConsole, interactive.Selection) (bool, error)) (bool, error) {
 	if c.nested {
 		page.Actions = slices.DeleteFunc(slices.Clone(page.Actions), func(f interactive.Field) bool { return f.Key == "q" })
 		if page.EscapeLabel == "" {
@@ -66,6 +75,9 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 			continue
 		}
 		cmd, err := page.Parse(line)
+		actionConsole := c
+		actionConsole.review = &matrixReview{page: page, selection: cmd, ctx: ctx}
+		apply := func(s interactive.Selection) (bool, error) { return handle(actionConsole, s) }
 		guided := err == nil && !cmd.Assigned && (cmd.Kind == interactive.Boolean || cmd.Kind == interactive.Value)
 		if err == nil {
 			if cmd.Kind == interactive.ActionField && (page.Property || cmd.ID == "") {
@@ -86,16 +98,11 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 			}
 			var refresh bool
 			if guided {
-				refresh, err = c.editField(ctx, page, cmd, handle)
-				if err == nil && !refresh {
-					if err = render(); err == nil {
-						continue
-					}
-				}
+				refresh, err = actionConsole.editField(ctx, page, cmd, apply)
 			} else {
-				refresh, err = handle(cmd)
+				refresh, err = apply(cmd)
 			}
-			if err == nil && refresh {
+			if err == nil && refresh && !actionConsole.review.cancelled {
 				return true, nil
 			}
 		}
@@ -110,7 +117,7 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 				return false, writeErr
 			}
 		}
-		if guided {
+		if guided || actionConsole.review.shown {
 			if err := render(); err != nil {
 				return false, err
 			}
@@ -126,11 +133,15 @@ func (c matrixConsole) help(ctx context.Context, page interactive.Page) error {
 	return c.helpBody(ctx, page.Help())
 }
 func (c matrixConsole) helpBody(ctx context.Context, body string) error {
+	return c.readOnlyPage(ctx, body, "ChannelTerm:help> ")
+}
+
+func (c matrixConsole) readOnlyPage(ctx context.Context, body, prompt string) error {
 	if err := c.frame(body); err != nil {
 		return err
 	}
 	for {
-		_, err := c.prompt(ctx, "ChannelTerm:help> ")
+		_, err := c.prompt(ctx, prompt)
 		if errors.Is(err, terminalinput.ErrPromptEscape) {
 			return nil
 		}

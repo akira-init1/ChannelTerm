@@ -261,7 +261,7 @@ func (d *attachInputDispatcher) settingsPage(c matrixConsole) error {
 			p.Rows[0].Cells = append(p.Rows[0].Cells, high, status, screen.codec.name, view)
 			screen.mu.Unlock()
 		}
-		refresh, err := c.interact(d.ctx, p, func(cmd interactive.Selection) (bool, error) {
+		refresh, err := c.interact(d.ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			switch cmd.Key {
 			case "n", "d":
 				path, err := d.configurationPath()
@@ -351,7 +351,7 @@ func (d *attachInputDispatcher) controlPage(c matrixConsole) error {
 			Rows:    []interactive.Row{{Cells: []string{status.State, onOff(status.Writable), onOff(status.AIPaused), status.OperationID}}},
 			Actions: append([]interactive.Field{{Key: "t", Label: "Take control", Kind: interactive.ActionField}, {Key: "a", Label: "Allow new AI operations", Kind: interactive.ActionField}, {Key: "i", Label: "Original takeover result", Kind: interactive.ActionField}}, matrixNavigation()...)}
 		chosen := false
-		refresh, err := c.interact(d.ctx, p, func(cmd interactive.Selection) (bool, error) {
+		refresh, err := c.interact(d.ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			kind := interactive.ActionTakeControl
 			if cmd.Key == "a" {
 				kind = interactive.ActionAllowAI

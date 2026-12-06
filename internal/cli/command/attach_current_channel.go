@@ -85,7 +85,7 @@ func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
 				}
 			}
 		}
-		refresh, err := c.interact(ctx, p, func(s interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, p, func(c matrixConsole, s interactive.Selection) (bool, error) {
 			switch s.Key {
 			case "i":
 				return false, c.details(struct {
@@ -99,8 +99,11 @@ func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
 					return true, createChannelDraft(ctx, c, endpoint, q, deviceEndpoint)
 				}
 				name := s.Value
+				if err := config.ValidateChannelName(name); err != nil {
+					return false, &fieldValueError{err}
+				}
 				q.Action, q.Expected, q.Name = "rename", current, name
-				return true, submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Rename %s to %s?", current.Name, name))
+				return submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Rename %s to %s?", current.Name, name))
 			}
 			return false, errors.New("unknown Channel action")
 		})
@@ -115,8 +118,13 @@ func createChannelDraft(ctx context.Context, c matrixConsole, endpoint string, q
 	for {
 		p := interactive.Page{Title: "Create Channel", Scope: "Endpoint: " + deviceEndpoint + " | Session: " + q.Reference, Prompt: "ChannelTerm:channel:create> ", EscapeLabel: "Cancel", Property: true, Fields: []interactive.Field{{Key: "n", Label: "Name", Kind: interactive.Value, ExampleValue: "DebugBoard"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session"}}, Rows: []interactive.Row{{Cells: []string{name, "Serial", deviceEndpoint, q.Reference}}}, Actions: []interactive.Field{channelAction("a", "Create and bind"), channelAction("?", "Help")}}
 		finished := false
-		refresh, err := c.interact(ctx, p, func(s interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, p, func(c matrixConsole, s interactive.Selection) (bool, error) {
 			if s.Key == "n" {
+				if s.Value != "" {
+					if err := config.ValidateChannelName(s.Value); err != nil {
+						return false, &fieldValueError{err}
+					}
+				}
 				name = s.Value
 				return true, nil
 			}
@@ -124,8 +132,8 @@ func createChannelDraft(ctx context.Context, c matrixConsole, endpoint string, q
 				return false, errors.New("enter a Channel name first")
 			}
 			q.Name, q.Action = name, "create"
-			err := submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Create Channel %s and bind it to %s / %s?", name, deviceEndpoint, q.Reference))
-			finished = err == nil
+			var err error
+			finished, err = submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Create Channel %s and bind it to %s / %s?", name, deviceEndpoint, q.Reference))
 			return finished, err
 		})
 		if err != nil || !refresh || finished {
@@ -160,7 +168,7 @@ func channelCatalogPage(ctx context.Context, c matrixConsole, endpoint string, q
 			rows[s.ID] = s
 		}
 		finished := false
-		refresh, err := c.interact(ctx, p, func(s interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, p, func(c matrixConsole, s interactive.Selection) (bool, error) {
 			target, ok := rows[s.ID]
 			if !ok {
 				return false, errors.New("select a displayed Channel")
@@ -169,8 +177,8 @@ func channelCatalogPage(ctx context.Context, c matrixConsole, endpoint string, q
 				return false, c.details(target)
 			}
 			q.Action, q.Expected = "bind", &target
-			err := submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Bind %s (%s) to %s?", target.Name, target.ID, q.Reference))
-			finished = err == nil
+			var err error
+			finished, err = submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Bind %s (%s) to %s?", target.Name, target.ID, q.Reference))
 			return finished, err
 		})
 		if err != nil || !refresh || finished {
@@ -179,37 +187,37 @@ func channelCatalogPage(ctx context.Context, c matrixConsole, endpoint string, q
 	}
 }
 
-func submitCurrentChannel(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest, prompt string) error {
-	yes, err := c.confirm(ctx, interactive.CellText(prompt)+" [y/N] ")
+func submitCurrentChannel(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest, prompt string) (bool, error) {
+	yes, err := c.confirmAction(ctx, interactive.CellText(prompt)+" [y/N] ")
 	if err != nil || !yes {
-		return err
+		return false, err
 	}
 	v, err := currentChannelRequest(ctx, endpoint, q)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if q.Action == "create" {
 		if v.Created == nil {
-			return errors.New("missing creation receipt; refresh before retrying")
+			return false, errors.New("missing creation receipt; refresh before retrying")
 		}
 		if v.BindingFailed {
 			fmt.Fprintf(c.out, "[ChannelTerm] Channel created (%s); binding failed. Refresh to review existing candidates.\n", interactive.CellText(v.Created.ID))
-			return nil
+			return true, nil
 		}
 		if v.Current == nil || v.Current.ID != v.Created.ID {
 			fmt.Fprintf(c.out, "[ChannelTerm] Channel created (%s); binding unconfirmed. Refresh and review before binding.\n", interactive.CellText(v.Created.ID))
-			return nil
+			return true, nil
 		}
 		fmt.Fprintln(c.out, "[ChannelTerm] Channel created and bound.")
 	} else if v.Current == nil || v.Current.ID != q.Expected.ID {
-		return errors.New("current binding could not be confirmed; refresh before retrying")
+		return false, errors.New("current binding could not be confirmed; refresh before retrying")
 	} else if q.Action == "rename" {
 		if v.Current.Name != q.Name {
-			return errors.New("Channel name changed; refresh and review")
+			return false, errors.New("Channel name changed; refresh and review")
 		}
 		fmt.Fprintf(c.out, "[ChannelTerm] Channel renamed: %s -> %s.\n", interactive.CellText(q.Expected.Name), interactive.CellText(v.Current.Name))
 	} else {
 		fmt.Fprintln(c.out, "[ChannelTerm] Channel bound.")
 	}
-	return nil
+	return true, nil
 }

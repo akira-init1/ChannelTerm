@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 
 	"time"
 
@@ -149,7 +150,7 @@ func showSessionList(ctx context.Context, c matrixConsole, input io.Reader, endp
 		}
 		p.Scope = inventoryScope(p.Scope, endpoint)
 		p.Actions = append(p.Actions, interactive.Field{Key: "i", Label: "Host details", Kind: interactive.ActionField})
-		refresh, err := c.interact(ctx, p, func(cmd interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			if cmd.Key == "i" && cmd.ID == "" {
 				return false, showHostQueryDetails(c, endpoint, p.Scope, queryErr)
 			}
@@ -193,6 +194,7 @@ func releaseListedSessions(ctx context.Context, c matrixConsole, endpoint string
 	if all {
 		target = ""
 	}
+	var reviewed guiapi.ReleasePreview
 	verify := func(preview guiapi.ReleasePreview) error {
 		if len(preview.Targets) != len(expected) {
 			return errSessionListChanged
@@ -200,6 +202,9 @@ func releaseListedSessions(ctx context.Context, c matrixConsole, endpoint string
 		live, err := list()
 		if err != nil {
 			return err
+		}
+		if all && len(live) != len(expected) {
+			return errSessionListChanged
 		}
 		members := make(map[string]mcpListedSession, len(expected))
 		for _, row := range expected {
@@ -224,12 +229,25 @@ func releaseListedSessions(ctx context.Context, c matrixConsole, endpoint string
 		if len(members) != 0 {
 			return errSessionListChanged
 		}
+		reviewed = preview
 		return nil
 	}
-	if c.confirm == nil {
+	if c.confirm == nil && c.freshLine == nil {
 		return errors.New("release requires interactive confirmation")
 	}
-	return releaseConnections(ctx, endpoint, target, all, c.out, verify, c.confirm)
+	confirm := func(ctx context.Context, question string) (bool, error) {
+		ids := map[string]bool{}
+		for _, row := range expected {
+			ids[row.Generation] = true
+		}
+		var body strings.Builder
+		fmt.Fprintf(&body, "Release %d Session(s):", len(reviewed.Targets))
+		for _, r := range reviewed.Targets {
+			fmt.Fprintf(&body, "\n  %q  %q  %q  %q  %q", r.Reference, r.Endpoint, r.Transport, r.Reason, r.ID)
+		}
+		return c.confirmTargets(ctx, ids, body.String(), question)
+	}
+	return releaseConnections(ctx, endpoint, target, all, c.out, verify, confirm)
 }
 
 func inventoryScope(state, endpoint string) string {

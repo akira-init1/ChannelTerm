@@ -49,7 +49,10 @@ func (p Page) render(width int, hints bool, review *InlineReview) string {
 		sections = append(sections, numberedMenu(p.Menu, width))
 	}
 	if review != nil {
-		sections = append(sections, strings.Repeat("-", min(48, width)), review.Body)
+		sections = append(sections, strings.Repeat("-", min(48, width)))
+		if review.Body != "" {
+			sections = append(sections, review.Body)
+		}
 		return strings.Join(sections, "\n\n") + "\n\n"
 	}
 	if hints {

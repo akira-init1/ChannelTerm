@@ -23,6 +23,7 @@ import (
 // matrixConsole owns local line input only while an external management page
 // is active. An attached terminal supplies its own input dispatcher.
 type matrixConsole struct {
+	review          *matrixReview
 	region          *matrixRegion
 	nested          bool
 	attachProfile   func(context.Context, config.UserDefaults, mcpListedSession) error
@@ -203,7 +204,11 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 		if catalogErr != nil {
 			page.Summary += "\nChannel catalog unavailable: " + interactive.CellText(catalogErr.Error())
 		}
-		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, page, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
+			// Connect uses the same reviewed object as the default row action.
+			if cmd.Kind == interactive.ActionField && cmd.Key == "c" {
+				cmd.Key = ""
+			}
 			for i, port := range ports {
 				if cmd.ID != "port:"+port.Name {
 					continue
@@ -220,7 +225,7 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 				case "i":
 					return false, c.details(port)
 				case "":
-					return draftDiscoveredPort(ctx, c, path, port, cmd.Key == "")
+					return draftDiscoveredPort(ctx, c, path, port, true)
 				default:
 					return false, fmt.Errorf("discovered device; use %de to review a new profile", len(list.Connections)+i+1)
 				}
@@ -354,7 +359,7 @@ func addProfileUsage[T config.SerialConnection | config.SSHConnection](p *intera
 
 func profilePage(protocol, title, revision string, properties []profileProperty) interactive.Page {
 	page := interactive.Page{Title: title, Scope: "Saved settings", RowDefault: "connect", Prompt: "ChannelTerm:" + protocol + "> ", Revision: revision,
-		RowActions: []interactive.Field{{Key: "e", Label: "Edit", Kind: interactive.ActionField}, {Key: "d", Label: "Delete", Kind: interactive.ActionField}, {Key: "m", Label: "Make default", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}},
+		RowActions: []interactive.Field{{Key: "c", Label: "Connect", Kind: interactive.ActionField}, {Key: "e", Label: "Edit", Kind: interactive.ActionField}, {Key: "d", Label: "Delete", Kind: interactive.ActionField}, {Key: "m", Label: "Make default", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}},
 		Actions:    []interactive.Field{{Key: "a", Label: "Add", Kind: interactive.ActionField}, {Key: "da", Label: "Delete all saved profiles", Kind: interactive.ActionField}, {Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Quit", Kind: interactive.ActionField}},
 	}
 	for _, f := range properties {
@@ -455,7 +460,7 @@ func addSerialDiscovery(p *interactive.Page, d config.UserDefaults, saved int, p
 		if hasUsage {
 			p.Fields = append(p.Fields, interactive.Field{Label: "Session"}, interactive.Field{Label: "State"})
 		}
-		p.RowActions = []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}, {Key: "e", Label: "Edit draft", Kind: interactive.ActionField}}
+		p.RowActions = []interactive.Field{{Key: "c", Label: "Review connection", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}, {Key: "e", Label: "Edit draft", Kind: interactive.ActionField}}
 		p.Summary = fmt.Sprintf("No saved Serial profiles. Discovered ports: %d. Use Add or select a device.", len(ports))
 	} else {
 		p.Summary = "* Default baud for a new connection."

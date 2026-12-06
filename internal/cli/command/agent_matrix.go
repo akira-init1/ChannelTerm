@@ -69,7 +69,7 @@ func showAgentList(ctx context.Context, c matrixConsole, endpoint string) error 
 			}
 			page.Rows = append(page.Rows, item)
 		}
-		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, page, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			if cmd.Key == "a" {
 				name, err := c.prompt(ctx, "Agent name: ")
 				if err != nil || name == "" {
@@ -102,7 +102,7 @@ func issueFromAgentPage(ctx context.Context, c matrixConsole, endpoint string, q
 	if err != nil || file == "" {
 		return false, err
 	}
-	yes, err := c.confirm(ctx, action+" and deliver the credential to "+interactive.CellText(file)+"? [y/N] ")
+	yes, err := c.confirmAction(ctx, action+" and deliver the credential to "+interactive.CellText(file)+"? [y/N] ")
 	if err != nil || !yes {
 		return false, err
 	}
@@ -128,6 +128,9 @@ func changeAgentFromPage(ctx context.Context, c matrixConsole, endpoint string, 
 	var impact string
 	switch cmd.Key {
 	case "n":
+		if err := config.ValidateAgentDisplayName(cmd.Value); err != nil {
+			return false, &fieldValueError{err}
+		}
 		q.Action, q.Name = "rename", cmd.Value
 	case "w":
 		if row.Status != "active" {
@@ -156,7 +159,7 @@ func changeAgentFromPage(ctx context.Context, c matrixConsole, endpoint string, 
 		return false, errors.New("unknown Agent action")
 	}
 	if impact != "" {
-		yes, err := c.confirm(ctx, impact+label+"? [y/N] ")
+		yes, err := c.confirmAction(ctx, impact+label+"? [y/N] ")
 		if err != nil || !yes {
 			return false, err
 		}

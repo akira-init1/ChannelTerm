@@ -243,7 +243,7 @@ func TestPermissionReadFieldDoesNotRefreshList(t *testing.T) {
 	p := interactive.Page{Fields: []interactive.Field{{Key: "r", Label: "Read", Kind: interactive.Boolean}}, Rows: []interactive.Row{{ID: "agent1", Cells: []string{"OFF"}}}, Actions: matrixNavigation()}
 	c := matrixConsole{out: new(bytes.Buffer), prompt: func(context.Context, string) (string, error) { return "1r+", nil }}
 	called := false
-	_, err := c.interact(t.Context(), p, func(s interactive.Selection) (bool, error) {
+	_, err := c.interact(t.Context(), p, func(c matrixConsole, s interactive.Selection) (bool, error) {
 		called = s.ID == "agent1" && s.Value == "true"
 		return true, nil
 	})

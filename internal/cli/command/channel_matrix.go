@@ -100,7 +100,7 @@ func showChannelList(ctx context.Context, c matrixConsole, catalog config.Channe
 			}
 			page.Rows = append(page.Rows, interactive.Row{ID: row.ID, Cells: []string{row.Name, row.Backend, channelTarget(row), state}})
 		}
-		refresh, err := c.interact(ctx, page, func(cmd interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, page, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			if cmd.Key == "a" {
 				return addChannelFromPage(ctx, c, catalog)
 			}
@@ -112,10 +112,12 @@ func showChannelList(ctx context.Context, c matrixConsole, catalog config.Channe
 				case "i":
 					return false, c.details(row)
 				case "n":
-					value := cmd.Value
-					return true, catalog.RenameReviewed(ctx, row, value)
+					if err := config.ValidateChannelName(cmd.Value); err != nil {
+						return false, &fieldValueError{err}
+					}
+					return true, catalog.RenameReviewed(ctx, row, cmd.Value)
 				case "d":
-					yes, err := c.confirm(ctx, fmt.Sprintf("Retire %s (%s) and remove its discovery entries? Its name stays reserved and live Sessions remain open. [y/N] ", interactive.CellText(row.Name), row.ID))
+					yes, err := c.confirmAction(ctx, fmt.Sprintf("Retire %s (%s) and remove its discovery entries? Its name stays reserved and live Sessions remain open. [y/N] ", interactive.CellText(row.Name), row.ID))
 					if err != nil || !yes {
 						return false, err
 					}
@@ -171,12 +173,12 @@ func bindFromChannelPage(ctx context.Context, c matrixConsole, catalog config.Ch
 	p.RowActions = nil
 	p.Actions = matrixNavigation()
 	bound := false
-	refresh, err := c.interact(ctx, p, func(cmd interactive.Selection) (bool, error) {
+	refresh, err := c.interact(ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 		for _, s := range rows {
 			if s.Generation == "" || s.Generation != cmd.ID || s.State != "open" {
 				continue
 			}
-			yes, err := c.confirm(ctx, fmt.Sprintf("Bind %s to verified %s (%s, %s)? [y/N] ", row.ID, interactive.CellText(s.Reference), interactive.CellText(s.Endpoint), interactive.CellText(s.Generation)))
+			yes, err := c.confirmAction(ctx, fmt.Sprintf("Bind %s to verified %s (%s, %s)? [y/N] ", row.ID, interactive.CellText(s.Reference), interactive.CellText(s.Endpoint), interactive.CellText(s.Generation)))
 			if err != nil || !yes {
 				return false, err
 			}
@@ -230,6 +232,8 @@ func chooseLinkedProfile[T config.SerialConnection | config.SSHConnection](ctx c
 	case 1:
 		return profileForm(ctx, c, d, rows, store, p.Rows[0].ID)
 	default:
-		return c.interact(ctx, p, func(cmd interactive.Selection) (bool, error) { return profileForm(ctx, c, d, rows, store, cmd.ID) })
+		return c.interact(ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
+			return profileForm(ctx, c, d, rows, store, cmd.ID)
+		})
 	}
 }

@@ -70,7 +70,7 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 			if d.pendingWrites != nil && d.pendingWrites() {
 				return errors.New("wait for pending terminal writes before switching")
 			}
-			yes, err := c.confirm(ctx, fmt.Sprintf("Switch from %s to %s (%s)? [y/N] ", interactive.CellText(view.reference), interactive.CellText(row.Reference), interactive.CellText(row.Endpoint)))
+			yes, err := c.confirmAction(ctx, fmt.Sprintf("Switch from %s to %s (%s)? [y/N] ", interactive.CellText(view.reference), interactive.CellText(row.Reference), interactive.CellText(row.Endpoint)))
 			if err != nil || !yes {
 				return err
 			}
@@ -139,7 +139,7 @@ func showValvePage(ctx context.Context, c matrixConsole, view *mcpAttachSession,
 			byID[channel.ChannelID] = channel
 			p.Rows = append(p.Rows, interactive.Row{ID: channel.ChannelID, Cells: []string{row.Binding.Name, onOff(*channel.Open), state}})
 		}
-		refresh, err := c.interact(ctx, p, func(cmd interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			original, ok := byID[cmd.ID]
 			if !ok {
 				return false, errors.New("select a displayed Valve scope")
@@ -152,7 +152,7 @@ func showValvePage(ctx context.Context, c matrixConsole, view *mcpAttachSession,
 			if want {
 				action = "open"
 			}
-			yes, err := c.confirm(ctx, fmt.Sprintf("%s the %s AI Valve (%s) on %s? [y/N] ", action, original.Scope, cmd.ID, publicHostLocation(endpoint)))
+			yes, err := c.confirmAction(ctx, fmt.Sprintf("%s the %s AI Valve (%s) on %s? [y/N] ", action, original.Scope, cmd.ID, publicHostLocation(endpoint)))
 			if err != nil || !yes {
 				return false, err
 			}
@@ -264,7 +264,7 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 			cells = append(cells, strings.Join(state.Effective, ", ")+" "+state.BlockedBy)
 			p.Rows = append(p.Rows, interactive.Row{ID: agent.ID, Cells: cells})
 		}
-		refresh, err := c.interact(ctx, p, func(cmd interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			switch cmd.Key {
 			case "f":
 				files = !files
@@ -324,7 +324,7 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 				if root != "" {
 					review += " under " + interactive.CellText(root)
 				}
-				yes, err := c.confirm(ctx, review+"? [y/N] ")
+				yes, err := c.confirmAction(ctx, review+"? [y/N] ")
 				if err != nil || !yes {
 					return false, err
 				}

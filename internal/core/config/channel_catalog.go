@@ -87,12 +87,20 @@ func validChannelHost(host string) bool {
 	return true
 }
 
+// ValidateChannelName checks the exact catalog name before an operator reviews a change.
+func ValidateChannelName(name string) error {
+	if !validClientName(name) || strings.TrimSpace(name) != name {
+		return errors.New("Channel name must be 1..128 bytes without controls or surrounding whitespace")
+	}
+	return nil
+}
+
 func (c SavedChannel) validate() error {
 	if !ValidChannelID(c.ID) {
 		return errors.New("invalid persistent Channel ID")
 	}
-	if !validClientName(c.Name) || strings.TrimSpace(c.Name) != c.Name {
-		return errors.New("Channel name must be 1..128 bytes without controls or surrounding whitespace")
+	if err := ValidateChannelName(c.Name); err != nil {
+		return err
 	}
 	if c.Endpoint == "" || len(c.Endpoint) > 512 || !utf8.ValidString(c.Endpoint) || strings.ContainsFunc(c.Endpoint, unicode.IsControl) || strings.TrimSpace(c.Endpoint) != c.Endpoint {
 		return errors.New("invalid Channel endpoint")

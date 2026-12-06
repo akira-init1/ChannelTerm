@@ -120,7 +120,9 @@ func releaseConnections(ctx context.Context, endpoint, target string, all bool, 
 		if r.ID == "" || r.Reference == "" {
 			return errors.New("incomplete Host release target")
 		}
-		fmt.Fprintf(out, "%q  %q  %q  %q  %q\n", r.Reference, r.Endpoint, r.Transport, r.Reason, r.ID)
+		if verify == nil {
+			fmt.Fprintf(out, "%q  %q  %q  %q  %q\n", r.Reference, r.Endpoint, r.Transport, r.Reason, r.ID)
+		}
 	}
 	if len(preview.Targets) == 0 {
 		if all {
@@ -148,6 +150,12 @@ func releaseConnections(ctx context.Context, endpoint, target string, all bool, 
 		}
 	}
 
+	// The operator may have kept the preview open while a registration changed.
+	if verify != nil {
+		if err := verify(preview); err != nil {
+			return err
+		}
+	}
 	var failed bool
 	for _, row := range preview.Targets {
 		if err := ctx.Err(); err != nil {

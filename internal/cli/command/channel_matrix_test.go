@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
@@ -20,7 +21,10 @@ func TestChannelMatrixRequiresFreshReviewAfterRenameDuringRetirement(t *testing.
 	var out bytes.Buffer
 	lines := []string{"1d", "1n=stale", "r", "1n=reviewed", "1i", "1d", "q"}
 	confirmations := 0
-	c := matrixConsole{out: &out, prompt: func(ctx context.Context, _ string) (string, error) {
+	c := matrixConsole{out: &out, prompt: func(_ context.Context, p string) (string, error) {
+		if p == "ChannelTerm:details> " {
+			return "", terminalinput.ErrPromptEscape
+		}
 		if len(lines) == 0 {
 			return "", io.EOF
 		}

@@ -14,8 +14,8 @@ import (
 
 func nameProfileChannel[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, path string, defaults config.UserDefaults, list config.ProfileList[T], store config.ProfileStore[T], profile T, discovery *serialtransport.Port, catalog config.ChannelCatalog, channels []config.SavedChannel, cmd interactive.Selection) (bool, error) {
 	name := cmd.Value
-	if name == "" {
-		return false, errors.New("enter a Channel name")
+	if err := config.ValidateChannelName(name); err != nil {
+		return false, &fieldValueError{err}
 	}
 	header, backend, target, port := config.ProfileAliasTarget(defaults, profile)
 	var selected *config.SavedChannel
@@ -79,10 +79,7 @@ func nameProfileChannel[T config.SerialConnection | config.SSHConnection](ctx co
 	} else {
 		details += fmt.Sprintf(" (profile %s, %s)", header.Name, header.ID)
 	}
-	if c.confirm == nil {
-		return false, errors.New("fresh confirmation unavailable")
-	}
-	yes, err := c.confirm(ctx, interactive.CellText(details)+"? [y/N] ")
+	yes, err := c.confirmAction(ctx, interactive.CellText(details)+"? [y/N] ")
 	if err != nil || !yes {
 		return false, err
 	}

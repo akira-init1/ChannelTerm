@@ -10,6 +10,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
 )
 
 func TestSSHMatrixDraftQuickEditsAndDeleteConsent(t *testing.T) {
@@ -73,5 +74,52 @@ func TestDeleteConfirmationRechecksRevision(t *testing.T) {
 	}
 	if list.Connections[0].BaudRate == nil || *list.Connections[0].BaudRate != 19200 || list.Connections[0].Port != "updated-port" || strings.Count(output.String(), "Enter r to refresh") != 2 {
 		t.Fatal(list, output.String())
+	}
+}
+
+func TestBulkProfileReviewMarksOnlySavedRows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	t.Setenv(config.ChannelCatalogDirectoryEnv, t.TempDir())
+	store := config.SerialStore(path)
+	rev := "missing"
+	for _, name := range []string{"A", "B"} {
+		list, err := store.Create(t.Context(), rev, config.SerialConnection{ProfileHeader: config.ProfileHeader{Name: name}, Port: "p" + name}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rev = list.Revision
+	}
+	var out bytes.Buffer
+	inputs := []string{"da", "q"}
+	c := matrixConsole{out: &out, scanPorts: func(context.Context) ([]serialtransport.Port, error) {
+		return []serialtransport.Port{{Name: "other"}}, nil
+	},
+		prompt: func(context.Context, string) (string, error) {
+			if len(inputs) == 0 {
+				return "", io.EOF
+			}
+			v := inputs[0]
+			inputs = inputs[1:]
+			return v, nil
+		},
+		confirm: func(context.Context, string) (bool, error) {
+			text := out.String()
+			frame := text[strings.LastIndex(text, "[ChannelTerm] Serial Connections"):]
+			for _, want := range []string{"> 1", "> 2", "other", "Delete 2 saved profile(s)", "pA", "pB", "trust records"} {
+				if !strings.Contains(frame, want) {
+					t.Fatal(want, frame)
+				}
+			}
+			if strings.Contains(frame, "> 3") || strings.Contains(frame, "Page actions:") {
+				t.Fatal(frame)
+			}
+			return false, nil
+		}}
+	if err := showProfileList(t.Context(), c, false, path, store, serialProfilePage, nil); err != nil {
+		t.Fatal(err)
+	}
+	list, err := store.List()
+	if err != nil || list.Revision != rev {
+		t.Fatal(list, err)
 	}
 }

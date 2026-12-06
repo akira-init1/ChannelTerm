@@ -58,27 +58,12 @@ func (c matrixConsole) editField(ctx context.Context, page interactive.Page, cmd
 		if want {
 			action = "Enable"
 		}
-		if c.freshLine == nil {
-			return false, errors.New("fresh confirmation unavailable")
+		yes, err := c.askFresh(ctx, action+" "+f.Label+"? [y/N]: ")
+		if err != nil || !yes {
+			return false, err
 		}
-		for {
-			answer, err := c.freshLine(ctx, action+" "+f.Label+"? [y/N]: ")
-			if errors.Is(err, terminalinput.ErrPromptEscape) {
-				return false, nil
-			}
-			if err != nil {
-				return false, err
-			}
-			switch strings.ToLower(answer) {
-			case "", "n":
-				return false, nil
-			case "y":
-				cmd.Value = fmt.Sprint(want)
-				return apply(cmd)
-			default:
-				fmt.Fprintln(c.out, "Enter y to apply or n to cancel.")
-			}
-		}
+		cmd.Value = fmt.Sprint(want)
+		return apply(cmd)
 	}
 	fmt.Fprintf(&header, "Current value: %s\n", interactive.CellText(current))
 	if f.Choices != "" {
@@ -111,3 +96,71 @@ func (c matrixConsole) editField(ctx context.Context, page interactive.Page, cmd
 // fieldValueError identifies an input rejected before any side effect. IO,
 // partial commits and stale reviews must never trigger an automatic retry.
 type fieldValueError struct{ error }
+
+// matrixReview belongs to one dispatch. Nested menus get their own snapshot
+// and cancellation state without changing their parent's selected objects.
+type matrixReview struct {
+	page             interactive.Page
+	selection        interactive.Selection
+	ctx              context.Context
+	shown, cancelled bool
+}
+
+func (c matrixConsole) askFresh(ctx context.Context, question string) (bool, error) {
+	if c.freshLine == nil {
+		if c.confirm != nil {
+			return c.confirm(ctx, question)
+		}
+		return false, errors.New("fresh confirmation unavailable")
+	}
+	for {
+		answer, err := c.freshLine(ctx, question)
+		if errors.Is(err, terminalinput.ErrPromptEscape) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		switch strings.ToLower(answer) {
+		case "", "n":
+			return false, nil
+		case "y":
+			return true, nil
+		default:
+			fmt.Fprintln(c.out, "Enter y to apply or n to cancel.")
+		}
+	}
+}
+
+func (c matrixConsole) confirmAction(ctx context.Context, question string) (bool, error) {
+	return c.confirmTargets(ctx, nil, "", question)
+}
+
+// confirmTargets takes the exact IDs used by the business preview, including
+// for bulk actions on pages which also contain ineligible discovered rows.
+func (c matrixConsole) confirmTargets(ctx context.Context, ids map[string]bool, body, question string) (bool, error) {
+	if c.review != nil {
+		r := c.review
+		r.shown = true
+		s := r.selection
+		if ids == nil {
+			ids = map[string]bool{s.ID: true}
+		}
+		field := ""
+		if s.Kind == interactive.Boolean || s.Kind == interactive.Value {
+			field = s.Key
+		}
+		if err := c.frame(r.page.RenderInline(c.renderWidth(), interactive.InlineReview{Rows: ids, Field: field, Body: body})); err != nil {
+			return false, err
+		}
+	} else if body != "" {
+		if _, err := fmt.Fprintln(c.out, body); err != nil {
+			return false, err
+		}
+	}
+	yes, err := c.askFresh(ctx, question)
+	if c.review != nil {
+		c.review.cancelled = !yes
+	}
+	return yes, err
+}

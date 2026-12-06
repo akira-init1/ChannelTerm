@@ -189,11 +189,19 @@ func (s ClientStore) changeAgent(id string, change func(*clientCredential)) erro
 	})
 }
 
+// ValidateAgentDisplayName checks a proposed name using the registration's whitespace normalization.
+func ValidateAgentDisplayName(name string) error {
+	if !validClientName(strings.TrimSpace(name)) {
+		return errors.New("invalid agent display name")
+	}
+	return nil
+}
+
 // RenameAgent changes display metadata without affecting access or attribution.
 func (s ClientStore) RenameAgent(id, name string) error {
 	name = strings.TrimSpace(name)
-	if !validClientName(name) {
-		return errors.New("invalid agent display name")
+	if err := ValidateAgentDisplayName(name); err != nil {
+		return err
 	}
 	return s.changeAgent(id, func(c *clientCredential) { c.Name = name })
 }

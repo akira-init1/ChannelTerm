@@ -68,9 +68,9 @@ func showCollaborationPage(ctx context.Context, c matrixConsole, endpoint string
 			}
 			p.Rows = append(p.Rows, interactive.Row{ID: r.ID, Cells: []string{r.AgentID, r.SessionID, effects, r.State, expires}})
 		}
-		refresh, err := c.interact(ctx, p, func(cmd interactive.Selection) (bool, error) {
+		refresh, err := c.interact(ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			if cmd.Key == "a" && session != nil {
-				return true, editApprovalEffects(ctx, c, endpoint, *session, rows)
+				return true, editApprovalEffects(ctx, c, endpoint, *session)
 			}
 			for _, r := range rows {
 				if cmd.ID != r.ID {
@@ -91,13 +91,16 @@ func showCollaborationPage(ctx context.Context, c matrixConsole, endpoint string
 }
 
 func changeReviewedApproval(ctx context.Context, c matrixConsole, endpoint, action string, r app.Collaboration) error {
-	yes, err := c.confirm(ctx, fmt.Sprintf("%s approval %s for all its effects (%s)? [y/N] ", action, interactive.CellText(r.ID), interactive.CellText(strings.Join(r.Effects, ", "))))
+	yes, err := c.confirmAction(ctx, fmt.Sprintf("%s approval %s for all its effects (%s)? [y/N] ", action, interactive.CellText(r.ID), interactive.CellText(strings.Join(r.Effects, ", "))))
 	if err != nil || !yes {
 		return err
 	}
 	current, err := requestCollaborations(ctx, endpoint, app.CollaborationRequest{Action: "status", ID: r.ID})
 	if err != nil {
 		return err
+	}
+	if len(current) != 1 || current[0].ID != r.ID {
+		return errors.New("approval unavailable; refresh and review")
 	}
 	now := current[0]
 	if now.State != r.State || now.Registration != r.Registration || now.Issuance != r.Issuance || !slices.Equal(now.Effects, r.Effects) {
@@ -107,10 +110,23 @@ func changeReviewedApproval(ctx context.Context, c matrixConsole, endpoint, acti
 	return err
 }
 
-func editApprovalEffects(ctx context.Context, c matrixConsole, endpoint string, session mcpListedSession, approvals []app.Collaboration) error {
+func editApprovalEffects(ctx context.Context, c matrixConsole, endpoint string, session mcpListedSession) error {
+	for {
+		approvals, err := requestCollaborations(ctx, endpoint, app.CollaborationRequest{Action: "list"})
+		if err != nil {
+			return err
+		}
+		refresh, err := approvalEffectsPage(ctx, c, endpoint, session, approvals)
+		if err != nil || !refresh {
+			return err
+		}
+	}
+}
+
+func approvalEffectsPage(ctx context.Context, c matrixConsole, endpoint string, session mcpListedSession, approvals []app.Collaboration) (bool, error) {
 	agents, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list"})
 	if err != nil {
-		return err
+		return false, err
 	}
 	p := interactive.Page{Title: "Approve individual effects", Scope: session.Reference + " | default duration 1h", BooleanArgument: true, Prompt: "ChannelTerm:collab:effects> ",
 		Fields: []interactive.Field{{Label: "Agent"}, {Key: "w", Label: "Write", Kind: interactive.Boolean}, {Key: "e", Label: "Exec", Kind: interactive.Boolean}}, Actions: matrixNavigation()}
@@ -125,17 +141,17 @@ func editApprovalEffects(ctx context.Context, c matrixConsole, endpoint string, 
 		}
 		grant, err := requestBusinessGrants(ctx, endpoint, app.BusinessGrantRequest{Action: "inspect", AgentID: agent.ID, SessionID: session.ID, Registration: session.Generation})
 		if err != nil {
-			return err
+			return false, err
 		}
 		if grant.Registration != session.Generation {
-			return errSessionListChanged
+			return false, errSessionListChanged
 		}
 		s := agentScope{grant: grant, effects: map[string]app.Collaboration{}}
 		cells := []string{agent.Name}
 		for _, effect := range []string{"terminal.write", "terminal.exec"} {
 			label := "OFF"
 			for _, r := range approvals {
-				if r.State != "ended" && r.AgentID == agent.ID && r.Issuance == grant.Generation && slices.Contains(r.Effects, effect) {
+				if r.SessionID == session.ID && r.Registration == session.Generation && r.State != "ended" && r.AgentID == agent.ID && r.Issuance == grant.Generation && slices.Contains(r.Effects, effect) {
 					label = r.State
 					if len(r.Effects) > 1 {
 						label = "GROUPED " + label
@@ -148,7 +164,7 @@ func editApprovalEffects(ctx context.Context, c matrixConsole, endpoint string, 
 		targets[agent.ID] = s
 		p.Rows = append(p.Rows, interactive.Row{ID: agent.ID, Cells: cells})
 	}
-	_, err = c.interact(ctx, p, func(cmd interactive.Selection) (bool, error) {
+	return c.interact(ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 		s := targets[cmd.ID]
 		op := "terminal.exec"
 		if cmd.Key == "w" {
@@ -177,12 +193,20 @@ func editApprovalEffects(ctx context.Context, c matrixConsole, endpoint string, 
 				return false, errors.New("use a positive duration such as 2h, or manual")
 			}
 		}
-		yes, err := c.confirm(ctx, fmt.Sprintf("Approve %s for %s on %s for %s? [y/N] ", op, cmd.ID, session.Reference, duration))
+		yes, err := c.confirmAction(ctx, fmt.Sprintf("Approve %s for %s on %s for %s? [y/N] ", op, cmd.ID, session.Reference, duration))
 		if err != nil || !yes {
 			return false, err
+		}
+		current, err := requestCollaborations(ctx, endpoint, app.CollaborationRequest{Action: "list"})
+		if err != nil {
+			return false, err
+		}
+		for _, approval := range current {
+			if approval.SessionID == session.ID && approval.Registration == session.Generation && approval.AgentID == cmd.ID && approval.Issuance == s.grant.Generation && approval.State != "ended" && slices.Contains(approval.Effects, op) {
+				return false, errors.New("approval changed; refresh and review")
+			}
 		}
 		_, err = requestCollaborations(ctx, endpoint, app.CollaborationRequest{Action: "start", AgentID: cmd.ID, SessionID: session.ID, Registration: session.Generation, Issuance: s.grant.Generation, Effects: []string{op}, Duration: duration})
 		return true, err
 	})
-	return err
 }

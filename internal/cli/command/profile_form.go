@@ -433,20 +433,22 @@ func profileCommand[T config.SerialConnection | config.SSHConnection](ctx contex
 		return profileForm(ctx, c, d, list, store, cmd.ID)
 	case "d", "da":
 		var targets []string
+		ids := map[string]bool{}
 		for _, v := range list.Connections {
-			h, _, _, _ := config.ProfileAliasTarget(d, v)
+			h, _, endpoint, _ := config.ProfileAliasTarget(d, v)
+			if ssh, ok := any(v).(config.SSHConnection); ok {
+				endpoint = sshProfileEndpoint(d, ssh)
+			}
 			if cmd.Key == "da" || h.ID == cmd.ID {
-				targets = append(targets, fmt.Sprintf("%s (%s)", interactive.CellText(h.Name), h.ID))
+				ids[h.ID] = true
+				targets = append(targets, fmt.Sprintf("%s (%s) — %s", interactive.CellText(h.Name), h.ID, interactive.CellText(endpoint)))
 			}
 		}
 		if len(targets) == 0 {
 			return false, errors.New("no profiles to delete")
 		}
-		fmt.Fprintf(c.out, "Delete saved profiles for this protocol:\n  %s\nChannels, grants, trust records and active Sessions are retained.\n", strings.Join(targets, "\n  "))
-		if c.confirm == nil {
-			return false, errors.New("fresh confirmation unavailable")
-		}
-		yes, err := c.confirm(ctx, "Delete these profiles? [y/N] ")
+		preview := fmt.Sprintf("Delete %d saved profile(s) for this protocol:\n  %s\nChannels, grants, trust records and active Sessions are retained.", len(targets), strings.Join(targets, "\n  "))
+		yes, err := c.confirmTargets(ctx, ids, preview, "Delete these profiles? [y/N] ")
 		if err != nil || !yes {
 			return false, err
 		}

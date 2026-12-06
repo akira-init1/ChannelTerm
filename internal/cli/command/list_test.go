@@ -7,11 +7,11 @@ import (
 	"errors"
 	"io"
 	"path/filepath"
-	"syscall"
-
 	"strings"
+	"syscall"
 	"testing"
 
+	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
@@ -313,7 +313,10 @@ func TestDiscoverySelectionStartsDraftWithoutOpeningPort(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	inputs := []string{"1i", "1", "n=bench", "a", "q"}
 	var out bytes.Buffer
-	c := matrixConsole{out: &out, prompt: func(context.Context, string) (string, error) {
+	c := matrixConsole{out: &out, prompt: func(_ context.Context, p string) (string, error) {
+		if p == "ChannelTerm:details> " {
+			return "", terminalinput.ErrPromptEscape
+		}
 		if len(inputs) == 0 {
 			return "", io.EOF
 		}

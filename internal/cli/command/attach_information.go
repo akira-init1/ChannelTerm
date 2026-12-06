@@ -29,7 +29,7 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 		}
 		page := interactive.Page{Title: "Session Information", Prompt: "ChannelTerm:information> ", Property: true, Scope: "Scope: Current attachment", Fields: []interactive.Field{{Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Host"}}, Rows: []interactive.Row{{Cells: []string{"Serial", endpoint, "Private"}}}, Actions: []interactive.Field{channelAction("c", "Channel management"), channelAction("?", "Help")}}
 		for {
-			back, err := c.interact(d.ctx, page, func(interactive.Selection) (bool, error) { return true, d.currentChannelPage(c) })
+			back, err := c.interact(d.ctx, page, func(c matrixConsole, _ interactive.Selection) (bool, error) { return true, d.currentChannelPage(c) })
 			if !back || err != nil {
 				return err
 			}
@@ -65,7 +65,7 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 			p.Fields = append(p.Fields, interactive.Field{Label: "Baud/data/parity/stop/flow"})
 			p.Rows[0].Cells = append(p.Rows[0].Cells, row.SerialWire)
 		}
-		refresh, err := c.interact(d.ctx, p, func(s interactive.Selection) (bool, error) {
+		refresh, err := c.interact(d.ctx, p, func(c matrixConsole, s interactive.Selection) (bool, error) {
 			switch s.Key {
 			case "c":
 				return true, d.currentChannelPage(c)
@@ -82,7 +82,7 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 				if err != nil || path == "" {
 					return false, err
 				}
-				yes, err := c.confirm(d.ctx, "Export diagnostics without raw terminal contents for "+interactive.CellText(row.Reference)+"? [y/N] ")
+				yes, err := c.confirmAction(d.ctx, "Export diagnostics without raw terminal contents for "+interactive.CellText(row.Reference)+"? [y/N] ")
 				if err != nil || !yes {
 					return false, err
 				}
