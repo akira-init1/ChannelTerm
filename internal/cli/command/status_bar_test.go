@@ -70,16 +70,24 @@ func TestStatusBarMenuPreservesDeviceCursorAndPartialEscape(t *testing.T) {
 	b := testStatusBar(&out)
 	defer b.Close()
 	_, _ = b.Write([]byte("board> \x1b["))
+	out.Reset()
 	if err := b.setMenu(true); err != nil {
 		t.Fatal(err)
 	}
-	_, _ = b.Write([]byte("\x1b[2Jsettings"))
-	_ = b.update("menu status")
-	if !strings.Contains(b.menuView.String(), "settings") || !strings.Contains(out.String(), "menu status") {
+	if strings.Contains(out.String(), "?1049") || strings.Contains(out.String(), "\x1b[2J") {
 		t.Fatal(out.String())
+	}
+	out.Reset()
+	_, _ = b.Write([]byte("settings"))
+	_ = b.update("menu status")
+	if out.String() != "settings" {
+		t.Fatalf("menu output or cursor affected by status: %q", out.String())
 	}
 	if err := b.setMenu(false); err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "menu status") {
+		t.Fatal("latest footer missing after resuming", out.String())
 	}
 	_, _ = b.Write([]byte("31mred"))
 	if got := strings.TrimRight(b.device.String(), "\n"); got != "board> red" {
@@ -101,8 +109,53 @@ func TestStatusBarMenuFlushesDeviceTextBeforeSwitch(t *testing.T) {
 	if err := p.writeLocal([]byte("Settings")); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(b.device.String(), "root@board") || strings.Contains(b.menuView.String(), "root@board") {
+	if !strings.Contains(b.device.String(), "root@board") || strings.Contains(b.device.String(), "Settings") {
 		t.Fatal("pending device text moved to menu")
+	}
+}
+
+func TestStatusBarMenuRestoresDeviceAlternateScreen(t *testing.T) {
+	var out bytes.Buffer
+	b := testStatusBar(&out)
+	defer b.Close()
+	_, _ = b.Write([]byte("primary\x1b[?1049hdevice alt"))
+	out.Reset()
+	if err := b.setMenu(true); err != nil || !strings.Contains(out.String(), "\x1b[?1049l") {
+		t.Fatal(err, out.String())
+	}
+	out.Reset()
+	_, _ = b.Write([]byte("Local menu"))
+	if out.String() != "Local menu" {
+		t.Fatal(out.String())
+	}
+	if err := b.setMenu(false); err != nil || !strings.Contains(out.String(), "\x1b[?1049h") || !strings.Contains(out.String(), "device alt") {
+		t.Fatal(err, out.String())
+	}
+}
+
+func TestStatusBarChangesDuringMenuTakeEffectOnReturn(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		var out bytes.Buffer
+		b := testStatusBar(&out)
+		b.active = enabled
+		_, _ = b.Write([]byte("board> "))
+		if err := b.setMenu(true); err != nil {
+			t.Fatal(err)
+		}
+		out.Reset()
+		if err := b.setReviewedEnabled(!enabled, &enabled); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = b.Write([]byte("Settings"))
+		if out.String() != "Settings" {
+			t.Fatal("menu overwritten during settings change", out.String())
+		}
+		if err := b.setMenu(false); err != nil || b.enabled() == enabled || (b.device != nil) == enabled {
+			t.Fatal("incorrect viewport after return", enabled, err)
+		}
+		if err := b.Close(); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -395,6 +448,7 @@ func TestStatusBarVTTrace(t *testing.T) {
 		Data      string `json:"data"`
 		Update    bool   `json:"update,omitempty"`
 		Resize    bool   `json:"resize,omitempty"`
+		Menu      bool   `json:"menu,omitempty"`
 		Reference string `json:"reference,omitempty"`
 	}
 	traces := map[string][]step{}
@@ -404,7 +458,7 @@ func TestStatusBarVTTrace(t *testing.T) {
 		b.size = terminalinput.Size{Columns: 40, Rows: 6}
 		var reference string
 		emit := func(update, resize bool) {
-			traces[name] = append(traces[name], step{Data: out.String(), Update: update, Resize: resize, Reference: reference})
+			traces[name] = append(traces[name], step{Data: out.String(), Update: update, Resize: resize, Menu: b.menu, Reference: reference})
 			reference = ""
 			out.Reset()
 		}

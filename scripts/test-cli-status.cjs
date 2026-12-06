@@ -33,7 +33,10 @@ async function verifyStatusTraces(traces) {
           name + ": footer overwritten",
         );
       }
-      if (i < steps.length - 1) {
+      if (step.menu) {
+        assert(terminal.buffer.active.type === "normal", "menu entered alternate screen");
+        assert(line(terminal.rows - 1) === "Settings", "menu did not take over footer");
+      } else if (i < steps.length - 1) {
         const footer = line(terminal.rows - 1);
         assert(footer.startsWith(step.resize ? "new size" : "board | user"), name + ": lost footer: " + footer);
       }
@@ -54,8 +57,11 @@ async function verifyStatusTraces(traces) {
           assert(line(0) === "clear-ok", "clear-screen bytes were changed");
         if (name === "absolute")
           assert(line(4) === "absolute-ok", "absolute cursor escaped viewport");
-        if (name === "menu")
+        if (name === "menu") {
           assert(Array.from({ length: 5 }, (_, row) => line(row)).some(row => row.includes("board> continued")), "menu consumed pending output");
+          const buffer = terminal.buffer.normal;
+          assert(Array.from({ length: buffer.baseY }, (_, row) => buffer.getLine(row).translateToString(true)).includes("Settings"), "menu transcript missing from history");
+        }
         if (name === "boot") {
           assert(line(4) === "root@board:~#", "final prompt lost");
           const buffer = terminal.buffer.active;

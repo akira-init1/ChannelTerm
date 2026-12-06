@@ -18,14 +18,14 @@ import (
 	"golang.org/x/term"
 )
 
-// statusBar serializes local display updates. Device output and the local menu
-// have separate terminal state so neither can consume the other's escape bytes.
+// statusBar owns the device viewport. The local menu takes over the normal
+// output stream while the device parser and painting are suspended.
 type statusBar struct {
 	mu                   sync.Mutex
 	output               io.Writer
 	size                 terminalinput.Size
 	measure              func() (terminalinput.Size, error)
-	device, menuView     *statusViewport
+	device               *statusViewport
 	frame                statusFrame
 	passthrough          *ansi.Parser
 	nativeAlternate      bool
@@ -68,14 +68,7 @@ func statusCells(text string, width int) string {
 	return s.String()
 }
 
-func (b *statusBar) view() *statusViewport {
-	if b.menu {
-		return b.menuView
-	}
-	return b.device
-}
-
-// prepareLocked measures the physical terminal and sizes both logical screens.
+// prepareLocked measures the physical terminal and sizes the device viewport.
 // A one-row window gives its only row to the device until space returns.
 func (b *statusBar) prepareLocked() (bool, error) {
 	changed := false
@@ -96,16 +89,10 @@ func (b *statusBar) prepareLocked() (bool, error) {
 		}
 		changed = true
 	}
-	if b.menu && b.menuView == nil {
-		b.menuView = newStatusViewport(cols, rows)
-		changed = true
-	}
 	if changed {
 		b.footer = statusCells(b.text, cols-1)
-		for _, v := range []*statusViewport{b.device, b.menuView} {
-			if v != nil && (v.Width() != cols || v.Height() != rows) {
-				v.resize(cols, rows)
-			}
+		if b.device.Width() != cols || b.device.Height() != rows {
+			b.device.resize(cols, rows)
 		}
 		b.frame.lines = nil
 	}
@@ -113,13 +100,13 @@ func (b *statusBar) prepareLocked() (bool, error) {
 }
 
 func (b *statusBar) paintLocked() error {
-	return writeAll(b.output, []byte(b.frame.paint(b.view(), int(b.size.Rows), b.footer, b.menu)))
+	return writeAll(b.output, []byte(b.frame.paint(b.device, int(b.size.Rows), b.footer)))
 }
 
 func (b *statusBar) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.closed {
+	if b.closed || b.menu {
 		return b.output.Write(p)
 	}
 	if !b.active {
@@ -135,7 +122,7 @@ func (b *statusBar) Write(p []byte) (int, error) {
 	written := 0
 	for len(p) > 0 {
 		n := min(4096, len(p))
-		if _, err := b.view().Write(p[:n]); err != nil {
+		if _, err := b.device.Write(p[:n]); err != nil {
 			return written, err
 		}
 		if err := b.paintLocked(); err != nil {
@@ -151,6 +138,10 @@ func (b *statusBar) update(text string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed || !b.active {
+		return nil
+	}
+	if b.menu {
+		b.text = text
 		return nil
 	}
 	changed, err := b.prepareLocked()
@@ -170,7 +161,7 @@ func (b *statusBar) update(text string) error {
 	}
 	var frame strings.Builder
 	paintStatusRow(&frame, int(b.size.Rows), b.footer)
-	b.view().cursor(&frame)
+	b.device.cursor(&frame)
 	if len(b.frame.lines) == int(b.size.Rows) {
 		b.frame.lines[len(b.frame.lines)-1] = b.footer
 	}
@@ -187,18 +178,48 @@ func (b *statusBar) setMenu(menu bool) error {
 		return nil
 	}
 	b.menu = menu
-	if !b.active {
+	if !b.active && b.device == nil {
 		return nil
 	}
+	hadViewport := b.device != nil
 	if _, err := b.prepareLocked(); err != nil {
 		return err
 	}
-	if !menu && b.menuView != nil {
-		b.menuView.close()
-		b.menuView = nil
+	var frame strings.Builder
+	if menu {
+		b.frame.syncModes(&frame, nil)
+		if b.frame.alternate {
+			frame.WriteString("\x1b[?1049l")
+			b.frame.alternate = false
+		}
+		// Start at the released footer. Matrix now owns scrolling and echo.
+		fmt.Fprintf(&frame, "\x1b[%d;1H\x1b[0m", b.size.Rows)
+		if b.size.Rows > 1 {
+			frame.WriteString("\x1b[2K")
+		} else {
+			frame.WriteString("\r\n")
+		}
+		frame.WriteString("\x1b[?25h")
+		return writeAll(b.output, []byte(frame.String()))
 	}
+	if hadViewport {
+		// Preserve the menu transcript in primary scrollback before restoring
+		// the device cursor and rows, including after a terminal resize.
+		fmt.Fprintf(&frame, "\x1b[%d;1H", b.size.Rows)
+		frame.WriteString(strings.Repeat("\r\n", int(b.size.Rows)))
+		if err := writeAll(b.output, []byte(frame.String())); err != nil {
+			return err
+		}
+	}
+	b.footer = statusCells(b.text, int(b.size.Columns)-1)
 	b.frame.lines = nil
-	return b.paintLocked()
+	if err := b.paintLocked(); err != nil {
+		return err
+	}
+	if !b.active {
+		return b.releaseLocked()
+	}
+	return nil
 }
 
 // Track only the native alternate screen and incomplete control sequences during
@@ -248,6 +269,9 @@ func (b *statusBar) setReviewedEnabled(want bool, previous *bool) error {
 		return errors.New("wait for the primary screen and a complete display sequence before enabling the status bar")
 	}
 	b.active = want
+	if b.menu {
+		return nil
+	}
 	if !want {
 		return b.releaseLocked()
 	}
@@ -267,16 +291,20 @@ func (b *statusBar) releaseLocked() error {
 	if b.device == nil {
 		return nil
 	}
-	changed, err := b.prepareLocked()
-	if err == nil && changed {
-		err = b.paintLocked()
-	}
 	var cleanup strings.Builder
+	var err error
+	if !b.menu {
+		var changed bool
+		changed, err = b.prepareLocked()
+		if err == nil && changed {
+			err = b.paintLocked()
+		}
+	}
 	b.frame.syncModes(&cleanup, nil)
 	if b.frame.alternate {
 		cleanup.WriteString("\x1b[?1049l")
 	}
-	if b.size.Rows > 1 {
+	if !b.menu && b.size.Rows > 1 {
 		fmt.Fprintf(&cleanup, "\x1b7\x1b[%d;1H\x1b[0m\x1b[2K\x1b8", b.size.Rows)
 	}
 	err = errors.Join(err, writeAll(b.output, []byte(cleanup.String())))
@@ -284,10 +312,6 @@ func (b *statusBar) releaseLocked() error {
 	err = errors.Join(err, writeAll(b.output, []byte("\x1b[?25h")))
 	b.device.close()
 	b.device = nil
-	if b.menuView != nil {
-		b.menuView.close()
-		b.menuView = nil
-	}
 	b.frame = statusFrame{}
 	return err
 }

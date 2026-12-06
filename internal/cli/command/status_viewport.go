@@ -137,17 +137,17 @@ func paintStatusRow(frame *strings.Builder, row int, line string) {
 
 // Project scrolled-off lines into the native primary scrollback before drawing
 // changed rows. The physical footer never becomes a device history line.
-func (f *statusFrame) paint(v *statusViewport, rows int, footer string, menu bool) string {
+func (f *statusFrame) paint(v *statusViewport, rows int, footer string) string {
 	var frame strings.Builder
 	f.syncModes(&frame, v.inputModes)
-	wantAlt := menu || v.IsAltScreen()
+	wantAlt := v.IsAltScreen()
 	history := v.Scrollback()
-	if f.alternate && (!wantAlt || !menu && history.Len() > 0) {
+	if f.alternate && (!wantAlt || history.Len() > 0) {
 		frame.WriteString("\x1b[?1049l")
 		f.alternate = false
 		f.lines = nil
 	}
-	if !menu && history.Len() > 0 {
+	if history.Len() > 0 {
 		for i := 0; i < history.Len(); i++ {
 			line := history.Line(i)
 			for len(line) > v.Width() {

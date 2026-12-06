@@ -107,8 +107,9 @@ Activity records actor and confirmed bytes but actor metadata is not sent to the
 
 With the [local status bar](../reference/cli.md#local-status-bar) enabled, the CLI renders formatted
 output into a per-attachment virtual terminal sized to the rows above the footer. Status updates
-address only the footer and restore the device cursor. The local menu uses a separate virtual
-terminal while the device display is paused. Both write through the same local display lock.
+address only the footer and restore the device cursor. On menu entry, the coordinator suspends
+device and footer painting and hands normal terminal output to the Matrix renderer under the
+same display lock. The device emulator retains its parser and cursor until output resumes.
 
 The local Matrix renderer owns only complete, visible menu lines. Attachment output shares the presentation lock and invalidates the menu position when another writer moves the cursor. Explicit line breaks preserve grapheme clusters and leave the right margin free. Receipts, untracked cursor movement and geometry changes start a new region. Redirected streams bypass the renderer.
 

@@ -1165,8 +1165,9 @@ with unknown; this display never grants input permission, acquires control or re
 Device output is rendered in the rows above the footer. Long boot messages wrap there. Clear-screen,
 cursor positioning and alternate-screen programs use that same area. Updating status preserves the
 device cursor and its next wrap, including halfway through a split escape sequence. Scrolled primary
-screen lines are available in the local terminal's scrollback. The local menu has its own screen.
-Returning restores the device screen before buffered output resumes.
+screen lines are available in the local terminal's scrollback. Ctrl+] suspends footer painting
+and opens the local menu in the normal terminal. Returning restores the device screen, cursor
+and current footer setting before buffered output resumes.
 
 Resizing adjusts the upper screen and moves the footer to the new bottom row. A one-row window
 uses that row for device output until space returns. A narrower screen clips existing cells at the
