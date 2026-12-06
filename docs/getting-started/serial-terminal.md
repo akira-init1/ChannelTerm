@@ -10,7 +10,7 @@ If you already know the port, open it directly from your shell, for example `cte
 
 ## Edit a saved serial profile
 
-For a saved profile on row 2, enter `2b` to inspect its current baud rate. The arrows identify the row and its baud cell. Type `9600` and press Enter to save it for the next connection, or press Esc to return to the list. The quick form is `2b=9600`. In an attachment, open Settings with Ctrl+] then `9` and Enter. Enter `t`, review the proposed timestamp state and confirm with a fresh `y`.
+For a saved profile on row 2, enter `2b` to inspect its current baud rate. The arrows identify the row and its baud cell. Type `9600` and press Enter to save it for the next connection, or press Esc to return to the list. The quick form is `2b=9600`. In an attachment, open Settings with Ctrl+] then `5` and Enter. Enter `t`, review the proposed timestamp state and confirm with a fresh Enter or `y`.
 
 In a list with both saved profiles and discovered ports, use `?` to see examples and choose the row number from your table. For example, `2d` opens a deletion preview only if row 2 is a saved profile. Esc cancels the preview.
 
@@ -159,7 +159,7 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 - `Ctrl+] q Enter` exits the local terminal client.
 - `Ctrl+] ? Enter` displays local escape help.
 - `Ctrl+] ] Enter` sends a literal `Ctrl+]` byte (`0x1d`) to the remote terminal.
-- `Ctrl+] 9 Enter` opens Settings. Use `t+` or `t-` to change local-only `[HH:MM:SS]` timestamps before recognized shell prompts. It is off
+- `Ctrl+] 5 Enter` opens Settings. Use `t+` or `t-` to change local-only `[HH:MM:SS]` timestamps before recognized shell prompts. It is off
   by default and does not timestamp ordinary output or change Session data.
 - `Ctrl+] 3 Enter` is available in shared terminal views. Private `serial PORT --private` connections report that file transfer requires shared attach. See
   [file transfer](file-transfer.md) for the shared workflow.

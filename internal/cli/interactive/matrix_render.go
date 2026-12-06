@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/muesli/termenv"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const columnGap = 3
@@ -46,7 +46,10 @@ func (p Page) render(width int, hints bool, review *InlineReview) string {
 		sections = append(sections, p.Summary)
 	}
 	if len(p.Menu) > 0 {
-		sections = append(sections, numberedMenu(p.Menu, width))
+		sections = append(sections, navigationTable(p.Menu, p.Descriptions, width))
+	}
+	if hints && slices.ContainsFunc(p.Fields, func(f Field) bool { return f.Sensitive }) {
+		sections = append(sections, p.styled("* Security-sensitive setting", "31"))
 	}
 	if review != nil {
 		sections = append(sections, strings.Repeat("-", min(48, width)))
@@ -67,7 +70,7 @@ func (p Page) render(width int, hints bool, review *InlineReview) string {
 	return strings.Join(sections, "\n\n") + "\n"
 }
 
-func cellWidth(s string) int { return termenv.String(s).Width() }
+func cellWidth(s string) int { return ansi.StringWidth(s) }
 
 func columnWidths(rows [][]string, columns int) []int {
 	widths := make([]int, columns)
@@ -125,7 +128,10 @@ func marker(enabled, selected bool) string {
 func (p Page) table(width int, marked bool, review *InlineReview) string {
 	headings := []string{"#"}
 	for _, f := range p.Fields {
-		headings = append(headings, f.heading())
+		if !marked {
+			f.Sensitive = false
+		}
+		headings = append(headings, p.fieldText(f, f.heading(), false))
 	}
 	rows := [][]string{headings}
 	for i, r := range p.Rows {
@@ -154,8 +160,17 @@ func (p Page) table(width int, marked bool, review *InlineReview) string {
 		for i, row := range rows {
 			selected := review != nil && i > 0 && review.Rows[p.Rows[i-1].ID]
 			row[0] = marker(marked, selected) + row[0]
+			if selected {
+				row[0] = p.styled(row[0], "36")
+			}
 			for j, f := range p.Fields {
-				row[j+1] = marker(marked && (f.Kind == Boolean || f.Kind == Value), selected && review.Field != "" && review.Field == f.Key) + row[j+1]
+				focus := selected && review.Field != "" && review.Field == f.Key
+				row[j+1] = marker(marked && (f.Kind == Boolean || f.Kind == Value), focus) + row[j+1]
+				if focus {
+					row[j+1] = p.fieldText(f, row[j+1], true)
+				} else if selected {
+					row[j+1] = p.styled(row[j+1], "36")
+				}
 			}
 		}
 		table := ruledTable(rows, widths)
@@ -170,14 +185,42 @@ func (p Page) table(width int, marked bool, review *InlineReview) string {
 	var records []string
 	for i, row := range rows[1:] {
 		selected := review != nil && review.Rows[p.Rows[i].ID]
-		fields := [][]string{{marker(marked && p.Property, false) + "Field", "Value"}}
+		fields := [][]string{{"Field", "Value"}}
+		if p.Property && marked {
+			fields[0] = []string{marker(marked, false) + "Key", "Property", "Value"}
+			if p.Form {
+				fields[0][2] = "Input"
+				if p.Current != nil {
+					fields[0] = []string{fields[0][0], "Property", "Current", "Draft"}
+				}
+			}
+		}
 		for j, s := range row[1:] {
 			focus := selected && review.Field != "" && p.Fields[j].Key == review.Field
 			label := marker(marked && p.Property, focus) + headings[j+1]
 			value := marker(marked && !p.Property && (p.Fields[j].Kind == Boolean || p.Fields[j].Kind == Value), focus) + s
-			fields = append(fields, []string{label, value})
+			if p.Property && marked {
+				f := p.Fields[j]
+				key := f.binding()
+				if f.Sensitive {
+					key += "*"
+				}
+				cells := []string{p.fieldText(f, marker(marked, focus)+key, focus), p.fieldText(f, f.Label, focus)}
+				if p.Form && p.Current != nil {
+					cells = append(cells, CellText(p.Current[j]))
+				}
+				if focus {
+					value = p.fieldText(f, value, true)
+				}
+				fields = append(fields, append(cells, value))
+			} else {
+				if focus {
+					value = p.fieldText(p.Fields[j], value, true)
+				}
+				fields = append(fields, []string{label, value})
+			}
 		}
-		widths := columnWidths(fields, 2)
+		widths := columnWidths(fields, len(fields[0]))
 		var record string
 		if fits(widths, width) {
 			record = ruledTable(fields, widths)
@@ -186,12 +229,20 @@ func (p Page) table(width int, marked bool, review *InlineReview) string {
 			// let the terminal wrap it without pushing other fields off screen.
 			var b strings.Builder
 			for _, field := range fields[1:] {
-				fmt.Fprintf(&b, "%s\n  %s\n", field[0], field[1])
+				if !p.Property {
+					fmt.Fprintf(&b, "%s\n  %s\n", field[0], field[1])
+				} else {
+					fmt.Fprintln(&b, strings.Join(field, "  "))
+				}
 			}
 			record = strings.TrimSuffix(b.String(), "\n")
 		}
 		if !p.Property {
-			record = marker(marked, selected) + "# " + row[0] + "\n" + record
+			id := marker(marked, selected) + "# " + row[0]
+			if selected {
+				id = p.styled(id, "36")
+			}
+			record = id + "\n" + record
 		}
 		records = append(records, record)
 	}
@@ -233,7 +284,7 @@ func (p Page) guide(width int) string {
 		}
 		return ""
 	}
-	if !p.Property && p.RowDefault != "" {
+	if !p.Property && p.RowDefault != "" && p.exampleKey(Field{}) != "" {
 		lines = append(lines, "Enter a row number to "+p.RowDefault+".")
 	}
 	var boolean, value *Field
@@ -290,7 +341,7 @@ func (p Page) shortcuts(width int) string {
 	if len(p.Rows) > 0 {
 		for _, f := range p.RowActions {
 			if p.exampleKey(f) != "" {
-				labels = append(labels, f.heading())
+				labels = append(labels, p.fieldText(f, f.heading(), false))
 			}
 		}
 		if len(labels) > 0 && !p.Property {
@@ -299,7 +350,7 @@ func (p Page) shortcuts(width int) string {
 		}
 	}
 	for _, f := range p.Actions {
-		labels = append(labels, f.heading())
+		labels = append(labels, p.fieldText(f, f.heading(), false))
 	}
 	if p.EscapeLabel != "" {
 		labels = append(labels, "Esc: "+p.EscapeLabel)
@@ -329,28 +380,47 @@ func shortcutGrid(labels []string, width int) string {
 	return ""
 }
 
-func numberedMenu(items []string, width int) string {
-	labels := make([]string, len(items))
-	for i, name := range items {
-		labels[i] = fmt.Sprintf("%2d. %s", i+1, name)
+func navigationTable(items, descriptions []string, width int) string {
+	rows := [][]string{{"#", "Menu"}}
+	if len(descriptions) > 0 {
+		rows[0] = append(rows[0], "Description")
 	}
-	half := (len(labels) + 1) / 2
-	rows := make([][]string, half)
-	for i := 0; i < half; i++ {
-		rows[i] = []string{labels[i]}
-		if i+half < len(labels) {
-			rows[i] = append(rows[i], labels[i+half])
+	for i, item := range items {
+		row := []string{strconv.Itoa(i + 1), CellText(item)}
+		if len(descriptions) > 0 {
+			row = append(row, CellText(descriptions[i]))
 		}
+		rows = append(rows, row)
 	}
-	widths := columnWidths(rows, 2)
-	if !fits(widths, width) {
-		return strings.Join(labels, "\n")
+	widths := columnWidths(rows, len(rows[0]))
+	if fits(widths, width) || len(descriptions) == 0 {
+		return ruledTable(rows, widths)
 	}
-	var b strings.Builder
-	for _, row := range rows {
-		writeRow(&b, row, widths)
+	var lines []string
+	for _, row := range rows[1:] {
+		lines = append(lines, row[0]+"  "+row[1], "   "+row[2])
 	}
-	return strings.TrimSuffix(b.String(), "\n")
+	return strings.Join(lines, "\n")
+}
+
+func (p Page) styled(s, code string) string {
+	if !p.Color || s == "" {
+		return s
+	}
+	return "\x1b[" + code + "m" + s + "\x1b[0m"
+}
+
+func (p Page) fieldText(f Field, s string, selected bool) string {
+	switch {
+	case selected && f.Sensitive:
+		return p.styled(s, "1;31")
+	case selected:
+		return p.styled(s, "1;36")
+	case f.Sensitive:
+		return p.styled(s, "31")
+	default:
+		return s
+	}
 }
 
 // Help describes the commands accepted by this snapshot without fetching data.
@@ -361,22 +431,26 @@ func (p Page) Help() string {
 		fmt.Fprintf(&b, "%2d  %s\n", i+1, CellText(label))
 	}
 	if len(p.Rows) > 0 {
-		if p.RowDefault != "" {
-			fmt.Fprintf(&b, "1  Select row 1 to %s.\n", p.RowDefault)
+		if key := p.exampleKey(Field{}); p.RowDefault != "" && key != "" {
+			fmt.Fprintf(&b, "%s  Select row %s to %s.\n", key, key, p.RowDefault)
 		}
 		for _, f := range p.Fields {
+			label := f.Label
+			if f.Sensitive {
+				label = p.fieldText(f, "* "+label, false)
+			}
 			key := p.exampleKey(f)
 			if key == "" {
 				continue
 			}
 			switch f.Kind {
 			case Boolean:
-				fmt.Fprintf(&b, "%s+ / %s-  Enable or disable %s.\n", key, key, f.Label)
+				fmt.Fprintf(&b, "%s+ / %s-  Enable or disable %s.\n", key, key, label)
 				if !p.BooleanArgument {
-					fmt.Fprintf(&b, "%s  Review a change to %s.\n", key, f.Label)
+					fmt.Fprintf(&b, "%s  Review a change to %s.\n", key, label)
 				}
 			case Value:
-				fmt.Fprintf(&b, "%s  Edit %s", key, f.Label)
+				fmt.Fprintf(&b, "%s  Edit %s", key, label)
 				if f.ExampleValue != "" {
 					fmt.Fprintf(&b, " (example: %s=%s)", key, f.ExampleValue)
 				}

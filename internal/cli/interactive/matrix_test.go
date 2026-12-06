@@ -67,7 +67,7 @@ func TestMatrixSectionsAndPlainSnapshot(t *testing.T) {
 		t.Fatalf("interactive output:\n%s", got)
 	}
 	p.Property = true
-	if got := p.Render(80, true); !strings.Contains(got, "  Field       Value\n--------") || !strings.Contains(got, "Example: w+, w-") || strings.Contains(got, "1n=") {
+	if got := p.Render(80, true); !strings.Contains(got, "  Key   Property   Value\n-----") || !strings.Contains(got, "Example: w+, w-") || strings.Contains(got, "1n=") {
 		t.Fatal(got)
 	}
 	p.Rows = nil
@@ -159,7 +159,43 @@ func TestInlineMarkersKeepBrowseGeometry(t *testing.T) {
 	p.Property = true
 	p.Rows = p.Rows[1:]
 	view := p.RenderInline(50, InlineReview{Rows: map[string]bool{"two": true}, Field: "w", Body: "Editing: Write"})
-	if strings.Count(view, "> ") != 1 || !strings.Contains(view, "> [w] Write") {
+	if strings.Count(view, "> ") != 1 || !strings.Contains(view, "> [w]   Write") {
 		t.Fatal(view)
+	}
+}
+
+func TestSensitiveMarkersAndColorKeepTheSameCellWidths(t *testing.T) {
+	p := Page{Fields: []Field{{Label: "Agent"}, {Key: "w", Label: "Write", Kind: Boolean, Sensitive: true}}, Rows: []Row{{ID: "id", Cells: []string{"開発", "OFF"}}}}
+	review := InlineReview{Rows: map[string]bool{"id": true}, Field: "w"}
+	plain := p.RenderInline(80, review)
+	p.Color = true
+	color := p.RenderInline(80, review)
+	if !strings.Contains(plain, "[w]* Write") || !strings.Contains(color, "\x1b[1;31m> OFF\x1b[0m") || !strings.Contains(color, "\x1b[36m> 1\x1b[0m") {
+		t.Fatal(plain, color)
+	}
+	a, b := strings.Split(plain, "\n"), strings.Split(color, "\n")
+	if len(a) != len(b) {
+		t.Fatal(plain, color)
+	}
+	for i := range a {
+		if cellWidth(a[i]) != cellWidth(b[i]) {
+			t.Fatal(a[i], b[i])
+		}
+	}
+}
+
+func TestPageKeyConflictsRespectNamespaces(t *testing.T) {
+	p := Page{Fields: []Field{{Key: "r", Kind: Boolean}}, Actions: []Field{{Key: "r", Kind: ActionField}}}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	p.Property = true
+	if err := p.Validate(); err == nil {
+		t.Fatal("accepted reserved property key")
+	}
+	p.Property = false
+	p.RowActions = p.Actions
+	if err := p.Validate(); err == nil {
+		t.Fatal("accepted conflicting row key")
 	}
 }

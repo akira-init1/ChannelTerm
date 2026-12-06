@@ -65,8 +65,8 @@ func (d *attachInputDispatcher) drawMenu() error {
 	c := d.localConsole()
 	page := terminalMenu(scope)
 	if d.menuView != nil && d.menuView.ref == "" {
-		for _, i := range []int{0, 2, 3, 4, 5, 6, 7} {
-			page.Menu[i] += " (N/A)"
+		for _, i := range []int{0, 2, 3, 5} {
+			page.Descriptions[i] = "N/A (requires a shared Host)"
 		}
 	}
 	d.menuPage = page
@@ -85,9 +85,10 @@ func (d *attachInputDispatcher) renderMenu(c matrixConsole) error {
 }
 
 func terminalMenu(scope string) interactive.Page {
-	return interactive.Page{Title: "Terminal Menu", Scope: scope, Summary: "Terminal display paused. Connection remains active.", Instruction: "Enter a menu number, e.g. 4 for Agents.", EscapeLabel: "Return to terminal",
-		Menu:    []string{"Connections", "Current Channel", "Files", "Agents", "Permissions", "Collaboration", "AI Valve", "Control", "Settings", "Information"},
-		Actions: []interactive.Field{{Key: "q", Label: "Quit", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "]", Label: "Send Ctrl+]", Kind: interactive.ActionField}}}
+	return interactive.Page{Title: "Terminal Menu", Scope: scope, Summary: "Terminal display paused. Connection remains active.", Instruction: "Enter a menu number.", EscapeLabel: "Return to terminal",
+		Menu:         []string{"Connections", "Current Connection", "Files", "AI Access", "Settings", "Host & Agents"},
+		Descriptions: []string{"Connect and switch sessions", "Channel, binding and information", "Send, receive and browse", "Permissions and collaboration", "Terminal and user preferences", "Host-wide administration"},
+		Actions:      []interactive.Field{channelAction("t", "Take control"), channelAction("r", "Refresh"), channelAction("?", "Help"), channelAction("q", "Quit"), channelAction("]", "Send Ctrl+]")}}
 }
 
 // The line editor obtains all bytes from the existing attachment pump. A
@@ -112,13 +113,13 @@ func (d *attachInputDispatcher) localConsole() matrixConsole {
 				return "", err
 			}
 		}
-		minTime := time.Time{}
-		if fresh {
-			minTime = time.Now()
-		}
 		editor := echo
 		if _, err := io.WriteString(editor, prompt); err != nil {
 			return "", err
+		}
+		minTime := time.Time{}
+		if fresh {
+			minTime = time.Now()
 		}
 		var batch []byte
 		next := func() (byte, error) {
@@ -152,7 +153,11 @@ func (d *attachInputDispatcher) localConsole() matrixConsole {
 			}
 			return b, nil
 		}
-		line, err := terminalinput.ReadMatrixResponse(ctx, next, editor)
+		reader := terminalinput.ReadMatrixResponse
+		if fresh {
+			reader = terminalinput.ReadDecisionResponse
+		}
+		line, err := reader(ctx, next, editor)
 		_, e := io.WriteString(editor, "\r\n")
 		return line, errors.Join(err, e)
 	}
@@ -207,16 +212,16 @@ func (d *attachInputDispatcher) openManagementPage(key byte) bool {
 	c := d.localConsole()
 	var err error
 	switch key {
+	case 1:
+		err = d.hostMenuPage('l', c)
 	case 2:
-		err = d.currentChannelPage(c)
-	case 9:
-		err = d.settingsPage(c)
-	case 8:
-		err = d.controlPage(c)
-	case 10:
 		err = d.informationPage(c)
-	default:
-		err = d.hostMenuPage(map[byte]byte{1: 'l', 4: 'u', 5: 'p', 6: 'g', 7: 'v'}[key], c)
+	case 4:
+		err = d.aiAccessPage(c)
+	case 5:
+		err = d.settingsPage(c)
+	case 6:
+		err = d.hostAgentsPage(c)
 	}
 	return d.afterPage(err)
 }
@@ -230,9 +235,6 @@ func (d *attachInputDispatcher) settingsPage(c matrixConsole) error {
 		var screen *terminalPresentation
 		if d.menuView != nil {
 			screen = d.menuView.screen
-			if d.menuView.profileID != "" {
-				p.Actions = append([]interactive.Field{{Key: "n", Label: "Connection profile (next connection)", Kind: interactive.ActionField}}, p.Actions...)
-			}
 		}
 		if screen != nil {
 			screen.mu.Lock()
@@ -259,16 +261,12 @@ func (d *attachInputDispatcher) settingsPage(c matrixConsole) error {
 		}
 		refresh, err := c.interact(d.ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			switch cmd.Key {
-			case "n", "d":
+			case "d":
 				path, err := d.configurationPath()
 				if err != nil {
 					return false, err
 				}
-				if cmd.Key == "d" {
-					return true, showConfiguration(d.ctx, c, path)
-				}
-				err = d.menuView.editProfile(d.ctx, c, path)
-				return true, err
+				return true, showConfiguration(d.ctx, c, path)
 			case "h", "s", "v", "e":
 				if d.pendingWrites != nil && d.pendingWrites() {
 					return false, errors.New("wait for pending input before changing display settings")
@@ -337,10 +335,10 @@ func (d *attachInputDispatcher) controlPage(c matrixConsole) error {
 	if !ok {
 		return errors.New("Shared control is unavailable on this connection.")
 	}
-	for {
+	return c.browse(d.ctx, func(c matrixConsole) (bool, error) {
 		status, err := source.controlStatus(d.ctx)
 		if err != nil {
-			return err
+			return false, err
 		}
 		p := interactive.Page{Title: "Human control", Scope: status.SessionID, Property: true, Prompt: "ChannelTerm:control> ",
 			Fields:  []interactive.Field{{Label: "State"}, {Label: "Input allowed"}, {Label: "AI paused"}, {Label: "Operation"}},
@@ -358,10 +356,11 @@ func (d *attachInputDispatcher) controlPage(c matrixConsole) error {
 			d.beginReviewedControlRequest(kind, &status)
 			return true, nil
 		})
-		if err != nil || !refresh || chosen {
-			return err
+		if chosen {
+			return false, err
 		}
-	}
+		return refresh, err
+	})
 }
 
 func (d *attachInputDispatcher) menuEcho(data []byte) error {

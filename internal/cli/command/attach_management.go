@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
 	"reflect"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
 )
 
 type attachedManagementKey struct{}
@@ -78,6 +78,7 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 		}
 		c.scanPorts = listSerialPorts
 		c.hostEndpoint = view.endpoint
+		c.currentSessionID = view.id
 		sources := listSources{listPorts: func() ([]serialtransport.Port, error) { return listSerialPorts(d.ctx) }, listSessions: func(ctx context.Context, _ string) ([]mcpListedSession, error) { return c.profileSessions(ctx) }}
 		var kinds map[string]bool
 		if !ok || client.management == nil || view.endpoint != defaultMCPEndpoint {
@@ -89,6 +90,19 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 		return errors.New("This page requires this Host's unrestricted operator credential.")
 	}
 	ctx := context.WithValue(d.ctx, attachedManagementKey{}, client.management)
+	if key == 'a' {
+		return c.browse(ctx, func(c matrixConsole) (bool, error) {
+			var out strings.Builder
+			if err := runAgentActivity(ctx, []string{"--endpoint", view.endpoint}, &out); err != nil {
+				return false, err
+			}
+			page := interactive.Page{Title: "Agent Activity", Scope: "Scope: Entire Host", Summary: strings.TrimSpace(out.String()), Prompt: "ChannelTerm:host:activity> ", Actions: matrixNavigation()}
+			return c.interact(ctx, page, nil)
+		})
+	}
+	if key == 'm' {
+		return showValvePage(ctx, c, view, mcpListedSession{}, true)
+	}
 	if key == 'u' {
 		return showAgentList(ctx, c, view.endpoint)
 	}
@@ -99,33 +113,37 @@ func (d *attachInputDispatcher) hostMenuPage(key byte, c matrixConsole) error {
 	}
 	switch key {
 	case 'v':
-		return showValvePage(ctx, c, view, row)
-	case 'p':
-		return showPermissionPage(ctx, c, view.endpoint, row)
-	case 'g':
-		return showCollaborationPage(ctx, c, view.endpoint, &row)
+		return showValvePage(ctx, c, view, row, false)
 	}
 	return errors.New("unknown management page")
 }
 
-func showValvePage(ctx context.Context, c matrixConsole, view *mcpAttachSession, row mcpListedSession) error {
+func showValvePage(ctx context.Context, c matrixConsole, view *mcpAttachSession, row mcpListedSession, hostWide bool) error {
 	endpoint := view.endpoint
-	for {
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		master, err := requestValve(ctx, endpoint, "status", "")
 		if err != nil {
-			return err
+			return false, err
 		}
-		p := interactive.Page{Title: "AI Valve", Scope: inventoryScope("Host: Online", endpoint), Prompt: "ChannelTerm:valve> ", Fields: []interactive.Field{{Label: "Scope"}, {Key: "v", Label: "Open", Kind: interactive.Boolean}, {Label: "Admission"}}, Actions: matrixNavigation()}
+		p := interactive.Page{Title: "AI Valve", Scope: inventoryScope("Host: Online", endpoint), Prompt: "ChannelTerm:valve> ", Fields: []interactive.Field{{Label: "Scope"}, {Key: "v", Label: "Open", Kind: interactive.Boolean, Sensitive: true, ConfirmTarget: true}, {Label: "Admission"}}, Actions: matrixNavigation()}
 		byID := map[string]valveState{"master": master}
 		state := "Closed"
 		if *master.Open {
 			state = "Open"
 		}
 		p.Rows = []interactive.Row{{ID: "master", Cells: []string{"Master", onOff(*master.Open), state}}}
-		if row.Binding != nil && row.Binding.ID != "" {
+		if hostWide {
+			p.Title = "Master Valve"
+			p.Scope = inventoryScope("Scope: Entire Host", endpoint)
+		} else {
+			if row.Binding == nil || row.Binding.ID == "" {
+				return false, errors.New("Unbound Session: no Channel Valve")
+			}
+			p.Title = "Channel Valve"
+			p.Rows = nil
 			channel, err := requestValve(ctx, endpoint, "status", row.Binding.ID)
 			if err != nil {
-				return err
+				return false, err
 			}
 			state = "Open"
 			switch {
@@ -160,12 +178,14 @@ func showValvePage(ctx context.Context, c matrixConsole, view *mcpAttachSession,
 			if err != nil {
 				return false, err
 			}
-			registration, err := view.reviewedRegistration(ctx)
-			if err != nil {
-				return false, err
-			}
-			if registration.Generation != row.Generation || !reflect.DeepEqual(registration.Binding, row.Binding) {
-				return false, errSessionListChanged
+			if !hostWide {
+				registration, err := view.reviewedRegistration(ctx)
+				if err != nil {
+					return false, err
+				}
+				if registration.Generation != row.Generation || !reflect.DeepEqual(registration.Binding, row.Binding) {
+					return false, errSessionListChanged
+				}
 			}
 			if !reflect.DeepEqual(current, original) {
 				return false, errors.New("Valve changed; refresh and review")
@@ -176,10 +196,8 @@ func showValvePage(ctx context.Context, c matrixConsole, view *mcpAttachSession,
 			}
 			return true, err
 		})
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 type grantField struct{ key, name, operation string }
@@ -208,15 +226,53 @@ func selectedGrants(view app.BusinessGrantView, lifetime string) []string {
 	return view.Temporary
 }
 
-func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, session mcpListedSession) error {
-	lifetime := "temporary"
-	files := false
-	for {
+// permissionScope pins a drill-down to the reviewed Agent issuance and grant lifetime.
+type permissionScope struct {
+	files                       bool
+	lifetime, agent, generation string
+}
+
+func (d *attachInputDispatcher) permissionPage(ctx context.Context, c matrixConsole, endpoint string, session mcpListedSession, scope permissionScope) error {
+	lifetime, files := scope.lifetime, scope.files
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		agents, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list"})
 		if err != nil {
-			return err
+			return false, err
 		}
-		p := interactive.Page{Title: "Business permissions", Scope: lifetime + " | " + session.Reference + " " + session.Endpoint, Prompt: "ChannelTerm:permissions> ", Fields: []interactive.Field{{Label: "Agent"}}, Actions: matrixNavigation(), RowActions: []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}}}
+		p := interactive.Page{Title: "AI Access", Scope: lifetime + " | " + session.Reference + " " + session.Endpoint, Prompt: "ChannelTerm:ai> ", Fields: []interactive.Field{{Label: "Agent"}}, Actions: matrixNavigation(), RowActions: []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}}}
+		if scope.agent != "" {
+			p.Title, p.Prompt = "Agent file permissions", "ChannelTerm:ai:files> "
+			p.Scope += " | Agent: " + scope.agent
+		} else if d != nil {
+			view := d.terminal.(interface{ menuAttachment() *mcpAttachSession }).menuAttachment()
+			live, err := view.reviewedRegistration(ctx)
+			if err != nil {
+				return false, err
+			}
+			if live.Generation != session.Generation || !reflect.DeepEqual(live.Binding, session.Binding) {
+				return false, errSessionListChanged
+			}
+			master, err := requestValve(ctx, endpoint, "status", "")
+			if err != nil {
+				return false, err
+			}
+			p.Summary = "Master Valve (entire Host): " + onOff(*master.Open)
+			if session.Binding != nil && session.Binding.ID != "" {
+				channel, err := requestValve(ctx, endpoint, "status", session.Binding.ID)
+				if err != nil {
+					return false, err
+				}
+				p.Summary += " | Channel Valve: " + onOff(*channel.Open)
+				p.Actions = append(p.Actions, channelAction("v", "Channel Valve"))
+			} else {
+				p.Summary += " | Channel Valve: N/A (unbound)"
+			}
+			if live.Control != nil {
+				p.Summary += " | Control: " + interactive.CellText(live.Control.State)
+			}
+			p.Actions = append(p.Actions, channelAction("c", "Collaboration"), channelAction("t", "Take control"), channelAction("a", "Allow new AI operations"), channelAction("h", "Human control"))
+			p.RowActions = append(p.RowActions, channelAction("f", "File permissions"), channelAction("c", "Collaboration"))
+		}
 		fields := terminalGrantFields
 		if session.Transport != "serial" {
 			fields = fields[:3]
@@ -229,7 +285,9 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 				fields = sshFileFields
 			}
 		}
-		p.Actions = append(p.Actions, interactive.Field{Key: "f", Label: group, Kind: interactive.ActionField})
+		if scope.agent == "" {
+			p.Actions = append(p.Actions, channelAction("f", group))
+		}
 		if session.Binding != nil && session.Binding.ID != "" {
 			if session.Transport == "ssh" {
 				p.Actions = append(p.Actions, interactive.Field{Key: "l", Label: "Change lifetime", Kind: interactive.ActionField})
@@ -237,36 +295,97 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 			p.RowActions = append(p.RowActions, interactive.Field{Key: "v", Label: "Visibility / login policy", Kind: interactive.ActionField})
 		}
 		for _, f := range fields {
-			p.Fields = append(p.Fields, interactive.Field{Key: f.key, Label: f.name, Kind: interactive.Boolean})
+			p.Fields = append(p.Fields, interactive.Field{Key: f.key, Label: f.name, Kind: interactive.Boolean, Sensitive: true, ConfirmTarget: true})
 		}
 		p.Fields = append(p.Fields, interactive.Field{Label: "Effective"})
+		var approvals []app.Collaboration
+		var collaborationErr error
+		if scope.agent == "" && d != nil {
+			approvals, collaborationErr = requestCollaborations(ctx, endpoint, app.CollaborationRequest{Action: "list"})
+			p.Fields = append(p.Fields, interactive.Field{Label: "Collaboration"})
+		}
 		views := make(map[string]app.BusinessGrantView)
 		for _, agent := range agents.Agents {
+			if scope.agent != "" && agent.ID != scope.agent {
+				continue
+			}
 			cells := []string{agent.Name}
 			var state app.BusinessGrantView
 			if agent.Status == "active" {
 				state, err = requestBusinessGrants(ctx, endpoint, grantSubject(session, agent.ID))
 				if err != nil {
-					return err
+					return false, err
 				}
 				if state.Registration != session.Generation {
-					return errSessionListChanged
+					return false, errSessionListChanged
+				}
+				if scope.agent != "" && state.Generation != scope.generation {
+					return false, errors.New("Agent credential changed; return to AI Access and refresh")
 				}
 				views[agent.ID] = state
 			}
+			var unavailable []string
 			for _, f := range fields {
 				v := "N/A"
+				if !slices.Contains(state.Supported, f.operation) {
+					unavailable = append(unavailable, f.key)
+				}
 				if slices.Contains(state.Supported, f.operation) {
 					v = onOff(slices.Contains(selectedGrants(state, lifetime), f.operation))
 				}
 				cells = append(cells, v)
 			}
 			cells = append(cells, strings.Join(state.Effective, ", ")+" "+state.BlockedBy)
-			p.Rows = append(p.Rows, interactive.Row{ID: agent.ID, Cells: cells})
+			if scope.agent == "" && d != nil {
+				var states []string
+				for _, approval := range approvals {
+					if approval.AgentID == agent.ID && approval.Issuance == state.Generation && approval.SessionID == session.ID && approval.Registration == session.Generation && !slices.Contains(states, approval.State) {
+						states = append(states, approval.State)
+					}
+				}
+				label := strings.Join(states, ", ")
+				if collaborationErr != nil {
+					label = "Unavailable"
+				} else if label == "" {
+					label = "-"
+				}
+				cells = append(cells, label)
+			}
+			if state.Generation == "" {
+				unavailable = append(unavailable, "c", "f", "v")
+			}
+			p.Rows = append(p.Rows, interactive.Row{ID: agent.ID, Cells: cells, Unavailable: unavailable})
+		}
+		if scope.agent != "" && len(views) == 0 {
+			return false, errors.New("reviewed Agent is unavailable; return to AI Access and refresh")
 		}
 		refresh, err := c.interact(ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
+			if cmd.ID == "" && d != nil {
+				switch cmd.Key {
+				case "c":
+					return true, showCollaborationPage(ctx, c, endpoint, &session, nil)
+				case "v":
+					return true, d.hostMenuPage('v', c)
+				case "h":
+					return true, d.controlPage(c)
+				case "t", "a":
+					kind := interactive.ActionTakeControl
+					if cmd.Key == "a" {
+						kind = interactive.ActionAllowAI
+					}
+					d.beginControlRequest(kind)
+					return true, nil
+				}
+			}
 			switch cmd.Key {
 			case "f":
+				if cmd.ID != "" {
+					v, ok := views[cmd.ID]
+					if !ok {
+						return false, errors.New("no active credential")
+					}
+					return true, d.permissionPage(ctx, c.withParent(), endpoint, session, permissionScope{agent: v.AgentID, generation: v.Generation, files: true, lifetime: lifetime})
+				}
 				files = !files
 				return true, nil
 			case "l":
@@ -291,8 +410,11 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 			if !ok {
 				return false, errors.New("no active credential for this Agent")
 			}
+			if cmd.Key == "c" {
+				return true, showCollaborationPage(ctx, c.withParent(), endpoint, &session, &v)
+			}
 			if cmd.Key == "v" {
-				return true, reviewResourcePolicy(ctx, c, endpoint, v)
+				return true, reviewResourcePolicy(ctx, c.withParent(), endpoint, v)
 			}
 			if cmd.Key == "i" {
 				return false, c.details(v)
@@ -350,10 +472,11 @@ func showPermissionPage(ctx context.Context, c matrixConsole, endpoint string, s
 			}
 			return false, errors.New("unknown grant operation")
 		})
-		if err != nil || !refresh {
-			return err
+		if d != nil && d.mode != attachInputModeAttach {
+			return false, err
 		}
-	}
+		return refresh, err
+	})
 }
 
 // prepareSwitch verifies both visibility and the ability to read the new
@@ -375,4 +498,75 @@ func (s *mcpAttachSession) prepareSwitch(ctx context.Context, row mcpListedSessi
 		return nil, errors.Join(err, next.Close())
 	}
 	return next, nil
+}
+
+// aiAccessPage keeps Session authorization and human control reachable independently.
+func (d *attachInputDispatcher) aiAccessPage(c matrixConsole) error {
+	source, ok := d.terminal.(interface{ menuAttachment() *mcpAttachSession })
+	if !ok {
+		return errors.New("AI Access requires a shared Host attachment")
+	}
+	view := source.menuAttachment()
+	client, ok := view.client.(*instanceMCPClient)
+	if !ok || client.management == nil {
+		fmt.Fprintln(c.out, "Grant administration requires this Host's operator credential.")
+		return d.controlPage(c)
+	}
+	row, err := view.reviewedRegistration(d.ctx)
+	if err != nil {
+		return err
+	}
+	ctx := context.WithValue(d.ctx, attachedManagementKey{}, client.management)
+	return d.permissionPage(ctx, c, view.endpoint, row, permissionScope{lifetime: "temporary"})
+}
+
+func (d *attachInputDispatcher) hostAgentsPage(c matrixConsole) error {
+	source, ok := d.terminal.(interface{ menuAttachment() *mcpAttachSession })
+	if !ok {
+		return errors.New("Host management requires a shared Host attachment")
+	}
+	view := source.menuAttachment()
+	for {
+		master, host := "Unavailable", "Shared"
+		if view.temporaryHost || d.menuView != nil && d.menuView.quitImpact != "" {
+			host = "Temporary"
+		}
+		if client, ok := view.client.(*instanceMCPClient); ok && client.management != nil {
+			ctx := context.WithValue(d.ctx, attachedManagementKey{}, client.management)
+			if state, err := requestValve(ctx, view.endpoint, "status", ""); err == nil {
+				master = onOff(*state.Open)
+			}
+		}
+		p := interactive.Page{Title: "Host & Agents", Scope: "Scope: Entire Host | " + publicHostLocation(view.endpoint), Summary: "Host: " + host + " | Master Valve: " + master, Prompt: "ChannelTerm:host> ", Menu: []string{"Agents", "Master Valve", "Activity", "Host Information"}, Descriptions: []string{"Identity, credentials and write admission", "Host-wide AI access control", "Agent activity and audit", "Runtime and endpoint"}, Actions: matrixNavigation()}
+		if client, ok := view.client.(*instanceMCPClient); !ok || client.management == nil {
+			for i := 0; i < 3; i++ {
+				p.Descriptions[i] = "Requires Host operator credential"
+			}
+		}
+		refresh, err := c.interact(d.ctx, p, func(c matrixConsole, s interactive.Selection) (bool, error) {
+			switch s.Key {
+			case "1":
+				return true, d.hostMenuPage('u', c)
+			case "2":
+				return true, d.hostMenuPage('m', c)
+			case "3":
+				return false, d.hostMenuPage('a', c)
+			case "4":
+				return true, c.browse(d.ctx, func(c matrixConsole) (bool, error) {
+					var live struct{ Sessions []mcpListedSession }
+					if err := view.call(d.ctx, "terminal_list_sessions", map[string]any{}, &live); err != nil {
+						return false, err
+					}
+					info := interactive.Page{Title: "Host Information", Scope: "Scope: Entire Host", Prompt: "ChannelTerm:host:info> ", Property: true,
+						Fields: []interactive.Field{{Label: "Endpoint"}, {Label: "Lifetime"}, {Label: "Sessions visible to this attachment"}},
+						Rows:   []interactive.Row{{Cells: []string{publicHostLocation(view.endpoint), host, fmt.Sprint(len(live.Sessions))}}}, Actions: matrixNavigation()}
+					return c.interact(d.ctx, info, nil)
+				})
+			}
+			return false, nil
+		})
+		if err != nil || !refresh {
+			return err
+		}
+	}
 }

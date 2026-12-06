@@ -21,7 +21,7 @@ func TestGuidedBooleanUsesFreshConsentAndExplicitTarget(t *testing.T) {
 		target  string
 	}{
 		{"OFF", []string{"bad", "Y"}, "true"}, {"ON (built-in)", []string{"y"}, "false"},
-		{"OFF", []string{""}, ""}, {"ON", []string{"N"}, ""}, {"ON", []string{"Esc"}, ""},
+		{"OFF", []string{""}, "true"}, {"ON", []string{""}, "false"}, {"ON", []string{"N"}, ""}, {"ON", []string{"Esc"}, ""},
 		{"Unknown", nil, ""}, {"N/A", nil, ""},
 	} {
 		p := interactive.Page{Title: "Permissions", Fields: []interactive.Field{{Label: "Agent"}, {Key: "w", Label: "Write", Kind: interactive.Boolean}}, Rows: []interactive.Row{{ID: "id", Cells: []string{"Operator", tc.state}}}}
@@ -89,7 +89,7 @@ func TestGuidedConfigEditRetriesInvalidValueAndRejectsStaleRevision(t *testing.T
 	if err != nil || d.Serial.Defaults.BaudRate == nil || *d.Serial.Defaults.BaudRate != 19200 {
 		t.Fatal(d, err)
 	}
-	for _, want := range []string{"requires an integer", "baud must be positive", "9600", "refresh", "> (b) Baud"} {
+	for _, want := range []string{"requires an integer", "baud must be positive", "9600", "refresh", "> (b)   Baud"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(want, out.String())
 		}
@@ -107,5 +107,41 @@ func TestReviewedTimestampRejectsChangedState(t *testing.T) {
 	}
 	if !s.timestamps.Enabled() {
 		t.Fatal("lost enabled state")
+	}
+}
+
+func TestMatrixRefreshFailureRetainsSnapshotWithoutRepeatingWrite(t *testing.T) {
+	var output bytes.Buffer
+	inputs := []string{"1w+", "1w+", "r", "q"}
+	c := matrixConsole{out: &output, prompt: func(context.Context, string) (string, error) {
+		if len(inputs) == 0 {
+			return "", io.EOF
+		}
+		line := inputs[0]
+		inputs = inputs[1:]
+		return line, nil
+	}}
+	writes, reads := 0, 0
+	err := c.browse(t.Context(), func(c matrixConsole) (bool, error) {
+		reads++
+		if reads == 2 {
+			return false, errors.New("temporary read failure")
+		}
+		state := "OFF"
+		if writes > 0 {
+			state = "ON"
+		}
+		p := interactive.Page{Fields: []interactive.Field{{Key: "w", Label: "Write", Kind: interactive.Boolean}}, Rows: []interactive.Row{{ID: "original", Cells: []string{state}}}, Actions: matrixNavigation()}
+		again, err := c.interact(t.Context(), p, func(_ matrixConsole, s interactive.Selection) (bool, error) {
+			if s.ID != "original" || s.Value != "true" {
+				t.Fatal(s)
+			}
+			writes++
+			return true, nil
+		})
+		return again, err
+	})
+	if err != nil || reads != 3 || writes != 1 || !strings.Contains(output.String(), "Previous action completed. Refresh failed") || !strings.Contains(output.String(), "List may be stale.") {
+		t.Fatal(reads, writes, err, output.String())
 	}
 }

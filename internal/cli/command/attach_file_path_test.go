@@ -78,9 +78,9 @@ func TestAttachFileShortcutQuotedLocalPath(t *testing.T) {
 				_, err := output.Write(data)
 				return err
 			}, func() error { return nil }, func() {}, runner)
-			choice := "s"
+			choice := "1"
 			if direction == "receive" {
-				choice = "g"
+				choice = "2"
 			}
 			dispatcher.pump = filePageInput(choice+"\r", "l=\""+localPath+"\"\r", "d="+remotePath+"\r", "a\r", "y\r")
 			if !dispatcher.dispatch([]byte("\x1d3\r")) || dispatcher.transferDone == nil {
@@ -117,7 +117,7 @@ func TestAttachFileShortcutQuotedMissingSourceRestoresInput(t *testing.T) {
 		_, err := output.Write(data)
 		return err
 	}, func() error { return nil }, func() {}, runAttachShortcutFileTransfer)
-	dispatcher.pump = filePageInput("s\r", "l=\""+localPath+"\"\r", "a\r", "y\r")
+	dispatcher.pump = filePageInput("1\r", "l=\""+localPath+"\"\r", "a\r", "y\r")
 	if !dispatcher.dispatch([]byte("\x1d3\r")) || dispatcher.transferDone == nil {
 		t.Fatal("quoted path did not start a transfer")
 	}

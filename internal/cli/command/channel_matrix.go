@@ -73,21 +73,21 @@ func channelTarget(row config.SavedChannel) string {
 }
 
 func showChannelList(ctx context.Context, c matrixConsole, catalog config.ChannelCatalog, readStates func(context.Context) (map[string]string, error)) error {
-	for {
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		rows, err := catalog.List()
 		if err != nil {
-			return err
+			return false, err
 		}
 		page := interactive.Page{Title: "Saved Channels", Scope: "Local catalog", Prompt: "ChannelTerm:channel> ",
 			EmptyMessage: "No saved Channels. Use Add to define a Channel in the local catalog.",
 			Fields:       []interactive.Field{{Key: "n", Label: "Name", Kind: interactive.Value}, {Label: "Backend"}, {Label: "Target"}, {Label: "Host binding"}},
-			RowActions:   []interactive.Field{{Key: "e", Label: "Edit linked profile", Kind: interactive.ActionField}, {Key: "b", Label: "Bind", Kind: interactive.ActionField}, {Key: "d", Label: "Retire", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}},
+			RowActions:   []interactive.Field{{Key: "e", Label: "Edit linked profile", Kind: interactive.ActionField}, {Key: "b", Label: "Bind", Sensitive: true, Kind: interactive.ActionField}, {Key: "d", Label: "Retire", Sensitive: true, Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}},
 			Actions:      append([]interactive.Field{{Key: "a", Label: "Add", Kind: interactive.ActionField}}, matrixNavigation()...)}
 		var states map[string]string
 		if len(rows) > 0 {
 			states, err = readStates(ctx)
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return false, ctx.Err()
 			}
 			if err != nil {
 				fmt.Fprintf(c.out, "Host binding unavailable: %s\n", interactive.CellText(err.Error()))
@@ -130,10 +130,8 @@ func showChannelList(ctx context.Context, c matrixConsole, catalog config.Channe
 			}
 			return false, errors.New("Channel selection unavailable; refresh the list")
 		})
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 func addChannelFromPage(ctx context.Context, c matrixConsole, catalog config.ChannelCatalog) (bool, error) {

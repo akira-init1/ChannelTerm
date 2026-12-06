@@ -17,7 +17,7 @@ import (
 // background input reader and does not consume bytes beyond the response.
 // The caller owns and should clear the returned bytes when they are secret.
 func ReadLine(ctx context.Context, input *os.File, output io.Writer, prompt string, secret bool) (value []byte, err error) {
-	return readConsoleLine(ctx, input, output, prompt, secret, false)
+	return readConsoleLine(ctx, input, output, prompt, secret, ignoreEscape)
 }
 
 // ErrPromptEscape means the operator cancelled the current local Matrix input.
@@ -26,7 +26,7 @@ var ErrPromptEscape = errors.New("local input cancelled")
 // ReadMatrixLine reads one local management command. Esc discards the pending
 // line immediately. The original console mode is restored before returning.
 func ReadMatrixLine(ctx context.Context, input *os.File, output io.Writer, prompt string) ([]byte, error) {
-	return readConsoleLine(ctx, input, output, prompt, false, true)
+	return readConsoleLine(ctx, input, output, prompt, false, editEscape)
 }
 
 // Confirm discards input queued before displaying a local confirmation.
@@ -59,12 +59,12 @@ func ReadFreshMatrixLine(ctx context.Context, input *os.File, output io.Writer, 
 	if _, err := io.WriteString(output, prompt); err != nil {
 		return "", err
 	}
-	line, err := readPromptLine(ctx, promptByteReader(ctx, input, false), output, false, true)
+	line, err := ReadDecisionResponse(ctx, promptByteReader(ctx, input, false), output)
 	_, newlineErr := io.WriteString(output, "\r\n")
 	return string(line), errors.Join(err, newlineErr)
 }
 
-func readConsoleLine(ctx context.Context, input *os.File, output io.Writer, prompt string, secret, escapeCancels bool) (value []byte, err error) {
+func readConsoleLine(ctx context.Context, input *os.File, output io.Writer, prompt string, secret bool, escape escapeMode) (value []byte, err error) {
 	if input == nil || !term.IsTerminal(int(input.Fd())) {
 		return nil, errors.New("interactive input requires a terminal on stdin")
 	}
@@ -83,17 +83,32 @@ func readConsoleLine(ctx context.Context, input *os.File, output io.Writer, prom
 		_, newlineErr := io.WriteString(output, "\r\n")
 		err = errors.Join(err, newlineErr)
 	}()
-	return readPromptLine(ctx, promptByteReader(ctx, input, false), output, secret, escapeCancels)
+	return readPromptLine(ctx, promptByteReader(ctx, input, false), output, secret, escape)
 }
 
 // ReadMatrixResponse edits a local line from an already owned raw input stream.
 // The attachment controls its reader, cancellation and display serialization.
 func ReadMatrixResponse(ctx context.Context, readByte func() (byte, error), output io.Writer) (string, error) {
-	line, err := readPromptLine(ctx, readByte, output, false, true)
+	line, err := readPromptLine(ctx, readByte, output, false, editEscape)
 	return string(line), err
 }
 
-func readPromptLine(ctx context.Context, readByte func() (byte, error), output io.Writer, secret, escapeCancels bool) ([]byte, error) {
+type escapeMode uint8
+
+const (
+	ignoreEscape escapeMode = iota
+	editEscape
+	cancelDecision
+)
+
+// ReadDecisionResponse reads a fresh decision from an owned raw stream.
+// Esc cancels even after partially typing an answer. Only Enter submits it.
+func ReadDecisionResponse(ctx context.Context, readByte func() (byte, error), output io.Writer) (string, error) {
+	line, err := readPromptLine(ctx, readByte, output, false, cancelDecision)
+	return string(line), err
+}
+
+func readPromptLine(ctx context.Context, readByte func() (byte, error), output io.Writer, secret bool, escape escapeMode) ([]byte, error) {
 	// A fixed backing array can be fully cleared even after backspace. Never
 	// include this buffer in diagnostics or leave a secret in an input pump.
 	var storage [4096]byte
@@ -109,8 +124,8 @@ func readPromptLine(ctx context.Context, readByte func() (byte, error), output i
 		}
 		switch value {
 		case 27:
-			if escapeCancels {
-				if length > 0 {
+			if escape != ignoreEscape {
+				if length > 0 && escape == editEscape {
 					return nil, nil
 				}
 				return nil, ErrPromptEscape

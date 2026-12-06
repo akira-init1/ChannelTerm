@@ -676,7 +676,7 @@ Side effects and lifecycle:
 - Pressing `Ctrl+]` enters local escape mode and displays the available escape commands locally;
   press `Esc` to cancel that local mode without sending a byte. Cancellation reports
   `[ChannelTerm] Escape cancelled` locally and returns the next input to normal remote forwarding.
-  `Ctrl+] 9 Enter` opens the current attachment's Settings. Use `h+/-` for local highlighting,
+  `Ctrl+] 5 Enter` opens the current attachment's Settings. Use `h+/-` for local highlighting,
   `s+/-` for a supported status bar, `e=gbk` for encoding, or `v=hex` for a read-only
   byte display. Return to input with `v=text`. Switching decoders flushes the old output
   and reports a discarded partial input character. Pipes and unsafe terminal states
@@ -1099,9 +1099,9 @@ Completion, failure, or cancellation resets that local hint state, so the next t
 available escape commands locally; press `Esc` to cancel that local mode without sending a byte.
 Cancellation reports `[ChannelTerm] Escape cancelled` locally and returns the next input to normal
 remote forwarding. Local status output resets the prompt presentation boundary, so later prompts
-remain eligible for timestamps and highlighting. `Ctrl+] 9 Enter` opens Settings. Use `t+` or `t-` to change local-only prompt timestamps for
+remain eligible for timestamps and highlighting. `Ctrl+] 5 Enter` opens Settings. Use `t+` or `t-` to change local-only prompt timestamps for
 this attachment, off by default; it does not change the shared Session or MCP output. `Ctrl+] 3 Enter`
-opens Files. Enter `s` or `g` to edit a send or receive draft. Set `l` (local path), `d` (remote path), `w` (base64 or raw) and `m` (preferred, tar or files). `k+` requests checkpoint retention for this serial transfer. Enter `a`, review the resolved paths and confirm. Sending defaults to `/tmp/cterm/user-files/<local-basename>`; receiving defaults to `./<remote-basename>`. Windows local paths accept the enclosing quotes added by drag-and-drop.
+opens Files. Enter `1` or `2` to edit a send or receive draft. Set `l` (local path), `d` (remote path), `w` (base64 or raw) and `m` (preferred, tar or files). `k+` requests checkpoint retention for this serial transfer. Enter `a`, review the resolved paths and confirm. Sending defaults to `/tmp/cterm/user-files/<local-basename>`; receiving defaults to `./<remote-basename>`. Windows local paths accept the enclosing quotes added by drag-and-drop.
 
 Files also offers saved directory preferences, an explicit leased serial directory listing, and a list of retained serial checkpoints. Selecting a checkpoint shows a fresh confirmation before the worker validates its original target. Retained directory transfers use TAR. Entering Files or refreshing the checkpoint list does not scan the device filesystem. On completion or cancellation, Files reopens. Return to the main menu and press Esc to resume terminal input.
 
@@ -1643,17 +1643,17 @@ Human Matrix pages start with a `[ChannelTerm]` title immediately followed by th
 
 The connection banner identifies the endpoint, shared Session reference when available, and Host lifetime. A serial endpoint includes the reported wire format, for example `115200 (8N1)`. The footer releases its scrolling region while the local menu is open. Remote output resumes after leaving the menu.
 
-Shortcuts read left to right, with up to three aligned columns. Refreshing after a resize measures the new width and can reduce the layout to two columns or one. For example, on a populated profile list, `1n=Bench` sets the Channel name for the first row and `1n` opens its editor. A Boolean field such as `[w] Write` accepts `1w+` and `1w-` as explicit targets. Enter `1w` to review the current and proposed states. Only a fresh `y` or `Y` applies the proposal. The original table stays visible, with arrows beside the row and field. On a property page only the field row is marked. Empty input, `n` at a confirmation, or Esc cancels. A bare value key accepts a replacement below the table. Explicit empty assignments still clear fields that support them. After a stale review, refresh and select the object again. Collaboration effects retain their explicit approval controls. Property pages omit the row number. Empty lists show only available page actions.
+Shortcuts read left to right, with up to three aligned columns. Refreshing after a resize measures the new width and can reduce the layout to two columns or one. For example, on a populated profile list, `1n=Bench` sets the Channel name for the first row and `1n` opens its editor. A Boolean field such as `[w]* Write` accepts `1w+` and `1w-` as explicit targets. Enter `1w` to review the current and proposed states. At `[Y/n]`, a fresh Enter, `y` or `Y` applies the displayed target, including OFF. Enter `n` or press Esc to cancel. Security-sensitive fields carry an asterisk. Color-capable terminals show their headings in red and emphasize the selected field in bold. Grouped approvals and destructive actions keep their own confirmation flow. The original table stays visible, with arrows beside the row and field. On a property page only the field row is marked. A bare value key accepts a replacement below the table. An empty value prompt or Esc cancels that edit. Explicit empty assignments still clear fields that support them. After a stale review, refresh and select the object again. Collaboration effects retain their explicit approval controls. Property pages omit the row number. Empty lists show only available page actions.
 
-Action and field keys apply to the selected row. For example, only saved profiles accept deletion in a mixed serial list. Enter `?` for examples using eligible rows. A row's `i` action opens its details when available. Press Esc in a detail view or profile form to see the parent table and shortcuts again. On Serial and SSH lists, `c` with a row number uses the same connection review as selecting the row.
+Action and field keys apply to the selected row. For example, only saved profiles accept deletion in a mixed serial list. Enter `?` for examples using eligible rows. A row's `i` action opens its details when available. Details and profile forms retain the reviewed list above the action area. Existing profiles show Current and Draft side by side. New profiles show Input. Use `a` to apply a draft or Esc to discard it. Successful changes fetch the saved data. If the read fails, the last good list stays visible with a stale warning. Press `r` to retry the read. On Serial and SSH lists, `c` with a row number uses the same connection review as selecting the row.
 
 Delete and release confirmations retain the table and mark the reviewed objects. Bulk profile deletion lists the count and endpoints and leaves Channels, grants, trust records and active Sessions intact. If the user defaults change while you review a deletion, refresh with `r` and check the endpoints again. An SSH profile can inherit its port from those defaults.
 
 Use `?` to inspect the commands and examples for the displayed snapshot. The standalone Agent list identifies the local registry when no endpoint is selected. On mixed lists, each example selects a row that supports the operation. Esc closes Help without reloading the underlying objects. Use `r` on management lists to fetch the latest state. On capable interactive terminals, refresh replaces the current menu in place. Receipts remain in history. Long fields wrap at grapheme boundaries. A resize, a frame too tall for the window, or untracked cursor movement starts a fresh frame. Set `cli.menu_refresh = "append"` to always append. `NO_COLOR` disables menu colors. A plain snapshot omits interactive guidance and the prompt. JSON and JSON Lines retain their machine formats.
 
-Press Ctrl+] to open the terminal menu immediately. Enter a number and press Enter. The fixed choices are 1 Connections, 2 Current Channel, 3 Files, 4 Agents, 5 Permissions, 6 Collaboration, 7 AI Valve, 8 Control, 9 Settings and 10 Information. Matrix fields and actions inside each page use the displayed letters. Esc clears a partial line or returns one level from an empty prompt. At the main menu, submit q to quit or ] to send a literal escape byte subject to write authorization. An owner confirms closing its Host. The input dispatcher discards the selection’s trailing bytes. On return to the terminal it also drains already queued console input, including pastes spanning multiple reads.
+Press Ctrl+] to open the terminal menu immediately. Enter a number and press Enter. The fixed choices are 1 Connections, 2 Current Connection, 3 Files, 4 AI Access, 5 Settings and 6 Host & Agents. At the root, `t` reviews takeover and `r` reloads the current context. Matrix fields and actions inside each page use the displayed letters. Esc clears a partial line or returns one level from an empty prompt. At the main menu, submit q to quit or ] to send a literal escape byte subject to write authorization. An owner confirms closing its Host. The input dispatcher discards the selection’s trailing bytes. On return to the terminal it also drains already queued console input, including pastes spanning multiple reads.
 
-Choose 2 **Current Channel**, or select **Channel management** in Information. On a verified unbound shared serial Session, choose n, enter the Channel name and submit a to review creation and binding. Choose b to review compatible saved Channels. SSH candidates need the saved pin to match the Host-owned connection. On a bound Session, enter n=NAME and confirm the rename. The executing Host returns the observed result. If creation succeeded and binding failed, the page reports the created ID for review. Private or restricted attachments have no writable Channel actions.
+Choose 2 **Current Connection** and select **Channel management**. A selected connection profile also exposes an edit action for the next connection. On a verified unbound shared serial Session, choose n, enter the Channel name and submit a to review creation and binding. Choose b to review compatible saved Channels. SSH candidates need the saved pin to match the Host-owned connection. On a bound Session, enter n=NAME and confirm the rename. The executing Host returns the observed result. If creation succeeded and binding failed, the page reports the created ID for review. Private or restricted attachments have no writable Channel actions.
 
 The standalone configuration menu likewise accepts numbers 1–6 for Serial, SSH, Terminal, File, CLI and storage information. Storage information shows the selected files, schema versions and current revisions. A standalone root accepts q to quit. Nested pages use Esc to go back.
 
@@ -1661,22 +1661,22 @@ Inside the menu, **Connections** lists the local profiles alongside registration
 
 Administrative pages use the original authenticated operator connection to this Host. Temporary permissions apply to the selected Agent issuance and Session registration. Collaboration shows all effects of a grouped approval before changing its state. An ordinary attachment can quit without closing the shared Session. The owner of a foreground Host or private connection receives an additional confirmation describing what will close.
 
-The Permissions page switches between terminal and file operations with `f`.
+AI Access shows the selected grant lifetime and effective access separately. Use `f` for the file matrix, or enter a row followed by `f` to review file grants for that Agent issuance below the parent list. Use `c` for collaboration and `h` for human control.
 Each new file grant displays the executing Host's root for confirmation. A
 verified saved SSH Channel with a designated executor supports changing the
 grant lifetime with `l`. The per-Agent `v` action reviews catalog visibility
 and accepts a separately reviewed SSH login-policy file for SSH resources.
 Grant receipts report configured and effective operations and pending cleanup.
 
-The AI Valve page shows the Master and, when verified, the bound Channel.
-Use a row and an explicit sign such as `1v-`. Information shows the registration,
+Host & Agents manages the Master Valve for the entire Host. AI Access offers a Channel Valve action when the current Session has a verified binding.
+Use a row and an explicit sign such as `1v-`. Current Connection shows the registration,
 verified resource, selected profile ID and Host. Its `e` action reads recent
 events and `d` saves diagnostics to a new local path with raw terminal contents
 excluded. Missing binding information appears as `Channel unknown`.
 
 ### Human interruption from an attachment
 
-With a current authenticated Host, `Ctrl+] 8 Enter` then `t` captures the full Session ID, control version and
+With a current authenticated Host, `Ctrl+] t Enter` captures the full Session ID, control version and
 operation ID, shows the target and asks `[y/N]`. Only `y`/`Y` submits that captured request. Input
 received with the shortcut or confirmation is discarded, including pasted tails. Changing or
 finishing the operation while the question is open cannot retarget the request. Human takeover
@@ -1684,13 +1684,13 @@ requires a live **user** instance with management permission.
 
 The local dispatcher remains responsive to escape commands during managed commands. While a
 control request is pending it discards ordinary input; `Ctrl+] q Enter` detaches. It queries the original
-result for up to twelve seconds, then leaves uncertain input paused. `Ctrl+] 8 Enter` then `i` queries the same
+result for up to twelve seconds, then leaves uncertain input paused. `Ctrl+] 4 Enter`, then `h` and `i` queries the same
 original takeover again without repeating the mutation. Successful recovery still requires a
 fresh writable Host observation before local input resumes. An expired/unavailable result is
 unknown, not proof of failure or permission to retry. The key is shown locally; after leaving the
 attachment, an authorized MCP reader can query it while Host retention lasts.
 
-The controlling instance uses `Ctrl+] 8 Enter` then `a` to confirm allowing **new** AI operations. A different instance must explicitly take over first. It never restarts a cancelled
+The controlling instance uses `Ctrl+] 4 Enter` then `a` to confirm allowing **new** AI operations. A different instance must explicitly take over first. It never restarts a cancelled
 operation or restores discarded input. Ordinary Ctrl+C retains its existing behavior. During a
 file transfer owned by this local attachment, Ctrl+C opens the safe file-cancellation
 confirmation; this cancels that transfer rather than acquiring

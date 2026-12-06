@@ -46,7 +46,7 @@ func TestSSHUnknownPromptAndEchoBeforeEnter(t *testing.T) {
 			go func() { done <- Run(ctx, append([]string{"ssh"}, args...), input, &output, io.Discard) }()
 			waitSSHOutput(t, &output, "vendor console [A] ? ")
 			if timestamps {
-				if _, err := writer.Write([]byte{0x1d, '9', '\r'}); err != nil {
+				if _, err := writer.Write([]byte{0x1d, '5', '\r'}); err != nil {
 					t.Fatal(err)
 				}
 				waitSSHOutput(t, &output, "ChannelTerm:settings> ")

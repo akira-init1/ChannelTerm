@@ -857,7 +857,7 @@ func TestAttachInputDispatcherDropsControlCAfterSlowTransferCleanup(t *testing.T
 
 func startMatrixUpload(t *testing.T, w io.Writer, out *lockedBuffer, path string) {
 	t.Helper()
-	for _, line := range []string{"\x1d3\r", "s\r", "l=" + path + "\r", "a\r"} {
+	for _, line := range []string{"\x1d3\r", "1\r", "l=" + path + "\r", "a\r"} {
 		if _, err := io.WriteString(w, line); err != nil {
 			t.Fatal(err)
 		}
@@ -878,7 +878,7 @@ func leaveFiles(t *testing.T, w io.Writer, out *lockedBuffer) {
 	waitSSHOutput(t, out, "[ChannelTerm] Escape cancelled")
 }
 func TestAttachInputDispatcherUsesSingleReaderForMenuAndPaths(t *testing.T) {
-	input := &countingInputReader{data: []byte("\x1d3\rs\rl=a.bin\r\x1b\x1b\x1b")}
+	input := &countingInputReader{data: []byte("\x1d3\r1\rl=a.bin\r\x1b\x1b\x1b")}
 	pump := newAttachInputPump(input)
 	var out bytes.Buffer
 	terminal := &fakeAttachSession{}

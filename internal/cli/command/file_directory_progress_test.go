@@ -27,7 +27,7 @@ func TestFileDirectoryModeValidation(t *testing.T) {
 }
 
 func TestAttachPerFileChoicesStayLocal(t *testing.T) {
-	for _, choice := range []string{"s", "r"} {
+	for _, choice := range []string{"1", "2"} {
 		attached := &fakeAttachSession{}
 		var output bytes.Buffer
 		pump := filePageInput(choice+"\r", "m=files\r", "\x1b", "\x1b")

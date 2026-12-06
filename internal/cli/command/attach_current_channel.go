@@ -36,7 +36,7 @@ func channelAction(key, label string) interactive.Field {
 }
 
 func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
-	for {
+	return c.browse(d.ctx, func(c matrixConsole) (bool, error) {
 		p := interactive.Page{Title: "Current Channel", Prompt: "ChannelTerm:channel:current> ", Actions: matrixNavigation(), EmptyMessage: "Private connection. Channel management requires a verified shared Session."}
 		source, ok := d.terminal.(interface{ menuAttachment() *mcpAttachSession })
 		var q app.CurrentChannelRequest
@@ -47,7 +47,7 @@ func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
 			view := source.menuAttachment()
 			row, err := view.reviewedRegistration(ctx)
 			if err != nil {
-				return err
+				return false, err
 			}
 			endpoint, deviceEndpoint = view.endpoint, row.Endpoint
 			p.Scope = "Endpoint: " + row.Endpoint + " | Session: " + row.Reference
@@ -65,7 +65,7 @@ func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
 				q = app.CurrentChannelRequest{Action: "inspect", SessionID: row.ID, Generation: row.Generation, Reference: row.Reference}
 				state, err := currentChannelRequest(ctx, endpoint, q)
 				if err != nil {
-					return err
+					return false, err
 				}
 				current = state.Current
 				p.Actions = append([]interactive.Field{channelAction("l", "Channel catalog"), channelAction("i", "Details")}, p.Actions...)
@@ -96,7 +96,7 @@ func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
 				return true, channelCatalogPage(ctx, c, endpoint, q, s.Key == "b")
 			case "n":
 				if current == nil {
-					return true, createChannelDraft(ctx, c, endpoint, q, deviceEndpoint)
+					return true, createChannelDraft(ctx, c.withParent(), endpoint, q, deviceEndpoint)
 				}
 				name := s.Value
 				if err := config.ValidateChannelName(name); err != nil {
@@ -107,16 +107,14 @@ func (d *attachInputDispatcher) currentChannelPage(c matrixConsole) error {
 			}
 			return false, errors.New("unknown Channel action")
 		})
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 func createChannelDraft(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest, deviceEndpoint string) error {
 	name := ""
 	for {
-		p := interactive.Page{Title: "Create Channel", Scope: "Endpoint: " + deviceEndpoint + " | Session: " + q.Reference, Prompt: "ChannelTerm:channel:create> ", EscapeLabel: "Cancel", Property: true, Fields: []interactive.Field{{Key: "n", Label: "Name", Kind: interactive.Value, ExampleValue: "DebugBoard"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session"}}, Rows: []interactive.Row{{Cells: []string{name, "Serial", deviceEndpoint, q.Reference}}}, Actions: []interactive.Field{channelAction("a", "Create and bind"), channelAction("?", "Help")}}
+		p := interactive.Page{Title: "Create Channel", Scope: "Endpoint: " + deviceEndpoint + " | Session: " + q.Reference, Prompt: "ChannelTerm:channel:create> ", EscapeLabel: "Cancel", Property: true, Form: true, Fields: []interactive.Field{{Key: "n", Label: "Name", Kind: interactive.Value, ExampleValue: "DebugBoard"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session"}}, Rows: []interactive.Row{{Cells: []string{name, "Serial", deviceEndpoint, q.Reference}}}, Actions: []interactive.Field{channelAction("a", "Create and bind"), channelAction("?", "Help")}}
 		finished := false
 		refresh, err := c.interact(ctx, p, func(c matrixConsole, s interactive.Selection) (bool, error) {
 			if s.Key == "n" {
@@ -143,7 +141,7 @@ func createChannelDraft(ctx context.Context, c matrixConsole, endpoint string, q
 }
 
 func channelCatalogPage(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest, bind bool) error {
-	for {
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		q.Action = "catalog"
 		p := interactive.Page{Title: "Channel Catalog", Scope: "Executing Host | Session: " + q.Reference, Prompt: "ChannelTerm:channel:catalog> ", Fields: []interactive.Field{{Label: "Channel"}, {Label: "Backend"}, {Label: "Target"}}, RowDefault: "inspect", Actions: matrixNavigation(), EmptyMessage: "No saved Channels on this Host."}
 		if bind {
@@ -156,7 +154,7 @@ func channelCatalogPage(ctx context.Context, c matrixConsole, endpoint string, q
 		}
 		v, err := currentChannelRequest(ctx, endpoint, q)
 		if err != nil {
-			return err
+			return false, err
 		}
 		rows := make(map[string]config.SavedChannel, len(v.Channels))
 		for _, s := range v.Channels {
@@ -181,10 +179,11 @@ func channelCatalogPage(ctx context.Context, c matrixConsole, endpoint string, q
 			finished, err = submitCurrentChannel(ctx, c, endpoint, q, fmt.Sprintf("Bind %s (%s) to %s?", target.Name, target.ID, q.Reference))
 			return finished, err
 		})
-		if err != nil || !refresh || finished {
-			return err
+		if finished {
+			return false, err
 		}
-	}
+		return refresh, err
+	})
 }
 
 func submitCurrentChannel(ctx context.Context, c matrixConsole, endpoint string, q app.CurrentChannelRequest, prompt string) (bool, error) {

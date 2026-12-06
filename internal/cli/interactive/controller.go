@@ -27,6 +27,8 @@ const (
 	ActionQuit
 	// ActionHelp asks the local interactive client to display escape help.
 	ActionHelp
+	// ActionRefresh reloads the current root menu context.
+	ActionRefresh
 	// ActionLocalPage opens the management page named by Command.
 	ActionLocalPage
 	// ActionFileTransfer asks the local interactive client to open its
@@ -149,11 +151,15 @@ func (c *Controller) Process(data []byte) []Action {
 				c.pending = false
 				c.skipLF = key == 13
 				return append(actions, Action{Kind: ActionRemote, Data: []byte{c.EscapeByte()}})
+			case "t":
+				return append(actions, Action{Kind: ActionTakeControl})
+			case "r":
+				return append(actions, Action{Kind: ActionRefresh})
 			case "3":
 				return append(actions, Action{Kind: ActionFileTransfer})
 			}
 			n, err := strconv.Atoi(line)
-			if err == nil && n >= 1 && n <= 10 && strconv.Itoa(n) == line {
+			if err == nil && n >= 1 && n <= 6 && strconv.Itoa(n) == line {
 				return append(actions, Action{Kind: ActionLocalPage, Command: byte(n)})
 			}
 			return append(actions, Action{Kind: ActionUnknownEscape})

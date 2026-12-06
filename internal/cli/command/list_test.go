@@ -489,7 +489,7 @@ func TestSerialDiscoveryRefreshAndUnavailableScan(t *testing.T) {
 			return nil, errors.New("enumerator unavailable")
 		}
 	}, prompt: func(context.Context, string) (string, error) {
-		if strings.Contains(out.String(), "Add") || !strings.Contains(out.String(), "r: Refresh") {
+		if strings.Contains(out.String(), "Add") || scans < 3 && !strings.Contains(out.String(), "r: Refresh") {
 			t.Fatal(out.String())
 		}
 		switch scans {
@@ -502,7 +502,7 @@ func TestSerialDiscoveryRefreshAndUnavailableScan(t *testing.T) {
 				t.Fatal(out.String())
 			}
 		case 3:
-			if !strings.Contains(out.String(), "Serial discovery unavailable") || strings.Contains(out.String(), "No serial ports discovered") {
+			if !strings.Contains(out.String(), "Refresh failed: enumerator unavailable") || !strings.Contains(out.String(), "List may be stale") || !strings.Contains(out.String(), "No serial ports discovered") {
 				t.Fatal(out.String())
 			}
 			return "q", nil

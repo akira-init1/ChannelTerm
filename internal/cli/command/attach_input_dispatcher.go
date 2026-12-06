@@ -382,6 +382,16 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 				if wasMenu {
 					return d.resumeTerminalInput() && flushRemote()
 				}
+			case interactive.ActionTakeControl:
+				if !flushRemote() {
+					return false
+				}
+				if d.transferDone == nil && d.controlDone == nil {
+					d.beginControlRequest(interactive.ActionTakeControl)
+				}
+				return true
+			case interactive.ActionRefresh:
+				return d.afterPage(nil)
 			case interactive.ActionEscapePending:
 				d.region = nil
 				d.paused.pause()

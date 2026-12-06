@@ -230,7 +230,7 @@ func TestControlPageRequiresFreshInputAfterReview(t *testing.T) {
 	drains := 0
 	pump := &attachInputPump{results: rows, restart: func(*attachInputPump) error { drains++; return nil }}
 	d := newAttachInputDispatcherWithPump(t.Context(), pump, f, func(p []byte) error { _, err := output.Write(p); return err }, nil, func() {}, nil)
-	if !d.dispatch([]byte("\x1d8\r")) || d.mode != attachInputModeControlConfirm || drains != 1 || !strings.Contains(output.String(), "original") {
+	if !d.dispatch([]byte("\x1dt\ry\r")) || d.mode != attachInputModeControlConfirm || drains != 1 || !strings.Contains(output.String(), "original") {
 		t.Fatal(output.String(), d.mode, drains)
 	}
 	d.dispatch([]byte("\x03ySHOULD-NOT-WRITE"))

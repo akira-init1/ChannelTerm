@@ -23,19 +23,22 @@ import (
 // matrixConsole owns local line input only while an external management page
 // is active. An attached terminal supplies its own input dispatcher.
 type matrixConsole struct {
-	review          *matrixReview
-	region          *matrixRegion
-	nested          bool
-	attachProfile   func(context.Context, config.UserDefaults, mcpListedSession) error
-	scanPorts       func(context.Context) ([]serialtransport.Port, error)
-	hostEndpoint    string
-	openDiscovered  func(context.Context, serialtransport.Port, config.SerialConnection, config.UserDefaults) error
-	profileSessions func(context.Context) ([]mcpListedSession, error)
-	out             io.Writer
-	outputTerminal  *os.File
-	prompt          func(context.Context, string) (string, error)
-	freshLine       func(context.Context, string) (string, error)
-	confirm         func(context.Context, string) (bool, error)
+	review           *matrixReview
+	parent           *matrixReview
+	reload           *matrixReload
+	region           *matrixRegion
+	nested           bool
+	attachProfile    func(context.Context, config.UserDefaults, mcpListedSession) error
+	scanPorts        func(context.Context) ([]serialtransport.Port, error)
+	hostEndpoint     string
+	currentSessionID string
+	openDiscovered   func(context.Context, serialtransport.Port, config.SerialConnection, config.UserDefaults) error
+	profileSessions  func(context.Context) ([]mcpListedSession, error)
+	out              io.Writer
+	outputTerminal   *os.File
+	prompt           func(context.Context, string) (string, error)
+	freshLine        func(context.Context, string) (string, error)
+	confirm          func(context.Context, string) (bool, error)
 }
 
 func standaloneMatrix(input io.Reader, output io.Writer, plain bool) matrixConsole {
@@ -135,35 +138,44 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 	// List-local overrides follow the observed port across row reordering.
 	// Forget them when the observation disappears or its metadata changes.
 	bauds := make(map[serialtransport.Port]int)
-	for {
+	var hadHost, hadCatalog, hadScan bool
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		if err := ctx.Err(); err != nil {
-			return err
+			return false, err
 		}
 		list, err := store.List()
 		if err != nil {
-			return err
+			return false, err
 		}
 		if jsonMode {
-			return json.NewEncoder(c.out).Encode(list)
+			return false, json.NewEncoder(c.out).Encode(list)
 		}
 		defaults, err := config.ReadDefaults(path)
 		if err != nil {
-			return err
+			return false, err
 		}
 		page := build(defaults, list)
 		catalog, err := config.DefaultChannelCatalog()
 		if err != nil {
-			return err
+			return false, err
 		}
 		channels, catalogErr := catalog.List()
+		if catalogErr != nil && hadCatalog {
+			return false, catalogErr
+		}
+		hadCatalog = catalogErr == nil
 		addChannelNames(&page, defaults, list, channels)
 		var sessions []mcpListedSession
 		available := false
 		if c.profileSessions != nil {
 			sessions, err = c.profileSessions(ctx)
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return false, ctx.Err()
 			}
+			if err != nil && hadHost {
+				return false, err
+			}
+			hadHost = err == nil
 			available = err == nil
 			page.Scope = inventoryScope("Host: Online", c.hostEndpoint)
 			if !available {
@@ -179,8 +191,12 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 		if c.scanPorts != nil && page.Prompt == "ChannelTerm:serial> " {
 			ports, scanErr = c.scanPorts(ctx)
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return false, ctx.Err()
 			}
+			if scanErr != nil && hadScan {
+				return false, scanErr
+			}
+			hadScan = scanErr == nil
 			ports = distinctPorts(ports)
 			// The OS observation can describe a saved locator, but never identifies
 			// its Channel. Keep every CP-ID and runtime registration independent.
@@ -211,6 +227,25 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 				page.Summary = strings.TrimSpace(page.Summary + "\nOS reports: " + strings.Join(observed, ", "))
 			}
 			ports = unsaved
+		}
+		if c.attachProfile != nil && open == nil {
+			page.RowDefault = "switch to an available Session"
+			for i, record := range list.Connections {
+				origin := resolvedOrigin(defaults, record)
+				target := page.Rows[i].Cells[1]
+				protocol := "serial"
+				if ssh, ok := any(record).(config.SSHConnection); ok {
+					protocol = "ssh"
+					target = sshProfileEndpoint(defaults, ssh)
+				}
+				live, err := reviewProfileSession(origin, protocol, target, sessions)
+				if live == nil || err != nil || live.ID == c.currentSessionID {
+					page.Rows[i].Unavailable = append(page.Rows[i].Unavailable, "", "c")
+				}
+			}
+			for i := len(list.Connections); i < len(page.Rows); i++ {
+				page.Rows[i].Unavailable = append(page.Rows[i].Unavailable, "", "c")
+			}
 		}
 		if catalogErr != nil {
 			page.Summary += "\nChannel catalog unavailable: " + interactive.CellText(catalogErr.Error())
@@ -330,18 +365,16 @@ func showProfileList[T config.SerialConnection | config.SSHConnection](ctx conte
 						}
 					}
 				} else {
-					fmt.Fprintln(c.out, "Saved profile configuration for the next connection.")
+					c.saved("Saved profile configuration for the next connection.")
 				}
 			}
 			return changed || (cmd.Key == "e" && page.Prompt == "ChannelTerm:serial> "), err
 		})
 		if c.prompt == nil {
-			return errors.Join(err, scanErr, catalogErr)
+			return false, errors.Join(err, scanErr, catalogErr)
 		}
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 func resolvedOrigin[T config.SerialConnection | config.SSHConnection](d config.UserDefaults, p T) config.ProfileOrigin {
@@ -389,8 +422,8 @@ func addProfileUsage[T config.SerialConnection | config.SSHConnection](p *intera
 
 func profilePage(protocol, title, revision string, properties []profileProperty) interactive.Page {
 	page := interactive.Page{Title: title, Scope: "Saved settings", RowDefault: "connect", Prompt: "ChannelTerm:" + protocol + "> ", Revision: revision,
-		RowActions: []interactive.Field{{Key: "c", Label: "Connect", Kind: interactive.ActionField}, {Key: "e", Label: "Edit", Kind: interactive.ActionField}, {Key: "d", Label: "Delete", Kind: interactive.ActionField}, {Key: "m", Label: "Make default", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}},
-		Actions:    []interactive.Field{{Key: "da", Label: "Delete all saved profiles", Kind: interactive.ActionField}, {Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Quit", Kind: interactive.ActionField}},
+		RowActions: []interactive.Field{{Key: "c", Label: "Connect", Kind: interactive.ActionField}, {Key: "e", Label: "Edit", Kind: interactive.ActionField}, {Key: "d", Label: "Delete", Sensitive: true, Kind: interactive.ActionField}, {Key: "m", Label: "Make default", Kind: interactive.ActionField}, {Key: "i", Label: "Details", Kind: interactive.ActionField}},
+		Actions:    []interactive.Field{{Key: "da", Label: "Delete all saved profiles", Sensitive: true, Kind: interactive.ActionField}, {Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}, {Key: "q", Label: "Quit", Kind: interactive.ActionField}},
 	}
 	for _, f := range properties {
 		page.Fields = append(page.Fields, f.field())

@@ -22,12 +22,12 @@ func showConfiguration(ctx context.Context, c matrixConsole, path string) error 
 	if err != nil {
 		return err
 	}
-	for {
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		d, err := config.ReadDefaults(absolute)
 		if err != nil {
-			return err
+			return false, err
 		}
-		page := interactive.Page{Title: "Configuration", Scope: "Scope: Current user", Prompt: "ChannelTerm:config> ", Revision: d.Revision, Menu: []string{"Serial defaults", "SSH defaults", "Terminal defaults", "File preferences", "CLI preferences", "Storage information"}, Instruction: "Enter a menu number.", Actions: matrixNavigation()[1:]}
+		page := interactive.Page{Title: "Configuration", Scope: "Scope: Current user", Prompt: "ChannelTerm:config> ", Revision: d.Revision, Menu: []string{"Serial defaults", "SSH defaults", "Terminal defaults", "File preferences", "CLI preferences", "Storage information"}, Instruction: "Enter a menu number.", Actions: matrixNavigation()}
 		refresh, err := c.interact(ctx, page, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
 			child := c
 			child.nested = true
@@ -36,25 +36,23 @@ func showConfiguration(ctx context.Context, c matrixConsole, path string) error 
 			}
 			return true, editDefaultsPage(ctx, child, absolute, map[string]string{"1": "s", "2": "h", "3": "t", "4": "f", "5": "c"}[cmd.Key])
 		})
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 func showConfigStorage(ctx context.Context, c matrixConsole, path string) error {
-	for {
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		d, err := config.ReadDefaults(path)
 		if err != nil {
-			return err
+			return false, err
 		}
 		serial, err := config.SerialStore(path).List()
 		if err != nil {
-			return err
+			return false, err
 		}
 		ssh, err := config.SSHStore(path).List()
 		if err != nil {
-			return err
+			return false, err
 		}
 		directory := filepath.Join(filepath.Dir(path), "connections")
 		page := interactive.Page{Title: "Storage Information", Scope: "Scope: Current user", Prompt: "ChannelTerm:config:storage> ", Fields: []interactive.Field{{Label: "File"}, {Label: "Schema"}, {Label: "Revision"}}, Actions: matrixNavigation(), Rows: []interactive.Row{
@@ -63,10 +61,8 @@ func showConfigStorage(ctx context.Context, c matrixConsole, path string) error 
 			{Cells: []string{filepath.Join(directory, "ssh.toml"), fmt.Sprint(ssh.SchemaVersion), ssh.Revision}},
 		}}
 		refresh, err := c.interact(ctx, page, nil)
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 type defaultsSection struct {
@@ -99,20 +95,20 @@ func defaultSection(d *config.UserDefaults, key string) defaultsSection {
 }
 
 func editDefaultsPage(ctx context.Context, c matrixConsole, path, key string) error {
-	for {
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		d, err := config.ReadDefaults(path)
 		if err != nil {
-			return err
+			return false, err
 		}
 		group := defaultSection(&d, key)
 		page := interactive.Page{Title: group.title, Scope: "Saved user configuration", Prompt: "ChannelTerm:config:" + map[string]string{"s": "serial", "h": "ssh", "t": "terminal", "f": "file", "c": "cli"}[key] + "> ", Property: true, Revision: d.Revision, Actions: matrixNavigation()}
 		saved, err := profileValues(group.saved)
 		if err != nil {
-			return err
+			return false, err
 		}
 		effective, err := profileValues(group.effective)
 		if err != nil {
-			return err
+			return false, err
 		}
 		row := interactive.Row{}
 		for _, f := range group.props {
@@ -188,8 +184,6 @@ func editDefaultsPage(ctx context.Context, c matrixConsole, path, key string) er
 			}
 			return err == nil, err
 		})
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }

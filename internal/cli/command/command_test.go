@@ -1028,7 +1028,7 @@ func TestForwardInputTogglesPromptTimestampsLocally(t *testing.T) {
 	terminal := &fakeCLISession{}
 	var local bytes.Buffer
 	toggles := 0
-	forwardInputWithPromptTimestamp(&oneByteInputReader{data: []byte("a\x1d9\rt+\r\x1b\x1bb\x1d9\rt-\r\x1b\x1bc")}, terminal, func(data []byte) error {
+	forwardInputWithPromptTimestamp(&oneByteInputReader{data: []byte("a\x1d5\rt+\r\x1b\x1bb\x1d5\rt-\r\x1b\x1bc")}, terminal, func(data []byte) error {
 		_, err := local.Write(data)
 		return err
 	}, func() error {

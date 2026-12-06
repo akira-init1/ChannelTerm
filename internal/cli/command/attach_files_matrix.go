@@ -5,11 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
-	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
 
@@ -21,76 +19,78 @@ func (d *attachInputDispatcher) configurationPath() (string, error) {
 }
 
 func (d *attachInputDispatcher) filesPage(c matrixConsole) error {
-	scope := "Current shared terminal"
-	if d.menuView != nil {
-		scope = "Session: " + d.menuView.ref
-	}
-	page := interactive.Page{Title: "Files", EscapeLabel: "Back", Scope: scope, Prompt: "ChannelTerm:file> ", Actions: []interactive.Field{
-		{Key: "s", Label: "Send", Kind: interactive.ActionField}, {Key: "g", Label: "Receive", Kind: interactive.ActionField}, {Key: "b", Label: "Browse remote directory", Kind: interactive.ActionField}, {Key: "j", Label: "Retained checkpoints", Kind: interactive.ActionField}, {Key: "o", Label: "Saved transfer settings", Kind: interactive.ActionField}, {Key: "r", Label: "Refresh", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}}}
-	for d.ctx.Err() == nil && d.transferDone == nil {
-		if err := c.frame(page.Render(c.renderWidth(), true)); err != nil {
-			return err
+	return c.browse(d.ctx, func(c matrixConsole) (bool, error) {
+		if d.ctx.Err() != nil || d.transferDone != nil {
+			d.returnToFiles = d.transferDone != nil
+			return false, d.ctx.Err()
 		}
-		line, err := c.prompt(d.ctx, page.Prompt)
-		if err != nil {
-			return err
+		scope, protocol := "Current shared terminal", ""
+		if d.menuView != nil {
+			scope = "Session: " + d.menuView.ref
+			protocol = d.menuView.protocol
 		}
-		if line == "" {
-			continue
+		if source, ok := d.terminal.(interface{ menuAttachment() *mcpAttachSession }); ok {
+			row, err := source.menuAttachment().reviewedRegistration(d.ctx)
+			if err != nil {
+				return false, err
+			}
+			scope = "Channel: " + bindingLabel(row) + " | Session: " + row.Reference
+			protocol = row.Transport
 		}
-		cmd, err := page.Parse(line)
-		if err == nil {
-			switch cmd.Key {
-			case "?":
-				if err := c.help(d.ctx, page); err != nil {
-					return err
-				}
-				continue
-			case "r":
-				continue
+		checkpoints := "Shared serial only"
+		if protocol == "serial" {
+			checkpoints = "Review retained checkpoints"
+		} else if protocol == "ssh" {
+			checkpoints = "N/A (requires shared serial)"
+		}
+		page := interactive.Page{Title: "Files", Scope: scope, Prompt: "ChannelTerm:file> ", RowDefault: "open an operation",
+			Fields:  []interactive.Field{{Label: "Operation"}, {Label: "Capability"}},
+			Rows:    []interactive.Row{{ID: "s", Cells: []string{"Send files", "Attached shell"}}, {ID: "g", Cells: []string{"Receive files", "Attached shell"}}, {ID: "b", Cells: []string{"Browse remote directory", "Idle POSIX shell"}}, {ID: "j", Cells: []string{"Resume transfer", checkpoints}}, {ID: "o", Cells: []string{"Transfer settings", "User defaults"}}},
+			Actions: matrixNavigation()}
+		if protocol == "ssh" {
+			page.Rows[2].Cells[1] = "N/A (requires shared serial; use SFTP for SSH)"
+			page.Rows[2].Unavailable = []string{""}
+			page.Rows[3].Unavailable = []string{""}
+		}
+		return c.interact(d.ctx, page, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
+			switch cmd.ID {
 			case "s", "g":
 				direction := "send"
-				if cmd.Key == "g" {
+				if cmd.ID == "g" {
 					direction = "receive"
 				}
-				err = d.transferDraft(c, direction)
+				return true, d.transferDraft(c.withParent(), direction, protocol)
 			case "j":
-				err = d.checkpointsPage(c)
+				return true, d.checkpointsPage(c)
 			case "o":
-				var path string
-				path, err = d.configurationPath()
-				if err == nil {
-					err = editDefaultsPage(d.ctx, c, path, "f")
+				path, err := d.configurationPath()
+				if err != nil {
+					return false, err
 				}
+				return true, editDefaultsPage(d.ctx, c.withParent(), path, "f")
 			case "b":
-				var remote string
-				remote, err = c.prompt(d.ctx, "Remote directory (empty cancels): ")
-				if err == nil && strings.TrimSpace(remote) != "" {
-					var yes bool
-					yes, err = c.confirmAction(d.ctx, "List "+interactive.CellText(remote)+" using the attached idle POSIX shell? [y/N] ")
-					if err == nil && yes {
-						d.keepCheckpoint = false
-						d.startTransfer("browse", remote, "")
-					}
+				if err := c.frame(page.RenderInline(c.renderWidth(), interactive.InlineReview{Rows: map[string]bool{"b": true}})); err != nil {
+					return false, err
 				}
+				remote, err := c.prompt(d.ctx, "Remote directory (empty cancels): ")
+				if err != nil || strings.TrimSpace(remote) == "" {
+					return false, err
+				}
+				yes, err := c.confirmAction(d.ctx, "List "+interactive.CellText(remote)+" using the attached idle POSIX shell? [y/N] ")
+				if err == nil && yes {
+					d.keepCheckpoint = false
+					d.startTransfer("browse", remote, "")
+				}
+				return yes, err
 			}
-		}
-		if err != nil && !errors.Is(err, terminalinput.ErrPromptEscape) {
-			if errors.Is(err, io.EOF) || d.ctx.Err() != nil {
-				return err
-			}
-			fmt.Fprintln(c.out, interactive.CellText(err.Error()))
-		}
-	}
-	if d.transferDone != nil {
-		d.returnToFiles = true
-	}
-	return d.ctx.Err()
+			return false, nil
+		})
+	})
 }
 
 // transferDraft is request-local. Optional paths are resolved visibly before
 // starting the existing leased transfer worker, including its cancellation flow.
-func (d *attachInputDispatcher) transferDraft(c matrixConsole, direction string) error {
+func (d *attachInputDispatcher) transferDraft(c matrixConsole, direction, protocol string) error {
 	local, remote, wire, mode := "", "", "base64", "preferred"
 	keep := false
 	for {
@@ -108,9 +108,13 @@ func (d *attachInputDispatcher) transferDraft(c matrixConsole, direction string)
 		if direction == "receive" {
 			shownLocal, shownRemote = dest, source
 		}
-		p := interactive.Page{Title: strings.ToUpper(direction[:1]) + direction[1:] + " file or directory", Scope: "This transfer through the attached terminal", Property: true, Prompt: "ChannelTerm:file:" + direction + "> ",
+		p := interactive.Page{Title: strings.ToUpper(direction[:1]) + direction[1:] + " file or directory", Scope: "This transfer through the attached terminal", Property: true, Form: true, Prompt: "ChannelTerm:file:" + direction + "> ",
 			Fields: []interactive.Field{{Key: "l", Label: "Local path", Kind: interactive.Value}, {Key: "d", Label: "Remote path", Kind: interactive.Value}, {Key: "m", Label: "Directory mode (preferred/tar/files)", Choices: "preferred, tar, files", Kind: interactive.Value}, {Key: "w", Label: "Wire (base64/raw)", Choices: "base64, raw", Kind: interactive.Value}, {Key: "k", Label: "Retain serial checkpoint", Kind: interactive.Boolean}},
 			Rows:   []interactive.Row{{Cells: []string{shownLocal, shownRemote, mode, wire, onOff(keep)}}}, Actions: append([]interactive.Field{{Key: "a", Label: "Start transfer", Kind: interactive.ActionField}}, matrixNavigation()...)}
+		if protocol == "ssh" {
+			p.Fields[4] = interactive.Field{Label: "Retain serial checkpoint"}
+			p.Rows[0].Cells[4] = "N/A"
+		}
 		refresh, err := c.interact(d.ctx, p, func(c matrixConsole, s interactive.Selection) (bool, error) {
 			if s.Key == "a" {
 				if strings.TrimSpace(source) == "" || strings.TrimSpace(dest) == "" {
@@ -156,14 +160,14 @@ func (d *attachInputDispatcher) transferDraft(c matrixConsole, direction string)
 }
 
 func (d *attachInputDispatcher) checkpointsPage(c matrixConsole) error {
-	for {
+	return c.browse(d.ctx, func(c matrixConsole) (bool, error) {
 		var buf bytes.Buffer
 		if err := runAttachCheckpoint(d.ctx, nonClosingAttachSession{attachSession: d.terminal}, &buf, nil, "jobs-json", "", ""); err != nil {
-			return err
+			return false, err
 		}
 		var result struct{ Jobs []fileCheckpointSummary }
 		if err := json.Unmarshal(buf.Bytes(), &result); err != nil {
-			return err
+			return false, err
 		}
 		p := interactive.Page{Title: "Retained serial checkpoints", Scope: "Current Host and peer", Prompt: "ChannelTerm:file:jobs> ", RowDefault: "review resume", Fields: []interactive.Field{{Label: "Name"}, {Label: "Direction"}, {Label: "Confirmed bytes"}, {Label: "Phase"}}, RowActions: []interactive.Field{{Key: "i", Label: "Receipt", Kind: interactive.ActionField}}, Actions: matrixNavigation()}
 		for _, j := range result.Jobs {
@@ -189,8 +193,9 @@ func (d *attachInputDispatcher) checkpointsPage(c matrixConsole) error {
 			}
 			return false, errors.New("checkpoint unavailable; refresh")
 		})
-		if err != nil || !refresh || d.transferDone != nil {
-			return err
+		if d.transferDone != nil {
+			return false, err
 		}
-	}
+		return refresh, err
+	})
 }

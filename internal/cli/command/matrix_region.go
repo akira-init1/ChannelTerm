@@ -1,6 +1,7 @@
 package command
 
 import (
+	"fmt"
 	"io"
 	"os"
 	"runtime"
@@ -9,7 +10,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
-	"github.com/rivo/uniseg"
+	"github.com/charmbracelet/x/ansi"
 	"golang.org/x/term"
 )
 
@@ -96,30 +97,16 @@ func (r *matrixRegion) frame(body string) error {
 			s := strings.TrimSuffix(line, "\n")
 			// Reserve the last column to avoid terminal-specific delayed wrapping.
 			// Explicit breaks keep each grapheme cluster on one physical line.
-			if strings.ContainsAny(s, "\t\r\x1b") {
+			if strings.ContainsAny(matrixStyleCodes.Replace(s), "\t\r\x1b") {
 				s = interactive.CellText(s)
 				r.owned = false
 			}
-			if valid && r.inline && uniseg.StringWidth(s) >= int(size.Columns) {
-				clusters := uniseg.NewGraphemes(s)
-				var part strings.Builder
-				used := 0
-				for clusters.Next() {
-					cells := clusters.Width()
-					if cells >= int(size.Columns) {
-						r.owned = false
-					}
-					if used > 0 && used+cells >= int(size.Columns) {
-						result.WriteString(r.style(part.String()))
-						result.WriteByte('\n')
-						r.lines++
-						part.Reset()
-						used = 0
-					}
-					part.WriteString(clusters.Str())
-					used += cells
-				}
-				result.WriteString(r.style(part.String()))
+			if valid && r.inline && ansi.StringWidth(s) >= int(size.Columns) {
+				s = ansi.Hardwrap(s, int(size.Columns)-1, true)
+				r.lines += strings.Count(s, "\n")
+			}
+			if strings.Contains(s, "\x1b") {
+				result.WriteString(s)
 			} else {
 				result.WriteString(r.style(s))
 			}
@@ -134,6 +121,9 @@ func (r *matrixRegion) frame(body string) error {
 		return result.String()
 	})
 }
+
+// Only renderer-owned foreground/emphasis codes may pass through a frame.
+var matrixStyleCodes = strings.NewReplacer("\x1b[31m", "", "\x1b[36m", "", "\x1b[1;36m", "", "\x1b[1;31m", "", "\x1b[0m", "")
 
 func (r *matrixRegion) style(line string) string {
 	if !r.color {
@@ -190,12 +180,13 @@ func (w matrixEcho) Write(p []byte) (int, error) {
 			r.column = 0
 			return s
 		}
-		for _, v := range p {
+		visible := matrixStyleCodes.Replace(s)
+		for _, v := range []byte(visible) {
 			if v < 32 || v > 126 {
 				r.owned = false
 			}
 		}
-		r.column += len(p)
+		r.column += len(visible)
 		if r.column >= int(r.size.Columns) {
 			r.owned = false
 		}
@@ -207,7 +198,66 @@ func (w matrixEcho) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// withParent places an object operation below its immutable source list.
+func (c matrixConsole) withParent() matrixConsole {
+	if c.review != nil {
+		c.parent = c.review
+	}
+	return c
+}
+
+func (c matrixConsole) saved(message string) {
+	if c.region != nil && c.region.color {
+		message = "\x1b[32m" + message + "\x1b[0m"
+	}
+	fmt.Fprintln(c.out, message)
+}
+
+// inlineFrame repeats the reviewed target at the prompt if the retained table
+// and editor scroll past the viewport. Row numbers still come from the snapshot.
+func (c matrixConsole) inlineFrame(page interactive.Page, review interactive.InlineReview) string {
+	width := c.renderWidth()
+	body := page.RenderInline(width, review)
+	if c.region == nil || len(review.Rows) == 0 {
+		return body
+	}
+	size, err := c.region.measure()
+	if err != nil || size.Rows < 2 || size.Columns < 2 {
+		return body
+	}
+	if strings.Count(ansi.Hardwrap(body, int(size.Columns)-1, true), "\n")+1 < int(size.Rows) {
+		return body
+	}
+	var targets []string
+	for i, row := range page.Rows {
+		if !review.Rows[row.ID] || len(row.Cells) == 0 {
+			continue
+		}
+		name := row.Label
+		if name == "" {
+			name = row.Cells[0]
+		}
+		label := fmt.Sprintf("> %d %s", i+1, interactive.CellText(name))
+		if page.Property {
+			label = interactive.CellText(page.Title)
+		}
+		for j, field := range page.Fields {
+			if review.Field != "" && field.Key == review.Field && j < len(row.Cells) {
+				label += "  > " + field.Label + " " + interactive.CellText(row.Cells[j])
+			}
+		}
+		targets = append(targets, label)
+	}
+	if len(targets) > 0 {
+		body += strings.Join(targets, "\n") + "\n\n"
+	}
+	return body
+}
+
 func (c matrixConsole) frame(body string) error {
+	if r := c.parent; r != nil {
+		body = c.inlineFrame(r.page, interactive.InlineReview{Rows: map[string]bool{r.selection.ID: true}, Body: strings.TrimRight(body, "\n")})
+	}
 	// A child frame replaces the parent menu even when the child is later
 	// cancelled. Restore that menu independently of any saved changes.
 	if c.review != nil {

@@ -38,23 +38,26 @@ func runCollaborationList(ctx context.Context, args []string, input io.Reader, o
 		}
 		return json.NewEncoder(out).Encode(rows)
 	}
-	return showCollaborationPage(ctx, c, *endpoint, nil)
+	return showCollaborationPage(ctx, c, *endpoint, nil, nil)
 }
 
-func showCollaborationPage(ctx context.Context, c matrixConsole, endpoint string, session *mcpListedSession) error {
-	for {
+func showCollaborationPage(ctx context.Context, c matrixConsole, endpoint string, session *mcpListedSession, agent *app.BusinessGrantView) error {
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		rows, err := requestCollaborations(ctx, endpoint, app.CollaborationRequest{Action: "list"})
 		if err != nil {
-			return err
+			return false, err
 		}
 		if session != nil {
 			rows = slices.DeleteFunc(rows, func(r app.Collaboration) bool {
-				return r.SessionID != session.ID || r.Registration != session.Generation
+				return r.SessionID != session.ID || r.Registration != session.Generation || agent != nil && (r.AgentID != agent.AgentID || r.Issuance != agent.Generation)
 			})
 		}
 		p := interactive.Page{Title: "Collaboration approvals", Scope: endpoint, Prompt: "ChannelTerm:collab> ", Fields: []interactive.Field{{Label: "Agent"}, {Label: "Session"}, {Label: "Effects"}, {Label: "State"}, {Label: "Expires"}},
-			RowActions: []interactive.Field{{Key: "i", Label: "Receipt", Kind: interactive.ActionField}, {Key: "p", Label: "Pause", Kind: interactive.ActionField}, {Key: "u", Label: "Resume", Kind: interactive.ActionField}, {Key: "x", Label: "End", Kind: interactive.ActionField}}, Actions: matrixNavigation()}
-		if session != nil {
+			RowActions: []interactive.Field{{Key: "i", Label: "Receipt", Kind: interactive.ActionField}, {Key: "p", Label: "Pause", Sensitive: true, Kind: interactive.ActionField}, {Key: "u", Label: "Resume", Sensitive: true, Kind: interactive.ActionField}, {Key: "x", Label: "End", Sensitive: true, Kind: interactive.ActionField}}, Actions: matrixNavigation()}
+		if agent != nil {
+			p.Scope = session.Reference + " | Agent: " + agent.AgentID
+		}
+		if session != nil && agent == nil {
 			p.Actions = append(p.Actions, interactive.Field{Key: "a", Label: "Agent effects", Kind: interactive.ActionField})
 		}
 		for _, r := range rows {
@@ -84,10 +87,8 @@ func showCollaborationPage(ctx context.Context, c matrixConsole, endpoint string
 			}
 			return false, errors.New("approval unavailable; refresh")
 		})
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 func changeReviewedApproval(ctx context.Context, c matrixConsole, endpoint, action string, r app.Collaboration) error {
@@ -111,16 +112,14 @@ func changeReviewedApproval(ctx context.Context, c matrixConsole, endpoint, acti
 }
 
 func editApprovalEffects(ctx context.Context, c matrixConsole, endpoint string, session mcpListedSession) error {
-	for {
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		approvals, err := requestCollaborations(ctx, endpoint, app.CollaborationRequest{Action: "list"})
 		if err != nil {
-			return err
+			return false, err
 		}
 		refresh, err := approvalEffectsPage(ctx, c, endpoint, session, approvals)
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 func approvalEffectsPage(ctx context.Context, c matrixConsole, endpoint string, session mcpListedSession, approvals []app.Collaboration) (bool, error) {
@@ -129,7 +128,7 @@ func approvalEffectsPage(ctx context.Context, c matrixConsole, endpoint string, 
 		return false, err
 	}
 	p := interactive.Page{Title: "Approve individual effects", Scope: session.Reference + " | default duration 1h", BooleanArgument: true, Prompt: "ChannelTerm:collab:effects> ",
-		Fields: []interactive.Field{{Label: "Agent"}, {Key: "w", Label: "Write", Kind: interactive.Boolean}, {Key: "e", Label: "Exec", Kind: interactive.Boolean}}, Actions: matrixNavigation()}
+		Fields: []interactive.Field{{Label: "Agent"}, {Key: "w", Label: "Write", Kind: interactive.Boolean, Sensitive: true}, {Key: "e", Label: "Exec", Kind: interactive.Boolean, Sensitive: true}}, Actions: matrixNavigation()}
 	type agentScope struct {
 		grant   app.BusinessGrantView
 		effects map[string]app.Collaboration

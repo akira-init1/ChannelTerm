@@ -168,44 +168,49 @@ func reviewProfileSession(origin config.ProfileOrigin, protocol, target string, 
 var errOpenFromAttachment = errors.New("to open a new terminal, use the standalone serial or ssh command; this menu can switch to an existing Session")
 
 func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endpoint, path string, long, noMCP, existing bool, transports, kinds map[string]bool, sources listSources) error {
-	for {
+	var hadHost, hadScan bool
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		var snapshot connectionInventory
 		var err error
 		if allowsListKind(kinds, "profile") || allowsListKind(kinds, "session") {
 			snapshot.defaults, err = config.ReadDefaults(path)
 			if err != nil {
-				return err
+				return false, err
 			}
 		}
 		if allowsListKind(kinds, "profile") {
 			if allowsListTransport(transports, "serial") {
 				snapshot.serial, err = config.SerialStore(path).List()
 				if err != nil {
-					return err
+					return false, err
 				}
 			}
 			if allowsListTransport(transports, "ssh") {
 				snapshot.ssh, err = config.SSHStore(path).List()
 				if err != nil {
-					return err
+					return false, err
 				}
 			}
 		}
 		if allowsListKind(kinds, "device") && allowsListTransport(transports, "serial") {
 			snapshot.devices, snapshot.scanErr = sources.listPorts()
+			if snapshot.scanErr != nil && hadScan {
+				return false, snapshot.scanErr
+			}
+			hadScan = snapshot.scanErr == nil
 			snapshot.devices = distinctPorts(snapshot.devices)
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return false, ctx.Err()
 			}
 		}
 		if allowsListKind(kinds, "channel") {
 			catalog, err := config.DefaultChannelCatalog()
 			if err != nil {
-				return err
+				return false, err
 			}
 			rows, err := catalog.List()
 			if err != nil {
-				return err
+				return false, err
 			}
 			for _, row := range rows {
 				if allowsListTransport(transports, row.Backend) {
@@ -217,6 +222,7 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 		if !noMCP && allowsListKind(kinds, "session") {
 			sessions, err := querySessionSnapshot(ctx, endpoint, sources.listSessions)
 			if err == nil {
+				hadHost = true
 				snapshot.host = "Host: Online"
 				for _, row := range sessions {
 					if allowsListTransport(transports, row.Transport) {
@@ -224,10 +230,13 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 					}
 				}
 			} else {
+				if hadHost {
+					return false, err
+				}
 				snapshot.queryErr = err
 				snapshot.host = "Host: " + hostQueryState(err)
 				if ctx.Err() != nil {
-					return ctx.Err()
+					return false, ctx.Err()
 				}
 			}
 		}
@@ -251,8 +260,54 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 			page.RowDefault = "switch to an open Session"
 			page.Actions = append([]interactive.Field{{Key: "s", Label: "Serial profiles", Kind: interactive.ActionField}, {Key: "h", Label: "SSH profiles", Kind: interactive.ActionField}}, matrixNavigation()...)
 		}
+		if c.prompt != nil {
+			canConnect := map[string]bool{}
+			for _, live := range snapshot.sessions {
+				id := "session:" + live.ID + "\x00" + live.Generation
+				canConnect[id] = live.State == "open" && live.ID != "" && live.Generation != "" && live.ID != c.currentSessionID
+			}
+			profileAvailable := func(origin config.ProfileOrigin, protocol, target string) bool {
+				live, err := reviewProfileSession(origin, protocol, target, snapshot.sessions)
+				if err != nil {
+					return false
+				}
+				if live == nil {
+					return !attached
+				}
+				return live.ID != c.currentSessionID
+			}
+			for _, v := range snapshot.serial.Connections {
+				canConnect["serial:"+v.ID] = profileAvailable(resolvedOrigin(snapshot.defaults, v), "serial", v.Port)
+			}
+			for _, v := range snapshot.ssh.Connections {
+				canConnect["ssh:"+v.ID] = profileAvailable(resolvedOrigin(snapshot.defaults, v), "ssh", sshProfileEndpoint(snapshot.defaults, v))
+			}
+			page.RowActions = append(page.RowActions, channelAction("c", "Connect / switch"))
+			for i := range page.Rows {
+				row := &page.Rows[i]
+				if _, target := canConnect[row.ID]; target && !canConnect[row.ID] {
+					row.Unavailable = append(row.Unavailable, "", "c")
+				} else if !target {
+					// A Channel inspects its definition; a port opens a local form.
+					row.Unavailable = append(row.Unavailable, "c")
+				}
+			}
+			for _, live := range snapshot.sessions {
+				if live.ID != c.currentSessionID {
+					continue
+				}
+				for i := range page.Rows {
+					if page.Rows[i].ID == "session:"+live.ID+"\x00"+live.Generation {
+						page.Rows[i].Cells[5] += " (Current)"
+					}
+				}
+			}
+		}
 		page.Actions = append(page.Actions, interactive.Field{Key: "i", Label: "Host details", Kind: interactive.ActionField})
 		refresh, err := c.interact(ctx, page, func(c matrixConsole, sel interactive.Selection) (bool, error) {
+			if sel.ID != "" && sel.Key == "c" {
+				sel.Key = ""
+			}
 			if sel.ID == "" {
 				child := c
 				child.nested = true
@@ -382,12 +437,10 @@ func showConnections(ctx context.Context, c matrixConsole, input io.Reader, endp
 			return false, errors.New("target unavailable; refresh")
 		})
 		if c.prompt == nil {
-			return errors.Join(err, snapshot.scanErr)
+			return false, errors.Join(err, snapshot.scanErr)
 		}
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 func openReviewedSession(ctx context.Context, input io.Reader, out io.Writer, path, endpoint string, d config.UserDefaults, row mcpListedSession) error {

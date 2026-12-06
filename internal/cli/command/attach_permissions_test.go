@@ -73,7 +73,7 @@ func TestAttachedPermissionsApplyOnlyToReviewedRootAndIssuance(t *testing.T) {
 		}
 		return true, nil
 	}}
-	if err := showPermissionPage(ctx, c, server.URL, row); err != nil {
+	if err := (*attachInputDispatcher)(nil).permissionPage(ctx, c, server.URL, row, permissionScope{lifetime: "temporary"}); err != nil {
 		t.Fatal(err)
 	}
 	if prompts != 2 || !strings.Contains(out.String(), "file.serial.send") || !strings.Contains(out.String(), "refresh and review") {

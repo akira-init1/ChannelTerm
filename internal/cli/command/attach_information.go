@@ -27,19 +27,28 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 		if d.menuView != nil {
 			endpoint = d.menuView.endpoint
 		}
-		page := interactive.Page{Title: "Session Information", Prompt: "ChannelTerm:information> ", Property: true, Scope: "Scope: Current attachment", Fields: []interactive.Field{{Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Host"}}, Rows: []interactive.Row{{Cells: []string{"Serial", endpoint, "Private"}}}, Actions: []interactive.Field{channelAction("c", "Channel management"), channelAction("?", "Help")}}
+		page := interactive.Page{Title: "Current Connection", Prompt: "ChannelTerm:current> ", Property: true, Scope: "Scope: Current attachment", Fields: []interactive.Field{{Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Host"}}, Rows: []interactive.Row{{Cells: []string{"Serial", endpoint, "Private"}}}, Actions: matrixNavigation()}
 		for {
-			back, err := c.interact(d.ctx, page, func(c matrixConsole, _ interactive.Selection) (bool, error) { return true, d.currentChannelPage(c) })
+			if d.menuView != nil && d.menuView.profileID != "" {
+				page.Actions = append([]interactive.Field{channelAction("p", "Edit profile")}, matrixNavigation()...)
+			}
+			back, err := c.interact(d.ctx, page, func(c matrixConsole, _ interactive.Selection) (bool, error) {
+				path, err := d.configurationPath()
+				if err != nil {
+					return false, err
+				}
+				return true, d.menuView.editProfile(d.ctx, c, path)
+			})
 			if !back || err != nil {
 				return err
 			}
 		}
 	}
 	view := source.menuAttachment()
-	for {
+	return c.browse(d.ctx, func(c matrixConsole) (bool, error) {
 		row, err := view.reviewedRegistration(d.ctx)
 		if err != nil {
-			return err
+			return false, err
 		}
 		host := "Shared"
 		if d.menuView != nil && d.menuView.quitImpact != "" || view.temporaryHost {
@@ -52,7 +61,10 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 		if d.menuView != nil && d.menuView.profileID != "" {
 			profileID = d.menuView.profileID
 		}
-		p := interactive.Page{Title: "Session Information", Scope: row.Reference, Property: true, Prompt: "ChannelTerm:information> ", Fields: []interactive.Field{{Label: "Channel"}, {Label: "Channel ID"}, {Label: "Profile ID"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session ID"}, {Label: "Registration"}, {Label: "Host"}, {Label: "MCP endpoint"}}, Rows: []interactive.Row{{Cells: []string{bindingLabel(row), channelID, profileID, row.Transport, row.Endpoint, row.ID, row.Generation, host, publicHostLocation(view.endpoint)}}}, Actions: append([]interactive.Field{channelAction("c", "Channel management"), {Key: "e", Label: "Recent events", Kind: interactive.ActionField}, {Key: "d", Label: "Save diagnostics", Kind: interactive.ActionField}, {Key: "i", Label: "Control details", Kind: interactive.ActionField}}, matrixNavigation()...)}
+		p := interactive.Page{Title: "Current Connection", Scope: row.Reference, Property: true, Prompt: "ChannelTerm:current> ", Fields: []interactive.Field{{Label: "Channel"}, {Label: "Channel ID"}, {Label: "Profile ID"}, {Label: "Protocol"}, {Label: "Endpoint"}, {Label: "Session ID"}, {Label: "Registration"}, {Label: "Host"}, {Label: "MCP endpoint"}}, Rows: []interactive.Row{{Cells: []string{bindingLabel(row), channelID, profileID, row.Transport, row.Endpoint, row.ID, row.Generation, host, publicHostLocation(view.endpoint)}}}, Actions: append([]interactive.Field{channelAction("c", "Channel management"), {Key: "e", Label: "Recent events", Kind: interactive.ActionField}, {Key: "d", Label: "Save diagnostics", Kind: interactive.ActionField}, {Key: "i", Label: "Control details", Kind: interactive.ActionField}}, matrixNavigation()...)}
+		if d.menuView != nil && d.menuView.profileID != "" {
+			p.Actions = append(p.Actions, channelAction("p", "Edit profile"))
+		}
 		if row.ProfileOrigin != "" {
 			p.Fields = append(p.Fields, interactive.Field{Label: "Opening profile"})
 			p.Rows[0].Cells = append(p.Rows[0].Cells, row.ProfileOrigin.ID())
@@ -67,6 +79,12 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 		}
 		refresh, err := c.interact(d.ctx, p, func(c matrixConsole, s interactive.Selection) (bool, error) {
 			switch s.Key {
+			case "p":
+				path, err := d.configurationPath()
+				if err != nil {
+					return false, err
+				}
+				return true, d.menuView.editProfile(d.ctx, c, path)
 			case "c":
 				return true, d.currentChannelPage(c)
 			case "i":
@@ -90,10 +108,8 @@ func (d *attachInputDispatcher) informationPage(c matrixConsole) error {
 			}
 			return false, errors.New("unknown information action")
 		})
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 // connectionBanner reads only the exact live registration. An unavailable

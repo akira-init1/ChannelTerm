@@ -422,13 +422,13 @@ Session, Application transfer implementation, 8 KiB streaming, SHA-256 verificat
 For example, to send a local file, enter each line at the indicated prompt:
 
 ```text
-ChannelTerm:file> s
+ChannelTerm:file> 1
 ChannelTerm:file:send> l=build/firmware.bin
 ChannelTerm:file:send> d=/tmp/test/firmware.bin
 ChannelTerm:file:send> a
 ```
 
-Review the source, destination and wire encoding, then confirm the new prompt. For a receive operation, enter `g` and specify the remote source. The draft shows the proposed destination. An empty remote send destination resolves under `/tmp/cterm/user-files/`. An empty local receive destination uses the remote basename in the current directory. Esc leaves the draft without starting it.
+Review the source, destination and wire encoding, then confirm the new prompt. For a receive operation, enter `2` and specify the remote source. The draft shows the proposed destination. An empty remote send destination resolves under `/tmp/cterm/user-files/`. An empty local receive destination uses the remote basename in the current directory. Esc leaves the draft without starting it.
 
 On Windows, you can drag a file into the local path prompt even when the terminal wraps its path
 in double quotes, for example `"C:\build files\firmware.bin"`. The prompt accepts paths with or

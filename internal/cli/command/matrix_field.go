@@ -40,7 +40,7 @@ func (c matrixConsole) editField(ctx context.Context, page interactive.Page, cmd
 	}
 	fmt.Fprintf(&header, "Editing: %s\n\n", label)
 	draw := func() error {
-		return c.frame(page.RenderInline(c.renderWidth(), interactive.InlineReview{Rows: map[string]bool{row.ID: true}, Field: f.Key, Body: strings.TrimRight(header.String(), "\n")}))
+		return c.frame(c.inlineFrame(page, interactive.InlineReview{Rows: map[string]bool{row.ID: true}, Field: f.Key, Body: strings.TrimRight(header.String(), "\n")}))
 	}
 	cmd.Assigned = true
 	if f.Kind == interactive.Boolean {
@@ -51,18 +51,22 @@ func (c matrixConsole) editField(ctx context.Context, page interactive.Page, cmd
 		want := !state
 		cmd.ReviewedState = &state
 		fmt.Fprintf(&header, "Current state: %s\nNew state:     %s\n\n", onOff(state), onOff(want))
-		if err := draw(); err != nil {
-			return false, err
-		}
 		action := "Disable"
 		if want {
 			action = "Enable"
 		}
-		yes, err := c.askFresh(ctx, action+" "+f.Label+"? [y/N]: ")
+		cmd.Value = fmt.Sprint(want)
+		if f.ConfirmTarget && c.review != nil {
+			c.review.booleanPreview = header.String()
+			return apply(cmd)
+		}
+		if err := draw(); err != nil {
+			return false, err
+		}
+		yes, err := c.askDecision(ctx, action+" "+f.Label+"? [Y/n]: ", true)
 		if err != nil || !yes {
 			return false, err
 		}
-		cmd.Value = fmt.Sprint(want)
 		return apply(cmd)
 	}
 	valueLabel := "value"
@@ -108,9 +112,14 @@ type matrixReview struct {
 	selection        interactive.Selection
 	ctx              context.Context
 	shown, cancelled bool
+	booleanPreview   string
 }
 
 func (c matrixConsole) askFresh(ctx context.Context, question string) (bool, error) {
+	return c.askDecision(ctx, question, false)
+}
+
+func (c matrixConsole) askDecision(ctx context.Context, question string, defaultYes bool) (bool, error) {
 	if c.freshLine == nil {
 		if c.confirm != nil {
 			return c.confirm(ctx, question)
@@ -126,7 +135,9 @@ func (c matrixConsole) askFresh(ctx context.Context, question string) (bool, err
 			return false, err
 		}
 		switch strings.ToLower(answer) {
-		case "", "n":
+		case "":
+			return defaultYes, nil
+		case "n":
 			return false, nil
 		case "y":
 			return true, nil
@@ -143,6 +154,11 @@ func (c matrixConsole) confirmAction(ctx context.Context, question string) (bool
 // confirmTargets takes the exact IDs used by the business preview, including
 // for bulk actions on pages which also contain ineligible discovered rows.
 func (c matrixConsole) confirmTargets(ctx context.Context, ids map[string]bool, body, question string) (bool, error) {
+	defaultYes := c.review != nil && c.review.booleanPreview != ""
+	if defaultYes {
+		body = strings.TrimSpace(c.review.booleanPreview + "\n" + body)
+		question = strings.Replace(question, "[y/N]", "[Y/n]", 1)
+	}
 	if c.review != nil {
 		r := c.review
 		s := r.selection
@@ -153,7 +169,7 @@ func (c matrixConsole) confirmTargets(ctx context.Context, ids map[string]bool, 
 		if s.Kind == interactive.Boolean || s.Kind == interactive.Value {
 			field = s.Key
 		}
-		if err := c.frame(r.page.RenderInline(c.renderWidth(), interactive.InlineReview{Rows: ids, Field: field, Body: body})); err != nil {
+		if err := c.frame(c.inlineFrame(r.page, interactive.InlineReview{Rows: ids, Field: field, Body: body})); err != nil {
 			return false, err
 		}
 	} else if body != "" {
@@ -161,7 +177,13 @@ func (c matrixConsole) confirmTargets(ctx context.Context, ids map[string]bool, 
 			return false, err
 		}
 	}
-	yes, err := c.askFresh(ctx, question)
+	if c.review != nil && c.review.selection.Sensitive {
+		question = "* " + question
+		if c.region != nil && c.region.color {
+			question = "\x1b[31m" + question + "\x1b[0m"
+		}
+	}
+	yes, err := c.askDecision(ctx, question, defaultYes)
 	if c.review != nil {
 		c.review.cancelled = !yes
 	}

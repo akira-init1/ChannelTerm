@@ -31,17 +31,17 @@ func requestDiscoveryPolicy(ctx context.Context, endpoint string, q app.Discover
 }
 
 func reviewResourcePolicy(ctx context.Context, c matrixConsole, endpoint string, v app.BusinessGrantView) error {
-	for {
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		q := app.DiscoveryPolicyRequest{Channel: v.Channel, AgentID: v.AgentID, Generation: v.Generation}
 		visible, err := requestDiscoveryPolicy(ctx, endpoint, q)
 		if err != nil {
-			return err
+			return false, err
 		}
-		p := interactive.Page{Title: "Resource policy", Scope: v.Channel.Name + " | " + v.AgentID, Property: true, Prompt: "ChannelTerm:resource> ", Fields: []interactive.Field{{Key: "v", Label: "Catalog visibility", Kind: interactive.Boolean}}, Rows: []interactive.Row{{Cells: []string{onOff(visible)}}}, Actions: matrixNavigation()}
+		p := interactive.Page{Title: "Resource policy", Scope: v.Channel.Name + " | " + v.AgentID, Property: true, Prompt: "ChannelTerm:resource> ", Fields: []interactive.Field{{Key: "v", Label: "Catalog visibility", Kind: interactive.Boolean, Sensitive: true, ConfirmTarget: true}}, Rows: []interactive.Row{{Cells: []string{onOff(visible)}}}, Actions: matrixNavigation()}
 		if v.Channel.Backend == "ssh" {
 			p.Fields = append(p.Fields, interactive.Field{Label: "Login delegation"})
 			p.Rows[0].Cells = append(p.Rows[0].Cells, v.LoginMode)
-			p.Actions = append(p.Actions, interactive.Field{Key: "l", Label: "Review login policy JSON", Kind: interactive.ActionField})
+			p.Actions = append(p.Actions, interactive.Field{Key: "l", Label: "Review login policy JSON", Sensitive: true, Kind: interactive.ActionField})
 		}
 		loginUpdated := false
 		refresh, err := c.interact(ctx, p, func(c matrixConsole, s interactive.Selection) (bool, error) {
@@ -99,8 +99,9 @@ func reviewResourcePolicy(ctx context.Context, c matrixConsole, endpoint string,
 			loginUpdated = err == nil
 			return loginUpdated, err
 		})
-		if err != nil || !refresh || loginUpdated {
-			return err
+		if loginUpdated {
+			return false, err
 		}
-	}
+		return refresh, err
+	})
 }

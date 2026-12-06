@@ -33,10 +33,10 @@ func sessionListPage(rows []mcpListedSession) interactive.Page {
 	p := interactive.Page{Title: "Sessions", Scope: "Host: Online", Prompt: "ChannelTerm:session> ", RowDefault: "attach",
 		EmptyMessage: "No active Sessions. Start a shared Serial or SSH connection, then refresh.",
 		Fields:       []interactive.Field{{Label: "Label"}, {Label: "Endpoint"}, {Label: "Session"}, {Label: "State"}},
-		RowActions:   []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}, {Key: "x", Label: "Release", Kind: interactive.ActionField}},
+		RowActions:   []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}, {Key: "x", Label: "Release", Sensitive: true, Kind: interactive.ActionField}},
 		Actions:      matrixNavigation()}
 	if len(rows) > 0 {
-		p.Actions = append([]interactive.Field{{Key: "xa", Label: "Release all", Kind: interactive.ActionField}}, p.Actions...)
+		p.Actions = append([]interactive.Field{{Key: "xa", Label: "Release all", Sensitive: true, Kind: interactive.ActionField}}, p.Actions...)
 	}
 	for _, row := range rows {
 		p.Rows = append(p.Rows, interactive.Row{ID: row.Generation, Cells: []string{row.Label, row.Endpoint, row.Reference, row.State}})
@@ -122,12 +122,15 @@ func showSessionList(ctx context.Context, c matrixConsole, input io.Reader, endp
 	list := func() ([]mcpListedSession, error) {
 		return querySessionSnapshot(ctx, endpoint, listMCPSessions)
 	}
-	for {
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		rows, queryErr := list()
 		p := sessionListPage(rows)
 		if queryErr != nil {
 			if ctx.Err() != nil {
-				return ctx.Err()
+				return false, ctx.Err()
+			}
+			if c.reload != nil && c.reload.page != nil {
+				return false, queryErr
 			}
 			state := hostQueryState(queryErr)
 			p.Scope = "Host: " + state
@@ -143,9 +146,9 @@ func showSessionList(ctx context.Context, c matrixConsole, input io.Reader, endp
 			}
 			if c.prompt == nil {
 				if state == "Offline" {
-					return fmt.Errorf("%s. %s", p.Scope, p.EmptyMessage)
+					return false, fmt.Errorf("%s. %s", p.Scope, p.EmptyMessage)
 				}
-				return fmt.Errorf("%s: %w", p.Scope, queryErr)
+				return false, fmt.Errorf("%s: %w", p.Scope, queryErr)
 			}
 		}
 		p.Scope = inventoryScope(p.Scope, endpoint)
@@ -180,10 +183,8 @@ func showSessionList(ctx context.Context, c matrixConsole, input io.Reader, endp
 			}
 			return false, errSessionListChanged
 		})
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 func releaseListedSessions(ctx context.Context, c matrixConsole, endpoint string, expected []mcpListedSession, all bool, list func() ([]mcpListedSession, error)) error {

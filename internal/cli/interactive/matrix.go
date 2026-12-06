@@ -31,6 +31,10 @@ type Field struct {
 	// Choices describes the finite input domain shown by the field editor.
 	Choices string
 	Kind    FieldKind
+	// Sensitive marks operations whose impact should remain visible without color.
+	Sensitive bool
+	// ConfirmTarget means the business handler supplies the final scoped Boolean preview.
+	ConfirmTarget bool
 }
 
 // Row belongs to one displayed snapshot. ID is opaque to the presentation layer.
@@ -59,7 +63,13 @@ type Page struct {
 	Fields, RowActions, Actions []Field
 	Rows                        []Row
 	// Menu lists fixed numbered destinations in display order.
-	Menu []string
+	Menu         []string
+	Descriptions []string
+	// Form holds draft values, optionally paired with the saved field values.
+	Form    bool
+	Current []string
+	// Color is set by the console only when interactive styling is available.
+	Color bool
 }
 
 // Selection carries the displayed identity and revision to the caller for
@@ -71,6 +81,7 @@ type Selection struct {
 	Argument      string
 	Kind          FieldKind
 	Assigned      bool
+	Sensitive     bool
 }
 
 // Parse interprets a complete local input line against this exact snapshot.
@@ -110,6 +121,9 @@ func (p Page) Parse(line string) (Selection, error) {
 		result.ID, unavailable = row.ID, row.Unavailable
 		head = head[i:]
 		if head == "" && !assigned && p.RowDefault != "" {
+			if slices.Contains(unavailable, "") {
+				return result, errors.New("default operation unavailable on this object; select a displayed row action")
+			}
 			result.Kind = ActionField
 			return result, nil
 		}
@@ -138,7 +152,7 @@ func (p Page) Parse(line string) (Selection, error) {
 		if (!p.Property || index < len(p.Fields)) && slices.Contains(unavailable, f.Key) {
 			return result, fmt.Errorf("%s is unavailable for the selected object; enter ? for available operations", f.Label)
 		}
-		result.Key, result.Kind = f.Key, f.Kind
+		result.Key, result.Kind, result.Sensitive = f.Key, f.Kind, f.Sensitive
 		switch f.Kind {
 		case Boolean:
 			if assigned {
@@ -171,17 +185,62 @@ func appendCopy(a, b []Field) []Field {
 	return append(append(fields, a...), b...)
 }
 
-func (f Field) heading() string {
+func (f Field) binding() string {
 	switch f.Kind {
 	case Boolean:
-		return "[" + f.Key + "] " + f.Label
+		return "[" + f.Key + "]"
 	case Value:
-		return "(" + f.Key + ") " + f.Label
+		return "(" + f.Key + ")"
 	case ActionField:
-		return f.Key + ": " + f.Label
-	default:
+		return f.Key + ":"
+	}
+	return ""
+}
+
+func (f Field) heading() string {
+	key := f.binding()
+	if key == "" {
 		return f.Label
 	}
+	if f.Sensitive {
+		key += "*"
+	}
+	return key + " " + f.Label
+}
+
+// Validate checks the bindings that share an input namespace before displaying a page.
+func (p Page) Validate() error {
+	check := func(fields []Field) error {
+		seen := make(map[string]bool)
+		for _, f := range fields {
+			if f.Key == "" {
+				continue
+			}
+			if seen[f.Key] {
+				return fmt.Errorf("duplicate Matrix key %q on %s", f.Key, p.Title)
+			}
+			seen[f.Key] = true
+		}
+		return nil
+	}
+	if p.Current != nil && len(p.Current) != len(p.Fields) {
+		return errors.New("draft field count differs from its saved values")
+	}
+	if len(p.Descriptions) > 0 && len(p.Menu) != len(p.Descriptions) {
+		return errors.New("menu description count differs from its destinations")
+	}
+	if p.Property {
+		for _, f := range p.Fields {
+			if f.Key == "r" && f.Kind != ReadOnly {
+				return fmt.Errorf("r is reserved for Refresh on %s", p.Title)
+			}
+		}
+		return check(appendCopy(p.Fields, p.Actions))
+	}
+	if err := check(appendCopy(p.Fields, p.RowActions)); err != nil {
+		return err
+	}
+	return check(p.Actions)
 }
 
 // CellText escapes untrusted controls before values reach a local management

@@ -28,6 +28,8 @@ func (f profileProperty) field() interactive.Field {
 	}
 	field := interactive.Field{Key: f.key, Label: f.label, Kind: kind}
 	switch f.path {
+	case "known_hosts":
+		field.Sensitive = true
 	case "name":
 		field.ExampleValue = "Bench"
 	case "baud":
@@ -159,7 +161,7 @@ func propertyValue(fields map[string]any, path string) (string, bool) {
 func profileDraftPage[T config.SerialConnection | config.SSHConnection](draft T, d config.UserDefaults, revision string) (interactive.Page, error) {
 	protocol, props := profileProperties(draft)
 	page := interactive.Page{Title: "Edit " + strings.ToUpper(protocol) + " Profile", Scope: "Draft for next connection", Prompt: "ChannelTerm:" + protocol + ":edit> ", Revision: revision, Property: true,
-		Actions: []interactive.Field{{Key: "a", Label: "Save", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}}}
+		Actions: []interactive.Field{{Key: "a", Label: "Apply", Kind: interactive.ActionField}, {Key: "?", Label: "Help", Kind: interactive.ActionField}}}
 	fields, err := profileValues(draft)
 	if err != nil {
 		return page, err
@@ -234,6 +236,9 @@ func editIdentities(ctx context.Context, c matrixConsole, p *config.SSHConnectio
 			page.Rows = append(page.Rows, interactive.Row{ID: strconv.Itoa(i), Cells: []string{v}})
 		}
 		page.EscapeLabel = "Cancel"
+		if err := page.Validate(); err != nil {
+			return err
+		}
 		if err := c.frame(page.Render(c.renderWidth(), true)); err != nil {
 			return err
 		}
@@ -308,12 +313,22 @@ func profileForm[T config.SerialConnection | config.SSHConnection](ctx context.C
 	return editProfileDraft(ctx, c, d, list, store, id, draft, nil)
 }
 func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx context.Context, c matrixConsole, d config.UserDefaults, list config.ProfileList[T], store config.ProfileStore[T], id string, draft T, connect func(T) error) (bool, error) {
+	initial, err := profileDraftPage(draft, d, list.Revision)
+	if err != nil {
+		return false, err
+	}
+	c = c.withParent()
 	for {
 		page, err := profileDraftPage(draft, d, list.Revision)
 		if err != nil {
 			return false, err
 		}
 		page.EscapeLabel = "Cancel"
+		page.Form = true
+		page.Color = c.region != nil && c.region.color
+		if id != "" {
+			page.Current = initial.Rows[0].Cells
+		}
 		if id == "" {
 			page.Title = "New " + strings.TrimPrefix(page.Title, "Edit ")
 			page.Prompt = strings.Replace(page.Prompt, ":edit>", ":add>", 1)
@@ -327,6 +342,9 @@ func editProfileDraft[T config.SerialConnection | config.SSHConnection](ctx cont
 			}
 			page.Actions[0].Label = "Connect"
 			page.Actions = append(page.Actions, interactive.Field{Key: "z", Label: "Save profile", Kind: interactive.ActionField})
+		}
+		if err := page.Validate(); err != nil {
+			return false, err
 		}
 		if err := c.frame(page.Render(c.renderWidth(), true)); err != nil {
 			return false, err

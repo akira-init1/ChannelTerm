@@ -1256,7 +1256,7 @@ func promptTimestampStatusText(enabled bool) []byte {
 // unknownEscapeText explains a discarded local command without sending its
 // byte to the remote endpoint. The local menu stays open.
 func unknownEscapeText() []byte {
-	return []byte("\r\n[ChannelTerm] Unknown menu selection. Enter 1-10 or ? for help.\r\n\r\n" + terminalMenuPrompt)
+	return []byte("\r\n[ChannelTerm] Unknown menu selection. Enter 1-6 or ? for help.\r\n\r\n" + terminalMenuPrompt)
 }
 
 // writeSession retries short successful writes so serial input is forwarded as

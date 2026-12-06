@@ -43,16 +43,16 @@ func showAgentList(ctx context.Context, c matrixConsole, endpoint string) error 
 	if endpoint != "" {
 		scope = "Host: " + hostAuthority(endpoint)
 	}
-	for {
+	return c.browse(ctx, func(c matrixConsole) (bool, error) {
 		result, err := manageAgent(ctx, endpoint, app.AgentRequest{Action: "list"})
 		if err != nil {
-			return err
+			return false, err
 		}
 		page := interactive.Page{Title: "Agents", Scope: scope, Prompt: "ChannelTerm:agent> ",
 			EmptyMessage: "No registered Agents. Use Add to register an Agent on this Host.",
-			Fields:       []interactive.Field{{Key: "n", Label: "Name", Kind: interactive.Value, ExampleValue: "Lab-Agent"}, {Label: "Product"}, {Label: "Credential"}, {Key: "w", Label: "Write admission", Kind: interactive.Boolean}},
-			RowActions:   []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}, {Key: "h", Label: "Activity", Kind: interactive.ActionField}, {Key: "k", Label: "Rotate credential", Kind: interactive.ActionField}, {Key: "v", Label: "Revoke credential", Kind: interactive.ActionField}, {Key: "d", Label: "Remove", Kind: interactive.ActionField}},
-			Actions:      append([]interactive.Field{{Key: "a", Label: "Add", Kind: interactive.ActionField}}, matrixNavigation()...)}
+			Fields:       []interactive.Field{{Key: "n", Label: "Name", Kind: interactive.Value, ExampleValue: "Lab-Agent"}, {Label: "Product"}, {Label: "Credential"}, {Key: "w", Label: "Write admission", Kind: interactive.Boolean, Sensitive: true, ConfirmTarget: true}},
+			RowActions:   []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}, {Key: "h", Label: "Activity", Kind: interactive.ActionField}, {Key: "k", Label: "Rotate credential", Sensitive: true, Kind: interactive.ActionField}, {Key: "v", Label: "Revoke credential", Sensitive: true, Kind: interactive.ActionField}, {Key: "d", Label: "Remove", Sensitive: true, Kind: interactive.ActionField}},
+			Actions:      append([]interactive.Field{{Key: "a", Label: "Add", Sensitive: true, Kind: interactive.ActionField}}, matrixNavigation()...)}
 		for _, row := range result.Agents {
 			state := "OFF"
 			if row.Status != "active" {
@@ -91,10 +91,8 @@ func showAgentList(ctx context.Context, c matrixConsole, endpoint string) error 
 			}
 			return false, errors.New("Agent registration changed; refresh the list")
 		})
-		if err != nil || !refresh {
-			return err
-		}
-	}
+		return refresh, err
+	})
 }
 
 func issueFromAgentPage(ctx context.Context, c matrixConsole, endpoint string, q app.AgentRequest, action string) (bool, error) {

@@ -56,7 +56,7 @@ func isolateShortcutCheckpoints(t *testing.T) string {
 func TestAttachTransferDraftPropagatesReviewedWireAndCheckpoint(t *testing.T) {
 	var out bytes.Buffer
 	f := &fakeAttachSession{}
-	pump := filePageInput("s\r", "l=firmware.bin\r", "k+\r", "w=raw\r", "m=files\r", "a\r", "m=tar\r", "a\r", "y\r")
+	pump := filePageInput("1\r", "l=firmware.bin\r", "k+\r", "w=raw\r", "m=files\r", "a\r", "m=tar\r", "a\r", "y\r")
 	d := newAttachInputDispatcherWithPump(t.Context(), pump, f, func(p []byte) error { _, err := out.Write(p); return err }, nil, nil, func(ctx context.Context, attached attachSession, _ io.Writer, _ func() bool, kind, source, dest string) error {
 		v := attached.(nonClosingAttachSession)
 		if !v.keepCheckpoint || v.wire != "raw" || v.directoryMode != "tar" || kind != "send" || source != "firmware.bin" || dest != "/tmp/cterm/user-files/firmware.bin" {

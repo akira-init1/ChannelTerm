@@ -32,9 +32,9 @@ func (c matrixConsole) details(value any) error {
 	for i, line := range lines {
 		lines[i] = interactive.CellText(line)
 	}
-	if c.review != nil && c.review.selection.ID != "" && c.review.selection.Key == "i" {
+	if c.review != nil && c.review.selection.Key == "i" && (c.review.selection.ID != "" || c.review.page.Property) {
 		body := "[ChannelTerm] " + interactive.CellText(c.review.page.Title) + " Details\n\n" + strings.Join(lines, "\n") + "\n\nEsc: Back\n\n"
-		return c.readOnlyPage(c.review.ctx, body, "ChannelTerm:details> ")
+		return c.withParent().readOnlyPage(c.review.ctx, body, "ChannelTerm:details> ")
 	}
 	for _, line := range lines {
 		if _, err := fmt.Fprintln(c.out, line); err != nil {
@@ -47,6 +47,10 @@ func (c matrixConsole) details(value any) error {
 // interact keeps row numbers bound to one displayed snapshot until a refresh.
 // The handler returns true after an operation that needs a new snapshot.
 func (c matrixConsole) interact(ctx context.Context, page interactive.Page, handle func(matrixConsole, interactive.Selection) (bool, error)) (bool, error) {
+	page.Color = c.region != nil && c.region.color
+	if err := page.Validate(); err != nil {
+		return false, err
+	}
 	if c.nested {
 		page.Actions = slices.DeleteFunc(slices.Clone(page.Actions), func(f interactive.Field) bool { return f.Key == "q" })
 		if page.EscapeLabel == "" {
@@ -55,6 +59,9 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 	}
 	render := func() error {
 		return c.frame(page.Render(c.renderWidth(), c.prompt != nil))
+	}
+	if c.reload != nil {
+		c.reload.page = nil
 	}
 	if err := render(); err != nil {
 		return false, err
@@ -75,6 +82,7 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 		}
 		cmd, err := page.Parse(line)
 		actionConsole := c
+		actionConsole.reload = nil
 		actionConsole.review = &matrixReview{page: page, selection: cmd, ctx: ctx}
 		apply := func(s interactive.Selection) (bool, error) { return handle(actionConsole, s) }
 		guided := err == nil && !cmd.Assigned && (cmd.Kind == interactive.Boolean || cmd.Kind == interactive.Value)
@@ -82,6 +90,9 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 			if cmd.Kind == interactive.ActionField && (page.Property || cmd.ID == "") {
 				switch cmd.Key {
 				case "r":
+					if c.reload != nil {
+						*c.reload = matrixReload{page: &page}
+					}
 					return true, nil
 				case "q":
 					return false, nil
@@ -102,6 +113,9 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 				refresh, err = apply(cmd)
 			}
 			if err == nil && refresh && !actionConsole.review.cancelled {
+				if c.reload != nil {
+					*c.reload = matrixReload{page: &page, completed: true}
+				}
 				return true, nil
 			}
 		}
@@ -146,6 +160,50 @@ func (c matrixConsole) readOnlyPage(ctx context.Context, body, prompt string) er
 		}
 		if err != nil {
 			return err
+		}
+	}
+}
+
+// matrixReload retains the exact last good display between a successful action
+// and its next read. Child dispatches never inherit their caller's reload state.
+type matrixReload struct {
+	page      *interactive.Page
+	completed bool
+}
+
+func (c matrixConsole) browse(ctx context.Context, run func(matrixConsole) (bool, error)) error {
+	var last matrixReload
+	c.reload = &last
+	for {
+		again, err := run(c)
+		if err == nil && again {
+			continue
+		}
+		if err == nil || last.page == nil || c.prompt == nil || ctx.Err() != nil {
+			return err
+		}
+		body := "Refresh failed: " + interactive.CellText(err.Error()) + "\nList may be stale."
+		if last.completed {
+			body = "Previous action completed. " + body
+		}
+		body += "\n\nr: Retry refresh    Esc: Back"
+		if err := c.frame(last.page.RenderInline(c.renderWidth(), interactive.InlineReview{Body: body})); err != nil {
+			return err
+		}
+		for {
+			answer, err := c.prompt(ctx, last.page.Prompt)
+			if errors.Is(err, terminalinput.ErrPromptEscape) || errors.Is(err, io.EOF) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if strings.EqualFold(answer, "r") {
+				break
+			}
+			if !c.nested && strings.EqualFold(answer, "q") {
+				return nil
+			}
 		}
 	}
 }
