@@ -8,7 +8,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
 )
 
-const maxPromptTimestampPendingBytes = 8 * 1024
+const maxPromptTimestampPendingBytes = 4 * 1024
 
 // promptTimestampRenderer decorates only recognized shell prompts for one
 // local CLI output stream. It buffers an incomplete logical line so arbitrary
@@ -18,12 +18,14 @@ const maxPromptTimestampPendingBytes = 8 * 1024
 // Callers serialize Write, Toggle, Flush, and releasePending with their local
 // output writer. Interactive callers periodically release incomplete candidates.
 type promptTimestampRenderer struct {
+	afterWrite      func(bool) // Refresh the shared pending deadline under the caller's lock.
 	write           func([]byte) error
 	flush           func() error
 	now             func() time.Time
 	enabled         bool
 	pending         []byte
 	rawUntilNewline bool
+	control         highlight.ControlState
 }
 
 // newPromptTimestampRenderer creates an initially disabled local prompt
@@ -39,7 +41,15 @@ func newPromptTimestampRenderer(write func([]byte) error, flush func() error, no
 	if now == nil {
 		now = time.Now
 	}
-	return &promptTimestampRenderer{write: write, flush: flush, now: now}
+	r := &promptTimestampRenderer{flush: flush, now: now}
+	r.write = func(data []byte) error {
+		if err := write(data); err != nil {
+			return err
+		}
+		r.control.Observe(data)
+		return nil
+	}
+	return r
 }
 
 // Enabled reports whether timestamps are currently enabled for this renderer.
@@ -62,11 +72,17 @@ func (r *promptTimestampRenderer) Toggle() (bool, error) {
 // local timestamp only before a conservatively recognized prompt; ordinary
 // output remains byte-for-byte unchanged.
 func (r *promptTimestampRenderer) Write(data []byte) error {
+	if len(data) == 0 {
+		return nil
+	}
+	if r.afterWrite != nil {
+		defer r.afterWrite(bytes.IndexByte(data, '\n') >= 0)
+	}
 	if !r.enabled {
 		return r.write(data)
 	}
 	for len(data) > 0 {
-		if r.rawUntilNewline {
+		if r.rawUntilNewline || !r.control.CanDecorate() {
 			if lineEnd := bytes.IndexAny(data, "\r\n"); lineEnd >= 0 {
 				if err := r.write(data[:lineEnd+1]); err != nil {
 					return err
@@ -78,28 +94,42 @@ func (r *promptTimestampRenderer) Write(data []byte) error {
 			return r.write(data)
 		}
 
-		if newline := bytes.IndexByte(data, '\n'); newline >= 0 {
-			r.pending = append(r.pending, data[:newline+1]...)
+		room := maxPromptTimestampPendingBytes - len(r.pending)
+		chunk := data[:min(room, len(data))]
+		if newline := bytes.IndexByte(chunk, '\n'); newline >= 0 {
+			chunk = chunk[:newline+1]
+		}
+		r.pending = append(r.pending, chunk...)
+		data = data[len(chunk):]
+		if chunk[len(chunk)-1] == '\n' {
 			if err := r.write(r.pending); err != nil {
 				return err
 			}
-			r.pending = nil
-			data = data[newline+1:]
+			r.pending = r.pending[:0]
 			continue
 		}
-
-		r.pending = append(r.pending, data...)
-		data = nil
-		visible, complete, safe := promptVisibleText(r.pending)
-		if !safe || len(r.pending) > maxPromptTimestampPendingBytes {
-			if err := r.write(r.pending); err != nil {
+		if len(r.pending) == maxPromptTimestampPendingBytes {
+			if err := r.releasePending(); err != nil {
 				return err
 			}
-			r.pending = nil
-			// Once part of a controlled or oversized line has been forwarded,
-			// its suffix may be a prompt or key echo. Do not buffer it again.
-			r.rawUntilNewline = true
-			return nil
+			continue
+		}
+		// Recognize prompts in a bounded prefix. Long ordinary log lines
+		// are still released by the same idle/age timer or their next LF.
+		if len(r.pending) > 256 {
+			if bytes.IndexByte(chunk, 0x1b) >= 0 {
+				if err := r.releasePending(); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		visible, complete, safe := promptVisibleText(r.pending)
+		if !safe {
+			if err := r.releasePending(); err != nil {
+				return err
+			}
+			continue
 		}
 		if !complete {
 			return nil
@@ -158,7 +188,11 @@ func (r *promptTimestampRenderer) flushPending() error {
 		r.pending = nil
 	}
 	r.rawUntilNewline = false
-	return r.flush()
+	err := r.flush()
+	if r.afterWrite != nil {
+		r.afterWrite(false)
+	}
+	return err
 }
 
 // promptVisibleText removes complete SGR color sequences only for prompt

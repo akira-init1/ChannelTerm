@@ -722,16 +722,19 @@ Side effects and lifecycle:
   | Remote login | `login: `, `board login: `, `Password: ` (no local password echo) |
   | initramfs recovery | `(initramfs) ` |
   | Interactive GDB | `(gdb) ` (terminal display only) |
-- Unknown or incomplete prompts also remain usable: `serial`, `attach`, and `ssh`
-  release pending display bytes on a 50 ms timer, without waiting for remote output or a keypress.
-  Scheduling and a blocked local output writer can delay delivery. Released fragments and subsequent
-  echo remain unstyled until newline; a slowly arriving prompt may therefore receive no timestamp.
-  Recognizable plain service-start/stop messages, Ethernet address lines and kernel records can
-  continue receiving colors after their first fragment is displayed. An idle shell prompt may
-  be followed immediately by a kernel record such as `[   23.274222] fec ...`. A partial timestamp
-  that is still ambiguous at the next timer tick is displayed raw.
-  Both presentation layers use this fallback, preserving bytes and remote ANSI/VT state. Display
-  errors stop the local CLI operation with an error; its existing Session ownership rules apply.
+- Each attachment shares one display deadline between prompt timestamps and coloring.
+  A newline completes the current record. An incomplete record is released after 20 ms of idle
+  time or 50 ms of continuous arrivals. These are scheduling targets. A blocked output writer
+  or a busy process can delay physical display. Recognized prompts and their command echo can
+  appear immediately. Unknown prompts use the same deadline without waiting for a keypress.
+  A slowly arriving or unusually long prompt may appear without its optional timestamp.
+- The highlighter forwards indentation and retains at most 4 KiB of pending text. At capacity it
+  keeps the trailing word or address if it fits. At a deadline, a token split by the release
+  may stay plain. The next independent token on the same line remains eligible. Matching uses
+  up to 128 bytes of previously displayed context for boundaries and captures. A quoted value,
+  multiword phrase or anchored rule spanning a release can lose its combined style. The CLI
+  never repaints previously emitted bytes. An idle recognized shell prompt can still be
+  followed directly by a kernel record such as `[   23.274222] fec ...`.
 - The highlighter assigns non-bold semantic colors to status words, boot headings, field names,
   embedded interface/protocol identifiers, addresses, versions, timestamps, numbers, units, quoted
   values, structural `()`, `[]`, and `{}` delimiters, and recognized shell-prompt components. It
@@ -746,7 +749,7 @@ Side effects and lifecycle:
   Serial lines ending in repeated carriage returns before a newline (for example, CR CR LF)
   remain eligible for highlighting; the original line-ending bytes are preserved.
 - Remote ANSI/VT takes precedence. Escape-containing output is byte-transparent, including sequences
-  split across reads. Persistent SGR attributes and the alternate screen keep the attachment in raw
+  split across reads. Persistent SGR attributes, a hidden cursor and the alternate screen keep the attachment in raw
   presentation; semantic highlighting resumes only after remote state is reset and a safe line
   boundary is reached. Full-screen programs such as `vim` and `htop` are therefore not mixed with
   semantic styling.

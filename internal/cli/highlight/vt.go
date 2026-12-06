@@ -40,13 +40,15 @@ const (
 	sgrUnknown
 )
 
-// vtTracker follows only the persistent presentation state needed to decide
+// ControlState follows only the persistent presentation state needed to decide
 // when line-oriented semantic highlighting can safely resume. It is not a
 // terminal emulator and does not interpret screen contents or cursor position.
-type vtTracker struct {
+type ControlState struct {
 	state           vtParserState
 	csiParameters   []byte
+	csiOpaque       bool // Oversized parameters or an unsupported intermediate.
 	alternateScreen bool
+	cursorHidden    bool
 	sgrAttributes   uint16
 	lineHasText     bool
 	sizeProbeOffset int
@@ -56,7 +58,7 @@ type vtTracker struct {
 // sequence at the start of a logical line established a safe point for prompt recognition.
 // Cursor/screen controls produce no signal except for the complete shell size
 // probe, which restores the cursor without writing text.
-func (t *vtTracker) feed(value byte) bool {
+func (t *ControlState) feed(value byte) bool {
 	probeComplete := false
 	if t.sizeProbeOffset > 0 && value == shellSizeProbe[t.sizeProbeOffset] {
 		t.sizeProbeOffset++
@@ -92,6 +94,7 @@ func (t *vtTracker) feed(value byte) bool {
 			return probeComplete && !t.lineHasText && t.canResumeHighlighting()
 		case '[':
 			t.state = vtCSI
+			t.csiOpaque = false
 			t.csiParameters = t.csiParameters[:0]
 		case ']':
 			t.state = vtOSC
@@ -99,6 +102,7 @@ func (t *vtTracker) feed(value byte) bool {
 			t.state = vtString
 		case 'c': // RIS resets terminal presentation state.
 			t.alternateScreen = false
+			t.cursorHidden = false
 			t.sgrAttributes = 0
 			t.lineHasText = false
 			t.state = vtGround
@@ -115,15 +119,17 @@ func (t *vtTracker) feed(value byte) bool {
 		case value >= 0x30 && value <= 0x3f:
 			if len(t.csiParameters) < maxCSIParameterBytes {
 				t.csiParameters = append(t.csiParameters, value)
+			} else {
+				t.csiOpaque = true
 			}
 		case value >= 0x20 && value <= 0x2f:
-			// Intermediate bytes do not affect the small state subset tracked here.
+			t.csiOpaque = true
 		case value >= 0x40 && value <= 0x7e:
 			promptBoundary := t.finishCSI(value)
 			t.state = vtGround
 			return promptBoundary && !t.lineHasText && t.canResumeHighlighting()
 		default:
-			t.state = vtGround
+			// Embedded C0 controls do not terminate a CSI. Await its final byte.
 		}
 	case vtOSC:
 		switch value {
@@ -154,9 +160,19 @@ func (t *vtTracker) feed(value byte) bool {
 	return false
 }
 
-func (t *vtTracker) finishCSI(final byte) bool {
+func (t *ControlState) finishCSI(final byte) bool {
 	parameters := string(t.csiParameters)
 	t.csiParameters = t.csiParameters[:0]
+	if t.csiOpaque {
+		// A truncated SGR cannot establish a trustworthy style reset.
+		if final == 'm' {
+			t.sgrAttributes |= sgrUnknown
+		}
+		if final == 'h' {
+			t.alternateScreen = true
+		}
+		return false
+	}
 	switch final {
 	case 'm':
 		t.applySGR(parameters)
@@ -172,10 +188,12 @@ func (t *vtTracker) finishCSI(final byte) bool {
 					continue
 				}
 				switch mode {
-				case 25, 2004:
-					// Cursor visibility and bracketed-paste mode do not alter
-					// text attributes. Shells commonly set them immediately
-					// before emitting their first prompt.
+				case 25:
+					// Programs such as top repaint the primary screen with a
+					// hidden cursor and may reset SGR many times per frame.
+					t.cursorHidden = !enabled
+				case 2004:
+					// Bracketed paste does not affect presentation.
 				case 47, 1047, 1049:
 					t.alternateScreen = enabled
 					promptBoundary = promptBoundary && !enabled
@@ -189,7 +207,7 @@ func (t *vtTracker) finishCSI(final byte) bool {
 	return false
 }
 
-func (t *vtTracker) applySGR(parameters string) {
+func (t *ControlState) applySGR(parameters string) {
 	if parameters == "" {
 		t.sgrAttributes = 0
 		return
@@ -237,7 +255,7 @@ func extendedColorParameterCount(parameters []string) int {
 	}
 }
 
-func (t *vtTracker) setSGRCode(code int) {
+func (t *ControlState) setSGRCode(code int) {
 	switch {
 	case code == 0:
 		t.sgrAttributes = 0
@@ -294,6 +312,18 @@ func (t *vtTracker) setSGRCode(code int) {
 	}
 }
 
-func (t *vtTracker) canResumeHighlighting() bool {
-	return t.state == vtGround && !t.alternateScreen && t.sgrAttributes == 0
+func (t *ControlState) canResumeHighlighting() bool {
+	return t.state == vtGround && !t.alternateScreen && !t.cursorHidden && t.sgrAttributes == 0
 }
+
+// Observe tracks device bytes already forwarded by a presentation stage.
+// Each stage owns its own state and serializes calls with its writes.
+func (t *ControlState) Observe(data []byte) {
+	for _, b := range data {
+		t.feed(b)
+	}
+}
+
+// CanDecorate reports whether a local prefix can start outside a control
+// sequence, remote style or alternate screen.
+func (t *ControlState) CanDecorate() bool { return t.canResumeHighlighting() }

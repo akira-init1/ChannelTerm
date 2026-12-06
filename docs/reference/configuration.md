@@ -423,6 +423,10 @@ directory_mode = "ask"
 menu_refresh = "inline"
 ```
 
+`terminal.highlight` selects CLI text-view coloring. The CLI uses compiled-in rules and
+fixed display deadlines. See the [streaming behavior](cli.md#serial) for partial tokens,
+remote controls and the effect of local color capability.
+
 Profiles live in `connections/serial.toml` and `connections/ssh.toml` under the directory containing the selected global file. Each uses version 1. Each `[[connections]]` table requires a stable ID, case-sensitive unique name and protocol endpoint. Serial requires `port`. SSH requires `user` and an unbracketed `host`. Profiles accept their protocol's connection settings, an optional `display` table and an optional `channel_id` reference. Saving a reference grants no authority. Only the builtin backend is supported. Names must be trimmed, contain at most 128 UTF-8 bytes and avoid controls and the reserved `CP-` prefix.
 
 ```toml

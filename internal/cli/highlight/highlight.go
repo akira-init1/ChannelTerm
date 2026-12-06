@@ -1,4 +1,4 @@
-// Package highlight renders safe, line-oriented ANSI emphasis for terminal output.
+// Package highlight renders bounded streaming ANSI emphasis for terminal output.
 //
 // It is deliberately a presentation-only layer. Callers retain the original
 // terminal bytes in Session and pass a separate output stream to Renderer. Its
@@ -17,7 +17,7 @@ import (
 	"github.com/muesli/termenv"
 )
 
-const maxPendingBytes = 8 * 1024
+const maxPendingBytes = 4 * 1024
 
 const styleReset style = "\x1b[0m"
 
@@ -43,9 +43,10 @@ type Renderer struct {
 	disabled      bool
 	output        io.Writer
 	pending       []byte
+	history       []byte // Already displayed context, never emitted again.
 	lineMode      lineMode
 	vtPassthrough bool
-	vt            vtTracker
+	vt            ControlState
 	theme         theme
 }
 
@@ -57,10 +58,6 @@ const (
 	logContinuation
 	rawLine
 )
-
-// Only release recognizable plain log records with semantic colors. An
-// unknown unterminated line can be a prompt awaiting immediate key echo.
-var logRecordPrefix = regexp.MustCompile(`(?i)^[ \t]*(?:(?:\*[ \t]+)?(?:starting|stopping)[ \t]+|link/(?:ether|loopback)[ \t]+)`)
 
 // printk timestamps have six fractional digits. Require the closing bracket
 // and space before treating text immediately after a prompt as a kernel log.
@@ -116,34 +113,21 @@ func (r *Renderer) Write(p []byte) (int, error) {
 		}
 
 		escape := bytes.IndexByte(p, '\x1b')
-		if escape < 0 {
-			for _, value := range p {
-				r.vt.feed(value)
-			}
-			r.pending = append(r.pending, p...)
-			if err := r.drain(); err != nil {
-				return 0, err
-			}
-			break
+		end := len(p)
+		if escape >= 0 {
+			end = escape
 		}
-
-		// Preserve all remote bytes from the escape onward. Complete safe lines
-		// before it may still be highlighted; any incomplete prefix is emitted raw.
-		// Track plain text too: a later SGR reset inside a colored prompt is not
-		// a fresh line boundary, and its suffix/echo must remain byte-transparent.
-		for _, value := range p[:escape] {
-			r.vt.feed(value)
-		}
-		r.pending = append(r.pending, p[:escape]...)
-		if err := r.drain(); err != nil {
+		if err := r.writePlain(p[:end]); err != nil {
 			return 0, err
 		}
-		if len(r.pending) > 0 {
-			if err := writeAll(r.output, r.pending); err != nil {
-				return 0, err
-			}
-			r.pending = nil
+		if escape < 0 {
+			break
 		}
+		if err := writeAll(r.output, r.pending); err != nil {
+			return 0, err
+		}
+		r.pending = r.pending[:0]
+		r.history = r.history[:0]
 		r.lineMode = lineStart
 		r.vtPassthrough = true
 		p = p[escape:]
@@ -160,6 +144,8 @@ func (r *Renderer) SetEnabled(enabled bool) error {
 	if err := r.ReleasePending(); err != nil {
 		return err
 	}
+	r.history = r.history[:0]
+	r.lineMode = lineStart
 	r.disabled = !enabled
 	r.vtPassthrough = !r.vt.canResumeHighlighting() || r.vt.lineHasText
 	return nil
@@ -203,32 +189,12 @@ func (r *Renderer) Flush() error {
 		if err := writeAll(r.output, r.pending); err != nil {
 			return err
 		}
-		r.pending = nil
+		r.pending = r.pending[:0]
 	}
+	r.history = r.history[:0]
 	r.lineMode = lineStart
 	// Local status output establishes a new prompt presentation boundary.
 	r.vt.lineHasText = false
-	return nil
-}
-
-// ReleasePending displays incomplete output without waiting for Enter.
-// Recognized plain log records can receive later status text on the same
-// line. Unknown fragments and their echo stay raw until the next newline.
-func (r *Renderer) ReleasePending() error {
-	if len(r.pending) == 0 {
-		return nil
-	}
-	data := r.pending
-	if !containsScreenControl(data) && (r.lineMode == logContinuation || logRecordPrefix.Match(data) || kernelLogPrefix.Match(data)) {
-		data = renderText(data, r.theme)
-		r.lineMode = logContinuation
-	} else {
-		r.lineMode = rawLine
-	}
-	if err := writeAll(r.output, data); err != nil {
-		return err
-	}
-	r.pending = nil
 	return nil
 }
 
@@ -240,17 +206,24 @@ func (r *Renderer) drain() error {
 		newline := bytes.IndexByte(line, '\n')
 		if newline >= 0 {
 			line = line[:newline+1]
-		} else if (r.lineMode == lineStart || r.lineMode == logContinuation) && len(line) <= maxPendingBytes && line[len(line)-1] == '\r' {
+		} else if (r.lineMode == lineStart || r.lineMode == logContinuation) && line[len(line)-1] == '\r' {
 			// A serial read can end between CR and LF.
 			return nil
 		}
-		if r.lineMode != rawLine && (containsScreenControl(line) || (newline < 0 && len(line) > maxPendingBytes)) {
+		if r.lineMode != rawLine && r.unsafeText(line) {
 			r.lineMode = rawLine
 		}
 		if r.lineMode == lineStart {
-			if HasInteractivePromptPrefix(line) {
+			// A lone marker may still become a heading such as "## Boot".
+			// The idle deadline resolves a genuinely bare prompt.
+			switch string(line) {
+			case "#", "$", ">", "...", "===", ">>>":
+				return nil
+			}
+			prompt := line[:min(len(line), maxPromptPrefix)]
+			if HasInteractivePromptPrefix(prompt) {
 				r.lineMode = rawLine
-			} else if rendered, n := r.renderPrompt(line); n > 0 {
+			} else if rendered, n := r.renderPrompt(prompt); n > 0 {
 				if err := writeAll(r.output, rendered); err != nil {
 					return err
 				}
@@ -273,13 +246,14 @@ func (r *Renderer) drain() error {
 			if newline < 0 {
 				return nil
 			}
-			data = renderText(line, r.theme)
+			data = r.renderWindow(line, false)
 		}
 		if err := writeAll(r.output, data); err != nil {
 			return err
 		}
 		r.pending = r.pending[len(line):]
 		if newline >= 0 {
+			r.history = r.history[:0]
 			r.lineMode = lineStart
 		}
 	}
@@ -304,7 +278,19 @@ func splitLineEnding(line []byte) ([]byte, []byte) {
 // reconstructed by a line-oriented renderer. Tab, newline, and CR runs directly
 // before LF are retained; carriage returns within text still force raw output.
 func containsScreenControl(data []byte) bool {
-	if !utf8.Valid(data) {
+	// Ignore only a potentially valid, incomplete trailing rune. A later LF
+	// makes a truncated character inside a record unambiguously invalid.
+	end := len(data)
+	if end > 0 && data[end-1] >= utf8.RuneSelf {
+		start := end - 1
+		for start > 0 && end-start < utf8.UTFMax && !utf8.RuneStart(data[start]) {
+			start--
+		}
+		if !utf8.FullRune(data[start:]) {
+			end = start
+		}
+	}
+	if !utf8.Valid(data[:end]) {
 		return true
 	}
 	for index := 0; index < len(data); index++ {
@@ -326,28 +312,6 @@ func containsScreenControl(data []byte) bool {
 		}
 	}
 	return false
-}
-
-// renderText applies the highest-priority non-overlapping rule matches to one
-// safe line. Rules operate on byte indexes because regexp indexes and ANSI
-// insertion both use the original UTF-8 byte representation.
-func renderText(line []byte, colors theme) []byte {
-	matches := make([]match, 0)
-	for _, rule := range builtinRules {
-		for _, index := range rule.pattern.FindAllSubmatchIndex(line, -1) {
-			group := rule.group * 2
-			if group+1 >= len(index) || index[group] < 0 || index[group] == index[group+1] {
-				continue
-			}
-			matches = append(matches, match{
-				start:    index[group],
-				end:      index[group+1],
-				style:    colors.style(rule.kind),
-				priority: rule.priority,
-			})
-		}
-	}
-	return renderMatches(line, matches)
 }
 
 // renderPrompt styles user@host prompts and forwards minimal shell prompts raw.
@@ -378,7 +342,7 @@ func (r *Renderer) renderPrompt(line []byte) ([]byte, int) {
 // embedded number uses the shared numeric color.
 func renderMatches(line []byte, matches []match) []byte {
 	if len(matches) == 0 {
-		return append([]byte(nil), line...)
+		return line
 	}
 	sort.Slice(matches, func(left, right int) bool {
 		if matches[left].priority != matches[right].priority {
@@ -389,58 +353,36 @@ func renderMatches(line []byte, matches []match) []byte {
 		}
 		return matches[left].end > matches[right].end
 	})
-	selected := make([]match, 0, len(matches))
-	for _, candidate := range matches {
-		if candidate.start == candidate.end || candidate.style == "" {
+	// Each byte belongs to the first (highest-priority) match covering it.
+	// Adjacent captures stay distinct even when they have the same color.
+	owners := make([]int, len(line))
+	for i, m := range matches {
+		if m.style == "" {
 			continue
 		}
-		selected = append(selected, uncoveredMatchFragments(candidate, selected)...)
+		for pos := m.start; pos < m.end; pos++ {
+			if owners[pos] == 0 {
+				owners[pos] = i + 1
+			}
+		}
 	}
-	sort.Slice(selected, func(left, right int) bool {
-		return selected[left].start < selected[right].start
-	})
-
-	rendered := make([]byte, 0, len(line)+len(selected)*len(styleReset)*2)
-	next := 0
-	for _, candidate := range selected {
-		rendered = append(rendered, line[next:candidate.start]...)
-		rendered = append(rendered, candidate.style...)
-		rendered = append(rendered, line[candidate.start:candidate.end]...)
-		rendered = append(rendered, styleReset...)
-		next = candidate.end
+	rendered := make([]byte, 0, len(line)+len(matches)*12)
+	for start := 0; start < len(line); {
+		owner := owners[start]
+		end := start + 1
+		for end < len(line) && owners[end] == owner {
+			end++
+		}
+		if owner != 0 {
+			rendered = append(rendered, matches[owner-1].style...)
+		}
+		rendered = append(rendered, line[start:end]...)
+		if owner != 0 {
+			rendered = append(rendered, styleReset...)
+		}
+		start = end
 	}
-	rendered = append(rendered, line[next:]...)
 	return rendered
-}
-
-// uncoveredMatchFragments subtracts ranges already owned by earlier,
-// higher-priority matches without discarding the candidate's remaining text.
-func uncoveredMatchFragments(candidate match, selected []match) []match {
-	fragments := []match{candidate}
-	for _, blocker := range selected {
-		next := make([]match, 0, len(fragments)+1)
-		for _, fragment := range fragments {
-			if fragment.end <= blocker.start || blocker.end <= fragment.start {
-				next = append(next, fragment)
-				continue
-			}
-			if fragment.start < blocker.start {
-				left := fragment
-				left.end = blocker.start
-				next = append(next, left)
-			}
-			if blocker.end < fragment.end {
-				right := fragment
-				right.start = blocker.end
-				next = append(next, right)
-			}
-		}
-		fragments = next
-		if len(fragments) == 0 {
-			break
-		}
-	}
-	return fragments
 }
 
 // writeAll preserves io.Writer's short-write contract for rendered output.

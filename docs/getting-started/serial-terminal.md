@@ -241,7 +241,9 @@ color-capable terminal. Use `--highlight=false` when ChannelTerm must not add pr
   unchanged.
 
 For example, in `link/ether 02:ab:34:cd:56:ef brd ff:ff:ff:ff:ff:ff` each address receives
-one color across all six octets. A service can print its name first and finish with a green
+one color across all six octets. If the device pauses halfway through the first address, that
+address may appear plain. The broadcast address after `brd` can still receive its full color.
+A service can print its name first and finish with a green
 `ok` inside the brackets. ChannelTerm adds colors only to the local display. Session buffers,
 MCP reads and bytes sent to the serial port keep their original content.
 

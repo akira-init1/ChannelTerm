@@ -105,6 +105,12 @@ payload bytes do not interleave. This does not coordinate writer intent: Session
 ownership, exclusive lease, transaction, priority, arbitration, or shell-state coordination.
 Activity records actor and confirmed bytes but actor metadata is not sent to the device.
 
+After file/debug filtering and replay, the attachment decodes visible output and applies its
+optional prompt timestamp and semantic colors. A single deadline releases both stages under the
+display lock. The highlighter retains a bounded lookbehind for regexp captures and tracks remote
+VT state across reads. Forced flushes send preceding device text to its current destination
+before local output. See the [CLI reference](../reference/cli.md#serial) for release limits.
+
 With the [local status bar](../reference/cli.md#local-status-bar) enabled, the CLI renders formatted
 output into a per-attachment virtual terminal sized to the rows above the footer. Status updates
 address only the footer and restore the device cursor. On menu entry, the coordinator suspends

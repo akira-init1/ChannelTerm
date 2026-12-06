@@ -183,8 +183,18 @@ func (p *terminalPresentation) setReviewedDisplay(key, val string, previous *boo
 		if p.renderer == nil {
 			return errors.New("this output has no color support")
 		}
-		p.highlight = val == "true"
-		return p.renderer.SetEnabled(p.highlight && !p.codec.hex)
+		want := val == "true"
+		if want == p.highlight {
+			return nil
+		}
+		if err := p.timestamps.flushPending(); err != nil {
+			return err
+		}
+		if err := p.renderer.SetEnabled(want && !p.codec.hex); err != nil {
+			return err
+		}
+		p.highlight = want
+		return nil
 	}
 	pref := terminalPreferences{encoding: p.codec.name, view: "text"}
 	if p.codec.hex {

@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
@@ -198,6 +200,112 @@ func TestPendingOutputFailureReachesCLI(t *testing.T) {
 			if !errors.Is(err, io.ErrClosedPipe) {
 				t.Fatalf("CLI error = %v, want output failure", err)
 			}
+		})
+	}
+}
+
+func TestPresentationDeadlines(t *testing.T) {
+	for _, timestamps := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var out lockedBuffer
+			var mu sync.Mutex
+			color := highlight.New(&out)
+			stamps := newPromptTimestampRenderer(terminalOutputWriter(&out, color), color.Flush, time.Now)
+			stamps.enabled = timestamps
+			stop := startPresentationFlush(ctx, &mu, stamps, color, cancel)
+			defer stop()
+			write := func(s string) {
+				mu.Lock()
+				defer mu.Unlock()
+				if err := stamps.Write([]byte(s)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("custom PS1")
+			time.Sleep(19 * time.Millisecond)
+			synctest.Wait()
+			if out.String() != "" {
+				t.Fatal("early idle release")
+			}
+			time.Sleep(time.Millisecond)
+			synctest.Wait()
+			if out.String() != "custom PS1" {
+				t.Fatal("stacked timers delayed prompt")
+			}
+			write("\n")
+			for range 5 {
+				write("x")
+				time.Sleep(10 * time.Millisecond)
+			}
+			synctest.Wait()
+			if out.String() != "custom PS1\nxxxxx" {
+				t.Fatal("continuous reads postponed the age limit")
+			}
+			write(" ERROR\n")
+			synctest.Wait()
+			if !strings.Contains(out.String(), "\x1b[") {
+				t.Fatal("lost independent match after age release")
+			}
+		})
+	}
+}
+
+func TestTimestampCannotDecorateInsideDeviceControls(t *testing.T) {
+	for _, controls := range []string{"\x1b]0;title\nroot@board:~# \x07\n", "\x1bPpayload\nroot@board:~# \x1b\\\n", "\x1b[?1049h\nroot@board:~# \x1b[?1049l\n"} {
+		var out bytes.Buffer
+		r := newPromptTimestampRenderer(func(p []byte) error { _, err := out.Write(p); return err }, nil, fixedPromptTimestampClock)
+		r.enabled = true
+		for i := 0; i < len(controls); i++ {
+			if err := r.Write([]byte(controls[i : i+1])); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.Flush()
+		if out.String() != controls {
+			t.Errorf("control payload changed: %q", out.String())
+		}
+	}
+}
+
+func TestPresentationPacedSerialReplay(t *testing.T) {
+	const line = "    link/ether aa:6d:56:8a:5a:42 brd ff:ff:ff:ff:ff:ff\r\n"
+	for _, baud := range []int{1200, 9600, 115200, 921600} {
+		t.Run(fmt.Sprint(baud), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				var out bytes.Buffer
+				var mu sync.Mutex
+				color := highlight.New(&out)
+				stamps := newPromptTimestampRenderer(terminalOutputWriter(&out, color), color.Flush, time.Now)
+				stop := startPresentationFlush(ctx, &mu, stamps, color, cancel)
+				defer stop()
+				for i := range len(line) {
+					mu.Lock()
+					err := stamps.Write([]byte(line[i : i+1]))
+					mu.Unlock()
+					if err != nil {
+						t.Fatal(err)
+					}
+					time.Sleep(10 * time.Second / time.Duration(baud)) // 8N1, ten bits per character.
+				}
+				if err := stop(); err != nil {
+					t.Fatal(err)
+				}
+				got := out.String()
+				if regexp.MustCompile("\x1b\\[[0-9;]*m").ReplaceAllString(got, "") != line {
+					t.Fatal("paced replay changed device text")
+				}
+				for _, mac := range []string{"aa:6d:56:8a:5a:42", "ff:ff:ff:ff:ff:ff"} {
+					colored := strings.Contains(got, "m"+mac+"\x1b[0m")
+					t.Logf("%d baud %s complete color=%t", baud, mac, colored)
+					if baud >= 115200 && !colored {
+						t.Fatal("short complete record lost its color")
+					}
+				}
+			})
 		})
 	}
 }
