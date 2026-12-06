@@ -8,7 +8,7 @@ async function verifyStatusTraces(traces) {
       cols: 40,
       rows: 6,
       allowProposedApi: true,
-      scrollback: 100,
+      scrollback: 20000,
     });
     terminal.open(document.getElementById("terminal"));
     const write = (data) =>
@@ -16,7 +16,7 @@ async function verifyStatusTraces(traces) {
     const line = (n) =>
       terminal.buffer.active
         .getLine(terminal.buffer.active.baseY + n)
-        ?.translateToString(true) || "";
+        ?.translateToString(true).trimEnd() || "";
     const cursor = () =>
       [terminal.buffer.active.cursorX, terminal.buffer.active.cursorY].join(
         ",",
@@ -33,6 +33,10 @@ async function verifyStatusTraces(traces) {
           name + ": footer overwritten",
         );
       }
+      if (i < steps.length - 1) {
+        const footer = line(terminal.rows - 1);
+        assert(footer.startsWith(step.resize ? "new size" : "board | user"), name + ": lost footer: " + footer);
+      }
       if (i === steps.length - 2) {
         if (name === "line") {
           assert(
@@ -42,16 +46,33 @@ async function verifyStatusTraces(traces) {
           assert(line(5).startsWith("board | user"), "scroll overwrote footer");
         }
         if (name === "wrap") {
-          assert(
-            line(4) === "x".repeat(40),
-            "long command corrupted: " + line(4),
-          );
-          assert(line(5) === "Y", "wrap-pending cursor changed: " + line(5));
+          const wrapped = Array.from({ length: 5 }, (_, row) => line(row)).indexOf("x".repeat(40));
+          assert(wrapped >= 0 && wrapped < 4, "long command corrupted");
+          assert(line(wrapped + 1) === "Y", "wrap-pending cursor changed");
         }
         if (name === "clear")
           assert(line(0) === "clear-ok", "clear-screen bytes were changed");
         if (name === "absolute")
-          assert(line(5) === "absolute-ok", "absolute cursor still restricted");
+          assert(line(4) === "absolute-ok", "absolute cursor escaped viewport");
+        if (name === "menu")
+          assert(Array.from({ length: 5 }, (_, row) => line(row)).some(row => row.includes("board> continued")), "menu consumed pending output");
+        if (name === "boot") {
+          assert(line(4) === "root@board:~#", "final prompt lost");
+          const buffer = terminal.buffer.active;
+          const history = Array.from({ length: buffer.baseY }, (_, row) => buffer.getLine(row).translateToString(true));
+          assert(history.includes("BOOT-HISTORY-FIRST"), "earlier boot output lost");
+          assert(!history.some(row => row.startsWith("board | user")), "footer leaked into history");
+          const reference = new Terminal({ cols: terminal.cols, rows: terminal.rows - 1, scrollback: 20000, allowProposedApi: true });
+          reference.open(document.createElement("div"));
+          await new Promise(resolve => reference.write(step.reference, resolve));
+          const screenLines = (term, count) => Array.from({ length: count }, (_, i) =>
+            term.buffer.active.getLine(i).translateToString(true).trimEnd());
+          const expected = screenLines(reference, reference.buffer.active.length);
+          const actual = screenLines(terminal, buffer.length - 1).slice(history.indexOf("BOOT-HISTORY-FIRST"));
+          assert(actual.length === expected.length, "boot row count: " + actual.length + " vs " + expected.length);
+          expected.forEach((row, i) => assert(actual[i] === row, "boot output differs on displayed row " + (i + 1)));
+          reference.dispose();
+        }
       }
       if (name === "alternate" && step.data.includes("alternate-ok")) {
         assert(
@@ -62,13 +83,12 @@ async function verifyStatusTraces(traces) {
       }
     }
     // Full-screen scrolling must work again after cleanup, including repeated exit.
-    await write("\u001b[6;1H\r\nRESTORED");
+    await write(`\u001b[${terminal.rows};1H\r\nRESTORED`);
     assert(
       terminal.buffer.active.type === "normal",
       name + ": left alternate screen",
     );
-    if (name !== "resize")
-      assert(line(5) === "RESTORED", name + ": scrolling region not restored");
+    assert(line(terminal.rows - 1) === "RESTORED", name + ": scrolling region not restored");
     results.push(name + " PASS");
     terminal.dispose();
     document.getElementById("terminal").replaceChildren();

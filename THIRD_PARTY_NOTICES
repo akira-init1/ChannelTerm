@@ -216,7 +216,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-github.com/lucasb-eyer/go-colorful v1.2.0 (LICENSE)
+github.com/lucasb-eyer/go-colorful v1.4.1 (LICENSE)
 
 Copyright (c) 2013 Lucas Beyer
 
@@ -654,3 +654,75 @@ implementation of Go constitutes direct or contributory patent
 infringement, or inducement of patent infringement, then any patent
 rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
+
+charm.land/cvt v1.0.0 (NOTICE; Apache License 2.0 reproduced in LICENSE)
+
+Copyright 2026 Charmbracelet, Inc.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+
+Local VT display dependencies (MIT License)
+
+github.com/charmbracelet/ultraviolet v0.0.0-20261125122737-8ed499892fb4
+Copyright (c) 2025 Charmbracelet, Inc
+
+github.com/charmbracelet/x/ansi v0.12.0
+Copyright (c) 2023 Charmbracelet, Inc.
+
+github.com/charmbracelet/colorprofile v0.4.3
+Copyright (c) 2020-2024 Charmbracelet, Inc
+
+github.com/charmbracelet/x/exp/ordered v0.1.0
+Copyright (c) 2023 Charmbracelet, Inc.
+
+github.com/charmbracelet/x/term v0.2.2
+Copyright (c) 2023 Charmbracelet, Inc.
+
+github.com/charmbracelet/x/termios v0.1.1
+Copyright (c) 2023 Charmbracelet, Inc.
+
+github.com/charmbracelet/x/windows v0.2.2
+Copyright (c) 2023 Charmbracelet, Inc.
+
+github.com/clipperhouse/displaywidth v0.11.0
+Copyright (c) 2025 Matt Sherman
+
+github.com/clipperhouse/uax29/v2 v2.7.0
+Copyright (c) 2020 Matt Sherman
+
+github.com/mattn/go-runewidth v0.0.30
+Copyright (c) 2016 Yasuhiro Matsumoto
+
+github.com/muesli/cancelreader v0.2.2
+Copyright (c) 2022 Erik Geiser and Christian Muehlhaeuser
+
+github.com/xo/terminfo v1.0.0
+Copyright (c) 2016 Anmol Sethi
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

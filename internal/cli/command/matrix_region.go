@@ -35,7 +35,14 @@ func newMatrixRegion(file *os.File, out io.Writer, path string, screen *terminal
 		path, _ = config.DefaultPath()
 	}
 	d, err := config.ReadDefaults(path)
-	return &matrixRegion{out: out, screen: screen, measure: func() (terminalinput.Size, error) { return terminalinput.ReadSize(file) }, inline: err == nil && (d.CLI.MenuRefresh == nil || *d.CLI.MenuRefresh == "inline"), color: os.Getenv("NO_COLOR") == ""}
+	measure := func() (terminalinput.Size, error) {
+		size, err := terminalinput.ReadSize(file)
+		if err == nil && screen != nil && screen.bar != nil && screen.bar.enabled() && size.Rows > 1 {
+			size.Rows--
+		}
+		return size, err
+	}
+	return &matrixRegion{out: out, screen: screen, measure: measure, inline: err == nil && (d.CLI.MenuRefresh == nil || *d.CLI.MenuRefresh == "inline"), color: os.Getenv("NO_COLOR") == ""}
 }
 
 // With an attachment, compare and write under its presentation lock. A notice

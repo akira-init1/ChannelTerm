@@ -29,88 +29,126 @@ func TestStatusBarSplitSequencesAndUnicode(t *testing.T) {
 	for split := 0; split <= len(payload); split++ {
 		var out bytes.Buffer
 		b := testStatusBar(&out)
-		if err := b.update(b.text); err != nil {
+		_, err := b.Write(payload[:split])
+		if err != nil {
 			t.Fatal(err)
 		}
-		out.Reset()
-		if _, err := b.Write(payload[:split]); err != nil {
+		_ = b.update("changed")
+		_, err = b.Write(payload[split:])
+		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.Write(payload[split:]); err != nil {
-			t.Fatal(err)
+		if got := strings.TrimRight(b.device.String(), "\n"); got != "prompt> 中文 er" {
+			t.Fatalf("split %d: %q", split, got)
 		}
-		if !b.active || !bytes.Equal(out.Bytes(), payload) {
-			t.Fatalf("split %d: %q", split, out.String())
+		if !strings.Contains(out.String(), "\x1b[?2004h") {
+			t.Fatal("lost keyboard mode")
 		}
+		_ = b.Close()
 	}
 }
 
-func TestFooterSuspendsDuringLocalMenu(t *testing.T) {
+func TestStatusBarForwardsOnlyDeviceRequestedCursorQuery(t *testing.T) {
 	var out bytes.Buffer
 	b := testStatusBar(&out)
-	if err := b.update("online"); err != nil {
+	defer b.Close()
+	_, _ = b.Write([]byte("abc\x1b[6nXYZ"))
+	if !strings.Contains(out.String(), "\x1b[1;4H\x1b[6n") {
+		t.Fatal(out.String())
+	}
+	out.Reset()
+	if err := b.update("updated"); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out.String(), "\x1b[23;1H") {
-		t.Fatal("startup moved input to bottom", out.String())
+	if strings.Contains(out.String(), "\x1b[6n") {
+		t.Fatal("status refresh queried the terminal")
 	}
+}
+
+func TestStatusBarMenuPreservesDeviceCursorAndPartialEscape(t *testing.T) {
+	var out bytes.Buffer
+	b := testStatusBar(&out)
+	defer b.Close()
+	_, _ = b.Write([]byte("board> \x1b["))
 	if err := b.setMenu(true); err != nil {
 		t.Fatal(err)
 	}
-	out.Reset()
-	_, _ = b.Write([]byte("menu\r\n"))
-	_ = b.update("updated")
-	if out.String() != "menu\r\n" {
+	_, _ = b.Write([]byte("\x1b[2Jsettings"))
+	_ = b.update("menu status")
+	if !strings.Contains(b.menuView.String(), "settings") || !strings.Contains(out.String(), "menu status") {
 		t.Fatal(out.String())
 	}
-	_ = b.setMenu(false)
-	_ = b.update("updated")
-	if !strings.Contains(out.String(), "updated") {
-		t.Fatal(out.String())
+	if err := b.setMenu(false); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = b.Write([]byte("31mred"))
+	if got := strings.TrimRight(b.device.String(), "\n"); got != "board> red" {
+		t.Fatal(got)
 	}
 }
 
-func TestStatusBarUnsupportedControlsRestoreBeforeForwarding(t *testing.T) {
-	for _, control := range []string{"\x1b[2J", "\x1b[H", "\x1b[24;1H", "\x1b[?1049h", "\x1b[?6h", "\x1b[1;24r", "\x1b]0;title\a", "\x1b7", "\x1b[" + strings.Repeat("1", 80), "\v", "\u009b2J", string([]byte{0xff})} {
-		for split := 0; split <= len(control); split++ {
-			var out bytes.Buffer
-			b := testStatusBar(&out)
-			_ = b.update(b.text)
-			out.Reset()
-			_, _ = b.Write([]byte(control[:split]))
-			_, _ = b.Write([]byte(control[split:]))
-			if b.active || !strings.HasSuffix(out.String(), control) {
-				t.Fatalf("not preserved: %q -> %q", control, out.String())
-			}
-			if strings.Index(out.String(), "\x1b[r") > len(out.String())-len(control) {
-				t.Fatal("restoration after remote control")
-			}
-			out.Reset()
-			_ = b.update("must not redraw")
-			_, _ = b.Write([]byte("full screen\x1b[H"))
-			if out.String() != "full screen\x1b[H" {
-				t.Fatal("disabled writer changed bytes")
-			}
-		}
-	}
-}
-
-func TestStatusBarResizeAndCloseDoNotEraseReflowedOutput(t *testing.T) {
+func TestStatusBarMenuFlushesDeviceTextBeforeSwitch(t *testing.T) {
 	var out bytes.Buffer
 	b := testStatusBar(&out)
-	_ = b.update(b.text)
-	out.Reset()
-	b.measure = func() (terminalinput.Size, error) { return terminalinput.Size{Columns: 100, Rows: 30}, nil }
-	_ = b.update("changed")
-	if b.active || strings.Contains(out.String(), "[24;1H") || strings.Contains(out.String(), "[2K") {
-		t.Fatal(out.String())
+	defer b.Close()
+	p := newTerminalPresentation(&out, b, b, attachmentDisplay{timestamps: true})
+	// A timestamp candidate can be awaiting the rest of the shell prompt when
+	// Ctrl+] arrives. The next local write must not take ownership of that text.
+	p.timestamps.pending = []byte("root@board")
+	if err := p.setMenu(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.writeLocal([]byte("Settings")); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.device.String(), "root@board") || strings.Contains(b.menuView.String(), "root@board") {
+		t.Fatal("pending device text moved to menu")
+	}
+}
+
+func TestStatusBarBootWrapAndScreenControls(t *testing.T) {
+	for _, cols := range []uint16{80, 120, 144, 160} {
+		var out bytes.Buffer
+		b := testStatusBar(&out)
+		b.size.Columns = cols
+		log := "Linux version " + strings.Repeat("a", 121) + "\r\nMemory: " + strings.Repeat("b", 159) + "\r\n"
+		_, err := b.Write([]byte(strings.Repeat(log, 8)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, control := range []string{"\x1b[2J\x1b[H", "\x1b[?1049h", "\x1b[999;1H", "\x1b[?1049l", "\x1b[6n", "\x1b[2J\x1b[H"} {
+			for _, c := range []byte(control) {
+				_, _ = b.Write([]byte{c})
+			}
+			_ = b.update("control observed")
+		}
+		_, _ = b.Write([]byte("root@board:~# "))
+		if !b.active || !strings.Contains(b.device.String(), "root@board:~#") || b.frame.lines[b.size.Rows-1] != "control observed" {
+			t.Fatal(cols, b.device.String())
+		}
+		_ = b.Close()
+	}
+}
+
+func TestStatusBarResizeAndClose(t *testing.T) {
+	var out bytes.Buffer
+	b := testStatusBar(&out)
+	_, _ = b.Write([]byte(strings.Repeat("boot\r\n", 22) + "board> "))
+	for _, size := range []terminalinput.Size{{Columns: 100, Rows: 30}, {Columns: 39, Rows: 3}, {Columns: 12, Rows: 1}, {Columns: 80, Rows: 24}} {
+		b.measure = func() (terminalinput.Size, error) { return size, nil }
+		if err := b.update("changed"); err != nil {
+			t.Fatal(err)
+		}
+		if b.device.Height() != max(1, int(size.Rows)-1) || !strings.Contains(b.device.String(), "board>") {
+			t.Fatal(size, b.device.String())
+		}
 	}
 	if err := b.Close(); err != nil {
 		t.Fatal(err)
 	}
-	closed := out.String()
+	n := out.Len()
 	_ = b.Close()
-	if out.String() != closed {
+	if out.Len() != n {
 		t.Fatal("duplicate cleanup wrote bytes")
 	}
 	_, _ = b.Write([]byte("after"))
@@ -140,8 +178,8 @@ func TestStatusBarRestoresEvenWhenClearingFooterFails(t *testing.T) {
 	if err := b.Close(); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "\x1b[r") {
-		t.Fatal("failed clear skipped scroll-region restoration")
+	if !strings.Contains(out.String(), "\x1b[?25h") {
+		t.Fatal("failed clear skipped cursor restoration")
 	}
 }
 
@@ -160,8 +198,8 @@ func TestStatusBarPendingTailAndConcurrentUpdates(t *testing.T) {
 	wg.Wait()
 	_, _ = b.Write([]byte("\x1b["))
 	_ = b.Close()
-	if !strings.HasSuffix(out.String(), "\x1b[") {
-		t.Fatal("incomplete original bytes lost")
+	if strings.HasSuffix(out.String(), "\x1b[") {
+		t.Fatal("incomplete device escape leaked into the shell")
 	}
 	var untouched bytes.Buffer
 	neverStarted := testStatusBar(&untouched)
@@ -216,6 +254,7 @@ func TestStatusBarPollingCancellationAndUnknownState(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
+	defer b.Close()
 	stop()
 	if strings.Contains(out.String(), "secret diagnostic") {
 		t.Fatal("raw diagnostic exposed")
@@ -273,11 +312,11 @@ func TestStatusBarKeepsIndependentMCPOutputAndInputRaw(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer observer.Close()
-	raw := []byte("board> 中文\r\n")
+	raw := []byte("\x1b[2J" + strings.Repeat("boot ", 22) + "\r\nboard> 中文\r\n")
 	host.device.emit(raw)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	chunk, err := attached.ReadOutput(ctx, 0, 128)
+	chunk, err := attached.ReadOutput(ctx, 0, len(raw))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,11 +333,11 @@ func TestStatusBarKeepsIndependentMCPOutputAndInputRaw(t *testing.T) {
 	if _, err = b.Write(chunk.Data); err != nil {
 		t.Fatal(err)
 	}
-	observed, err := observer.ReadOutput(ctx, 0, 128)
+	observed, err := observer.ReadOutput(ctx, 0, len(raw))
 	if err != nil || !bytes.Equal(observed.Data, raw) {
 		t.Fatalf("independent output = %q: %v", observed.Data, err)
 	}
-	input := []byte("echo 中文\r")
+	input := []byte("echo 中文\r\r\r")
 	if _, err = attached.Write(session.WriteRequest{Actor: session.ActorUser, Data: input}); err != nil {
 		t.Fatal(err)
 	}
@@ -313,8 +352,9 @@ func TestStatusBarLargeHorizontalCountCannotOverflow(t *testing.T) {
 	if _, err := b.Write([]byte("prefix\x1b[9223372036854775807CX")); err != nil {
 		t.Fatal(err)
 	}
-	if b.active {
-		t.Fatal("right edge must downgrade even for huge CSI counts")
+	defer b.Close()
+	if !b.active || b.device.CursorPosition().X >= b.device.Width() {
+		t.Fatal("right edge escaped the viewport")
 	}
 }
 
@@ -352,17 +392,20 @@ func TestStatusBarInputPermissionRequiresMatchingOpenSnapshot(t *testing.T) {
 // independent xterm display checks. Ordinary Go tests need no Electron runtime.
 func TestStatusBarVTTrace(t *testing.T) {
 	type step struct {
-		Data   string `json:"data"`
-		Update bool   `json:"update,omitempty"`
-		Resize bool   `json:"resize,omitempty"`
+		Data      string `json:"data"`
+		Update    bool   `json:"update,omitempty"`
+		Resize    bool   `json:"resize,omitempty"`
+		Reference string `json:"reference,omitempty"`
 	}
 	traces := map[string][]step{}
-	for _, name := range []string{"line", "wrap", "clear", "absolute", "alternate", "resize"} {
+	for _, name := range []string{"line", "wrap", "clear", "absolute", "alternate", "resize", "menu", "boot"} {
 		var out bytes.Buffer
 		b := testStatusBar(&out)
 		b.size = terminalinput.Size{Columns: 40, Rows: 6}
+		var reference string
 		emit := func(update, resize bool) {
-			traces[name] = append(traces[name], step{out.String(), update, resize})
+			traces[name] = append(traces[name], step{Data: out.String(), Update: update, Resize: resize, Reference: reference})
+			reference = ""
 			out.Reset()
 		}
 		_ = b.update("board | user | input allowed")
@@ -377,13 +420,34 @@ func TestStatusBarVTTrace(t *testing.T) {
 		case "line":
 			_, _ = b.Write([]byte("\r\n" + strings.Repeat("log\r\n", 20) + "final> 中文"))
 		case "wrap":
-			_, _ = b.Write([]byte("\r\n" + strings.Repeat("x", 40) + "Y"))
+			_, _ = b.Write([]byte("\r\n" + strings.Repeat("x", 40)))
+			_ = b.update("board | user | typing")
+			_, _ = b.Write([]byte("Y"))
 		case "clear":
 			_, _ = b.Write([]byte("\x1b[2J\x1b[Hclear-ok"))
 		case "absolute":
 			_, _ = b.Write([]byte("\x1b[6;1Habsolute-ok"))
 		case "alternate":
 			_, _ = b.Write([]byte("\x1b[?1049h\x1b[Halternate-ok"))
+		case "menu":
+			_, _ = b.Write([]byte("\r\nboard> \x1b["))
+			_ = b.setMenu(true)
+			_, _ = b.Write([]byte("Settings"))
+			_ = b.update("board | user | menu")
+			emit(false, false)
+			_ = b.setMenu(false)
+			_, _ = b.Write([]byte("31mcontinued"))
+		case "boot":
+			log := []byte(strings.Repeat("Linux version "+strings.Repeat("L", 121)+"\r\nMemory: "+strings.Repeat("M", 159)+"\r\n", 12))
+			if path := os.Getenv("CHANNELTERM_TEST_BOOT_TRANSCRIPT"); path != "" {
+				data, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				log = bytes.ReplaceAll(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n")), []byte("\n"), []byte("\r\n"))
+			}
+			reference = "BOOT-HISTORY-FIRST\r\n" + string(log) + "\r\nroot@board:~# \r\nroot@board:~# "
+			_, _ = b.Write([]byte("\r\n" + reference))
 		case "resize":
 			b.measure = func() (terminalinput.Size, error) { return terminalinput.Size{Columns: 60, Rows: 10}, nil }
 			_ = b.update("new size")

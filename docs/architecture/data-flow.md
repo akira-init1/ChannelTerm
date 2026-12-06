@@ -53,7 +53,8 @@ flowchart TB
     application --> cli["CLI cursor"]
     application --> mcp["MCP cursor"]
     cli --> presentation["Optional prompt timestamps<br/>and ANSI highlighting"]
-    presentation --> stdout["stdout"]
+    presentation --> display["Local device viewport and status row, when enabled"]
+    display --> stdout["stdout"]
     mcp --> result["utf8 / hex / base64 result"]
 ```
 
@@ -103,6 +104,11 @@ cursor path. Session serializes each complete write, including short-write retri
 payload bytes do not interleave. This does not coordinate writer intent: Session provides no writer
 ownership, exclusive lease, transaction, priority, arbitration, or shell-state coordination.
 Activity records actor and confirmed bytes but actor metadata is not sent to the device.
+
+With the [local status bar](../reference/cli.md#local-status-bar) enabled, the CLI renders formatted
+output into a per-attachment virtual terminal sized to the rows above the footer. Status updates
+address only the footer and restore the device cursor. The local menu uses a separate virtual
+terminal while the device display is paused. Both write through the same local display lock.
 
 The local Matrix renderer owns only complete, visible menu lines. Attachment output shares the presentation lock and invalidates the menu position when another writer moves the cursor. Explicit line breaks preserve grapheme clusters and leave the right margin free. Receipts, untracked cursor movement and geometry changes start a new region. Redirected streams bypass the renderer.
 

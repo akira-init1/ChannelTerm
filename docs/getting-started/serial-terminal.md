@@ -202,6 +202,10 @@ an output gap. Rows may end at read boundaries. Local escape commands, including
 available. Return to `--view text` to type into the terminal. File transfers, Host buffers,
 MCP results, and other clients retain their original bytes regardless of these settings.
 
+During interactive use, boot logs and the device prompt share the rows above the local status bar.
+Long lines, device screen clears, and returning from `Ctrl+]` keep the footer visible. See the
+[local status bar](../reference/cli.md#local-status-bar) for display sizing and native output mode.
+
 ## Local highlighting
 
 `serial` and `attach` enable semantic highlighting by default when stdout is a

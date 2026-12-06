@@ -83,6 +83,22 @@ func (p *terminalPresentation) resetOutput() {
 	p.codec.resetOutput()
 }
 
+// setMenu flushes pending device text into its own viewport before the first
+// menu frame. Keep partial transport characters in the streaming decoder.
+func (p *terminalPresentation) setMenu(menu bool) error {
+	if p.bar == nil {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if menu {
+		if err := p.timestamps.Flush(); err != nil {
+			return err
+		}
+	}
+	return p.bar.setMenu(menu)
+}
+
 func (p *terminalPresentation) writeLocal(data []byte) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()

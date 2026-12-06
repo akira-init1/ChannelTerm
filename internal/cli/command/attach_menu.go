@@ -242,11 +242,7 @@ func (d *attachInputDispatcher) settingsPage(c matrixConsole) error {
 			barKind := interactive.ReadOnly
 			if screen.bar != nil {
 				screen.bar.mu.Lock()
-				if screen.bar.disabled == "" {
-					status, barKind = onOff(screen.bar.active), interactive.Boolean
-				} else {
-					status += " (" + screen.bar.disabled + ")"
-				}
+				status, barKind = onOff(screen.bar.active), interactive.Boolean
 				screen.bar.mu.Unlock()
 			}
 			highlightKind, high := interactive.ReadOnly, "Unavailable"

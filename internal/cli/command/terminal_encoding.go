@@ -21,7 +21,7 @@ type terminalPreferences struct {
 
 func defineTerminalFlags(flags *flag.FlagSet) *terminalPreferences {
 	p := &terminalPreferences{}
-	flags.BoolVar(&p.statusBar, "status-bar", true, "local interactive status bar; disables on complex VT/Unicode, long lines or resize")
+	flags.BoolVar(&p.statusBar, "status-bar", true, "reserve the bottom row for local interactive status")
 	flags.StringVar(&p.encoding, "encoding", "utf-8", "client-local terminal encoding: "+terminalEncodingNames())
 	flags.StringVar(&p.view, "view", "text", "terminal display: text or read-only hex (client-local)")
 	flags.StringVar(&p.description, "description", "", "local connection description; not sent to the device or saved in Host metadata")

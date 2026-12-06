@@ -649,7 +649,7 @@ channelterm serial [PORT] [--profile NAME] [options]
 | `-f`, `--flow-control` | `none` | `none`, `software` (XON/XOFF), or `hardware` (RTS/CTS); peer settings and wiring must match. |
 | `--wake` | false | Sends one carriage return after a newly opened Session connects. |
 | `--highlight` | true | Style plain text; use `--highlight=false` to disable it. |
-| `--status-bar` | true | Local interactive line-mode footer; see [status bar limits](#local-status-bar). |
+| `--status-bar` | true | Reserve one row for [local interactive status](#local-status-bar). |
 | `--encoding`, `--view`, `--description` | UTF-8 text, no description | Client-local terminal presentation; see [encoding and hex view](../getting-started/serial-terminal.md#character-encoding-description-and-hexadecimal-view). |
 | `--profile` | none | Name or CP-ID from the sibling serial profile file. |
 | `--config` | default path | Alternate TOML configuration path. Reads built-in defaults when the file is absent. |
@@ -1154,7 +1154,7 @@ The footer requires real interactive stdin/stdout, ANSI support, a known size of
 Use `--status-bar=false` to retain ordinary presentation. Pipes, redirected output and JSON
 commands receive no footer or extra status polling. This preference is not persisted.
 
-In an ordinary primary screen, the CLI reserves one local bottom row. Shared attachments show a
+The CLI reserves the bottom row of the local window. Shared attachments show a
 bounded target name/reference, controller kind/name, control state, caller-relative input permission,
 AI pause and current operation when present, followed by the local menu hint.
 Long status text is truncated to available cells. Direct private serial instead identifies its local
@@ -1162,20 +1162,21 @@ target and lack of shared control; hex view remains read-only. Status observatio
 public Session list once per second with a 750 ms request deadline. Failures replace stale state
 with unknown; this display never grants input permission, acquires control or renews an operation.
 
-This is a **limited line-mode footer**, not a complete terminal screen emulator. Ordinary text,
-Chinese characters, colors, horizontal editing and line erasure are supported. Before clear-screen,
-absolute positioning, alternate screens, other unsupported controls, complex combining/format
-Unicode or a line filling the rightmost cell, the CLI removes the footer and restores full-screen
-scrolling, then forwards the original bytes. A size change or unavailable geometry also disables it;
-after terminal reflow an old footer may remain in scrollback, since erasing guessed coordinates could
-erase device text. It stays disabled until reattachment. The reason is printed on exit to avoid
-inserting notices during interaction. Exit restores scrolling and flushes any
-incomplete display sequence. Launch from an ordinary primary screen; use the opt-out for other modes.
+Device output is rendered in the rows above the footer. Long boot messages wrap there. Clear-screen,
+cursor positioning and alternate-screen programs use that same area. Updating status preserves the
+device cursor and its next wrap, including halfway through a split escape sequence. Scrolled primary
+screen lines are available in the local terminal's scrollback. The local menu has its own screen.
+Returning restores the device screen before buffered output resumes.
+
+Resizing adjusts the upper screen and moves the footer to the new bottom row. A one-row window
+uses that row for device output until space returns. A narrower screen clips existing cells at the
+new width. The native terminal still handles standard device status, cursor-position and identity
+queries. Use `--status-bar=false` for terminal-specific extensions that require native passthrough.
 
 The coordinator only serializes this CLI's local display. It adds nothing to device writes, Session
 history, MCP reads or stored raw logs, and it does not consume keyboard bytes or replay input.
 It preserves existing SSH PTY dimensions and resize ownership; observers do not gain resize rights.
-Full-screen programs continue without a fixed footer after downgrade. Native IME and terminal-specific
+Native IME and terminal-specific
 rendering require the [separate terminal checks](../development/building-and-testing.md#cli-status-bar-checks).
 
 ## `events`

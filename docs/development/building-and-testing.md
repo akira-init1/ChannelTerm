@@ -431,7 +431,7 @@ for Windows/WSL2/Linux-board acceptance and record each tested board and archite
 
 ## CLI status bar checks
 
-Ordinary Go tests cover split UTF-8/ANSI, bounded buffering, unsupported-control downgrade,
+Ordinary Go tests cover split UTF-8/ANSI, device and menu screen isolation, wrapping,
 concurrent output/status updates, cleanup failures, canceled/failed polling, registration identity,
 pipe opt-out and unchanged independent MCP output/input. They need no physical ports or credentials.
 The footer is local presentation; no Go build or ordinary test depends on Electron.
@@ -465,9 +465,10 @@ node -e "const e={...process.env};delete e.ELECTRON_RUN_AS_NODE;require('child_p
 ```
 
 This feeds the production coordinator's bytes into pinned xterm and checks cursor preservation,
-scrolling, Chinese text, long-line wrap, clear/absolute/alternate-screen downgrade, resize and restored
-scroll margins. It verifies the [limited contract](../reference/cli.md#local-status-bar), not a footer
-surviving full-screen programs. Separately test real terminals with interactive editing, IME, Ctrl+C,
+scrollback, Chinese text, wrap across status updates, clear-screen, absolute cursor addressing,
+alternate screens, menu return, resize and cleanup. Set `CHANNELTERM_TEST_BOOT_TRANSCRIPT` to a
+local UTF-8 text capture when exporting traces to exercise that boot log as well. See the
+[local status bar](../reference/cli.md#local-status-bar). Separately test real terminals with interactive editing, IME, Ctrl+C,
 `Ctrl+] q Enter`, EOF and connection failure. Record emulator/OS/version, expected versus actual output,
 and use `--status-bar=false` as the ordinary-presentation recovery path.
 

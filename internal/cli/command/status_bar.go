@@ -6,33 +6,33 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/ansi/parser"
 	"github.com/muesli/termenv"
 	"golang.org/x/term"
 )
 
-// statusBar is a local, line-oriented output coordinator, not a VT emulator.
-// Its lock serializes every display byte and status update. It buffers at most
-// one incomplete UTF-8/CSI unit; unknown controls permanently restore full-screen
-// output before forwarding the original bytes. It never receives device input.
+// statusBar serializes local display updates. Device output and the local menu
+// have separate terminal state so neither can consume the other's escape bytes.
 type statusBar struct {
-	column                        int
-	failure                       error
-	mu                            sync.Mutex
-	output                        io.Writer
-	size                          terminalinput.Size
-	measure                       func() (terminalinput.Size, error)
-	pending                       []byte
-	observedTail                  []byte
-	active, started, closed, menu bool
-	text, disabled                string
+	mu                   sync.Mutex
+	output               io.Writer
+	size                 terminalinput.Size
+	measure              func() (terminalinput.Size, error)
+	device, menuView     *statusViewport
+	frame                statusFrame
+	passthrough          *ansi.Parser
+	nativeAlternate      bool
+	active, closed, menu bool
+	text                 string
+	footer               string
+	failure              error
 }
 
 // newConsoleStatusBar requires real interactive input/output and known geometry.
@@ -48,20 +48,6 @@ func newConsoleStatusBar(input io.Reader, output io.Writer, enabled bool) *statu
 		return nil
 	}
 	return &statusBar{output: output, size: size, measure: func() (terminalinput.Size, error) { return terminalinput.ReadSize(out) }, active: enabled, text: "Control unknown | Ctrl+] Menu"}
-}
-
-// Reserve the footer without placing the terminal cursor at the bottom of an
-// otherwise empty window. CUU followed by IND keeps a cursor already in the
-// scrolling region in place and scrolls a bottom-row cursor into that region.
-func (b *statusBar) startLocked() error {
-	if b.started || !b.active || b.menu {
-		return nil
-	}
-	b.started = true
-	if err := writeAll(b.output, []byte(fmt.Sprintf("\r\n\x1b7\x1b[1;%dr\x1b8\x1b[1A\x1bD", b.size.Rows-1))); err != nil {
-		return err
-	}
-	return b.drawLocked(b.text)
 }
 
 func statusCells(text string, width int) string {
@@ -82,338 +68,231 @@ func statusCells(text string, width int) string {
 	return s.String()
 }
 
-func (b *statusBar) drawLocked(text string) error {
-	// DECSC/DECRC preserve cursor and rendition, but not reliably wrap-pending
-	// state. trackUnit exits before that state; the footer also leaves a cell free.
-	return writeAll(b.output, []byte(fmt.Sprintf("\x1b7\x1b[%d;1H\x1b[0m\x1b[2K%s\x1b8", b.size.Rows, statusCells(text, int(b.size.Columns)-1))))
+func (b *statusBar) view() *statusViewport {
+	if b.menu {
+		return b.menuView
+	}
+	return b.device
 }
 
-func (b *statusBar) disableLocked(reason string, resized bool) error {
-	if !b.active {
-		return nil
-	}
-	b.active = false
-	b.disabled = reason
-	if !b.started {
-		return nil
-	}
-	var noticeErr error
-	if !resized {
-		noticeErr = b.drawLocked("")
-	}
-	// Resizing may already have reflowed the footer into scrollback: never erase
-	// guessed coordinates, which could now contain device text.
-	return errors.Join(noticeErr, writeAll(b.output, []byte("\x1b7\x1b[r\x1b8")))
-}
-
-func (b *statusBar) checkSizeLocked() error {
-	if b.active && b.measure != nil {
+// prepareLocked measures the physical terminal and sizes both logical screens.
+// A one-row window gives its only row to the device until space returns.
+func (b *statusBar) prepareLocked() (bool, error) {
+	changed := false
+	if b.measure != nil {
 		size, err := b.measure()
-		if err != nil || size != b.size {
-			return b.disableLocked("terminal resized or size unavailable", true)
+		if err == nil && size.Columns > 0 && size.Rows > 0 && size.Columns <= 1000 && size.Rows <= 1000 && size != b.size {
+			b.size = size
+			changed = true
 		}
 	}
-	return nil
+	rows := max(1, int(b.size.Rows)-1)
+	cols := int(b.size.Columns)
+	if b.device == nil {
+		b.device = newStatusViewport(cols, rows)
+		// Move existing shell output into native scrollback before taking the display.
+		if err := writeAll(b.output, []byte(strings.Repeat("\r\n", int(b.size.Rows)))); err != nil {
+			return false, err
+		}
+		changed = true
+	}
+	if b.menu && b.menuView == nil {
+		b.menuView = newStatusViewport(cols, rows)
+		changed = true
+	}
+	if changed {
+		b.footer = statusCells(b.text, cols-1)
+		for _, v := range []*statusViewport{b.device, b.menuView} {
+			if v != nil && (v.Width() != cols || v.Height() != rows) {
+				v.resize(cols, rows)
+			}
+		}
+		b.frame.lines = nil
+	}
+	return changed, nil
 }
 
-// statusUnit classifies a complete safe display unit. Zero means incomplete;
-// negative means unsupported. CSI limits prevent unbounded pending storage.
-func statusUnit(p []byte) int {
-	if p[0] == 0x1b {
-		if len(p) == 1 {
-			return 0
-		}
-		if p[1] != '[' {
-			return -1
-		}
-		for i := 2; i < len(p); i++ {
-			c := p[i]
-			if i >= 64 {
-				return -1
-			}
-			if c >= 0x40 && c <= 0x7e {
-				args := string(p[2:i])
-				if (c == 'h' || c == 'l') && args == "?2004" {
-					return i + 1
-				}
-				if c != 'm' && c != 'K' && c != 'C' && c != 'D' && c != 'G' {
-					return -1
-				}
-				for _, a := range args {
-					if (a < '0' || a > '9') && a != ';' && (c != 'm' || a != ':') {
-						return -1
-					}
-				}
-				return i + 1
-			}
-			if c < 0x20 || c > 0x3f {
-				return -1
-			}
-		}
-		return 0
-	}
-	if p[0] < 0x20 || p[0] == 0x7f {
-		switch p[0] {
-		case 0, 7, 8, 9, 10, 13, 127:
-			return 1
-		default:
-			return -1
-		}
-	}
-	if !utf8.FullRune(p) {
-		return 0
-	}
-	r, n := utf8.DecodeRune(p)
-	if r == utf8.RuneError && n == 1 || r >= 0x80 && r <= 0x9f {
-		return -1
-	}
-	return n
+func (b *statusBar) paintLocked() error {
+	return writeAll(b.output, []byte(b.frame.paint(b.view(), int(b.size.Rows), b.footer, b.menu)))
 }
 
-// trackUnit conservatively avoids wrap-pending cursor state: real terminals may
-// lose it across DECSC/DECRC. Give the full screen back before the last cell is
-// filled. Non-ASCII cells count as two; combining/format sequences downgrade
-// rather than pretending this small coordinator implements grapheme reflow.
-func (b *statusBar) trackUnit(p []byte) bool {
-	if p[0] == 0x1b {
-		final := p[len(p)-1]
-		if final == 'C' || final == 'D' || final == 'G' {
-			arg := strings.Split(string(p[2:len(p)-1]), ";")[0]
-			n, err := strconv.Atoi(arg)
-			if err != nil && arg != "" {
-				return false
-			}
-			if n == 0 {
-				n = 1
-			}
-			// Clamp before arithmetic: untrusted CSI counts may approach MaxInt.
-			n = min(n, int(b.size.Columns))
-			switch final {
-			case 'C':
-				b.column = min(int(b.size.Columns)-1, b.column+n)
-			case 'D':
-				b.column = max(0, b.column-n)
-			case 'G':
-				b.column = min(int(b.size.Columns)-1, n-1)
-			}
-		}
-		return true
-	}
-	switch p[0] {
-	case '\r':
-		b.column = 0
-		return true
-	case '\b':
-		b.column = max(0, b.column-1)
-		return true
-	case '\t':
-		b.column = min(int(b.size.Columns)-1, (b.column/8+1)*8)
-		return true
-	case 0, 7, 10, 127:
-		return true
-	}
-	r, _ := utf8.DecodeRune(p)
-	if unicode.Is(unicode.M, r) || unicode.Is(unicode.Cf, r) {
-		return false
-	}
-	width := 1
-	if r > 127 {
-		width = 2
-	}
-	if b.column+width >= int(b.size.Columns) {
-		return false
-	}
-	b.column += width
-	return true
-}
-
-// Write forwards presentation bytes unchanged apart from local footer controls.
-// Once disabled, no parser or redraw can alter subsequent full-screen output.
 func (b *statusBar) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
+		return b.output.Write(p)
+	}
+	if !b.active {
 		n, err := b.output.Write(p)
+		b.observePassthrough(p[:n])
 		return n, err
 	}
-	if err := b.checkSizeLocked(); err != nil {
+	if _, err := b.prepareLocked(); err != nil {
 		return 0, err
 	}
-	if err := b.startLocked(); err != nil {
-		return 0, err
-	}
-	data := append(b.pending, p...)
-	b.pending = nil
-	if b.menu {
-		return len(p), writeAll(b.output, data)
-	}
-	if b.closed || !b.active {
-		b.observeDisabled(data)
-		if err := writeAll(b.output, data); err != nil {
-			return 0, err
+	// Bound the amount of screen history accumulated between paints even when a
+	// caller supplies a complete boot transcript in a single write.
+	written := 0
+	for len(p) > 0 {
+		n := min(4096, len(p))
+		if _, err := b.view().Write(p[:n]); err != nil {
+			return written, err
 		}
-		return len(p), nil
-	}
-	pos := 0
-	for pos < len(data) {
-		n := statusUnit(data[pos:])
-		if n == 0 {
-			break
+		if err := b.paintLocked(); err != nil {
+			return written, err
 		}
-		reason := "unsupported terminal control"
-		if n > 0 && !b.trackUnit(data[pos:pos+n]) {
-			n = -1
-			reason = "line reached right edge or complex Unicode"
-		}
-		if n < 0 {
-			if err := writeAll(b.output, data[:pos]); err != nil {
-				return 0, err
-			}
-			if err := b.disableLocked(reason, false); err != nil {
-				return 0, err
-			}
-			if err := writeAll(b.output, data[pos:]); err != nil {
-				return 0, err
-			}
-			return len(p), nil
-		}
-		pos += n
+		written += n
+		p = p[n:]
 	}
-	if err := writeAll(b.output, data[:pos]); err != nil {
-		return 0, err
-	}
-	b.pending = append([]byte(nil), data[pos:]...)
-	return len(p), nil
+	return written, nil
 }
 
 func (b *statusBar) update(text string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.closed || !b.active || b.menu {
+	if b.closed || !b.active {
 		return nil
 	}
-	if err := b.checkSizeLocked(); err != nil {
+	changed, err := b.prepareLocked()
+	if err != nil {
 		return err
 	}
-	if !b.active {
-		return nil
-	}
-	if err := b.startLocked(); err != nil {
-		return err
-	}
-	if b.text == text {
+	if text == b.text && !changed {
 		return nil
 	}
 	b.text = text
-	return b.drawLocked(text)
+	b.footer = statusCells(text, int(b.size.Columns)-1)
+	if changed {
+		return b.paintLocked()
+	}
+	if b.size.Rows < 2 {
+		return nil
+	}
+	var frame strings.Builder
+	paintStatusRow(&frame, int(b.size.Rows), b.footer)
+	b.view().cursor(&frame)
+	if len(b.frame.lines) == int(b.size.Rows) {
+		b.frame.lines[len(b.frame.lines)-1] = b.footer
+	}
+	return writeAll(b.output, []byte(frame.String()))
 }
 
-// setMenu releases the footer while local prompts own the screen. Keep the
-// user's preference independent so Settings can change it during the pause.
 func (b *statusBar) setMenu(menu bool) error {
 	if b == nil {
 		return nil
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.menu == menu {
+	if b.menu == menu || b.closed {
 		return nil
 	}
-	if err := b.checkSizeLocked(); err != nil {
-		return err
-	}
 	b.menu = menu
-	if menu && b.active && b.started {
-		err := errors.Join(b.drawLocked(""), writeAll(b.output, []byte("\x1b7\x1b[r\x1b8")))
-		b.started = false
-		b.column = 0
-		// An unfinished device escape cannot safely be interleaved with menu text.
-		if len(b.pending) > 0 {
-			b.active = false
-			b.disabled = "incomplete terminal sequence at menu entry"
-			err = errors.Join(err, writeAll(b.output, b.pending))
-			b.pending = nil
-		}
+	if !b.active {
+		return nil
+	}
+	if _, err := b.prepareLocked(); err != nil {
 		return err
 	}
-	return nil
+	if !menu && b.menuView != nil {
+		b.menuView.close()
+		b.menuView = nil
+	}
+	b.frame.lines = nil
+	return b.paintLocked()
 }
 
-// setEnabled releases the reserved row on request. Reactivation requires a
-// known primary-screen state; an unsupported device sequence requires reattach.
+// Track only the native alternate screen and incomplete control sequences during
+// opt-out. A Settings change may take ownership at the next normal-screen boundary.
+func (b *statusBar) observePassthrough(p []byte) {
+	if b.passthrough == nil {
+		b.passthrough = ansi.NewParser()
+		b.passthrough.SetDataSize(1)
+		b.passthrough.SetHandler(ansi.Handler{
+			HandleCsi: func(cmd ansi.Cmd, params ansi.Params) {
+				set := int(cmd) == ansi.Command('?', 0, 'h')
+				if !set && int(cmd) != ansi.Command('?', 0, 'l') {
+					return
+				}
+				for _, p := range params {
+					switch p.Param(0) {
+					case 47, 1047, 1049:
+						b.nativeAlternate = set
+					}
+				}
+			},
+			HandleEsc: func(cmd ansi.Cmd) {
+				if cmd == 'c' {
+					b.nativeAlternate = false
+				}
+			},
+		})
+	}
+	for _, c := range p {
+		b.passthrough.Advance(c)
+	}
+}
+
 func (b *statusBar) setReviewedEnabled(want bool, previous *bool) error {
 	if b == nil {
 		return errors.New("status bar requires an interactive ANSI terminal with known dimensions")
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if previous != nil && (b.active != *previous || b.closed || b.disabled != "") {
+	if b.closed || previous != nil && b.active != *previous {
 		return errDisplayChanged
 	}
 	if b.active == want {
 		return nil
 	}
-	if b.closed || b.disabled != "" {
-		return fmt.Errorf("status bar unavailable: %s", b.disabled)
+	if want && (b.nativeAlternate || b.passthrough != nil && b.passthrough.State() != parser.GroundState) {
+		return errors.New("wait for the primary screen and a complete display sequence before enabling the status bar")
 	}
-	if want {
-		if len(b.observedTail) > 0 {
-			return errors.New("incomplete terminal sequence; retry after more output")
-		}
-		b.active = true
-		if err := b.checkSizeLocked(); err != nil {
-			return err
-		}
-		if !b.active {
-			return errors.New(b.disabled)
-		}
-		return b.startLocked()
+	b.active = want
+	if !want {
+		return b.releaseLocked()
 	}
-	if err := b.disableLocked("", false); err != nil {
+	if _, err := b.prepareLocked(); err != nil {
 		return err
 	}
-	b.started = false
-	b.observedTail = append(b.observedTail[:0], b.pending...)
-	err := writeAll(b.output, b.pending)
-	b.pending = nil
-	return err
-}
-
-// observeDisabled never delays or transforms output while the operator has the
-// footer off. Retain only an incomplete display unit for a later safety check.
-func (b *statusBar) observeDisabled(data []byte) {
-	if b.disabled != "" {
-		return
-	}
-	buf := data
-	if len(b.observedTail) > 0 {
-		buf = append(b.observedTail, data...)
-		b.observedTail = nil
-	}
-	for len(buf) > 0 {
-		n := statusUnit(buf)
-		if n == 0 {
-			b.observedTail = append([]byte(nil), buf...)
-			return
-		}
-		if n < 0 {
-			b.disabled = "unsupported terminal control"
-			return
-		}
-		// Starting the footer moves the cursor to a known empty line, so
-		// ordinary wrapping while it is off does not require tracking columns.
-		buf = buf[n:]
-	}
+	return b.paintLocked()
 }
 
 func (b *statusBar) enabled() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.active && !b.closed && !b.menu
+	return b.active && !b.closed
 }
 
-// Close restores the full scrolling region exactly once and flushes incomplete
-// device bytes only after restoration. The underlying output stays caller-owned.
+func (b *statusBar) releaseLocked() error {
+	if b.device == nil {
+		return nil
+	}
+	changed, err := b.prepareLocked()
+	if err == nil && changed {
+		err = b.paintLocked()
+	}
+	var cleanup strings.Builder
+	b.frame.syncModes(&cleanup, nil)
+	if b.frame.alternate {
+		cleanup.WriteString("\x1b[?1049l")
+	}
+	if b.size.Rows > 1 {
+		fmt.Fprintf(&cleanup, "\x1b7\x1b[%d;1H\x1b[0m\x1b[2K\x1b8", b.size.Rows)
+	}
+	err = errors.Join(err, writeAll(b.output, []byte(cleanup.String())))
+	// Restore typing visibility even after a failed screen cleanup.
+	err = errors.Join(err, writeAll(b.output, []byte("\x1b[?25h")))
+	b.device.close()
+	b.device = nil
+	if b.menuView != nil {
+		b.menuView.close()
+		b.menuView = nil
+	}
+	b.frame = statusFrame{}
+	return err
+}
+
+// Close releases local screen state and leaves the caller's output open.
 func (b *statusBar) Close() error {
 	if b == nil {
 		return nil
@@ -424,18 +303,7 @@ func (b *statusBar) Close() error {
 		return nil
 	}
 	b.closed = true
-	err := errors.Join(b.failure, b.checkSizeLocked())
-	if b.started && b.active {
-		err = errors.Join(err, b.drawLocked(""), writeAll(b.output, []byte("\x1b7\x1b[r\x1b8")))
-	}
-	b.active = false
-	tail := b.pending
-	b.pending = nil
-	err = errors.Join(err, writeAll(b.output, tail))
-	if b.disabled != "" && b.started {
-		err = errors.Join(err, writeAll(b.output, []byte("\r\n[ChannelTerm] Status bar disabled: "+b.disabled+". Reattach to enable it again.\r\n")))
-	}
-	return err
+	return errors.Join(b.failure, b.releaseLocked())
 }
 
 // runStatusBar polls only public observations, never an input/control/lease API.
