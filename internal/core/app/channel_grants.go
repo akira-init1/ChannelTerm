@@ -11,6 +11,13 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
+// ReviewedTerminalOperation applies a signed change to an explicitly reviewed
+// subset of registration-scoped terminal grants. Older Hosts reject the operation.
+const ReviewedTerminalOperation = "terminal.reviewed"
+
+// ErrGrantReviewChanged indicates that the reviewed grant or Agent changed before publication.
+var ErrGrantReviewChanged = errors.New("reviewed terminal permissions or Agent changed; refresh and review")
+
 // BusinessGrantRequest addresses one Agent's business operations on a saved
 // Channel, live Session or dedicated file profile. Grants pin reviewed targets
 // and registration-scoped requests carry their generation.
@@ -28,6 +35,10 @@ type BusinessGrantRequest struct {
 	Registration  string               `json:"registration_generation,omitempty"`
 	Target        *config.SavedChannel `json:"target,omitempty"`
 	Root          string               `json:"root,omitempty"`
+	// ReviewedAgentRevision binds the displayed identity and admission to its issuance.
+	ReviewedAgentRevision string `json:"reviewed_agent_revision,omitempty"`
+	// ReviewedTerminal binds each participating operation to its configured old value.
+	ReviewedTerminal map[string]bool `json:"reviewed_terminal,omitempty"`
 }
 
 // BusinessGrantView distinguishes the configured records from operations
@@ -112,6 +123,22 @@ func (q BusinessGrantRequest) validateEdit(view BusinessGrantView) error {
 	if q.ExecutorID != "" && q.ExecutorID != view.ExecutorID {
 		return errors.New("requested executor does not own this management endpoint")
 	}
+	if q.Operation == ReviewedTerminalOperation {
+		if len(q.ReviewedTerminal) == 0 || q.Lifetime != "temporary" || q.Registration == "" || q.SSHProfile != "" ||
+			(q.Action != "grant" && q.Action != "revoke") || q.ProfileTarget != nil || q.Root != "" {
+			return errors.New("reviewed terminal permissions require temporary grants on a live registration")
+		}
+		if q.ChannelID != "" && (q.Target == nil || *q.Target != view.Channel) {
+			return errors.New("reviewed Channel target changed")
+		}
+		for op := range q.ReviewedTerminal {
+			if !strings.HasPrefix(op, "terminal.") || !slices.Contains(view.Supported, op) {
+				return errors.New("unsupported reviewed terminal permission")
+			}
+		}
+	} else if q.ReviewedTerminal != nil || q.ReviewedAgentRevision != "" {
+		return errors.New("unexpected reviewed terminal permissions")
+	}
 	if q.Action == "inspect" {
 		if q.Operation != "" || q.Lifetime != "" || q.Target != nil || q.ProfileTarget != nil || q.Root != "" || (q.Registration != "" && q.SessionID == "") {
 			return errors.New("inspect accepts only a grant subject")
@@ -127,12 +154,12 @@ func (q BusinessGrantRequest) validateEdit(view BusinessGrantView) error {
 	if q.Lifetime == "persistent" && (view.Channel.Backend != "ssh" || view.ExecutorID == "") {
 		return errors.New("persistent grants require a designated SSH executor")
 	}
-	if !slices.Contains(view.Supported, q.Operation) && !(q.Action == "revoke" && q.Operation == "all") {
+	if q.Operation != ReviewedTerminalOperation && !slices.Contains(view.Supported, q.Operation) && !(q.Action == "revoke" && q.Operation == "all") {
 		return errors.New("unsupported Channel operation")
 	}
 	switch q.Action {
 	case "revoke":
-		if q.Target != nil || q.ProfileTarget != nil || q.Root != "" {
+		if (q.Target != nil && q.Operation != ReviewedTerminalOperation) || q.ProfileTarget != nil || q.Root != "" {
 			return errors.New("revocation accepts no new target or root")
 		}
 	case "grant":
@@ -188,9 +215,22 @@ func (q BusinessGrantRequest) editPersistent(view BusinessGrantView, old *config
 }
 
 func (q BusinessGrantRequest) editTemporary(ops []string, rule config.TerminalAccessRule, file fileGrant) (config.TerminalAccessRule, fileGrant, error) {
+	// Both callers hold the publication lock. Validate every old bit before
+	// cloning or publishing any part of this Agent's new policy.
+	for op, expected := range q.ReviewedTerminal {
+		dst := terminalRuleOperation(&rule, op)
+		if dst == nil || ((*dst)[q.AgentID] == q.Generation) != expected {
+			return rule, file, ErrGrantReviewChanged
+		}
+	}
 	next := maps.Clone(file)
 	for _, op := range ops {
-		if q.Operation != "all" && op != q.Operation {
+		if q.Operation == ReviewedTerminalOperation {
+			old, reviewed := q.ReviewedTerminal[op]
+			if !reviewed || old == (q.Action == "grant") {
+				continue
+			}
+		} else if q.Operation != "all" && op != q.Operation {
 			continue
 		}
 		if dst := terminalRuleOperation(&rule, op); dst != nil {
@@ -265,6 +305,9 @@ func (a *Application) ManageBusinessGrants(ctx context.Context, q BusinessGrantR
 	snapshot, err := l.clients.AgentGrantAuthority(ctx, q.AgentID, q.Generation)
 	if err != nil {
 		return view, err
+	}
+	if q.Operation == ReviewedTerminalOperation && q.ReviewedAgentRevision != snapshot.Revision {
+		return view, ErrGrantReviewChanged
 	}
 	view.AgentID, view.Generation, view.ExecutorID = q.AgentID, snapshot.Generation, l.executor
 	if q.ChannelID == "" {
@@ -428,7 +471,7 @@ func (a *Application) applySavedGrantLocked(q BusinessGrantRequest, view *Busine
 	rule := access.terminalPolicies[b.reference].rule
 	editTemp := stored && q.Action != "inspect" && q.Lifetime != "persistent"
 	if editTemp {
-		if q.Action == "grant" {
+		if q.Action == "grant" || q.Operation == ReviewedTerminalOperation {
 			target := config.ChannelTarget{Endpoint: view.Channel.Endpoint, SSHPort: view.Channel.SSHPort, SSHHostKey: view.Channel.SSHHostKey}
 			if !target.MatchesTarget(b.channel) {
 				return ErrChannelNotOwned
@@ -451,7 +494,8 @@ func (a *Application) applySavedGrantLocked(q BusinessGrantRequest, view *Busine
 	}
 	if changed {
 		a.publishChannelGrantsLocked(b.reference, rule)
-		if q.Action == "grant" && q.Lifetime == "temporary" && q.Operation == "terminal.exec" {
+		execWasOn, reviewedExec := q.ReviewedTerminal["terminal.exec"]
+		if q.Action == "grant" && q.Lifetime == "temporary" && (q.Operation == "terminal.exec" || reviewedExec && !execWasOn) {
 			p := access.terminalPolicies[b.reference]
 			if p.channelCommands == nil {
 				p.channelCommands = make(map[terminalSubject]bool)
@@ -466,7 +510,7 @@ func (a *Application) applySavedGrantLocked(q BusinessGrantRequest, view *Busine
 func (a *Application) reviewedGrantChannel(q BusinessGrantRequest, authority config.SSHLoginAuthority) (config.SavedChannel, error) {
 	saved, err := a.catalog.ByID(q.ChannelID)
 	if err != nil {
-		if q.Action != "revoke" && q.Action != "inspect" {
+		if q.Operation == ReviewedTerminalOperation || q.Action != "revoke" && q.Action != "inspect" {
 			return saved, err
 		}
 		// Removing a catalog definition leaves its existing Session and tasks

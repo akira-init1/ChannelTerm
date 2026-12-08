@@ -281,6 +281,15 @@ func runGrants(ctx context.Context, args []string, output io.Writer) error {
 	return json.NewEncoder(output).Encode(state)
 }
 
+type grantRejection struct{ status int }
+
+func (e *grantRejection) Error() string {
+	if e.status == http.StatusConflict {
+		return "reviewed registration, ownership or permissions changed (HTTP 409); refresh and review"
+	}
+	return fmt.Sprintf("Channel grant request rejected (HTTP %d). Verify the executing Host, management identity, reviewed subject and grant scope", e.status)
+}
+
 func requestBusinessGrants(ctx context.Context, endpoint string, request app.BusinessGrantRequest) (state app.BusinessGrantView, err error) {
 	response, err := channelManagementRequest(ctx, endpoint, guiapi.BusinessGrantsPath, request)
 	if err != nil {
@@ -288,7 +297,7 @@ func requestBusinessGrants(ctx context.Context, endpoint string, request app.Bus
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return state, fmt.Errorf("Channel grant request rejected (HTTP %d). Verify the executing Host, management identity, reviewed subject and grant scope", response.StatusCode)
+		return state, &grantRejection{response.StatusCode}
 	}
 	decoder := json.NewDecoder(io.LimitReader(response.Body, 64<<10))
 	if decoder.Decode(&state) != nil || decoder.Decode(new(any)) != io.EOF || state.Channel.ID != request.ChannelID || state.SessionID != request.SessionID || state.SSHProfile != request.SSHProfile || state.AgentID != request.AgentID || !config.ValidCredentialGeneration(state.Generation) || state.Effective == nil {

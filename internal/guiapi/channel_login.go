@@ -51,7 +51,7 @@ func channelManagementHandler[P, R any](manage func(context.Context, P) (R, erro
 		switch {
 		case errors.Is(err, app.ErrClientPermissionDenied):
 			w.WriteHeader(http.StatusForbidden)
-		case errors.Is(err, app.ErrChannelNotOwned):
+		case errors.Is(err, app.ErrChannelNotOwned), errors.Is(err, app.ErrGrantReviewChanged):
 			w.WriteHeader(http.StatusConflict)
 		case err != nil:
 			w.WriteHeader(http.StatusUnprocessableEntity)

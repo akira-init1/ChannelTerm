@@ -281,6 +281,7 @@ func (s ClientStore) LoginDelegations(ctx context.Context, agent, tag string) (S
 // AgentGrantSnapshot holds one verified issuance and its settings as observed
 // under the registration lock. Its generation conveys no bearer authority.
 type AgentGrantSnapshot struct {
+	Revision     string
 	Generation   string
 	WriteAllowed bool
 	Delegations  SSHLoginAuthority
@@ -309,6 +310,7 @@ func (s ClientStore) AgentGrantAuthority(ctx context.Context, agent, expected st
 			if ok, err := s.AgentIssuanceCurrent(agent, tag); err != nil || !ok {
 				return errors.Join(ErrAgentNotFound, err)
 			}
+			snapshot.Revision = (AgentPermission{AgentIdentity: client.agent(), WriteAllowed: client.WriteAllowed}).ReviewRevision(tag)
 			snapshot.Generation, snapshot.WriteAllowed = tag, client.WriteAllowed
 			snapshot.Delegations, err = s.readDelegations(tag)
 			return err

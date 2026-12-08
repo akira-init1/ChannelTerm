@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
@@ -239,12 +240,17 @@ func (d *attachInputDispatcher) permissionPage(ctx context.Context, c matrixCons
 		if err != nil {
 			return false, err
 		}
-		p := interactive.Page{Title: "AI Access", Scope: lifetime + " | " + session.Reference + " " + session.Endpoint, Prompt: "ChannelTerm:ai> ", Fields: []interactive.Field{{Label: "Agent"}}, Actions: matrixNavigation(), RowActions: []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}}}
+		p := interactive.Page{Title: "AI Access", Scope: "Session: " + session.Reference + " | Endpoint: " + session.Endpoint + " | Grants: " + lifetime, Prompt: "ChannelTerm:ai> ", Fields: []interactive.Field{{Label: "Agent", Shorten: true}}, Actions: matrixNavigation(), RowActions: []interactive.Field{{Key: "i", Label: "Details", Kind: interactive.ActionField}}}
 		if scope.agent != "" {
 			p.Title, p.Prompt = "Agent file permissions", "ChannelTerm:ai:files> "
 			p.Scope += " | Agent: " + scope.agent
 		} else if d != nil {
 			view := d.terminal.(interface{ menuAttachment() *mcpAttachSession }).menuAttachment()
+			host := "Shared"
+			if view.temporaryHost || d.menuView != nil && d.menuView.quitImpact != "" {
+				host = "Temporary"
+			}
+			p.Scope = "Host: " + host + " | " + p.Scope
 			live, err := view.reviewedRegistration(ctx)
 			if err != nil {
 				return false, err
@@ -265,21 +271,21 @@ func (d *attachInputDispatcher) permissionPage(ctx context.Context, c matrixCons
 				p.Summary += " | Channel Valve: " + onOff(*channel.Open)
 				p.Actions = append(p.Actions, channelAction("v", "Channel Valve"))
 			} else {
-				p.Summary += " | Channel Valve: N/A (unbound)"
+				p.Summary += " | Channel Valve: Unbound"
 			}
 			if live.Control != nil {
-				p.Summary += " | Control: " + interactive.CellText(live.Control.State)
+				p.Summary += " | Control: " + grantStatusLabel(live.Control.State)
 			}
-			p.Actions = append(p.Actions, channelAction("c", "Collaboration"), channelAction("t", "Take control"), channelAction("a", "Allow new AI operations"), channelAction("h", "Human control"))
-			p.RowActions = append(p.RowActions, channelAction("f", "File permissions"), channelAction("c", "Collaboration"))
+			p.Actions = append(p.Actions, channelAction("c", "All collaborations"), channelAction("t", "Take control"), channelAction("a", "Allow new AI operations"), channelAction("h", "Human control"))
+			p.RowActions = append(p.RowActions, channelAction("f", "Agent file permissions"), channelAction("c", "Agent collaboration"))
 		}
 		fields := terminalGrantFields
 		if session.Transport != "serial" {
 			fields = fields[:3]
 		}
-		group := "File permissions"
+		group := "All file permissions"
 		if files {
-			group = "Terminal permissions"
+			group = "All terminal permissions"
 			fields = serialFileFields
 			if session.Transport == "ssh" {
 				fields = sshFileFields
@@ -294,8 +300,9 @@ func (d *attachInputDispatcher) permissionPage(ctx context.Context, c matrixCons
 			}
 			p.RowActions = append(p.RowActions, interactive.Field{Key: "v", Label: "Visibility / login policy", Kind: interactive.ActionField})
 		}
+		p.BulkBoolean = !files && lifetime == "temporary" && scope.agent == ""
 		for _, f := range fields {
-			p.Fields = append(p.Fields, interactive.Field{Key: f.key, Label: f.name, Kind: interactive.Boolean, Sensitive: true, ConfirmTarget: true})
+			p.Fields = append(p.Fields, interactive.Field{Key: f.key, Label: f.name, Kind: interactive.Boolean, Sensitive: true, ConfirmTarget: true, Bulk: p.BulkBoolean})
 		}
 		p.Fields = append(p.Fields, interactive.Field{Label: "Effective"})
 		var approvals []app.Collaboration
@@ -335,19 +342,23 @@ func (d *attachInputDispatcher) permissionPage(ctx context.Context, c matrixCons
 				}
 				cells = append(cells, v)
 			}
-			cells = append(cells, strings.Join(state.Effective, ", ")+" "+state.BlockedBy)
+			cells = append(cells, effectiveGrantLabel(state))
 			if scope.agent == "" && d != nil {
 				var states []string
 				for _, approval := range approvals {
-					if approval.AgentID == agent.ID && approval.Issuance == state.Generation && approval.SessionID == session.ID && approval.Registration == session.Generation && !slices.Contains(states, approval.State) {
-						states = append(states, approval.State)
+					if approval.AgentID == agent.ID && approval.Issuance == state.Generation && approval.SessionID == session.ID && approval.Registration == session.Generation {
+						label := grantStatusLabel(approval.State)
+						if approval.Deadline != nil {
+							label += " until " + approval.Deadline.Format(time.RFC3339)
+						}
+						states = append(states, label)
 					}
 				}
 				label := strings.Join(states, ", ")
 				if collaborationErr != nil {
 					label = "Unavailable"
 				} else if label == "" {
-					label = "-"
+					label = "None"
 				}
 				cells = append(cells, label)
 			}
@@ -359,7 +370,14 @@ func (d *attachInputDispatcher) permissionPage(ctx context.Context, c matrixCons
 		if scope.agent != "" && len(views) == 0 {
 			return false, errors.New("reviewed Agent is unavailable; return to AI Access and refresh")
 		}
+		summarizeGrantColumns(&p)
+		if !files && lifetime == "persistent" {
+			p.Summary += "\nReview persistent grants individually. Group edits require a temporary Session grant."
+		}
 		refresh, err := c.interact(ctx, p, func(c matrixConsole, cmd interactive.Selection) (bool, error) {
+			if cmd.Bulk {
+				return bulkTerminalGrants(ctx, c, endpoint, session, cmd, agents.Agents, views, fields)
+			}
 			if cmd.ID == "" && d != nil {
 				switch cmd.Key {
 				case "c":
@@ -406,6 +424,16 @@ func (d *attachInputDispatcher) permissionPage(ctx context.Context, c matrixCons
 				}
 				return true, nil
 			}
+			if cmd.Key == "i" {
+				for _, agent := range agents.Agents {
+					if cmd.ID == agent.ID {
+						return false, c.details(struct {
+							Agent config.AgentPermission
+							Grant app.BusinessGrantView
+						}{agent, views[cmd.ID]})
+					}
+				}
+			}
 			v, ok := views[cmd.ID]
 			if !ok {
 				return false, errors.New("no active credential for this Agent")
@@ -415,9 +443,6 @@ func (d *attachInputDispatcher) permissionPage(ctx context.Context, c matrixCons
 			}
 			if cmd.Key == "v" {
 				return true, reviewResourcePolicy(ctx, c.withParent(), endpoint, v)
-			}
-			if cmd.Key == "i" {
-				return false, c.details(v)
 			}
 			for _, f := range fields {
 				if f.key != cmd.Key {
@@ -446,7 +471,7 @@ func (d *attachInputDispatcher) permissionPage(ctx context.Context, c matrixCons
 				if root != "" {
 					review += " under " + interactive.CellText(root)
 				}
-				yes, err := c.confirmAction(ctx, review+"? [y/N] ")
+				yes, err := c.confirmReview(ctx, nil, "", review+"? [Y/n]: ", true)
 				if err != nil || !yes {
 					return false, err
 				}

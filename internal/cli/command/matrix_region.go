@@ -218,7 +218,8 @@ func (c matrixConsole) saved(message string) {
 func (c matrixConsole) inlineFrame(page interactive.Page, review interactive.InlineReview) string {
 	width := c.renderWidth()
 	body := page.RenderInline(width, review)
-	if c.region == nil || len(review.Rows) == 0 {
+	// Bulk previews already end with the exact scope and counts beside the prompt.
+	if c.region == nil || len(review.Rows) == 0 || review.Cells != nil {
 		return body
 	}
 	size, err := c.region.measure()

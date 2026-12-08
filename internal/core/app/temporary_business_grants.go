@@ -78,7 +78,7 @@ func (a *Application) manageTemporaryResource(ctx context.Context, q BusinessGra
 		} else {
 			// A file worker may still own the SSH connection after its PTY
 			// closes. It can be inspected or revoked, never granted new work.
-			if q.Action == "grant" {
+			if q.Action == "grant" || q.Operation == ReviewedTerminalOperation {
 				return view, ErrChannelNotOwned
 			}
 			for _, owner := range a.sshConnections.snapshot() {

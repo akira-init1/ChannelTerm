@@ -36,6 +36,8 @@ for its current registration. Select the Session as the human operator, then run
 and the Agent's ID and credential reference. Repeat after a reconnect.
 [Temporary Session read access](../reference/cli.md#temporary-session-terminal-access).
 
+From an operator attachment, press Ctrl+] and choose **4 AI Access**. Review the current Session and its Master and Channel Valves. On the temporary terminal list, enter `1+` to preview enabling row 1’s terminal permissions or `all-` to preview disabling the listed agents’ terminal permissions. Check the marked cells and scope, then press Enter to apply or Esc to cancel. Read the effective status after the list reloads. [Matrix controls and grant scope](../reference/cli.md#connected-management-menu).
+
 ## Choose what stays open after you leave
 
 Start one of these commands in a separate terminal **before** opening the connection. Keep that

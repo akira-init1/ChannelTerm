@@ -1,6 +1,8 @@
 package interactive
 
 import (
+	"fmt"
+	"github.com/charmbracelet/x/ansi"
 	"strings"
 	"testing"
 )
@@ -44,7 +46,7 @@ func TestMatrixSelectionUsesDisplayedIdentityAndExactValues(t *testing.T) {
 func TestMatrixNarrowUnicodeRowsAndEmptyHints(t *testing.T) {
 	p := Page{Title: "Profiles", Scope: "User", Fields: []Field{{Key: "n", Label: "Name", Kind: Value, ExampleValue: "Bench"}}, Rows: []Row{{ID: "id", Cells: []string{"板e\u0301\x1b[2J"}}}}
 	got := p.Render(9, true)
-	if strings.ContainsRune(got, 27) || !strings.Contains(got, "# 1\n(n) Name\n    板e\u0301\\u001b[2J") || !strings.Contains(got, "1n=Bench") {
+	if strings.ContainsRune(got, 27) || !strings.Contains(got, "# 1\n(n) Name\n    板e\u0301\\u\n001b[2J") || !strings.Contains(got, "1n=Bench") {
 		t.Fatal(got)
 	}
 	p.Rows = nil
@@ -197,5 +199,88 @@ func TestPageKeyConflictsRespectNamespaces(t *testing.T) {
 	p.RowActions = p.Actions
 	if err := p.Validate(); err == nil {
 		t.Fatal("accepted conflicting row key")
+	}
+}
+
+func TestAdaptiveMatrixAndReviewedBooleanSelection(t *testing.T) {
+	p := Page{Title: "AI Access", BulkBoolean: true, Fields: []Field{{Label: "Agent", Shorten: true}}}
+	for i, key := range []string{"r", "w", "e", "b", "x"} {
+		p.Fields = append(p.Fields, Field{Key: key, Label: []string{"Read", "Write", "Exec", "U-Boot", "RSP"}[i], Kind: Boolean, Bulk: true, Sensitive: true})
+	}
+	p.Rows = []Row{{ID: "one", Cells: []string{"A", "OFF", "ON", "OFF", "OFF", "OFF"}}, {ID: "two", Cells: []string{"日本語", "OFF", "ON", "OFF", "OFF", "N/A"}, Unavailable: []string{"x"}}}
+	for _, count := range []int{1, 2, 10, 50, 100} {
+		rows := make([]Row, count)
+		for i := range rows {
+			rows[i] = p.Rows[i%2]
+			rows[i].ID = fmt.Sprint(i)
+		}
+		for _, width := range []int{160, 120, 100, 80, 60, 40, 24} {
+			page := p
+			page.Rows = rows
+			output := page.table(width, true, nil)
+			if (width >= 60 && strings.Contains(output, "# 1\n")) || (width == 24 && !strings.Contains(output, "# 1\n")) || strings.Contains(output, "Field   Value") {
+				t.Fatal(count, width, output)
+			}
+			for _, line := range strings.Split(output, "\n") {
+				if cellWidth(line) > width {
+					t.Fatalf("%d: %q", width, line)
+				}
+			}
+		}
+	}
+	for _, tc := range []struct {
+		width int
+		key   string
+	}{{120, "[r]* Read"}, {60, "[r]*Read"}, {40, "Fields:"}, {24, "# 1\n"}} {
+		if got := p.table(tc.width, true, nil); !strings.Contains(got, tc.key) {
+			t.Fatal(tc, got)
+		}
+	}
+	p.Rows[1].Cells[0] = strings.Repeat("日本語", 40)
+	review := InlineReview{Rows: map[string]bool{"two": true}, Cells: map[string]map[string]bool{"two": {"r": true, "e": true}}}
+	for _, width := range []int{24, 60, 80, 120} {
+		p.Color = false
+		plain := p.table(width, true, &review)
+		p.Color = true
+		color := p.table(width, true, &review)
+		if ansi.Strip(color) != plain || strings.Count(plain, "> ") != 3 || strings.Count(color, "\x1b[1;31m") != 2 {
+			t.Fatal(width, plain, color)
+		}
+		if width >= 60 && !strings.Contains(plain, "…") {
+			t.Fatal(width, plain)
+		}
+	}
+	for _, input := range []string{"1+", "2-", "aLl+", "ALL-"} {
+		got, err := p.Parse(input)
+		if err != nil || !got.Bulk || !got.Sensitive || !got.Assigned {
+			t.Fatal(input, got, err)
+		}
+	}
+	for _, input := range []string{"3+", "all", "all+=", "all+ 2h", "1all+", "+"} {
+		if _, err := p.Parse(input); err == nil {
+			t.Fatal(input)
+		}
+	}
+	p.BulkBoolean = false
+	if _, err := p.Parse("all+"); err == nil || strings.Contains(p.Help(), "all+") {
+		t.Fatal("unadvertised group accepted")
+	}
+}
+
+func BenchmarkAdaptiveMatrix(b *testing.B) {
+	for _, n := range []int{1, 2, 10, 50, 100} {
+		p := Page{Fields: []Field{{Label: "Agent", Shorten: true}}}
+		for _, key := range []string{"r", "w", "e", "b", "x"} {
+			p.Fields = append(p.Fields, Field{Key: key, Label: "Permission", Kind: Boolean, Sensitive: true})
+		}
+		for i := 0; i < n; i++ {
+			p.Rows = append(p.Rows, Row{ID: fmt.Sprint(i), Cells: []string{"日本語 Agent", "ON", "OFF", "ON", "OFF", "OFF"}})
+		}
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				p.Render(60, true)
+			}
+		})
 	}
 }

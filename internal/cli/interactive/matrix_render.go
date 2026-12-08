@@ -22,6 +22,8 @@ func (p Page) Render(width int, hints bool) string {
 type InlineReview struct {
 	Rows        map[string]bool
 	Field, Body string
+	// Cells marks only changing keys for each row of a group review.
+	Cells map[string]map[string]bool
 }
 
 // RenderInline preserves the displayed table and replaces its shortcut area.
@@ -82,35 +84,35 @@ func columnWidths(rows [][]string, columns int) []int {
 	return widths
 }
 
-func fits(widths []int, width int) bool {
-	total := columnGap * (len(widths) - 1)
+func tableWidth(widths []int, gap int) int {
+	total := gap * (len(widths) - 1)
 	for _, w := range widths {
 		total += w
 	}
-	return total <= width
+	return total
 }
 
 // writeRow pads only between cells, using display columns rather than UTF-8 bytes.
-func writeRow(b *strings.Builder, row []string, widths []int) {
+func writeRow(b *strings.Builder, row []string, widths []int, gap int) {
 	for i, s := range row {
 		b.WriteString(s)
 		if i+1 < len(row) {
-			b.WriteString(strings.Repeat(" ", columnGap+widths[i]-cellWidth(s)))
+			b.WriteString(strings.Repeat(" ", gap+widths[i]-cellWidth(s)))
 		}
 	}
 	b.WriteByte('\n')
 }
 
-func ruledTable(rows [][]string, widths []int) string {
+func ruledTable(rows [][]string, widths []int, gap int) string {
 	var b strings.Builder
-	writeRow(&b, rows[0], widths)
+	writeRow(&b, rows[0], widths, gap)
 	rule := make([]string, len(widths))
 	for i, w := range widths {
 		rule[i] = strings.Repeat("-", w)
 	}
-	writeRow(&b, rule, widths)
+	writeRow(&b, rule, widths, gap)
 	for _, row := range rows[1:] {
-		writeRow(&b, row, widths)
+		writeRow(&b, row, widths, gap)
 	}
 	return strings.TrimSuffix(b.String(), "\n")
 }
@@ -145,39 +147,10 @@ func (p Page) table(width int, marked bool, review *InlineReview) string {
 		}
 		rows = append(rows, row)
 	}
-	widths := columnWidths(rows, len(headings))
-	// Reserve a row marker in column zero and a field marker at editable
-	// values. Use the original cells below for the narrow vertical layout.
-	if marked {
-		widths[0] += 2
-		for j, f := range p.Fields {
-			if f.Kind == Boolean || f.Kind == Value {
-				widths[j+1] += 2
-			}
+	if !p.Property {
+		if table, ok := p.horizontalTable(rows, width, marked, review); ok {
+			return table
 		}
-	}
-	if !p.Property && fits(widths, width) {
-		for i, row := range rows {
-			selected := review != nil && i > 0 && review.Rows[p.Rows[i-1].ID]
-			row[0] = marker(marked, selected) + row[0]
-			if selected {
-				row[0] = p.styled(row[0], "36")
-			}
-			for j, f := range p.Fields {
-				focus := selected && review.Field != "" && review.Field == f.Key
-				row[j+1] = marker(marked && (f.Kind == Boolean || f.Kind == Value), focus) + row[j+1]
-				if focus {
-					row[j+1] = p.fieldText(f, row[j+1], true)
-				} else if selected {
-					row[j+1] = p.styled(row[j+1], "36")
-				}
-			}
-		}
-		table := ruledTable(rows, widths)
-		if len(p.Rows) == 0 {
-			table += "\nNo entries."
-		}
-		return table
 	}
 	if len(p.Rows) == 0 {
 		return "No entries."
@@ -196,7 +169,7 @@ func (p Page) table(width int, marked bool, review *InlineReview) string {
 			}
 		}
 		for j, s := range row[1:] {
-			focus := selected && review.Field != "" && p.Fields[j].Key == review.Field
+			focus := selected && review.focused(p.Rows[i].ID, p.Fields[j].Key)
 			label := marker(marked && p.Property, focus) + headings[j+1]
 			value := marker(marked && !p.Property && (p.Fields[j].Kind == Boolean || p.Fields[j].Kind == Value), focus) + s
 			if p.Property && marked {
@@ -222,8 +195,16 @@ func (p Page) table(width int, marked bool, review *InlineReview) string {
 		}
 		widths := columnWidths(fields, len(fields[0]))
 		var record string
-		if fits(widths, width) {
-			record = ruledTable(fields, widths)
+		if tableWidth(widths, columnGap) <= width {
+			if p.Property || !marked {
+				record = ruledTable(fields, widths, columnGap)
+			} else {
+				var b strings.Builder
+				for _, field := range fields[1:] {
+					writeRow(&b, field, widths, columnGap)
+				}
+				record = strings.TrimSuffix(b.String(), "\n")
+			}
 		} else {
 			// Long paths or a narrow console: keep the complete value, and
 			// let the terminal wrap it without pushing other fields off screen.
@@ -241,6 +222,10 @@ func (p Page) table(width int, marked bool, review *InlineReview) string {
 			id := marker(marked, selected) + "# " + row[0]
 			if selected {
 				id = p.styled(id, "36")
+			}
+			if marked {
+				id = ansi.Hardwrap(id, width, true)
+				record = ansi.Hardwrap(record, width, true)
 			}
 			record = id + "\n" + record
 		}
@@ -339,6 +324,9 @@ func (p Page) shortcuts(width int) string {
 	var sections []string
 	var labels []string
 	if len(p.Rows) > 0 {
+		if p.BulkBoolean {
+			labels = append(labels, p.styled("+:* Enable all", "31"), p.styled("-:* Disable all", "31"))
+		}
 		for _, f := range p.RowActions {
 			if p.exampleKey(f) != "" {
 				labels = append(labels, p.fieldText(f, f.heading(), false))
@@ -348,6 +336,9 @@ func (p Page) shortcuts(width int) string {
 			sections = append(sections, "Row actions (prefix with row number):\n"+shortcutGrid(labels, width))
 			labels = nil
 		}
+	}
+	if p.BulkBoolean && len(p.Rows) > 0 {
+		labels = append(labels, p.styled("all+:* Enable all listed", "31"), p.styled("all-:* Disable all listed", "31"))
 	}
 	for _, f := range p.Actions {
 		labels = append(labels, p.fieldText(f, f.heading(), false))
@@ -368,12 +359,12 @@ func shortcutGrid(labels []string, width int) string {
 			rows = append(rows, labels[start:min(start+cols, len(labels))])
 		}
 		widths := columnWidths(rows, cols)
-		if cols > 1 && !fits(widths, width) {
+		if cols > 1 && tableWidth(widths, columnGap) > width {
 			continue
 		}
 		var b strings.Builder
 		for _, row := range rows {
-			writeRow(&b, row, widths)
+			writeRow(&b, row, widths, columnGap)
 		}
 		return strings.TrimSuffix(b.String(), "\n")
 	}
@@ -393,8 +384,8 @@ func navigationTable(items, descriptions []string, width int) string {
 		rows = append(rows, row)
 	}
 	widths := columnWidths(rows, len(rows[0]))
-	if fits(widths, width) || len(descriptions) == 0 {
-		return ruledTable(rows, widths)
+	if tableWidth(widths, columnGap) <= width || len(descriptions) == 0 {
+		return ruledTable(rows, widths, columnGap)
 	}
 	var lines []string
 	for _, row := range rows[1:] {
@@ -433,6 +424,16 @@ func (p Page) Help() string {
 	if len(p.Rows) > 0 {
 		if key := p.exampleKey(Field{}); p.RowDefault != "" && key != "" {
 			fmt.Fprintf(&b, "%s  Select row %s to %s.\n", key, key, p.RowDefault)
+		}
+		if p.BulkBoolean {
+			for _, f := range p.Fields {
+				if key := p.exampleKey(f); f.Bulk && key != "" {
+					row := strings.TrimSuffix(key, f.Key)
+					fmt.Fprintf(&b, "%s+ / %s-  Enable or disable applicable fields in row %s.\n", row, row, row)
+					break
+				}
+			}
+			b.WriteString("all+ / all-  Enable or disable applicable fields for the listed agents.\n")
 		}
 		for _, f := range p.Fields {
 			label := f.Label

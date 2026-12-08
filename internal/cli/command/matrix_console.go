@@ -17,7 +17,8 @@ import (
 func (c matrixConsole) renderWidth() int {
 	if c.outputTerminal != nil {
 		if size, err := terminalinput.ReadSize(c.outputTerminal); err == nil {
-			return int(size.Columns)
+			// Leave the delayed-wrap column free, as the region writer does.
+			return max(1, int(size.Columns)-1)
 		}
 	}
 	return 0
@@ -114,7 +115,7 @@ func (c matrixConsole) interact(ctx context.Context, page interactive.Page, hand
 			}
 			if err == nil && refresh && !actionConsole.review.cancelled {
 				if c.reload != nil {
-					*c.reload = matrixReload{page: &page, completed: true}
+					*c.reload = matrixReload{page: &page, completed: !cmd.Bulk}
 				}
 				return true, nil
 			}

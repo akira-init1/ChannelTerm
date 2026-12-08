@@ -113,6 +113,7 @@ type matrixReview struct {
 	ctx              context.Context
 	shown, cancelled bool
 	booleanPreview   string
+	cells            map[string]map[string]bool
 }
 
 func (c matrixConsole) askFresh(ctx context.Context, question string) (bool, error) {
@@ -174,7 +175,7 @@ func (c matrixConsole) confirmReview(ctx context.Context, ids map[string]bool, b
 		if s.Kind == interactive.Boolean || s.Kind == interactive.Value {
 			field = s.Key
 		}
-		if err := c.frame(c.inlineFrame(r.page, interactive.InlineReview{Rows: ids, Field: field, Body: body})); err != nil {
+		if err := c.frame(c.inlineFrame(r.page, interactive.InlineReview{Rows: ids, Field: field, Cells: r.cells, Body: body})); err != nil {
 			return false, err
 		}
 	} else if body != "" {

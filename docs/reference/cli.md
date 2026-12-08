@@ -1647,7 +1647,7 @@ and [control semantics](mcp-tools.md#session-control).
 
 ### Connected management menu
 
-Human Matrix pages start with a `[ChannelTerm]` title immediately followed by the scope. Row operations and page operations have separate shortcut groups. Prefix a row operation with its displayed number. Property forms accept the key alone. Tables have a rule below the column headings. On narrow terminals, labelled records keep each row number and its full values together.
+Human Matrix pages start with a `[ChannelTerm]` title immediately followed by the scope. Row operations and page operations have separate shortcut groups. Prefix a row operation with its displayed number. Property forms accept the key alone. Tables have a rule below the column headings. Interactive object lists try a standard horizontal table, a compact table with narrower gaps, and a table with key-only headings and a field legend. The renderer measures display cells on each draw. A long Agent name can end in an ellipsis. Details and the permission preview show the full name. Long read-only values can continue below their numbered row. When even the abbreviated columns cannot fit, each row becomes a labelled record. Single-object forms retain their property layout.
 
 The connection banner identifies the endpoint, shared Session reference when available, and Host lifetime. A serial endpoint includes the reported wire format, for example `115200 (8N1)`. The footer releases its scrolling region while the local menu is open. Remote output resumes after leaving the menu.
 
@@ -1672,6 +1672,12 @@ Inside the menu, **Connections** lists the local profiles alongside registration
 Administrative pages use the original authenticated operator connection to this Host. Temporary permissions apply to the selected Agent issuance and Session registration. Collaboration shows all effects of a grouped approval before changing its state. An ordinary attachment can quit without closing the shared Session. The owner of a foreground Host or private connection receives an additional confirmation describing what will close.
 
 AI Access shows the selected grant lifetime and effective access separately. Use `f` for the file matrix, or enter a row followed by `f` to review file grants for that Agent issuance below the parent list. Use `c` for collaboration and `h` for human control.
+On the temporary **terminal permissions** list, enter `1+` or `1-` to enable or disable the applicable terminal fields of row 1. Enter `all+` or `all-` to review the displayed agents together. Read, Write and Exec are available on serial and SSH. Serial also supports U-Boot and RSP. Fields already at the target and unavailable fields are counted separately. Arrows identify each changed cell. A fresh Enter or `y` at `[Y/n]` applies the preview. Use `n` or Esc to cancel.
+
+The scope is the displayed live registration, including its verified Channel binding where present. File permissions, persistent SSH grants, Agent admission, collaboration and both Valves have separate controls. Configured ON can coexist with **Blocked by Master Valve**. Shared effective status appears once when identical. Different effective states and existing collaborations stay with the affected Agent.
+
+The CLI rechecks the selection before writing. The Host checks each Agent's reviewed identity, issuance, registration and prior terminal values and publishes the changes together for that Agent. A conflict stops remaining agents. Previous successes stand. A missing reply is reported as unconfirmed. The list reloads after success or failure. If that read fails, `r` retries the read. Agents added after the preview are outside the operation.
+
 Each new file grant displays the executing Host's root for confirmation. A
 verified saved SSH Channel with a designated executor supports changing the
 grant lifetime with `l`. The per-Agent `v` action reviews catalog visibility

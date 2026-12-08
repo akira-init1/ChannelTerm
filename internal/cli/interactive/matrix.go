@@ -33,6 +33,10 @@ type Field struct {
 	Kind    FieldKind
 	// Sensitive marks operations whose impact should remain visible without color.
 	Sensitive bool
+	// Bulk admits this Boolean into the page's reviewed group edit.
+	Bulk bool
+	// Shorten permits an ellipsis in a display name whose full value is available in details.
+	Shorten bool
 	// ConfirmTarget means the business handler supplies the final scoped Boolean preview.
 	ConfirmTarget bool
 }
@@ -57,6 +61,8 @@ type Page struct {
 	// Instruction and EscapeLabel describe local controls handled outside Parse.
 	Instruction, EscapeLabel string
 	Property                 bool
+	// BulkBoolean enables signed row and whole-list edits for explicitly marked fields.
+	BulkBoolean bool
 	// BooleanArgument permits one duration after an explicit enable, on approval pages.
 	BooleanArgument             bool
 	RowDefault                  string
@@ -81,7 +87,9 @@ type Selection struct {
 	Argument      string
 	Kind          FieldKind
 	Assigned      bool
-	Sensitive     bool
+	// Bulk selects all participating fields of the displayed ID, or all displayed rows for an empty ID.
+	Bulk      bool
+	Sensitive bool
 }
 
 // Parse interprets a complete local input line against this exact snapshot.
@@ -144,6 +152,12 @@ func (p Page) Parse(line string) (Selection, error) {
 		if c > unicode.MaxASCII {
 			return result, errors.New("operation keys must be ASCII")
 		}
+	}
+	if p.BulkBoolean && !p.Property && len(p.Rows) > 0 && !assigned && sign != "" && result.Argument == "" &&
+		(i > 0 && head == "" || i == 0 && strings.EqualFold(head, "all")) {
+		result.Bulk, result.Assigned, result.Sensitive = true, true, true
+		result.Kind, result.Value = Boolean, strconv.FormatBool(sign == "+")
+		return result, nil
 	}
 	for index, f := range fields {
 		if f.Key == "" || !strings.EqualFold(f.Key, head) {
@@ -208,6 +222,38 @@ func (f Field) heading() string {
 	return key + " " + f.Label
 }
 
+// BulkField records a displayed Boolean and its eligibility for a group edit.
+type BulkField struct {
+	Field    Field
+	Current  bool
+	Excluded string
+}
+
+// BulkFields reads only explicitly participating bindings in the displayed row.
+func (p Page) BulkFields(row Row) []BulkField {
+	var fields []BulkField
+	for j, f := range p.Fields {
+		if !p.BulkBoolean || !f.Bulk || f.Kind != Boolean {
+			continue
+		}
+		item := BulkField{Field: f}
+		switch {
+		case slices.Contains(row.Unavailable, f.Key):
+			item.Excluded = "unavailable on this object"
+		case j >= len(row.Cells):
+			item.Excluded = "missing value"
+		default:
+			value, known := BooleanState(row.Cells[j])
+			if !known {
+				item.Excluded = "unknown state"
+			}
+			item.Current = value
+		}
+		fields = append(fields, item)
+	}
+	return fields
+}
+
 // Validate checks the bindings that share an input namespace before displaying a page.
 func (p Page) Validate() error {
 	check := func(fields []Field) error {
@@ -222,6 +268,14 @@ func (p Page) Validate() error {
 			seen[f.Key] = true
 		}
 		return nil
+	}
+	if p.BulkBoolean && (p.Property || p.BooleanArgument || !slices.ContainsFunc(p.Fields, func(f Field) bool { return f.Bulk && f.Kind == Boolean })) {
+		return errors.New("bulk edits require independent Boolean fields on a list")
+	}
+	for _, f := range p.Fields {
+		if f.Bulk && (!p.BulkBoolean || f.Kind != Boolean || f.Key == "") {
+			return errors.New("invalid bulk Boolean field")
+		}
 	}
 	if p.Current != nil && len(p.Current) != len(p.Fields) {
 		return errors.New("draft field count differs from its saved values")
