@@ -15,6 +15,14 @@ func terminalAdministrator(ctx context.Context) bool {
 	return localOperator(ctx) || client.Kind == "user" && client.ParentInstanceID == "" && CheckClientAccess(ctx, ClientManage) == nil
 }
 
+// ErrRequestableSSHRead identifies a missing read grant on a verified live SSH
+// Channel visible to the authenticated Agent. It conveys no authority.
+var ErrRequestableSSHRead = fmt.Errorf("%w: terminal read permission required", ErrClientPermissionDenied)
+
+// Keep ordinary read denials opaque unless saved-Channel selection also
+// establishes visibility and the identity of the original registration.
+var errMissingTerminalRead = fmt.Errorf("%w", ErrClientPermissionDenied)
+
 // ErrTerminalWriteGrantRequired means the original registration lacks a current
 // raw-write permission for this credential issuance.
 var ErrTerminalWriteGrantRequired = fmt.Errorf("%w: terminal write permission required on this registration", ErrClientPermissionDenied)
@@ -254,8 +262,11 @@ func (a *Application) checkTerminalReadPolicyLocked(ctx context.Context, ref str
 		return nil // explicitly declared local stdio observer
 	}
 	tag := credentialGeneration(ctx)
-	if policy.grant(client.ID, tag, terminalObservation) == nil || policy.temporary != nil && policy.temporary.Err() != nil {
+	if policy.temporary != nil && policy.temporary.Err() != nil {
 		return ErrClientPermissionDenied
+	}
+	if policy.grant(client.ID, tag, terminalObservation) == nil {
+		return errMissingTerminalRead
 	}
 	return nil
 }
@@ -357,8 +368,9 @@ func (a *Application) GuardTerminalReadCall(ctx context.Context, identifier stri
 
 // ResolveChannelRead captures the exact open registration and its cursor
 // generation after verifying both the saved target and terminal read access.
-// An adapter must pass the returned reference to the guarded stream operation.
-func (a *Application) ResolveChannelRead(ctx context.Context, id, nickname string) (reference, generation string, err error) {
+// expected is the caller's optional cursor generation. A stale cursor cannot
+// receive a grant suggestion. The adapter still checks it on successful reads.
+func (a *Application) ResolveChannelRead(ctx context.Context, id, nickname, expected string) (reference, generation string, err error) {
 	ref := a.BoundChannelReference(ctx, id, nickname)
 	if ref == "" {
 		return "", "", ErrClientPermissionDenied
@@ -368,11 +380,26 @@ func (a *Application) ResolveChannelRead(ctx context.Context, id, nickname strin
 		return "", "", err
 	}
 	a.access.mu.Lock()
-	defer a.access.mu.Unlock()
-	if err := a.checkTerminalObservationLocked(ctx, terminal.ID(), ref, key); err != nil {
+	err = a.checkTerminalObservationLocked(ctx, terminal.ID(), ref, key)
+	generation, resource := a.manager.RegistrationIdentity(terminal.ID(), ref)
+	a.access.mu.Unlock()
+	if err != nil {
+		if ClientIdentityFromContext(ctx).Kind == "agent" && (err == errMissingTerminalRead || err == ErrManualOnly) {
+			// Knowing an ID can select a registration without discovery authority.
+			// Only disclose its denial reason after checking this issuance's view.
+			row, visible := a.visibleChannel(ctx, id, nickname)
+			if visible && row.ID == resource && generation != "" && a.manager.ResourceReference(resource) == ref && a.verifyChannelTarget(row, ref) == nil {
+				if err == ErrManualOnly {
+					return "", "", err
+				}
+				if row.Backend == "ssh" && requestCredentialUse(ctx) != nil && (expected == "" || expected == generation) {
+					return "", "", ErrRequestableSSHRead
+				}
+			}
+			return "", "", ErrClientPermissionDenied
+		}
 		return "", "", err
 	}
-	generation, resource := a.manager.RegistrationIdentity(terminal.ID(), ref)
 	if generation == "" || resource == "" {
 		return "", "", ErrSessionNotFound
 	}

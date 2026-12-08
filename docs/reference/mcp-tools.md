@@ -48,6 +48,20 @@ Recoverable tool failures return an MCP tool result with `isError: true` and tex
 `invalid_input`, `session_busy`, and `session_not_found`. Successful result shapes are unchanged.
 Structured inputs decoded by the terminal adapter reject unknown fields.
 
+A `permission_denied` result can include the boolean `error.requestable`.
+Only `true` signals an identified business grant the Agent may ask the operator
+to review. Currently this covers `error.required_operation = "terminal.read"`
+when a saved Channel read is denied at admission on a discoverable, connected
+SSH registration with a verified account, endpoint and pinned host key.
+The diagnosis describes that request. It grants no authority and permits no
+automatic retry. A later operation must pass fresh admission.
+
+Treat a missing or false `requestable` as no grant suggestion. An optional
+`error.reason` of `write_ceiling` or `collaboration_required` identifies the
+Agent-wide write limit or human collaboration check respectively. A protected
+or unknown Channel can return the same opaque denial. Handle control codes,
+confirmed partial effects and interrupted tasks using their original receipts.
+
 Serial open failures can report `serial_not_found`, `serial_permission_denied`, `serial_busy`,
 `serial_busy_or_denied`, or `serial_open_failed`. These use typed OS/driver evidence, not message
 matching. Windows driver access-denied errors can mean either busy or denied; that ambiguity is

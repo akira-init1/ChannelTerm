@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -142,6 +143,48 @@ func TestSavedSSHLoginLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range tools {
+		if tool.Name() == "terminal_write" {
+			input, _ := json.Marshal(map[string]string{"channel_id": channel.ID, "actor": "agent", "data": "denied"})
+			_, err := tool.Call(app.ExternalControl(caller), input)
+			if !errors.Is(err, app.ErrDevicePermissionDenied) {
+				t.Fatalf("expected write ceiling denial before target selection: %v", err)
+			}
+		}
+		if tool.Name() == "terminal_read" {
+			read := func(args map[string]string) map[string]any {
+				t.Helper()
+				input, err := json.Marshal(args)
+				if err != nil {
+					t.Fatal(err)
+				}
+				result, err := tool.Call(app.ExternalControl(caller), input)
+				if !errors.Is(err, app.ErrClientPermissionDenied) || result != nil {
+					t.Fatalf("unexpected read admission: %v, %v", result, err)
+				}
+				return errorResult(tool.Name(), err).StructuredContent.(map[string]any)["error"].(map[string]any)
+			}
+			for _, args := range []map[string]string{{"channel_id": channel.ID}, {"channel": channel.Name}} {
+				d := read(args)
+				if d["code"] != "permission_denied" || d["requestable"] != true || d["required_operation"] != "terminal.read" {
+					t.Fatal("missing visible SSH read diagnosis", d)
+				}
+			}
+			if d := read(map[string]string{"channel_id": channel.ID, "registration_generation": "old"}); d["requestable"] != false {
+				t.Fatal("stale registration suggested a grant", d)
+			}
+			if err := catalog.SetVisibility(t.Context(), store, channel.ID, agent.ID, false); err != nil {
+				t.Fatal(err)
+			}
+			unknown := read(map[string]string{"channel": "absent"})
+			for _, args := range []map[string]string{{"channel_id": channel.ID}, {"channel": channel.Name}} {
+				if d := read(args); !reflect.DeepEqual(d, unknown) || d["requestable"] != false {
+					t.Fatal("hidden Channel distinguishable from an unknown Channel", d, unknown)
+				}
+			}
+			if err := catalog.SetVisibility(t.Context(), store, channel.ID, agent.ID, true); err != nil {
+				t.Fatal(err)
+			}
+		}
 		if tool.Name() == "channel_connect" {
 			input, _ := json.Marshal(map[string]string{"channel_id": channel.ID})
 			plain := app.ExternalControl(caller)

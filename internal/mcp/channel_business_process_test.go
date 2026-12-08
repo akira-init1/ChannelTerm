@@ -21,11 +21,10 @@ import (
 
 // Linux supplies the Bash PTY required by terminal_exec. Other platforms
 // exercise the real terminal stream, control proof and file protocol with echo.
-func businessTestShell(t *testing.T) func(gossh.Channel) {
+func businessTestShell(t *testing.T, dir string) func(gossh.Channel) {
 	if runtime.GOOS != "linux" {
 		return func(ch gossh.Channel) { _, _ = io.Copy(ch, ch) }
 	}
-	dir := t.TempDir()
 	return func(ch gossh.Channel) {
 		cmd := exec.CommandContext(t.Context(), "script", "-qefc", "bash --noprofile --norc -i", "/dev/null")
 		cmd.Dir = dir
@@ -116,7 +115,7 @@ func (a *businessAgent) exercise(phase string) string {
 	a.tool("terminal_control", map[string]any{"action": "begin", "channel_id": a.channel, "version": version}, true)
 	a.tool("terminal_write", map[string]any{"channel_id": a.channel, "data": "\n", "actor": "agent"}, true)
 	if runtime.GOOS == "linux" {
-		cmd := a.tool("terminal_exec", map[string]any{"channel_id": a.channel, "command": "printf fixture-ok", "timeout_ms": 5000}, true)
+		cmd := a.tool("terminal_exec", map[string]any{"channel_id": a.channel, "command": "echo " + phase + " >> command-runs && printf fixture-ok", "timeout_ms": 5000}, true)
 		if cmd["exit_code"] != float64(0) {
 			a.t.Fatal(cmd)
 		}

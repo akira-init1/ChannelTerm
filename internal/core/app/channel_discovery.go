@@ -237,22 +237,28 @@ var ErrChannelDisconnected = errors.New("Channel has no verified connection on t
 // explicit catalog visibility. A racing disconnect can change this diagnostic
 // snapshot but can never authorize a request.
 func (a *Application) ExplainChannelDenial(ctx context.Context, id, nickname string) error {
+	if row, ok := a.visibleChannel(ctx, id, nickname); ok {
+		ref := a.manager.ResourceReference(row.ID)
+		if ref == "" || a.verifyChannelTarget(row, ref) != nil {
+			return ErrChannelDisconnected
+		}
+	}
+	return ErrClientPermissionDenied
+}
+
+func (a *Application) visibleChannel(ctx context.Context, id, nickname string) (config.SavedChannel, bool) {
 	if (id == "") == (nickname == "") {
-		return ErrClientPermissionDenied
+		return config.SavedChannel{}, false
 	}
 	rows, err := a.visibleChannels(ctx)
 	if err == nil {
 		for _, row := range rows {
 			if row.ID == id || row.Name == nickname && nickname != "" {
-				ref := a.manager.ResourceReference(row.ID)
-				if ref == "" || a.verifyChannelTarget(row, ref) != nil {
-					return ErrChannelDisconnected
-				}
-				break
+				return row, true
 			}
 		}
 	}
-	return ErrClientPermissionDenied
+	return config.SavedChannel{}, false
 }
 
 // BindSavedChannel records a human-confirmed association with this generation

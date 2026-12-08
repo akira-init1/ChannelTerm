@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -30,12 +31,13 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	for _, env := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME", config.HostConfigDirectoryEnv, config.ChannelCatalogDirectoryEnv} {
+	for _, env := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME", "USERPROFILE", config.HostConfigDirectoryEnv, config.ChannelCatalogDirectoryEnv} {
 		t.Setenv(env, t.TempDir())
 	}
 	t.Setenv("CHANNELTERM_HTTP_AUTH_TOKEN", "")
 	t.Setenv("CHANNELTERM_TEST_EXECUTOR_CLI", "")
-	ssh, peer := liveFilePeerWithShell(t, "publickey", 3, nil, businessTestShell(t))
+	shellDir := t.TempDir()
+	ssh, peer := liveFilePeerWithShell(t, "publickey", 3, nil, businessTestShell(t, shellDir))
 	store, err := config.DefaultClientStore()
 	if err != nil {
 		t.Fatal(err)
@@ -83,11 +85,18 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	settingsPath, err := config.DefaultPath()
+	defaultsPath, err := config.DefaultPath()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := config.Save(settingsPath, config.File{FileTransfer: config.FileTransfer{Root: root}}); err != nil {
+	if _, err := config.EnsureDefaults(ctx, defaultsPath); err != nil {
+		t.Fatal(err)
+	}
+	policyPath, err := config.HostPolicyPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.Save(policyPath, config.File{FileTransfer: config.FileTransfer{Root: root}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "source"), fixtureBody, 0600); err != nil {
@@ -106,37 +115,47 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
 		}
-		stopped := false
-		crash := func() {
-			if !stopped {
-				stopped = true
-				_ = cmd.Process.Kill()
-				_ = cmd.Wait()
-			}
-		}
-		t.Cleanup(crash)
 		ready := make(chan string, 1)
+		done := make(chan struct{})
+		var log strings.Builder
+		var waitErr, scanErr error
 		go func() {
-			defer close(ready)
+			defer close(done)
 			scanner := bufio.NewScanner(stderr)
 			for scanner.Scan() {
+				log.WriteString(scanner.Text())
+				log.WriteByte('\n')
 				if endpoint, ok := strings.CutPrefix(scanner.Text(), "MCP Streamable HTTP listening on "); ok {
-					ready <- endpoint
+					select {
+					case ready <- endpoint:
+					default:
+					}
 				}
 			}
+			scanErr = scanner.Err()
+			_ = stderr.Close()
+			waitErr = cmd.Wait()
 		}()
+		crash := func() {
+			_ = cmd.Process.Kill()
+			<-done
+		}
+		t.Cleanup(crash)
 		select {
 		case endpoint := <-ready:
 			u, err := url.Parse(endpoint)
 			if err != nil || u.Hostname() != "127.0.0.1" {
-				t.Fatal("executor failed to publish its loopback endpoint", err)
+				crash()
+				t.Fatalf("invalid executor endpoint %q: %v; exit=%v; stderr:\n%s", endpoint, err, waitErr, &log)
 			}
 			listen = u.Host
 			return endpoint, crash
+		case <-done:
 		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-			return "", nil
+			crash()
 		}
+		t.Fatalf("executor failed to publish its loopback endpoint: exit=%v, context=%v, stderr read=%v\nstderr:\n%s", waitErr, ctx.Err(), scanErr, &log)
+		return "", nil
 	}
 	endpoint, crash := start()
 	call := func(credential, action, arg string) ([]byte, error) {
@@ -226,7 +245,7 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	// Capture ordinary configuration while the grant is live. The separate
 	// authorization store must retain a later withdrawal across this restore.
 	snapshot := make(map[string][]byte)
-	for _, path := range []string{store.Path, filepath.Join(filepath.Dir(store.Path), "http-host.json"), catalog.Path, policy, businessPath, settingsPath} {
+	for _, path := range []string{store.Path, filepath.Join(filepath.Dir(store.Path), "http-host.json"), catalog.Path, policy, businessPath, defaultsPath, policyPath} {
 		contents, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -240,9 +259,11 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	first := newBusinessAgent(t, ctx, endpoint, token, saved.ID)
 	approve("terminal.exec,terminal.write")
 	before := first.exercise("before")
+	oldVersion := first.tool("terminal_control", map[string]any{"action": "status", "channel_id": saved.ID}, true)["proof"].(map[string]any)["version"]
 	interrupted := first.blockTransfer("crash", peer)
 	first.close()
 	crash()
+	channelsBeforeRestart := peer.channels.Load()
 	endpoint, crash = start()
 	if peer.authenticated.Load() != 1 {
 		t.Fatal("restart initiated a login")
@@ -251,7 +272,22 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	open(false)
 	<-peer.pty
 	after := newBusinessAgent(t, ctx, endpoint, token, saved.ID)
+	currentVersion := after.tool("terminal_control", map[string]any{"action": "status", "channel_id": saved.ID}, true)["proof"].(map[string]any)["version"]
+	begin := func(version any) map[string]any {
+		t.Helper()
+		r := callTool(t, after.session, "terminal_control", map[string]any{"action": "begin", "channel_id": saved.ID, "version": version})
+		if !r.IsError {
+			t.Fatal("unexpected control admission")
+		}
+		return r.StructuredContent.(map[string]any)["error"].(map[string]any)
+	}
+	if d := begin(currentVersion); d["code"] != "permission_denied" || d["reason"] != "collaboration_required" || d["requestable"] != false {
+		t.Fatal("old collaboration survived restart or diagnosis was lost", d)
+	}
 	approve("terminal.exec,terminal.write")
+	if d := begin(oldVersion); d["code"] != "control_stale" || d["retry_allowed"] != false || d["requestable"] == true {
+		t.Fatal("old control generation accepted or misclassified", d)
+	}
 	if next := after.exercise("after"); next == before {
 		t.Fatal("registration generation reused after crash")
 	}
@@ -309,6 +345,17 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	q.Mode, q.Login = "manual", nil
 	publish()
 	crash()
+	// The second Host opened one new PTY and one completed SFTP channel.
+	// The peer held the revoked transfer before accepting its channel.
+	if opened := peer.channels.Load() - channelsBeforeRestart; opened != 2 {
+		t.Fatalf("second Host opened %d SSH channels, want only the new PTY and explicit SFTP send", opened)
+	}
+	if runtime.GOOS == "linux" {
+		runs, err := os.ReadFile(filepath.Join(shellDir, "command-runs"))
+		if err != nil || string(runs) != "before\nafter\n" {
+			t.Fatalf("expected one execution of each explicit command: %q, %v", runs, err)
+		}
+	}
 	for path, contents := range snapshot {
 		if err := os.WriteFile(path, contents, 0600); err != nil {
 			t.Fatal(err)
@@ -327,7 +374,25 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	<-peer.pty
 	last := newBusinessAgent(t, ctx, endpoint, token, saved.ID)
 	defer last.close()
-	last.tool("terminal_read", map[string]any{"channel_id": saved.ID}, false)
+	read := map[string]any{"channel_id": saved.ID}
+	readDenial := func(code string, requestable bool) {
+		t.Helper()
+		r := callTool(t, last.session, "terminal_read", read)
+		if !r.IsError {
+			t.Fatal("expected a read denial")
+		}
+		d := r.StructuredContent.(map[string]any)["error"].(map[string]any)
+		if d["code"] != code || (d["requestable"] == true) != requestable {
+			t.Fatal("incorrect read denial", d)
+		}
+	}
+	readDenial("permission_denied", true)
+	operate("valve", "close", "--channel", saved.ID)
+	readDenial("permission_denied", false)
+	operate("valve", "open", "--channel", saved.ID)
+	operate("valve", "close")
+	readDenial("valve_closed", false)
+	operate("valve", "open")
 	last.transfer("restored", "sftp", "send", false)
 	business.Grant = &config.SSHBusinessGrant{Endpoint: saved.Endpoint, Port: ssh.Port, HostKey: peer.hostFingerprint, Read: true}
 	setBusiness()
@@ -337,7 +402,7 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	if len(rows) != 1 {
 		t.Fatal("expected one readable registration", len(rows))
 	}
-	sessionID := rows[0].(map[string]any)["session_id"]
+	sessionID := rows[0].(map[string]any)["session_id"].(string)
 	if _, _, err := store.RotateAgent(agent.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -362,9 +427,13 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		data, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if resp.StatusCode != http.StatusUnauthorized {
 			t.Fatal("retired bearer reached MCP", selector, resp.StatusCode)
+		}
+		if err != nil || bytes.Contains(data, []byte(saved.ID)) || bytes.Contains(data, []byte(sessionID)) || bytes.Contains(data, []byte(saved.Endpoint)) || bytes.Contains(data, []byte("requestable")) {
+			t.Fatal("retired bearer received an unreadable response or protected details", err)
 		}
 	}
 }

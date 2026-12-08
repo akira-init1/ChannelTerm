@@ -558,6 +558,8 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 		message += ". Ask the operator to publish managed command permission for this credential on the executing Host."
 	case errors.Is(err, app.ErrTerminalWriteGrantRequired):
 		message += ". Ask the operator to publish terminal write permission for this credential on the executing Host."
+	case errors.Is(err, app.ErrCollaborationRequired):
+		message += ". Ask the operator to review collaboration before issuing new input."
 	case errors.Is(err, app.ErrDevicePermissionDenied):
 		message += ". Ask the Host operator to open AI Integration > Agent identities > Agent permissions, or run channelterm clients grant <CLIENT_ID> on the target Host. Wait for confirmation before issuing a new request."
 	case errors.Is(err, app.ErrClientPermissionDenied):
@@ -567,7 +569,7 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 		case "terminal_write", "terminal_write_leased", "terminal_acquire_lease", "terminal_renew_lease", "terminal_release_lease":
 			message += ". Ask the operator to verify terminal write permission for this credential and registration on the executing Host."
 		case "terminal_read", "terminal_wait", "terminal_read_activity", "terminal_wait_activity", "terminal_session_events", "terminal_session_attach", "terminal_session_detach", "terminal_wait_file_transfer", "terminal_read_diagnostic":
-			message += ". Ask the operator to verify the current registration and grant terminal read permission for this credential on the executing Host."
+			message += ". Ask the operator to verify access to this registration on the executing Host."
 		case "file_transfer":
 			message += ". Verify the Agent issuance, selected resource, file root, protocol and direction on the executing Host."
 		case "channel_connect":
@@ -581,6 +583,20 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 		message += ". Check Session details or terminal_control status. Wait for the holder or recovery to finish; do not replay input."
 	}
 	detail := map[string]any{"code": code, "tool": name, "message": message}
+	// Only the positive, pre-dispatch decision from saved SSH read admission
+	// permits suggesting a grant. Joined errors can describe partial effects.
+	if code == "permission_denied" {
+		detail["requestable"] = false
+		switch {
+		case err == app.ErrRequestableSSHRead:
+			detail["requestable"] = true
+			detail["required_operation"] = "terminal.read"
+		case errors.Is(err, app.ErrDevicePermissionDenied):
+			detail["reason"] = "write_ceiling"
+		case errors.Is(err, app.ErrCollaborationRequired):
+			detail["reason"] = "collaboration_required"
+		}
+	}
 	switch code {
 	case "control_required", "control_stale", "control_busy", "ai_paused", "user_interrupted":
 		detail["retry_allowed"] = false

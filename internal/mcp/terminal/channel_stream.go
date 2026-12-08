@@ -109,7 +109,7 @@ func (t authorizedTool) selectTerminal(ctx context.Context, raw json.RawMessage)
 	selected := terminalTarget{ctx: ctx}
 	var err error
 	if channelRead(t.Name()) {
-		selected.reference, selected.generation, err = t.application.ResolveChannelRead(ctx, id, nickname)
+		selected.reference, selected.generation, err = t.application.ResolveChannelRead(ctx, id, nickname, prior)
 	} else if t.Name() == "terminal_exec" {
 		selected.ctx, selected.reference, err = t.application.ResolveChannelCommand(ctx, id, nickname)
 	} else {
