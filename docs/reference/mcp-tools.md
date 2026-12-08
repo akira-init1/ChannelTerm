@@ -187,6 +187,7 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 
 | Tool name | Display title |
 | --- | --- |
+| `authorization_request` | Request SSH Read Access |
 | `client_instance` | Client Instance Presence |
 | `host_idle_status` | Read Host Idle Policy |
 | `file_transfer_list` | List File Transfer Summaries |
@@ -534,6 +535,39 @@ driver-rejected framing or flow control, control characters in `label`, configur
 failure, busy/missing/inaccessible port, cancellation, connection failure, or repeated ID collision.
 Safety: this tool can open real hardware and `wake` can transmit data. For a discovery-driven open,
 call it only after user approval or a decision action of `connect`.
+
+## `authorization_request`
+
+A registered Agent can request persistent `terminal.read` for an already visible, verified SSH
+Channel on its designated executor. Start after a read returns `error.requestable=true`.
+The Host checks the live registration and the issuing credential's independent SSH login delegation.
+Creation does not connect to a target or read its terminal.
+
+| Action | Additional inputs | Result |
+| --- | --- | --- |
+| `create` | `channel_id`, `operation: "terminal.read"` | The Host's request receipt. A matching pending request has the same ID. |
+| `status` | `request_id` | Current receipt for the caller's own issuance. |
+| `cancel` | `request_id` | Withdraws a pending request. A completed decision retains its state. |
+
+The `request` object includes `request_id`, `version`, `state`, `pending_deadline`,
+`permission_saved` and `access`. Pending reviews expire after ten minutes or become stale on
+executor restart. Denial suppresses another request for that target for ten minutes. The executor
+limits each issuance to four creations per minute and eight pending reviews. An issuance retains
+at most 256 receipts. The deadline applies only to review. An approved grant persists until revoked
+or its authorization conditions cease to hold.
+
+`permission_saved` describes this approval's durable grant. `access=effective` describes fresh
+read admission at query time, including a surviving independent grant after revocation.
+`verified_connect_required` means the Agent must explicitly call `channel_connect` with its
+original credential before attempting a new read. `blocked` and `not_granted` convey no
+permission to act. States include `pending`, `approved`, `denied`, `cancelled`, `stale`, `expired`,
+`superseded` and `revoked`. There is no automatic replay.
+While the Host master valve is closed, the tool returns `valve_closed` even for a status query.
+
+Only a separate trusted operator can decide a request. The Agent tool accepts no decision,
+elicitation response, target replacement or privilege expansion. Give the operator your registered
+Agent ID and request ID. The operator retrieves the authoritative scope directly from the executor
+using the [private review CLI](cli.md#review-a-persistent-ssh-read-request).
 
 ## `terminal_list_sessions`
 

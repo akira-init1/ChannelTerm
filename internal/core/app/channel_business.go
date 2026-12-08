@@ -129,6 +129,33 @@ func (a *Application) activateSSHBusiness(ctx context.Context, b channelBinding,
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	if grant != nil && grant.Read {
+		for _, r := range authority.ReadRequests {
+			if r.State != "approved" || r.ExecutorID != l.executor || r.Target.ID != b.channel.ID || !grant.Matches(r.Target) {
+				continue
+			}
+			if !r.Activated {
+				// Record first activation before publishing its volatile projection.
+				// Keep the original registration fenced throughout publication.
+				if err := l.clients.UpdateSSHAuthority(ctx, id, tag, func(f *config.SSHLoginAuthority) (bool, error) {
+					current := f.ReadRequests[r.ID]
+					p := f.Business[b.channel.ID]
+					if current == nil || current.State != "approved" || p.Grant == nil || *p.Grant != *grant || p.ExecutorID != l.executor {
+						return false, ErrGrantReviewChanged
+					}
+					if current.Activated {
+						return false, nil
+					}
+					current.Activated = true
+					current.Record("approved", "activation_admitted", id)
+					return true, nil
+				}); err != nil {
+					return err
+				}
+			}
+			break
+		}
+	}
 	a.publishBusinessLocked(b, id, tag, grant)
 	return nil
 }

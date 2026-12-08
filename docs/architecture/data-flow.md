@@ -531,6 +531,14 @@ flowchart TD
 
 The manager serializes edits with grant imports and verified connection publication. The terminal and file gates retain continuously approved operations. A full revocation removes both lifetimes for the selected scope and signals affected workers at the same publication. Worker cleanup runs independently on its original resource. [Grant management contract](../reference/cli.md#business-grants).
 
+### Reviewing a fixed SSH read grant
+
+For a saved SSH read, an authenticated Agent can submit a request over MCP. An isolated operator
+CLI reads the authoritative review and posts a version-bound decision on a separate local socket.
+Application rechecks scope and writes the decision with the existing SSH business grant in the
+credential issuance store. Only a fresh verified Agent connect activates it on a registration.
+[SSH read review](../reference/cli.md#review-a-persistent-ssh-read-request)
+
 ### Managing the current Channel
 
 An attachment sends its reviewed Session ID, reference and generation to the executing Host through the authenticated management route. Application resolves the live endpoint, checks the saved definition and delegates binding to the existing registration and endpoint checks. The CLI renders the resulting catalog identity after a fresh observation. [Current Channel management](../modules/application.md#current-channel-management)

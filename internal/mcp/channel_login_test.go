@@ -231,6 +231,7 @@ func TestSavedSSHLoginLifecycle(t *testing.T) {
 			}
 		}
 	}
+	t.Run("authorization requests", func(t *testing.T) { testSSHReadRequests(t, a, admin, store, catalog, q) })
 	other, otherAdmin, otherCaller := start("")
 	otherRule := q
 	otherRule.ExecutorID = ""

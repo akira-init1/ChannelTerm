@@ -32,7 +32,7 @@ func (s ClientStore) ClaimExecutor(id string, catalog ChannelCatalog, settingsPa
 	if err != nil {
 		return nil, fmt.Errorf("claim designated Host: %w", err)
 	}
-	authority, err := s.delegationDirectory()
+	authority, err := s.SSHAuthorityDirectory()
 	if err == nil {
 		err = os.MkdirAll(authority, 0700)
 	}

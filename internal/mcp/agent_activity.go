@@ -22,6 +22,7 @@ type activityToolDetails struct {
 }
 
 var activityTools = map[string]activityToolDetails{
+	"authorization_request":                 {actions: []string{"create", "status", "cancel"}},
 	"channel_info":                          {},
 	"channel_connect":                       {},
 	"channel_list":                          {list: "channels"},

@@ -225,7 +225,6 @@ func (a *Application) ConnectSavedSSH(ctx context.Context, channelID string) (re
 	if err != nil || !permit.grant.Matches(saved) {
 		return false, ErrClientPermissionDenied
 	}
-	user, host, _ := strings.Cut(saved.Endpoint, "@")
 	endpoint := connectionKey("ssh", savedEndpoint(saved))
 	ctx = context.WithValue(ctx, verifiedChannelKey{}, saved.ID)
 	ctx, endAccess, err := a.guardConnection(ctx, endpoint)
@@ -259,21 +258,25 @@ func (a *Application) ConnectSavedSSH(ctx context.Context, channelID string) (re
 		}
 		return ctx.Err()
 	}
-	t, err := sshtransport.New(sshtransport.Config{
-		User: user, Host: host, Port: saved.SSHPort, PrivateKeyPath: permit.grant.PrivateKey,
-		KnownHostsPath: permit.grant.KnownHosts, HostKeyFingerprint: saved.SSHHostKey, LoginKeyFingerprint: permit.grant.ClientKey,
-		KeepAliveInterval: 15 * time.Second,
-		AcquirePeer: func(peer, address string) (func() error, error) {
-			if err := check(ctx); err != nil {
-				return nil, err
-			}
-			return a.sshOwner.Acquire(peer, address)
-		},
-	})
+	settings := delegatedSSHSettings(saved, permit.grant)
+	settings.AcquirePeer = func(peer, address string) (func() error, error) {
+		if err := check(ctx); err != nil {
+			return nil, err
+		}
+		return a.sshOwner.Acquire(peer, address)
+	}
+	t, err := sshtransport.New(settings)
 	if err != nil {
 		return false, errors.New("delegated SSH identity or trust database unavailable")
 	}
 	return a.openBoundSSH(ctx, saved, t, permit, check)
+}
+
+func delegatedSSHSettings(saved config.SavedChannel, grant config.SSHLoginGrant) sshtransport.Config {
+	user, host, _ := strings.Cut(saved.Endpoint, "@")
+	return sshtransport.Config{User: user, Host: host, Port: saved.SSHPort, PrivateKeyPath: grant.PrivateKey,
+		KnownHostsPath: grant.KnownHosts, HostKeyFingerprint: saved.SSHHostKey, LoginKeyFingerprint: grant.ClientKey,
+		KeepAliveInterval: 15 * time.Second}
 }
 
 // Endpoint coordination coalesces concurrent manual and delegated requests.

@@ -66,7 +66,7 @@ func TestExecutorReservesOnlyTheDesignatedPrivateHost(t *testing.T) {
 			t.Fatal("overlapping authentication and catalog directories", overlap)
 		}
 	}
-	authority, err := store.delegationDirectory()
+	authority, err := store.SSHAuthorityDirectory()
 	if err != nil {
 		t.Fatal(err)
 	}

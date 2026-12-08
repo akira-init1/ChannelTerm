@@ -1168,6 +1168,15 @@ record.
 
 ## Delegated saved SSH login
 
+`SSHReadRequest` accepts creation, status and cancellation from a registered Agent issuance after
+checking the same live read admission as a terminal operation. `ManageSSHReadRequest` checks the
+Host management identity, exact request version and original scope. The receipt and the existing
+SSH business read grant share one issuance-store transaction. Activation requires a fresh verified
+Agent connect. Revocation narrows the saved and live grant while independent temporary rights keep
+their own lifetime. Neither use case dispatches terminal work. The Linux operator CLI invokes
+the management use case through a private listener with independent operator authentication.
+Other adapters can reuse the same use case after establishing an independent operator identity.
+
 `SetChannelLoginPolicy` authorizes one credential issuance to establish a pinned SSH connection. `ConnectSavedSSH` coordinates competing requests through Manager's endpoint opening. Only the creating request claims the saved resource. The SSH transport checks the server key and obtains the physical claim before authenticating. Manager checks the live admission fence and publishes the persistent binding, exact registration, cleanup and authenticated socket together. Another registration cannot be silently adopted. The designated executor serializes business policy replacement with activation after peer verification. It compares the captured registration under the file and terminal admission locks. ManageBusinessGrants inspects the active issuance and combines the temporary record with the protected scope activated on this registration. A record withdrawal preserves continuously authorized operations. An operation or resource revocation covers both lifetimes under the same admission locks. Reviewed group edits of temporary terminal grants compare the old bits under the existing publication locks and publish one Agent’s resulting policy on the verified registration. The CLI coordinates multiple Agents and retains a receipt for each completed request. An explicit TOML import replaces temporary records. A settings reload cannot introduce an Agent grant. Revocation fences queued terminal work and asks affected file workers to stop. Every authenticated Agent tool invocation with an active policy rechecks the protected issuance before dispatch, including direct Session references after restoration of ordinary files. The request carries no previously submitted payload or task. [Operator contract](../reference/configuration.md#ssh-login-delegation).
 
 ## Current Channel management

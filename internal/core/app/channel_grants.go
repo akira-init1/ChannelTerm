@@ -387,7 +387,7 @@ func (a *Application) manageSavedGrants(ctx context.Context, q BusinessGrantRequ
 			return view, err
 		}
 		policy = config.SSHBusinessPolicy{ExecutorID: l.executor, ChannelID: q.ChannelID, AgentID: q.AgentID, Generation: q.Generation, Grant: next}
-		storeErr = l.clients.SetBusinessDelegation(ctx, policy)
+		storeErr = l.clients.SetBusinessOperation(ctx, policy, q.Operation)
 		// A directory sync failure may follow replacement. Fence live protected rights.
 		if storeErr != nil {
 			policy.Grant = nil

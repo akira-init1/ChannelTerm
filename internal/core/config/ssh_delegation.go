@@ -42,16 +42,19 @@ func (g SSHLoginGrant) Validate(id string) error {
 // persistent grant before returning, including when the executor is offline.
 // Restoring an older client registration alone cannot restore these grants.
 type SSHLoginAuthority struct {
-	Version  int                          `json:"version"`
-	Epoch    string                       `json:"epoch,omitempty"`
-	Grants   map[string]SSHLoginGrant     `json:"channels"`
-	Business map[string]SSHBusinessPolicy `json:"business,omitempty"`
+	Version      int                          `json:"version"`
+	Epoch        string                       `json:"epoch,omitempty"`
+	Grants       map[string]SSHLoginGrant     `json:"channels"`
+	Business     map[string]SSHBusinessPolicy `json:"business,omitempty"`
+	ReadRequests map[string]*SSHReadRequest   `json:"read_requests,omitempty"`
 }
 
+// SSHAuthorityDirectory resolves the protected grants directory so a trusted
+// operator adapter can verify its deployment permissions before serving.
 // Keep the authoritative file outside the restorable HTTP configuration.
 // All processes administering this domain derive the same sibling directory,
 // including offline credential rotation and access through a symlink.
-func (s ClientStore) delegationDirectory() (string, error) {
+func (s ClientStore) SSHAuthorityDirectory() (string, error) {
 	dir, err := filepath.EvalSymlinks(filepath.Dir(s.Path))
 	if err != nil {
 		return "", err
@@ -63,7 +66,7 @@ func (s ClientStore) delegationDirectory() (string, error) {
 }
 
 func (s ClientStore) delegationPath(tag string) (string, error) {
-	dir, err := s.delegationDirectory()
+	dir, err := s.SSHAuthorityDirectory()
 	if err != nil {
 		return "", err
 	}
@@ -98,7 +101,7 @@ func (s ClientStore) AgentIssuanceCurrent(id, tag string) (bool, error) {
 }
 
 func (s ClientStore) agentContinuityPath(id string) (string, error) {
-	dir, err := s.delegationDirectory()
+	dir, err := s.SSHAuthorityDirectory()
 	if err != nil {
 		return "", err
 	}
@@ -140,7 +143,7 @@ func (s ClientStore) readDelegations(tag string) (SSHLoginAuthority, error) {
 	var file SSHLoginAuthority
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
-	if d.Decode(&file) != nil || d.Decode(new(any)) != io.EOF || file.Version != 1 || file.Grants == nil || len(file.Grants) > 512 || len(file.Business) > 512 {
+	if d.Decode(&file) != nil || d.Decode(new(any)) != io.EOF || file.Version != 1 || file.Grants == nil || len(file.Grants) > 512 || len(file.Business) > 512 || len(file.ReadRequests) > 256 {
 		return SSHLoginAuthority{}, errors.New("invalid SSH login delegation file")
 	}
 	for id, grant := range file.Grants {
@@ -151,6 +154,18 @@ func (s ClientStore) readDelegations(tag string) (SSHLoginAuthority, error) {
 	for id, policy := range file.Business {
 		if policy.ChannelID != id || policy.Generation != tag || policy.Grant == nil || policy.Validate() != nil {
 			return SSHLoginAuthority{}, errors.New("invalid SSH business delegation")
+		}
+	}
+	for id, r := range file.ReadRequests {
+		if r == nil || id != r.ID || r.Generation != tag || !ValidClientID(r.AgentID) || r.Target.Backend != "ssh" || r.Target.SSHHostKey == "" || r.Target.validate() != nil || len(r.Events) == 0 || r.Version != len(r.Events) {
+			return SSHLoginAuthority{}, errors.New("invalid SSH read request record")
+		}
+		// Earlier read-only receipts had one implicit operation and lifetime.
+		if r.Operation == "" && r.Lifetime == "" {
+			r.Operation, r.Lifetime = "terminal.read", "until_revoked"
+		}
+		if r.Operation != "terminal.read" || r.Lifetime != "until_revoked" {
+			return SSHLoginAuthority{}, errors.New("unsupported SSH read request scope")
 		}
 	}
 	return file, nil
@@ -210,9 +225,18 @@ func (s ClientStore) SetLoginDelegation(ctx context.Context, agent, expected, ch
 		}
 	}
 	return s.updateLoginAuthority(ctx, agent, expected, func(file *SSHLoginAuthority) bool {
+		// A newly published login lifetime can invalidate the reviewed one
+		// even when both modes rely only on in-memory login authority.
+		invalidated := false
+		for _, r := range file.ReadRequests {
+			if r.Target.ID == channel && r.State == "pending" {
+				r.Record("stale", "login_policy_changed", "host")
+				invalidated = true
+			}
+		}
 		if grant == nil {
 			if _, ok := file.Grants[channel]; !ok {
-				return false
+				return invalidated
 			}
 			delete(file.Grants, channel)
 		} else {
@@ -223,6 +247,15 @@ func (s ClientStore) SetLoginDelegation(ctx context.Context, agent, expected, ch
 }
 
 func (s ClientStore) updateLoginAuthority(ctx context.Context, agent, expected string, change func(*SSHLoginAuthority) bool) error {
+	return s.UpdateSSHAuthority(ctx, agent, expected, func(file *SSHLoginAuthority) (bool, error) {
+		return change(file), nil
+	})
+}
+
+// UpdateSSHAuthority commits a reviewed request and any change to its SSH
+// delegation in one replacement. The callback runs under the issuance lock.
+// Returning false leaves the snapshot on disk unchanged.
+func (s ClientStore) UpdateSSHAuthority(ctx context.Context, agent, expected string, change func(*SSHLoginAuthority) (bool, error)) error {
 	if s.Path == "" || !ValidClientID(agent) || !ValidCredentialGeneration(expected) {
 		return ErrAgentNotFound
 	}
@@ -241,13 +274,14 @@ func (s ClientStore) updateLoginAuthority(ctx context.Context, agent, expected s
 		if err != nil {
 			return err
 		}
-		if !change(&file) {
-			return nil
+		changed, err := change(&file)
+		if err != nil || !changed {
+			return err
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if len(file.Grants) == 0 && len(file.Business) == 0 && file.Epoch == "" {
+		if len(file.Grants) == 0 && len(file.Business) == 0 && file.Epoch == "" && len(file.ReadRequests) == 0 {
 			return s.removeDelegations(expected)
 		}
 		data, err := json.Marshal(file)

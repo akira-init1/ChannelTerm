@@ -83,6 +83,17 @@ Publishing `manual` withdraws the selected issuance's connection permission and 
 
 A designated executor stores explicitly approved business operations alongside the issuing Agent credential's SSH login authority. The administrator pins the executor ID, Channel ID, credential ID and generation, SSH account, port and server key. File permissions pin the absolute Host transfer root and each protocol/direction pair. Keep the root and its parent directories under trusted Host administration. Old catalogs, ordinary configuration and login delegations contain no implicit business approval.
 
+Where SSH read requests have been created, the protected issuance file also holds their reviewed
+scope and event history in `read_requests`. A saved approval and its audit event share one atomic
+file replacement. Credential retirement archives the receipts separately from login grants and
+private key paths. Older executors with strict decoding cannot open an issuance file containing
+this field. Run one compatible executor version for each authorization domain.
+
+With `--ssh-read-review`, the designated Linux executor also owns `ssh-read-review.sock` in the
+private HTTP Host configuration directory. The local CLI checks the socket peer's OS identity
+before sending the local management credential. No new secret is stored for review.
+See [operator setup](cli.md#review-a-persistent-ssh-read-request).
+
 An Agent with login permission calls `channel_connect` to activate its business policy on the verified registration. Each Agent must make its own call. A file permission is effective only under its approved root. The Host checks the write ceiling and the conditions for each operation. Terminal takeover fences the shared stream. Independent SSH file tasks retain their own permissions and connection references. Activation creates no task. An interrupted task retains its recorded outcome.
 
 An explicit management import turns reviewed TOML entries into temporary records on the addressed Host. A saved Channel record lasts for its verified registration. A dedicated file profile record lasts for the Host process and its approved root and profile. Startup loads service settings with an empty temporary grant set. An ordinary `file reload` preserves only scopes whose root and target remain unchanged. Explicit bulk file imports replace the temporary file records, including records created interactively. The original TOML stays on disk until its owner edits it.

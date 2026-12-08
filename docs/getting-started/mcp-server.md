@@ -152,6 +152,12 @@ then `channelterm init --mcp-show --agent-id ID private` to print a template wit
 
 ### Grant device operations
 
+When a saved SSH read returns `requestable=true`, a registered Agent can submit
+`authorization_request` and give you its Agent ID and request ID. On an isolated Linux
+executor with private review enabled, inspect the Host's target and read lifetime in your
+trusted terminal. After approval the Agent checks its receipt, explicitly connects if required,
+and sends a new read. [Operator setup and commands](../reference/cli.md#review-a-persistent-ssh-read-request)
+
 HTTP Agents also need an explicit terminal read permission to list a live
 Session and inspect its output. For an unbound registration, grant it on the
 executing Host. [Temporary Session read access](../reference/cli.md#temporary-session-terminal-access).

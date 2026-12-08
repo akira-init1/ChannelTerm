@@ -18,9 +18,10 @@ type ValveStatus struct {
 // A nil window is closed. Each opening has a distinct lifetime so a delayed
 // request or retained worker can never mistake a later opening for its own.
 type masterValve struct {
-	mu     sync.Mutex
-	window context.Context
-	close  context.CancelFunc
+	mu       sync.Mutex
+	window   context.Context
+	revision uint64 // Fences pending human reviews across a close/open pair.
+	close    context.CancelFunc
 }
 
 // ManageMasterValve reads or changes this Host's volatile device-access veto.
@@ -37,6 +38,7 @@ func (a *Application) ManageMasterValve(ctx context.Context, action string) (Val
 	case "open":
 		if v.window == nil {
 			v.window, v.close = context.WithCancel(context.Background())
+			v.revision++
 		}
 	case "close":
 		if v.window != nil {

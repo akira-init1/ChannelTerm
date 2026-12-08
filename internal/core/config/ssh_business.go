@@ -64,14 +64,34 @@ func (p SSHBusinessPolicy) Validate() error {
 // SetBusinessDelegation replaces one policy under the credential registry lock.
 // Retirement deletes both login and business authority for the exact issuance.
 func (s ClientStore) SetBusinessDelegation(ctx context.Context, p SSHBusinessPolicy) error {
+	return s.SetBusinessOperation(ctx, p, "all")
+}
+
+// SetBusinessOperation publishes the operator's updated policy. A direct edit
+// to read takes ownership of that bit from a previous approval. Edits to
+// unrelated effects preserve the receipt's ability to withdraw its own read.
+func (s ClientStore) SetBusinessOperation(ctx context.Context, p SSHBusinessPolicy, operation string) error {
 	if err := p.Validate(); err != nil {
 		return err
 	}
 	return s.updateLoginAuthority(ctx, p.AgentID, p.Generation, func(file *SSHLoginAuthority) bool {
+		changed := false
+		for _, r := range file.ReadRequests {
+			if r.Target.ID != p.ChannelID {
+				continue
+			}
+			if r.State == "pending" {
+				r.Record("stale", "business_policy_changed", "host")
+				changed = true
+			} else if r.State == "approved" && (operation == "all" || operation == "terminal.read") {
+				r.Record("superseded", "business_policy_replaced", "host")
+				changed = true
+			}
+		}
 		if p.Grant == nil {
 			_, existed := file.Business[p.ChannelID]
 			delete(file.Business, p.ChannelID)
-			return existed
+			return existed || changed
 		}
 		if file.Business == nil {
 			file.Business = make(map[string]SSHBusinessPolicy)

@@ -257,6 +257,28 @@ and confirm cleanup. See the [Channel commands](../reference/cli.md#saved-channe
 
 ## Local OpenSSH integration tests
 
+### Isolated operator approval
+
+In a disposable Linux environment with util-linux `script`, build the CLI and the MCP test binary
+as an ordinary user. Use a fresh directory. The opt-in supervisor requires chroot and setuid
+privileges and uses reserved fixture UIDs 61001 and 61002 without creating OS accounts.
+
+```sh
+suite=$(mktemp -d)
+CGO_ENABLED=0 go build -o "$suite/cterm" ./cmd/channelterm
+CGO_ENABLED=0 go test -c -o "$suite/probe" ./internal/mcp
+sudo env -i PATH=/usr/bin:/bin HOME=/tmp CHANNELTERM_TEST_ISOLATED_APPROVAL=1 \
+  CHANNELTERM_TEST_EXECUTOR_CLI="$suite/cterm" "$suite/probe" \
+  -test.run='^TestIsolatedSSHReadApproval$' -test.v -test.timeout=90s
+```
+
+The supervisor starts the Host and operator CLI under the trusted UID. The CLI reads a real
+pseudoterminal. Both Agent MCP clients run under the other UID with separate Bearers and a
+restricted filesystem. The fixture checks file and process access, socket and HTTP authentication,
+the pinned SSH read, denial, withdrawal, conflicting decisions, rotation, and Host restart.
+
+### Delegated SSH process restart
+
 Set `CHANNELTERM_TEST_EXECUTOR_CLI` to the absolute path of a freshly built ChannelTerm CLI and run
 `go test ./internal/mcp -run '^TestSSHLoginAfterExecutorCrash$' -count=1 -v` to test delegated SSH
 login through the management and Agent CLIs. The test uses an ephemeral loopback SSH peer and

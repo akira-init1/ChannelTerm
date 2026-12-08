@@ -75,7 +75,7 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 		}
 	}
 	want := map[string]bool{
-		"channel_connect": true, "channel_info": true, "channel_list": true,
+		"authorization_request": true, "channel_connect": true, "channel_info": true, "channel_list": true,
 		"host_idle_status": true, "terminal_control": true, "client_instance": true, "file_transfer_list": true, "file_transfer": true, "terminal_enter_uboot": true, "terminal_export_diagnostics": true, "terminal_read_diagnostic": true,
 		"debug_start": true, "debug_command": true, "debug_events": true, "debug_stop": true,
 		"debug_overview": true, "debug_observation_register": true, "debug_observation_report": true,
@@ -89,7 +89,7 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 		"terminal_list_devices": true, "terminal_read_device_events": true, "terminal_wait_device_event": true, "terminal_get_connection_decision": true,
 	}
 	wantOutputProperty := map[string]string{
-		"channel_connect": "channel_id", "channel_info": "channel", "channel_list": "channels",
+		"authorization_request": "request", "channel_connect": "channel_id", "channel_info": "channel", "channel_list": "channels",
 		"host_idle_status": "policy", "terminal_control": "action", "client_instance": "action", "file_transfer_list": "transfers", "file_transfer": "status", "terminal_enter_uboot": "status", "terminal_export_diagnostics": "diagnostic_id", "terminal_read_diagnostic": "data",
 		"debug_start": "status", "debug_stop": "status", "debug_command": "record", "debug_events": "events",
 		"debug_overview": "operations", "debug_observation_register": "operation", "debug_observation_report": "operation",
@@ -122,7 +122,7 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 		"terminal_get_connection_decision":      "action",
 	}
 	wantTitle := map[string]string{
-		"channel_connect": "Connect Saved SSH Channel", "channel_info": "Inspect Saved Channel", "channel_list": "List Saved Channels",
+		"authorization_request": "Request SSH Read Access", "channel_connect": "Connect Saved SSH Channel", "channel_info": "Inspect Saved Channel", "channel_list": "List Saved Channels",
 		"host_idle_status": "Read Host Idle Policy", "terminal_control": "Session Control and Human Takeover", "client_instance": "Client Instance Presence", "file_transfer_list": "List File Transfer Summaries", "file_transfer": "Transfer Files and Directories", "terminal_enter_uboot": "Enter U-Boot", "terminal_export_diagnostics": "Export Session Diagnostics", "terminal_read_diagnostic": "Download Diagnostic Archive",
 		"debug_overview": "Read Unified GDB Overview", "debug_observation_register": "Register External Debug Observation", "debug_observation_report": "Report Structured Debug Observation",
 		"debug_bridge_list": "List External GDB Bridge Ports", "debug_bridge_start": "Open External GDB Bridge", "debug_bridge_status": "Read External GDB Bridge Status", "debug_bridge_renew": "Renew External GDB Bridge", "debug_bridge_close": "Close External GDB Bridge and Session", "debug_bridge_restore": "Verify Terminal Restoration after RSP", "debug_bridge_report": "Report External GDB Activity from Codex",
@@ -365,7 +365,7 @@ func TestStreamableHTTPServerListsAndUsesTerminalTools(t *testing.T) {
 			t.Fatalf("ListTools() error = %v", err)
 		}
 		want := map[string]bool{
-			"channel_connect": true, "channel_info": true, "channel_list": true,
+			"authorization_request": true, "channel_connect": true, "channel_info": true, "channel_list": true,
 			"host_idle_status": true, "terminal_control": true, "client_instance": true, "file_transfer_list": true, "file_transfer": true, "terminal_enter_uboot": true, "terminal_export_diagnostics": true, "terminal_read_diagnostic": true,
 			"debug_start": true, "debug_command": true, "debug_events": true, "debug_stop": true,
 			"debug_overview": true, "debug_observation_register": true, "debug_observation_report": true,

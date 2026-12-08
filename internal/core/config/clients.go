@@ -411,6 +411,9 @@ func (s ClientStore) update(change func(*clientFile) error) error {
 			return fmt.Errorf("publish Agent credential retirement: %w", err)
 		}
 		if old != "" {
+			if err := s.archiveReadRequests(credentialTagFromDigest(old)); err != nil {
+				return fmt.Errorf("archive retired SSH read requests: %w", err)
+			}
 			if err := s.removeDelegations(credentialTagFromDigest(old)); err != nil {
 				return fmt.Errorf("retire SSH login delegations: %w", err)
 			}

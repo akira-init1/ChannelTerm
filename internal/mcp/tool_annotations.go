@@ -11,6 +11,8 @@ func terminalToolAnnotations(name string) (*protocol.ToolAnnotations, bool) {
 	idempotent := false
 
 	switch name {
+	case "authorization_request":
+		// Creates or cancels Host review records. No device or external I/O.
 	case "channel_connect":
 		openWorld = true
 	case "channel_info", "channel_list":

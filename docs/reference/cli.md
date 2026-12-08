@@ -200,6 +200,38 @@ The desktop invokes `sftp --via-local-host` or `scp --via-local-host` with priva
 stdin and a one-time local invitation. The executing Host verifies the original
 registration and independently authenticates the file connection.
 
+## Review a persistent SSH read request
+
+The Linux designated executor can enable local review with `--ssh-read-review` on
+`channelterm mcp --transport http --executor-id HOST_ID`. The default is off. Use a trusted
+operator account for the Host, the CLI, and the terminal accepting the decision. Provision
+private (0700) Host and separate catalog directories under protected parents. Keep the sibling
+SSH authority, login keys, configuration, executable, backups and management credentials under
+that account's control. Agent code must have no access to its files, process environment, shell,
+desktop, container controls or equivalent administrative privileges.
+
+Run the CLI from that operator account using the same Host configuration directory:
+
+```sh
+channelterm review inspect AGENT_ID REQUEST_ID
+channelterm review approve AGENT_ID REQUEST_ID
+channelterm review deny AGENT_ID REQUEST_ID
+channelterm review revoke AGENT_ID REQUEST_ID
+```
+
+Each command loads the local management identity and contacts the private operator socket.
+Review the Host's Agent identity and issuance, executor, SSH account, port, pinned key,
+Channel, registration, version and deadline. Approval means **always allow reading this SSH
+device until revoked or the authorization conditions cease to hold**. Type `always allow read`
+on the same terminal that displayed the review. Denial and revocation require typing `deny`
+or `revoke`. A conflicting decision requires another inspection. The pending deadline applies
+only to review. The grant activates on a fresh verified Agent connect. Other sources of read
+access can remain effective after revocation.
+
+Agents can share a restricted OS account if their launch environment keeps each Bearer private.
+The Host identifies Agents by credential issuance. Run mutually untrusted Agents in separate
+execution sandboxes when they could otherwise inspect each other's files or processes.
+
 ## Business grants
 
 Run `channelterm grants request.json [--endpoint MCP_URL]` as a human manager on the executing Host. It prints a JSON snapshot. To inspect one Agent and saved Channel, put the following object in the request file.

@@ -125,8 +125,9 @@ func (a *Application) ResolveChannelWriter(ctx context.Context, id, nickname str
 }
 
 type terminalPolicy struct {
-	rule   config.TerminalAccessRule
-	grants map[terminalEffect]map[terminalSubject]*terminalGrant
+	readRevision uint64 // A grant followed by withdrawal invalidates an older pending review.
+	rule         config.TerminalAccessRule
+	grants       map[terminalEffect]map[terminalSubject]*terminalGrant
 	// An explicit temporary grant on a Channel also approves selecting the
 	// command by Channel ID. Imported Session-only command grants keep their
 	// existing target visibility. This scope alone cannot authorize a command.
@@ -191,6 +192,10 @@ func (p *connectionAccess) publishTerminalPolicyLocked(ref string, rule config.T
 			allowed = nil
 		}
 		policy.grants[effect] = publishTerminalGrants(old.grants[effect], allowed, old.temporary, temporary)
+	}
+	policy.readRevision = old.readRevision
+	if !maps.Equal(policy.grants[terminalObservation], old.grants[terminalObservation]) {
+		policy.readRevision++
 	}
 	p.terminalPolicies[ref] = policy
 	for call := range p.calls {

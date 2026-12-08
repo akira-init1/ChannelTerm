@@ -257,6 +257,32 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 	<-peer.pty
 	open(true)
 	first := newBusinessAgent(t, ctx, endpoint, token, saved.ID)
+	// Use a second issuance to exercise the Agent-facing request contract
+	// without changing the crash fixture's existing operating permissions.
+	reader, readerToken, err := store.AddAgent("fixture", "read requester")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := catalog.SetVisibility(ctx, store, saved.ID, reader.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetLoginDelegation(ctx, reader.ID, config.CredentialGenerationTag(readerToken), saved.ID, q.Login); err != nil {
+		t.Fatal(err)
+	}
+	requester := newBusinessAgent(t, ctx, endpoint, readerToken, saved.ID)
+	denial := callTool(t, requester.session, "terminal_read", map[string]any{"channel_id": saved.ID})
+	detail, _ := denial.StructuredContent.(map[string]any)["error"].(map[string]any)
+	if !denial.IsError || detail["requestable"] != true || detail["required_operation"] != "terminal.read" {
+		t.Fatal("missing SSH read diagnosis", detail)
+	}
+	create := map[string]any{"action": "create", "channel_id": saved.ID, "operation": "terminal.read"}
+	request := requester.tool("authorization_request", create, true)["request"].(map[string]any)
+	query := map[string]any{"action": "status", "request_id": request["request_id"]}
+	if request["state"] != "pending" || request["permission_saved"] != false || request["access"] != "not_granted" {
+		t.Fatal("unexpected request receipt", request)
+	}
+	first.tool("authorization_request", query, false)
+	requester.close()
 	approve("terminal.exec,terminal.write")
 	before := first.exercise("before")
 	oldVersion := first.tool("terminal_control", map[string]any{"action": "status", "channel_id": saved.ID}, true)["proof"].(map[string]any)["version"]
@@ -269,6 +295,11 @@ func TestSSHLoginAfterExecutorCrash(t *testing.T) {
 		t.Fatal("restart initiated a login")
 	}
 	operate("valve", "open")
+	restartedRequester := newBusinessAgent(t, ctx, endpoint, readerToken, saved.ID)
+	if r := restartedRequester.tool("authorization_request", query, true)["request"].(map[string]any); r["state"] != "stale" || r["permission_saved"] != false {
+		t.Fatal("pending approval survived Host crash", r)
+	}
+	restartedRequester.close()
 	open(false)
 	<-peer.pty
 	after := newBusinessAgent(t, ctx, endpoint, token, saved.ID)

@@ -71,6 +71,9 @@ func (t authorizedTool) Call(ctx context.Context, input json.RawMessage) (result
 		if err != nil {
 			return nil, err
 		}
+		if t.Name() == "authorization_request" {
+			return t.Tool.Call(ctx, input)
+		}
 		// Lists and discovery do not implicitly keep every device in use.
 		var target struct {
 			Action    string `json:"action"`
@@ -215,7 +218,7 @@ func fencedResult(name string, original tool.Result, denied error) (tool.Result,
 // clientEffect admits only tools whose minimum access has been reviewed.
 func clientEffect(name string) app.ClientEffect {
 	switch name {
-	case "channel_connect":
+	case "channel_connect", "authorization_request":
 		return app.ClientConnect
 	case "channel_info", "channel_list":
 		return app.ClientRead

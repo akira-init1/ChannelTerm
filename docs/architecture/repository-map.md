@@ -88,6 +88,9 @@ The main ownership distinctions are deliberate:
   the CLI composition also adapts the fixed local SFTP/SCP companion request to Application
   using the existing file-command parser. See the
   [desktop Host API](../reference/gui-host-api.md).
+  An opted-in Linux executor mounts the SSH read-review adapter on a separate private
+  operator socket. The review CLI and Agent MCP tool call the same Application request
+  lifecycle. [Authorization flow](data-flow.md#reviewing-a-fixed-ssh-read-grant).
 
 - **Automation:** `.github/workflows` enforces hosted repository checks and publishes verified tag
   builds through GitHub Releases. `scripts` owns local build and release verification without

@@ -200,6 +200,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "grants" {
 		return runGrants(ctx, args[1:], output)
 	}
+	if len(args) > 0 && args[0] == "review" {
+		return runSSHReadReview(ctx, args[1:], input, output)
+	}
 	if len(args) > 0 && args[0] == "valve" {
 		return runValve(ctx, args[1:], output)
 	}
@@ -253,6 +256,7 @@ Files:
 Agents and access:
   agent | clients              Manage registered identities and credentials
   grants | collab              Manage business permissions and collaboration approvals
+  review                       Inspect and decide persistent SSH read requests
   valve | control              Inspect device access and human takeover receipts
 
 Observation and setup:
@@ -507,6 +511,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	flags.SetOutput(output)
 	transport := flags.String("transport", "stdio", "MCP transport: stdio or http")
 	executorID := flags.String("executor-id", "", "Reserve this existing HTTP Host ID as the designated local executor; requires a separate Channel catalog")
+	readReview := flags.Bool("ssh-read-review", false, "Enable private operator CLI approvals on an isolated Linux executor")
 	listen := flags.String("listen", defaultMCPListen, "HTTP listen address when --transport=http")
 	path := flags.String("path", defaultMCPPath, "HTTP endpoint path when --transport=http")
 	connectionPolicy := flags.String("connection-policy", "", "Discovery policy: ask, auto, or deny")
@@ -536,6 +541,16 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	}
 	if *executorID != "" && (selectedTransport != "http" || os.Getenv(internalTemporaryHostEnvVar) == "1") {
 		return errors.New("--executor-id requires a separately launched HTTP Host")
+	}
+	if *readReview && *executorID == "" {
+		return errors.New("--ssh-read-review requires a designated --executor-id")
+	}
+	if *readReview {
+		// Validate the operator domain before any Host configuration or
+		// credentials can be initialized in the selected directory.
+		if _, err := reviewSocketPath(); err != nil {
+			return err
+		}
 	}
 	var lifecycle *hostLifecycle
 	parent := ctx
@@ -644,6 +659,13 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		return mcp.Run(ctx, host.tools, version, &protocol.StdioTransport{})
 	}
 	temporaryHost := os.Getenv(internalTemporaryHostEnvVar) == "1"
+	if *readReview {
+		stop, err := startSSHReadReview(host.application, clientStore, catalog)
+		if err != nil {
+			return err
+		}
+		defer stop()
+	}
 	stage = "http_service"
 	return runMCPHTTP(ctx, host.tools, *listen, endpointPath, clientStore, temporaryHost, os.Stderr, guiapi.NewHandler(host.application), host.application)
 }

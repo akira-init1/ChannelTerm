@@ -24,7 +24,7 @@ func (s ClientStore) channelValvePath() (string, error) {
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0700); err != nil {
 		return "", err
 	}
-	dir, err := s.delegationDirectory()
+	dir, err := s.SSHAuthorityDirectory()
 	if err != nil {
 		return "", err
 	}

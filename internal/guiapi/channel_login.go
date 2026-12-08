@@ -19,6 +19,15 @@ const ChannelBusinessPolicyPath = "/gui/v1/channels/business-policy"
 // BusinessGrantsPath manages temporary and persistent business records on this Host.
 const BusinessGrantsPath = "/gui/v1/grants"
 
+// SSHReadReviewPath is served only on the trusted operator listener.
+const SSHReadReviewPath = "/operator/v1/ssh-read-review"
+
+// SSHReadReviewHandler adapts an authenticated operator's versioned decision.
+// The composition root keeps this endpoint off every Agent-facing listener.
+func SSHReadReviewHandler(application *app.Application) http.Handler {
+	return channelManagementHandler(application.ManageSSHReadRequest)
+}
+
 // DiscoveryPolicyPath reviews one Agent issuance's saved Channel visibility.
 const DiscoveryPolicyPath = "/gui/v1/channels/discovery-policy"
 

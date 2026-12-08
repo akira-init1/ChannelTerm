@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -87,6 +88,7 @@ type Application struct {
 	interruptions   config.TaskInterruptions
 	catalog         config.ChannelCatalog
 	logins          channelLogins
+	requestInstance string     // Pending SSH reviews belong to one running Host.
 	bindMu          sync.Mutex // serialize human confirmations within this Host
 	observe         func(LifecycleEvent)
 	configPath      string
@@ -140,6 +142,7 @@ func New(dependencies Dependencies) (*Application, error) {
 	application := &Application{
 		catalog:         dependencies.Catalog,
 		logins:          channelLogins{clients: dependencies.LoginClients, executor: dependencies.ExecutorID},
+		requestInstance: rand.Text(),
 		configPath:      dependencies.ConfigPath,
 		build:           dependencies.Build,
 		observe:         dependencies.Lifecycle,
