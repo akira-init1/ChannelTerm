@@ -86,8 +86,7 @@ A designated executor stores explicitly approved business operations alongside t
 Where SSH read requests have been created, the protected issuance file also holds their reviewed
 scope and event history in `read_requests`. A saved approval and its audit event share one atomic
 file replacement. Credential retirement archives the receipts separately from login grants and
-private key paths. Older executors with strict decoding cannot open an issuance file containing
-this field. Run one compatible executor version for each authorization domain.
+private key paths.
 
 With `--ssh-read-review`, the designated Linux executor also owns `ssh-read-review.sock` in the
 private HTTP Host configuration directory. The local CLI checks the socket peer's OS identity
@@ -101,6 +100,63 @@ An explicit management import turns reviewed TOML entries into temporary records
 Use `channelterm grants` to inspect both lifetimes and revoke one operation or all business permissions across them. A successful revocation fences admission and schedules cleanup. The protected store retains the withdrawal when ordinary files are restored. Only another explicit approval can create a new record. Rotation, removal and revocation also record the successor issuance or retirement in this domain. Rolling back that authority together with the ordinary registry exceeds this protection. [Management requests](cli.md#business-grants) and [credential recovery](../getting-started/http-authentication-migration.md#agent-credential-retirement-and-backups).
 
 Existing installations have no protected retirement history for actions taken before this version. Rotating an existing identity or revoking its active issuance on the upgraded Host establishes its protected continuity record.
+
+### Agent authorization lifecycle for fixed SSH Channels
+
+Each registered Agent has an ID, a display name and its own Bearer token. The ID identifies the
+registration. An **issuance** identifies the particular credential issued to that ID. Two Agents
+named “Codex” can therefore have different access to the same device. Two instances using the
+same Bearer authenticate as the same Agent and can use its business permissions. A Bearer does
+not identify a chat or prove that an instance owns a terminal operation.
+
+The table covers persistent business grants for a **saved, pinned SSH Channel** on its designated
+executor. Retention assumes the same authorization domain, intact protected storage, a current
+Agent ID and issuance, and a matching Channel, SSH account, port and pinned keys. An operator
+can withdraw a grant at any time.
+
+| What changed? | Agent Bearer | What happens to fixed SSH access? |
+| --- | --- | --- |
+| Upgrade the software in place | Unchanged | A compatible Host reads the existing grant without another approval. Starting the new Host also applies the restart rules below. |
+| Restart the Host | Unchanged | The saved grant survives. The master valve starts closed. After it opens, the Agent needs a valid login delegation and an explicit verified `channel_connect` to activate the grant on the new registration. A pending review from the previous process becomes stale. |
+| Restart Codex or Claude Code | Unchanged if the client keeps its credential | The same issuance retains its grant. A new client instance must establish its own instance or control proof for operations that require one. |
+| Disconnect and reconnect MCP | Unchanged if the same credential is presented | Reauthentication preserves the grant. If the verified device registration and access are still current, a new read can use them. Replacing the device registration requires fresh activation. |
+| Rename the Agent | Unchanged | Only the display name changes. Existing grants still identify the same ID and issuance. |
+| Rotate the Agent token | New token, same ID | The old Bearer stops authenticating. The Host-wide write ceiling stays with the registration. The new issuance needs its own visibility, login delegation and reviewed device permissions. There is no automatic grant transfer. |
+| Revoke the Agent token | Disabled | The registration remains, but the retired issuance cannot authenticate or use its grants for new work. Retained audit receipts confer no access. |
+| Delete the Agent | Registration removed | A new registration gets a new ID and Bearer, even with the same name and product. It inherits no device permissions. |
+| Downgrade the Host | Replacing the executable alone does not rotate the Bearer | An older Host can reject an issuance's SSH authority file even when its credential still authenticates. See the format boundary below. |
+
+**Why does an approved Agent still get denied?** A receipt records a decision. For a read request,
+`permission_saved` tells whether the approved read grant is still saved for its target.
+`access=effective` means a new read would pass admission at the time of the check. If the receipt
+says `verified_connect_required`, use that Agent's `channel_connect` before a new read. If it
+says `blocked`, check the Channel valve, manual-only policy and SSH login trust with the operator.
+A closed master valve returns `valve_closed` even on a status query. An on-demand login delegation
+ends with the Host process, so an otherwise valid saved read grant can need a new login delegation.
+
+**What does “always allow” cover?** The read grant has no automatic time limit. The pending
+review deadline applies only before a decision. Current-connection permissions belong to a
+particular registration. Collaboration is a human-approved window for specified terminal
+`exec` or `write` effects on that registration. A read does not need Collaboration. Controlled
+input also needs the applicable business permission, write ceiling and current control proof.
+Old Sessions, Collaboration windows and instance or control proofs end with the Host process. Check
+the outcome of any interrupted command or transfer before starting new work. ChannelTerm does
+not replay it.
+
+**Why can an older executable authenticate but fail to load SSH permissions?** The read-request
+implementation (`3abbf15d`) and its predecessor (`e850338c`) both use authority version `1`.
+The read-request implementation accepts otherwise valid older files without the optional
+`read_requests` field. Creating the first request writes that field even before approval.
+The preceding reader rejects unknown fields and
+cannot load the **whole affected issuance file**, including existing login and business grants.
+This read failure neither rotates the Bearer nor deletes the file. Use a compatible executor
+for the protected store. There is no automatic downgrade conversion or guarantee for arbitrary
+version pairs.
+
+After rotation, have the trusted operator review and reauthorize the new issuance. For work
+already admitted on another running Host, see
+[runtime retirement enforcement](cli.md#enforce-a-retired-credential-on-running-hosts).
+For restored registrations, see [credential retirement and backups](../getting-started/http-authentication-migration.md#agent-credential-retirement-and-backups).
 
 ## Saved Channel terminal permissions
 
@@ -598,6 +654,9 @@ or Attachment counts. Use a separate `CHANNELTERM_HOST_CONFIG_DIR` for a differe
 registration domain. Named human credentials are issued through trusted local administration. Agent identities can also be managed through the authenticated desktop Host API.
 The CLI exports a secret once to a new `--credential-file`; it never overwrites
 that file or prints the secret. Public list output contains no digest or secret.
+
+For the effect of renaming, rotating, revoking or deleting an Agent on its device grants,
+see the [fixed SSH authorization lifecycle](#agent-authorization-lifecycle-for-fixed-ssh-channels).
 
 Set `CHANNELTERM_HTTP_AUTH_TOKEN` in the intended client's process to the issued
 credential. CLI subprocesses must inherit that credential to preserve the AI

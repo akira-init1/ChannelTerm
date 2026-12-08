@@ -228,6 +228,9 @@ or `revoke`. A conflicting decision requires another inspection. The pending dea
 only to review. The grant activates on a fresh verified Agent connect. Other sources of read
 access can remain effective after revocation.
 
+For the effect of a Host restart, software downgrade or Agent token change on this approval,
+see the [fixed SSH authorization lifecycle](configuration.md#agent-authorization-lifecycle-for-fixed-ssh-channels).
+
 Agents can share a restricted OS account if their launch environment keeps each Bearer private.
 The Host identifies Agents by credential issuance. Run mutually untrusted Agents in separate
 execution sandboxes when they could otherwise inspect each other's files or processes.

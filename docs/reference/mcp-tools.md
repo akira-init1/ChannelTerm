@@ -564,6 +564,9 @@ permission to act. States include `pending`, `approved`, `denied`, `cancelled`, 
 `superseded` and `revoked`. There is no automatic replay.
 While the Host master valve is closed, the tool returns `valve_closed` even for a status query.
 
+For examples of saved and effective access after reconnect, restart or token rotation, see the
+[fixed SSH authorization lifecycle](configuration.md#agent-authorization-lifecycle-for-fixed-ssh-channels).
+
 Only a separate trusted operator can decide a request. The Agent tool accepts no decision,
 elicitation response, target replacement or privilege expansion. Give the operator your registered
 Agent ID and request ID. The operator retrieves the authoritative scope directly from the executor
