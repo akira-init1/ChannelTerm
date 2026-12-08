@@ -750,8 +750,9 @@ Side effects and lifecycle:
   and independently colored brackets. Ethernet MAC addresses (including the broadcast address),
   IPv6 values following `inet6`, and hexadecimal device addresses such as `20b4000.ethernet`
   use the address color. Network link state and units such as `100Mbps` are also recognized.
-  Serial lines ending in repeated carriage returns before a newline (for example, CR CR LF)
-  remain eligible for highlighting; the original line-ending bytes are preserved.
+  Serial boot logs retain their highlighting with CR LF, repeated CR before LF, or LF followed
+  by CR. The CLI preserves the original line-ending bytes. A carriage return that overwrites
+  text within a line still passes through with its device-provided formatting.
 - Remote ANSI/VT takes precedence. Escape-containing output is byte-transparent, including sequences
   split across reads. Persistent SGR attributes, a hidden cursor and the alternate screen keep the attachment in raw
   presentation; semantic highlighting resumes only after remote state is reset and a safe line

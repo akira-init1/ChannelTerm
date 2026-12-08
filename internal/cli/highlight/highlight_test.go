@@ -835,6 +835,35 @@ func TestRendererBootOutputDoesNotDependOnReadChunks(t *testing.T) {
 	}
 }
 
+func TestRendererBootLogWithLFCR(t *testing.T) {
+	const boot = "\nU-Boot 2016.03-g0ae7e33\nCPU: Freescale i.MX6ULL rev1.1\n" +
+		"** Unable to read file boot.scr **\nStarting kernel ...\n" +
+		"[    0.000000] Booting Linux on physical CPU 0x0\n"
+	var baseline bytes.Buffer
+	if _, err := New(&baseline).Write([]byte(boot)); err != nil {
+		t.Fatal(err)
+	}
+	const kernel = "[    0.000000] Linux version 4.1.15\r\n"
+	var later bytes.Buffer
+	if _, err := New(&later).Write([]byte(kernel)); err != nil {
+		t.Fatal(err)
+	}
+	input := strings.ReplaceAll(boot, "\n", "\n\r") + kernel
+	want := strings.ReplaceAll(baseline.String(), "\n", "\n\r") + later.String()
+	for _, chunkSize := range []int{1, 17, len(input)} {
+		var output bytes.Buffer
+		r := New(&output)
+		for start := 0; start < len(input); start += chunkSize {
+			if _, err := r.Write([]byte(input[start:min(start+chunkSize, len(input))])); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if output.String() != want {
+			t.Fatalf("chunk size %d: got %q, want %q", chunkSize, output.String(), want)
+		}
+	}
+}
+
 func TestRendererResumesHighlightingAfterSplitRemoteSGRReset(t *testing.T) {
 	var output bytes.Buffer
 	renderer := New(&output)

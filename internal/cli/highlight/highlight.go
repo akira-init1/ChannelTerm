@@ -202,6 +202,17 @@ func (r *Renderer) Flush() error {
 // keeping a bounded suffix for output that arrives in arbitrary read chunks.
 func (r *Renderer) drain() error {
 	for len(r.pending) > 0 {
+		if r.lineMode == lineStart && r.pending[0] == '\r' {
+			// Some serial consoles send LF then CR. Forward the carriage
+			// return at the start of the new line before matching its text.
+			// A CR after text still takes the raw cursor-editing path below.
+			text := bytes.TrimLeft(r.pending, "\r")
+			if err := writeAll(r.output, r.pending[:len(r.pending)-len(text)]); err != nil {
+				return err
+			}
+			r.pending = text
+			continue
+		}
 		line := r.pending
 		newline := bytes.IndexByte(line, '\n')
 		if newline >= 0 {

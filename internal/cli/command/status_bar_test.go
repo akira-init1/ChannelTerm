@@ -183,6 +183,35 @@ func TestStatusBarBootWrapAndScreenControls(t *testing.T) {
 	}
 }
 
+func TestStatusBarKeepsBootLogColorsInScrollback(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("CLICOLOR_FORCE", "1")
+	var frames bytes.Buffer
+	bar := testStatusBar(&frames)
+	bar.size.Rows = 4
+	defer bar.Close()
+	p := newTerminalPresentation(&frames, bar, bar, attachmentDisplay{highlight: true})
+	if err := p.writeTerminal([]byte("\n\rU-Boot 2016.03\n\rCPU: Freescale i.MX6ULL\n\rStarting kernel ...\n\r[    0.000000] Booting Linux\r\n")); err != nil {
+		t.Fatal(err)
+	}
+	// Replay the painted frames so the assertion observes the terminal's
+	// scrollback, including any style changes introduced by footer repaints.
+	display := newStatusViewport(int(bar.size.Columns), int(bar.size.Rows))
+	defer display.close()
+	if _, err := display.Write(frames.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range display.Scrollback().Lines() {
+		if strings.HasPrefix(line.String(), "U-Boot 2016.03") {
+			if line[0].Style.Fg == nil {
+				t.Fatal("U-Boot heading lost its foreground color in scrollback")
+			}
+			return
+		}
+	}
+	t.Fatal("U-Boot heading missing from scrollback")
+}
+
 func TestStatusBarResizeAndClose(t *testing.T) {
 	var out bytes.Buffer
 	b := testStatusBar(&out)
