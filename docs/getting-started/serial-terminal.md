@@ -219,6 +219,9 @@ available. Return to `--view text` to type into the terminal. File transfers, Ho
 MCP results, and other clients retain their original bytes regardless of these settings.
 
 During interactive use, boot logs and the device prompt share the rows above the local status bar.
+If a UTF-8 character is interrupted by a device color sequence, this view displays the
+incomplete character as `�` and applies the color to the following text. Hex view shows the
+original bytes, including the `1b` that introduces an ESC sequence.
 Long lines, device screen clears, and returning from `Ctrl+]` keep the footer visible. See the
 [local status bar](../reference/cli.md#local-status-bar) for display sizing and native output mode.
 

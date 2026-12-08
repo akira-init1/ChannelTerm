@@ -122,7 +122,7 @@ func (b *statusBar) Write(p []byte) (int, error) {
 	written := 0
 	for len(p) > 0 {
 		n := min(4096, len(p))
-		if _, err := b.device.Write(p[:n]); err != nil {
+		if err := b.device.writeDevice(p[:n]); err != nil {
 			return written, err
 		}
 		if err := b.paintLocked(); err != nil {

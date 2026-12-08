@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/cvt"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/charmbracelet/x/ansi/parser"
 )
 
 // statusViewport owns the device's display cursor, pending escape sequences,
@@ -19,6 +21,8 @@ type statusViewport struct {
 	inputModes map[ansi.Mode]bool
 	bell       bool
 	queries    strings.Builder
+	parseState parser.State
+	utf8Tail   []byte
 }
 
 func newStatusViewport(cols, rows int) *statusViewport {
@@ -57,6 +61,52 @@ func newStatusViewport(cols, rows int) *statusViewport {
 		})
 	}
 	return v
+}
+
+// writeDevice feeds cvt complete UTF-8 characters. Its byte parser otherwise
+// counts an ESC or ASCII byte after a truncated character as a continuation.
+// Follow cvt's own transition table: control strings may contain opaque bytes,
+// and standalone 8-bit controls must reach their handlers unchanged.
+func (v *statusViewport) writeDevice(data []byte) error {
+	if len(v.utf8Tail) > 0 {
+		data = append(v.utf8Tail, data...)
+		v.utf8Tail = nil
+	}
+	start := 0
+	for i := 0; i < len(data); {
+		next, _ := parser.Table.Transition(v.parseState, data[i])
+		if next != parser.Utf8State {
+			v.parseState = next
+			i++
+			continue
+		}
+
+		char := data[i:]
+		if !utf8.FullRune(char) {
+			v.utf8Tail = append([]byte(nil), char...)
+			data = data[:i]
+			break
+		}
+		r, n := utf8.DecodeRune(char)
+		if r == utf8.RuneError && n == 1 {
+			// Replace just the incomplete prefix. Reprocess the offending
+			// byte so it can start the prompt's color or another character.
+			for n < len(char) && !utf8.FullRune(char[:n+1]) {
+				n++
+			}
+			if _, err := v.Emulator.Write(data[start:i]); err != nil {
+				return err
+			}
+			if _, err := v.Emulator.WriteString("\uFFFD"); err != nil {
+				return err
+			}
+			start = i + n
+		}
+		v.parseState = parser.GroundState
+		i += n
+	}
+	_, err := v.Emulator.Write(data[start:])
+	return err
 }
 
 // A shorter primary screen must retain the line being edited. Resize clamps
