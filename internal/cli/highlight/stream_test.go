@@ -209,3 +209,84 @@ func TestStreamNetworkVocabulary(t *testing.T) {
 		}
 	}
 }
+
+func TestPromptProbeUsesRealBoundary(t *testing.T) {
+	for _, shell := range []bool{true, false} {
+		start, marker := "uart:", "$"
+		if shell {
+			start, marker = "[user@host ", "]#"
+		}
+		prompt := start + strings.Repeat("x", maxPromptPrefix-len(start)-len(marker)) + marker
+		for _, suffix := range []string{"cmd ERROR\n", " cmd ERROR\n"} {
+			for _, split := range []int{0, maxPromptPrefix - 1, maxPromptPrefix, maxPromptPrefix + 1} {
+				var out bytes.Buffer
+				r := New(&out)
+				line := prompt + suffix
+				for _, part := range []string{line[:split], line[split:]} {
+					if _, err := r.Write([]byte(part)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				wantColor := suffix[0] != ' '
+				if strings.Contains(out.String(), string(styleError)+"ERROR"+string(styleReset)) != wantColor {
+					t.Errorf("prefix %q suffix %q split %d: expected ERROR color=%t", start, suffix, split, wantColor)
+				}
+			}
+		}
+	}
+}
+
+func TestCapacityPreservesTrailingToken(t *testing.T) {
+	prefix := strings.Repeat("x", maxPendingBytes-3) + " "
+	var out bytes.Buffer
+	r := New(&out)
+	if _, err := r.Write([]byte(prefix + "ER")); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != prefix || string(r.pending) != "ER" {
+		t.Fatal("capacity release split or discarded the trailing word")
+	}
+	if _, err := r.Write([]byte("ROR\n")); err != nil {
+		t.Fatal(err)
+	}
+	if out.String() != prefix+string(styleError)+"ERROR"+string(styleReset)+"\n" {
+		t.Fatal("retained word lost its style or byte order")
+	}
+}
+
+func TestIndentationHistoryBoundary(t *testing.T) {
+	for _, n := range []int{4, maxHistoryBytes - 1, maxHistoryBytes, maxHistoryBytes + 1} {
+		var out bytes.Buffer
+		r := New(&out)
+		indent := strings.Repeat("\t", n)
+		r.Write([]byte(indent))
+		if out.String() != indent {
+			t.Fatal("indentation withheld")
+		}
+		r.Write([]byte("Label: ERROR\n"))
+		label := "Label:"
+		if n <= maxHistoryBytes {
+			label = string(defaultTheme.style(tokenField)) + label + string(styleReset)
+		}
+		if out.String() != indent+label+" "+string(styleError)+"ERROR"+string(styleReset)+"\n" {
+			t.Errorf("unexpected field or later status style after %d tabs", n)
+		}
+	}
+}
+
+func TestNetworkMatchBoundaries(t *testing.T) {
+	for _, line := range []string{"lo", "UP DOWN", "text,UP,more", "<X> text,DOWN,more", "inet 999.1.1.1", "192.168.1.1/99", "cabinet 192.168.1.1", "telnet 192.168.1.1", "path/inet 192.168.1.1"} {
+		r := New(nil)
+		if got := r.networkMatches(nil, []byte(line), 0, 0, len(line)); len(got) != 0 {
+			t.Errorf("unexpected semantic network match for %q: %v", line, got)
+		}
+	}
+	for _, prefix := range []string{"inet ", "inet\t", "brd ", "via "} {
+		r := New(nil)
+		line := prefix + "192.168.1.1"
+		got := r.networkMatches(nil, []byte(line), 0, 0, len(line))
+		if len(got) != 1 || got[0].start != len(prefix) || got[0].end != len(line) || got[0].style != r.theme.style(tokenAddress) {
+			t.Errorf("expected address after %q, got %v", prefix, got)
+		}
+	}
+}

@@ -72,3 +72,19 @@ func TestFooterToggleRetainsRemoteControlSafety(t *testing.T) {
 		t.Fatal("reserved row inside alternate screen")
 	}
 }
+
+func TestUnchangedHighlightKeepsPendingPrompt(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("CLICOLOR_FORCE", "1")
+	var out bytes.Buffer
+	p := newTerminalPresentation(&out, &out, nil, attachmentDisplay{highlight: true, timestamps: true})
+	if err := p.writeTerminal([]byte("root@bo")); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.setReviewedDisplay("h", "true", nil); err != nil {
+		t.Fatal(err)
+	}
+	if out.Len() != 0 || string(p.timestamps.pending) != "root@bo" {
+		t.Fatal("unchanged highlight setting flushed a partial prompt")
+	}
+}

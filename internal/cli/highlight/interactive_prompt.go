@@ -7,11 +7,12 @@ import "regexp"
 // evidence of boot state or permission to send input. Both presentation layers
 // share this predicate so neither withholds a recognized interactive line.
 func HasInteractivePromptPrefix(line []byte) bool {
-	if HasBootloaderPromptPrefix(line) {
-		return true
-	}
+	return hasInteractivePrompt(line, false)
+}
+
+func hasInteractivePrompt(line []byte, bounded bool) bool {
 	for _, pattern := range interactivePromptPatterns {
-		if pattern.Match(line) {
+		if prefix := pattern.Find(line); prefix != nil && confirmedPromptEnd(line, len(prefix), bounded) {
 			return true
 		}
 	}
@@ -19,6 +20,7 @@ func HasInteractivePromptPrefix(line []byte) bool {
 }
 
 var interactivePromptPatterns = []*regexp.Regexp{
+	bootloaderPromptPattern,
 	// Minimal POSIX primary prompts and the secondary continuation prompt.
 	regexp.MustCompile(`^[$#>](?:[ \t]+|$)`),
 	// U-Boot variants.
@@ -45,11 +47,15 @@ var interactivePromptPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`^\(gdb\)`),
 }
 
-// HasTimestampPromptPrefix recognizes supported shell prompts for local timestamps.
-// It is a presentation heuristic, not evidence of shell state or authority to write.
-// Prompt echo may follow whitespace; interactive/non-shell prompts remain unstamped.
-func HasTimestampPromptPrefix(line []byte) bool {
-	return !HasInteractivePromptPrefix(line) && timestampPromptPattern.Match(line)
+// ProbeTimestampPrompt classifies visible prompt text for timestamp presentation.
+// Interactive prompts are forwarded raw. At the probe limit a match ending at
+// the edge needs a real delimiter before it can consume the candidate.
+func ProbeTimestampPrompt(line []byte, atLimit bool) (interactive, stamp bool) {
+	if hasInteractivePrompt(line, atLimit) {
+		return true, false
+	}
+	prefix := timestampPromptPattern.Find(line)
+	return false, prefix != nil && confirmedPromptEnd(line, len(prefix), atLimit)
 }
 
 var timestampPromptPattern = regexp.MustCompile(defaults.Prompts["timestampPromptPattern"])

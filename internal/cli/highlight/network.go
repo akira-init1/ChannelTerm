@@ -20,7 +20,7 @@ func ethernetAddress(value []byte) bool {
 
 func validAddressMatch(line []byte, start, end int) bool {
 	value := line[start:end]
-	if !bytes.ContainsRune(value, ':') {
+	if bytes.IndexByte(value, ':') < 0 {
 		return true
 	}
 	if start > 0 && tokenByte(line[start-1]) || end < len(line) && tokenByte(line[end]) {
@@ -42,8 +42,14 @@ func ipLiteral(value []byte) bool {
 }
 
 func (r *Renderer) networkMatches(matches []match, line []byte, offset, first, last int) []match {
-	for pos := first; pos < last; {
+	// Scan the bounded lookbehind for the opening '<' as well. A comma in
+	// ordinary prose or after a closed flag list cannot introduce a flag.
+	inFlags := false
+	for pos := 0; pos < last; {
 		if !tokenByte(line[pos]) {
+			if line[pos] != ',' {
+				inFlags = line[pos] == '<'
+			}
 			pos++
 			continue
 		}
@@ -53,6 +59,9 @@ func (r *Renderer) networkMatches(matches []match, line []byte, offset, first, l
 		}
 		if pos > last {
 			break
+		}
+		if start < first {
+			continue
 		}
 		token := line[start:pos]
 		end := pos
@@ -72,14 +81,13 @@ func (r *Renderer) networkMatches(matches []match, line []byte, offset, first, l
 		case string(token) == "UP" || string(token) == "LOWER_UP" || string(token) == "DOWN":
 			// Only flag-list entries use this shorthand; prose uses the
 			// existing contextual "state" and "link is" rules.
-			if start > 0 && (line[start-1] == '<' || line[start-1] == ',') &&
-				pos < len(line) && (line[pos] == ',' || line[pos] == '>') {
+			if inFlags && pos < len(line) && (line[pos] == ',' || line[pos] == '>') {
 				kind = tokenSuccess
 				if string(token) == "DOWN" {
 					kind = tokenWarning
 				}
 			}
-		case bytes.ContainsAny(token, ":/") || bytes.Count(token, []byte(".")) == 3 && followsInet(line[:start]):
+		case bytes.ContainsAny(token, ":/") || bytes.Count(token, []byte(".")) == 3 && followsAddressField(line[:start]):
 			if ipLiteral(token) {
 				kind, priority = tokenAddress, 137
 			}
@@ -91,9 +99,18 @@ func (r *Renderer) networkMatches(matches []match, line []byte, offset, first, l
 	return matches
 }
 
-func followsInet(prefix []byte) bool {
-	fields := bytes.TrimRight(prefix, " \t")
-	start := len(fields) - len("inet")
-	return len(fields) < len(prefix) && start >= 0 && string(fields[start:]) == "inet" &&
-		(start == 0 || !tokenByte(fields[start-1]))
+func followsAddressField(prefix []byte) bool {
+	field := bytes.TrimRight(prefix, " \t")
+	if len(field) == len(prefix) {
+		return false
+	}
+	start := len(field)
+	for start > 0 && tokenByte(field[start-1]) {
+		start--
+	}
+	switch string(field[start:]) {
+	case "inet", "brd", "via":
+		return true
+	}
+	return false
 }

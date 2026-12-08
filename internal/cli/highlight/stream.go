@@ -12,6 +12,12 @@ const maxHistoryBytes = 128
 // Bound speculative prompt parsing on repeated punctuation before a newline.
 const maxPromptPrefix = 256
 
+// A match that consumes the last byte of a bounded probe must include its
+// own delimiter. Otherwise wait for more text or the attachment deadline.
+func confirmedPromptEnd(probe []byte, end int, bounded bool) bool {
+	return !bounded || end < len(probe) || probe[end-1] == ' ' || probe[end-1] == '\t'
+}
+
 // Pending reports whether a deadline is needed for this output stream.
 // Like Write, it must be called under the attachment's presentation lock.
 func (r *Renderer) Pending() bool { return len(r.pending) != 0 }
@@ -56,7 +62,7 @@ func (r *Renderer) writePlain(p []byte) error {
 		// A reusable slice keeps capacity bounded even for a multi-megabyte Write.
 		backing := r.pending[:0]
 		if r.lineMode == shellPromptEnd || r.lineMode == rawLine || r.pending[0] == '\r' || chunk[len(chunk)-1] == '\n' ||
-			needsInspection(chunk, r.lineMode == lineStart && old < maxPromptPrefix) || old > 0 && r.pending[old-1] == '\r' {
+			needsInspection(chunk, r.lineMode == lineStart && old <= maxPromptPrefix) || old > 0 && r.pending[old-1] == '\r' {
 			if err := r.drain(); err != nil {
 				return err
 			}
@@ -129,7 +135,7 @@ func (r *Renderer) ReleasePending() error {
 	switch {
 	case r.unsafeText(data), r.lineMode == shellPromptEnd, r.lineMode == rawLine:
 		r.lineMode = rawLine
-	case r.lineMode == lineStart && (HasInteractivePromptPrefix(data) || bytes.HasSuffix(bytes.TrimRight(data, " \t"), []byte("?"))):
+	case r.lineMode == lineStart && (HasInteractivePromptPrefix(data) || minimalShellPromptPattern.Match(data) || bytes.HasSuffix(bytes.TrimRight(data, " \t"), []byte("?"))):
 		r.lineMode = rawLine
 	default:
 		data = r.renderWindow(r.pending, true)

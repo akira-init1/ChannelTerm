@@ -220,10 +220,13 @@ func (r *Renderer) drain() error {
 			case "#", "$", ">", "...", "===", ">>>":
 				return nil
 			}
-			prompt := line[:min(len(line), maxPromptPrefix)]
-			if HasInteractivePromptPrefix(prompt) {
+			// Include the next real byte when available so a regexp cannot
+			// mistake the probe boundary for the end of a prompt.
+			prompt := line[:min(len(line), maxPromptPrefix+1)]
+			bounded := len(line) >= maxPromptPrefix
+			if hasInteractivePrompt(prompt, bounded) {
 				r.lineMode = rawLine
-			} else if rendered, n := r.renderPrompt(prompt); n > 0 {
+			} else if rendered, n := r.renderPrompt(prompt); n > 0 && confirmedPromptEnd(prompt, n, bounded) {
 				if err := writeAll(r.output, rendered); err != nil {
 					return err
 				}

@@ -156,3 +156,58 @@ func TestPromptTimestampRenderersKeepStateIndependent(t *testing.T) {
 func fixedPromptTimestampClock() time.Time {
 	return time.Date(2026, time.August, 23, 14, 5, 1, 328000000, time.Local)
 }
+
+func TestPromptTimestampLongControlIsImmediate(t *testing.T) {
+	for _, control := range []byte{'\r', '\b', 0x00, '\t', 0x1b, 0x7f} {
+		for _, split := range []int{0, 250, 257} {
+			var out bytes.Buffer
+			r := newPromptTimestampRenderer(func(p []byte) error { _, err := out.Write(p); return err }, nil, nil)
+			r.enabled = true
+			line := append(bytes.Repeat([]byte("x"), 257), control)
+			for _, p := range [][]byte{line[:split], line[split:]} {
+				if err := r.Write(p); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !bytes.Equal(out.Bytes(), line) {
+				t.Errorf("control %#x after split %d still pending", control, split)
+			}
+		}
+	}
+}
+
+func TestLongTimestampCandidateReleasesEarlierUnfinishedEscape(t *testing.T) {
+	var out bytes.Buffer
+	r := newPromptTimestampRenderer(func(p []byte) error { _, err := out.Write(p); return err }, nil, nil)
+	r.enabled = true
+	first := strings.Repeat("x", maxTimestampProbeBytes-2) + "\x1b["
+	for _, part := range []string{first, "3", "1m"} {
+		if err := r.Write([]byte(part)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out.String() != first+"31m" {
+		t.Fatalf("held split device escape: %q", out.String())
+	}
+}
+
+func TestPromptTimestampDoesNotStampCutoffAsLineEnd(t *testing.T) {
+	prefix := "[user@host " + strings.Repeat("x", maxTimestampProbeBytes-len("[user@host ]#")) + "]#"
+	for _, suffix := range []string{"cmd ERROR", " cmd ERROR"} {
+		var out bytes.Buffer
+		r := newPromptTimestampRenderer(func(p []byte) error { _, err := out.Write(p); return err }, nil, fixedPromptTimestampClock)
+		r.enabled = true
+		for _, part := range []string{prefix, suffix, "\n"} {
+			if err := r.Write([]byte(part)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want := prefix + suffix + "\n"
+		if suffix[0] == ' ' {
+			want = "[14:05:01] " + want
+		}
+		if out.String() != want {
+			t.Fatalf("timestamp at probe limit: got %q want %q", out.String(), want)
+		}
+	}
+}

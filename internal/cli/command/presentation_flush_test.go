@@ -269,6 +269,47 @@ func TestTimestampCannotDecorateInsideDeviceControls(t *testing.T) {
 	}
 }
 
+func TestPresentationNewLineRestartsDeadline(t *testing.T) {
+	for _, timestamps := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var out lockedBuffer
+			var mu sync.Mutex
+			color := highlight.New(&out)
+			stamps := newPromptTimestampRenderer(terminalOutputWriter(&out, color), color.Flush, time.Now)
+			stamps.enabled = timestamps
+			stop := startPresentationFlush(ctx, &mu, stamps, color, cancel)
+			defer stop()
+			write := func(s string) {
+				mu.Lock()
+				defer mu.Unlock()
+				if err := stamps.Write([]byte(s)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for range 4 {
+				write("a")
+				time.Sleep(10 * time.Millisecond)
+			}
+			write("\nb")
+			for range 4 {
+				time.Sleep(10 * time.Millisecond)
+				synctest.Wait()
+				if out.String() != "aaaa\n" {
+					t.Fatalf("new line released early: %q", out.String())
+				}
+				write("b")
+			}
+			time.Sleep(10 * time.Millisecond)
+			synctest.Wait()
+			if out.String() != "aaaa\nbbbbb" {
+				t.Fatalf("new line missed its age limit: %q", out.String())
+			}
+		})
+	}
+}
+
 func TestPresentationPacedSerialReplay(t *testing.T) {
 	const line = "    link/ether aa:6d:56:8a:5a:42 brd ff:ff:ff:ff:ff:ff\r\n"
 	for _, baud := range []int{1200, 9600, 115200, 921600} {

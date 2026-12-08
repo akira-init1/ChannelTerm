@@ -8,7 +8,10 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
 )
 
-const maxPromptTimestampPendingBytes = 4 * 1024
+const (
+	maxPromptTimestampPendingBytes = 4 * 1024
+	maxTimestampProbeBytes         = 256
+)
 
 // promptTimestampRenderer decorates only recognized shell prompts for one
 // local CLI output stream. It buffers an incomplete logical line so arbitrary
@@ -116,15 +119,26 @@ func (r *promptTimestampRenderer) Write(data []byte) error {
 		}
 		// Recognize prompts in a bounded prefix. Long ordinary log lines
 		// are still released by the same idle/age timer or their next LF.
-		if len(r.pending) > 256 {
-			if bytes.IndexByte(chunk, 0x1b) >= 0 {
+		probe := r.pending
+		if len(probe) > maxTimestampProbeBytes {
+			// A partial escape can also precede the byte that crossed the
+			// probe limit. Inspect that prefix once, then only new bytes.
+			check := chunk
+			if len(r.pending)-len(chunk) <= maxTimestampProbeBytes {
+				check = r.pending
+			}
+			if containsPromptControl(check) {
 				if err := r.releasePending(); err != nil {
 					return err
 				}
+				continue
 			}
-			continue
+			if len(probe)-len(chunk) > maxTimestampProbeBytes {
+				continue
+			}
+			probe = probe[:maxTimestampProbeBytes+1]
 		}
-		visible, complete, safe := promptVisibleText(r.pending)
+		visible, complete, safe := promptVisibleText(probe)
 		if !safe {
 			if err := r.releasePending(); err != nil {
 				return err
@@ -134,15 +148,16 @@ func (r *promptTimestampRenderer) Write(data []byte) error {
 		if !complete {
 			return nil
 		}
-		if highlight.HasInteractivePromptPrefix(visible) {
+		interactive, stampPrompt := highlight.ProbeTimestampPrompt(visible, len(probe) >= maxTimestampProbeBytes)
+		if interactive {
 			// Timestamp only supported shell prompts, but never hold an interactive
 			// prompt or its echo while waiting for a newline that needs user input.
 			if err := r.write(r.pending); err != nil {
 				return err
 			}
-			r.pending = nil
+			r.pending = r.pending[:0]
 			r.rawUntilNewline = true
-		} else if highlight.HasTimestampPromptPrefix(visible) {
+		} else if stampPrompt {
 			stamp := []byte(fmt.Sprintf("[%s] ", r.now().Format("15:04:05")))
 			stamped := make([]byte, 0, len(stamp)+len(r.pending))
 			stamped = append(stamped, stamp...)
@@ -150,7 +165,7 @@ func (r *promptTimestampRenderer) Write(data []byte) error {
 			if err := r.write(stamped); err != nil {
 				return err
 			}
-			r.pending = nil
+			r.pending = r.pending[:0]
 			r.rawUntilNewline = true
 		}
 	}
@@ -175,7 +190,7 @@ func (r *promptTimestampRenderer) releasePending() error {
 	if err := r.write(r.pending); err != nil {
 		return err
 	}
-	r.pending = nil
+	r.pending = r.pending[:0]
 	r.rawUntilNewline = true
 	return nil
 }
@@ -185,7 +200,7 @@ func (r *promptTimestampRenderer) flushPending() error {
 		if err := r.write(r.pending); err != nil {
 			return err
 		}
-		r.pending = nil
+		r.pending = r.pending[:0]
 	}
 	r.rawUntilNewline = false
 	err := r.flush()
@@ -222,10 +237,21 @@ func promptVisibleText(data []byte) (visible []byte, complete, safe bool) {
 			index = end
 			continue
 		}
-		if value < 0x20 || value == 0x7f {
+		if isPromptControl(value) {
 			return visible, true, false
 		}
 		visible = append(visible, value)
 	}
 	return visible, true, true
+}
+
+func isPromptControl(value byte) bool { return value < 0x20 || value == 0x7f }
+
+func containsPromptControl(data []byte) bool {
+	for _, b := range data {
+		if isPromptControl(b) {
+			return true
+		}
+	}
+	return false
 }

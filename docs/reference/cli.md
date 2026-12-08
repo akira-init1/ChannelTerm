@@ -728,6 +728,7 @@ Side effects and lifecycle:
   or a busy process can delay physical display. Recognized prompts and their command echo can
   appear immediately. Unknown prompts use the same deadline without waiting for a keypress.
   A slowly arriving or unusually long prompt may appear without its optional timestamp.
+  The timestamp probe forwards long cursor-editing records as soon as it sees a control byte.
 - The highlighter forwards indentation and retains at most 4 KiB of pending text. At capacity it
   keeps the trailing word or address if it fits. At a deadline, a token split by the release
   may stay plain. The next independent token on the same line remains eligible. Matching uses
@@ -741,6 +742,9 @@ Side effects and lifecycle:
   selects TrueColor, 256-color, or 16-color output from local terminal capabilities. `NO_COLOR`
   disables generated colors, `CLICOLOR_FORCE` can force color for a non-terminal destination, and
   ordinary redirected output remains unstyled.
+  A valid IPv4 address following the separate field `inet`, `brd` or `via` receives address
+  coloring even without a CIDR mask. Flag names such as `LOWER_UP` are recognized inside
+  angle-bracketed link flag lists.
   Negative words and phrases such as `can't open`, `No such`, `not`, and `disabled` are red.
   Success words are case-insensitive, so `[ ok ]` and `[  OK  ]` both have a green status word
   and independently colored brackets. Ethernet MAC addresses (including the broadcast address),
