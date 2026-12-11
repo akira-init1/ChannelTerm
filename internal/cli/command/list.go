@@ -84,6 +84,32 @@ type listReport struct {
 	Items []listItem    `json:"items"`
 }
 
+// runSerialPortList enumerates the operating system's serial ports without
+// loading profiles, opening a port or contacting the Session Host.
+func runSerialPortList(ctx context.Context, args []string, output io.Writer, discover func(context.Context) ([]serialtransport.Port, error)) error {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		_, err := fmt.Fprintln(output, "Usage: channelterm serial list")
+		return err
+	}
+	if len(args) != 0 {
+		return fmt.Errorf("unexpected serial list argument %q", args[0])
+	}
+	ports, err := discover(ctx)
+	if err != nil {
+		return fmt.Errorf("list local serial ports: %w", err)
+	}
+	if len(ports) == 0 {
+		_, err := fmt.Fprintln(output, "No serial ports detected.")
+		return err
+	}
+	for _, port := range ports {
+		if _, err := fmt.Fprintln(output, port.Name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // runList executes the production list command with only read-only sources.
 func runList(ctx context.Context, args []string, output io.Writer) error {
 	application, err := app.New(app.Dependencies{Manager: session.NewManager()})
@@ -124,7 +150,7 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "List detected local ports, saved connection profiles, and sessions from an existing MCP HTTP server.")
 		fmt.Fprintln(output, "The command never opens a serial port, connects to SSH, or writes configuration.")
-		fmt.Fprintln(output, "Native device targets such as COM8 or /dev/ttyUSB0 and Session references such as SER-1 can be passed to channelterm attach.")
+		fmt.Fprintln(output, "Use channelterm serial COM8 to open a device, or channelterm attach SER-1 to join an existing Session.")
 		fmt.Fprintln(output)
 		flags.PrintDefaults()
 	}

@@ -769,24 +769,6 @@ func TestRunAttachHighlightFalsePreservesManagedSessionOutput(t *testing.T) {
 	}
 }
 
-func TestStripAttachControlFlagsHandlesBooleanHighlight(t *testing.T) {
-	tests := []struct {
-		name string
-		args []string
-		want []string
-	}{
-		{name: "implicit true", args: []string{"--highlight", "--baud", "921600"}, want: []string{"--baud", "921600"}},
-		{name: "explicit false", args: []string{"--highlight=false", "--wake"}, want: []string{"--wake"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := stripAttachControlFlags(tt.args); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("stripAttachControlFlags(%q) = %q, want %q", tt.args, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestAttachSerialOpenArgumentsRetainExplicitSettings(t *testing.T) {
 	arguments, err := attachSerialOpenArguments([]string{"--baud", "921600", "--wake", "--label", "board"}, "COM8")
 	if err != nil {

@@ -32,10 +32,10 @@ interop, local paths and the HTTP credential belong to the OS running the chosen
 First create or join a shared serial Session in one terminal:
 
 ```powershell
-channelterm attach COM8 --baud 115200
+channelterm serial COM8 --baud 115200
 ```
 
-The default `attach` workflow starts the local loopback Session Host automatically when necessary.
+The default `serial PORT` workflow starts the local loopback Session Host automatically when necessary.
 There is no need to start `channelterm mcp` manually or configure an AI client.
 
 In another terminal, send a file to the board:

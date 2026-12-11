@@ -24,7 +24,7 @@ For a target-first shared connection, the target still selects the port while th
 other settings:
 
 ```powershell
-channelterm attach COM8 --profile board
+channelterm serial COM8 --profile board
 ```
 
 ## TOML example

@@ -253,3 +253,25 @@ func TestRunListKeepsLocalResultsWhenMCPIsOffline(t *testing.T) {
 		t.Errorf("invalid kind error = %v, want unsupported list kind", err)
 	}
 }
+
+func TestSerialListLocalPortNames(t *testing.T) {
+	scanErr := errors.New("enumeration failed")
+	for _, tc := range []struct {
+		name  string
+		ports []serialtransport.Port
+		err   error
+		want  string
+	}{
+		{"ports", []serialtransport.Port{{Name: "COM8"}, {Name: "COM12"}}, nil, "COM8\nCOM12\n"},
+		{"none", nil, nil, "No serial ports detected.\n"},
+		{"failure", nil, scanErr, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var output bytes.Buffer
+			err := runSerialPortList(context.Background(), nil, &output, func(context.Context) ([]serialtransport.Port, error) { return tc.ports, tc.err })
+			if !errors.Is(err, tc.err) || output.String() != tc.want {
+				t.Fatalf("output=%q, err=%v; want %q, %v", output.String(), err, tc.want, tc.err)
+			}
+		})
+	}
+}

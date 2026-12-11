@@ -1079,3 +1079,36 @@ func (s *fakeCLISession) writtenData() []byte {
 	defer s.mu.Unlock()
 	return append([]byte(nil), s.written...)
 }
+
+func TestSerialCommandRoutingAndAttachMigration(t *testing.T) {
+	for _, tc := range []struct {
+		name                            string
+		args                            []string
+		wantOutput, wantError, wantHint string
+	}{
+		{"inventory", []string{"serial", "list", "--help"}, "Usage: channelterm serial list", "", ""},
+		{"inventory rejects targets", []string{"serial", "list", "COM8"}, "", "unexpected serial list argument", ""},
+		{"shared port", []string{"serial", "COM8", "--endpoint", "https://example.invalid/mcp"}, "", "local Session Host endpoint", ""},
+		{"port options", []string{"serial", "/dev/ttyUSB0", "--help"}, "--private", "", ""},
+		{"conflicting selectors", []string{"serial", "COM8", "--port", "COM9"}, "", "port", ""},
+		{"legacy shared", []string{"attach", "COM8", "--endpoint", "https://example.invalid/mcp"}, "", "local Session Host endpoint", "channelterm serial COM8"},
+		{"legacy private", []string{"attach", "/dev/ttyUSB0", "--private", "--help"}, "--private", "", "channelterm serial /dev/ttyUSB0"},
+		{"session", []string{"attach", "SSH-1", "--help"}, "attach SESSION", "", ""},
+		{"session argument error", []string{"attach", "SER-1", "extra"}, "", "unexpected attach argument", ""},
+		{"missing endpoint value", []string{"attach", "SSH-1", "--endpoint"}, "", "needs an argument", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, stderr bytes.Buffer
+			err := Run(context.Background(), tc.args, strings.NewReader(""), &out, &stderr)
+			if (err == nil) != (tc.wantError == "") || err != nil && !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("error=%v, want %q", err, tc.wantError)
+			}
+			if !strings.Contains(out.String(), tc.wantOutput) || strings.Contains(out.String(), "deprecated") {
+				t.Fatalf("stdout=%q", out.String())
+			}
+			if tc.wantHint == "" && stderr.Len() != 0 || !strings.Contains(stderr.String(), tc.wantHint) {
+				t.Fatalf("stderr=%q, want hint %q", stderr.String(), tc.wantHint)
+			}
+		})
+	}
+}

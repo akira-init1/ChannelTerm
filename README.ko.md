@@ -33,7 +33,7 @@ Serial device ---- Session
 - **작업 확인:** 장치 출력과 함께 AI의 터미널 명령을 봅니다.
 - **Linux 디버깅:** 관리형 GDB, 직렬 브리지 또는 네트워크 GDB를 사용합니다.
 - **파일 전송:** 공유 직렬 Session과 SHA-256 검증 또는 독립 SFTP/SCP 연결을 사용합니다.
-- **attach로 시작:** `channelterm attach`가 로컬 공유 Host를 자동 생성할 수 있습니다.
+- **attach로 시작:** `channelterm serial PORT`가 로컬 공유 Host를 자동 생성할 수 있습니다.
 
 ## 설치
 
@@ -92,13 +92,13 @@ AI 클라이언트가 변경 사항을 즉시 읽지 않으면 다시 로드하�
 
 ```bash
 # Windows
-channelterm attach COM8 --baud 115200 --label board
+channelterm serial COM8 --baud 115200 --label board
 
 # Linux
-channelterm attach /dev/ttyUSB0 --baud 115200 --label board
+channelterm serial /dev/ttyUSB0 --baud 115200 --label board
 
 # macOS
-channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
+channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
 공유 시리얼 포트를 엽니다. 필요하면 첫 창에서 로컬 Host를 시작합니다.
@@ -118,11 +118,12 @@ Session ID를 사용해야 합니다.
 
 | 목적 | 명령 |
 | --- | --- |
-| 공유 시리얼 포트 열기 | `channelterm attach COM8 --baud 115200` |
+| 이 컴퓨터에서 감지된 시리얼 포트 보기 | `channelterm serial list` |
+| 공유 시리얼 포트 열기 | `channelterm serial COM8 --baud 115200` |
 | 지원되는 AI 클라이언트에 공유 HTTP Host 설정 | `channelterm init --mcp` |
 | Host를 직접 시작 | `channelterm mcp --transport http` |
 | 기존 Session 목록 확인 또는 연결 | `channelterm list --kind session` 실행 후 `channelterm attach SER-1` |
-| MCP 공유 없는 비공개 시리얼 연결 열기 | `channelterm attach COM8 --private --baud 115200` |
+| MCP 공유 없는 비공개 시리얼 연결 열기 | `channelterm serial COM8 --private --baud 115200` |
 | 구조화된 Session 활동 관찰 | `channelterm events SER-1` |
 | 현재 공유 연결에서 안내식 파일 전송 메뉴 열기 | `Ctrl+]`를 누른 다음 `f` 누르기 |
 | 공유 Session으로 파일 송수신 | `channelterm file send firmware.bin --session SER-1` 또는 `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
@@ -266,7 +267,7 @@ flowchart LR
 
 Windows 직렬 드라이버와 Linux 도구 모음을 계속 사용할 수 있습니다. 직렬 장치는 Windows에 남고 보드에 네트워크 GDB 포트를 열 필요가 없습니다.
 
-1. Windows에서 `channelterm init --mcp`(HTTP)로 AI 클라이언트를 설정하고, 예를 들어 `channelterm attach COM8 --baud 115200`으로 보드에 연결합니다. 보드에서 확인한 직렬 설정을 사용하고 소유 Host를 계속 실행하세요.
+1. Windows에서 `channelterm init --mcp`(HTTP)로 AI 클라이언트를 설정하고, 예를 들어 `channelterm serial COM8 --baud 115200`으로 보드에 연결합니다. 보드에서 확인한 직렬 설정을 사용하고 소유 Host를 계속 실행하세요.
 2. [준비 단계](docs/getting-started/gdb-debugging.md#prepare-and-open)에 따라 TTY 상태를 저장하고 보드에서 호환되는 `gdbserver --once stdio`를 준비한 다음 MCP로 `debug_bridge_start`를 호출합니다. AI가 WSL2에서 GDB를 실행하려면 프로세스 실행 도구도 필요합니다.
 3. WSL2에서 Linux용 ChannelTerm, 대상 호환 GDB와 일치하는 ELF를 사용합니다. 비공개 연결 설명자를 WSL 파일시스템의 `bridge.json`으로 저장하세요(`chmod 600`). 네트워크와 경로는 [WSL2 안내](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2)를 참고하고 아래 파일 경로를 바꾸세요.
 

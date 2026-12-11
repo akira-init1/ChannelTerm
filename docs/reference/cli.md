@@ -170,7 +170,7 @@ Configuration writes parse the existing client configuration first, preserve unr
 unknown fields, and replace the file atomically after writing a synchronized temporary file. A
 malformed configuration fails without changing the original file. A stdio configuration starts a
 child process and does not expose a network listener. An HTTP configuration joins the default Host
-started by `attach`, or a persistent Host started with `channelterm mcp --transport http`.
+started by `serial PORT` or `ssh USER@HOST`, or a persistent Host started with `channelterm mcp --transport http`.
 
 Important errors include combining `--mcp` and `--mcp-show`, omitting both, unknown client names, an
 invalid transport selection, malformed client configuration, HTTP credential load or creation
@@ -178,11 +178,23 @@ failure, and a filesystem write failure.
 
 ## `serial`
 
-Purpose: open a private, process-owned serial Session and bridge local terminal input and output.
+List the serial ports detected on this computer or open a terminal on one of them.
+`serial list` prints one operating-system port name per line, or a message when none are detected.
+It works without a Host or saved profile. A listed port may already be in use.
+Use plain `channelterm list` for the combined device, profile and shared Session overview.
 
 ```text
+channelterm serial list
+channelterm serial PORT [--private] [options]
 channelterm serial [--profile NAME] [--port PORT] [options]
 ```
+
+With a positional port, the default is to open or reuse a shared Session on the local Host.
+Another window can join it with `attach SER-1`. Use `--private` for a process-owned connection.
+Existing flag-first forms such as `serial --port COM8` and `serial --profile board`, and the older
+`connect COM8` command, retain their private behavior. Put the positional port before its options.
+On shared opens, `--endpoint` selects the local Host and `--label` names a newly created Session.
+A reused Session keeps its original settings. See [shared Sessions](../getting-started/shared-session.md).
 
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |
@@ -199,7 +211,7 @@ channelterm serial [--profile NAME] [--port PORT] [options]
 | `--save` | none | Saves resolved settings under a non-empty profile name before opening. |
 | `--help`, `-h` | false | Print command help without opening a port. |
 
-Side effects and lifecycle:
+Private connection lifecycle:
 
 - The command loads or creates configuration, may save a profile, opens the physical port,
   configures local raw mode when stdin is a terminal, and closes the Session on exit. On Windows
@@ -476,48 +488,21 @@ Errors include a missing or flag-first target, a target that is no longer presen
 
 ## `attach`
 
-Purpose: attach the local terminal either to a host-managed shared Session or, with an explicit
-privacy flag, to a local private serial target.
+Join an existing shared serial or SSH Session by reference or opaque ID.
 
 ```text
-channelterm attach TARGET_OR_SESSION [options]
+channelterm attach SESSION [--endpoint URL] [--highlight=false]
 ```
 
-`TARGET` is reserved as the transport-neutral destination position. Native serial targets can be
-opened here; SSH destinations are opened by `ssh USER@HOST`, after which `attach SSH-1` joins
-the resulting Session. Telnet destinations are not supported. See
-[Identifiers and References](identifiers.md#transport-extension-boundary).
+`channelterm list --kind session` shows available Sessions. For example, use `attach SER-1` for
+a serial Session and `attach SSH-1` for an SSH shell. Closing the window detaches that client.
+An unknown Session reports an error. Flags may also precede the Session reference.
 
-The normal target-first forms are:
-
-- `attach COM8`: ensure the default local Session Host is running, create or reuse its Session for
-  `COM8`, then attach.
-- `attach /dev/ttyUSB0`: the equivalent native-target form on Linux.
-- `attach SER-1`: attach to an existing Session by short reference.
-- `attach <session_id>`: attach by opaque ID.
-- `attach COM8 --private`: open a private local connection without MCP.
-
-| Option | Default | Accepted values and effect |
-| --- | --- | --- |
-| `--endpoint` | `http://127.0.0.1:37099/mcp` | Complete Streamable HTTP MCP endpoint. |
-| `--private`, `--no-mcp` | false | Open a serial target locally; valid only for a native serial target. |
-| `--highlight` | true | Same local highlighting as `serial`; set false for raw presentation. |
-| `--profile`, `--config`, `--save` | as for `serial` | Used only with a serial target. |
-| `--baud`, `--data-bits`, `--parity` | as for `serial` | Used only with a serial target. |
-| `--stop-bits`, `--flow-control`, `--wake` | as for `serial` | Used only with a serial target. |
-| `--label` | empty | Display-only label for a newly created shared Session; not an identifier. |
-| `--help`, `-h` | false | Print command help without connecting. |
-
-For compatibility, flags may precede an existing Session reference, but the documented
-human-oriented syntax places the target or Session first. Serial options with a Session reference
-are rejected. `--private` with a Session reference is rejected.
-
-When opening a target against the default local endpoint, concurrent `attach` and `ssh` processes
-start or reuse one background Host. Closing the first window leaves all shared Sessions available.
-A conflicting listener produces an error. A custom endpoint must already be running.
-Opening a serial target through `attach` requires a local loopback endpoint. A reused Session retains its original metadata and connection settings; new attach flags
-do not reconfigure it. Supplying `--save` still runs the open/save workflow rather than bypassing it
-for an already listed Session.
+For compatibility, `attach COM8` and `attach /dev/ttyUSB0` still open or reuse a serial connection.
+These native-target forms print a migration hint to stderr. Replace `attach` with `serial` and
+keep the same port and options, including `--private` if used. A shared open starts or reuses one
+background Host at the default endpoint. A custom loopback endpoint must already be running.
+Supplying `--save` still runs the profile-save workflow when a Session already exists.
 
 The initial attach read returns recent retained output, then uses private cursors to wait for later
 output and activity. New non-empty Agent writes are shown as local `AI` activity blocks; prior
@@ -592,9 +577,9 @@ See [GDB workflow](../getting-started/gdb-debugging.md). Managed GDB control rem
 Examples:
 
 ```powershell
-channelterm attach COM8 --baud 115200 --label board
+channelterm serial COM8 --baud 115200 --label board
 channelterm attach SER-1
-channelterm attach COM8 --private --highlight=false
+channelterm serial COM8 --private --highlight=false
 channelterm attach SER-1 --endpoint http://127.0.0.1:12345/terminal
 ```
 
@@ -648,7 +633,7 @@ Sessions require an explicit selection. `--endpoint` defaults to `http://127.0.0
 
 The command requires no AI client. It joins an already-open host-owned Session, acquires a temporary
 `file-transfer` lease, and leaves the Session open afterward. It does not open a Serial Transport or
-start a Host itself. The default `attach` workflow starts the local Host when needed.
+start a Host itself. The default `serial PORT` workflow starts the local Host when needed.
 
 Both directions use acknowledged 8 KiB chunks and display confirmed progress on one refreshed line.
 The 20-cell ASCII progress bar includes percentage, transferred and total sizes, speed, and ETA. A

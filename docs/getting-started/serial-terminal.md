@@ -75,15 +75,24 @@ use hex/base64 for ordinary reads during boot and preserve cursors across timeou
 List currently detected serial targets without querying MCP:
 
 ```powershell
-channelterm list --kind device --transport serial --no-mcp
+channelterm serial list
 ```
 
 Targets use the operating-system name shown by discovery: for example `COM8` on Windows,
 `/dev/ttyUSB0` on Linux, or `/dev/cu.usbserial-110` on macOS.
 
-## Open a direct terminal
+## Open a terminal
 
-The `serial` command opens a private connection owned by the current process:
+Use the port name from `channelterm serial list`. Open or reuse a shared Session, then join it
+from another window using the printed reference:
+
+```powershell
+channelterm serial COM8 --baud 115200
+channelterm attach SER-1
+```
+
+For a private terminal, run `channelterm serial COM8 --private`. The earlier flag-first syntax
+also opens a private connection:
 
 ```powershell
 channelterm serial --port COM8 --baud 115200

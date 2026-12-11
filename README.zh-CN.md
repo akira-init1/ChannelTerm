@@ -33,7 +33,7 @@ Serial device ---- Session
 - **跟随操作：**在设备输出旁看到 AI 执行的终端命令。
 - **调试 Linux 程序：**支持托管 GDB、串口桥接或网口 GDB 流程。
 - **传输文件：**通过共享串口 Session 传输并校验 SHA-256，也可使用独立的 SFTP/SCP 连接。
-- **一条命令接入：**`channelterm attach` 可自动创建本地共享 Host。
+- **一条命令接入：**`channelterm serial PORT` 可自动创建本地共享 Host。
 
 ## 安装
 
@@ -87,13 +87,13 @@ channelterm init --mcp
 
 ```bash
 # Windows
-channelterm attach COM8 --baud 115200 --label board
+channelterm serial COM8 --baud 115200 --label board
 
 # Linux
-channelterm attach /dev/ttyUSB0 --baud 115200 --label board
+channelterm serial /dev/ttyUSB0 --baud 115200 --label board
 
 # macOS
-channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
+channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
 打开共享串口。第一个窗口会按需启动本机服务。
@@ -112,11 +112,12 @@ Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 
 | 目标 | 命令 |
 | --- | --- |
-| 打开共享串口 | `channelterm attach COM8 --baud 115200` |
+| 查看电脑识别到的串口 | `channelterm serial list` |
+| 打开共享串口 | `channelterm serial COM8 --baud 115200` |
 | 为受支持的 AI 客户端配置共享 HTTP Host | `channelterm init --mcp` |
 | 手动启动本机服务 | `channelterm mcp --transport http` |
 | 列出或加入已有 Session | `channelterm list --kind session`，然后执行 `channelterm attach SER-1` |
-| 打开不通过 MCP 共享的私有串口 | `channelterm attach COM8 --private --baud 115200` |
+| 打开不通过 MCP 共享的私有串口 | `channelterm serial COM8 --private --baud 115200` |
 | 观察结构化 Session 活动 | `channelterm events SER-1` |
 | 在当前共享附件中打开引导式文件传输菜单 | 先按 `Ctrl+]`，再按 `f` |
 | 通过共享 Session 发送或接收文件 | `channelterm file send firmware.bin --session SER-1` 或 `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
@@ -257,7 +258,7 @@ flowchart LR
 
 继续使用 Windows 串口驱动和 Linux 工具链：串口设备留在 Windows，板端也无需开放网络 GDB 端口。
 
-1. 在 Windows 上运行 `channelterm init --mcp` 配置 AI 客户端（选择 HTTP），再连接开发板，例如 `channelterm attach COM8 --baud 115200`。串口参数以开发板实际配置为准，并保持所属 Host 运行。
+1. 在 Windows 上运行 `channelterm init --mcp` 配置 AI 客户端（选择 HTTP），再连接开发板，例如 `channelterm serial COM8 --baud 115200`。串口参数以开发板实际配置为准，并保持所属 Host 运行。
 2. 按[桥接准备步骤](docs/getting-started/gdb-debugging.md#prepare-and-open)保存 TTY 状态，在板端准备兼容的 `gdbserver --once stdio`，再通过 MCP 调用 `debug_bridge_start`。AI 还需要进程执行工具，才能在 WSL2 中运行 GDB。
 3. 在 WSL2 中使用 Linux 版 ChannelTerm、兼容目标的 GDB 和匹配的 ELF。将私密连接描述保存为 WSL 文件系统中的 `bridge.json`（`chmod 600`）。网络和路径配置见 [WSL2 指南](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2)。请替换下方文件路径：
 

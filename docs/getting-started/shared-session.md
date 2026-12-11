@@ -11,10 +11,10 @@ Endpoint -> Serial or SSH Transport -> Channel -> Session -> Client / Attachment
 ## Create or join by target
 
 ```powershell
-channelterm attach COM8 --baud 115200
+channelterm serial COM8 --baud 115200
 ```
 
-For the default endpoint, `attach` starts a background local HTTP host if one is not already
+For the default endpoint, `serial PORT` starts a background local HTTP host if one is not already
 reachable. It then asks the host to open the serial target. Within that host's Manager, one active
 Session is shared for an exact `transport + endpoint` pair, so another open for `serial + COM8`
 returns the existing Session instead of opening the port twice.
@@ -90,7 +90,7 @@ reader or Session writers.
 ## Use a private connection
 
 ```powershell
-channelterm attach COM8 --private --baud 115200
+channelterm serial COM8 --private --baud 115200
 ```
 
 `--no-mcp` is an alias for `--private`. The current CLI process owns this port and closes it when
@@ -108,7 +108,7 @@ target, not with a Session reference.
 | Exit an `ssh` command started with a separate `--listen` address | Its dedicated foreground Host and Sessions close. |
 
 Two windows that attach to the same serial port share one physical open. For private use, close
-the shared Session first, then open the port with `attach COM8 --private`. Use the actual reference
+the shared Session first, then open the port with `serial COM8 --private`. Use the actual reference
 from `channelterm list --kind session`. References belong to the Host that issued them.
 
 If the underlying serial Channel ends or its reader fails, the host automatically removes and closes

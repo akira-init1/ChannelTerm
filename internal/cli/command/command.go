@@ -38,15 +38,16 @@ import (
 // ctx carries process cancellation from the Composition Root. stdin, stdout,
 // and stderr remain adapter concerns; Core packages never receive them.
 func Run(ctx context.Context, args []string, input io.Reader, stdout, stderr io.Writer) error {
-	_ = stderr
-	return runWithIOWithInterrupts(ctx, args, input, stdout, nil, nil)
+	return RunWithInterrupts(ctx, args, input, stdout, stderr, nil)
 }
 
 // RunWithInterrupts routes one CLI invocation while treating process-level
-// Console interruptions as local interactive input when attach or ssh is active.
+// Console interruptions as local interactive input in shared serial, attach, and SSH windows.
 // Other commands retain normal process-cancellation semantics for interrupts.
 func RunWithInterrupts(ctx context.Context, args []string, input io.Reader, stdout, stderr io.Writer, interrupts <-chan os.Signal) error {
-	_ = stderr
+	if len(args) >= 2 && args[0] == "attach" && isNativeSerialTarget(args[1]) && stderr != nil {
+		fmt.Fprintf(stderr, "channelterm attach %s is deprecated; use channelterm serial %s with the same options.\n", args[1], args[1])
+	}
 	return runWithIOWithInterrupts(ctx, args, input, stdout, nil, interrupts)
 }
 
@@ -116,22 +117,21 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "__uninstall-cleanup" {
 		return runDeferredUninstallCleanup(args[1:])
 	}
+	if len(args) >= 2 && args[0] == "serial" && isNativeSerialTarget(args[1]) {
+		return runSerialTarget(ctx, args[1], args[2:], input, output, newSession, newAttach, interrupts)
+	}
 	if interrupts != nil && (len(args) == 0 || (args[0] != "attach" && args[0] != "ssh")) {
 		var stop context.CancelFunc
-		ctx, stop = context.WithCancel(ctx)
+		ctx, stop = cancelOnInterrupt(ctx, interrupts)
 		defer stop()
-		go func() {
-			select {
-			case <-ctx.Done():
-			case <-interrupts:
-				stop()
-			}
-		}()
 	}
 	if len(args) > 0 && args[0] == "rsp-client" {
 		return runRSPClient(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "serial" {
+		if len(args) >= 2 && args[1] == "list" {
+			return runSerialPortList(ctx, args[2:], output, listSerialPorts)
+		}
 		return runSerial(ctx, args[1:], input, output, newSession)
 	}
 	if len(args) > 0 && args[0] == "ssh" {
@@ -212,7 +212,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "  list    List local devices, saved profiles, and MCP sessions")
 		fmt.Fprintln(output, "  mcp     Start the Session Host MCP server")
 		fmt.Fprintln(output, "  rsp-client Connect external GDB to an authenticated RSP bridge")
-		fmt.Fprintln(output, "  serial  Connect to a serial port")
+		fmt.Fprintln(output, "  serial  Open a shared or private serial port, or list local ports")
 		fmt.Fprintln(output, "  ssh     Open and share an SSH interactive shell")
 		fmt.Fprintln(output, "  sftp    Transfer files and manage remote files over SFTP")
 		fmt.Fprintln(output, "  scp     Transfer files using the legacy SCP protocol")
@@ -796,6 +796,20 @@ func newSerialDeviceRegistryWithStore(listPorts func() ([]serialtransport.Port, 
 	return device.NewRegistryWithStateStore(scanner, store)
 }
 
+// cancelOnInterrupt maps a console interrupt to process cancellation for direct
+// connections. Shared terminals instead forward interrupts to the remote Session.
+func cancelOnInterrupt(parent context.Context, interrupts <-chan os.Signal) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-interrupts:
+			cancel()
+		}
+	}()
+	return ctx, cancel
+}
+
 // runSerial resolves a serial profile, establishes its Session, and bridges
 // terminal input and output. It owns local console setup and cleanup but leaves
 // byte transport and receive buffering to Session and Serial Transport.
@@ -823,7 +837,13 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm serial [--profile NAME] [--port PORT] [options]")
+		fmt.Fprintln(output, "Usage: channelterm serial PORT [--private] [options]")
+		fmt.Fprintln(output, "       channelterm serial list")
+		fmt.Fprintln(output, "       channelterm serial [--profile NAME] [--port PORT] [options]")
+		fmt.Fprintln(output, "serial COM8 opens or reuses a shared Session. Add --private for a local connection.")
+		fmt.Fprintln(output, "serial list shows the serial ports detected on this computer.")
+		fmt.Fprintln(output, "The flag-first --port and --profile forms keep their private behavior.")
+		fmt.Fprintln(output, "Use serial PORT --help for target options, including --endpoint and --label.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "By default, connecting does not send any characters to the serial device.")
 		fmt.Fprintln(output, "Use --wake when an already-open shell has no output prompt.")

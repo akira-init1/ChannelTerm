@@ -26,14 +26,13 @@ prefix. Typical forms are `COM8` on Windows, `/dev/ttyUSB0` on Linux, and `/dev/
 macOS. Windows names are matched case-insensitively; Unix paths retain case-sensitive filesystem
 semantics.
 
-A native target asks ChannelTerm to discover and open an endpoint. It is not a Session. `connect`
-and target-based `attach` check that the port is currently present before opening it. The former
+A native target asks ChannelTerm to discover and open an endpoint. It is not a Session. `serial PORT`, `connect`,
+and the legacy native-target form of `attach` check that the port is currently present before opening it. The former
 generated forms such as `SER-COM8` and `SER-/DEV/TTYUSB0` are not device targets.
 
 ## Transport-extension boundary
 
-`TARGET` is a transport-neutral CLI role. `attach` and `connect` currently open only native
-serial targets; SSH connections use the explicit `ssh USER@HOST` command. The SSH host may be a
+`TARGET` is a transport-neutral CLI role. `serial PORT` opens native serial targets such as `COM8` or `/dev/ttyUSB0`; SSH connections use the explicit `ssh USER@HOST` command. The SSH host may be a
 hostname, IPv4 address, or IPv6 address (optionally bracketed). The username is required; the SSH
 port is selected separately by `--port`. URLs, embedded passwords, and host:port shorthand are
 not accepted. No `ssh_config` alias resolution or SSH discovery is performed.
@@ -44,8 +43,7 @@ shows active SSH Sessions from the selected Host; it does not discover remote ma
 `SSH-1` is a live Session reference accepted by `attach`, never a destination for `ssh`.
 
 Each future Transport must own an unambiguous target grammar and its discovery or resolution rules.
-The CLI attach dispatcher can add another transport-specific target kind without changing the
-meaning of existing values. In particular, short references of the form `<TRANSPORT>-<N>` remain
+Transport-specific open commands must preserve the meaning of existing values. In particular, short references of the form `<TRANSPORT>-<N>` remain
 live Session references: `SER-1` is not a serial target, and `SSH-1` identifies a
 Session rather than an SSH host. A new Transport must update `list`, command help, this document,
 and focused classification tests in the same change; it must not silently reinterpret an existing

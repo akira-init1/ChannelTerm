@@ -34,7 +34,7 @@ Cada cliente lee de forma independiente, por lo que la IA no consume la salida q
 - **Siga el trabajo:** vea los comandos de terminal de la IA junto a la salida del dispositivo.
 - **Depure programas Linux:** con GDB administrado, puente serie o GDB por red.
 - **Transfiera archivos:** por la Session serie compartida con SHA-256 o mediante conexiones SFTP/SCP dedicadas.
-- **Empiece con un attach:** `channelterm attach` puede crear automáticamente el Host local compartido.
+- **Empiece con un attach:** `channelterm serial PORT` puede crear automáticamente el Host local compartido.
 
 ## Instalación
 
@@ -94,13 +94,13 @@ Después ejecuta únicamente el comando correspondiente a tu plataforma:
 
 ```bash
 # Windows
-channelterm attach COM8 --baud 115200 --label board
+channelterm serial COM8 --baud 115200 --label board
 
 # Linux
-channelterm attach /dev/ttyUSB0 --baud 115200 --label board
+channelterm serial /dev/ttyUSB0 --baud 115200 --label board
 
 # macOS
-channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
+channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
 Abre un puerto serie compartido. La primera ventana inicia el Host local si hace falta.
@@ -120,11 +120,12 @@ Dos ventanas pueden compartir un puerto serie. Para usar `COM8` en privado, cier
 
 | Objetivo | Comando |
 | --- | --- |
-| Abrir un puerto serie compartido | `channelterm attach COM8 --baud 115200` |
+| Ver los puertos serie de este equipo | `channelterm serial list` |
+| Abrir un puerto serie compartido | `channelterm serial COM8 --baud 115200` |
 | Configurar un cliente de IA compatible para el Host HTTP compartido | `channelterm init --mcp` |
 | Iniciar el Host manualmente | `channelterm mcp --transport http` |
 | Enumerar o unirse a una Session existente | `channelterm list --kind session` y después `channelterm attach SER-1` |
-| Abrir una conexión serie privada sin compartir por MCP | `channelterm attach COM8 --private --baud 115200` |
+| Abrir una conexión serie privada sin compartir por MCP | `channelterm serial COM8 --private --baud 115200` |
 | Observar eventos estructurados de la Session | `channelterm events SER-1` |
 | Abrir el menú guiado de transferencia en el attachment compartido actual | Pulsa `Ctrl+]` y después `f` |
 | Enviar o recibir mediante una Session compartida | `channelterm file send firmware.bin --session SER-1` o `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
@@ -272,7 +273,7 @@ flowchart LR
 
 Conserve el controlador serie Windows y el toolchain Linux: el dispositivo serie permanece en Windows y la placa no necesita un puerto GDB de red.
 
-1. En Windows, configure el cliente de IA con `channelterm init --mcp` (HTTP) y conecte la placa, por ejemplo con `channelterm attach COM8 --baud 115200`. Use sus parámetros serie confirmados y mantenga en ejecución el Host propietario.
+1. En Windows, configure el cliente de IA con `channelterm init --mcp` (HTTP) y conecte la placa, por ejemplo con `channelterm serial COM8 --baud 115200`. Use sus parámetros serie confirmados y mantenga en ejecución el Host propietario.
 2. Siga los [pasos de preparación](docs/getting-started/gdb-debugging.md#prepare-and-open): guarde el estado TTY, prepare un `gdbserver --once stdio` compatible en la placa y llame a `debug_bridge_start` mediante MCP. La IA también necesita una herramienta de ejecución de procesos para ejecutar GDB en WSL2.
 3. En WSL2, use ChannelTerm Linux, GDB compatible con el destino y el ELF correspondiente. Guarde el descriptor privado como `bridge.json` en el sistema de archivos WSL (`chmod 600`). La [guía WSL2](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2) explica red y rutas. Sustituya la ruta del archivo:
 
