@@ -80,6 +80,9 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, label str
 		stopControl := context.AfterFunc(ctx, func() { control.Close() })
 		defer stopControl()
 		opened = result
+		if opened.Reused {
+			fmt.Fprintln(output, "Reused existing shared SSH connection; no new login.")
+		}
 		resize = control.resize
 		fmt.Fprintf(output, "SSH Session %s (%s)\nShared Host: %s\nCtrl+] q detaches this window.\n", opened.Info.Metadata.Reference, opened.Info.Metadata.Endpoint, defaultMCPEndpoint)
 	}

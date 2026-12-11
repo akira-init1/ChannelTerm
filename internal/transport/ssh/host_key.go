@@ -30,6 +30,12 @@ type HostKey struct {
 	PreviousFingerprint string
 }
 
+// ChangedHostKey reports whether verification failed against an existing trust record.
+func ChangedHostKey(err error) bool {
+	var mismatch *knownhosts.KeyError
+	return errors.As(err, &mismatch) && len(mismatch.Want) > 0
+}
+
 func unknownHostKey(err error) bool {
 	var keyError *knownhosts.KeyError
 	return errors.As(err, &keyError) && len(keyError.Want) == 0

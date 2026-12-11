@@ -15,8 +15,11 @@ only; it does not provide SSH forwarding.
 
 Use a running SSH server on Linux, WSL2, or another SSH-capable host, its actual reachable address
 and SSH port, a valid username, and either a login password or an authorized private
-key. ChannelTerm tries existing `~/.ssh/id_ed25519` and `~/.ssh/id_rsa` keys in that order.
-When neither exists, it can prompt for a password. If a key is rejected and the server offers
+key. Run `channelterm setup key` and copy its public output to the board account's
+`~/.ssh/authorized_keys` (or its SSH server's configured authorized-keys file).
+For a board with its own key, use `channelterm setup key --name vendor_key --import PATH` and
+`channelterm ssh key bind vendor_key user@board.example -p 2222`. Other boards use the default key.
+When no default or binding exists, the local terminal can prompt for a password. If a key is rejected and the server offers
 password authentication, it also prompts. Passwords are not echoed or saved. Existing invalid or
 malformed keys still produce an error. Encrypted keys prompt for a passphrase after host verification;
 it is hidden, never saved, and allows up to three attempts. Repeat `--identity PATH` (or `-i PATH`)

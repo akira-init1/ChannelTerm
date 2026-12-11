@@ -22,12 +22,15 @@ import (
 // runSSH selects the persistent shared Host, a private in-process Session,
 // or an explicitly requested standalone listening address.
 func runSSH(ctx context.Context, args []string, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
+	if len(args) > 0 && args[0] == "key" {
+		return runSSHKeyBinding(args[1:], output)
+	}
 	flags := flag.NewFlagSet("ssh", flag.ContinueOnError)
 	flags.SetOutput(output)
 	port := flags.Int("port", 22, "SSH server port")
 	flags.IntVar(port, "p", 22, "alias for --port")
 	var identities identityFlags
-	flags.Var(&identities, "identity", "private key; repeat to try in order (default ~/.ssh/id_ed25519, then id_rsa)")
+	flags.Var(&identities, "identity", "private key; repeat to try in order (default: bound identity or ChannelTerm_ed25519)")
 	flags.Var(&identities, "i", "alias for --identity; repeatable")
 	hosts := flags.String("known-hosts", "", "trusted host keys (default ssh/known_hosts in the ChannelTerm configuration directory)")
 	terminalType := flags.String("term", "xterm-256color", "remote PTY terminal type")
@@ -52,6 +55,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		fmt.Fprintln(output, "ssh_config, keyboard-interactive authentication, and arbitrary SSH exec are not supported.")
 		fmt.Fprintln(output, "Use the sftp or scp command for dedicated SSH file operations.")
 		fmt.Fprintln(output, "The owning terminal controls PTY resizing; secondary attachments do not resize it.")
+		fmt.Fprintln(output, "Use channelterm setup key to prepare an identity, or ssh key bind NAME USER@HOST [-p PORT] to select one for a board.")
 		flags.PrintDefaults()
 	}
 	// Match target-first attach syntax while retaining standard flag-first use.
@@ -110,6 +114,16 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		KeepAliveInterval: *keepAlive, KeepAliveCountMax: *keepAliveCount, WriteTimeout: *writeTimeout,
 	}
 	identities.configure(&configuration)
+	// A shared Host can reuse a live Session without opening identity or trust files.
+	if !*private && *listen == defaultMCPListen && len(identities) == 0 {
+		if _, err := configuration.Endpoint(); err != nil {
+			return err
+		}
+		if err := configureSSHPrompts(&configuration, input, output); err != nil {
+			return err
+		}
+		return runManagedSSH(ctx, configuration, *label, false, *highlight, terminal, initialSize, input, output, interrupts)
+	}
 	if err := configureSSHAuthentication(&configuration, input, output); err != nil {
 		return err
 	}

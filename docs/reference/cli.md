@@ -62,7 +62,7 @@ version and target platform come from the compiled binary. An unknown command re
 the process exits with status 1.
 
 The top-level help currently lists `attach`, `events`, `file`, `gdb-list`, `init`, `install`, `list`,
-`mcp`, `rsp-client`, `serial`, `ssh`, `sftp`, `scp`, `uninstall`, `help`, and `version`.
+`mcp`, `rsp-client`, `serial`, `setup`, `ssh`, `sftp`, `scp`, `uninstall`, `help`, and `version`.
 
 ## `install` and `uninstall`
 
@@ -296,6 +296,27 @@ serial values, a busy/missing/inaccessible port, an invalid Boolean highlight va
 positional arguments, raw-console setup failure, and I/O or close errors. Saving happens before the
 physical open, so a saved profile may remain after an open failure.
 
+## `setup key` and `ssh key bind`
+
+```text
+channelterm setup key [--name NAME] [--import PATH]
+channelterm ssh key bind NAME USER@HOST [-p PORT]
+```
+
+Setup prints only the public key to standard output. The default name is `ChannelTerm_ed25519`.
+First use generates an Ed25519 private key without a passphrase for unattended board logins.
+For a passphrase-protected identity, import an encrypted private key: the original encoding,
+encryption and source file are preserved. Older encrypted PEM formats can require a local prompt
+to derive the public key. Repeated setup prints the same key and restores a missing public half.
+An orphaned or mismatched public file, or importing over an existing identity, produces an error.
+The identities directory is user-private (Unix 0700 and private files 0600; Windows user-only ACL).
+Publication requires a filesystem supporting same-directory hard links, to avoid replacing keys.
+
+Use a short filename of letters, digits, underscores and hyphens for `NAME`. Binding selects
+an existing managed key for future logins to that exact account, host and port (default 22).
+Ordinary boards require only the default public key on the board. Setup and binding are local
+operator commands. Neither changes a board or creates a Session.
+
 ## `ssh`
 
 Open an interactive SSH shell on the shared local Host, or use `--private` for a window-owned connection.
@@ -306,10 +327,9 @@ channelterm ssh user@host.example --identity /path/to/private-key --port 2222
 channelterm attach SSH-1
 ```
 
-Authentication tries existing default keys `~/.ssh/id_ed25519` then `~/.ssh/id_rsa`, then prompts
-for a password if the server offers password authentication. Repeating `--identity`/`-i` replaces
-default discovery with that ordered list; repeated identical paths are tried once. If neither
-default exists, interactive password login is still available. A selected missing, unreadable,
+New logins select explicit `--identity`/`-i` paths, the destination binding or the managed default,
+in that order. Repeated explicit paths are tried in order and duplicates are skipped. Interactive
+password login remains available when no default key or binding exists. A selected missing, unreadable,
 or malformed key fails rather than silently ignoring a configuration error. Encrypted keys require
 an interactive passphrase provider. OpenSSH encrypted keys prompt only if the server accepts their
 public key; legacy encrypted PEM keys require unlocking to discover it. Passphrases are requested

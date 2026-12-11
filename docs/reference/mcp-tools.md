@@ -225,7 +225,10 @@ On a loopback HTTP Host, an authenticated MCP client can open or reuse a shared 
 `user` and `host`, with optional `port` (default `22`) and `label`. The result contains `session_id`,
 `session_ref`, and `reused`. Use the returned reference with the usual Session tools.
 
-The Host uses its local SSH identity and ChannelTerm `ssh/known_hosts`. Passwords, key paths and
+The Host first looks for a live shared Session matching the account, host and port. A match
+returns `reused: true` without reading any identity or trust file, including for password-created
+Sessions. A new connection uses the exact destination binding or the managed default key and
+ChannelTerm `ssh/known_hosts`. Interactive login and trust failures include local handoff guidance. Passwords, key paths and
 trust decisions are not tool arguments. If the server key is unknown or changed, or login needs
 a password or passphrase, use the [local SSH workflow](../getting-started/ssh-terminal.md).
 

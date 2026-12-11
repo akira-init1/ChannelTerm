@@ -180,6 +180,8 @@ device's normal history behavior.
 
 ## Shared SSH shell
 
+Run `channelterm setup key` to create your board login key and print its public key. Add the public key to the board account’s `~/.ssh/authorized_keys` once. SSH, SFTP, SCP and MCP can then use it. Run the same command to see the public key again.
+
 Connect using an authorized private key (encrypted keys prompt for a passphrase) or enter your
 login password when prompted. Passwords and key passphrases are not saved. For an unknown server,
 verify its displayed fingerprint and enter `yes` to save its public

@@ -14,13 +14,14 @@ import (
 // File is the complete ChannelTerm configuration file.
 //
 // Serial stores connection profiles, Connection stores discovery policy, and
-// Preferences stores adapter-local user preferences. All three share one
+// Preferences stores adapter-local user preferences. SSH stores optional login identity bindings. These sections share one
 // config.toml lifecycle, while their responsibilities remain independent.
 //
 // Preferences is omitted from TOML until it contains persisted fields, so
 // adding this boundary does not rewrite existing configuration into a new
 // schema section.
 type File struct {
+	SSH         SSH         `toml:"ssh,omitempty"`
 	Serial      Serial      `toml:"serial"`
 	Connection  Connection  `toml:"connection"`
 	Preferences Preferences `toml:"preferences,omitempty"`

@@ -246,7 +246,7 @@ func serveSSHSetup(parent context.Context, c *sshControl, application *app.Appli
 		}
 		config.ConfirmChangedHostKey = config.ConfirmHostKey
 	}
-	opened, err := application.OpenSSH(ctx, app.OpenSSHRequest{Config: config, Label: req.Label})
+	opened, err := application.OpenSSH(ctx, app.OpenSSHRequest{Config: config, Label: req.Label, PrepareAuthentication: selectSSHIdentity})
 	if err != nil {
 		_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: err.Error()})
 		return

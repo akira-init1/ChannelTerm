@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
@@ -68,11 +70,24 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 		return k.Fingerprint != "", nil
 	}
 	first.Password = func(context.Context) ([]byte, error) { passwords++; return []byte("fixture-password"), nil }
-	if err = registry.Register(&terminal.SSHOpenTool{Application: application, Configure: func(c *sshtransport.Config) error {
-		c.PrivateKeyPath = second.PrivateKeyPath
-		c.KnownHostsPath = second.KnownHostsPath
-		return nil
-	}}); err != nil {
+	if err := Run(ctx, []string{"setup", "key", "--name", "fixture", "--import", second.PrivateKeyPath}, nil, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := Run(ctx, []string{"ssh", "key", "bind", "fixture", second.User + "@" + second.Host, "-p", strconv.Itoa(second.Port)}, nil, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	trustPath, err := config.DefaultSSHKnownHostsPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	trust, err := os.ReadFile(second.KnownHostsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(trustPath, trust, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err = registry.Register(&terminal.SSHOpenTool{Application: application, Configure: func(c *sshtransport.Config) error { return configureSSHAuthentication(c, nil, io.Discard) }}); err != nil {
 		t.Fatal(err)
 	}
 	cert, err := localSSHTLS()
@@ -115,6 +130,15 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	var result struct {
 		Ref    string `json:"session_ref"`
 		Reused bool
+	}
+	// This Session was opened by a human with a password; the Host has no default key.
+	firstArgs := map[string]any{"host": first.Host, "user": first.User, "port": first.Port}
+	if err := callMCPTool(ctx, client, "terminal_open_ssh", firstArgs, &result); err != nil || !result.Reused || result.Ref != "SSH-1" {
+		t.Fatalf("password session reuse: %+v %v", result, err)
+	}
+	missing := map[string]any{"host": "board.invalid", "user": "fixture", "port": 2222}
+	if err := callMCPTool(ctx, client, "terminal_open_ssh", missing, nil); err == nil || !strings.Contains(err.Error(), "channelterm ssh fixture@board.invalid -p 2222") {
+		t.Fatalf("missing local login guidance: %v", err)
 	}
 	if err := callMCPTool(ctx, client, "terminal_open_ssh", args, &result); err != nil || result.Ref != "SSH-2" {
 		t.Fatalf("second SSH: %+v %v", result, err)

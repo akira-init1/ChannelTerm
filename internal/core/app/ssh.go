@@ -14,6 +14,8 @@ import (
 type OpenSSHRequest struct {
 	Config sshtransport.Config
 	Label  string
+	// PrepareAuthentication selects credentials only when the Manager needs a new connection.
+	PrepareAuthentication func(*sshtransport.Config) error
 }
 
 // OpenSSHResult identifies a Manager-owned SSH PTY shell Session.
@@ -42,13 +44,23 @@ func (a *Application) openSSH(ctx context.Context, request OpenSSHRequest, creat
 	if err := ctx.Err(); err != nil {
 		return OpenSSHResult{}, err
 	}
-	transport, err := sshtransport.New(request.Config)
+	endpoint, err := request.Config.Endpoint()
 	if err != nil {
 		return OpenSSHResult{}, err
 	}
 	info, created, err := a.manager.GetOrCreate(ctx, session.SessionMetadata{
-		Transport: "ssh", Endpoint: transport.Endpoint(), Label: request.Label,
+		Transport: "ssh", Endpoint: endpoint, Label: request.Label,
 	}, func() (session.Session, error) {
+		cfg := request.Config
+		if request.PrepareAuthentication != nil {
+			if err := request.PrepareAuthentication(&cfg); err != nil {
+				return nil, err
+			}
+		}
+		transport, err := sshtransport.New(cfg)
+		if err != nil {
+			return nil, err
+		}
 		id, err := allocateSessionID(ctx, a.manager, newSessionID)
 		if err != nil {
 			return nil, err

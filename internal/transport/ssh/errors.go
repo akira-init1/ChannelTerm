@@ -7,6 +7,9 @@ import (
 	"net"
 )
 
+// ErrPassphraseRequired means the chosen encrypted identity needs a local unlock.
+var ErrPassphraseRequired = errors.New("requires a passphrase provider or interactive terminal")
+
 // StageError identifies the failed SSH operation without exposing credentials.
 // Stage is identity, dns, connect, host-key, authentication, handshake, shell,
 // subsystem, transfer, or liveness. Unwrap preserves cancellation and underlying errors.

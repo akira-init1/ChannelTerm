@@ -182,6 +182,8 @@ Die genaue Befehlsausgabe hängt vom angeschlossenen Gerät ab. Der `AI`-Block i
 
 ## Gemeinsame SSH-Shell
 
+Mit `channelterm setup key` erstellen Sie den Anmeldeschlüssel für das Board und zeigen den öffentlichen Schlüssel an. Fügen Sie ihn einmal zu `~/.ssh/authorized_keys` des Zielkontos hinzu. SSH, SFTP, SCP und MCP können diesen Schlüssel verwenden. Ein erneuter Aufruf zeigt denselben öffentlichen Schlüssel an.
+
 Verbinden Sie sich mit einem autorisierten privaten Schlüssel (verschlüsselte Schlüssel fragen nach einer Passphrase) oder geben Sie auf
 Nachfrage Ihr Passwort ein (beides wird nicht gespeichert). Prüfen Sie bei einem unbekannten Server den
 angezeigten Fingerabdruck und geben Sie `yes` ein, um seinen öffentlichen Schlüssel in

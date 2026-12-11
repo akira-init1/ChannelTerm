@@ -184,6 +184,8 @@ La sortie exacte dépend de l’appareil connecté. Le bloc `AI` est une présen
 
 ## Shell SSH partagé
 
+Exécutez `channelterm setup key` pour créer la clé de connexion à la carte et afficher sa clé publique. Ajoutez-la une fois au fichier `~/.ssh/authorized_keys` du compte sur la carte pour l’utiliser avec SSH, SFTP, SCP et MCP. Relancez la commande pour retrouver la même clé publique.
+
 Connectez-vous avec une clé privée autorisée (une phrase secrète est demandée pour les clés chiffrées) ou saisissez votre mot de passe à la demande
 (aucun des deux n'est enregistré). Pour un serveur inconnu, vérifiez l'empreinte affichée et saisissez `yes`
 pour enregistrer sa clé publique dans `<répertoire de configuration de ChannelTerm>/ssh/known_hosts`. Si la clé du serveur a changé, vérifiez la nouvelle empreinte avant de confirmer le remplacement.

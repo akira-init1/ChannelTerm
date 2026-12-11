@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
@@ -26,6 +25,13 @@ type sshInteraction struct {
 // configureSSHAuthentication shares path resolution and interactive callbacks
 // between terminal and dedicated file connections. It never opens a connection.
 func configureSSHAuthentication(config *sshtransport.Config, input io.Reader, output io.Writer) error {
+	if err := configureSSHPrompts(config, input, output); err != nil {
+		return err
+	}
+	return selectSSHIdentity(config)
+}
+
+func configureSSHPrompts(config *sshtransport.Config, input io.Reader, output io.Writer) error {
 	if config.KnownHostsPath == "" {
 		path, err := userconfig.DefaultSSHKnownHostsPath()
 		if err != nil {
@@ -33,30 +39,32 @@ func configureSSHAuthentication(config *sshtransport.Config, input io.Reader, ou
 		}
 		config.KnownHostsPath = path
 	}
-	if config.PrivateKeyPath == "" && len(config.PrivateKeyPaths) == 0 {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return fmt.Errorf("resolve SSH configuration directory: %w", err)
-		}
-		for _, name := range []string{"id_ed25519", "id_rsa"} {
-			candidate := filepath.Join(home, ".ssh", name)
-			if _, err := os.Stat(candidate); !errors.Is(err, os.ErrNotExist) {
-				if config.PrivateKeyPath == "" {
-					config.PrivateKeyPath = candidate
-				} else {
-					config.PrivateKeyPaths = append(config.PrivateKeyPaths, candidate)
-				}
-			}
-		}
-	}
 	if file, ok := input.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
 		interaction := sshInteraction{input: file, output: output, destination: config.User + "@" + config.Host}
 		config.Password = interaction.password
 		config.KeyPassphrase = interaction.keyPassphrase
 		config.ConfirmHostKey = interaction.confirmHostKey
 		config.ConfirmChangedHostKey = interaction.confirmHostKey
-	} else if config.PrivateKeyPath == "" && len(config.PrivateKeyPaths) == 0 {
-		return errors.New("no default SSH private key found; password login requires a terminal on stdin, or specify --identity PATH")
+	}
+	return nil
+}
+
+// selectSSHIdentity leaves explicit CLI choices intact and never searches OpenSSH's directory.
+func selectSSHIdentity(config *sshtransport.Config) error {
+	if config.PrivateKeyPath != "" || len(config.PrivateKeyPaths) > 0 {
+		return nil
+	}
+	endpoint, err := config.Endpoint()
+	if err != nil {
+		return err
+	}
+	path, err := userconfig.SelectedSSHIdentity(endpoint)
+	if err != nil {
+		return &sshtransport.StageError{Stage: "identity", Err: err}
+	}
+	config.PrivateKeyPath = path
+	if path == "" && config.Password == nil {
+		return &sshtransport.StageError{Stage: "identity", Err: errors.New("no ChannelTerm SSH key; use channelterm setup key, specify -i, or log in from a local terminal with a password")}
 	}
 	return nil
 }

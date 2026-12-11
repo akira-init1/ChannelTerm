@@ -16,6 +16,7 @@ The default directory is the platform directory returned by Go's `os.UserConfigD
 
 - User configuration: `config.toml`
 - Managed device identity state: `state.json`
+- SSH login identities: `ssh/identities/ChannelTerm_ed25519` and its `.pub` file by default
 - SSH server trust for `ssh`, `sftp`, and `scp`: `ssh/known_hosts` (created on first approval)
 - Local CLI control credential for the shared loopback Host: `ssh/local-control-key` (created on first use)
 - Streamable HTTP bearer credential: `http-auth-token`
@@ -159,8 +160,21 @@ a given state file.
 
 ## SSH CLI settings
 
-SSH connections use explicit CLI options and do not add TOML fields or saved profiles. The CLI
-looks for login identities in the user's `.ssh` directory and verifies servers against
+New SSH logins (including SFTP, SCP and MCP) use an explicit CLI `-i` list first, an optional
+exact destination binding second, and the managed `ChannelTerm_ed25519` identity otherwise.
+An existing binding must point to a usable regular file. A missing default still allows a local
+password prompt. To migrate keys from a system SSH installation, explicitly use `-i PATH` or
+`channelterm setup key --import PATH`. Automatic login never searches the system SSH directory.
+
+```toml
+[ssh.bindings]
+"root@board.example:2222" = "vendor_key"
+```
+
+The binding stores only the managed filename. User, hostname and port match the Session endpoint
+exactly (IPv6 uses brackets). Rebinding takes effect at the next login. Normal uninstall preserves
+the credentials; purging config removes bindings but preserves the identities directory.
+The CLI verifies servers against
 `ssh/known_hosts` under the ChannelTerm configuration directory. System OpenSSH trust records
 are never imported automatically. After upgrading, verify each server on first use or supply a
 previously verified file with `--known-hosts PATH`. Uninstall, including `--purge`, preserves the
@@ -176,6 +190,6 @@ are separate from ChannelTerm TOML. No client key pair is generated or copied au
 The sharing Host reuses the existing `http-auth-token` and environment override. Login passwords
 are entered without echo and used only for authentication; they are never written to config,
 trust records, or Session metadata. No password CLI argument or environment variable is supported.
-Connection settings are not persisted. The `sftp` and `scp` commands use the same credential paths
-and interactive callbacks without adding TOML fields. Their dedicated connections do not need the
+Per-login secrets are not persisted. The `sftp` and `scp` commands use the same identity bindings
+and interactive callbacks. Their dedicated connections do not need the
 HTTP Host's token or listener. See the [CLI reference](cli.md#ssh).

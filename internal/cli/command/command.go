@@ -125,6 +125,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		ctx, stop = cancelOnInterrupt(ctx, interrupts)
 		defer stop()
 	}
+	if len(args) > 0 && args[0] == "setup" {
+		return runSetupKey(ctx, args[1:], input, output)
+	}
 	if len(args) > 0 && args[0] == "rsp-client" {
 		return runRSPClient(ctx, args[1:], input, output)
 	}
@@ -213,6 +216,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "  mcp     Start the Session Host MCP server")
 		fmt.Fprintln(output, "  rsp-client Connect external GDB to an authenticated RSP bridge")
 		fmt.Fprintln(output, "  serial  Open a shared or private serial port, or list local ports")
+		fmt.Fprintln(output, "  setup   Prepare and display a ChannelTerm SSH login key")
 		fmt.Fprintln(output, "  ssh     Open and share an SSH interactive shell")
 		fmt.Fprintln(output, "  sftp    Transfer files and manage remote files over SFTP")
 		fmt.Fprintln(output, "  scp     Transfer files using the legacy SCP protocol")

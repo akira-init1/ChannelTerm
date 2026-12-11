@@ -120,8 +120,9 @@ channelterm ssh USER@HOST
           v
 Application.OpenSSH -> Manager.GetOrCreate(ssh, user@host:port)
           |
+          +--> existing shared Session: return its ID and reference
           v
-SSH Transport: private key/trust loading -> TCP -> authentication -> PTY -> shell
+New Session: select identity -> SSH Transport loads key and trust -> TCP -> authentication -> PTY -> shell
           |
           v
 private SSH Channel (channel.Stream lifecycle + optional channel.Resizer)

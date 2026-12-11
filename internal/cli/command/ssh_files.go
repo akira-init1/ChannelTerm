@@ -31,7 +31,7 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 	port := flags.Int("port", 22, "SSH server port")
 	flags.IntVar(port, "p", 22, "alias for --port")
 	var identities identityFlags
-	flags.Var(&identities, "identity", "private key; repeat for ordered candidates; defaults try id_ed25519 then id_rsa")
+	flags.Var(&identities, "identity", "private key; repeat for ordered candidates; default: bound identity or ChannelTerm_ed25519")
 	flags.Var(&identities, "i", "alias for --identity; repeatable")
 	trusted := flags.String("known-hosts", "", "trusted host keys (default ssh/known_hosts in the ChannelTerm configuration directory)")
 	setupTimeout := flags.Duration("timeout", 10*time.Second, "network setup budget excluding interactive prompts")

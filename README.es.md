@@ -182,6 +182,8 @@ La salida exacta depende del dispositivo conectado. El bloque `AI` es una presen
 
 ## Shell SSH compartida
 
+Ejecuta `channelterm setup key` para crear la clave de acceso a la placa y mostrar la clave pública. Añádela una vez a `~/.ssh/authorized_keys` de la cuenta de la placa para usarla con SSH, SFTP, SCP y MCP. Al repetir el comando se muestra la misma clave pública.
+
 Conéctate con una clave privada autorizada (las claves cifradas solicitan una frase de contraseña) o introduce tu contraseña cuando se solicite
 (ninguna se guarda). Para un servidor desconocido, verifica la huella mostrada y escribe `yes` para
 guardar su clave pública en `<directorio de configuración de ChannelTerm>/ssh/known_hosts`. Si cambia la clave del servidor, verifica la nueva huella antes de confirmar el reemplazo.
