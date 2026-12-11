@@ -13,7 +13,6 @@ Honor the user's chosen protocol. Otherwise choose from the actual reachable ser
 
 | Available connection | Workflow | Ownership and result |
 | --- | --- | --- |
-| Configured MCP Host transfer root, with files already on that Host | `file_transfer` start/status/cancel | One client-bound managed task for serial/SSH, multiple selections and optional archive output |
 | SSH server with SFTP subsystem | Prefer `channelterm sftp` | Dedicated file connection; CLI exit status and verification output |
 | SSH server requiring legacy SCP, with POSIX shell and `scp` | `channelterm scp` | Dedicated file connection; CLI exit status and verification output |
 | Existing shared serial Session at an idle Linux shell | `channelterm file send` / `receive` | Host-managed transfer lease; CLI result and optional MCP transfer events |
@@ -24,8 +23,7 @@ SFTP/SCP do not reuse the terminal's SSH connection, create a Session, or publis
 ## Resolve files and execution access
 
 - Identify direction, source, destination, and the intended Session/Host or SSH account/address. A local path belongs to the machine running the CLI; a file on the user's PC is not automatically accessible to an agent elsewhere. `localhost` also refers to that execution environment.
-- If `file_transfer` is advertised and the Host has configured transfer grants, use its schema for Host-relative paths and named SSH profiles. Default to `auto` to preserve files; choose `tar` or `tar.gz` only for explicitly requested archive output. Poll the same managed task ID; retry a lost start response with identical arguments and request ID. Never pass credentials or invent profile names. MCP cannot upload bytes from another client's filesystem.
-- Otherwise, initiating transfers requires CLI execution access and access to the relevant local files. If that environment is unavailable, give the user the exact command to run there. For serial transfers, `Ctrl+] f` in their attachment is another entry point; MCP can still observe the result.
+- Initiating any of these transfers requires CLI execution access and access to the relevant local files. MCP has no client-file upload tool and no SFTP/SCP tools. If the agent cannot run the CLI in the right environment, give the user the exact command to run there. For serial transfers, `Ctrl+] f` in their attachment is another entry point; MCP can still observe the result.
 - Check the installed subcommand's `--help` before relying on version-specific options. Quote local-shell arguments, use board/SSH paths in POSIX form, and do not put passwords or private-key contents in commands or reports.
 
 ## SFTP and legacy SCP
@@ -78,13 +76,3 @@ The CLI manages the transfer lease, renewal, and cleanup. Do not acquire a compe
 Report the chosen protocol, endpoint/Session, direction, actual saved path, verification result, and any partial-file cleanup still needed. Separate local-command evidence from real-device or real-server verification. Never report a successful transfer solely from a prepared command.
 
 In a source checkout, use the [file-transfer guide](../../docs/getting-started/file-transfer.md), [CLI reference](../../docs/reference/cli.md), and [MCP transfer result contract](../../docs/reference/mcp-tools.md#terminal_wait_file_transfer). Installed bundles may omit repository docs; these instructions are self-contained, and installed CLI help and MCP schemas determine version-specific capabilities.
-
-## Controlled Session writes
-
-Use registered HTTP identity and the [Session control protocol](../../docs/reference/mcp-tools.md#session-control)
-for shared-device mutations. Renew the instance and any explicit raw workflow scope before expiry.
-Capture the operation/version for each request; human takeover or stale/paused errors mean stop,
-discard pending input and inspect the exact outcome, never refresh and replay. Unregistered stdio is
-read-only. Bundled CLI executors adapt automatically; inherit the initiating credential and use
-target-bound instance delegation when continuing a parent-owned scope. Dedicated SFTP/SCP does not
-lock an unrelated PTY.

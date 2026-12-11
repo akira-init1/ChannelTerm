@@ -21,7 +21,7 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 	manager := session.NewManager()
 	var created int
 	var terminal *fakeConnectedSession
-	service, err := newSerialService(manager, SerialDependencies{
+	service, err := NewSerialServiceWithDependencies(manager, SerialDependencies{
 		ConfigPath: func() (string, error) { return "test.toml", nil },
 		LoadConfig: func(string) (config.File, error) {
 			return config.File{Serial: config.Serial{Profiles: map[string]config.SerialProfile{
@@ -29,24 +29,24 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 			}}}, nil
 		},
 		NewSessionID: func() (string, error) { return "session-1", nil },
-		OpenSession: func(ctx context.Context, id string, got serialtransport.Config) (session.Session, error) {
+		NewSession: func(id string, got serialtransport.Config) (ConnectedSession, error) {
 			created++
 			if want := (serialtransport.Config{Port: "COM7", BaudRate: 57600, DataBits: 7, Parity: serialtransport.ParityEven, StopBits: serialtransport.StopBitsTwo, FlowControl: serialtransport.FlowControlNone}); got != want {
 				t.Errorf("serial configuration = %+v, want %+v", got, want)
 			}
 			terminal = newFakeConnectedSession(id)
-			return terminal, terminal.Connect(ctx)
+			return terminal, nil
 		},
 	})
 	if err != nil {
-		t.Fatalf("newSerialService() error = %v", err)
+		t.Fatalf("NewSerialServiceWithDependencies() error = %v", err)
 	}
 
-	first, err := service.open(context.Background(), OpenSerialRequest{Profile: "board", Label: "left"})
+	first, err := service.OpenSerial(context.Background(), OpenSerialRequest{Profile: "board", Label: "left"})
 	if err != nil {
 		t.Fatalf("OpenSerial() error = %v", err)
 	}
-	second, err := service.open(context.Background(), OpenSerialRequest{Profile: "board", Label: "ignored-on-reuse"})
+	second, err := service.OpenSerial(context.Background(), OpenSerialRequest{Profile: "board", Label: "ignored-on-reuse"})
 	if err != nil {
 		t.Fatalf("second OpenSerial() error = %v", err)
 	}
@@ -73,7 +73,7 @@ func TestOpenSerialCreatesRegistersAndReusesSession(t *testing.T) {
 func TestOpenSerialIgnoresPreferences(t *testing.T) {
 	manager := session.NewManager()
 	var got serialtransport.Config
-	service, err := newSerialService(manager, SerialDependencies{
+	service, err := NewSerialServiceWithDependencies(manager, SerialDependencies{
 		ConfigPath: func() (string, error) { return "test.toml", nil },
 		LoadConfig: func(string) (config.File, error) {
 			return config.File{
@@ -84,16 +84,15 @@ func TestOpenSerialIgnoresPreferences(t *testing.T) {
 			}, nil
 		},
 		NewSessionID: func() (string, error) { return "session-preferences", nil },
-		OpenSession: func(ctx context.Context, id string, value serialtransport.Config) (session.Session, error) {
+		NewSession: func(id string, value serialtransport.Config) (ConnectedSession, error) {
 			got = value
-			terminal := newFakeConnectedSession(id)
-			return terminal, terminal.Connect(ctx)
+			return newFakeConnectedSession(id), nil
 		},
 	})
 	if err != nil {
-		t.Fatalf("newSerialService() error = %v", err)
+		t.Fatalf("NewSerialServiceWithDependencies() error = %v", err)
 	}
-	result, err := service.open(context.Background(), OpenSerialRequest{Profile: "board"})
+	result, err := service.OpenSerial(context.Background(), OpenSerialRequest{Profile: "board"})
 	if err != nil {
 		t.Fatalf("OpenSerial() error = %v", err)
 	}
@@ -112,60 +111,8 @@ func TestOpenSerialIgnoresPreferences(t *testing.T) {
 	}
 }
 
-func TestSerialLateOpenClosesPortBeforeWakeOrPublication(t *testing.T) {
-	m := session.NewManager()
-	defer m.Close()
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	var candidate *fakeConnectedSession
-	s, err := newSerialService(m, SerialDependencies{
-		LoadConfig: func(string) (config.File, error) { return config.File{}, nil },
-		OpenSession: func(ctx context.Context, id string, _ serialtransport.Config) (session.Session, error) {
-			candidate = newFakeConnectedSession(id)
-			err := candidate.Connect(ctx)
-			cancel()
-			return candidate, err
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	port, wake := "fixture", true
-	_, err = s.open(ctx, OpenSerialRequest{ConfigPath: "fixture.toml", Overrides: config.SerialOverrides{Port: &port, Wake: &wake}})
-	if !errors.Is(err, context.Canceled) || candidate == nil || !candidate.closed || len(candidate.writtenData()) > 0 || len(m.List()) > 0 {
-		t.Fatalf("late opening: %+v, %v", candidate, err)
-	}
-}
-
-func TestSerialHostShutdownInterruptsUnpublishedWake(t *testing.T) {
-	m := session.NewManager()
-	candidate := newBlockingWriteSession("fixture")
-	s, err := newSerialService(m, SerialDependencies{
-		LoadConfig: func(string) (config.File, error) { return config.File{}, nil },
-		OpenSession: func(ctx context.Context, _ string, _ serialtransport.Config) (session.Session, error) {
-			return candidate, candidate.Connect(ctx)
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		port, wake := "fixture", true
-		_, err := s.open(t.Context(), OpenSerialRequest{ConfigPath: "fixture.toml", Overrides: config.SerialOverrides{Port: &port, Wake: &wake}})
-		done <- err
-	}()
-	<-candidate.writeStarted
-	if err := m.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; !errors.Is(err, context.Canceled) || candidate.State() != session.StateClosed || len(m.List()) != 0 {
-		t.Fatalf("shutdown during wake: %s, %v", candidate.State(), err)
-	}
-}
-
 // TestApplicationOwnsTransportNeutralSessionLifecycle verifies that generic
-// Session operations do not depend on the serialService that opened serial
+// Session operations do not depend on the SerialService that opened serial
 // endpoints. Future Transport services can register with the same Manager and
 // receive the existing Application lifecycle behavior.
 func TestApplicationOwnsTransportNeutralSessionLifecycle(t *testing.T) {
@@ -183,10 +130,10 @@ func TestApplicationOwnsTransportNeutralSessionLifecycle(t *testing.T) {
 	if len(listed) != 1 || listed[0].Metadata.Reference != "SSH-1" || listed[0].Metadata.Transport != "ssh" {
 		t.Fatalf("ListSessions() = %#v, want one SSH Session", listed)
 	}
-	if written, err := application.WriteSession(WithLocalOperator(context.Background()), "SSH-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("status\n")}); err != nil || written != 7 {
+	if written, err := application.WriteSession(context.Background(), "SSH-1", session.WriteRequest{Actor: session.ActorUser, Data: []byte("status\n")}); err != nil || written != 7 {
 		t.Fatalf("WriteSession() = %d, %v, want 7, nil", written, err)
 	}
-	closed, err := application.CloseSession(WithLocalOperator(t.Context()), "SSH-1")
+	closed, err := application.CloseSession("SSH-1")
 	if err != nil || closed.ID != "ssh-session" || !terminal.closed {
 		t.Fatalf("CloseSession() = %#v, %v, closed=%t", closed, err, terminal.closed)
 	}
@@ -233,23 +180,19 @@ func TestApplicationRoutesCoreUseCases(t *testing.T) {
 		t.Fatalf("ListDevices() = %#v, %v", devices, err)
 	}
 	decision, err := application.ConnectionDecision(context.Background(), "serial", "COM8")
-	snapshot, snapshotErr := application.DeviceSnapshot(context.Background())
-	if snapshotErr != nil || snapshot.State != device.ScanCurrent || len(snapshot.Devices) != 1 || snapshot.Devices[0].Endpoint != "COM8" {
-		t.Fatalf("DeviceSnapshot() = %#v, %v", snapshot, snapshotErr)
-	}
 	if err != nil {
 		t.Fatalf("ConnectionDecision() error = %v", err)
 	}
 	if !decision.Present || !decision.Connected || decision.Action != connectionpolicy.ActionNone || decision.SessionReference != "SER-1" {
 		t.Errorf("ConnectionDecision() = %#v, want present active Session with none action", decision)
 	}
-	if written, err := application.WriteSession(WithLocalOperator(context.Background()), "SER-1", session.WriteRequest{Actor: session.ActorAgent, Data: []byte("status\n")}); err != nil || written != 7 {
+	if written, err := application.WriteSession(context.Background(), "SER-1", session.WriteRequest{Actor: session.ActorAgent, Data: []byte("status\n")}); err != nil || written != 7 {
 		t.Fatalf("WriteSession() = %d, %v", written, err)
 	}
 	if got := string(terminal.writtenData()); got != "status\n" {
 		t.Errorf("written data = %q, want status command", got)
 	}
-	closed, err := application.CloseSession(WithLocalOperator(t.Context()), "SER-1")
+	closed, err := application.CloseSession("SER-1")
 	if err != nil || closed.ID != "session-8" || !terminal.closed {
 		t.Errorf("CloseSession() = %#v, %v, closed=%t", closed, err, terminal.closed)
 	}
@@ -292,12 +235,12 @@ func TestApplicationWriteSessionBoundsPayloadSize(t *testing.T) {
 	}
 
 	allowed := make([]byte, MaxSessionWriteBytes)
-	if written, err := application.WriteSession(WithLocalOperator(context.Background()), "session-1", session.WriteRequest{Actor: session.ActorAgent, Data: allowed}); err != nil || written != len(allowed) {
+	if written, err := application.WriteSession(context.Background(), "session-1", session.WriteRequest{Actor: session.ActorAgent, Data: allowed}); err != nil || written != len(allowed) {
 		t.Fatalf("WriteSession(maximum) = (%d, %v), want (%d, nil)", written, err, len(allowed))
 	}
 	before := len(terminal.writtenData())
 	tooLarge := make([]byte, MaxSessionWriteBytes+1)
-	written, err := application.WriteSession(WithLocalOperator(context.Background()), "session-1", session.WriteRequest{Actor: session.ActorAgent, Data: tooLarge})
+	written, err := application.WriteSession(context.Background(), "session-1", session.WriteRequest{Actor: session.ActorAgent, Data: tooLarge})
 	if !errors.Is(err, ErrWritePayloadTooLarge) || written != 0 {
 		t.Fatalf("WriteSession(too large) = (%d, %v), want (0, ErrWritePayloadTooLarge)", written, err)
 	}
@@ -323,7 +266,7 @@ type fakeConnectedSession struct {
 }
 
 func newFakeConnectedSession(id string) *fakeConnectedSession {
-	return &fakeConnectedSession{id: id, state: session.StateOpen, outputNew: make(chan struct{})}
+	return &fakeConnectedSession{id: id, state: session.StateNew, outputNew: make(chan struct{})}
 }
 
 func (s *fakeConnectedSession) ID() string { return s.id }
@@ -454,4 +397,4 @@ func (s *fakeConnectedSession) writtenData() []byte {
 	return append([]byte(nil), s.writes...)
 }
 
-var _ session.Session = (*fakeConnectedSession)(nil)
+var _ ConnectedSession = (*fakeConnectedSession)(nil)

@@ -1,8 +1,7 @@
 // Package mcp adapts ChannelTerm Tools to the Model Context Protocol.
 //
-// This package is a protocol boundary. It adapts the protocol-neutral Tool
-// Registry and application error semantics. It never owns, creates, or accesses
-// a terminal Transport.
+// This package is a protocol boundary. It depends only on the protocol-neutral
+// Tool Registry and never owns, creates, or accesses a terminal Transport.
 package mcp
 
 import (
@@ -15,8 +14,6 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/akira-init1/ChannelTerm/internal/core/app"
-	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -28,7 +25,7 @@ var (
 	ErrRequiredCursor = errors.New("cursor is required for wait tools")
 )
 
-const serverInstructions = `cterm means ChannelTerm. terminal_list_sessions lists Sessions. Terminal writers: client_instance + captured terminal_control. Reads/SSH files: ordinary arguments. Raw keys: begin/renew/end; never retry interrupted input. Bash: terminal_exec; keys: terminal_write. Files: file_transfer; CLI: terminal_wait_file_transfer. For discovered devices: terminal_get_connection_decision; ask requires approval. terminal_close closes the Session for all clients. Lease and file-transfer controls are not for normal use.`
+const serverInstructions = `cterm means ChannelTerm. terminal_list_sessions finds Sessions. Idle Bash: terminal_exec; keys: terminal_write. Files: CLI channelterm file send/receive; terminal_wait_file_transfer. For discovered devices: terminal_get_connection_decision before opening; ask requires approval. terminal_close closes the Session for all clients. Lease and file-transfer controls are not for normal use. Linux MI: debug_start/command/events/stop. External GDB: debug_bridge_*; renew and verify shell recovery.`
 
 // NewServer creates an MCP Server backed by registry and reports version in
 // protocol implementation metadata. An empty version is reported as devel.
@@ -37,11 +34,6 @@ const serverInstructions = `cterm means ChannelTerm. terminal_list_sessions list
 // through it. In particular, disconnecting an MCP client only closes the MCP
 // connection; the embedding application decides when shared Sessions close.
 func NewServer(registry *tool.Registry, version string) (*protocol.Server, error) {
-	return newServer(registry, version, false)
-}
-
-// newServer advertises HTTP-only behavior only when composed with its lifetime adapter.
-func newServer(registry *tool.Registry, version string, httpTransport bool) (*protocol.Server, error) {
 	adapter, err := newAdapter(registry)
 	if err != nil {
 		return nil, err
@@ -61,19 +53,14 @@ func newServer(registry *tool.Registry, version string, httpTransport bool) (*pr
 	})
 	for _, exposed := range adapter.exposed {
 		exposed := exposed
-		var metadata protocol.Meta
-		if httpTransport && exposed.name == "terminal_enter_uboot" {
-			metadata = protocol.Meta{"io.channelterm/uboot-http-cancellation": 1}
-		}
 		server.AddTool(&protocol.Tool{
-			Meta:         metadata,
 			Name:         exposed.name,
 			Title:        exposed.title,
 			Description:  exposed.description,
 			InputSchema:  exposed.schema,
 			OutputSchema: exposed.outputSchema,
 			Annotations:  exposed.annotations,
-		}, adapter.handler(exposed, httpTransport))
+		}, adapter.handler(exposed))
 	}
 	return server, nil
 }
@@ -86,7 +73,7 @@ func newServer(registry *tool.Registry, version string, httpTransport bool) (*pr
 // MCP HTTP clients and makes an interrupted request release only its temporary
 // protocol session; it never closes Registry-owned terminal Sessions.
 func NewStreamableHTTPHandler(registry *tool.Registry, version string) (http.Handler, error) {
-	server, err := newServer(registry, version, true)
+	server, err := NewServer(registry, version)
 	if err != nil {
 		return nil, err
 	}
@@ -96,17 +83,8 @@ func NewStreamableHTTPHandler(registry *tool.Registry, version string) (http.Han
 		Stateless:                    true,
 		PropagateRequestCancellation: true,
 	})
-	compatible := repairCancellationNotificationMetadata(handler)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The SDK preserves context values for legacy stateless calls, but only
-		// propagates HTTP cancellation with protocol versions >= 2026-07-28.
-		// Retain this request's lifetime for the bounded U-Boot call below.
-		ctx := context.WithValue(r.Context(), httpRequestContextKey{}, r.Context())
-		compatible.ServeHTTP(w, r.WithContext(ctx))
-	}), nil
+	return repairCancellationNotificationMetadata(handler), nil
 }
-
-type httpRequestContextKey struct{}
 
 const maxCancellationNotificationBytes = 64 * 1024
 
@@ -335,7 +313,7 @@ func newAdapter(registry *tool.Registry) (*adapter, error) {
 		return nil, err
 	}
 	exposed := []exposedTool{
-		{name: "terminal_list_sessions", target: list.Name(), description: list.Description(), schema: list.InputSchema()},
+		{name: "terminal_list_sessions", target: list.Name(), description: "List active terminal sessions and their lifecycle states.", schema: list.InputSchema()},
 		{name: "terminal_read", target: read.Name(), description: read.Description(), schema: read.InputSchema()},
 		{name: "terminal_read_activity", target: readActivity.Name(), description: readActivity.Description(), schema: readActivity.InputSchema()},
 		{name: "terminal_session_events", target: readEvents.Name(), description: readEvents.Description(), schema: readEvents.InputSchema()},
@@ -362,7 +340,7 @@ func newAdapter(registry *tool.Registry) (*adapter, error) {
 		{name: "terminal_get_connection_decision", target: connectionDecision.Name(), description: connectionDecision.Description(), schema: connectionDecision.InputSchema()},
 		{name: "terminal_close", target: closeTool.Name(), description: closeTool.Description(), schema: closeTool.InputSchema()},
 	}
-	for _, name := range []string{"channel_list", "channel_info", "channel_connect", "host_idle_status", "terminal_control", "client_instance", "file_transfer_list", "file_transfer", "terminal_enter_uboot", "terminal_export_diagnostics", "terminal_read_diagnostic", "debug_start", "debug_command", "debug_events", "debug_stop", "debug_overview", "debug_observation_register", "debug_observation_report", "debug_bridge_list", "debug_bridge_start", "debug_bridge_status", "debug_bridge_renew", "debug_bridge_close", "debug_bridge_restore", "debug_bridge_report"} {
+	for _, name := range []string{"terminal_enter_uboot", "terminal_export_diagnostics", "terminal_read_diagnostic", "debug_start", "debug_command", "debug_events", "debug_stop", "debug_bridge_list", "debug_bridge_start", "debug_bridge_status", "debug_bridge_renew", "debug_bridge_close", "debug_bridge_restore", "debug_bridge_report"} {
 		if registered, ok := registry.Get(name); ok {
 			exposed = append(exposed, exposedTool{name: name, target: name, description: registered.Description(), schema: registered.InputSchema()})
 		}
@@ -403,54 +381,11 @@ func waitSchema(schema tool.InputSchema) tool.InputSchema {
 // handler converts one MCP request to a Registry call and returns all Tool
 // failures as MCP tool results. This keeps recoverable terminal errors visible
 // to an Agent instead of hiding them behind a protocol-level JSON-RPC failure.
-func (a *adapter) handler(exposed exposedTool, httpTransport bool) protocol.ToolHandler {
-	return func(ctx context.Context, request *protocol.CallToolRequest) (response *protocol.CallToolResult, responseErr error) {
-		ctx, finish := app.BeginAgentActivity(ctx, exposed.name)
-		var callErr error
-		defer func() { finish(activityOutcome(response, responseErr, callErr)) }()
-		switch exposed.name {
-		case "terminal_enter_uboot", "terminal_control", "terminal_read", "terminal_wait",
-			"terminal_read_activity", "terminal_wait_activity", "terminal_session_events",
-			"terminal_read_device_events", "terminal_wait_device_event", "terminal_wait_file_transfer", "file_transfer":
-			if original, ok := ctx.Value(httpRequestContextKey{}).(context.Context); ok {
-				// Cancellation notifications cannot find a different ephemeral
-				// stateless session. Tie only this operation to its original HTTP
-				// request; do not stop the shared Session or another client's work.
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithCancel(ctx)
-				stop := context.AfterFunc(original, cancel)
-				defer stop()
-				defer cancel()
-				if original.Err() != nil {
-					cancel()
-				}
-			}
-		}
-		if httpTransport {
-			ctx = app.ExternalControl(ctx)
-		} else {
-			ctx = app.WithStdioObserver(ctx)
-		}
+func (a *adapter) handler(exposed exposedTool) protocol.ToolHandler {
+	return func(ctx context.Context, request *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
 		var input json.RawMessage
 		if request != nil && request.Params != nil {
 			input = request.Params.Arguments
-			observeActivityInput(ctx, exposed, input)
-			if raw, ok := request.Params.Meta["io.channelterm/control"]; ok {
-				encoded, err := json.Marshal(raw)
-				var proof app.ControlProof
-				if err != nil || len(encoded) > 512 || json.Unmarshal(encoded, &proof) != nil || proof.Version == "" || len(proof.Version) > 128 || len(proof.OperationID) > 128 {
-					return errorResult(exposed.name, app.ErrControlRequired), nil
-				}
-				ctx = app.WithControlProof(ctx, proof)
-			}
-			if raw, ok := request.Params.Meta["io.channelterm/instance"]; ok {
-				encoded, err := json.Marshal(raw)
-				var proof app.InstanceProof
-				if err != nil || len(encoded) > 512 || json.Unmarshal(encoded, &proof) != nil || proof.ID == "" || proof.Secret == "" {
-					return errorResult(exposed.name, app.ErrClientInstanceInput), nil
-				}
-				ctx = app.WithInstanceProof(ctx, proof)
-			}
 		}
 		if exposed.requireCursor {
 			if err := validateWaitInput(exposed.name, input); err != nil {
@@ -458,8 +393,6 @@ func (a *adapter) handler(exposed exposedTool, httpTransport bool) protocol.Tool
 			}
 		}
 		result, err := a.registry.Call(ctx, exposed.target, input)
-		callErr = err
-		observeActivityResult(ctx, exposed.name, result)
 		if err != nil {
 			failure := errorResult(exposed.name, err)
 			if result != nil {
@@ -503,40 +436,8 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	code := "tool_error"
 	var classified interface{ ErrorCode() string }
 	switch {
-	case errors.Is(err, app.ErrChannelDisconnected):
-		code = "channel_disconnected"
-	case errors.Is(err, app.ErrSessionBusy), errors.Is(err, config.ErrChannelOwned):
-		code = "resource_busy"
-	case errors.Is(err, app.ErrSessionNotFound):
-		code = "session_not_found"
-	case errors.Is(err, app.ErrValveClosed):
-		code = "valve_closed"
-	case errors.Is(err, app.ErrManualOnly):
-		code = "manual_only"
-	case errors.Is(err, app.ErrHostDraining):
-		code = "host_draining"
-	case errors.Is(err, app.ErrIdleRegistration):
-		code = "instance_required"
-	case errors.Is(err, app.ErrControlRequired):
-		code = "control_required"
-	case errors.Is(err, app.ErrControlStale):
-		code = "control_stale"
-	case errors.Is(err, app.ErrControlBusy):
-		code = "control_busy"
-	case errors.Is(err, app.ErrAgentPaused):
-		code = "ai_paused"
-	case errors.Is(err, app.ErrControlInterrupted):
-		code = "user_interrupted"
 	case errors.As(err, &classified):
 		code = classified.ErrorCode()
-	case errors.Is(err, app.ErrClientPermissionDenied):
-		code = "permission_denied"
-	case errors.Is(err, app.ErrClientInstance):
-		code = "instance_unavailable"
-	case errors.Is(err, app.ErrClientInstanceInput):
-		code = "invalid_input"
-	case errors.Is(err, app.ErrClientInstanceLimit):
-		code = "capacity"
 	case errors.Is(err, context.DeadlineExceeded):
 		code = "timeout"
 	case errors.Is(err, context.Canceled):
@@ -544,50 +445,9 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	case errors.Is(err, io.EOF):
 		code = "session_closed"
 	}
-	message := err.Error()
-	switch {
-	case errors.Is(err, app.ErrChannelDisconnected):
-		message += ". Check channel_info for connection permission or ask the operator to connect and bind this Channel."
-	case errors.Is(err, app.ErrManagedDebugTargetRequired):
-		message = "Local managed GDB requires a local operator or an unscoped human manager. Agent target-scoped debugging is unavailable."
-	case errors.Is(err, app.ErrRSPGrantRequired):
-		message += ". Ask the operator to verify RSP bridge access on this serial registration."
-	case errors.Is(err, app.ErrTerminalBootGrantRequired):
-		message += ". Ask the operator to verify boot operation access on this serial registration."
-	case errors.Is(err, app.ErrTerminalExecGrantRequired):
-		message += ". Ask the operator to publish managed command permission for this credential on the executing Host."
-	case errors.Is(err, app.ErrTerminalWriteGrantRequired):
-		message += ". Ask the operator to publish terminal write permission for this credential on the executing Host."
-	case errors.Is(err, app.ErrDevicePermissionDenied):
-		message += ". Ask the Host operator to open AI Integration > Agent identities > Agent permissions, or run channelterm clients grant <CLIENT_ID> on the target Host. Wait for confirmation before issuing a new request."
-	case errors.Is(err, app.ErrClientPermissionDenied):
-		switch name {
-		case "terminal_enter_uboot":
-			message += ". Verify boot operation permission, command permission for reboot mode, and terminal read permission for capture."
-		case "terminal_write", "terminal_write_leased", "terminal_acquire_lease", "terminal_renew_lease", "terminal_release_lease":
-			message += ". Ask the operator to verify terminal write permission for this credential and registration on the executing Host."
-		case "terminal_read", "terminal_wait", "terminal_read_activity", "terminal_wait_activity", "terminal_session_events", "terminal_session_attach", "terminal_session_detach", "terminal_wait_file_transfer", "terminal_read_diagnostic":
-			message += ". Ask the operator to verify the current registration and grant terminal read permission for this credential on the executing Host."
-		case "file_transfer":
-			message += ". Verify the Agent issuance, selected resource, file root, protocol and direction on the executing Host."
-		case "channel_connect":
-			message += ". Verify the Agent credential and the connection policy for the pinned SSH account on the designated Host."
-		default:
-			message += ". Verify the current credential, resource registration and operation grant on the executing Host."
-		}
-	case errors.Is(err, app.ErrAgentPaused), errors.Is(err, app.ErrControlInterrupted):
-		message += ". The controlling human can resume AI operations in the Session status bar or with Ctrl+] a in their CLI attachment."
-	case errors.Is(err, app.ErrLeaseNotOwned), errors.Is(err, app.ErrSessionBusy), errors.Is(err, app.ErrControlBusy):
-		message += ". Check Session details or terminal_control status. Wait for the holder or recovery to finish; do not replay input."
-	}
-	detail := map[string]any{"code": code, "tool": name, "message": message}
-	switch code {
-	case "control_required", "control_stale", "control_busy", "ai_paused", "user_interrupted":
-		detail["retry_allowed"] = false
-	}
 	return &protocol.CallToolResult{
-		StructuredContent: map[string]any{"error": detail},
-		Content:           []protocol.Content{&protocol.TextContent{Text: fmt.Sprintf("%s failed: %s", name, message)}},
+		StructuredContent: map[string]any{"error": map[string]any{"code": code, "tool": name, "message": err.Error()}},
+		Content:           []protocol.Content{&protocol.TextContent{Text: fmt.Sprintf("%s failed: %v", name, err)}},
 		IsError:           true,
 	}
 }

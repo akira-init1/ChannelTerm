@@ -19,6 +19,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+type bridgePTYTransport struct{ master *os.File }
+
+func (p bridgePTYTransport) Connect(context.Context) (channel.Channel, error) {
+	return channel.NewStream(p.master)
+}
+
 // TestRSPBridgePTYBinaryAndShellRestoration uses a real Linux PTY with cat as a
 // byte-stream simulator. It exercises neither GDB/RSP semantics nor hardware.
 // The fixture, not ChannelTerm, prepares the target and brings back its shell.
@@ -67,12 +73,11 @@ func TestRSPBridgePTYBinaryAndShellRestoration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { target.Process.Kill(); target.Wait() }()
-	stream, err := channel.NewStream(master)
+	s, err := session.New("bridge-serial", bridgePTYTransport{master})
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := session.New("bridge-serial", stream)
-	if err != nil {
+	if err = s.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	m := session.NewManager()
@@ -84,11 +89,11 @@ func TestRSPBridgePTYBinaryAndShellRestoration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
+	result, err := a.StartRSPBridge(context.Background(), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.CloseRSPBridge(WithLocalOperator(t.Context()), result.Status.BridgeID, bridgeTestOwner)
+	defer a.CloseRSPBridge(result.Status.BridgeID, bridgeTestOwner)
 	client, err := debugger.DialBridge(context.Background(), *result.Connection)
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +120,7 @@ func TestRSPBridgePTYBinaryAndShellRestoration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { shell.Process.Kill(); shell.Wait() }()
-	status, err := a.RestoreRSPBridge(WithLocalOperator(t.Context()), result.Status.BridgeID, bridgeTestOwner, strings.TrimSpace(string(saved)), true)
+	status, err := a.RestoreRSPBridge(result.Status.BridgeID, bridgeTestOwner, strings.TrimSpace(string(saved)), true)
 	if err != nil || status.State != "restored" {
 		t.Fatalf("PTY recovery: %+v %v", status, err)
 	}

@@ -70,10 +70,6 @@ type shellFileTransferSession struct {
 	stopOnce     sync.Once
 	stop         chan struct{}
 	done         chan struct{}
-	// Recovery must close a blocked heartbeat without waiting for writeMu.
-	// No Channel I/O or abort RPC runs while recoveryMu is held.
-	recoveryMu  sync.Mutex
-	recoveryErr error
 }
 
 func newShellFileTransferSession(ctx context.Context, terminal FileTransferSession) (*shellFileTransferSession, error) {
@@ -99,7 +95,7 @@ func newShellFileTransferSession(ctx context.Context, terminal FileTransferSessi
 		return nil, errors.Join(startErr, shell.close(closeCtx))
 	}
 	shell.heartbeatOn = true
-	go shell.heartbeatLoop(ctx)
+	go shell.heartbeatLoop()
 	return shell, nil
 }
 
@@ -109,8 +105,7 @@ func (s *shellFileTransferSession) start(ctx context.Context) error {
 		return fmt.Errorf("initialize file-transfer shell cursor: %w", err)
 	}
 	if _, err := writeFilePayload(ctx, s.terminal, []byte(fileTransferShellBootstrapCommand(s.token)+"\n")); err != nil {
-		// A partial bootstrap cannot safely accept an appended cleanup command.
-		return s.recoveryError(fmt.Errorf("start remote file-transfer shell: %w", err))
+		return fmt.Errorf("start remote file-transfer shell: %w", err)
 	}
 	s.started = true
 	if err := waitForFileTransferShellMarker(ctx, s.terminal, recent.Next, fileTransferShellEchoHiddenMarker); err != nil {
@@ -172,6 +167,9 @@ func waitForFileTransferShellMarker(ctx context.Context, terminal FileTransferSe
 }
 
 func (s *shellFileTransferSession) close(ctx context.Context) error {
+	if !s.started {
+		return nil
+	}
 	s.stopOnce.Do(func() { close(s.stop) })
 	if s.heartbeatOn {
 		select {
@@ -182,14 +180,6 @@ func (s *shellFileTransferSession) close(ctx context.Context) error {
 	}
 
 	s.writeMu.Lock()
-	if err := s.failedRecovery(); err != nil {
-		s.writeMu.Unlock()
-		return err
-	}
-	if !s.started {
-		s.writeMu.Unlock()
-		return nil
-	}
 	if s.closed {
 		s.writeMu.Unlock()
 		return nil
@@ -211,7 +201,7 @@ func (s *shellFileTransferSession) close(ctx context.Context) error {
 	return nil
 }
 
-func (s *shellFileTransferSession) heartbeatLoop(ctx context.Context) {
+func (s *shellFileTransferSession) heartbeatLoop() {
 	defer close(s.done)
 	ticker := time.NewTicker(fileTransferShellHeartbeat)
 	defer ticker.Stop()
@@ -219,21 +209,19 @@ func (s *shellFileTransferSession) heartbeatLoop(ctx context.Context) {
 		select {
 		case <-s.stop:
 			return
-		case <-ctx.Done():
-			return
 		case <-ticker.C:
-			s.heartbeat(ctx)
+			s.heartbeat()
 		}
 	}
 }
 
-func (s *shellFileTransferSession) heartbeat(parent context.Context) {
+func (s *shellFileTransferSession) heartbeat() {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	if !s.idle || s.closed || s.heartbeatErr != nil || s.failedRecovery() != nil {
+	if !s.idle || s.closed || s.heartbeatErr != nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(parent, fileTransferShellWriteTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), fileTransferShellWriteTimeout)
 	defer cancel()
 	if _, err := writeFilePayload(ctx, s.terminal, []byte("if [ -n \"$CTERM_FT\" ]; then ct_active; ct_idle; fi\n")); err != nil {
 		s.heartbeatErr = fmt.Errorf("keep remote file-transfer shell alive: %w", err)
@@ -244,9 +232,6 @@ func (s *shellFileTransferSession) heartbeat(parent context.Context) {
 func (s *shellFileTransferSession) writeCommand(ctx context.Context, command string) error {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	if err := s.failedRecovery(); err != nil {
-		return err
-	}
 	if s.closed {
 		return errors.New("remote file-transfer shell is closed")
 	}
@@ -280,9 +265,6 @@ func (s *shellFileTransferSession) ReadOutput(ctx context.Context, cursor sessio
 func (s *shellFileTransferSession) Write(request session.WriteRequest) (int, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	if err := s.failedRecovery(); err != nil {
-		return 0, err
-	}
 	if s.closed {
 		return 0, errors.New("remote file-transfer shell is closed")
 	}
@@ -295,9 +277,6 @@ func (s *shellFileTransferSession) Write(request session.WriteRequest) (int, err
 func (s *shellFileTransferSession) WriteContext(ctx context.Context, request session.WriteRequest) (int, error) {
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
-	if err := s.failedRecovery(); err != nil {
-		return 0, err
-	}
 	if s.closed {
 		return 0, errors.New("remote file-transfer shell is closed")
 	}
@@ -333,31 +312,10 @@ func (s *shellFileTransferSession) FileTransferCancellationCheckpoint(ctx contex
 }
 
 func (s *shellFileTransferSession) recoveryError(err error) error {
-	if err == nil {
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	// Prevent outer deferred cleanup and idle heartbeats from sending more
-	// bytes after a failed raw-block recovery. Repeated cleanup reuses the
-	// original failure instead of closing a later operation's Session.
-	s.recoveryMu.Lock()
-	if s.recoveryErr != nil {
-		previous := s.recoveryErr
-		s.recoveryMu.Unlock()
-		return errors.Join(previous, err)
-	}
-	s.recoveryErr = errors.Join(ErrFileTransferRecoveryUnconfirmed, err)
-	s.recoveryMu.Unlock()
-	result := (&fileProtocol{terminal: s.terminal}).recoveryError(err)
-	s.recoveryMu.Lock()
-	s.recoveryErr = result
-	s.recoveryMu.Unlock()
-	return result
-}
-
-func (s *shellFileTransferSession) failedRecovery() error {
-	s.recoveryMu.Lock()
-	defer s.recoveryMu.Unlock()
-	return s.recoveryErr
+	return (&fileProtocol{terminal: s.terminal}).recoveryError(err)
 }
 
 // fileTransferShellBootstrapCommand deletes only its fresh token's history
@@ -381,8 +339,7 @@ func fileTransferShellCloseCommand() string {
 
 // isFileTransferCommandComplete keeps the shell busy across each raw block:
 // READY and DATA announce that dd still owns the terminal, while every other
-// protocol phase is emitted at a safe command boundary. LIST and TREE are
-// multi-record directory responses; readers complete the command after DONE.
+// protocol phase is emitted at a safe command boundary.
 func isFileTransferCommandComplete(phase string) bool {
-	return !strings.EqualFold(phase, "READY") && !strings.EqualFold(phase, "DATA") && !strings.EqualFold(phase, "LIST") && !strings.EqualFold(phase, "TREE")
+	return !strings.EqualFold(phase, "READY") && !strings.EqualFold(phase, "DATA")
 }

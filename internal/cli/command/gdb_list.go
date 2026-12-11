@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -24,17 +23,15 @@ func runGDBList(ctx context.Context, args []string, output io.Writer, list func(
 	flags := flag.NewFlagSet("gdb-list", flag.ContinueOnError)
 	flags.SetOutput(output)
 	endpoint := flags.String("endpoint", defaultMCPEndpoint, "Session Host MCP HTTP endpoint to query")
-	all := flags.Bool("all", false, "include managed GDB and registered external observations")
 	jsonOutput := flags.Bool("json", false, "write one JSON result object")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm gdb-list [--endpoint URL] [--json] [--all]")
+		fmt.Fprintln(output, "Usage: channelterm gdb-list [--endpoint URL] [--json]")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "List all unfinished external GDB bridges and their actual TCP ports in one existing Host.")
 		fmt.Fprintln(output, "Includes disconnected bridges until finalization. Does not renew leases, connect to GDB, or scan OS ports.")
 		fmt.Fprintln(output, "The query times out after 10 seconds; Host access failures return an error.")
-		fmt.Fprintln(output, "With --all, includes managed GDB and explicitly registered TCP/SSH observations; client reports are not Host verification.")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {
@@ -53,9 +50,6 @@ func runGDBList(ctx context.Context, args []string, output io.Writer, list func(
 	address := strings.TrimSpace(*endpoint)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	if *all {
-		return printGDBOverview(ctx, address, *jsonOutput, output, listMCPDebugOverview)
-	}
 	items, err := list(ctx, address)
 	if err != nil {
 		return fmt.Errorf("list GDB bridges from %q: %w", address, err)
@@ -103,50 +97,32 @@ func gdbListCell(value string) string {
 // listMCPBridges uses the Host's read-only inventory and closes only its MCP
 // client. Host authentication is shared with other CLI observation commands.
 func listMCPBridges(ctx context.Context, endpoint string) ([]app.BridgeSummary, error) {
-	var result struct {
-		Bridges []app.BridgeSummary `json:"bridges"`
-	}
-	err := queryMCPInventory(ctx, endpoint, "debug_bridge_list", &result)
-	return result.Bridges, err
-}
-
-// queryMCPInventory owns a short-lived authenticated connection. Keep the
-// query deadline active through response reads and detached SDK cleanup.
-func queryMCPInventory(ctx context.Context, endpoint, tool string, result any) error {
-	// A delegated child reuses its command-scoped instance. A new registration
-	// cannot redeem the same single-use delegation, and omitting the proof
-	// would turn a scoped request into an account-wide query.
-	if os.Getenv("CHANNELTERM_CLIENT_DELEGATION") != "" {
-		client, _, err := connectMCPClient(ctx, endpoint)
-		if err != nil {
-			return err
-		}
-		defer client.Close()
-		return callMCPTool(ctx, client, tool, map[string]any{}, result)
-	}
-	token, err := loadHTTPClientToken()
-	if owned, ok := ctx.Value(localHTTPTokenKey{}).(string); ok {
-		token, err = owned, nil
-	}
+	token, err := loadHTTPAuthToken()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	transport, err := newTerminalHTTPTransport(endpoint, token)
+	transport, err := newBearerTokenTransport(endpoint, token)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// A short query must also bound SDK cancellation notifications and DELETE
 	// cleanup, which can otherwise use contexts detached from the caller.
 	mcpClient := protocol.NewClient(&protocol.Implementation{Name: "channelterm-cli", Version: version}, nil)
 	client, err := mcpClient.Connect(ctx, &protocol.StreamableClientTransport{
-		Endpoint: transport.origin.String(), DisableStandaloneSSE: true,
+		Endpoint: endpoint, DisableStandaloneSSE: true,
 		HTTPClient: &http.Client{Transport: &queryHTTPTransport{ctx: ctx, base: transport}},
 	}, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer client.Close()
-	return callMCPTool(ctx, client, tool, map[string]any{}, result)
+	var result struct {
+		Bridges []app.BridgeSummary `json:"bridges"`
+	}
+	if err := callMCPTool(ctx, client, "debug_bridge_list", map[string]any{}, &result); err != nil {
+		return nil, err
+	}
+	return result.Bridges, nil
 }
 
 // queryHTTPTransport bounds every request by both its own context and the

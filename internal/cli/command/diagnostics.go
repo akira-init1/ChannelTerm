@@ -21,7 +21,7 @@ func runDiagnostics(ctx context.Context, args []string, output io.Writer) error 
 	flags.SetOutput(output)
 	endpoint := flags.String("endpoint", defaultMCPEndpoint, "Session Host MCP endpoint")
 	id := flags.String("session", "", "Session ID or short reference for a new snapshot")
-	diagnosticID := flags.String("diagnostic-id", "", "download an existing archive owned by this credential or delegation")
+	diagnosticID := flags.String("diagnostic-id", "", "download an existing archive instead of creating a snapshot")
 	destination := flags.String("output", "", "new local ZIP path (never overwritten)")
 	includeRaw := flags.Bool("include-raw", false, "explicitly include sensitive terminal contents in a new snapshot")
 	flags.Usage = func() {

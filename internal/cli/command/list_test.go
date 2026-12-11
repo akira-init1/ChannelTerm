@@ -46,7 +46,7 @@ func TestRunListMergesLocalSessionIntoTargetRow(t *testing.T) {
 		},
 		listSessions: func(context.Context, string) ([]mcpListedSession, error) {
 			return []mcpListedSession{
-				{ID: "serial-opaque", Reference: "SER-1", Generation: "registration-A", Transport: "serial", Endpoint: "COM8", State: "open"},
+				{ID: "serial-opaque", Reference: "SER-1", Transport: "serial", Endpoint: "COM8", State: "open"},
 				{ID: "ssh-opaque", Reference: "SSH-1", Transport: "ssh", Endpoint: "board.example:22", State: "open"},
 			}, nil
 		},
@@ -63,7 +63,7 @@ func TestRunListMergesLocalSessionIntoTargetRow(t *testing.T) {
 		t.Fatalf("report = %#v, want one merged local target", report)
 	}
 	item := report.Items[0]
-	if item.Reference != "COM8" || item.MCPReference != "SER-1" || item.SessionID != "serial-opaque" || item.Generation != "registration-A" {
+	if item.Reference != "COM8" || item.MCPReference != "SER-1" || item.SessionID != "serial-opaque" {
 		t.Errorf("merged item = %#v, want target and MCP session references", item)
 	}
 	if item.Occupancy != "owned by ChannelTerm" || item.Source != "local+config+mcp" || item.Label != "board" {

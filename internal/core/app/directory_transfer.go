@@ -76,12 +76,6 @@ func PlanDirectory(source string) (int64, error) {
 }
 
 func makeDirectoryPlan(source string) (directoryPlan, error) {
-	return makeDirectoryPlanContext(context.Background(), source)
-}
-
-// makeDirectoryPlanContext bounds metadata traversal and TAR sizing by the
-// managed operation deadline, including sizing large regular files.
-func makeDirectoryPlanContext(ctx context.Context, source string) (directoryPlan, error) {
 	root, err := filepath.Abs(source)
 	if err != nil {
 		return directoryPlan{}, fmt.Errorf("resolve local directory %q: %w", source, err)
@@ -95,9 +89,6 @@ func makeDirectoryPlanContext(ctx context.Context, source string) (directoryPlan
 	}
 	plan := directoryPlan{}
 	err = filepath.WalkDir(root, func(current string, entry fs.DirEntry, walkErr error) error {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
 		if walkErr != nil {
 			return walkErr
 		}
@@ -134,7 +125,7 @@ func makeDirectoryPlanContext(ctx context.Context, source string) (directoryPlan
 		return directoryPlan{}, fmt.Errorf("scan local directory %q: %w", source, err)
 	}
 	count := &countingWriter{}
-	if err := plan.writeToContext(ctx, count); err != nil {
+	if err := plan.writeTo(count); err != nil {
 		return directoryPlan{}, err
 	}
 	plan.size = count.size
@@ -142,20 +133,13 @@ func makeDirectoryPlanContext(ctx context.Context, source string) (directoryPlan
 }
 
 func (p directoryPlan) writeTo(destination io.Writer) (err error) {
-	return p.writeToContext(context.Background(), destination)
-}
-
-func (p directoryPlan) writeToContext(ctx context.Context, destination io.Writer) (err error) {
-	writer := tar.NewWriter(&transferContextWriter{ctx: ctx, writer: destination})
+	writer := tar.NewWriter(destination)
 	defer func() {
 		if closeErr := writer.Close(); err == nil {
 			err = closeErr
 		}
 	}()
 	for _, entry := range p.entries {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
 		head := entry.head
 		if err := writer.WriteHeader(&head); err != nil {
 			return err
@@ -262,7 +246,7 @@ func SendDirectory(ctx context.Context, terminal FileTransferSession, source, re
 		})
 		return result, err
 	}
-	plan, err := makeDirectoryPlanContext(ctx, source)
+	plan, err := makeDirectoryPlan(source)
 	if err != nil {
 		return DirectoryTransferResult{}, err
 	}
@@ -301,14 +285,6 @@ func SendDirectory(ctx context.Context, terminal FileTransferSession, source, re
 	if err != nil {
 		return DirectoryTransferResult{}, err
 	}
-	footprint := plan.footprint()
-	peak := transferFootprint{bytes: plan.size + footprint.bytes, entries: footprint.entries + 1}
-	if peak.bytes < plan.size {
-		return DirectoryTransferResult{}, ErrTransferSpaceUnavailable
-	}
-	if err := protocol.checkRemoteTransferSpace(ctx, remotePath, peak); err != nil {
-		return DirectoryTransferResult{}, err
-	}
 	if err := protocol.command(ctx, directorySendInitCommand(protocol.token, quotedArchive, quotedDirectory)); err != nil {
 		return DirectoryTransferResult{}, err
 	}
@@ -324,7 +300,6 @@ func SendDirectory(ctx context.Context, terminal FileTransferSession, source, re
 	copyErr := copyDirectoryStream(ctx, protocol, io.TeeReader(stream, hash), plan.size, quotedArchive, progress)
 	streamErr := stream.Close()
 	if copyErr != nil {
-		copyErr = protocol.diagnoseRemoteStorage(ctx, remotePath, transferFootprint{}, copyErr)
 		cleanupErr := protocol.cleanupDirectory(quotedArchive, quotedStage)
 		return DirectoryTransferResult{}, errors.Join(copyErr, cleanupErr)
 	}
@@ -333,16 +308,12 @@ func SendDirectory(ctx context.Context, terminal FileTransferSession, source, re
 		return DirectoryTransferResult{}, errors.Join(fmt.Errorf("stream local directory: %w", streamErr), cleanupErr)
 	}
 	localDigest := hex.EncodeToString(hash.Sum(nil))
-	if err := protocol.checkRemoteTransferSpace(ctx, remotePath, footprint); err != nil {
-		return DirectoryTransferResult{}, errors.Join(err, protocol.cleanupDirectory(quotedArchive, quotedStage))
-	}
 	if err := protocol.command(ctx, directorySendFinishCommand(protocol.token, quotedPath, quotedStage, quotedArchive, plan.size, localDigest)); err != nil {
 		cleanupErr := protocol.cleanupDirectory(quotedArchive, quotedStage)
 		return DirectoryTransferResult{}, errors.Join(err, cleanupErr)
 	}
 	verified, err := protocol.expectPhase(ctx, "FINAL")
 	if err != nil {
-		err = protocol.diagnoseRemoteStorage(ctx, remotePath, footprint, err)
 		return DirectoryTransferResult{}, directoryTarError(err)
 	}
 	remoteSize, remoteDigest, err := parseVerifiedFile(verified)
@@ -440,20 +411,6 @@ func ReceiveDirectory(ctx context.Context, terminal FileTransferSession, remoteP
 	if err != nil {
 		return DirectoryTransferResult{}, err
 	}
-	footprint, err := protocol.remoteDirectoryFootprint(ctx, remotePath)
-	if err != nil {
-		return DirectoryTransferResult{}, err
-	}
-	archiveBound, err := footprint.tarBound()
-	if err != nil {
-		return DirectoryTransferResult{}, err
-	}
-	if err := checkLocalTransferSpace(destination, footprint); err != nil {
-		return DirectoryTransferResult{}, err
-	}
-	if err := protocol.checkRemoteTransferSpace(ctx, archivePath, transferFootprint{bytes: archiveBound, entries: 1}); err != nil {
-		return DirectoryTransferResult{}, err
-	}
 	if err := protocol.command(ctx, directoryReceiveInitCommand(protocol.token, quotedPath, quotedArchive)); err != nil {
 		return DirectoryTransferResult{}, err
 	}
@@ -515,8 +472,25 @@ func copyDirectoryStream(ctx context.Context, protocol *fileProtocol, source io.
 		if _, err := io.ReadFull(source, chunk); err != nil {
 			return fmt.Errorf("read local tar stream at byte %d: %w", transferred, err)
 		}
-		if err := protocol.sendBlock(ctx, archive, chunk); err != nil {
-			return fmt.Errorf("send tar stream at byte %d: %w", transferred, err)
+		if err := protocol.command(ctx, sendChunkCommand(protocol.token, archive, chunkSize)); err != nil {
+			return err
+		}
+		if _, err := protocol.expect(ctx, "READY", strconv.FormatInt(chunkSize, 10)); err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				err = errors.Join(err, protocol.finishUnconfirmedSendChunk(chunkSize))
+			}
+			return fmt.Errorf("prepare remote tar chunk at byte %d: %w", transferred, err)
+		}
+		written, err := writeFilePayload(ctx, protocol.terminal, chunk)
+		if err != nil {
+			cleanupErr := protocol.finishSendChunk(chunkSize-int64(written), chunkSize)
+			return errors.Join(fmt.Errorf("send tar stream at byte %d: %w", transferred, err), cleanupErr)
+		}
+		if _, err := protocol.expect(ctx, "ACK", strconv.FormatInt(chunkSize, 10)); err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				err = errors.Join(err, protocol.finishPendingMarker("ACK", strconv.FormatInt(chunkSize, 10)))
+			}
+			return fmt.Errorf("confirm remote tar chunk at byte %d: %w", transferred, err)
 		}
 		transferred += chunkSize
 		if progress != nil {
@@ -551,8 +525,27 @@ func receiveDirectoryStream(ctx context.Context, protocol *fileProtocol, destina
 			chunkSize = remaining
 		}
 		chunk := buffer[:int(chunkSize)]
-		if err := protocol.receiveBlock(ctx, archive, blockIndex, chunk); err != nil {
+		if err := protocol.command(ctx, receiveChunkCommand(protocol.token, archive, blockIndex, chunkSize)); err != nil {
+			return err
+		}
+		if _, err := protocol.expect(ctx, "DATA", strconv.FormatInt(chunkSize, 10)); err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				err = errors.Join(err, protocol.finishUnconfirmedReceiveChunk(chunkSize))
+			}
+			return fmt.Errorf("start remote tar chunk at byte %d: %w", transferred, err)
+		}
+		read, err := protocol.readExact(ctx, chunk)
+		if err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				err = errors.Join(err, protocol.finishReceiveChunk(chunk[int(read):], chunkSize))
+			}
 			return fmt.Errorf("receive tar stream at byte %d: %w", transferred, err)
+		}
+		if _, err := protocol.expect(ctx, "ACK", strconv.FormatInt(chunkSize, 10)); err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				err = errors.Join(err, protocol.finishPendingMarker("ACK", strconv.FormatInt(chunkSize, 10)))
+			}
+			return fmt.Errorf("confirm remote tar chunk at byte %d: %w", transferred, err)
 		}
 		if err := writeAllTo(destination, chunk); err != nil {
 			return fmt.Errorf("extract tar stream at byte %d: %w", transferred, err)

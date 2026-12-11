@@ -2,24 +2,16 @@
 
 # ChannelTerm
 
-**日常作業とデバイスのデバッグに使えるシリアル・SSH 端末**
+**AI と一緒にボードをデバッグ。同じ端末で作業を続ける。**
 
-Windows、Linux、macOS の GUI または CLI を、AI クライアントなしで利用できます。許可を受けた Agent は MCP 経由で端末出力の読み取りや独立した SSH ファイル転送を無人で実行できます。人はデバイスの出力を確認し、共有端末の操作を引き継げます。複数の Agent に個別の認証情報と権限を割り当て、個別に取り消せます。
+ChannelTerm は、あなたと AI クライアントで実際のシリアル端末や SSH 端末を共有します。同じデバイス出力を読み、AI の端末コマンドを確認し、交代でボードを操作できます。Windows、Linux、macOS に対応し、MCP で外部 AI クライアントと接続します。
 
-シリアルポートや SSH 接続先に名前を付けて保存し、その情報を参照できるエージェントの認証情報を指定できます。Host が接続先との対応を確認すると、エージェントはその名前で端末出力を読んだり、端末に入力を送ったり、ファイルを転送したりできます。それぞれの操作には個別の許可が必要です。既定では手動で接続します。管理者は、現在の Host の稼働中、または指定した Host の再起動後に、Agent が検証済みのホスト鍵を使って SSH 接続を要求できるように設定できます。端末操作やファイル転送のプロトコルと方向を管理者が個別に許可しておくと、Agent は再起動後に新しいタスクを開始できます。デバイス上のタスクは再実行されません。 保存済み Channel では、管理者が Agent ごとの有効な権限を確認し、操作単位で一時権限と永続権限をまとめて取り消せます。GUI を使わない場合は `channelterm grants` で同じ操作ができます。 [保存済みチャネルの管理](docs/reference/cli.md#saved-channels)。
-
-GDB を使えば、AI にブレークポイント設定、Linux プログラムのステップ実行、変数確認を任せられます。Windows でシリアル接続して WSL2 で GDB を動かす構成や、共有コンソールを保ちつつ GDB が Ethernet を使う構成を選べます。Agent が外部 GDB ブリッジを開くには、そのシリアル接続に対する `rsp` 権限が必要です。[デバッグ構成を選ぶ](#gdb-debugging)。
+GDB を使えば、AI にブレークポイント設定、Linux プログラムのステップ実行、変数確認を任せられます。Windows でシリアル接続して WSL2 で GDB を動かす構成や、共有コンソールを保ちつつ GDB が Ethernet を使う構成を選べます。[デバッグ構成を選ぶ](#gdb-debugging)。
 
 > この文書は日本語版の入口です。動作、オプション、互換性については、英語版
 > [README](README.md)、現在のソースコード、および `channelterm --help` が基準です。
 
-短い起動待ち時間でも、Host が U-Boot を中断し、プロンプトを確認できます。障害調査用の診断 ZIP を出力でき、生バイトの収録は任意です。Agent には現在のシリアル接続に対する `uboot` 権限が必要です。 [U-Boot と診断の手順](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
-
-すべての Session は認証済み操作制御を標準で使用します。新版 CLI/Electron は自動対応しますが、旧書き込みクライアントと未認証 stdio は移行が必要です。人が制御を引き継ぐと、競合する端末操作を停止してから復旧します。その端末へのエージェントの入力は、明示的に許可されるまで停止します。個別に許可された SSH ファイル転送は、引き継ぎ中も継続または開始できます。復旧を確認できない場合は Session を閉じます。中断した入力は再送しません。[移行ガイド](docs/getting-started/http-authentication-migration.md#default-controlled-sessions)を参照してください。
-
-Electron の「AI アクセスを禁止」は、再接続後も保存済みの接続を保護します。一時的に操作を引き継ぐと、元のエージェントは明示的な再開を既定で最大 3 分間待機できます。[端末一覧と操作](docs/reference/gui-menus.md#terminal-directory-and-naming)を参照してください。
-
-Electron のウェルカム画面で **AI 連携**を開くと、接続中の Host を Codex、Claude Code、Pi に登録できます。OpenCode は手動で設定します。新しいエージェントが端末を読み取るには明示的な許可が必要です。書き込みは既定で無効です。エージェント ID 一覧の **エージェント権限** で、このホストのデバイス操作を許可できます。[エージェントの接続](docs/reference/gui-menus.md#ai-integration)。
+短い起動待ち時間でも、Host が U-Boot を中断し、プロンプトを確認できます。障害調査用の診断 ZIP を出力でき、生バイトの収録は任意です。[U-Boot と診断の手順](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
 
 ## ChannelTerm を使う理由
 
@@ -33,12 +25,12 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-各クライアントは独立したカーソルで出力を読みます。接続中の CLI では Agent の新しい入力をプレビューできます。Electron はデバイス出力を表示し、アクティビティパネルには書き込み元とバイト数を表示します。 [外部デバッガーの表示範囲](#gdb-debugging).
+各クライアントは独立して読むため、AI が読んでも人間が見ている出力は消費されません。ChannelTerm は AI の端末書き込みを表示します。外部デバッガーには別の[表示範囲](#gdb-debugging)があります。
 
 ## できること
 
 - **コンソールを共有：**人間の CLI と AI/MCP が同じシリアル／SSH Session を利用。
-- **作業を追う：** 接続中の CLI で Agent の入力とデバイス出力を確認できます。
+- **作業を追う：**デバイス出力とともに AI の端末コマンドを確認。
 - **Linux をデバッグ：**管理型 GDB、シリアルブリッジ、ネットワーク GDB を利用。
 - **ファイルを転送：**共有シリアル Session と SHA-256 検証、または独立した SFTP/SCP 接続。
 - **attach で開始：**`channelterm attach` がローカル共有 Host を自動作成可能。
@@ -73,8 +65,6 @@ HTTP 認証情報を削除します。
 [設定パス](docs/reference/configuration.md)、および
 [ビルドとテスト](docs/development/building-and-testing.md)を参照してください。
 
-署名なしのリリース候補は、Windows amd64 と Linux amd64（WSL2）で限定利用向けの検証を通過しました。[プラットフォーム別の検証範囲と未検証項目](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc)。
-
 ## クイックスタート：1 コマンド、1 端末
 
 検出されたシリアルデバイス、保存済み Profile、および既定の HTTP Host が利用可能な場合はその
@@ -89,13 +79,14 @@ Host は実行中でなくてもかまいません。接続できない場合、
 
 完全なオプション仕様は [CLI リファレンス](docs/reference/cli.md#list)を参照してください。
 
-Agent の設定は任意です。人だけで使う場合は、下のプラットフォーム別コマンドに進んでください。 HTTP を選ぶと、インストール済みのエージェントに個別の登録 ID が発行されます。専用の認証情報ファイルから指定された環境変数を設定し、エージェントを再読み込みしてください。手動設定やリモート環境には `channelterm agent add` を使います。書き込みには明示的な許可が必要です。 [MCP](docs/getting-started/http-authentication-migration.md).
-
-Host 起動時は総バルブが閉じています。操作者は `channelterm valve open` で許可済みの AI デバイスアクセスを有効にし、`channelterm valve close` で遮断できます。
+AI クライアントを Session に参加させる場合は、接続前に対応クライアントを一度だけ設定します。
 
 ```bash
 channelterm init --mcp
 ```
+
+HTTP を選ぶか、Enter を押して既定の HTTP を使用します。設定にはローカル Bearer 認証情報が
+含まれます。AI クライアントが変更をすぐに読み込まない場合は再読み込みまたは再起動してください。
 
 次に、現在のプラットフォームに対応するコマンドを 1 つだけ実行します。
 
@@ -112,32 +103,20 @@ channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 
 この 1 つの `attach` コマンドがシリアルデバイスを開き、現在の端末を接続します。既定の
 エンドポイントで互換 Host が動作していない場合は、一時的なローカル HTTP MCP Session Host も
-自動的に起動します。起動時の出力で Session の参照と ID を確認できます。
+自動的に起動します。代表的な起動出力は次のとおりです。
 
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
+[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.
 ```
-
-HTTP Agent にこの一時端末の出力を共有するには、現在の登録に対する読み取り権限を付与します。再接続後は改めて付与してください。入力も許可する場合は、Agent の書き込みを有効にし、この登録に書き込み権限を付与してください。 [一時端末の権限を設定する](docs/reference/cli.md#temporary-session-terminal-access).
 
 このクイックパスでは、MCP サーバー用の別端末は不要です。アタッチメントが動作している間、設定済み
 HTTP MCP クライアントは `http://127.0.0.1:37099/mcp` を使用して同じ `SER-1` を操作できます。
-作成元のアタッチメントが終了すると、一時 Host とそのすべての Session も停止します。
+作成元のアタッチメントが終了すると、一時 Host とそのすべての Session も停止します。Session を
+現在の端末から独立して維持する必要がある場合だけ、永続 Host を別に実行します。
 
 `--label board` は任意の表示名であり、識別子ではありません。他のクライアントは `SER-1` または
 完全な Session ID を使用します。
-
-### 最後の端末を閉じた後の動作
-
-接続する前に、別の端末で次のいずれかのコマンドを実行して Host を起動します。表は既定の設定で、最後の利用者が `Ctrl+] q` で正常に離脱し、他のクライアントやタスクがその Session を使用していない場合の動作です。
-
-| 目的 | Host の起動コマンド | 結果 |
-| --- | --- | --- |
-| 使用後にシリアルポートを解放する | `channelterm mcp --transport http` | ポートは直ちに解放されます。SSH の場合は Session が閉じ、元のシェルには戻れません。Host は完全なアイドル状態が約 30 秒続くと終了します。 |
-| Host だけを残して次の接続を待つ | `channelterm mcp --transport http --idle-exit-timeout 0s` | Host は待ち受けを続け、ポートまたは SSH Session を直ちに解放します。次の SSH 接続では新しいシェルが開きます。 |
-| Host と既存の Session を保持する | `channelterm mcp --transport http --idle-session-timeout 0s --idle-exit-timeout 0s` | ポートは使用中のままです。Host と SSH 接続が維持されている間は、元の SSH シェルに戻れます。 |
-
-Host に `MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp` と表示されたら接続できます。その後、出力がなくても正常です。SSH を使うには、別の端末で `channelterm ssh user@host.example --shared` を実行します。保持したシェルに戻るには、接続時に表示された参照を使います（例：`channelterm attach SSH-1`）。Host の端末で `Ctrl+C` を押すと、その Host のすべての Session が閉じます。
 
 ### よく使うワークフロー
 
@@ -145,11 +124,17 @@ Host に `MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp` と表示
 | --- | --- |
 | 共有シリアル Session を開き、一時 Host を自動起動 | `channelterm attach COM8 --baud 115200` |
 | 対応 AI クライアントに共有 HTTP Host を設定 | `channelterm init --mcp` |
+| Host と Session を独立して維持 | `channelterm mcp --transport http` |
 | 既存 Session を一覧または接続 | `channelterm list --kind session` の後に `channelterm attach SER-1` |
 | MCP 共有なしのプライベート接続を開く | `channelterm attach COM8 --private --baud 115200` |
 | 構造化 Session アクティビティを監視 | `channelterm events SER-1` |
 | 現在の共有アタッチメントでガイド付きファイル転送を開く | `Ctrl+]` を押してから `f` を押す |
 | 共有 Session でファイルを送受信 | `channelterm file send firmware.bin --session SER-1` または `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
+
+永続 Host は独立した長時間実行プロセスです。
+`MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp` が表示された後、他の Shell や設定済み
+AI クライアントが Session を作成または接続できます。準備完了後に出力がないのは正常です。Host と
+そのすべての Session を終了するときは `Ctrl+C` を押します。
 
 ファイル転送やデバッガーの接管中を除く、通常の端末操作では：
 
@@ -159,16 +144,18 @@ Ctrl+] q    現在の CLI を終了（一時 Host の所有者なら Host も停
 Ctrl+] ?    ローカルのエスケープヘルプを表示
 ```
 
-ローカル操作の一覧は [CLI リファレンス](docs/reference/cli.md#attach)、クライアントの設定と、オペレーターが開いた Session への Agent のアクセスは [MCP ガイド](docs/getting-started/mcp-server.md)を参照してください。
-
-登録済みエージェントの呼び出しは、別の端末で `channelterm agent activity --watch` を実行するか、デスクトップアプリの **表示 > エージェントの活動** で確認できます。どちらも同じホストのスナップショットを参照します。[エージェントの活動を監視](docs/getting-started/mcp-server.md#monitor-agent-activity)。
+ローカル操作の一覧は [CLI リファレンス](docs/reference/cli.md#attach)、クライアント設定と AI による Session 作成は [MCP ガイド](docs/getting-started/mcp-server.md)を参照してください。
 
 再利用可能なワークフローガイダンスを利用するには、Agent Skills 対応クライアントに同梱の
 [`cterm-serial-debug` Agent Skill](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)を
 インストールしてください。`channelterm init --mcp` は MCP クライアントを設定しますが、
 Skill はインストールしません。
 
-HTTP Host は登録済み Bearer 認証情報を要求し、既定ではループバックのみで待ち受けます。本機の CLI/Electron は専用の管理認証情報、AI は独立した認証情報と明示的な書き込み許可を使います。[信頼できる LAN での待ち受け](docs/getting-started/mcp-server.md#listen-on-a-lan)も可能です。リモートクライアントは自身の認証情報を `Authorization` ヘッダーで送信します。TLS と追加のネットワークアクセス制御なしで公開しないでください。
+HTTP Host は Bearer token を必要とし、既定ではループバックだけを待ち受けます。組み込み CLI
+はローカルユーザーの token を自動的に読み取ります。[信頼できる LAN で待ち受ける](docs/getting-started/mcp-server.md#listen-on-a-lan)
+こともできますが、リモートクライアントは Host の到達可能な LAN アドレスを使用し、
+`Authorization` ヘッダーで同じ token を送信する必要があります。TLS と追加のネットワークアクセス
+制御なしで信頼できないネットワークへ公開しないでください。
 
 <a id="ワークフローの例"></a>
 <a id="組み込み-linux-のデバッグ"></a>
@@ -176,12 +163,6 @@ HTTP Host は登録済み Bearer 認証情報を要求し、既定ではルー�
 <a id="人間が介入する"></a>
 
 ## 共有端末の実例
-
-この例では、Host でエージェントの書き込みを許可し、接続先を確認した端末の登録に `exec` 権限を付与します。
-
-実行側の Host で Master Valve を開き、Channel Valve を確認してから、`channelterm collab start` で対象の Agent と端末登録に `terminal.exec` を許可します。同じ Agent 認証情報を使うクライアントはこの許可を共有します。Host を再起動すると許可は終了します。[CLI の手順](docs/reference/cli.md#approve-an-agent-on-a-terminal)。
-
-この例では端末の制御メタデータを送信できるクライアントを使用します。対象とコマンドだけを送る標準 MCP クライアントでは、現在 `terminal_exec` を実行できません。
 
 接続中の CLI は Agent のコマンドをローカルの `AI` アクティビティブロックとして表示します。`terminal_exec` はそのコマンドをアイドル状態の Bash の履歴に残しません。ブロックに続く行はデバイスの生の端末出力であり、短いコマンドリースが解放されると人間が再び入力できます。
 
@@ -211,9 +192,6 @@ channelterm ssh user@192.168.1.50
 
 # 端末 2：同じシェルの出力を確認し、操作します。
 channelterm attach SSH-1
-
-# 3 つ目の端末で、同じ Host を使って別の SSH 接続先を開きます。
-channelterm ssh user@192.168.1.51 --shared
 ```
 
 最初のコマンドを実行したままにしてください。終了すると、この Host と Session も閉じます。既定のローカル共有ポートが使用中の場合は、`--listen` と表示された attach エンドポイントで別の Host を使います。鍵のパス、ホスト検証、ポート、現在の制限は [SSH ワークフロー](docs/getting-started/ssh-terminal.md)を参照してください。
@@ -228,12 +206,6 @@ channelterm sftp user@192.168.1.50 put ./firmware.bin /tmp/firmware.bin
 channelterm sftp user@192.168.1.50 get /tmp/log.txt ./log.txt
 channelterm scp user@192.168.1.50 put ./release /tmp/release --recursive
 ```
-
-Electron GUI でも、開いている SSH Session の送信・受信操作から SFTP/SCP の進捗表示と
-キャンセルを利用できます。単一の SFTP ファイルは再開オプション、または CLI に `--resume`
-を付けて再実行することで再開できます。既存部分とファイル全体を検証します。SCP と
-ディレクトリの再開には対応していません。
-[SSH ファイル転送手順](docs/getting-started/file-transfer.md#electron-sftpscp-progress-and-resume)を参照してください。
 
 SSH と同じ鍵・パスワード認証とホスト検証を使い、端末 Session とは独立した接続で動作します。
 既存ファイルの上書きには `--overwrite` が必要です。ディレクトリの扱い、キャンセル、制限は
@@ -257,16 +229,6 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 
 転送には、待機中の Linux シェルと[ファイル転送ガイド](docs/getting-started/file-transfer.md)に記載されたツールが必要です。SHA-256 を検証し、既存の宛先を上書きせず新しい名前を選びます。転送中に共有アタッチメントで `Ctrl+C` を押すとキャンセルの確認が表示されます。後処理がリースを解放するまで、他の書き込みはブロックされます。
 
-GUI と CLI のファイル転送は標準で Base64 を使用し、デバイス側に `base64` と `tr` が必要です。
-`--wire raw` は XON/XOFF を使わない互換性のある 8 ビット接続でのみ使用してください。ファイル内容は変更しません。
-
-任意の断点再開はファイルとフォルダーの双方向転送に対応し、GUI／Host の再起動後も手動で再開できます。GUI のチェックポイントを有効にするか、`--resumable` を指定し、`file resume JOB_ID --session SESSION` で再開します。スナップショット、検証、公開結果が不明な場合の扱いは[再開手順](docs/getting-started/file-transfer.md#manual-resume-for-serial-files-and-directories)を参照してください。
-
-AI クライアントは単一の MCP ツール `file_transfer` で、Host 上のファイル、複数の選択項目、
-ディレクトリ、任意の TAR/gzip アーカイブをシリアルまたは SSH 経由で転送できます。先に専用の
-Host 転送ディレクトリを設定し、対象・プロトコル・転送方向を指定してクライアントに権限を付与してください。[転送手順](docs/getting-started/file-transfer.md#managed-mcp-transfers)を参照してください。
-対象の Session に権限を付与すると、エージェントは認証情報を受け取らずに既存の SSH 接続で SCP または SFTP を利用できます。
-
 <a id="gdb-debugging"></a>
 
 ## GDB によるリモートデバッグ
@@ -277,7 +239,7 @@ Host 転送ディレクトリを設定し、対象・プロトコル・転送方
 | --- | --- | --- |
 | [シリアルブリッジ](#gdb-serial-bridge) | ワークステーション GDB → ChannelTerm → ボードのシリアル；下記は Windows + WSL2 の例 | 復元まで GDB が占有 |
 | [シリアルコンソール + TCP](#gdb-serial-tcp) | ワークステーション GDB → ボードのネットワーク；対応 GDB があれば WSL2、Linux、Windows、macOS | 独立したシェル／ログ操作に利用可能 |
-| [管理型 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP が GDB を操作；Host、シェル、ツール、ELF は同一ネイティブ Linux 環境。ローカル操作者または委任を受けていない人間の管理者が使用。Host とシェルは非 root で実行。一般 Agent の対象別許可は未対応。 | 選択した Session をデバッグ中は占有 |
+| [管理型 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP が GDB を操作；Host、シェル、ツール、ELF は同一ネイティブ Linux 環境 | 選択した Session をデバッグ中は占有 |
 
 <a id="gdb-serial-bridge"></a>
 
@@ -285,30 +247,26 @@ Host 転送ディレクトリを設定し、対象・プロトコル・転送方
 
 **Windows でシリアル接続、WSL2 で GDB 実行、AI がリモートデバッグを進めます。** Windows の ChannelTerm Host が COM ポートと共有 Session を保持します。WSL2 のターゲット対応 GDB は、Linux 版 `channelterm rsp-client` と認証付き TLS/TCP ブリッジを経由して、ボード上の Linux gdbserver に接続します。
 
-**制御と監視**
-
 ```mermaid
-flowchart TB
+flowchart LR
     AI["AI クライアント"]
     Human["人間の端末"]
-    Host["Windows<br/>ChannelTerm Host"]
-    GDB["WSL2 / Linux<br/>ターゲット対応<br/>GDB"]
-    AI -->|"MCP：<br/>準備と管理"| Host
-    AI -->|"プロセスツール：<br/>GDB 操作"| GDB
+    subgraph Windows
+        Host["ChannelTerm Host"]
+        COM["COM ポート"]
+        Host <--> COM
+    end
+    subgraph WSL2["WSL2 / Linux"]
+        GDB["ターゲット対応 GDB"]
+        Helper["Linux channelterm rsp-client"]
+        GDB <--> Helper
+    end
+    Board["Linux ボード / gdbserver"]
+    AI -->|"MCP：準備と管理"| Host
+    AI -->|"プロセスツール：GDB 操作"| GDB
     Human ---|"attach / AI レポート"| Host
-```
-
-**RSP データ経路**
-
-```mermaid
-flowchart TB
-    GDB["WSL2 / Linux<br/>ターゲット対応<br/>GDB"]
-    Helper["Linux channelterm<br/>rsp-client"]
-    Host["Windows ChannelTerm Host<br/>COM ポート"]
-    Board["Linux ボード<br/>gdbserver"]
-    GDB <--> Helper
     Helper <-->|"TLS/TCP"| Host
-    Host <-->|"シリアル RSP"| Board
+    COM <-->|"シリアル RSP"| Board
 ```
 
 Windows のシリアルドライバーと Linux ツールチェーンをそのまま利用できます。シリアル機器は Windows 側に置き、ボード側のネットワーク GDB ポートは不要です。
@@ -337,11 +295,11 @@ Windows のシリアルドライバーと Linux ツールチェーンをその�
 シリアルコンソールでログやシェル操作を共有しながら、GDB の通信にはネットワークを利用できます。シリアル Host と GDB は同じコンピューターでも別々でも構いません。ドライバーとターゲット用ツールチェーンを各環境に合わせて選べます。
 
 ```mermaid
-flowchart TB
+flowchart LR
     AI["AI クライアント"]
     Human["人間の端末"]
     Host["ChannelTerm Host"]
-    GDB["ワークステーション GDB<br/>WSL2 / Linux<br/>Windows / macOS"]
+    GDB["ワークステーション GDB: WSL2 / Linux / Windows / macOS"]
     subgraph Board["Linux ボード"]
         Console["シリアルシェル / ログ"]
         Server["gdbserver"]
@@ -381,7 +339,9 @@ Session Host は接続と Session のライフサイクルを所有します。S
 
 ## 設定
 
-`config.toml` はシリアル Profile と接続ポリシー、`state.json` は管理対象デバイスの識別情報を保存します。`http-host.json` は公開 Host ID を使って独立した HTTP クライアント登録情報を選択します。クライアント token は秘密情報なので、共有したりコミットしたりしないでください。
+`config.toml` にはユーザー管理のシリアル Profile と接続ポリシーが保存されます。`state.json` は
+ChannelTerm が管理するデバイス識別状態です。`http-auth-token` は MCP HTTP クライアントの認証に
+使用する秘密情報なので、共有したりコミットしたりしないでください。
 
 ```powershell
 # シリアル Profile を保存して再利用します。
@@ -394,21 +354,13 @@ channelterm serial --config ./channelterm.toml --profile board
 
 主なオプションは `--profile`、`--save`、`--config`、`--port`、`--baud` です。MCP Host は
 `--connection-policy ask|auto|deny` にも対応します。`--config` が切り替えるのは選択した
-`config.toml` だけで、既定の `state.json` や `http-host.json` は移動しません。全フィールド、
+`config.toml` だけで、既定の `state.json` や `http-auth-token` は移動しません。全フィールド、
 優先順位、検証、永続化の動作については[シリアル Profile](docs/getting-started/serial-profiles.md)と
 [設定リファレンス](docs/reference/configuration.md)を参照してください。
 
 ## ドキュメント
 
 - [ドキュメント索引](docs/README.md)
-- [Electron GUI プロトタイプと開発](docs/development/electron-gui.md) — 既定のローカル Host に自動接続し、未起動なら起動します。GUI から直接シリアル・SSH セッションを作成できます。 デバイスのディレクトリ閲覧、シリアル経由のファイル・フォルダーの双方向転送と GUI 進捗表示に対応しています。 複数のウィンドウとターミナルタブを開き、共有セッションを閉じずにタブを新しいウィンドウへ移動できます。 タブを並べ替え、独立した出力カーソルを持つ2つのターミナルビューを左右または上下に表示できます。
-
-**AI Integration** で Agent の登録、MCP 設定の確認、選択した ID の設定修復を行えます。 [設定と修復](docs/getting-started/mcp-server.md#desktop-client-setup-and-repair).
-
-ローカルの未署名[デスクトップパッケージ](docs/development/electron-gui.md#local-desktop-packages)には Electron と対応する Host/CLI が含まれ、利用者は Node や Go をインストールする必要がありません。Windows x64 の ZIP とユーザー単位のインストーラー検証を用意しています。他のネイティブ環境と実機は引き続き検証が必要です。署名とデスクトップ版の公開は未設定です。
-
-HTTP Host は既定で未使用の Session を解放し、アイドル状態が続くと終了します。MCP をバックグラウンドで待機させるには Host 設定を開いてください。 [アイドルポリシーと移行](docs/reference/configuration.md#host-idle-policy)
-
 - [シリアル端末ワークフロー](docs/getting-started/serial-terminal.md)
 - [SSH シェルワークフロー](docs/getting-started/ssh-terminal.md)
 - [共有 Session](docs/getting-started/shared-session.md)
@@ -424,7 +376,7 @@ HTTP Host は既定で未使用の Session を解放し、アイドル状態が�
 
 ## ロードマップ
 
-シリアルと SSH PTY シェルは実装済みの Transport です。専用の SFTP および従来の SCP ファイルクライアントも利用できます。任意の SSH exec と Telnetは今後の方向性であり、実装済み機能やリリースの約束ではありません。
+シリアルと SSH PTY シェルは実装済みの Transport です。専用の SFTP および従来の SCP ファイルクライアントも利用できます。任意の SSH exec、Telnet、より強い複数書き込み側の協調は今後の方向性であり、実装済み機能やリリースの約束ではありません。
 
 ChannelTerm は現在、JTAG/OpenOCD、仮想シリアルデバイス、組み込み AI、マルチエージェントのオーケストレーションを実装していません。
 

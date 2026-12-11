@@ -9,7 +9,6 @@ import (
 	"os"
 	posixpath "path"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -33,9 +32,8 @@ type attachInputPump struct {
 }
 
 type attachInputResult struct {
-	readAt time.Time
-	data   []byte
-	err    error
+	data []byte
+	err  error
 }
 
 func newAttachInputPump(input io.Reader) attachInputPump {
@@ -53,7 +51,7 @@ func newAttachInputPumpContext(ctx context.Context, input io.Reader) attachInput
 			n, err := input.Read(buffer)
 			if n > 0 {
 				data := append([]byte(nil), buffer[:n]...)
-				if !sendAttachInputResult(ctx, results, attachInputResult{data: data, readAt: time.Now()}) {
+				if !sendAttachInputResult(ctx, results, attachInputResult{data: data}) {
 					return
 				}
 			}
@@ -122,17 +120,15 @@ func forwardAttachInput(ctx context.Context, input io.Reader, terminal attachSes
 // forwardAttachInputWithInterrupts routes both raw console bytes and optional
 // process-level Console interruptions through one attach input dispatcher.
 func forwardAttachInputWithInterrupts(ctx context.Context, input io.Reader, terminal attachSession, writeLocal func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc, interrupts <-chan os.Signal) {
-	forwardAttachInputWithPresentation(ctx, input, terminal, nil, writeLocal, writeLocal, togglePromptTimestamp, cancel, interrupts, nil)
+	forwardAttachInputWithPresentation(ctx, input, terminal, writeLocal, writeLocal, togglePromptTimestamp, cancel, interrupts)
 }
 
 // forwardAttachInputWithPresentation routes input while keeping ordinary local
 // UI text distinct from status blocks that must begin at a line boundary.
-func forwardAttachInputWithPresentation(ctx context.Context, input io.Reader, terminal attachSession, console io.Writer, writeLocal func([]byte) error, writeStatus func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc, interrupts <-chan os.Signal, remoteWriter func([]byte) error) {
+func forwardAttachInputWithPresentation(ctx context.Context, input io.Reader, terminal attachSession, writeLocal func([]byte) error, writeStatus func([]byte) error, togglePromptTimestamp func() error, cancel context.CancelFunc, interrupts <-chan os.Signal) {
 	pump := newAttachInputPumpContext(ctx, input)
 	dispatcher := newAttachInputDispatcherWithPumpAndInterrupts(ctx, &pump, terminal, writeLocal, togglePromptTimestamp, cancel, runAttachShortcutFileTransfer, interrupts)
 	dispatcher.writeStatus = writeStatus
-	dispatcher.console = console
-	dispatcher.writeRemote = remoteWriter
 	dispatcher.run()
 }
 
@@ -179,10 +175,6 @@ func processAttachInput(ctx context.Context, controller *interactive.Controller,
 					cancel()
 					return false
 				}
-			case interactive.ActionTakeControl, interactive.ActionAllowAI, interactive.ActionControlResult:
-				if writeLocal != nil {
-					_ = writeLocal([]byte("\r\n[ChannelTerm] Control actions require the shared attach input dispatcher.\r\n"))
-				}
 			case interactive.ActionFileTransfer:
 				pump.prepend(data[index+1:])
 				if !flushRemote() || !runAttachFileShortcut(ctx, pump, terminal, writeLocal) {
@@ -213,10 +205,6 @@ func runAttachFileShortcut(ctx context.Context, pump *attachInputPump, attached 
 		return true
 	}
 	switch choice {
-	case "u":
-		return runAttachSendShortcut(ctx, pump, nonClosingAttachSession{attachSession: attached, directoryMode: "files"}, writeLocal)
-	case "d":
-		return runAttachReceiveShortcut(ctx, pump, nonClosingAttachSession{attachSession: attached, directoryMode: "files"}, writeLocal)
 	case "s":
 		return runAttachSendShortcut(ctx, pump, attached, writeLocal)
 	case "r":
@@ -240,18 +228,18 @@ func readFileTransferChoice(pump *attachInputPump, writeLocal func([]byte) error
 			case 0x1b:
 				pump.prepend(result.data[index+1:])
 				return "", true, true
-			case 's', 'S', 'u', 'U':
+			case 's', 'S':
 				if writeLocal([]byte{value}) != nil {
 					return "", false, false
 				}
 				pump.prepend(result.data[index+1:])
-				return strings.ToLower(string(value)), false, true
-			case 'r', 'R', 'd', 'D':
+				return "s", false, true
+			case 'r', 'R':
 				if writeLocal([]byte{value}) != nil {
 					return "", false, false
 				}
 				pump.prepend(result.data[index+1:])
-				return strings.ToLower(string(value)), false, true
+				return "r", false, true
 			}
 		}
 	}
@@ -265,7 +253,6 @@ func runAttachSendShortcut(ctx context.Context, pump *attachInputPump, attached 
 	if !ok {
 		return false
 	}
-	localPath = normalizeShortcutLocalPath(localPath)
 	if cancelled || strings.TrimSpace(localPath) == "" {
 		_ = writeLocal(fileTransferCancelledText(time.Now()))
 		return true
@@ -312,7 +299,6 @@ func runAttachReceiveShortcut(ctx context.Context, pump *attachInputPump, attach
 		_ = writeLocal(fileTransferCancelledText(time.Now()))
 		return true
 	}
-	localPath = normalizeShortcutLocalPath(localPath)
 	if strings.TrimSpace(localPath) == "" {
 		localPath = defaultLocal
 	}
@@ -412,17 +398,6 @@ func readShortcutLine(pump *attachInputPump, writeLocal func([]byte) error) (str
 			}
 		}
 	}
-}
-
-// normalizeShortcutLocalPath accepts the double quotes Windows terminals add
-// when dropping a local file. Strip only one enclosing pair, without shell
-// unescaping or expansion; backslashes and spaces belong to the path. Other
-// platforms retain literal quotes, which are valid filename characters there.
-func normalizeShortcutLocalPath(value string) string {
-	if runtime.GOOS == "windows" && len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
-		return value[1 : len(value)-1]
-	}
-	return value
 }
 
 func defaultRemoteTransferPath(localPath string) string {
@@ -620,28 +595,7 @@ func (c *fileTransferCancellation) signalStateChangeLocked() {
 // on the current attachment without turning a completed shortcut into a detach.
 type nonClosingAttachSession struct {
 	attachSession
-	keepCheckpoint  bool
-	cancellation    *fileTransferCancellation
-	directoryMode   string
-	chooseDirectory func(context.Context) (string, error)
-}
-
-// chooseFileDirectoryMode runs only after the source is known to be a directory.
-func (s nonClosingAttachSession) chooseFileDirectoryMode(ctx context.Context) (string, error) {
-	if s.chooseDirectory != nil {
-		return s.chooseDirectory(ctx)
-	}
-	return s.fileTransferDirectoryMode(), nil
-}
-
-func (s nonClosingAttachSession) fileTransferDirectoryMode() string {
-	if s.directoryMode != "" {
-		return s.directoryMode
-	}
-	if selected, ok := s.attachSession.(interface{ fileTransferDirectoryMode() string }); ok {
-		return selected.fileTransferDirectoryMode()
-	}
-	return "tar"
+	cancellation *fileTransferCancellation
 }
 
 func (nonClosingAttachSession) Close() error { return nil }
@@ -658,7 +612,7 @@ func (s nonClosingAttachSession) WriteContext(ctx context.Context, request sessi
 func (s nonClosingAttachSession) AcquireFileTransferLease(ctx context.Context) error {
 	lease, ok := s.attachSession.(fileLeaseSession)
 	if !ok {
-		return errFileLeaseSupport
+		return errors.New("attached Session does not support file transfer leases")
 	}
 	return lease.AcquireFileTransferLease(ctx)
 }
@@ -666,9 +620,9 @@ func (s nonClosingAttachSession) AcquireFileTransferLease(ctx context.Context) e
 // RenewFileTransferLease preserves the Host heartbeat through the shortcut's
 // non-owning wrapper so active transfers do not expire after the lease TTL.
 func (s nonClosingAttachSession) RenewFileTransferLease(ctx context.Context) error {
-	renewer, ok := s.attachSession.(fileLeaseSession)
+	renewer, ok := s.attachSession.(fileLeaseRenewSession)
 	if !ok {
-		return errFileLeaseSupport
+		return nil
 	}
 	return renewer.RenewFileTransferLease(ctx)
 }
@@ -676,13 +630,13 @@ func (s nonClosingAttachSession) RenewFileTransferLease(ctx context.Context) err
 func (s nonClosingAttachSession) ReleaseFileTransferLease(ctx context.Context) error {
 	lease, ok := s.attachSession.(fileLeaseSession)
 	if !ok {
-		return errFileLeaseSupport
+		return nil
 	}
 	return lease.ReleaseFileTransferLease(ctx)
 }
 
 // AbortFileTransferRecovery retains the explicit Session-close escape hatch
-// after unconfirmed recovery. Ordinary Close still leaves the attachment open.
+// after a recovery timeout. Ordinary Close still leaves the attachment open.
 func (s nonClosingAttachSession) AbortFileTransferRecovery(ctx context.Context) error {
 	aborter, ok := s.attachSession.(interface {
 		AbortFileTransferRecovery(context.Context) error
@@ -699,7 +653,7 @@ func (s nonClosingAttachSession) ReportFileTransferEvent(ctx context.Context, ty
 	}
 	reporter, ok := s.attachSession.(fileTransferEventReporter)
 	if !ok {
-		return errFileLeaseSupport
+		return nil
 	}
 	return reporter.ReportFileTransferEvent(ctx, typ, metadata)
 }
@@ -731,7 +685,7 @@ func (s nonClosingAttachSession) FileTransferCancellationCheckpoint(ctx context.
 	return nil
 }
 
-var fileTransferMenuText = []byte("\r\nFile transfer:\r\n  f  Send PC -> Board (shared directory preference)\r\n  g  Receive Board -> PC (shared directory preference)\r\n  s  Send PC -> Board (directories: TAR)\r\n  r  Receive Board -> PC (directories: TAR)\r\n  u  Send PC -> Board (directories: per-file verification)\r\n  d  Receive Board -> PC (directories: per-file verification)\r\n  k  Toggle checkpoint retention for next serial transfer (default OFF; directories use TAR)\r\n  j  List retained serial checkpoints and resume explicitly\r\n  Esc  Cancel\r\nSelect: ")
+var fileTransferMenuText = []byte("\r\nFile transfer:\r\n  s  Send PC -> Board\r\n  r  Receive Board -> PC\r\n  Esc  Cancel\r\nSelect: ")
 var fileTransferInputIgnoredText = []byte("\r\n[ChannelTerm] Input ignored during file transfer. Ctrl+C to cancel.\r\n")
 
 var terminalCommandInputIgnoredText = []byte("\r\n[ChannelTerm] Input ignored while an AI command is running. Cancel it from the MCP client.\r\n")

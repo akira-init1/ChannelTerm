@@ -46,8 +46,6 @@ For C/C++ source-level debugging, hand off the selected Session, Host, and targe
 ## Observe and operate the shell
 
 - Use `terminal_read` without a cursor for a recent snapshot, then retain `next` and call `terminal_wait` for subsequent output. `dropped: true` means earlier data was lost; do not invent it. Activity cursors from `terminal_read_activity` / `terminal_wait_activity` are separate from output cursors.
-- For a saved Channel, keep the snapshot's `registration_generation` with its cursor. A stale registration requires a new snapshot.
-- The foreground SSH Host can grant an HTTP Agent read access for its current temporary registration. Have its operator verify the Session and credential. [Temporary Session read access](../../docs/reference/cli.md#temporary-session-terminal-access).
 - Determine whether the Session is at an idle shell or an interactive/foreground program before writing. At a known idle Bash prompt, use `terminal_exec` for one non-interactive command and its structured result. This operates through the existing shell, not an SSH exec channel. Each call uses a fresh child: combine dependent steps in one command; do not assume `cd` or exported variables persist between calls.
 - Use `terminal_write` for interactive programs, keys, or other shell input; observe output before choosing another action. Do not send a `terminal_exec` wrapper into Vim, a password prompt, an application REPL, or a non-Bash shell. A running interactive program needs its own documented exit sequence.
 - Other clients may share the Session. Complete writes are serialized, but ordinary commands do not acquire semantic shell ownership. Reuse the known Session state and avoid concurrent command sequences that assume exclusive input.
@@ -67,13 +65,3 @@ For C/C++ source-level debugging, hand off the selected Session, Host, and targe
 Report the real host/port, Session reference and owning endpoint, actions and observed results, and whether the owner remains running. Include CLI version and relevant errors for failures, without passwords, tokens, or key contents. Distinguish prepared commands, local checks, and real-server verification. No GDB breakpoints or source-level debugging are provided by this workflow.
 
 In a source checkout, consult the [SSH terminal guide](../../docs/getting-started/ssh-terminal.md), [CLI contract](../../docs/reference/cli.md#ssh), and [MCP tools](../../docs/reference/mcp-tools.md). Installed bundles may omit repository docs; use installed CLI help and available MCP schemas for version-specific details. If the transfer skill is absent, dedicated `sftp --help` / `scp --help` and the [file-transfer guide](../../docs/getting-started/file-transfer.md) describe the existing file operations.
-
-## Controlled Session writes
-
-Use registered HTTP identity and the [Session control protocol](../../docs/reference/mcp-tools.md#session-control)
-for shared-device mutations. Renew the instance and any explicit raw workflow scope before expiry.
-Capture the operation/version for each request; human takeover or stale/paused errors mean stop,
-discard pending input and inspect the exact outcome, never refresh and replay. Unregistered stdio is
-read-only. Bundled CLI executors adapt automatically; inherit the initiating credential and use
-target-bound instance delegation when continuing a parent-owned scope. Dedicated SFTP/SCP does not
-lock an unrelated PTY.

@@ -89,13 +89,13 @@ func TestOpenSerialCreatesRegisteredSessionAndReturnsID(t *testing.T) {
 		Serial: config.Serial{Profiles: map[string]config.SerialProfile{
 			"board": {Port: "COM7", BaudRate: 57600, DataBits: 7, Parity: "even", StopBits: "2", Wake: true},
 		}},
-	}, func(ctx context.Context, id string, serialConfig serialtransport.Config) (session.Session, error) {
+	}, func(id string, serialConfig serialtransport.Config) (connectableSession, error) {
 		gotConfig = serialConfig
 		created = newFakeSession(id)
-		return created, created.Connect(ctx)
+		return created, nil
 	})
 
-	result, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"profile":"board","label":"imx6ull-left"}`)
+	result, err := callTool(tools, "terminal_open_serial", context.Background(), `{"profile":"board","label":"imx6ull-left"}`)
 	if err != nil {
 		t.Fatalf("terminal_open_serial error = %v", err)
 	}
@@ -129,15 +129,15 @@ func TestOpenSerialCreatesRegisteredSessionAndReturnsID(t *testing.T) {
 func TestOpenSerialReusesActiveSessionForSameEndpoint(t *testing.T) {
 	manager := session.NewManager()
 	created := 0
-	tools := newTestTools(t, manager, config.File{}, func(ctx context.Context, id string, c serialtransport.Config) (session.Session, error) {
+	tools := newTestTools(t, manager, config.File{}, func(id string, _ serialtransport.Config) (connectableSession, error) {
 		created++
-		return openFakeSerialSession(ctx, id, c)
+		return newFakeSession(id), nil
 	})
-	first, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM8","label":"first"}`)
+	first, err := callTool(tools, "terminal_open_serial", context.Background(), `{"port":"COM8","label":"first"}`)
 	if err != nil {
 		t.Fatalf("first terminal_open_serial error = %v", err)
 	}
-	second, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM8","label":"second"}`)
+	second, err := callTool(tools, "terminal_open_serial", context.Background(), `{"port":"COM8","label":"second"}`)
 	if err != nil {
 		t.Fatalf("second terminal_open_serial error = %v", err)
 	}
@@ -159,17 +159,20 @@ func TestOpenSerialReusesActiveSessionForSameEndpoint(t *testing.T) {
 func TestOpenSerialSavesResolvedProfileBeforeOpening(t *testing.T) {
 	manager := session.NewManager()
 	path := filepath.Join(t.TempDir(), "serial.toml")
-	tools := newTestApplicationTools(t, app.Dependencies{
-		Manager: manager,
-		Serial: app.SerialDependencies{
+	tools, err := newSerialTools(
+		manager,
+		app.SerialDependencies{
 			ConfigPath:   func() (string, error) { return path, nil },
 			LoadConfig:   config.LoadOrCreate,
-			OpenSession:  openFakeSerialSession,
+			NewSession:   func(id string, _ serialtransport.Config) (connectableSession, error) { return newFakeSession(id), nil },
 			NewSessionID: func() (string, error) { return "saved-session", nil },
 		},
-		ListSerialPorts: func() ([]serialtransport.Port, error) { return nil, nil },
-	})
-	if _, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM8","baud":921600,"save":"board"}`); err != nil {
+		func() ([]serialtransport.Port, error) { return nil, nil },
+	)
+	if err != nil {
+		t.Fatalf("newSerialTools() error = %v", err)
+	}
+	if _, err := callTool(tools, "terminal_open_serial", context.Background(), `{"port":"COM8","baud":921600,"save":"board"}`); err != nil {
 		t.Fatalf("terminal_open_serial error = %v", err)
 	}
 	file, err := config.Load(path)
@@ -190,13 +193,13 @@ func TestOpenSerialAppliesExplicitProfileOverrides(t *testing.T) {
 		Serial: config.Serial{Profiles: map[string]config.SerialProfile{
 			"board": {Port: "COM7", BaudRate: 57600, DataBits: 7, Parity: "even", StopBits: "2", Wake: true},
 		}},
-	}, func(ctx context.Context, id string, serialConfig serialtransport.Config) (session.Session, error) {
+	}, func(id string, serialConfig serialtransport.Config) (connectableSession, error) {
 		gotConfig = serialConfig
 		created = newFakeSession(id)
-		return created, created.Connect(ctx)
+		return created, nil
 	})
 
-	_, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"profile":"board","port":"COM9","baud":115200,"data_bits":8,"parity":"none","stop_bits":"1","flow_control":"hardware","wake":false}`)
+	_, err := callTool(tools, "terminal_open_serial", context.Background(), `{"profile":"board","port":"COM9","baud":115200,"data_bits":8,"parity":"none","stop_bits":"1","flow_control":"hardware","wake":false}`)
 	if err != nil {
 		t.Fatalf("terminal_open_serial error = %v", err)
 	}
@@ -215,25 +218,28 @@ func TestOpenSerialAppliesExplicitProfileOverrides(t *testing.T) {
 func TestOpenSerialBindsMetadataToEachSession(t *testing.T) {
 	manager := session.NewManager()
 	ids := []string{"session-a", "session-b"}
-	tools := newTestApplicationTools(t, app.Dependencies{
-		Manager: manager,
-		Serial: app.SerialDependencies{
-			ConfigPath:  func() (string, error) { return "test.toml", nil },
-			LoadConfig:  func(string) (config.File, error) { return config.File{}, nil },
-			OpenSession: openFakeSerialSession,
+	tools, err := newSerialTools(
+		manager,
+		app.SerialDependencies{
+			ConfigPath: func() (string, error) { return "test.toml", nil },
+			LoadConfig: func(string) (config.File, error) { return config.File{}, nil },
+			NewSession: func(id string, _ serialtransport.Config) (connectableSession, error) { return newFakeSession(id), nil },
 			NewSessionID: func() (string, error) {
 				id := ids[0]
 				ids = ids[1:]
 				return id, nil
 			},
 		},
-		ListSerialPorts: func() ([]serialtransport.Port, error) { return nil, nil },
-	})
+		func() ([]serialtransport.Port, error) { return nil, nil },
+	)
+	if err != nil {
+		t.Fatalf("newSerialTools() error = %v", err)
+	}
 	for _, input := range []string{
 		`{"port":"COM8","label":"imx6ull-left"}`,
 		`{"port":"COM6","label":"zynq-debug"}`,
 	} {
-		if _, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), input); err != nil {
+		if _, err := callTool(tools, "terminal_open_serial", context.Background(), input); err != nil {
 			t.Fatalf("terminal_open_serial(%s) error = %v", input, err)
 		}
 	}
@@ -243,20 +249,9 @@ func TestOpenSerialBindsMetadataToEachSession(t *testing.T) {
 		t.Fatalf("terminal_list_sessions error = %v", err)
 	}
 	sessions := result["sessions"].([]sessionSummary)
-	left, _ := manager.RegistrationIdentity("session-a", "SER-1")
-	right, _ := manager.RegistrationIdentity("session-b", "SER-2")
-	if left == "" || right == "" || left == right {
-		t.Fatal("expected independent live registrations")
-	}
 	want := []sessionSummary{
-		{ID: "session-a", Generation: left, Reference: "SER-1", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "open"},
-		{ID: "session-b", Generation: right, Reference: "SER-2", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open"},
-	}
-	for i := range sessions {
-		if sessions[i].Control == nil || sessions[i].Control.State != "idle" || sessions[i].Control.Version == "" {
-			t.Fatal("missing default control", sessions[i])
-		}
-		sessions[i].Control = nil // The metadata comparison below excludes random control versions.
+		{ID: "session-a", Reference: "SER-1", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "open"},
+		{ID: "session-b", Reference: "SER-2", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open"},
 	}
 	if !reflect.DeepEqual(sessions, want) {
 		t.Errorf("sessions = %#v, want %#v", sessions, want)
@@ -276,7 +271,10 @@ func TestConnectionDecisionReturnsPolicyActionsWithoutCreatingSessions(t *testin
 		t.Run(tt.name, func(t *testing.T) {
 			manager := session.NewManager()
 			devices := newPresentDeviceRegistry(t, "COM6")
-			tools := newTestApplicationTools(t, app.Dependencies{Manager: manager, Devices: devices, Policy: tt.policy})
+			tools, err := NewConnectionDecisionTools(manager, devices, tt.policy)
+			if err != nil {
+				t.Fatalf("NewConnectionDecisionTools() error = %v", err)
+			}
 			result, err := callTool(tools, "terminal_get_connection_decision", context.Background(), `{"transport":"serial","endpoint":"COM6"}`)
 			if err != nil {
 				t.Fatalf("terminal_get_connection_decision error = %v", err)
@@ -313,7 +311,10 @@ func TestConnectionDecisionUsesExactActiveSessionMetadata(t *testing.T) {
 		}
 	}
 	devices := newPresentDeviceRegistry(t, "COM6", "COM8")
-	tools := newTestApplicationTools(t, app.Dependencies{Manager: manager, Devices: devices, Policy: connectionpolicy.PolicyAsk})
+	tools, err := NewConnectionDecisionTools(manager, devices, connectionpolicy.PolicyAsk)
+	if err != nil {
+		t.Fatalf("NewConnectionDecisionTools() error = %v", err)
+	}
 	for _, tt := range []struct {
 		endpoint      string
 		wantConnected bool
@@ -340,24 +341,19 @@ func TestConnectionDecisionUsesExactActiveSessionMetadata(t *testing.T) {
 func TestConnectionDecisionReturnsNoneForMissingDeviceAndDenyDoesNotBlockManualOpen(t *testing.T) {
 	manager := session.NewManager()
 	devices := newPresentDeviceRegistry(t, "COM6")
-	tools := newTestApplicationTools(t, app.Dependencies{
-		Manager: manager,
-		Devices: devices,
-		Policy:  connectionpolicy.PolicyDeny,
-		Serial: app.SerialDependencies{
-			ConfigPath:  func() (string, error) { return "test.toml", nil },
-			LoadConfig:  func(string) (config.File, error) { return config.File{}, nil },
-			OpenSession: openFakeSerialSession,
-		},
-	})
-	missing, err := callTool(tools, "terminal_get_connection_decision", context.Background(), `{"transport":"serial","endpoint":"COM8"}`)
+	decisionTools, err := NewConnectionDecisionTools(manager, devices, connectionpolicy.PolicyDeny)
+	if err != nil {
+		t.Fatalf("NewConnectionDecisionTools() error = %v", err)
+	}
+	missing, err := callTool(decisionTools, "terminal_get_connection_decision", context.Background(), `{"transport":"serial","endpoint":"COM8"}`)
 	if err != nil {
 		t.Fatalf("missing-device decision error = %v", err)
 	}
 	if missing["present"] != false || missing["action"] != "none" || missing["reason"] != "device_not_present" {
 		t.Errorf("missing-device decision = %#v, want not present and none", missing)
 	}
-	if _, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM6"}`); err != nil {
+	serialTools := newTestTools(t, manager, config.File{}, nil)
+	if _, err := callTool(serialTools, "terminal_open_serial", context.Background(), `{"port":"COM6"}`); err != nil {
 		t.Errorf("terminal_open_serial under deny policy error = %v, want explicit manual open to remain allowed", err)
 	}
 }
@@ -430,70 +426,6 @@ func TestTerminalToolsReadWriteAndCloseSession(t *testing.T) {
 	}
 	if _, ok := manager.Get("session-1"); ok {
 		t.Error("terminal_close left the session registered")
-	}
-}
-
-type shortFailedWriteSession struct{ *fakeSession }
-
-func (s shortFailedWriteSession) Write(req session.WriteRequest) (int, error) {
-	req.Data = req.Data[:1]
-	n, err := s.fakeSession.Write(req)
-	return n, errors.Join(err, io.ErrUnexpectedEOF)
-}
-
-func TestRawWritesReportConfirmedPrefixOnFailure(t *testing.T) {
-	manager := session.NewManager()
-	defer manager.Close()
-	s := shortFailedWriteSession{newFakeSession("board")}
-	if err := s.Connect(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.Register(s); err != nil {
-		t.Fatal(err)
-	}
-	tools := newTestTools(t, manager, config.File{}, nil)
-	for _, name := range []string{"terminal_write", "terminal_write_leased"} {
-		input := `{"session_id":"board","data":"abc"}`
-		if name == "terminal_write_leased" {
-			if _, err := callTool(tools, "terminal_acquire_lease", t.Context(), `{"session_id":"board","owner":"fixture","type":"terminal"}`); err != nil {
-				t.Fatal(err)
-			}
-			input = `{"session_id":"board","owner":"fixture","data":"abc"}`
-		}
-		result, err := callTool(tools, name, t.Context(), input)
-		if !errors.Is(err, io.ErrUnexpectedEOF) || result["bytes_written"] != 1 || !strings.Contains(err.Error(), "confirmed byte count 1") {
-			t.Fatal(name, result, err)
-		}
-	}
-	if got := string(s.writtenData()); got != "aa" {
-		t.Fatal("unexpected replay or incorrect prefix", got)
-	}
-}
-
-func TestTakeoverWaitReportsConfirmedRawWritePrefix(t *testing.T) {
-	notice := app.WaitNotice{Status: "user_takeover", Endpoint: "fixture"}
-	prefix, _ := rawWriteResult(t.Context(), "board", 1, io.ErrUnexpectedEOF)
-	for _, tc := range []struct {
-		name   string
-		result tool.Result
-		count  bool
-	}{
-		{"terminal_write", prefix, true},
-		{"terminal_write_leased", prefix, true},
-		{"terminal_write", nil, false},
-		{"terminal_exec", tool.Result{"bytes_written": 1, "output": "private"}, false},
-	} {
-		result, err := interruptedToolResult(tc.name, tc.result, notice)
-		if !errors.Is(err, app.ErrAgentPaused) || result["wait"] != localizeWait(notice) {
-			t.Fatalf("%s: lost takeover notice: %v, %v", tc.name, result, err)
-		}
-		want := tool.Result{"wait": localizeWait(notice)}
-		if tc.count {
-			want["bytes_written"] = 1
-		}
-		if !reflect.DeepEqual(result, want) || strings.Contains(err.Error(), "confirmed byte count 1") != tc.count {
-			t.Errorf("%s: receipt %v, text %q", tc.name, result, err)
-		}
 	}
 }
 
@@ -595,7 +527,7 @@ func TestTerminalWriteToolsRejectOversizedDecodedPayload(t *testing.T) {
 		t.Fatalf("terminal_write wrote %d bytes, want 0", got)
 	}
 
-	if _, err := application.AcquireLease(app.WithLocalOperator(t.Context()), "session-1", "owner", app.LeaseTypeTerminal); err != nil {
+	if _, err := application.AcquireLease("session-1", "owner", app.LeaseTypeTerminal); err != nil {
 		t.Fatalf("AcquireLease() error = %v", err)
 	}
 	leasedInput := fmt.Sprintf(`{"session_id":"session-1","owner":"owner","encoding":"base64","data":%q}`, payload)
@@ -635,27 +567,27 @@ func TestTerminalWriteLeasedRejectsMissingLease(t *testing.T) {
 
 func TestTerminalExecSchemaAndInputValidation(t *testing.T) {
 	manager := session.NewManager()
-	tools := newTestApplicationTools(t, app.Dependencies{Manager: manager})
+	tools, err := NewSerialTools(manager)
+	if err != nil {
+		t.Fatal(err)
+	}
 	execute := findTool(t, tools, "terminal_exec")
 	schema := execute.InputSchema()
-	if !slices.Equal(schema.Required, []string{"command"}) || len(schema.OneOf) != 3 {
-		t.Errorf("terminal_exec requires a command and exactly one target: %+v", schema)
-	}
-	for i, key := range []string{"channel", "channel_id", "session_id"} {
-		if len(schema.OneOf) <= i || !slices.Equal(schema.OneOf[i].Required, []string{key}) {
-			t.Fatalf("missing target alternative %s", key)
+	for _, required := range []string{"session_id", "command"} {
+		if !slices.Contains(schema.Required, required) {
+			t.Errorf("terminal_exec required fields = %v, want %q", schema.Required, required)
 		}
 	}
 	if _, ok := schema.Properties["actor"]; ok {
 		t.Error("terminal_exec schema unexpectedly exposes actor")
 	}
-	if _, err := execute.Call(app.WithLocalOperator(t.Context()), json.RawMessage(`{"session_id":"SER-1","command":"pwd\nwhoami"}`)); !errors.Is(err, app.ErrTerminalCommandControlCharacter) {
+	if _, err := execute.Call(context.Background(), json.RawMessage(`{"session_id":"SER-1","command":"pwd\nwhoami"}`)); !errors.Is(err, app.ErrTerminalCommandControlCharacter) {
 		t.Fatalf("terminal_exec multiline error = %v, want ErrTerminalCommandControlCharacter", err)
 	}
-	if _, err := execute.Call(app.WithLocalOperator(t.Context()), json.RawMessage(`{"session_id":"SER-1","command":"pwd","timeout_ms":0}`)); !errors.Is(err, ErrInvalidWaitTimeout) {
+	if _, err := execute.Call(context.Background(), json.RawMessage(`{"session_id":"SER-1","command":"pwd","timeout_ms":0}`)); !errors.Is(err, ErrInvalidWaitTimeout) {
 		t.Fatalf("terminal_exec timeout error = %v, want ErrInvalidWaitTimeout", err)
 	}
-	if _, err := execute.Call(app.WithLocalOperator(t.Context()), json.RawMessage(`{"session_id":"missing","command":"pwd"}`)); !errors.Is(err, app.ErrSessionNotFound) {
+	if _, err := execute.Call(context.Background(), json.RawMessage(`{"session_id":"missing","command":"pwd"}`)); !errors.Is(err, app.ErrSessionNotFound) {
 		t.Fatalf("terminal_exec missing Session error = %v, want ErrSessionNotFound", err)
 	}
 }
@@ -874,23 +806,9 @@ func TestTerminalListSessionsReturnsSortedSnapshot(t *testing.T) {
 	if !ok {
 		t.Fatalf("sessions = %#v, want []sessionSummary", result["sessions"])
 	}
-	for _, summary := range sessions {
-		if summary.Control == nil || summary.Control.SessionID != summary.ID || summary.Control.State != "idle" || summary.Control.Version == "" {
-			t.Fatalf("open Session lacks its own idle control generation: %+v", summary)
-		}
-	}
-	if len(sessions) != 2 {
-		t.Fatalf("expected two open Sessions, got %d", len(sessions))
-	}
-	firstControl, secondControl := *sessions[0].Control, *sessions[1].Control
-	if firstControl.Version == secondControl.Version {
-		t.Fatal("independent Sessions share a control generation")
-	}
-	first, _ := manager.RegistrationIdentity("session-b", "SER-1")
-	second, _ := manager.RegistrationIdentity("session-a", "SER-2")
 	if want := []sessionSummary{
-		{ID: "session-b", Generation: first, Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open", Control: &firstControl},
-		{ID: "session-a", Generation: second, Reference: "SER-2", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "open", Control: &secondControl},
+		{ID: "session-b", Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "new"},
+		{ID: "session-a", Reference: "SER-2", Transport: "serial", Endpoint: "COM8", Label: "imx6ull-left", State: "new"},
 	}; !reflect.DeepEqual(sessions, want) {
 		t.Errorf("sessions = %#v, want %#v", sessions, want)
 	}
@@ -902,7 +820,7 @@ func TestTerminalListSessionsReturnsSortedSnapshot(t *testing.T) {
 		t.Fatalf("terminal_list_sessions after close error = %v", err)
 	}
 	sessions = result["sessions"].([]sessionSummary)
-	if want := []sessionSummary{{ID: "session-b", Generation: first, Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "open", Control: &firstControl}}; !reflect.DeepEqual(sessions, want) {
+	if want := []sessionSummary{{ID: "session-b", Reference: "SER-1", Transport: "serial", Endpoint: "COM6", Label: "zynq-debug", State: "new"}}; !reflect.DeepEqual(sessions, want) {
 		t.Errorf("sessions after close = %#v, want %#v", sessions, want)
 	}
 }
@@ -1242,66 +1160,6 @@ func TestWaitFileTransferWaitsForMatchingLeaseRelease(t *testing.T) {
 	}
 }
 
-func TestWaitFileTransferPreservesDirectoryVerificationMetadata(t *testing.T) {
-	manager := session.NewManager()
-	terminal := newFakeSession("session-1")
-	if err := terminal.Connect(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.RegisterWithMetadata(terminal, session.SessionMetadata{Transport: "serial", Endpoint: "COM8"}); err != nil {
-		t.Fatal(err)
-	}
-	tools := newTestTools(t, manager, config.File{}, nil)
-	lease, err := callTool(tools, "terminal_acquire_lease", context.Background(), `{"session_id":"SER-1","owner":"transfer-owner","type":"file-transfer"}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	transferID := lease["transfer_id"].(string)
-	events, err := callTool(tools, "terminal_session_events", context.Background(), `{"session_id":"SER-1"}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cursor := events["next"].(uint64)
-	completed := fmt.Sprintf(`{"session_id":"SER-1","owner":"transfer-owner","transfer_id":%q,"type":"FILE_TRANSFER_COMPLETED","metadata":{"kind":"directory","directory_mode":"files","checksum_scope":"manifest","files_verified":3,"source_path":"build","requested_path":"/tmp/build","resolved_path":"/tmp/build_1","renamed":true,"sha256":%q}}`, transferID, strings.Repeat("a", 64))
-	if _, err := callTool(tools, "terminal_report_file_transfer", context.Background(), completed); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := callTool(tools, "terminal_release_lease", context.Background(), `{"session_id":"SER-1","owner":"transfer-owner"}`); err != nil {
-		t.Fatal(err)
-	}
-	result, err := callTool(tools, "terminal_wait_file_transfer", context.Background(), fmt.Sprintf(`{"session_id":"SER-1","transfer_id":%q,"cursor":%d,"timeout_ms":1000}`, transferID, cursor))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Check the JSON result consumed by MCP clients, including additive metadata
-	// inside event. The existing wait tool must not discard manifest semantics.
-	encoded, err := json.Marshal(result)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded struct {
-		State         string `json:"state"`
-		LeaseReleased bool   `json:"lease_released"`
-		Event         struct {
-			Metadata struct {
-				Kind          string `json:"kind"`
-				DirectoryMode string `json:"directory_mode"`
-				ChecksumScope string `json:"checksum_scope"`
-				FilesVerified int    `json:"files_verified"`
-				ResolvedPath  string `json:"resolved_path"`
-				SHA256        string `json:"sha256"`
-			} `json:"metadata"`
-		} `json:"event"`
-	}
-	if err := json.Unmarshal(encoded, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	m := decoded.Event.Metadata
-	if decoded.State != "completed" || !decoded.LeaseReleased || m.Kind != "directory" || m.DirectoryMode != "files" || m.ChecksumScope != "manifest" || m.FilesVerified != 3 || m.ResolvedPath != "/tmp/build_1" || m.SHA256 != strings.Repeat("a", 64) {
-		t.Fatalf("directory result lost verification metadata: %s", encoded)
-	}
-}
-
 func TestReportFileTransferRequiresMatchingLeaseAndCompleteMetadata(t *testing.T) {
 	manager := session.NewManager()
 	terminal := newFakeSession("session-1")
@@ -1504,10 +1362,7 @@ func TestSessionEventsToolReturnsLifecycleLeaseAndFileProgressWithoutTerminalDat
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := callTool(tools, "terminal_session_attach", context.Background(), `{"session_id":"SER-1","actor":"system"}`); err == nil {
-		t.Fatal("accepted caller-supplied attachment provenance")
-	}
-	if _, err := callTool(tools, "terminal_session_attach", context.Background(), `{"session_id":"SER-1"}`); err != nil {
+	if _, err := callTool(tools, "terminal_session_attach", context.Background(), `{"session_id":"SER-1","actor":"user"}`); err != nil {
 		t.Fatal(err)
 	}
 	lease, err := callTool(tools, "terminal_acquire_lease", context.Background(), `{"session_id":"SER-1","owner":"transfer-owner","type":"file-transfer"}`)
@@ -1569,7 +1424,7 @@ func TestTerminalToolsAcceptShortSessionReference(t *testing.T) {
 func TestOpenSerialRejectsControlCharacterLabel(t *testing.T) {
 	manager := session.NewManager()
 	tools := newTestTools(t, manager, config.File{}, nil)
-	if _, err := callTool(tools, "terminal_open_serial", app.WithLocalOperator(t.Context()), `{"port":"COM8","label":"board\nleft"}`); !errors.Is(err, ErrInvalidSessionLabel) {
+	if _, err := callTool(tools, "terminal_open_serial", context.Background(), `{"port":"COM8","label":"board\nleft"}`); !errors.Is(err, ErrInvalidSessionLabel) {
 		t.Errorf("terminal_open_serial control label error = %v, want ErrInvalidSessionLabel", err)
 	}
 	if got := manager.ListInfo(); len(got) != 0 {
@@ -1646,7 +1501,7 @@ func TestTerminalListSerialPortsSchema(t *testing.T) {
 func TestFileTransferToolSchemasRequireIdentityAndReporterCapability(t *testing.T) {
 	tools := newTestTools(t, session.NewManager(), config.File{}, nil)
 	wantRequired := map[string]map[string]bool{
-		"terminal_wait_file_transfer":   {"transfer_id": true, "cursor": true},
+		"terminal_wait_file_transfer":   {"session_id": true, "transfer_id": true, "cursor": true},
 		"terminal_report_file_transfer": {"session_id": true, "owner": true, "transfer_id": true, "type": true},
 	}
 	for _, candidate := range tools {
@@ -1693,15 +1548,15 @@ func TestTerminalListDevicesReturnsBestEffortSerialMetadata(t *testing.T) {
 	if err := registry.Start(context.Background()); err != nil {
 		t.Fatalf("Registry.Start() error = %v", err)
 	}
-	tools := newTestApplicationTools(t, app.Dependencies{Manager: session.NewManager(), Devices: registry})
+	tools, err := NewDeviceTools(registry)
+	if err != nil {
+		t.Fatalf("NewDeviceTools() error = %v", err)
+	}
 	result, err := callTool(tools, "terminal_list_devices", context.Background(), `{}`)
 	if err != nil {
 		t.Fatalf("terminal_list_devices error = %v", err)
 	}
 	devices, ok := result["devices"].([]deviceResult)
-	if result["scan_state"] != "current" || result["last_scan_at"] == "" {
-		t.Fatalf("device scan health = %#v", result)
-	}
 	if !ok || len(devices) != 1 {
 		t.Fatalf("devices = %#v, want one deviceResult", result["devices"])
 	}
@@ -1714,27 +1569,9 @@ func TestTerminalListDevicesReturnsBestEffortSerialMetadata(t *testing.T) {
 	}
 }
 
-func newTestApplicationTools(t *testing.T, deps app.Dependencies) []tool.Tool {
-	t.Helper()
-	application, err := app.New(deps)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tools, err := NewTools(application)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return tools
-}
-
-func openFakeSerialSession(ctx context.Context, id string, _ serialtransport.Config) (session.Session, error) {
-	terminal := newFakeSession(id)
-	return terminal, terminal.Connect(ctx)
-}
-
 // newTestTools creates serial tools with in-memory config and a deterministic
 // ID so Tool tests never open a physical serial port or write user config.
-func newTestTools(t *testing.T, manager *session.Manager, file config.File, factory app.SerialSessionOpener) []tool.Tool {
+func newTestTools(t *testing.T, manager *session.Manager, file config.File, factory serialSessionFactory) []tool.Tool {
 	return newTestToolsWithPortLister(t, manager, file, factory, func() ([]serialtransport.Port, error) {
 		return nil, nil
 	})
@@ -1742,28 +1579,33 @@ func newTestTools(t *testing.T, manager *session.Manager, file config.File, fact
 
 // newTestToolsWithPortLister adds a fake device enumerator so port-list tests
 // remain deterministic without requiring a host serial device.
-func newTestToolsWithPortLister(t *testing.T, manager *session.Manager, file config.File, factory app.SerialSessionOpener, listPorts func() ([]serialtransport.Port, error)) []tool.Tool {
+func newTestToolsWithPortLister(t *testing.T, manager *session.Manager, file config.File, factory serialSessionFactory, listPorts serialPortLister) []tool.Tool {
 	t.Helper()
 	if factory == nil {
-		factory = openFakeSerialSession
+		factory = func(id string, _ serialtransport.Config) (connectableSession, error) {
+			return newFakeSession(id), nil
+		}
 	}
-	tools := newTestApplicationTools(t, app.Dependencies{
-		Manager: manager,
-		Serial: app.SerialDependencies{
+	tools, err := newSerialTools(
+		manager,
+		app.SerialDependencies{
 			ConfigPath:   func() (string, error) { return "test.toml", nil },
 			LoadConfig:   func(string) (config.File, error) { return file, nil },
-			OpenSession:  factory,
+			NewSession:   factory,
 			NewSessionID: func() (string, error) { return "session-1", nil },
 		},
-		ListSerialPorts: listPorts,
-	})
+		listPorts,
+	)
+	if err != nil {
+		t.Fatalf("newSerialTools() error = %v", err)
+	}
 	return tools
 }
 
 func callTool(tools []tool.Tool, name string, ctx context.Context, input string) (tool.Result, error) {
 	for _, candidate := range tools {
 		if candidate.Name() == name {
-			return candidate.Call(app.WithLocalOperator(ctx), json.RawMessage(input))
+			return candidate.Call(ctx, json.RawMessage(input))
 		}
 	}
 	return nil, fmt.Errorf("test tool %q not found", name)
@@ -1781,7 +1623,7 @@ func findTool(t *testing.T, tools []tool.Tool, name string) tool.Tool {
 }
 
 // fakeSession records calls while implementing the same public lifecycle that
-// terminal tools use through the Session interface.
+// terminal tools use through Session and connectableSession interfaces.
 type fakeSession struct {
 	mu sync.Mutex
 
@@ -1798,7 +1640,7 @@ type fakeSession struct {
 }
 
 func newFakeSession(id string) *fakeSession {
-	return &fakeSession{id: id, state: session.StateOpen}
+	return &fakeSession{id: id, state: session.StateNew}
 }
 
 func (s *fakeSession) ID() string {
@@ -1953,7 +1795,7 @@ func (s *fakeSession) writeActors() []session.Actor {
 	return append([]session.Actor(nil), s.actors...)
 }
 
-var _ session.Session = (*fakeSession)(nil)
+var _ connectableSession = (*fakeSession)(nil)
 
 // waitingSession blocks cursor reads until a test publishes an output chunk or
 // closes it. It makes timeout and cancellation tests independent of a real
@@ -1993,4 +1835,4 @@ func (s *waitingSession) emit(chunk session.OutputChunk) {
 	s.output <- chunk
 }
 
-var _ session.Session = (*waitingSession)(nil)
+var _ connectableSession = (*waitingSession)(nil)

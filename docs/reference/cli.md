@@ -5,8 +5,6 @@ help. Run the following against the binary you are using whenever exact flags or
 
 ```powershell
 channelterm --help
-channelterm valve --help
-channelterm collab --help
 channelterm attach --help
 channelterm events --help
 channelterm diagnostics --help
@@ -21,244 +19,8 @@ channelterm ssh --help
 channelterm uninstall --help
 ```
 
-Top-level help ends with the project's GitHub URL.
-
-### Approve an Agent on a terminal
-
-After inspecting the executing Host's grants and registration, open the
-applicable Valves and approve either or both terminal effects. For example:
-
-```powershell
-channelterm collab start --agent $agentID --channel $channelID --registration $generation --effects terminal.exec --duration 2h
-channelterm collab list
-channelterm collab status $approvalID
-channelterm collab pause $approvalID
-channelterm collab resume $approvalID
-channelterm collab end $approvalID
-```
-
-`--session` selects an exact live Terminal Session in place of a saved Channel.
-The default `fixed` duration is one hour. A positive Go duration sets the deadline.
-`manual` omits the deadline. Actions return a JSON array and accept `--endpoint`
-for a specific Host. Every process with the approved Agent credential can submit
-independent requests within scope. Client exit leaves the approval active.
-Control of an existing private operation requires its own proof. Ended records
-cannot resume. Host restart discards approvals.
-
-Use `grants` to inspect the resource's effective **business** permissions,
-then check the approval's current state and effects with `collab status`.
-An active approval still requires an available terminal and successful private
-control admission. The shared credential identifies the Agent across runs.
-
-### Master Valve
-
-Use `channelterm valve status|open|close [--endpoint MCP_URL]` as a human
-operator. An explicit endpoint requires its explicit management credential.
-The JSON response identifies the scope (`host`) and the boolean admission
-state (`open`). The initial state on every Host start is closed. Opening the
-valve leaves all Agent grants, terminal control and leases subject to their
-usual checks. Closing fences existing AI device submissions, including reads,
-and requests cancellation of retained work. Consult the original operation,
-activity or task receipt for confirmed effects and cleanup. The valve receipt
-describes admission only. An open after close admits fresh work.
-
-Use `channelterm valve status|open|close --channel CHANNEL_ID [--endpoint MCP_URL]`
-with an exact saved ID, including an offline Channel. The JSON fields
-`open`, `master_open` and `endpoint_manual_only` report three independent
-settings on the selected Host. A closed Master Valve takes precedence. An
-endpoint reserved for manual use can cover multiple saved Channels. Device
-work still requires business permission and applicable control. An explicit
-closure survives restart of this Host configuration domain. Other domains
-sharing its Channel catalog keep their own settings. After a storage failure,
-inspect the current state and retry before relying on restart behavior.
-
 The current parser also implements `channelterm connect --help`, although `connect` is not listed in
 the current top-level help text.
-
-## Release an occupied port or shared connection
-
-```sh
-channelterm release COM8
-channelterm release /dev/ttyUSB0
-channelterm release /dev/cu.usbserial-1234
-channelterm release SSH-1
-channelterm release --all
-```
-
-A human management credential on the selected local HTTP Host can release an open connection even while other users or agents are using it. The preview lists the reference, endpoint, transport and observed retention reason. Confirm interactively, or pass `--yes` in a script. The Host resolves serial names and known aliases using its OS conventions. Ambiguous matches require a reference or full Session ID. SSH uses the reference or ID because multiple shells may share an address. See `channelterm release --help` for endpoint selection.
-
-Confirmation captures the Host instance and exact registrations. A newly opened port or additional Session is outside that confirmation. Each original registration gets a result; partial failure or uncertain delivery gives a nonzero exit. Refresh before deciding whether to retry. An empty batch succeeds. A missing single target means only that this Host has no matching open connection. The command does not open a port to check it, launch a Host or stop another process. An SSH login retained by a live file task after shell exit can still be released using the original registration. Release waits for that login's file tasks to finish cleanup. Dedicated SSH file connections and detached remote processes have separate lifetimes.
-
-## Saved Channels
-
-Local catalog commands and serving Hosts can select the same local catalog with `CHANNELTERM_CHANNEL_CATALOG_DIR`. Each Host authenticates its own clients. See [saved Channel configuration](configuration.md).
-
-To publish an Agent login policy, use `channelterm channel set-login policy.json [--endpoint MCP_URL]` with a management credential. Include the immutable Channel ID, Agent ID, issuance from `channelterm clients grant-ref CLIENT_ID`, mode, and the designated Host ID when applicable. Obtain both key fingerprints from independently verified public keys. Use Host-local absolute paths. This example uses placeholders:
-
-```json
-{
-  "channel_id": "CH-<id>",
-  "agent_id": "CL-<id>",
-  "credential_generation": "<issuance>",
-  "executor_id": "H-<id>",
-  "mode": "persistent",
-  "login": {
-    "endpoint": "operator@board.example",
-    "port": 22,
-    "host_key": "SHA256:<server-key>",
-    "client_key": "SHA256:<approved-client-key>",
-    "private_key": "/srv/channelterm/keys/board",
-    "known_hosts": "/srv/channelterm/keys/known_hosts"
-  }
-}
-```
-
-Use `on-demand` to limit permission to the present process. Omit `executor_id` on an undesignated Host. To withdraw this issuance's login, submit the same identifiers with `mode` set to `manual` and omit `login`. With its own registered Agent credential the client runs `channelterm channel connect CHANNEL_ID [--endpoint MCP_URL]` against the executing Host. The JSON receipt identifies the Channel and whether the connection was reused. Opening a terminal view requires its own permission. [Connection policy storage and lifecycle](configuration.md#ssh-login-delegation).
-
-To approve new work after a restart, publish an independent policy with `channelterm channel set-business business.json --endpoint MCP_URL`. Use the same four identifiers as the persistent login delegation. For example, an Agent that reads terminal output and uploads into the pinned SSH account can use this policy:
-
-```json
-{
-  "executor_id": "H-<id>",
-  "channel_id": "CH-<id>",
-  "agent_id": "CL-<id>",
-  "credential_generation": "<issuance>",
-  "grant": {
-    "endpoint": "operator@board.example",
-    "port": 22,
-    "host_key": "SHA256:<server-key>",
-    "terminal_read": true,
-    "sftp_send": true,
-    "root": "/srv/channelterm/transfer"
-  }
-}
-```
-
-The other independent switches are `terminal_write`, `terminal_exec`, `sftp_receive`, `scp_send` and `scp_receive`. Omitted switches default to false. Include the exact configured absolute Host transfer root whenever selecting a file operation. The SSH account controls remote paths. Raw input can run commands in its shell. Keep the Agent's Host write ceiling enabled only for operations that require it.
-
-Each publication replaces this issuance's whole business policy for the Channel. Submit the four identifiers with `"grant": null` to withdraw it. Rights removed from an active registration take effect immediately. After adding rights, the Agent calls `channel connect` again. A persistent login alone continues to permit only connection. [Policy lifetime and manual grants](configuration.md#persistent-ssh-business-authority).
-
-On the Host account, save a terminal endpoint and inspect it offline:
-
-```sh
-channelterm channel create board-console serial COM8
-channelterm channel create board-shell ssh operator@192.0.2.10 2222
-channelterm channel list
-channelterm channel info board-shell
-```
-
-Use the ID printed by `create` for `rename`, `remove`, `show-to` and `hide-from`.
-For example, `channelterm channel show-to CHANNEL_ID AGENT_ID` grants that Agent's current credential discovery of one resource. Substitute both actual IDs. Reverse it with `hide-from`. A renamed resource keeps its ID. Recreating a removed resource gives it a new ID and requires a new grant. These catalog edits use local filesystem access and work with the Host stopped.
-
-Renaming or removing a Channel reserves its old nickname for the original ID. To assign it
-to a different device, create that device under a fresh nickname, verify its ID, then run
-`channelterm channel rename NEW_CHANNEL_ID OLD_NAME --previous-owner PREVIOUS_CHANNEL_ID`.
-The Host checks both IDs in the same catalog edit. Grants, target settings and live bindings
-stay with their respective IDs. A Channel can reclaim its own retired nickname with plain `rename`.
-
-To associate an open terminal with a saved resource, first verify the device in that terminal.
-For SSH, obtain the host key fingerprint from a trusted source such as the device console.
-Save the verified fingerprint under the Channel ID:
-
-```sh
-channelterm channel pin-ssh CHANNEL_ID SHA256_FINGERPRINT
-```
-
-Supply the complete `SHA256:…` value. Repeating the same pin is safe. A different key requires
-a new Channel ID and new grants. SSH host trust and login checks still apply on every connection.
-After verifying the device, take its `session_id` and `registration_generation`
-from the same row of `channelterm list --json` on that Host. For an explicitly selected
-Host, pass the same `--endpoint MCP_URL` to both commands:
-
-```sh
-channelterm channel bind CHANNEL_ID SESSION_ID REGISTRATION_GENERATION
-```
-
-Replace the former short-reference argument in scripts. Each registration gets a fresh generation,
-including after a Host restart. A stale confirmation requires inspecting the device again.
-This contacts the running standalone HTTP Host with its human management credential. An explicit
-`--endpoint MCP_URL` uses the selected Host and requires its explicit credential. The configured
-serial endpoint or SSH login, host, port and presented host key must match. The binding ends with the registration.
-Discovery can then report the active connection. Binding supplies no terminal or file grant.
-To authorize terminal reads, raw writes or managed commands, configure the credential issuance for each operation and run
-`channelterm channel reload-terminal CHANNEL_ID [--endpoint MCP_URL]` on the executing Host.
-Use the same command after withdrawing access. A successful reply confirms publication and
-cancellation requests for affected operations. A different Host or a replaced binding rejects the request.
-See [terminal permissions](configuration.md#saved-channel-terminal-permissions).
-If another local Host sharing the catalog already holds that Channel or its verified backend
-identity, binding fails. Finish the original work and verify the successor's registration
-before binding on the other Host.
-If a standalone SSH file command encounters an owned peer, use the executing Host's
-authorized shared-Session file workflow, or finish its connections before opening
-a new dedicated connection.
-The desktop invokes `sftp --via-local-host` or `scp --via-local-host` with private
-stdin and a one-time local invitation. The executing Host verifies the original
-registration and independently authenticates the file connection.
-
-## Business grants
-
-Run `channelterm grants request.json [--endpoint MCP_URL]` as a human manager on the executing Host. It prints a JSON snapshot. To inspect one Agent and saved Channel, put the following object in the request file.
-
-```json
-{"action":"inspect","channel_id":"CH-<id>","agent_id":"CL-<id>"}
-```
-
-The response identifies the current credential generation, executor, reviewed Channel target, verified registration, transfer root, supported operations, temporary and persistent records, and effective business operations. It also reports the independent login mode. A configured persistent operation becomes effective after the Agent's own verified connection. Disconnected registrations and expired temporary records contribute no effective operations. A revoked record disappears from its lifetime's list. `stopping_transfers` contains affected workers still cleaning up. `fenced_terminal`, when present, reports the terminal grant lifetimes that ended during publication. Task and Control status own the final outcomes.
-
-For a grant, copy `agent_id`, `credential_generation` and `executor_id` from that inspection. Specify `action: "grant"`, one `operation` from `supported`, and a `lifetime` of `temporary` or `persistent`. Copy the inspected `channel` object to `target`. Temporary Channel grants also require `registration_generation`. File operations require the exact absolute `root`. Protocol and direction are separate approvals, for example `file.sftp.send`. Persistent grants require a designated SSH executor and a pinned peer. Raw terminal writes can submit shell commands.
-
-For revocation, select a lifetime and an operation. The following example withdraws every approval for SFTP upload on one Channel. Replace `file.sftp.send` with `all` to revoke all of this Agent's business access there. A login delegation and other Agents' tasks have separate lifetimes.
-
-```json
-{
-  "action": "revoke",
-  "channel_id": "CH-<id>",
-  "agent_id": "CL-<id>",
-  "credential_generation": "<issuance>",
-  "executor_id": "<designated Host ID>",
-  "lifetime": "all",
-  "operation": "file.sftp.send"
-}
-```
-
-The same command manages two temporary resource types. Select exactly one resource per request.
-
-| Resource | Selection and grant requirements |
-| --- | --- |
-| Unbound Session | Supply `session_id` and `registration_generation` from the same live Host list entry, including on inspection. Reconfirm the actual device. A bound Session uses its Channel ID. |
-| Dedicated SSH file profile | Supply `ssh_profile` naming a configured profile. Inspect its account, host, port and root. For a grant, echo `profile_target` with its independently verified `host_key` and the exact `root`. The first explicit approval pins the peer. Withdraw existing profile records before selecting a different key. |
-
-An ordinary Host has an empty executor ID. A conflict calls for a fresh inspection on the current owner. If the result of an edit is uncertain, inspect before acting. Only a new explicit authorization can approve future work after complete revocation. [Storage and backup boundary](configuration.md#persistent-ssh-business-authority).
-
-## Runtime presence
-
-Interactive Host-backed CLI operations register one runtime instance per invocation and Host/credential. Session and debugger inventory can use the authenticated request alone. Internal interactive connections reuse the instance; attach declares a monitor use, detach removes
-that use, and command exit best-effort ends the instance. Heartbeats renew presence only. A failed
-renewal rejects subsequent calls, requiring explicit reconnection without replaying input. Commands
-that never contact a Host, including independent SSH file connections, do not start a Host merely
-to advertise presence. Controlled Host-backed terminal commands require `client_instance` and `terminal_control`
-with single-operation support (`multi_call`). If the Host lacks either, update and restart it
-before reconnecting. The CLI rejects the connection before registration or terminal work.
-
-The authenticated credential determines user/agent identity, not the CLI executable. A caller may
-link a CLI child to an exact parent operation using the private
-[delegation environment](configuration.md#independent-http-client-credentials). Without delegation,
-the inherited credential preserves registered identity but the new instance has no parent link.
-Presence is not a writer lease or proof that accepted background work has stopped.
-
-File transfer progress prints the Host-bound registered identity, instance, operation and transfer
-ID before the progress line; declared executable labels are explicitly client-declared. Shared
-attach observers show available source information on transfer-start events. Labels are quoted to
-keep control characters inert. Missing identity stays unknown, even when an old actor says `user`.
-`file --json` started records add public `client`; resumable checkpoint records add `original_client`,
-current `client` and `resumed`. `file jobs` includes the retained origin; JSON summaries add `origin`.
-These additions contain no proof secrets or lease owners and do not change terminal bytes.
-
-Serial resume preserves the checkpoint's initial origin while the new lease identifies the current
-initiator. Checkpoint origins are client-retained reports, not Host-verified history. Independent
-SFTP/SCP CLI execution has no authenticated Host source: interactive progress says unknown/local,
-and JSON started records carry `source_state: unknown`, `scope: local`, `entry: cli`. SFTP prefix
-resume has no persistent checkpoint origin, so it cannot establish the original initiator.
 
 ## Diagnostic export
 
@@ -266,8 +28,7 @@ resume has no persistent checkpoint origin, so it cannot establish the original 
 never opens a serial connection. Select a Session for a new snapshot or an existing diagnostic ID
 for download; see `channelterm diagnostics --help` for syntax. Raw content requires explicit
 `--include-raw` on snapshot creation. Existing operation archives retain the capture policy chosen
-when the operation ran. Download with the same credential issuance. An archive captured by a
-delegated instance is confined to that instance. Flags precede positional arguments; this command has no positional inputs.
+when the operation ran. Flags precede positional arguments; this command has no positional inputs.
 
 The output file is created exclusively and never overwritten. Partial files created by a failed
 download are removed. Total size, chunk progression, and SHA-256 are verified before success is
@@ -369,7 +130,7 @@ the exact client-specific configuration for a selected transport.
 
 ```text
 channelterm init --mcp
-channelterm init --mcp-show [codex|claude|opencode|zoo|pi|private]
+channelterm init --mcp-show [codex|claude|opencode|zoo]
 channelterm init --mcp-help
 ```
 
@@ -389,180 +150,31 @@ the documented default.
 `--mcp-help`, `--help`, and `-h` display short descriptions of both transports and link to the
 [official MCP transport specification](https://modelcontextprotocol.io/specification/latest/basic/transports).
 
-HTTP setup discovers local Agent CLIs from the built-in registry. It checks their declared
-capabilities, uses the official registration command, then inspects the saved entry. An existing
-matching entry is reused. A conflicting entry requires review. Choose an existing identity with
-`--agent-id ID`. Set its indicated environment variable from the private credential file before
-starting the Agent. Manual-only clients can use `--mcp-show` and `agent add`. Selecting stdio keeps the
-existing configuration-file adapters and starts a separate child process.
+`--mcp` detects Codex, Claude Code, OpenCode, and Zoo Code from their standard configuration
+locations or installed client executable where applicable. For every detected client, it adds a
+server named `channelterm` using the selected transport. HTTP uses the authenticated shared endpoint
+`http://127.0.0.1:37099/mcp`; stdio starts `channelterm mcp`. Existing `channelterm` entries are
+retained unchanged, so rerunning the command is idempotent. No supported client detected is an
+error.
 
-`--mcp-show` displays templates with a credential placeholder. With `--agent-id ID` it looks up
-the public identity on the selected Host. It never issues a credential or writes client files.
+`--mcp-show` prints configurations only for the selected transport, generated by the same client
+adapters used by installation, with a separate visible heading for each client. HTTP output contains
+the actual per-user `Authorization: Bearer <token>` credential; OpenCode HTTP examples also disable
+its OAuth fallback. Treat HTTP output as a secret: do not share, log, or commit it. The command does
+not change client configuration files, but selecting HTTP loads or creates `http-auth-token` so
+every printed example is immediately usable. Selecting stdio does not access the token. With no
+client name the command prints all four formats; a client name prints only that format. The
+recognized names are `codex`, `claude`, `opencode`, and `zoo`.
 
-## `agent`
+Configuration writes parse the existing client configuration first, preserve unrelated servers and
+unknown fields, and replace the file atomically after writing a synchronized temporary file. A
+malformed configuration fails without changing the original file. A stdio configuration starts a
+child process and does not expose a network listener. An HTTP configuration joins the default Host
+started by `attach`, or a persistent Host started with `channelterm mcp --transport http`.
 
-Use `agent add --type PRODUCT --name NAME --credential-file NEW_FILE` to register an identity.
-The private output file must be new. Use `agent list`, `agent info ID`, and
-`agent rename --name NAME ID` for public metadata. `agent rotate --credential-file NEW_FILE ID`
-replaces the credential and `agent revoke ID` disables it. `agent remove ID` deletes the identity.
-These commands use the Host account's registration store by default. To address another Host,
-pass `--endpoint MCP_URL` before the positional ID and provide its management credential using
-`CHANNELTERM_HTTP_AUTH_TOKEN`. Use HTTPS or a loopback tunnel. Ordinary Agent credentials cannot
-administer identities. See [Agent setup](../getting-started/http-authentication-migration.md).
-
-A successful rotation, revocation or removal reports the affected `agent_id`
-in `registration_change`. When `retired_generation` is nonempty, match it against
-the grant reference in resource permissions to identify rules for the old
-credential. The reference is safe to record and cannot sign in. Upgrade the Host
-and CLI together. If a remote rotation returns a valid new credential with
-missing or invalid retirement evidence, the CLI saves the credential to the
-requested private file and reports an error. Inspect the registration before retrying.
-
-### Enforce a retired credential on running Hosts
-
-Run `channelterm agent enforce-retirement [--endpoint MCP_URL] RETIRED_GENERATION`
-on each executing Host sharing the registration store. Supply the nonempty
-`retired_generation` from the registration change. The default target is the
-local HTTP Host. An explicit target requires its management credential.
-The Host rejects a current generation with HTTP 409. Repeating enforcement is safe
-after another credential has been issued for the same Agent.
-
-The JSON `host_retirement` identifies the runtime instance and the selected generation.
-`pending_uses` counts admitted HTTP requests and guarded operations still outstanding
-at publication, including independently held Agent control scopes, leases and active debug operations.
-Repeat on the same instance to see the count reach zero. Inspect task
-status for cleanup and partial results. Bytes already delivered and completed device
-operations remain observable. A Host restart produces a new instance ID.
-Each response covers one instance. For a withdrawal limited to one Channel,
-publish its terminal or file permission change on the executing Host.
-
-### Manage Agent device access
-
-`agent list` includes `write_allowed` in each JSON identity. `false` means read-only and
-`true` means the Host has saved a device-operation grant. The separate `credential_status`
-field reports whether the credential is active or revoked. An empty list is `{"agents":[]}`. The CLI reports an error if the Host omits the list or a row's grant. Upgrade the Host before using the V2 management CLI.
-
-```powershell
-channelterm agent access
-channelterm agent access Codex --write
-channelterm agent access Codex --read-only
-```
-
-Without arguments, use Up/Down and Enter to select an identity and its device access. The
-list shows each Agent's name, type, ID, grant, and credential status. Review the identity,
-Host, and scope, then type `yes` to apply. Press `q` during selection, press Ctrl+C,
-or decline the confirmation to cancel.
-
-For non-interactive use, pass a full Agent ID or unique, case-sensitive display name with
-exactly one access flag. Quote names containing spaces. A full ID takes precedence over names.
-If multiple Agents share a name, use the interactive list or pass the intended full ID.
-Use `--endpoint MCP_URL` with the target Host's management credential to manage another Host.
-
-Opening a raw serial port or Host profile requires a human operator. After opening the device,
-grant the Agent the required operations on its verified registration.
-New Agents start with writes disabled. `--write` enables requests for write operations,
-subject to resource permissions, Session control and Lease requirements. `--read-only`
-disables write admission and preserves independently authorized reads. The change applies to subsequent
-requests using the existing token. On success the CLI reports the saved credential setting
-as `writes enabled` or `writes disabled`. Scripts can read `write_allowed` from the
-management list. Accepted work can continue, and resuming Agent operations
-after human takeover requires separate confirmation. The GUI and CLI use the same saved grant. `agent revoke ID`
-disables the credential itself.
-
-### Temporary Session terminal access
-
-On the executing Host, use the human management credential to inspect
-`channelterm list --json`. Verify the endpoint, then copy the full Session ID
-and registration generation from the same row. Obtain the intended credential
-issuance with `channelterm clients grant-ref AGENT_ID` in its Host account.
-
-```text
-channelterm agent session-access read grant SESSION_ID REGISTRATION_GENERATION AGENT_ID GRANT_REFERENCE
-channelterm agent session-access write grant SESSION_ID REGISTRATION_GENERATION AGENT_ID GRANT_REFERENCE
-channelterm agent session-access write revoke SESSION_ID REGISTRATION_GENERATION AGENT_ID
-```
-
-Use `rsp` to authorize the external GDB bridge on this serial registration. Revoking `rsp` closes the active bridge and its original Session.
-Choose `uboot` to authorize managed boot entry on an open serial registration. Grant `exec` separately for reboot mode and `read` for diagnostic capture.
-Choose `exec` to permit a managed command on the verified registration. Choose `read` to expose the Session and its output, activity and events. Choose `write`
-to permit raw input, client leases and standalone control on this registration for an Agent
-whose Host write setting is enabled. Grant each independently. Use `revoke` with the
-same operation and omit the issuance reference. This replaces `agent session-read`.
-For another HTTP Host, put `--endpoint MCP_URL` before the operation name. Revocation fences
-pending observations or writes and schedules cleanup of affected work. Reconnect, Host restart, and
-binding to a saved Channel end the temporary grant. Export any needed
-diagnostic evidence while the read grant is active. After binding, use
-the saved Channel's `reload-terminal` command.
-
-A shared CLI attachment preserves the Host's confirmed byte count when a raw write fails after
-partial delivery. Loss of the MCP connection leaves delivery unknown. Inspect the terminal
-before deciding whether to send more input.
-
-### Monitor Agent activity
-
-`channelterm agent instances [--agent ID] [--endpoint MCP_URL]` lists registered
-Agent instances on the selected Host as JSON. The human operator can inspect
-public identifiers, declared labels, presence expiry and recorded uses. An empty
-array means that no matching Agent runtime has registered. Presence alone cannot
-establish the origin of a later collaboration request.
-
-When the Master Valve is closed, `channelterm grants` reports
-`"blocked_by":"master_valve_closed"` and an empty effective operation list.
-Grant records can still be inspected or revoked by the operator.
-
-To inspect a takeover from a separate operator terminal, use
-`channelterm control result [--endpoint MCP_URL] SESSION_ID CONTROL_GENERATION [OPERATION_ID]`.
-Copy the identifiers shown for the original takeover. The JSON receipt includes its
-status and recovery outcome, including pending or failed cleanup. Lookup works after
-the original registration closes, subject to the Host's five-minute retention and
-capacity limit. Expiration requires independent verification of device state.
-
-`channelterm agent activity` reads the live snapshot from the authenticated HTTP Host. It shows
-running calls, recent call outcomes, elapsed time, available transfer progress, and recent Channel
-use. With no endpoint specified it queries `http://127.0.0.1:37099/mcp` using the local Host
-credential unless `CHANNELTERM_HTTP_AUTH_TOKEN` is set. An explicit `--endpoint` uses the
-credential in that environment variable.
-
-`--agent ID`, `--channel ID`, `--session ID`, and `--status STATUS` combine as filters.
-Use `--channel` for a saved Channel ID (across its observed Sessions) and `--session` for a runtime Session ID. Migrate scripts that supplied a Session ID to `--channel` by using `--session`. `--limit` defaults to 50 rows per section and accepts
-1 through 200. `--lang` selects the display language. The default uses the first set locale in
-`LC_ALL`, `LC_MESSAGES`, and `LANG`, with English as fallback.
-
-`--json` emits a stable [activity snapshot](gui-host-api.md#agent-activity) without translation.
-`--watch` refreshes once per second while calls or linked transfer jobs are still running and once
-every three seconds when idle. Combining it with `--json` emits one JSON object per refresh. Ctrl+C
-ends monitoring and leaves the Host and its Sessions running.
-
-### Desktop client configuration interface
-
-`channelterm init --mcp-desktop` accepts one JSON request on stdin (maximum 16 KiB) and no other
-arguments. It emits one `{ "ok": true, "value": ... }` or `{ "ok": false, "code": ..., "value": ... }`
-reply. Operation failures are JSON results; invalid command-line arguments remain CLI errors. This
-local companion interface adds no remote registration API. Secrets are never returned; preview paths
-are for a trusted local caller/native confirmation, not Renderer or ordinary diagnostic logs.
-
-Product operations use the built-in Registry. File operations accept `preview`, `apply` and
-`recover`. The target scope is `user` or `project`; the latter requires an explicit absolute
-directory. A passive preview can omit the Agent ID. Example:
-
-```json
-{"action":"preview","agent_type":"codex","target":{"scope":"user"},"endpoint":"http://127.0.0.1:37099/mcp"}
-```
-
-Writes require a public `agent_id`, the preview's fingerprint and `file_fallback: true`.
-Existing entries require explicit replacement. Main verifies the selected identity at the target
-Host and confirms the exact file with the user. This helper writes the identity-specific variable
-reference. It has no identity-store or credential-management capability.
-
-Files are limited to 1 MiB, valid UTF-8, ordinary files and supported JSON/TOML structures. Duplicate
-JSON keys and nesting beyond 64 levels are rejected. Numeric JSON values retain precision. Replacement
-files request owner read/write permissions; Windows ACLs remain controlled by the containing profile.
-A cooperative per-Host lock serializes setup, and byte fingerprints detect edits before atomic
-replacement. This is not a filesystem compare-and-swap against unrelated editors at publication.
-
-Results distinguish preserved, applied, already published, unpublished and absent recovery state.
-An unexpected fingerprint or older journal requires manual review. See the
-[desktop workflow](../getting-started/mcp-server.md#desktop-client-setup-and-repair).
+Important errors include combining `--mcp` and `--mcp-show`, omitting both, unknown client names, an
+invalid transport selection, malformed client configuration, HTTP credential load or creation
+failure, and a filesystem write failure.
 
 ## `serial`
 
@@ -579,11 +191,9 @@ channelterm serial [--profile NAME] [--port PORT] [options]
 | `--data-bits` | 8 | `5`, `6`, `7`, or `8`. |
 | `--parity` | `none` | `none`, `odd`, `even`, `mark`, or `space`. |
 | `--stop-bits` | `1` | `1`, `1.5`, or `2`. |
-| `--flow-control` | `none` | `none`, `software` (XON/XOFF), or `hardware` (RTS/CTS); peer settings and wiring must match. |
+| `--flow-control` | `none` | Values: `none`, `software`, `hardware`; the backend supports only `none`. |
 | `--wake` | false | Sends one carriage return after a newly opened Session connects. |
 | `--highlight` | true | Style plain text; use `--highlight=false` to disable it. |
-| `--status-bar` | true | Local interactive line-mode footer; see [status bar limits](#local-status-bar). |
-| `--encoding`, `--view`, `--description` | UTF-8 text, no description | Client-local terminal presentation; see [encoding and hex view](../getting-started/serial-terminal.md#character-encoding-description-and-hexadecimal-view). |
 | `--profile` | none | Named profile from the selected TOML file. |
 | `--config` | default path | Alternate TOML configuration path. Missing files are created for an opening workflow. |
 | `--save` | none | Saves resolved settings under a non-empty profile name before opening. |
@@ -597,9 +207,6 @@ Side effects and lifecycle:
   byte `0x1b`, so navigation keys are passed through as standard VT sequences and bare Esc reaches
   the local controller; the original console mode is restored when the command exits.
 - It sends no startup input unless `--wake` resolves to true.
-- In a serial terminal or shared attachment, `Ctrl+] ?` includes a manual Linux `stty`
-  command when the displayed console size can be measured. See
-  [serial prompt wrapping](../getting-started/serial-terminal.md#long-prompts-overwrite-the-start-of-the-line).
 - `Ctrl+C` is remote input. Use `Ctrl+] q` for a local exit.
 - Pressing `Ctrl+]` enters local escape mode and displays the available escape commands locally;
   press `Esc` to cancel that local mode without sending a byte. Cancellation reports
@@ -679,7 +286,7 @@ physical open, so a saved profile may remain after an open failure.
 
 ## `ssh`
 
-Open an SSH PTY interactive shell on a new foreground Host or an existing local HTTP Host.
+Purpose: open an SSH PTY interactive shell in a foreground, loopback-only Session Host.
 
 ```bash
 channelterm ssh USER@HOST [options]
@@ -687,7 +294,7 @@ channelterm ssh user@host.example --identity /path/to/private-key --port 2222
 channelterm attach SSH-1
 ```
 
-Foreground authentication tries existing default keys `~/.ssh/id_ed25519` then `~/.ssh/id_rsa`, then prompts
+Authentication tries existing default keys `~/.ssh/id_ed25519` then `~/.ssh/id_rsa`, then prompts
 for a password if the server offers password authentication. Repeating `--identity`/`-i` replaces
 default discovery with that ordered list; repeated identical paths are tried once. If neither
 default exists, interactive password login is still available. A selected missing, unreadable,
@@ -722,10 +329,8 @@ opening, PTY, and shell requests. Time spent answering trust/password prompts is
 cancellation and deadlines remain active. The PTY defaults to `xterm-256color`. Initial dimensions use
 `--cols`/`--rows` when supplied, otherwise the owner's output terminal (or input terminal when
 output is redirected), with an 80-column by 24-row fallback if size querying is unavailable.
-The foreground `ssh` terminal initially controls subsequent PTY resizing; secondary `attach`
-windows do not send size requests. An explicit Electron size-control action can supersede the
-creator through the authenticated desktop resize route. The CLI then stops only its size watcher
-on the next notification, not the Host or input. No automatic reclaim or new CLI shortcut is added. Explicit dimensions apply initially and remain until the owner's
+Only the foreground `ssh` terminal controls subsequent PTY resizing; secondary `attach` windows
+do not send size requests. Explicit dimensions apply initially and remain until the owner's
 local size changes, at which point both dimensions follow that terminal. Without a local terminal,
 the dimensions stay fixed. Linux/macOS use `SIGWINCH`; Windows queries the visible console window
 every 250 ms without consuming keyboard events. Duplicate, zero, invalid, or unavailable local
@@ -735,21 +340,13 @@ ssh-agent, ssh_config, keyboard-interactive authentication, and arbitrary
 SSH exec are not supported. Dedicated file operations use `sftp` or `scp`, described below.
 A server offering only keyboard-interactive requires a different client.
 
-The Host uses separate Agent and operator authentication and defaults to `127.0.0.1:37099/mcp`.
+The Host uses the existing Bearer-token authentication and defaults to `127.0.0.1:37099/mcp`.
 `--listen` accepts only a loopback IP and port. An occupied port fails before SSH connection;
-use `--shared` to open a Session on an already running Host, or choose another loopback
-port to own a separate Host. `--endpoint URL` implies shared mode and selects the MCP
-path on a trusted numeric loopback HTTP origin. Shared mode and `--listen` are mutually
-exclusive. Creation uses the Host's authenticated SSH management route and requires a
-management credential. A rejected explicit credential never falls back to implicit management.
-Shared mode uses the Host API's bounded advanced settings (whole-second timeouts) and
-initial PTY dimensions. Subsequent resizes follow ordinary CLI attachment semantics.
-Unknown keys require interactive approval. `--ask-password` and `--ask-passphrase`
-read hidden credentials for shared creation. No creation request is automatically retried.
-After an interrupted response check `list` before retrying. Generic MCP Session tools can access
-the open shell. The separate `channel_connect` tool accepts an authorized saved SSH Channel ID.
+this command cannot add SSH Sessions to a separately running Host. Choose another loopback port
+and pass the printed `--endpoint` to `attach` and `list` in that case. SSH does not add MCP tools.
+Existing generic Session tools provide access to the already-open shell.
 
-In the default mode the foreground command owns the Host and Manager. `Ctrl+] q`, input EOF, or process cancellation
+The foreground command owns the Host and Manager. `Ctrl+] q`, input EOF, or process cancellation
 closes its Sessions and listener. In a secondary `attach`, `Ctrl+] q` detaches only that client.
 Ctrl+C cancels initial setup; after attachment it is ordinary input to the remote PTY, using
 existing attach controls. Remote shell closure/disconnection follows the existing Session read
@@ -801,8 +398,7 @@ recursive deletion. Existing destination directories receive the source basename
 destination is the exact new path. Parent directories must exist. Paths are literal: no glob or
 `~` expansion. The explicit direction/path arguments avoid ambiguity with Windows drive letters.
 
-Existing destinations fail unless `--overwrite` or the single-file SFTP `--resume` mode is set.
-SFTP rename replacement requires the POSIX
+Existing destinations fail unless `--overwrite` is set. SFTP rename replacement requires the POSIX
 rename extension; unsupported servers return an error without deleting the target. `rm` rejects a
 directory observed during validation; `rmdir` accepts only an empty directory. No recursive removal
 command is provided. CLI listing rows contain mode, size, RFC3339 modification time, and a quoted name.
@@ -817,58 +413,6 @@ confirmation. Failed/cancelled operations end the progress line and report compl
 partial bytes with destination-recovery guidance. Redirected output has no dynamic progress or ANSI
 and keeps the existing completion/error output unless verification is requested. Management
 operations have no progress bar.
-
-`--resume` is SFTP-only single-file `put`/`get`. It compares the full existing destination prefix
-before appending and forces `--verify=sha256`, even if `--verify=none` was supplied. Oversized or
-different prefixes fail without writing data. Missing destinations are created exclusively.
-It rejects `--recursive`, `--overwrite`, and `--safe-replace`. Progress includes the verified
-prefix; result bytes and speed count only new bytes. There is no automatic retry or checkpoint
-store. See [manual SFTP resume](../getting-started/file-transfer.md#resume-a-single-sftp-file).
-
-`--json` on `put`/`get` emits JSON lines instead of human progress: `started`, `progress`
-(`name`, `transferred`, `total`), `verifying`/`verified` (`name`), and a final
-`completed`/`failed`/`cancelled` (`files`, `bytes`, `verified_files`, `outcome`, `error_code`). Progress is limited to five
-updates per second per file, except file boundaries/final payload. Completion requires both a
-`completed` record and successful process exit; payload counts alone are insufficient. CLI errors
-remain on stderr. Machine mode never prompts; keys or supplied credentials and existing host trust
-must permit authentication. Argument/authentication-configuration errors can precede `started`.
-Final `outcome` is `confirmed` only on success, otherwise `unknown`: failure does not prove rollback
-or absence of a destination change. `files` and `verified_files` retain completed-file counts;
-`bytes` includes partial payload copies and excludes checksum readback. These counts can precede a
-connection-cleanup failure. `error_code` is empty on success, or a safe typed reason:
-`not_found`, `already_exists`, `permission_denied`, `timeout`, `cancelled`, `verification_failed`,
-or `operation_failed`. Unknown server errors remain generic; clients must not parse stderr for
-these semantics. A cancelled/deadline-expired context prevents a successful final record even if
-the use case returned without an error.
-
-SFTP `ls`/`stat` also accept `--json`: `started`, zero or more `entry` records with
-`name`, `kind` (`file`, `directory`, `symlink`, `other`), `size` in bytes, Go file `mode`
-text and UTC RFC3339Nano `modified`, then `completed` with an `entries` count. `stat`
-requires exactly one entry. Before emitting entries, machine mode checks a maximum of
-1024 entries, 4096 UTF-8 bytes per name, 1 MiB of names in total, valid UTF-8 and nonnegative
-sizes. Rejected metadata emits `failed` with `entries: 0` and `error_code: listing_limit`;
-operation failures use `operation_failed`, with `cancelled` for context cancellation.
-Consumers must discard partial records unless completion and process exit both succeed.
-These bounds apply to output: the existing SFTP client still enumerates the directory before
-returning it. Human listings and transfer records are unchanged.
-
-SFTP `mkdir`, `rename`, `rm`, and `rmdir` accept `--json` with the same `started` record,
-then one terminal record containing `type`, `operation`, `outcome`, and `error_code`.
-Only a successful operation and connection cleanup emit `completed`, `outcome: confirmed`,
-and an empty error code. Failures emit `failed` (or `cancelled`) with `outcome: unknown`:
-the request may already have taken effect before cancellation or connection loss. Safe typed
-codes are `not_found`, `already_exists`, `permission_denied`, `timeout`, `cancelled`, or
-`operation_failed`; a generic server error does not identify a more specific cause. Diagnostic
-text remains on stderr. Consumers must require a complete result and matching process exit,
-then explicitly inspect the target before retrying. No automatic retry or rollback is added.
-
-`--credentials-stdin` requires `--json`. It reads one JSON object to EOF, with optional string
-fields `password` and `key_passphrase`, rejects unknown fields/trailing data, and disables prompts
-including first-host trust confirmation. Input is limited to 65,536 bytes and each secret to
-16,384 bytes. This preflight read precedes the operation timer; the producer must close stdin.
-Use a private stdin pipe, never command arguments, for these values. Identity and
-known-hosts paths keep their ordinary flag/default semantics. This mode does not grant trust or
-return credentials in machine records.
 
 `--verify=sha256` enables per-file content verification for SFTP/SCP `put`/`get`, including recursive
 copies and empty files. The default is `--verify=none`; other algorithms and verification on
@@ -934,7 +478,6 @@ privacy flag, to a local private serial target.
 
 ```text
 channelterm attach TARGET_OR_SESSION [options]
-channelterm attach (--channel NAME | --channel-id ID) [options]
 ```
 
 `TARGET` is reserved as the transport-neutral destination position. Native serial targets can be
@@ -949,39 +492,26 @@ The normal target-first forms are:
 - `attach /dev/ttyUSB0`: the equivalent native-target form on Linux.
 - `attach SER-1`: attach to an existing Session by short reference.
 - `attach <session_id>`: attach by opaque ID.
-- `attach --channel board-console`: join the bound Session by its exact saved nickname. An Agent needs nickname visibility and terminal read access.
-- `attach --channel-id CH-0123456789abcdef0123456789abcdef`: join by immutable ID using terminal read access. Both saved selectors require a running Host and a verified live binding. They never open a device or start a Host.
 - `attach COM8 --private`: open a private local connection without MCP.
-
-A shared CLI view uses the registration captured when it attaches. If the Host opens a new
-Session with the same ID, start a new attachment to interact with it.
 
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |
 | `--endpoint` | `http://127.0.0.1:37099/mcp` | Complete Streamable HTTP MCP endpoint. |
 | `--private`, `--no-mcp` | false | Open a serial target locally; valid only for a native serial target. |
-| `--highlight` | true | Same local highlighting as `serial`; set false to disable generated colors. |
-| `--status-bar` | true | Same local interactive footer as `serial`; use false to disable it. |
-| `--encoding`, `--view`, `--description` | as for `serial` | Client-local settings, also valid for an existing Session reference. |
+| `--highlight` | true | Same local highlighting as `serial`; set false for raw presentation. |
 | `--profile`, `--config`, `--save` | as for `serial` | Used only with a serial target. |
 | `--baud`, `--data-bits`, `--parity` | as for `serial` | Used only with a serial target. |
 | `--stop-bits`, `--flow-control`, `--wake` | as for `serial` | Used only with a serial target. |
 | `--label` | empty | Display-only label for a newly created shared Session; not an identifier. |
 | `--help`, `-h` | false | Print command help without connecting. |
 
-Place the target or Session before all options. To migrate a flag-first invocation, use
-`channelterm attach SER-1 --endpoint URL` with the existing Session's reference from
-`channelterm list`. A native serial address requests a connection to that port.
-Serial options and `--private` require a native serial target.
+For compatibility, flags may precede an existing Session reference, but the documented
+human-oriented syntax places the target or Session first. Serial options with a Session reference
+are rejected. `--private` with a Session reference is rejected.
 
-When opening a serial target, `attach` starts `channelterm mcp --transport http` only after
-a TCP connection to the default `127.0.0.1:37099` listener is refused. An occupied listener must
-pass the normal MCP handshake and credential checks. If the listener disappears after the TCP
-probe succeeds, `attach` returns the handshake connection error. A timeout, authentication failure or
-incompatible response is reported on the selected endpoint. Host connection and startup have a
-five-second deadline. If another process wins the bind, `attach` can join that Host after
-authentication. If joining fails, the error includes the child's startup diagnostic.
-The temporary Host belongs to the attachment whose child bound the listener and is stopped, with its Sessions, when
+When opening a target against the default local endpoint, `attach` may start
+`channelterm mcp --transport http` in the background and wait up to five seconds for readiness. That
+automatically started Host belongs to this `attach` process and is stopped, with its Sessions, when
 the process exits. It marks authenticated HTTP responses as attachment-owned, so every bundled
 attachment or file client that joins it prints the same lifecycle notice. Start
 `channelterm mcp --transport http` separately before attaching when the Host must survive the first
@@ -993,9 +523,9 @@ for an already listed Session.
 
 The initial attach read returns recent retained output, then uses private cursors to wait for later
 output and activity. New non-empty Agent writes are shown as local `AI` activity blocks; prior
-activity and CR/LF-only writes are not rendered. Input previews show the public Agent ID when the Host supplies one. The CLI reports a history gap independently for overwritten output and input activity. Raw Agent-write previews are limited to 512
+activity and CR/LF-only writes are not rendered. Raw Agent-write previews are limited to 512
 rendered bytes and four lines, with control/invalid bytes escaped. Truncation reports the original
-byte count; `terminal_read_activity` still returns the complete retained payload. Target-side echo settings do not redact this local input preview. This is a local
+byte count; `terminal_read_activity` still returns the complete retained payload. This is a local
 display limit, not a write limit or a filter on board output. A `terminal_exec` event renders its original
 command in the same `AI` block format while the internal `system` wrapper is hidden by exact output
 cursor boundaries. Command output remains raw and visible. During the command's `terminal` lease,
@@ -1034,45 +564,22 @@ Cancellation reports `[ChannelTerm] Escape cancelled` locally and returns the ne
 remote forwarding. Local status output resets the prompt presentation boundary, so later prompts
 remain eligible for timestamps and highlighting. `Ctrl+] t` toggles local-only prompt timestamps for
 this attachment, off by default; it does not change the shared Session or MCP output. `Ctrl+] f`
-opens a local file-transfer menu with a `Select:` prompt. Press `f`/`g` to send/receive using the
-[shared directory preference](configuration.md#toml-schema). The default asks only after detecting
-a directory: Enter/`t` selects TAR, `f` selects per-file copy, uppercase `T`/`F` also saves the choice,
-and Escape/Ctrl+C cancels locally. `channelterm file preferences` reads or changes the preference;
-its help documents `--config`, `--directory-mode` and `--json`. Press `s`/`r` for send/receive with TAR
-directories, or `u`/`d` for send/receive with per-file directory verification. The choice applies to
-this transfer only; the key is echoed locally after `Select:` and no Enter is needed. Invalid keys
+opens a local file-transfer menu with a `Select:` prompt. Press `s` or `r` once to choose send or
+receive immediately; the key is echoed locally after `Select:` and no Enter is needed. Invalid keys
 and menu `Esc` remain local. Send defaults to POSIX `/tmp/cterm/user-files/<local-basename>` and
-receive defaults to local `./<remote-basename>`. On Windows, the local path prompt accepts a single
-enclosing pair of double quotes added by terminal file drag-and-drop. It removes that pair before
-deriving defaults or accessing files, preserving spaces and backslashes without shell expansion.
-Remote path input and local paths on other platforms remain literal.
-For a shared serial Session, `k` toggles checkpoint retention for the next transfer. It starts off
-each time the menu opens; enabling it uses TAR for directories, including `f`/`g`, and rejects
-per-file `u`/`d`. `j` lists retained jobs for this Host/serial endpoint and then prompts for an
-explicit checkpoint ID. Empty input or Escape cancels locally, including the remaining bytes of
-that input batch. Private connections cannot use this checkpoint menu; SSH uses the independent
-`sftp --resume` command. These choices never reconnect, retry, or select a job automatically.
-Transfers perform storage preflight before payload and again before directory extraction. Unknown
-or insufficient capacity fails with an actionable error; see the
-[file-transfer workflow](../getting-started/file-transfer.md) for required tools and estimates.
-During an active shortcut transfer, `Ctrl+C` starts
+receive defaults to local `./<remote-basename>`. During an active shortcut transfer, `Ctrl+C` starts
 a new line and prints the untimestamped prompt `[ChannelTerm] Cancel file transfer? [y/N]:`. The
-worker pauses at its next safe block boundary while the prompt is pending, and the
+worker pauses at its next safe 8 KiB block boundary while the prompt is pending, and the
 `file-transfer` lease remains held so ordinary AI/MCP `terminal_write` calls stay blocked. The
 attachment closes its progress redraw gate before printing the prompt, so a concurrent acknowledged
 block cannot overwrite the question. Only `y` or `Y` confirms cancellation. Printable answers are
 echoed after the prompt's colon even though the terminal is in raw mode. `n`, `N`, Enter, and every
 other character print `[ChannelTerm] File transfer resumed` and let the worker continue. After
-confirmation, the target restores its TTY, non-retained temporary data is removed, the lease is released, and
+confirmation, the target restores its TTY, temporary data is removed, the lease is released, and
 attach prints one timestamped cancellation result with the last confirmed byte counts and
 `Reason: cancelled by user`. After `LEASE_RELEASED`, the Host publishes `FILE_TRANSFER_CANCELLED`
 with `reason: user_cancelled`, `lease_released: true`, the transfer ID, and last confirmed progress.
 It suppresses the transfer worker's intermediate failure report for this confirmed cancellation.
-An attachment hides file-transfer and debug protocol bytes through the Host's lease release cursor,
-including bytes read after the transfer reports completion. When the CLI sees a transfer or
-release event whose acquisition is missing, it warns and hides the uncertain interval from the previous confirmed release
-(or the beginning of the Session). This can also hide ordinary text in that interval. The raw
-Session buffer remains available under its normal retention and access rules.
 Residual console input from the confirming Ctrl+C is ignored; normal attachment input resumes
 after the transfer ends. This feedback is not
 Session output. `Ctrl+] q` does not call `terminal_close`; it leaves this attachment. If that
@@ -1097,45 +604,11 @@ Important errors include a missing Session reference, an offline custom host, a 
 already closed, an invalid target, forbidden target/Session option combinations, host startup
 timeout, MCP tool failure, serial configuration failure, and terminal I/O failure.
 
-The CLI selects the operator route for a management credential and the configured MCP route for an Agent credential. Implicit local clients use
-the independent local management registration selected by `http-host.json`. Set
-`CHANNELTERM_HTTP_AUTH_TOKEN` only for a client that must use an explicit credential, including a
-remote endpoint. Host startup ignores that variable; `CHANNELTERM_HOST_CONFIG_DIR` selects its
-authentication directory. The value must not contain
-whitespace. External MCP clients send `Authorization: Bearer <agent-token>`. Built-in clients
+All Streamable HTTP commands require a Bearer token. ChannelTerm creates and reads the default
+per-user token automatically. Set `CHANNELTERM_HTTP_AUTH_TOKEN` for a Host or built-in CLI client
+that must use an explicitly supplied token, including a remote endpoint. The value must not contain
+whitespace. External clients must send `Authorization: Bearer <token>` themselves. Built-in clients
 refuse cross-origin redirects rather than forwarding the credential to another origin.
-
-## Local status bar
-
-`serial`, `attach`/`connect`, and foreground `ssh` default to `--status-bar=true`.
-The footer requires real interactive stdin/stdout, ANSI support, a known size of at least
-40 columns by 4 rows (at most 1000 each), and a terminal other than `TERM=dumb`.
-Use `--status-bar=false` to retain ordinary presentation. Pipes, redirected output and JSON
-commands receive no footer or extra status polling. This preference is not persisted.
-
-In an ordinary primary screen, the CLI reserves one local bottom row. Shared attachments show a
-bounded target name/reference, controller kind/name, control state, caller-relative input permission,
-AI pause and current operation when present, followed by the `Ctrl+] i` takeover hint (`^] i`).
-Long status text is truncated to available cells. Direct private serial instead identifies its local
-target and lack of shared control; hex view remains read-only. Status observations poll the existing
-public Session list once per second with a 750 ms request deadline. Failures replace stale state
-with unknown; this display never grants input permission, acquires control or renews an operation.
-
-This is a **limited line-mode footer**, not a complete terminal screen emulator. Ordinary text,
-Chinese characters, colors, horizontal editing and line erasure are supported. Before clear-screen,
-absolute positioning, alternate screens, other unsupported controls, complex combining/format
-Unicode or a line filling the rightmost cell, the CLI removes the footer and restores full-screen
-scrolling, then forwards the original bytes. A size change or unavailable geometry also disables it;
-after terminal reflow an old footer may remain in scrollback, since erasing guessed coordinates could
-erase device text. It stays disabled until reattachment. The reason is printed on exit to avoid
-inserting notices during interaction. Exit restores scrolling and flushes any
-incomplete display sequence. Launch from an ordinary primary screen; use the opt-out for other modes.
-
-The coordinator only serializes this CLI's local display. It adds nothing to device writes, Session
-history, MCP reads or stored raw logs, and it does not consume keyboard bytes or replay input.
-It preserves existing SSH PTY dimensions and resize ownership; observers do not gain resize rights.
-Full-screen programs continue without a fixed footer after downgrade. Native IME and terminal-specific
-rendering require the [separate terminal checks](../development/building-and-testing.md#cli-status-bar-checks).
 
 ## `events`
 
@@ -1159,72 +632,7 @@ channelterm events SER-1
 Events carry Session, file-transfer, terminal-command, and debug lifecycle state. They never include terminal bytes and do not
 change `attach`, `terminal_read`, or another observer's cursor.
 
-## `task interrupted`
-
-On the Host account, `channelterm task interrupted` lists managed transfers, desktop SSH file operations executed by that Host, terminal commands,
-U-Boot operations and GDB or RSP tasks whose Host exited before recording the end of cleanup.
-It also lists managed commands, U-Boot operations and managed or external debugger tasks that submitted input and
-ended with an unconfirmed device outcome. Client-executed file leases appear when the Session or
-Host stopped before the client confirmed release. Each JSON row has
-a `task_id`, state `interrupted` and device outcome `unknown`. A live owner in the same directory
-keeps its task private. Inspect the device and any partial results independently. Use
-`channelterm task interrupted acknowledge TASK_ID` to remove one reviewed marker. Inspection
-and acknowledgement use local storage. Starting a new task requires fresh authorization.
-
-Scripts using `file interrupted` should switch to `task interrupted` and read `task_id` in
-place of `transfer_id`. Existing transfer records stay in the same directory.
-[Interruption storage](configuration.md#device-task-interruption-records).
-
 ## `file`
-
-`channelterm file reload --import-grants` applies profile, live Session and saved Channel file grants on the running standalone HTTP Host. Add `--channel-id CHANNEL_ID` to publish only that Channel's saved file rule on its current owner. See its
-[managed transfer grants](configuration.md#managed-file-transfer-grants). The default target uses
-the existing local management credential unless `CHANNELTERM_HTTP_AUTH_TOKEN` is set.
-An explicit endpoint requires that variable to contain a human management credential and accepts
-HTTPS or a numeric loopback HTTP address. The command takes no configuration path. Success takes
-effect immediately for new tasks and requests cancellation of active jobs that lost their grants.
-Invalid configuration or a denied credential leaves the live grant in place.
-
-With `--channel-id`, the Host confirms that it still owns the same registration at
-publication. A different Host or a concurrent handover produces a conflict. To revoke,
-remove the Channel rule from the configuration and run the scoped command. A grant
-requires the active transfer root to match the configured root. Apply intended root
-changes separately with a Host-wide reload. Other Channels and profiles retain their
-published permissions. Check affected task status for cleanup and partial results.
-
-Serial `send` and `receive` accept opt-in `--resumable`. This saves a snapshot/checkpoint for files
-and directories; it requires an absolute device path and additional storage. `file jobs [--json]`
-lists up to 128 incomplete jobs; `--session SESSION` filters by the current Host and serial endpoint.
-The JSON object contains `jobs` with `id`, `name`, `direction`, `kind`, `offset`, `total`, `phase`, and `target_recorded`.
-Human job listings quote filenames with escaped control characters; JSON fields are unchanged.
-`file resume JOB_ID --session SESSION` requires an explicit open serial Session on the saved Host
-and endpoint, and uses the saved wire mode. A fresh lease must identify the original registration or
-carry the same operator-verified saved Channel binding. Version-1 records are inspection-only.
-The command rejects `--wire` and `--resumable` and requires an already open device. Resumable JSON transfer output additionally emits a `checkpoint` record with
-`checkpoint_id` alongside the existing `started`/`verified` records. There are no new MCP tools.
-See the [resume workflow](../getting-started/file-transfer.md#manual-resume-for-serial-files-and-directories)
-for snapshot semantics, cancellation, peer tool requirements and uncertain publication handling.
-After a retained transfer fails or is cancelled, human output reads the saved checkpoint phase and
-confirmed byte count. It prints a literal-quoted command for the named local shell (PowerShell on
-Windows, POSIX shell elsewhere) when another explicit attempt is possible. A `publishing` receipt
-requires manual inspection; a `completed` receipt reports cleanup concerns without suggesting
-resume. Unreadable state is reported as unknown. JSON transfer records are unchanged.
-
-`send` and `receive` accept optional `--json` for desktop integration. Default human output is
-unchanged. JSON mode suppresses the local ANSI progress bar and emits newline-delimited records:
-`{"type":"started","transfer_id":"FL-..."}` after acquiring the Host lease, and
-`{"type":"verified","sha256":"...","resolved_path":"..."}` after verification. A verified
-record alone does not prove lease release: consumers must also wait for successful process exit
-or the Host's matching final result. Failures retain a nonzero exit status and stderr; stderr is
-not a machine-readable protocol. Structured Host events remain the progress authority.
-
-`channelterm file browse [REMOTE_DIRECTORY] --session SESSION [--endpoint URL]` returns one JSON
-object with `path`, `entries` (`name`, `kind`: `file`, `directory`, or `other`), and `truncated`.
-Omitting the directory selects `.` in a temporary child shell; it does not change the interactive
-parent's working directory. The query uses the existing file-transfer lease, never opens a port,
-and requires an idle POSIX shell, `stty`, `sleep`, `od`, and `tr`. It returns at most 256 direct
-children, including hidden entries. Its 30-second deadline is followed by existing bounded recovery.
-See the [file-transfer workflow](../getting-started/file-transfer.md).
 
 Purpose: stream one regular file or directory through an existing shared Session. Files retain
 end-to-end SHA-256 verification; directories use a standard tar stream and staged extraction.
@@ -1241,29 +649,10 @@ Sessions require an explicit selection. `--endpoint` defaults to `http://127.0.0
 `/tmp/cterm/mcp-files/<local-basename>`. An explicit remote path remains authoritative.
 
 The command requires no AI client. It joins an already-open host-owned Session, acquires a temporary
-`file-transfer` lease, and leaves the Session open after confirmed cleanup. It does not open a Serial Transport or
+`file-transfer` lease, and leaves the Session open afterward. It does not open a Serial Transport or
 start a Host itself. The default `attach` workflow starts the local Host when needed.
 
-Both the standalone command and an attachment shortcut require lease renewal and structured
-transfer-event reporting. An attachment missing either capability fails before acquiring a lease.
-When transfer and release both fail, the error includes both causes so the operator can check
-the original Session's ownership and device state.
-
-`--wire base64|raw` defaults to `base64`, requiring peer `base64 -d` and `tr`; explicit `raw`
-retains compatibility for eight-bit links without XON/XOFF. See
-[transfer encoding](../getting-started/file-transfer.md#transfer-encoding-and-compatibility).
-`--directory-mode tar|files` overrides the [local directory preference](configuration.md#toml-schema)
-and affects directories only. With no override, `ask` resolves to TAR without prompting in standalone
-commands; `tar`/`files` use the saved choice. `--config` selects the local preference file.
-`files` copies a staged
-tree without an archive, verifies every file by SHA-256 readback, compares the final manifests,
-and publishes exclusively. It rejects `--resumable`. See
-[directory modes](../getting-started/file-transfer.md#choose-how-to-transfer-a-directory) for tool
-requirements, path/entry limits and cost. Per-file progress includes the current path and verified
-file count; `--json` adds `file_progress` records with `path`, `files_verified`, `files_total`,
-`transferred`, and `total`. Its final `verified` record includes `checksum_scope: "manifest"`
-and `files_verified`. Byte totals exclude directory metadata and wire encoding overhead.
-Both directions use bounded acknowledged blocks and display confirmed progress on one refreshed line.
+Both directions use acknowledged 8 KiB chunks and display confirmed progress on one refreshed line.
 The 20-cell ASCII progress bar includes percentage, transferred and total sizes, speed, and ETA. A
 successful regular-file transfer finishes with `Local SHA-256`, `Remote SHA-256`, `Verify`, and
 `Saved`; cancellation and failure instead finish the progress line and report the last confirmed
@@ -1273,22 +662,12 @@ While the transfer lease is active, other ChannelTerm writers fail immediately. 
 bundled attachment opens a default-No confirmation; only `y` or `Y` cancels. Cancellation waits for
 a safe block boundary, restores the target TTY, removes temporary transfer data, and releases the
 lease before publishing its final result. If bounded recovery cannot restore a usable protocol
-state, or the file-transfer lease expires, ChannelTerm closes the original Host Session. This also
-applies to non-timeout recovery failures such as overwritten output or invalid acknowledgements.
-Closure does not prove remote program exit or TTY restoration; verify and recover device state
-independently before reconnecting. Exact recovery timing
+state, ChannelTerm closes the Host Session and the endpoint must be reopened. Exact recovery timing
 and failure behavior are documented in the
 [file-transfer workflow](../getting-started/file-transfer.md#protocol-and-concurrency-limits).
 
-For a transfer owned by another client, cancellation confirmation has a 30-second Host deadline
-that lease renewal cannot extend. Unanswered requests are withdrawn, allowing only a still-valid
-original transfer to continue. This is not lease expiry and does not close the Session. The CLI
-invalidates its local question at its answer deadline; the next key dismisses the notice without
-becoming device input. A late answer rejected by the Host does not imply that transfer resumed:
-it may have completed or closed. Already accepted cancellation continues through normal cleanup.
-
-The remote shell must provide `mkdir`, `stty`, `dd`, `wc`, `sha256sum`, and `sleep`; default TAR
-directory transfer additionally requires `tar`. The input line must be empty, including any recalled history command.
+The remote shell must provide `mkdir`, `stty`, `dd`, `wc`, `sha256sum`, and `sleep`; directory transfer
+additionally requires `tar`. The input line must be empty, including any recalled history command.
 See the [file-transfer preconditions](../getting-started/file-transfer.md#preconditions) for minimal
 BusyBox compatibility and clearing pending input. A transfer uses one non-interactive child shell.
 Bash removes only the bootstrap's matching history entry; another POSIX shell may retain one
@@ -1301,16 +680,14 @@ and `resolved_path` is the final destination actually saved. For send, the sourc
 destination is on the board; for receive, the source is on the board and the destination is local. A
 completed transfer includes all three fields plus boolean `renamed`; consumers must use
 `resolved_path` for later operations on the saved file. The former `local_path` and `remote_path`
-fields are removed without compatibility aliases. Completion includes `sha256`: a regular-file
-digest, a TAR-stream digest in default directory mode, or a manifest digest with
-`directory_mode: "files"` and `checksum_scope: "manifest"` in per-file mode. The latter also reports
-`files_verified`; progress metadata adds `current_file`, `files_verified`, and `files_total`.
+fields are removed without compatibility aliases. Regular-file completion also includes `sha256`;
+directory completion omits a directory digest.
 
-Regular files use byte-count and SHA-256 verification. By default, directories use staged tar archives; local
+Regular files use byte-count and SHA-256 verification. Directories use staged tar archives; local
 extraction rejects absolute or parent-traversal paths, links, devices, FIFOs, sockets, and other
 special entries. ChannelTerm commits a staged destination only after complete transfer and
-successful extraction. Default directory completion represents verified tar-stream transfer, not a
-stable directory content hash. Per-file mode verifies the tree as described above.
+successful extraction. Directory completion represents verified tar-stream transfer, not a stable
+directory content hash.
 
 Shared attachments observe structured progress while suppressing local rendering of ChannelTerm's
 internal commands, markers, and payload bytes. They continue advancing independent raw-output
@@ -1351,8 +728,6 @@ mismatch, and cancellation. See the focused
 [file-transfer workflow](../getting-started/file-transfer.md) for protocol and recovery constraints.
 
 ## `list`
-
-Session and debugger inventory queries use the authenticated request without creating or renewing a client instance. A delegated CLI invocation retains its original scope.
 
 Purpose: combine local serial discovery, saved profiles, and an optional MCP Session snapshot
 without opening a port or changing configuration.
@@ -1403,11 +778,6 @@ command failure.
 
 ## `mcp`
 
-The standalone Host reads its file service settings from `config.toml`. Reviewed grant entries
-require explicit publication by a human manager on the executing HTTP Host. See
-[configuration](configuration.md#managed-file-transfer-grants). Shutdown cancels and joins accepted
-transfers before closing terminal Sessions. Existing CLI file commands retain their own path access.
-
 Purpose: start a long-running MCP server and own its Session Manager and Device Registry for the
 process lifetime.
 
@@ -1421,7 +791,6 @@ channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--con
 | `--listen` | `127.0.0.1:37099` | TCP listen address used only in HTTP mode. |
 | `--path` | `/mcp` | HTTP handler path; must start with `/`. |
 | `--connection-policy` | configuration, then `ask` | Explicit `ask`, `auto`, or `deny` override. |
-| `--executor-id` | unset | A separately launched HTTP service may reserve the `host_id` in its local `http-host.json` for this process lifetime. Requires a separate catalog. See [Host identity and catalog configuration](configuration.md#saved-channel-catalog). |
 
 Startup loads or creates `config.toml` and `state.json`, starts serial discovery, registers tools,
 and then serves until cancellation or client/process termination. Stdio writes no status text to
@@ -1438,32 +807,14 @@ channelterm mcp --transport http --listen 127.0.0.1:12345 --path /terminal
 
 Important errors include an unsupported transport, path without a leading slash, invalid connection
 policy, invalid configuration or state, initial discovery failure, listen failure, and protocol
-serving failure. On normal stdio EOF or Host process cancellation, shutdown waits for device
-tasks to finish cleanup. After 30 seconds it closes remaining streams to wake blocked I/O.
+serving failure. Normal client EOF and process cancellation are normal shutdowns.
 
-
-### Persistent Host idle policy
-
-By default, a standalone HTTP Host immediately releases an idle Session when its final human
-terminal monitor detaches or ends. Unattended Sessions use the one-second fallback grace.
-Fully idle exit defaults to 30 seconds for a manual launch and three seconds for a desktop
-companion. Persistent HTTP Hosts may explicitly select `--idle-session-timeout 30s` and
-`--idle-exit-timeout 1m`; zero disables the corresponding timeout. Settings/precedence and restrictions
-are in [Host idle policy](configuration.md#host-idle-policy). Attachment-owned Hosts retain their
-original owner-driven lifetime. The source label does not authenticate a user or client.
-
-CLI attach registers a monitor use. Active commands and leases remain protected. A bounded read
-holds the registration for that call. To keep it open between reads, register an instance and an explicit use.
-Plain `list` does not keep devices open. A reclaimed Session cannot be reattached: explicitly open
-its endpoint again. A Host that exits does not wake on HTTP traffic. No input or interrupted command
-is replayed by cleanup, reconnection or a later launch.
 
 ## `gdb-list`
 
 `channelterm gdb-list` queries all unfinished external GDB/RSP bridges in one existing MCP HTTP
 Host. It defaults to the usual local Host endpoint; `--endpoint URL` selects another Host using
-the configured Host credential. Both inventory modes require Host-wide read access. A delegated
-instance scoped to a target or operation cannot enumerate the Host. The command does not start a Host, scan OS ports, query other
+the existing HTTP Bearer authentication. It does not start a Host, scan OS ports, query other
 processes or stdio-only Hosts, or enumerate managed GDB/MI operations and independent gdbservers.
 
 The default table shows `PORT`, `ADDRESS`, `SESSION`, `TARGET`, `STATE`, and the full `BRIDGE` ID.
@@ -1475,8 +826,7 @@ port, then address and bridge ID. Table metadata escapes control characters; JSO
 opaque `session_id`, short `session_ref`, serial `target`, `address`, numeric `port`, `state`,
 `expires_at`, and `auto_keepalive`. The latter two describe the management heartbeat and recent
 helper liveness, not proof of target readiness. Session metadata can be empty during concurrent
-removal (shown as `-` in the table). A Session subsequently registered with the same ID supplies
-no metadata for the old bridge. No owner, connection token, fingerprint, or descriptor is returned.
+removal (shown as `-` in the table). No owner, connection token, fingerprint, or descriptor is returned.
 
 `listening`, `connected`, `disconnected`, and `recovering` bridges remain listed until finalization.
 `closed`, `failed`, and `restored` records are excluded: their addresses are historical. This is a
@@ -1515,84 +865,3 @@ connection failure, or process cancellation ends the helper. It never reports sh
 GDB owns the pipe/helper lifetime. EOF or control loss stops automatic keepalive; management must
 explicitly restore or close the bridge. Manual renewal remains necessary before connection, during
 post-disconnect recovery, or with legacy helpers. All bridges have a 24-hour maximum lifetime. See the [workflow](../getting-started/gdb-debugging.md#external-gdb-over-a-prepared-serial-session).
-
-## Named HTTP clients
-
-`channelterm clients grant-ref CLIENT_ID` prints the current credential generation used in
-terminal read rules and file permissions. It requires local access to the Host registration store.
-A revoked Agent credential has no grant reference. See the [grant example](configuration.md#grant-configuration).
-
-`channelterm clients --help` describes local registration, public JSON listing,
-write admission and removal. New Agents start with write admission disabled.
-`clients grant CL-...` enables write admission subject to the operation's resource and
-control requirements. `clients revoke CL-...` disables it for subsequent requests.
-Work already admitted can continue. Publish a Channel withdrawal on its executing
-Host to cancel affected uses. **AI Integration > Agent identities > Agent permissions**
-changes the same registration setting. Run these commands under the Host's configuration account and
-matching `CHANNELTERM_HOST_CONFIG_DIR`. For example:
-
-```powershell
-channelterm clients add --name "Board debugging agent" --kind agent --credential-file ./agent-token
-channelterm clients list
-```
-
-The new credential file is private output; do not commit or paste it into a
-terminal transcript. Configure the intended MCP client's Authorization header
-from it using that client's secret configuration. A CLI executor may instead
-receive it through `CHANNELTERM_HTTP_AUTH_TOKEN`. `clients remove CL-...` revokes
-future requests without stopping an in-flight operation. The ID is public and
-cannot be used as a credential. See [credential storage and boundaries](configuration.md#independent-http-client-credentials).
-
-### Unified GDB overview (`gdb-list --all`)
-
-`gdb-list --all [--endpoint URL] [--json]` queries `debug_overview` with the same ten-second
-observation deadline and authentication as the bridge port query. The table includes operation
-ID/name, mode, full optional Session ID, independent connection/target/tunnel state, evidence
-source, registered client ID, update time, staleness and role-labelled endpoints. Unknown and
-non-applicable ports remain explicit. JSON returns `{endpoint, observed_at, operations}` with
-the [unified observation contract](mcp-tools.md#unified-debug-observation).
-
-Without `--all`, the existing table, semantics and `{endpoint, bridges}` JSON remain unchanged.
-No query starts a Host, GDB or target connection, renews a lease, or scans ports. A Host lacking
-the new tool returns an error rather than a misleading empty inventory. See the
-[registration workflow](../getting-started/gdb-debugging.md#observe-all-registered-debug-paths).
-
-## Default Session control
-
-Current CLI invocations register instances and supply captured control metadata automatically.
-Agent credentials start a fresh scope for each raw write on current Hosts. Invocation shutdown ends remaining owned
-scopes best-effort. Renewal failure rejects further calls. Host-managed command/transfer leases
-retain their existing recovery boundary. Queued foreground SSH input captures its generation before
-waiting and is discarded after rejection. No old payload is retried under a refreshed generation.
-Unregistered stdio is read-only. See [migration](../getting-started/http-authentication-migration.md#default-controlled-sessions)
-and [control semantics](mcp-tools.md#session-control).
-
-### Human interruption from an attachment
-
-With a current authenticated Host, `Ctrl+] i` captures the full Session ID, control version and
-operation ID, shows the target and asks `[y/N]`. Only `y`/`Y` submits that captured request. Input
-received with the shortcut or confirmation is discarded, including pasted tails. Changing or
-finishing the operation while the question is open cannot retarget the request. Human takeover
-requires a live **user** instance with management permission.
-
-The local dispatcher remains responsive to escape commands during managed commands. While a
-control request is pending it discards ordinary input; `Ctrl+] q` detaches. It queries the original
-result for up to twelve seconds, then leaves uncertain input paused. `Ctrl+] r` queries the same
-original takeover again without repeating the mutation. Successful recovery still requires a
-fresh writable Host observation before local input resumes. An expired/unavailable result is
-unknown, not proof of failure or permission to retry. The key is shown locally; after leaving the
-attachment, an authorized MCP reader can query it while Host retention lasts.
-
-The controlling instance uses `Ctrl+] a` to confirm allowing **new** AI operations. A different instance must explicitly take over first. It never restarts a cancelled
-operation or restores discarded input. Ordinary Ctrl+C retains its existing behavior. During a
-file transfer owned by this local attachment, `Ctrl+] i` opens the existing safe file-cancellation
-confirmation, just like its existing Ctrl+C path; this cancels that transfer rather than acquiring
-a persistent human pause. Finish recovery before a later Session takeover. Direct private serial
-input reports these shared-control shortcuts unavailable.
-
-Managed command, serial-transfer and debug takeover follows the Host recovery contract. Unknown
-external work or unconfirmed recovery can isolate the original Session. Attach reports cleanup in
-progress, confirmed closure, failure or unknown outcome and keeps input paused on failure. Neither closure nor a
-recovery result proves that remote background jobs or a reboot stopped. Dedicated SFTP/SCP
-commands retain their existing process cancellation on their private connection and never send
-Ctrl+C into the shared terminal.

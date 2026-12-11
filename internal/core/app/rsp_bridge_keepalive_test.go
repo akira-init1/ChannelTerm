@@ -50,7 +50,7 @@ func TestRSPBridgeIdleFiveMinutes(t *testing.T) {
 func liveBridge(t *testing.T) (*Application, *fakeConnectedSession, *bridgeRun, func()) {
 	t.Helper()
 	a, s := bridgeFixture(t)
-	result, err := a.StartRSPBridge(WithLocalOperator(t.Context()), bridgeRequest())
+	result, err := a.StartRSPBridge(context.Background(), bridgeRequest())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,10 +87,10 @@ func TestRSPBridgeAutomaticRenewalRequiresLiveControl(t *testing.T) {
 	if status := r.snapshot(); status.AutoKeepalive || !status.ExpiresAt.Equal(before) {
 		t.Fatalf("disconnected bridge auto-renewed: %+v", status)
 	}
-	if _, err := a.WriteSession(WithLocalOperator(context.Background()), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe")}); !errors.Is(err, ErrSessionBusy) {
+	if _, err := a.WriteSession(context.Background(), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe")}); !errors.Is(err, ErrSessionBusy) {
 		t.Fatalf("disconnect opened shell writes: %v", err)
 	}
-	if status, err := a.RenewRSPBridge(WithLocalOperator(t.Context()), r.id, bridgeTestOwner); err != nil || !status.ExpiresAt.After(before) {
+	if status, err := a.RenewRSPBridge(r.id, bridgeTestOwner); err != nil || !status.ExpiresAt.After(before) {
 		t.Fatalf("legacy explicit renewal failed: %+v %v", status, err)
 	}
 }
@@ -128,7 +128,7 @@ func TestRSPBridgeLeaseFailureAndMaximumFailClosed(t *testing.T) {
 			}
 			r.op.Unlock()
 			if mode == "explicit-renew" {
-				if _, err := a.RenewRSPBridge(WithLocalOperator(t.Context()), r.id, bridgeTestOwner); err == nil {
+				if _, err := a.RenewRSPBridge(r.id, bridgeTestOwner); err == nil {
 					t.Fatal("revived expired internal lease")
 				}
 			} else {
@@ -140,78 +140,10 @@ func TestRSPBridgeLeaseFailureAndMaximumFailClosed(t *testing.T) {
 			if s.State() != session.StateClosed {
 				t.Fatal("expiry retained open serial Session")
 			}
-			if _, err := a.WriteSession(WithLocalOperator(context.Background()), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe")}); err == nil {
+			if _, err := a.WriteSession(context.Background(), s.ID(), session.WriteRequest{Actor: session.ActorUser, Data: []byte("unsafe")}); err == nil {
 				t.Fatal("expiry enabled ordinary writes")
 			}
 		})
-	}
-}
-
-func TestQueuedBridgeRenewalCannotChangeDeadlinesAfterRevocation(t *testing.T) {
-	a, target := bridgeFixture(t)
-	agent := controlTestWriter(t, a, target.ID())
-	setFixtureBridgeGrant(t, a, agent, target.ID(), credentialGeneration(agent))
-	idle, err := a.SessionControlProof(agent, target.ID())
-	if err != nil {
-		t.Fatal(err)
-	}
-	active, err := a.BeginControl(agent, target.ID(), idle)
-	if err != nil {
-		t.Fatal(err)
-	}
-	writer := WithControlProof(agent, controlProof(active))
-	start, err := a.StartRSPBridge(writer, bridgeRequest())
-	if err != nil {
-		t.Fatal(err)
-	}
-	run := a.bridges.runs[start.Status.BridgeID]
-	for _, denied := range []context.Context{t.Context(), WithClientAccess(writer, ClientAccess{}), WithControlProof(agent, idle)} {
-		if status, err := a.RenewRSPBridge(denied, run.id, bridgeTestOwner); err == nil || status != (BridgeStatus{}) {
-			t.Fatalf("denied renewal: %+v, %v", status, err)
-		}
-	}
-	original, ok, err := a.LeaseStatus(run.reference)
-	if err != nil || !ok {
-		t.Fatal("missing original lease", err)
-	}
-	// Hold the same gate used by a competing Session write. Publish and lift
-	// the manual-only policy before allowing the queued renewal to enter.
-	gate, releaseGate := a.leases.borrowGate(target.ID())
-	defer releaseGate()
-	gate.Lock()
-	done := make(chan error, 1)
-	go func() {
-		_, err := a.RenewRSPBridge(writer, run.id, bridgeTestOwner)
-		done <- err
-	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		a.access.mu.Lock()
-		waiting := len(a.access.calls) > 0
-		a.access.mu.Unlock()
-		if waiting {
-			break
-		}
-		if time.Now().After(deadline) {
-			gate.Unlock()
-			<-done
-			t.Fatal("renewal did not register with the original endpoint")
-		}
-		time.Sleep(time.Millisecond)
-	}
-	a.applyConnectionPolicy(run.connection, true)
-	a.applyConnectionPolicy(run.connection, false)
-	gate.Unlock()
-	if err := <-done; !errors.Is(err, ErrManualOnly) {
-		t.Fatalf("queued renewal: %v", err)
-	}
-	after, ok, err := a.LeaseStatus(run.reference)
-	if err != nil || !ok || !after.ExpiresAt.Equal(original.ExpiresAt) || run.snapshot() != start.Status || target.State() != session.StateOpen {
-		t.Fatalf("denied renewal affected the live bridge: %+v %+v %v", after, run.snapshot(), err)
-	}
-	renewed, err := a.RenewRSPBridge(writer, run.id, bridgeTestOwner)
-	if err != nil || !renewed.ExpiresAt.After(start.Status.ExpiresAt) {
-		t.Fatalf("fresh authorized renewal: %+v, %v", renewed, err)
 	}
 }
 
@@ -223,7 +155,7 @@ func TestRSPBridgeManualRenewalCappedByMaximum(t *testing.T) {
 	maximum := r.status.MaxExpiresAt
 	r.mu.Unlock()
 	r.op.Unlock()
-	status, err := a.RenewRSPBridge(WithLocalOperator(t.Context()), r.id, bridgeTestOwner)
+	status, err := a.RenewRSPBridge(r.id, bridgeTestOwner)
 	if err != nil || !status.ExpiresAt.Equal(maximum) {
 		t.Fatalf("uncapped renewal: %+v %v", status, err)
 	}

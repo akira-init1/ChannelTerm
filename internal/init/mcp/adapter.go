@@ -41,16 +41,6 @@ type Endpoint struct {
 	// URL and Headers describe a Streamable HTTP server.
 	URL     string
 	Headers map[string]string
-	// ExampleName and TokenVariable select an identity-specific manual configuration.
-	ExampleName   string
-	TokenVariable string
-}
-
-func (e Endpoint) exampleName() string {
-	if e.ExampleName != "" {
-		return e.ExampleName
-	}
-	return serverName
 }
 
 // DefaultEndpoint returns the local stdio configuration installed by init.
@@ -111,7 +101,7 @@ type Adapter interface {
 	Detect() (bool, error)
 	HasChannelTerm() (bool, error)
 	Example(Endpoint) (string, error)
-	InstallStdio() (InstallResult, error)
+	Install(Endpoint) (InstallResult, error)
 }
 
 // Options supplies locations and executable lookup to NewAdapters. Empty
@@ -286,22 +276,14 @@ func writeTOML(path string, root map[string]any) error {
 // atomicWrite keeps a parseable original configuration in place until a
 // complete, synchronized replacement is ready in the same directory. The
 // deferred cleanup removes only a failed temporary file, never the original.
-func atomicWrite(path string, data []byte) error {
-	return writeConfigAtomic(path, data, false)
-}
-
-// writeConfigAtomic optionally restricts the newly credential-bearing replacement
-// to owner read/write. Legacy installation retains its existing permission policy.
-func writeConfigAtomic(path string, data []byte, private bool) (err error) {
+func atomicWrite(path string, data []byte) (err error) {
 	directory := filepath.Dir(path)
 	if err := os.MkdirAll(directory, 0o700); err != nil {
 		return fmt.Errorf("create configuration directory: %w", err)
 	}
 	mode := os.FileMode(0o600)
 	if info, statErr := os.Stat(path); statErr == nil {
-		if !private {
-			mode = info.Mode().Perm()
-		}
+		mode = info.Mode().Perm()
 	} else if !errors.Is(statErr, os.ErrNotExist) {
 		return statErr
 	}

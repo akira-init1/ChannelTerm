@@ -43,11 +43,10 @@ func (*openCodeAdapter) Example(endpoint Endpoint) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return jsonExample(map[string]any{"mcp": map[string]any{"servers": map[string]any{endpoint.exampleName(): entry}}})
+	return jsonExample(map[string]any{"mcp": map[string]any{"servers": map[string]any{serverName: entry}}})
 }
 
-func (a *openCodeAdapter) InstallStdio() (InstallResult, error) {
-	endpoint := DefaultEndpoint()
+func (a *openCodeAdapter) Install(endpoint Endpoint) (InstallResult, error) {
 	root, err := readJSON(a.path)
 	if err != nil {
 		return InstallResult{Path: a.path}, err

@@ -60,7 +60,7 @@ func TestAdaptersInstallPreservesExistingConfigurationAndIsIdempotent(t *testing
 			path := adapterPath(t, adapter)
 			writeAdapterFixture(t, adapter, path)
 
-			first, err := adapter.InstallStdio()
+			first, err := adapter.Install(DefaultEndpoint())
 			if err != nil {
 				t.Fatalf("Install() error = %v", err)
 			}
@@ -69,7 +69,7 @@ func TestAdaptersInstallPreservesExistingConfigurationAndIsIdempotent(t *testing
 			}
 			assertAdapterConfiguration(t, adapter, path)
 
-			second, err := adapter.InstallStdio()
+			second, err := adapter.Install(DefaultEndpoint())
 			if err != nil {
 				t.Fatalf("second Install() error = %v", err)
 			}
@@ -102,7 +102,7 @@ func TestAdaptersLeaveInvalidConfigurationUnchanged(t *testing.T) {
 				t.Fatalf("WriteFile() error = %v", err)
 			}
 
-			if _, err := adapter.InstallStdio(); err == nil {
+			if _, err := adapter.Install(DefaultEndpoint()); err == nil {
 				t.Fatal("Install() succeeded for invalid configuration")
 			}
 			after, err := os.ReadFile(path)

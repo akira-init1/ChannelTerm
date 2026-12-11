@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
+	"github.com/akira-init1/ChannelTerm/internal/core/transport"
 )
 
 const (
@@ -38,12 +39,16 @@ const (
 )
 
 var (
-	// ErrNotOpen is returned when stream I/O is requested outside StateOpen.
+	// ErrNotOpen is returned when stream I/O is requested before a session opens
+	// or after it has closed.
 	ErrNotOpen = errors.New("session is not open")
 	// ErrInvalidID is returned when creating a session without an ID.
 	ErrInvalidID = errors.New("session ID must not be empty")
-	// ErrNilChannel is returned when constructing a Session without a Channel.
-	ErrNilChannel = errors.New("session channel must not be nil")
+	// ErrNilTransport is returned when creating a session without a transport.
+	ErrNilTransport = errors.New("session transport must not be nil")
+	// ErrNilChannel is returned when a Transport reports a successful connection
+	// without transferring an established Channel.
+	ErrNilChannel = errors.New("session transport returned a nil channel")
 	// ErrInvalidActor is returned when a write request has no recognized source.
 	ErrInvalidActor = errors.New("session write actor is invalid")
 )
@@ -79,36 +84,35 @@ func (actor Actor) Valid() bool {
 // describes the operation source recorded by Session activity; it does not alter
 // the bytes passed to the underlying Channel.
 type WriteRequest struct {
-	// Client is trusted adapter provenance; it is never sent to the Channel.
-	Client ClientIdentity
-	Actor  Actor
-	Data   []byte
-	// BeforeWrite checks whether this payload may continue, including after a
-	// short Channel write. It runs under write serialization and must not perform
-	// I/O or reenter that serialization. A failure preserves the confirmed prefix.
-	BeforeWrite func() error `json:"-"`
+	Actor Actor
+	Data  []byte
 }
 
 // SessionState describes the lifecycle stage of a Session.
 type SessionState uint8
 
 const (
+	// StateNew indicates that the Session has a Transport but no Channel yet.
+	StateNew SessionState = iota
+	// StateConnecting indicates that Connect is establishing a Channel.
+	StateConnecting
 	// StateOpen indicates that stream I/O can be forwarded to Channel.
-	StateOpen SessionState = iota + 1
+	StateOpen
 	// StateClosing indicates that Close has started and I/O is no longer allowed.
 	StateClosing
 	// StateClosed indicates that Close has finished and cannot run again.
 	StateClosed
-	// StateFailed indicates that the Channel reader has failed.
+	// StateFailed indicates that Connect or the Channel reader has failed.
 	StateFailed
 )
-
-// OwnsEndpoint reports whether an established Session still reserves its endpoint.
-func (s SessionState) OwnsEndpoint() bool { return s == StateOpen || s == StateClosing }
 
 // String returns the stable lowercase form of a SessionState for diagnostics.
 func (s SessionState) String() string {
 	switch s {
+	case StateNew:
+		return "new"
+	case StateConnecting:
+		return "connecting"
 	case StateOpen:
 		return "open"
 	case StateClosing:
@@ -249,18 +253,18 @@ func WithEventBufferCapacity(events int) Option {
 // appends output to receive, allowing slow clients to wait without blocking
 // Channel.Read.
 type Core struct {
-	id       string
-	channel  channel.Channel
-	receive  *receiveBuffer
-	activity *activityBuffer
-	events   *eventBuffer
+	id        string
+	transport transport.Transport
+	channel   channel.Channel
+	receive   *receiveBuffer
+	activity  *activityBuffer
+	events    *eventBuffer
 
 	mu              sync.Mutex
 	writeMu         sync.Mutex
 	inputPending    bool
 	state           SessionState
 	closeErr        error
-	closeDone       chan struct{}
 	readerDone      chan struct{}
 	readerStop      chan struct{}
 	managerDone     chan struct{}
@@ -268,18 +272,20 @@ type Core struct {
 	reapByManager   bool
 }
 
-// New starts a Session on an established stream. On success Core
-// owns the Channel and its reader. On error the caller retains the Channel.
-func New(id string, stream channel.Channel, options ...Option) (*Core, error) {
+// New creates a Core in StateNew with a fixed-capacity receive buffer.
+//
+// id becomes the stable Session identifier and Manager registration key. source
+// is used once by Connect to establish the Channel that Core owns until Close.
+// options may change the default receive-output, activity-event count, activity
+// payload byte, or structured event capacity.
+func New(id string, source transport.Transport, options ...Option) (*Core, error) {
 	if id == "" {
 		return nil, ErrInvalidID
 	}
-	if isNilChannel(stream) {
-		return nil, ErrNilChannel
+	if isNilTransport(source) {
+		return nil, ErrNilTransport
 	}
-	if stream.State() != channel.StateOpen {
-		return nil, channel.ErrNotOpen
-	}
+
 	cfg := config{
 		receiveBufferCapacity:      DefaultReceiveBufferSize,
 		activityBufferCapacity:     DefaultActivityBufferCapacity,
@@ -306,20 +312,33 @@ func New(id string, stream channel.Channel, options ...Option) (*Core, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Core{
+	return &Core{
 		id:          id,
+		transport:   source,
 		receive:     receive,
 		activity:    activity,
 		events:      events,
-		state:       StateOpen,
-		channel:     stream,
-		readerDone:  make(chan struct{}),
+		state:       StateNew,
 		readerStop:  make(chan struct{}),
 		managerDone: make(chan struct{}),
-		closeDone:   make(chan struct{}),
+	}, nil
+}
+
+// isNilTransport detects both a nil interface and an interface containing a
+// typed nil pointer. The latter would otherwise pass a direct interface-nil
+// comparison and panic later when Core invokes a Transport method.
+func isNilTransport(source transport.Transport) bool {
+	if source == nil {
+		return true
 	}
-	go s.readLoop(s.readerDone)
-	return s, nil
+
+	value := reflect.ValueOf(source)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+	default:
+		return false
+	}
 }
 
 // ID returns the stable identifier supplied to New.
@@ -330,6 +349,60 @@ func (s *Core) State() SessionState {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.state
+}
+
+// Connect asks the Transport to establish a Channel and starts its output reader.
+//
+// ctx controls the connection attempt. Core checks ctx before calling
+// Transport.Connect and passes it to Transport so cancellation and deadlines
+// can interrupt protocol-specific connection work. A pre-cancelled ctx does
+// not call Transport and moves Core directly to StateFailed.
+//
+// Connect may run only once, while Core is in StateNew. It records StateFailed
+// when ctx is cancelled or Transport returns an error, and otherwise moves to
+// StateOpen before starting the dedicated reader goroutine. Connect must not run
+// concurrently with Close because the caller owns the connection lifecycle.
+func (s *Core) Connect(ctx context.Context) error {
+	s.mu.Lock()
+	if s.state != StateNew {
+		state := s.state
+		s.mu.Unlock()
+		return fmt.Errorf("cannot connect session in %s state", state)
+	}
+	if err := ctx.Err(); err != nil {
+		s.state = StateFailed
+		s.receive.close(err)
+		s.activity.close(err)
+		s.events.close(err)
+		s.mu.Unlock()
+		return err
+	}
+	s.state = StateConnecting
+	s.mu.Unlock()
+
+	stream, err := s.transport.Connect(ctx)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err != nil {
+		s.state = StateFailed
+		s.receive.close(err)
+		s.activity.close(err)
+		s.events.close(err)
+		return err
+	}
+	if isNilChannel(stream) {
+		s.state = StateFailed
+		s.receive.close(ErrNilChannel)
+		s.activity.close(ErrNilChannel)
+		s.events.close(ErrNilChannel)
+		return ErrNilChannel
+	}
+	s.channel = stream
+	s.state = StateOpen
+	s.readerDone = make(chan struct{})
+	go s.readLoop(s.readerDone)
+	return nil
 }
 
 // isNilChannel detects a typed nil returned through the Channel interface.
@@ -432,7 +505,8 @@ func (s *Core) PublishEvent(event Event) {
 // serializes the complete short-write retry loop so concurrent callers cannot
 // interleave their payload bytes. Close does not acquire writeMu: closing the
 // Channel instead releases an in-flight write, avoiding a lifecycle lock
-// cycle. Once the Session leaves StateOpen, Write returns ErrNotOpen.
+// cycle. Write returns ErrNotOpen rather than invoking Channel before Connect
+// or after Close.
 func (s *Core) Write(request WriteRequest) (int, error) {
 	if !request.Actor.Valid() {
 		return 0, fmt.Errorf("%w: %q", ErrInvalidActor, request.Actor)
@@ -448,12 +522,6 @@ func (s *Core) Write(request WriteRequest) (int, error) {
 
 	written := 0
 	for len(p) > 0 {
-		if request.BeforeWrite != nil {
-			if err := request.BeforeWrite(); err != nil {
-				s.recordWriteActivity(timestamp, request, written)
-				return written, err
-			}
-		}
 		n, err := s.channel.Write(p)
 		if n > len(p) {
 			n = len(p)
@@ -494,7 +562,6 @@ func (s *Core) recordWriteActivity(timestamp time.Time, request WriteRequest, wr
 	s.activity.append(SessionEvent{
 		Timestamp: timestamp,
 		Actor:     request.Actor,
-		Client:    request.Client,
 		Operation: OperationWrite,
 		Data:      request.Data[:written],
 	})
@@ -503,7 +570,8 @@ func (s *Core) recordWriteActivity(timestamp time.Time, request WriteRequest, wr
 // Resize forwards a terminal dimension change when the Channel supports it.
 //
 // cols is the terminal width in character columns and rows is the terminal
-// height in character rows. Resize returns ErrNotOpen once the Session leaves StateOpen.
+// height in character rows. Resize returns ErrNotOpen before Connect or after
+// Close so an unavailable Channel never receives a stale terminal-size request.
 func (s *Core) Resize(cols, rows uint16) error {
 	if !s.isOpen() {
 		return ErrNotOpen
@@ -602,8 +670,8 @@ func (s *Core) handleReadError(err error) {
 //
 // Close first wakes output consumers, then closes Channel to unblock its
 // reader, waits for that goroutine to exit, and finally releases the retained
-// buffer memory. Concurrent and subsequent closes return the original result
-// after cleanup finishes so callers cannot report an unconfirmed release.
+// buffer memory. Sequential calls after StateClosed return the original close
+// result so cleanup errors remain observable.
 func (s *Core) Close() error {
 	s.mu.Lock()
 	if s.state == StateClosed {
@@ -613,8 +681,7 @@ func (s *Core) Close() error {
 	}
 	if s.state == StateClosing {
 		s.mu.Unlock()
-		<-s.closeDone
-		return s.closeErr
+		return nil
 	}
 	s.state = StateClosing
 	done := s.readerDone
@@ -625,8 +692,13 @@ func (s *Core) Close() error {
 	s.activity.close(io.EOF)
 	s.events.close(io.EOF)
 	close(stop)
-	err := s.channel.Close()
-	<-done
+	var err error
+	if s.channel != nil {
+		err = s.channel.Close()
+	}
+	if done != nil {
+		<-done
+	}
 	s.receive.release()
 	s.activity.release()
 	s.events.release()
@@ -634,7 +706,6 @@ func (s *Core) Close() error {
 	s.mu.Lock()
 	s.closeErr = err
 	s.state = StateClosed
-	close(s.closeDone)
 	s.mu.Unlock()
 	s.signalManagerDone()
 	return err

@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 	"github.com/pkg/sftp"
 	gossh "golang.org/x/crypto/ssh"
@@ -23,52 +22,6 @@ import (
 
 func fileServer(t *testing.T, stall bool) sshtransport.Config {
 	return fileServerWithHandler(t, stall, nil)
-}
-
-func TestSSHExecutionOwnershipCoversShellAndDedicatedFiles(t *testing.T) {
-	cache := t.TempDir()
-	t.Setenv("XDG_CACHE_HOME", cache)
-	t.Setenv("LOCALAPPDATA", cache)
-	ctx := WithLocalOperator(t.Context())
-	cfg := fileServer(t, false)
-	owner := managedTestApplication(t, t.TempDir(), cfg)
-	other := managedTestApplication(t, t.TempDir(), cfg)
-	profile := config.FileTransferSSH{User: cfg.User, Host: cfg.Host, Port: cfg.Port, PrivateKey: cfg.PrivateKeyPath, KnownHosts: cfg.KnownHostsPath}
-	open := func() *sshtransport.Files {
-		t.Helper()
-		transport, err := owner.managedSSHTransport(profile, "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		f, err := transport.OpenFiles(ctx, "sftp")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = f.Close() })
-		return f
-	}
-	first, last := open(), open()
-	q := SSHFilesRequest{Config: cfg, Protocol: "sftp", Operation: "stat", Remote: "/"}
-	deny := func() {
-		t.Helper()
-		if _, err := RunSSHFiles(ctx, q); !errors.Is(err, config.ErrChannelOwned) {
-			t.Fatalf("dedicated file admission: %v", err)
-		}
-		if _, err := other.OpenSSH(ctx, OpenSSHRequest{Config: cfg}); !errors.Is(err, config.ErrChannelOwned) {
-			t.Fatalf("shell admission: %v", err)
-		}
-	}
-	deny()
-	if err := first.Close(); err != nil {
-		t.Fatal(err)
-	}
-	deny()
-	if err := last.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := RunSSHFiles(ctx, q); err != nil {
-		t.Fatal("successor failed to open verified peer", err)
-	}
 }
 
 // fileServerWithHandler allows SFTP or SCP wire-level fixtures while
@@ -288,11 +241,8 @@ func TestSFTPFileOperations(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(destination, "empty")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := call("put", "/uploaded/zero", filepath.Join(tree, "zero"), "", false, false); !errors.Is(err, os.ErrExist) {
-		t.Fatalf("overwrite refusal must preserve ErrExist: %v", err)
-	}
-	if _, err := call("get", "/uploaded/zero", filepath.Join(tree, "zero"), "", false, false); !errors.Is(err, os.ErrExist) {
-		t.Fatalf("local overwrite refusal: %v", err)
+	if _, err := call("put", "/uploaded/zero", filepath.Join(tree, "zero"), "", false, false); err == nil {
+		t.Fatal("overwrote without opt-in")
 	}
 	if _, err := call("put", "/uploaded/zero", filepath.Join(tree, "zero"), "", false, true); err != nil {
 		t.Fatal(err)

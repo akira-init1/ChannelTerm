@@ -15,6 +15,19 @@ const maxSessionIDAttempts = 4
 // ErrSessionIDExhausted is returned only when generated Session IDs collide repeatedly.
 var ErrSessionIDExhausted = errors.New("could not allocate a unique session ID")
 
+// ConnectedSession is an unregistered Session candidate that can establish
+// its Transport. A Transport-specific open service retains ownership until a
+// successful candidate is transferred to the shared Manager.
+type ConnectedSession interface {
+	session.Session
+	// Connect establishes the candidate's Transport and starts its Session I/O.
+	//
+	// ctx controls cancellation and deadlines for protocol-specific connection
+	// work. The opening service retains ownership after success until Manager
+	// registration, and remains responsible for closing the candidate on error.
+	Connect(context.Context) error
+}
+
 type sessionIDGenerator func() (string, error)
 
 // allocateSessionID returns an opaque ID that is not currently owned by
@@ -48,7 +61,7 @@ func newSessionID() (string, error) {
 // closeSessionCandidate preserves an opening failure while releasing an
 // unregistered candidate. description identifies the Transport-specific
 // resource in the joined cleanup error.
-func closeSessionCandidate(primary error, candidate session.Session, description string) error {
+func closeSessionCandidate(primary error, candidate ConnectedSession, description string) error {
 	if err := candidate.Close(); err != nil {
 		return errors.Join(primary, fmt.Errorf("close incomplete %s: %w", description, err))
 	}

@@ -3,7 +3,6 @@
 package terminalinput
 
 import (
-	"bytes"
 	"context"
 	"os"
 	"unicode/utf16"
@@ -14,7 +13,7 @@ import (
 
 // Read input records directly so Ctrl+C is local cancellation and a bounded
 // wait can observe ctx. No blocked ReadConsole or worker survives the prompt.
-func promptByteReader(ctx context.Context, input *os.File, navigation bool) func() (byte, error) {
+func promptByteReader(ctx context.Context, input *os.File) func() (byte, error) {
 	handle := windows.Handle(input.Fd())
 	source := win32ConsoleEventSource{handle: handle}
 	var pending []byte
@@ -57,16 +56,6 @@ func promptByteReader(ctx context.Context, input *os.File, navigation bool) func
 			}
 			value := record.key.unicodeChar
 			if value == 0 {
-				if navigation {
-					// Console arrow records have a virtual key but no text.
-					repeats := max(1, int(record.key.repeatCount))
-					switch record.key.virtualKeyCode {
-					case windowsVirtualKeyUp:
-						pending = bytes.Repeat([]byte("\x1b[A"), repeats)
-					case windowsVirtualKeyDown:
-						pending = bytes.Repeat([]byte("\x1b[B"), repeats)
-					}
-				}
 				continue
 			}
 			if value >= 0xD800 && value <= 0xDBFF {

@@ -8,8 +8,6 @@ markers. `terminal_enter_uboot` watches raw bytes inside the Host, avoiding mode
 short countdown window. Its [contract](../reference/mcp-tools.md#terminal_enter_uboot) includes
 board-dependent arguments and limits.
 
-For an Agent, the executing Host must publish `uboot` for this serial registration. Reboot mode also needs `exec` and raw diagnostic capture needs `read`. See [terminal permissions](../reference/configuration.md#saved-channel-terminal-permissions).
-
 Prepare these settings before resetting the board. Read retained output with `terminal_read`
 (hex/base64 if it is not valid UTF-8), or reuse settings verified for the same board and firmware.
 The caller or AI client selects the arguments; the tool does not discover them or pause to ask
@@ -47,14 +45,13 @@ Do not use reboot mode in U-Boot, a foreground program, or with an unsubmitted h
 
 Only `status: "entered"` confirms the fresh prompt. `boot_started` means the observed window was
 missed; timeout, dropped output or write failure is not success. Do not automatically reboot again.
-After a failed write with submitted bytes, reverify the device and open a fresh Session. Check the operation ID with `channelterm task interrupted` if the device outcome is unknown.
-Cancellation stops this operation on a healthy shared Session; an already sent reboot can
+Cancellation stops this operation without closing the shared Session; an already sent reboot can
 still proceed. Normal U-Boot commands use raw terminal writes, not Bash-only `terminal_exec`.
 
 Set `diagnostics: "capture"` only when retaining raw terminal contents is intended. Completion
-events carry the diagnostic ID if a cancelled MCP request loses its response. Download with the
-original credential, or from the original delegated instance for a delegated operation.
-For example, a caller using the same credential in WSL can save its archive with:
+events also contain the diagnostic ID, so another observer can recover it after a cancelled MCP
+request whose response is no longer delivered. A returned
+diagnostic ID can be downloaded on the caller's machine, including WSL:
 
 ```powershell
 channelterm diagnostics --diagnostic-id DIAG-EXAMPLE --output boot-evidence.zip --endpoint http://127.0.0.1:37099/mcp
@@ -73,40 +70,7 @@ operation capture times describe Host observation, not exact UART arrival. Revie
 contents before sharing. An error response must be checked through `isError` before parsing text;
 use hex/base64 for ordinary reads during boot and preserve cursors across timeouts.
 
-### Electron operation panel
-
-Attach the intended open serial Session, then choose **Terminal > Enter U-Boot…**.
-An updated HTTP Host must advertise cancellable U-Boot requests; older Hosts leave this action
-unavailable. The panel starts with manual-reset mode and empty board-specific settings. Enter the
-verified literal countdown, exact prompt, one boot-start marker per line, and interrupt HEX pairs.
-Settings are transient and are not saved as connection defaults. Raw diagnostic capture is opt-in.
-
-**Review and start** opens a native confirmation showing the full Session ID and exact settings;
-Cancel is the default. For manual reset, wait until this attempt reports that its observer is ready
-before performing the authorized reset. Readiness from another client or an earlier attempt is not
-accepted. Reboot mode additionally requires an explicit command and confirmation of idle Bash;
-its ready message does not invite a second manual reset.
-
-**Stop attempt** cancels only this request and sends no recovery keys. Closing its window also
-cancels the request while leaving a healthy shared Session available. Cancellation cannot undo a submitted
-reboot, and loss of the response can leave the outcome unknown. Inspect current board state before
-starting another explicit attempt. Only the fresh-prompt success message confirms entry. When
-available, **Save diagnostic archive…** downloads the retained evidence through the existing
-verified native-save flow; capture failures and partial operation results remain visible.
-
-**Human takeover** is a different operation from **Stop attempt**. U-Boot currently has no
-verified interactive-shell recovery path in the Host's control coordinator. Taking over an active
-U-Boot operation therefore isolates the captured Session. The result reports `session_closed` only after confirmed cleanup. The interrupted panel may show an unconfirmed outcome because its response
-was lost. Query the original takeover result, inspect the board independently, and reconnect only
-when appropriate; neither a closed connection nor reopening it proves that boot stopped. See the
-[shared control workflow](shared-session.md#interrupt-an-operation-and-take-control).
-
 ## Find a port
-
-On Unix, the list includes matching character devices even while another process
-holds the port. Some drivers also create nodes for unused UARTs. Selecting a
-listed port can therefore report busy or unavailable. Listing does not apply
-serial settings.
 
 List currently detected serial targets without querying MCP:
 
@@ -155,7 +119,7 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 - `Ctrl+] t` toggles local-only `[HH:MM:SS]` timestamps before recognized shell prompts. It is off
   by default and does not timestamp ordinary output or change Session data.
 - `Ctrl+] f` is available only in a shared `attach`. Private `serial`, `connect`, and
-  `attach TARGET --private` connections report that file transfer requires shared attach. See
+  `attach --private` connections report that file transfer requires shared attach. See
   [file transfer](file-transfer.md) for the shared workflow.
 - `Ctrl+] Esc` cancels local escape mode without sending a byte to the remote terminal, reports
   `[ChannelTerm] Escape cancelled` locally, and returns subsequent input to normal remote
@@ -163,48 +127,6 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 
 Use `--wake` only when a known, already-running shell is idle without a prompt. It sends exactly one
 carriage return after a new connection succeeds. It is not enabled by default.
-
-## Character encoding, description, and hexadecimal view
-
-Serial bytes have no inherent character set. Select the encoding used by the device's shell:
-
-```powershell
-channelterm attach COM8 --baud 115200 --encoding gbk --description "Debug console"
-channelterm attach SER-1 --encoding gb18030
-channelterm attach SER-1 --view hex
-```
-
-`serial`, `connect`, and `attach` accept `--encoding NAME` (default `utf-8`),
-`--view text|hex` (default `text`), and `--description`. These are local invocation settings,
-not serial electrical parameters or shared Session metadata. `--save` does not persist them.
-The description is a single line, up to 512 UTF-8 bytes, without control characters.
-
-Supported terminal encodings are ASCII, UTF-8, GBK, GB18030, Big5 (including HKSCS),
-Shift_JIS, EUC-JP, EUC-KR, Windows-874, Windows-1250 through Windows-1258,
-ISO-8859-1 through ISO-8859-10 and ISO-8859-13 through ISO-8859-16, KOI8-R/U,
-and CP437/850/866. Names are case-insensitive. Common aliases include `utf8`, `us-ascii`,
-`cp936`, `cp950`, `sjis`, `cp932`, `cp949`, `cp1252`, `latin1`, and `ibm437`.
-CLI help lists canonical values. UTF-16/32 and stateful encodings such as ISO-2022-JP
-are not enabled. ISO-8859-11 is not offered; Thai Windows-874 is a separate supported encoding.
-ASCII rejects non-ASCII input and displays invalid received bytes as replacement characters.
-ISO-8859-1 retains its C1 mappings rather than silently aliasing to Windows-1252.
-
-These are transport-independent attachment settings: for example,
-`channelterm attach SSH-1 --encoding shift_jis` uses the same client codec. They do not
-change the remote shell locale or SSH transport. Encoding-specific glyph availability still
-depends on the local terminal font.
-
-Text mode decodes received legacy bytes for the local UTF-8 console and encodes typed
-UTF-8 input for the device. Split characters are buffered across reads. Unrepresentable or
-invalid input is rejected without replacement or automatic replay. The default UTF-8 path
-preserves the existing raw console behavior. Invalid device sequences in legacy encodings
-display replacement characters; after an output gap, partial decoding state is discarded.
-
-Hex mode is read-only and shows offsets, hexadecimal bytes, and printable ASCII; escape
-sequences are shown as data. Offsets count bytes observed by this attachment and reset after
-an output gap. Rows may end at read boundaries. Local escape commands, including detach, remain
-available. Return to `--view text` to type into the terminal. File transfers, Host buffers,
-MCP results, and other clients retain their original bytes regardless of these settings.
 
 ## Local highlighting
 
@@ -233,26 +155,9 @@ Remote-controlled password suppression is preserved; ChannelTerm does not add lo
 ## Current serial constraints
 
 `data-bits` accepts 5, 6, 7, or 8; parity accepts `none`, `odd`, `even`, `mark`, or `space`; stop
-bits accept `1`, `1.5`, or `2`. Flow control accepts `none`, `software` (XON/XOFF), and
-`hardware` (RTS/CTS). For example, `channelterm attach COM8 --baud 115200 --flow-control hardware`.
-CLI, GUI and MCP use the same backend configuration. Reusing an open Session preserves its
-original settings; close it explicitly and open a new Session to change physical settings.
-RTS/CTS requires both handshake wires and compatible peer configuration. XON/XOFF reserves
-bytes `0x11` and `0x13`, so raw binary protocols require a different flow mode. No default changes.
+bits accept `1`, `1.5`, or `2`. The schema also accepts flow control values `none`, `software`, and
+`hardware`, but the current cross-platform backend only implements `none`; the other values fail
+before opening the port.
 
-### Long prompts overwrite the start of the line
-
-A serial link carries no window-size notification. A Linux shell editing at 80 columns can
-return to the left margin in the middle of a long path while the local view is wider. At an
-empty shell prompt, run `stty size` to see the board's rows and columns.
-
-- **Electron:** In the serial text view, choose **Terminal > Insert stty command**, then press Enter. The
-  command uses the fitted columns and rows of that pane, including split panes.
-- **CLI:** Press `Ctrl+]` then `?` in the serial terminal. When the output is a console, the local
-  help shows a command with its current dimensions, for example `stty cols 120 rows 32`.
-  Type the displayed command at the board prompt and press Enter.
-
-Run `stty size` again (the example gives `32 120`), then retry the long command. Repeat after
-resizing the view or changing the GUI font. This sets the shared Linux TTY size, so choose the
-view you are typing in. Use this procedure at a Linux shell with `stty`; bootloader and binary
-sessions receive no automatic size commands.
+Physical serial connections do not support terminal resize operations. See the
+[CLI reference](../reference/cli.md) and [Transport module](../modules/transport.md) for details.

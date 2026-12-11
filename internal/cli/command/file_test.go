@@ -20,24 +20,6 @@ import (
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestFileWireOptionsDefaultCompatibilityAndValidation(t *testing.T) {
-	for _, tc := range []struct {
-		args    []string
-		want    app.FileTransferWireEncoding
-		invalid bool
-	}{
-		{nil, app.FileTransferWireBase64, false},
-		{[]string{"--wire", "raw"}, app.FileTransferWireRaw, false},
-		{[]string{"--wire", "base64"}, app.FileTransferWireBase64, false},
-		{[]string{"--wire", "auto"}, "", true},
-	} {
-		options, err := parseFileOptions("send", tc.args, io.Discard, func(io.Writer) {})
-		if (err != nil) != tc.invalid || options.wire != tc.want {
-			t.Fatalf("%v: %+v %v", tc.args, options, err)
-		}
-	}
-}
-
 func TestNextAvailableLocalPathPreservesExtensionsAndAvoidsOverwrite(t *testing.T) {
 	directory := t.TempDir()
 	tests := []struct {
@@ -361,7 +343,7 @@ func TestAttachShortcutControlCCancelsTransferAndRestoresInput(t *testing.T) {
 }
 
 type cancellableShortcutSession struct {
-	eventReportingAttachSession
+	fakeAttachSession
 	mu           sync.Mutex
 	acquires     int
 	releases     int
@@ -412,93 +394,6 @@ func TestWithFileTransferLeaseReleasesAfterFailure(t *testing.T) {
 	}
 }
 
-// Expose only the specified capabilities of a working attachment. A shortcut
-// must never manufacture the missing capability by wrapping this interface.
-type basicFileLease interface {
-	attachSession
-	AcquireFileTransferLease(context.Context) error
-	ReleaseFileTransferLease(context.Context) error
-}
-
-func TestFileTransferRejectsIncompleteAttachmentBeforeAcquiring(t *testing.T) {
-	backing := &leaseTrackingAttachSession{}
-	withoutRenewal := struct {
-		basicFileLease
-		fileTransferEventReporter
-	}{backing, backing}
-	withoutEvents := struct {
-		basicFileLease
-		fileLeaseRenewal
-	}{backing, backing}
-	for _, attachment := range []attachSession{withoutRenewal, withoutEvents} {
-		for _, route := range []attachSession{attachment, nonClosingAttachSession{attachSession: attachment}} {
-			err := withFileTransferLease(t.Context(), route, "SER-1", func(context.Context) error {
-				t.Fatal("started a device operation without complete Host coordination")
-				return nil
-			})
-			if !errors.Is(err, errFileLeaseSupport) || backing.acquires != 0 || backing.releases != 0 {
-				t.Fatalf("%T: acquire=%d release=%d err=%v", route, backing.acquires, backing.releases, err)
-			}
-		}
-	}
-}
-
-type fileLeaseRenewal interface {
-	RenewFileTransferLease(context.Context) error
-}
-
-type failingReleaseAttachment struct {
-	leaseTrackingAttachSession
-	releaseErr error
-}
-
-func (s *failingReleaseAttachment) ReleaseFileTransferLease(context.Context) error {
-	s.releases++
-	return s.releaseErr
-}
-
-func TestFileTransferReportsOperationAndReleaseFailures(t *testing.T) {
-	writeErr := errors.New("transfer interrupted")
-	attached := &failingReleaseAttachment{releaseErr: errors.New("release response lost")}
-	err := withFileTransferLease(t.Context(), attached, "SER-1", func(context.Context) error { return writeErr })
-	if !errors.Is(err, writeErr) || !errors.Is(err, attached.releaseErr) || attached.releases != 1 {
-		t.Fatalf("releases=%d err=%v", attached.releases, err)
-	}
-}
-
-type failingFileEventAttachment struct {
-	leaseTrackingAttachSession
-	reportErr error
-}
-
-func (s *failingFileEventAttachment) ReportFileTransferEvent(context.Context, session.EventType, map[string]any) error {
-	return s.reportErr
-}
-
-func TestFileSendRequiresStartPublicationAndRetainsFailureCauses(t *testing.T) {
-	source := filepath.Join(t.TempDir(), "input")
-	if err := os.WriteFile(source, []byte("fixture"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	attached := &failingFileEventAttachment{reportErr: errors.New("event publication failed")}
-	err := runFileSend(t.Context(), []string{source, "/tmp/fixture", "--session", "SER-1"}, io.Discard, fileCommandDependencies{
-		newAttach: func(context.Context, string, string) (attachSession, error) { return attached, nil },
-		sendFile: func(context.Context, app.FileTransferSession, io.Reader, int64, string, app.FileTransferCancelRequested, app.FileTransferProgress) (app.FileTransferResult, error) {
-			t.Fatal("started file payload after Host refused the start event")
-			return app.FileTransferResult{}, nil
-		},
-	})
-	if !errors.Is(err, attached.reportErr) || attached.releases != 1 || len(attached.writtenData()) != 0 {
-		t.Fatalf("releases=%d writes=%q err=%v", attached.releases, attached.writtenData(), err)
-	}
-	transferErr := errors.New("transfer failed")
-	result := transferErr
-	reportFailedFileTransfer(t.Context(), attached, nil, &result)
-	if !errors.Is(result, transferErr) || !errors.Is(result, attached.reportErr) {
-		t.Fatalf("failure event lost an error: %v", result)
-	}
-}
-
 func TestWithFileTransferLeaseCancelsOperationWhenHeartbeatFails(t *testing.T) {
 	attached := &failingLeaseHeartbeatSession{}
 	err := withFileTransferLease(context.Background(), attached, "SER-1", func(ctx context.Context) error {
@@ -508,21 +403,8 @@ func TestWithFileTransferLeaseCancelsOperationWhenHeartbeatFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "renew file transfer lease") {
 		t.Fatalf("withFileTransferLease() error = %v, want heartbeat failure", err)
 	}
-	if attached.acquires != 1 || attached.renews != 1 || attached.releases != 0 || !errors.Is(err, app.ErrFileTransferRecoveryUnconfirmed) {
-		t.Errorf("lost lease was released for reuse: acquire:%d renew:%d release:%d error:%v", attached.acquires, attached.renews, attached.releases, err)
-	}
-}
-
-func TestWithFileTransferLeaseDoesNotReleaseUnconfirmedRecovery(t *testing.T) {
-	attached := &leaseTrackingAttachSession{}
-	want := errors.Join(app.ErrFileTransferRecoveryUnconfirmed, app.ErrFileTransferProtocol)
-	err := withFileTransferLease(context.Background(), attached, "SER-1", func(context.Context) error { return want })
-	if !errors.Is(err, want) || attached.releases != 0 {
-		t.Fatalf("unconfirmed recovery released ownership: releases=%d err=%v", attached.releases, err)
-	}
-	metadata := fileTransferFailureMetadata(nil, errors.Join(want, context.Canceled))
-	if metadata["reason"] == fileTransferUserCancelled {
-		t.Fatal("unconfirmed recovery reported a safely completed cancellation")
+	if attached.acquires != 1 || attached.renews != 1 || attached.releases != 1 {
+		t.Errorf("lease lifecycle = acquire:%d renew:%d release:%d, want 1/1/1", attached.acquires, attached.renews, attached.releases)
 	}
 }
 
@@ -538,7 +420,7 @@ func TestInternalFileTransferSessionWritesAsSystem(t *testing.T) {
 }
 
 type leaseTrackingAttachSession struct {
-	eventReportingAttachSession
+	fakeAttachSession
 	acquires int
 	releases int
 }
@@ -960,7 +842,7 @@ func TestFinishFileTransferPresentation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var output bytes.Buffer
-			progress := newFileTransferProgress(context.Background(), &output, &eventReportingAttachSession{}, map[string]any{"direction": "send"})
+			progress := newFileTransferProgress(context.Background(), &output, nil, map[string]any{"direction": "send"})
 			if err := progress.Start(100); err != nil {
 				t.Fatalf("progress.Start() error = %v", err)
 			}
@@ -1012,7 +894,7 @@ func TestFinishFileTransferPresentationDefersAttachResultStatus(t *testing.T) {
 		_, err := output.Write(data)
 		return err
 	}, suppressFileTransferResultText: true}
-	progress := newFileTransferProgress(context.Background(), writer, &eventReportingAttachSession{}, map[string]any{"direction": "send"})
+	progress := newFileTransferProgress(context.Background(), writer, nil, map[string]any{"direction": "send"})
 	if err := progress.Start(100); err != nil {
 		t.Fatal(err)
 	}
@@ -1042,7 +924,7 @@ func TestConfirmedAttachCancellationEndsProgressLineExactlyOnce(t *testing.T) {
 		return writeLocal(data)
 	}
 	writer := localOutputWriter{write: writeLocal, suppressFileTransferResultText: true}
-	progress := newFileTransferProgress(context.Background(), writer, &eventReportingAttachSession{}, map[string]any{"direction": "send"})
+	progress := newFileTransferProgress(context.Background(), writer, nil, map[string]any{"direction": "send"})
 	if err := progress.Start(100); err != nil {
 		t.Fatal(err)
 	}
@@ -1071,7 +953,7 @@ func TestConfirmedAttachCancellationEndsProgressLineExactlyOnce(t *testing.T) {
 
 func TestFileTransferSuccessSummaryStartsAfterCompletedProgressLine(t *testing.T) {
 	var output bytes.Buffer
-	progress := newFileTransferProgress(context.Background(), &output, &eventReportingAttachSession{}, map[string]any{"direction": "send"})
+	progress := newFileTransferProgress(context.Background(), &output, nil, map[string]any{"direction": "send"})
 	if err := progress.Start(100); err != nil {
 		t.Fatalf("progress.Start() error = %v", err)
 	}
@@ -1130,10 +1012,6 @@ type reportedFileTransferEvent struct {
 type eventReportingAttachSession struct {
 	fakeAttachSession
 	events []reportedFileTransferEvent
-}
-
-func (*eventReportingAttachSession) RenewFileTransferLease(ctx context.Context) error {
-	return ctx.Err()
 }
 
 func (s *eventReportingAttachSession) ReportFileTransferEvent(_ context.Context, typ session.EventType, metadata map[string]any) error {

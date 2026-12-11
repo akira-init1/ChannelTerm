@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -13,7 +12,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
 
@@ -22,8 +20,7 @@ import (
 // Recursive enables directory transfer, not recursive deletion. Overwrite must
 // be explicitly enabled for replacement. Progress is per file and may cancel by
 // returning an error. Passwords are supplied through Config callbacks only.
-// Each regular file reports (name, 0, size) before payload, including empty files;
-// Resume instead starts progress at the verified existing offset.
+// Each regular file reports (name, 0, size) before payload, including empty files.
 type SSHFilesRequest struct {
 	Config    sshtransport.Config
 	Protocol  string
@@ -33,11 +30,6 @@ type SSHFilesRequest struct {
 	Target    string
 	Recursive bool
 	Overwrite bool
-	// Resume continues a regular SFTP file after comparing every existing byte
-	// with the source prefix. It implies full SHA-256 verification and rejects
-	// recursive copies, overwrite and staged replacement. No credentials or job
-	// metadata are persisted; retry with the same explicit source/destination.
-	Resume bool
 	// SafeReplace stages each SFTP file beside its destination, then renames
 	// it after a complete copy. It requires Overwrite and never makes a whole
 	// directory transactional. Remote upload requires POSIX rename support.
@@ -75,77 +67,14 @@ type SSHFilesResult struct {
 // files. Neither mode is a transactional tree copy. It does not
 // acquire a terminal lease or register a Session and is reusable by non-CLI adapters.
 func RunSSHFiles(ctx context.Context, request SSHFilesRequest) (result SSHFilesResult, err error) {
-	var owner config.SSHExecutionOwner
-	return runOwnedSSHFiles(ctx, request, &owner)
-}
-
-// RunLocalSessionSSHFiles executes one separately authenticated file operation
-// approved by the local operator through the desktop companion. The Host pins
-// both the observed registration and the original SSH key before opening a
-// dedicated connection. Only same-account local IPC may supply the file paths.
-func (a *Application) RunLocalSessionSSHFiles(ctx context.Context, id, generation string, request SSHFilesRequest) (result SSHFilesResult, err error) {
-	if err := CheckHostManagement(ctx); err != nil {
-		return SSHFilesResult{}, err
-	}
-	if err := CheckClientAccess(ctx, ClientWrite); err != nil {
-		return SSHFilesResult{}, err
-	}
-	ref, _ := a.manager.Reference(id)
-	current, _ := a.manager.RegistrationIdentity(id, ref)
-	if generation == "" || current != generation {
-		return SSHFilesResult{}, ErrSessionNotFound
-	}
-	connection := a.sshConnections.connection(ref)
-	if connection == nil {
-		return SSHFilesResult{}, ErrSessionNotFound
-	}
-	spec, err := sshtransport.New(request.Config)
-	if err != nil {
-		return SSHFilesResult{}, err
-	}
-	if a.connectionFor(ref) != connectionKey("ssh", spec.Endpoint()) {
-		return SSHFilesResult{}, ErrClientPermissionDenied
-	}
-	ctx, done, err := a.beginHostWork(ctx, ref)
-	if err != nil {
-		return SSHFilesResult{}, err
-	}
-	defer done()
-	ctx, release, err := connection.HoldDedicatedFile(ctx)
-	if err != nil {
-		return result, err
-	}
-	var record *config.ActiveTaskRecord
-	defer func() {
-		releaseErr := release()
-		err = errors.Join(err, releaseErr, finishTaskRecord(record, releaseErr != nil))
-	}()
-	if current, _ := a.manager.RegistrationIdentity(id, ref); current != generation {
-		return result, ErrSessionNotFound
-	}
-	// The serving Host executes the file request even though the desktop owns
-	// its local paths. Publish its marker before the dedicated device login.
-	record, err = openTaskRecord(ctx, a.interruptions, "FT-"+rand.Text())
-	if err != nil {
-		return result, err
-	}
-	request.Config.HostKeyFingerprint = connection.HostFingerprint()
-	return runOwnedSSHFiles(ctx, request, &a.sshOwner)
-}
-
-func runOwnedSSHFiles(ctx context.Context, request SSHFilesRequest, owner *config.SSHExecutionOwner) (result SSHFilesResult, err error) {
 	if err := validateSSHFiles(request); err != nil {
 		return result, err
-	}
-	if request.Resume {
-		request.Verify = "sha256"
 	}
 	if request.Operation == "put" {
 		if err := validateUploadTree(ctx, request.Local, request.Recursive); err != nil {
 			return result, err
 		}
 	}
-	request.Config.AcquirePeer = owner.Acquire
 	transport, err := sshtransport.New(request.Config)
 	if err != nil {
 		return result, err
@@ -164,9 +93,6 @@ func runOwnedSSHFiles(ctx context.Context, request SSHFilesRequest, owner *confi
 }
 
 func validateSSHFiles(r SSHFilesRequest) error {
-	if r.Resume && (r.Protocol != "sftp" || r.Operation != "put" && r.Operation != "get" || r.Recursive || r.Overwrite || r.SafeReplace) {
-		return errors.New("resume requires a single SFTP put/get without recursive, overwrite or safe replacement")
-	}
 	if r.Verify != "" && r.Verify != "none" && r.Verify != "sha256" {
 		return errors.New("verify must be none or sha256")
 	}
@@ -402,8 +328,8 @@ func uploadSFTP(ctx context.Context, client *sshtransport.Files, r SSHFilesReque
 			return statErr
 		}
 		if statErr == nil {
-			if !r.Overwrite && !r.Resume {
-				return fmt.Errorf("destination exists: %s: %w", target, fs.ErrExist)
+			if !r.Overwrite {
+				return fmt.Errorf("destination exists: %s", target)
 			}
 			if existing.Mode&fs.ModeSymlink != 0 || existing.Mode.IsDir() != info.IsDir() || !info.IsDir() && !existing.Mode.IsRegular() {
 				return errors.New("refusing to replace a symlink or different file type")
@@ -423,9 +349,6 @@ func uploadSFTP(ctx context.Context, client *sshtransport.Files, r SSHFilesReque
 			return err
 		}
 		defer source.Close()
-		if r.Resume {
-			return resumeSFTPUpload(ctx, client, source, target, current, info.Size(), statErr == nil, r, result)
-		}
 		if r.SafeReplace {
 			return replaceSFTPUpload(ctx, client, source, target, current, info.Size(), r, result)
 		}
@@ -493,8 +416,8 @@ func downloadSSH(ctx context.Context, client *sshtransport.Files, r SSHFilesRequ
 			return statErr
 		}
 		if statErr == nil {
-			if !r.Overwrite && !r.Resume {
-				return fmt.Errorf("local destination exists: %s: %w", local, fs.ErrExist)
+			if !r.Overwrite {
+				return fmt.Errorf("local destination exists: %s", local)
 			}
 			if existing.Mode()&fs.ModeSymlink != 0 || existing.IsDir() != entry.Mode.IsDir() || !existing.IsDir() && !existing.Mode().IsRegular() {
 				return errors.New("refusing to replace a local symlink or different file type")
@@ -508,9 +431,6 @@ func downloadSSH(ctx context.Context, client *sshtransport.Files, r SSHFilesRequ
 		}
 		if !entry.Mode.IsRegular() {
 			return errors.New("download supports only regular files and directories")
-		}
-		if r.Resume {
-			return resumeSFTPDownload(ctx, root, source, local, entry.Path, entry.Size, statErr == nil, r, result)
 		}
 		if r.SafeReplace {
 			return replaceSFTPDownload(ctx, root, source, local, entry.Path, entry.Size, r, result)

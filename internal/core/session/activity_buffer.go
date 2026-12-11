@@ -32,29 +32,12 @@ const (
 	OperationWrite Operation = "write"
 )
 
-// ClientIdentity is public provenance assigned by a trusted Host adapter. It is
-// independent of Session IDs, actor labels and secret lease capabilities. Empty
-// identity means unknown/unregistered, never a verified human.
-type ClientIdentity struct {
-	ID   string `json:"client_id"`
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	// Instance and operation identifiers are public correlation, not capabilities.
-	InstanceID       string `json:"instance_id,omitempty"`
-	ParentInstanceID string `json:"parent_instance_id,omitempty"`
-	OperationID      string `json:"operation_id,omitempty"`
-	Entry            string `json:"entry,omitempty"`
-	// DeclaredEntry is an unverified client label, never an authorization fact.
-	DeclaredEntry string `json:"declared_entry,omitempty"`
-}
-
 // SessionEvent records a completed stream operation and its internal source.
 //
 // Timestamp is the local time at which Core began executing the operation. Data
 // is a copied snapshot of the bytes actually written; it may be a prefix of the
 // original request when a Channel reports a partial write followed by an error.
 type SessionEvent struct {
-	Client    ClientIdentity
 	Timestamp time.Time
 	Actor     Actor
 	Operation Operation

@@ -142,14 +142,12 @@ type Registry struct {
 	now      func() time.Time
 	state    *StateStore
 
-	mu                 sync.Mutex
-	devices            map[string]Device
-	initialized        bool
-	lastSuccessfulScan time.Time
-	scanFailed         bool
-	runDone            chan struct{} // covers the initial scan and the periodic worker
-	closed             bool
-	cancel             context.CancelFunc
+	mu          sync.Mutex
+	devices     map[string]Device
+	initialized bool
+	started     bool
+	closed      bool
+	cancel      context.CancelFunc
 
 	events eventBuffer
 }
@@ -211,66 +209,60 @@ func (r *Registry) Start(ctx context.Context) error {
 		r.mu.Unlock()
 		return ErrRegistryClosed
 	}
-	if r.runDone != nil {
+	if r.started {
+		r.mu.Unlock()
+		return ErrRegistryStarted
+	}
+	r.mu.Unlock()
+
+	if err := r.scan(ctx); err != nil {
+		return err
+	}
+
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return ErrRegistryClosed
+	}
+	if r.started {
 		r.mu.Unlock()
 		return ErrRegistryStarted
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	r.cancel, r.runDone = cancel, done
+	r.started = true
+	r.cancel = cancel
 	r.mu.Unlock()
-
-	err := r.scan(watchCtx)
-	r.mu.Lock()
-	if r.closed {
-		err = ErrRegistryClosed
-	}
-	if err != nil {
-		cancel()
-		close(done)
-		r.cancel, r.runDone = nil, nil
-		r.mu.Unlock()
-		return err
-	}
-	r.mu.Unlock()
-	go func() {
-		defer close(done)
-		r.watch(watchCtx)
-	}()
+	go r.watch(watchCtx)
 	return nil
 }
 
-// Close cancels discovery, releases event readers and waits for the active
-// scan to return. Native enumeration may finish after cancellation.
+// Close stops periodic scanning and releases pending event readers.
 func (r *Registry) Close() {
 	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return
+	}
 	r.closed = true
-	cancel, done := r.cancel, r.runDone
+	cancel := r.cancel
+	r.cancel = nil
 	r.mu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
 	r.events.close()
-	if done != nil {
-		<-done
-	}
 }
 
 // List returns currently present devices in stable transport and endpoint order.
 func (r *Registry) List() []Device {
 	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.listLocked()
-}
-
-// listLocked copies presence records while the caller holds mu.
-func (r *Registry) listLocked() []Device {
 	deferred := make([]Device, 0, len(r.devices))
 	for _, device := range r.devices {
 		if device.State == StatePresent {
 			deferred = append(deferred, device)
 		}
 	}
+	r.mu.Unlock()
 	sort.Slice(deferred, func(i, j int) bool {
 		if deferred[i].Transport == deferred[j].Transport {
 			return deferred[i].Endpoint < deferred[j].Endpoint
@@ -312,14 +304,7 @@ func (r *Registry) watch(ctx context.Context) {
 }
 
 // scan compares one successful enumeration with the previous successful scan.
-func (r *Registry) scan(ctx context.Context) (scanErr error) {
-	defer func() {
-		if scanErr != nil {
-			r.mu.Lock()
-			r.scanFailed = true
-			r.mu.Unlock()
-		}
-	}()
+func (r *Registry) scan(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -351,8 +336,6 @@ func (r *Registry) scan(ctx context.Context) (scanErr error) {
 	}
 	events := make([]Event, 0)
 	r.mu.Lock()
-	r.lastSuccessfulScan = now
-	r.scanFailed = false
 	if !r.initialized {
 		for key, endpoint := range seen {
 			r.devices[key] = newDevice(endpoint, identities[key], now)

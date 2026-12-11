@@ -17,7 +17,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -49,11 +48,8 @@ type DiagnosticArchive struct {
 }
 
 type diagnosticEntry struct {
-	owner      resultOwner
-	reference  string
-	connection config.ManualConnection
-	info       DiagnosticArchive
-	data       []byte
+	info DiagnosticArchive
+	data []byte
 }
 
 // diagnosticStore bounds both concurrent archive construction and retained
@@ -94,23 +90,26 @@ func (c *diagnosticCapture) append(chunk session.OutputChunk) {
 	c.data = append(c.data, chunk.Data[:n]...)
 }
 
+func (a *Application) diagnosticSessionInfo(id string) session.SessionInfo {
+	for _, info := range a.ListSessions() {
+		if info.ID == id {
+			return info
+		}
+	}
+	return session.SessionInfo{ID: id}
+}
+
 // ExportDiagnostics exports independently sampled retained buffers, not an atomic
 // full-session recording. includeRaw explicitly permits terminal contents and
 // write bytes. Unknown serial settings and missing history remain explicit.
-func (a *Application) ExportDiagnostics(ctx context.Context, identifier string, includeRaw bool) (archive DiagnosticArchive, err error) {
-	ctx, t, source, err := a.operationTarget(ctx, identifier)
+func (a *Application) ExportDiagnostics(ctx context.Context, identifier string, includeRaw bool) (DiagnosticArchive, error) {
+	if err := ctx.Err(); err != nil {
+		return DiagnosticArchive{}, err
+	}
+	t, err := a.session(identifier)
 	if err != nil {
 		return DiagnosticArchive{}, err
 	}
-	ctx, finish, err := a.guardTerminalObservation(ctx, t.ID(), source.metadata.Reference, source.connection)
-	if err != nil {
-		return DiagnosticArchive{}, err
-	}
-	defer func() {
-		if denied := finish(); denied != nil {
-			archive, err = DiagnosticArchive{}, denied
-		}
-	}()
 	a.diagnostics.mu.Lock()
 	defer a.diagnostics.mu.Unlock()
 	c := &diagnosticCapture{}
@@ -124,57 +123,45 @@ func (a *Application) ExportDiagnostics(ctx context.Context, identifier string, 
 		c.truncated = start > 0 || chunk.Dropped
 		c.segments = []diagnosticSegment{{Start: start, End: uint64(chunk.Next), Dropped: chunk.Dropped}}
 	}
-	return a.buildDiagnosticLocked(ctx, t, source, c, includeRaw, "snapshot", nil, nil)
+	return a.buildDiagnosticLocked(ctx, t, a.diagnosticSessionInfo(t.ID()), c, includeRaw, "snapshot", nil, nil)
 }
 
-// DiagnosticChunk contains immutable archive metadata and one copied range.
-// Next is an exclusive ZIP offset. An empty final range also reports EOF.
-type DiagnosticChunk struct {
-	Archive DiagnosticArchive
-	Data    []byte
-	Next    int
-	EOF     bool
-}
-
-// ReadDiagnostic returns bytes and metadata from one authorized lookup. The
-// caller must retain access under the original credential issuance or delegation.
-func (a *Application) ReadDiagnostic(ctx context.Context, id string, offset, limit int) (DiagnosticChunk, error) {
+// ReadDiagnostic returns a copied, bounded archive slice. IDs cannot be paths;
+// access uses the existing Host authorization and is shared by its clients.
+func (a *Application) ReadDiagnostic(ctx context.Context, id string, offset, limit int) ([]byte, int, bool, error) {
 	if err := ctx.Err(); err != nil {
-		return DiagnosticChunk{}, err
-	}
-	if err := CheckClientAccess(ctx, ClientRead); err != nil {
-		return DiagnosticChunk{}, err
-	}
-	owner, ok := resultOwnerFromContext(ctx)
-	if !ok {
-		return DiagnosticChunk{}, ErrDiagnosticNotFound
+		return nil, 0, false, err
 	}
 	if offset < 0 || limit < 1 || limit > diagnosticReadLimit {
-		return DiagnosticChunk{}, errors.New("diagnostic offset must be nonnegative and max_bytes must be 1..65536")
-	}
-	scope, err := a.retainedRegistrationScope(ctx)
-	if err != nil || owner.delegation != "" && scope == "" {
-		return DiagnosticChunk{}, ErrDiagnosticNotFound
+		return nil, 0, false, errors.New("diagnostic offset must be nonnegative and max_bytes must be 1..65536")
 	}
 	a.diagnostics.mu.Lock()
 	defer a.diagnostics.mu.Unlock()
 	a.diagnostics.prune(time.Now())
 	for _, e := range a.diagnostics.entries {
-		if e.info.ID != id || e.owner != owner || scope != "" && scope != e.reference {
+		if e.info.ID != id {
 			continue
 		}
-		a.access.mu.Lock()
-		defer a.access.mu.Unlock()
-		if err := a.checkTerminalReadPolicyLocked(ctx, e.reference, e.connection); err != nil {
-			return DiagnosticChunk{}, err
-		}
 		if offset > len(e.data) {
-			return DiagnosticChunk{}, errors.New("diagnostic offset exceeds archive size")
+			return nil, 0, false, errors.New("diagnostic offset exceeds archive size")
 		}
 		end := offset + min(limit, len(e.data)-offset)
-		return DiagnosticChunk{Archive: e.info, Data: append([]byte(nil), e.data[offset:end]...), Next: end, EOF: end == len(e.data)}, nil
+		return append([]byte(nil), e.data[offset:end]...), end, end == len(e.data), nil
 	}
-	return DiagnosticChunk{}, ErrDiagnosticNotFound
+	return nil, 0, false, ErrDiagnosticNotFound
+}
+
+// DiagnosticInfo returns immutable download metadata without exposing a path.
+func (a *Application) DiagnosticInfo(id string) (DiagnosticArchive, error) {
+	a.diagnostics.mu.Lock()
+	defer a.diagnostics.mu.Unlock()
+	a.diagnostics.prune(time.Now())
+	for _, e := range a.diagnostics.entries {
+		if e.info.ID == id {
+			return e.info, nil
+		}
+	}
+	return DiagnosticArchive{}, ErrDiagnosticNotFound
 }
 
 func (s *diagnosticStore) prune(now time.Time) {
@@ -188,7 +175,7 @@ func (s *diagnosticStore) prune(now time.Time) {
 	s.entries = kept
 }
 
-func (a *Application) buildDiagnosticLocked(ctx context.Context, t session.Session, source operationSource, c *diagnosticCapture, raw bool, mode string, operation any, failures []map[string]any) (DiagnosticArchive, error) {
+func (a *Application) buildDiagnosticLocked(ctx context.Context, t session.Session, info session.SessionInfo, c *diagnosticCapture, raw bool, mode string, operation any, failures []map[string]any) (DiagnosticArchive, error) {
 	// A disconnected Session can no longer serve retained metadata. Preserve
 	// already captured raw evidence and explicitly mark those buffers missing.
 	activity, activityErr := t.ReadRecentActivity(256)
@@ -197,8 +184,8 @@ func (a *Application) buildDiagnosticLocked(ctx context.Context, t session.Sessi
 	files := map[string][]byte{}
 	manifest := map[string]any{
 		"format_version": 1, "created_at": time.Now().UTC(), "mode": mode, "raw_included": raw,
-		"session_id": t.ID(), "session_ref": source.metadata.Reference, "transport": source.metadata.Transport,
-		"endpoint": source.metadata.Endpoint, "host_os": runtime.GOOS, "host_arch": runtime.GOARCH,
+		"session_id": t.ID(), "session_ref": info.Metadata.Reference, "transport": info.Metadata.Transport,
+		"endpoint": info.Metadata.Endpoint, "host_os": runtime.GOOS, "host_arch": runtime.GOARCH,
 		"version": "unknown", "commit": "unknown", "build_time": "unknown",
 		"serial_settings": map[string]any{"baud": "unknown", "data_bits": "unknown", "parity": "unknown", "stop_bits": "unknown", "flow_control": "unknown"},
 		"output_segments": c.segments, "output_truncated": c.truncated, "time_source": "application_observation_not_uart_arrival",
@@ -308,25 +295,11 @@ func (a *Application) buildDiagnosticLocked(ctx context.Context, t session.Sessi
 	}
 	sum := sha256.Sum256(archive.Bytes())
 	meta := DiagnosticArchive{ID: "DIAG-" + token, Size: archive.Len(), SHA256: hex.EncodeToString(sum[:]), ExpiresAt: time.Now().UTC().Add(diagnosticTTL)}
-	if task := terminalTaskFrom(ctx); len(task) > 0 {
-		// Raw capture can finish encoding after withdrawal. Serialize only
-		// publication with the policy update, leaving ZIP creation outside.
-		a.access.mu.Lock()
-		defer a.access.mu.Unlock()
-		if err := task.denied(); err != nil {
-			return DiagnosticArchive{}, err
-		}
-		if err := CheckClientAccess(ctx, ClientRead); err != nil {
-			return DiagnosticArchive{}, err
-		}
-	}
 	a.diagnostics.prune(time.Now())
 	if len(a.diagnostics.entries) >= diagnosticCountLimit {
 		a.diagnostics.entries = append([]diagnosticEntry(nil), a.diagnostics.entries[1:]...)
 	}
-	a.diagnostics.entries = append(a.diagnostics.entries, diagnosticEntry{
-		owner: source.owner, reference: source.metadata.Reference, connection: source.connection, info: meta, data: archive.Bytes(),
-	})
+	a.diagnostics.entries = append(a.diagnostics.entries, diagnosticEntry{info: meta, data: archive.Bytes()})
 	return meta, nil
 }
 

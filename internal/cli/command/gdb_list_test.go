@@ -99,10 +99,15 @@ func TestGDBListHelpValidationAndQueryErrors(t *testing.T) {
 }
 
 func TestGDBListQueriesAuthenticatedHost(t *testing.T) {
+	const token = "EXAMPLE-HTTP-TOKEN-NOT-A-SECRET"
+	t.Setenv(httpAuthTokenEnvVar, token)
 	m := session.NewManager()
 	defer m.Close()
 	s, err := session.New("list-board", newAttachTestTransport())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Connect(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if err := m.RegisterWithMetadata(s, session.SessionMetadata{Transport: "serial", Endpoint: "TEST-NO-HARDWARE"}); err != nil {
@@ -116,9 +121,7 @@ func TestGDBListQueriesAuthenticatedHost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	authenticated, token := registeredTestHandler(t, handler)
-	t.Setenv(httpAuthTokenEnvVar, token)
-	server := httptest.NewServer(authenticated)
+	server := httptest.NewServer(requireBearerToken(token, handler))
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -157,14 +160,6 @@ func TestGDBListQueriesAuthenticatedHost(t *testing.T) {
 				t.Fatal("CLI output disclosed a credential")
 			}
 		}
-	}
-	overview, err := listMCPDebugOverview(ctx, server.URL)
-	if err != nil || len(overview.Operations) != 1 {
-		t.Fatalf("authenticated overview: %+v, %v", overview, err)
-	}
-	row := overview.Operations[0]
-	if row.ID != start.Status.BridgeID || row.Source != "host" || len(row.Ports) != 1 || row.Ports[0].Address != start.Status.Address {
-		t.Fatalf("unexpected Host observation: %+v", row)
 	}
 	t.Setenv(httpAuthTokenEnvVar, "EXAMPLE-WRONG-TOKEN")
 	var output bytes.Buffer

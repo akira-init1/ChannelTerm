@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	posixpath "path"
 	"strconv"
 	"strings"
@@ -28,7 +27,7 @@ const (
 	// idle timeout while bounding local TTY restoration and cleanup waits.
 	fileTransferRecoveryTimeout = 15 * time.Second
 	// fileTransferRecoveryAbortTimeout bounds the last-resort request that closes
-	// a shared Session when protocol recovery cannot be confirmed.
+	// a shared Session after recovery itself reaches its deadline.
 	fileTransferRecoveryAbortTimeout = 5 * time.Second
 )
 
@@ -42,10 +41,6 @@ var (
 	// ErrFileTransferChecksumMismatch is returned when SHA-256 verification
 	// differs between the sending and receiving endpoints.
 	ErrFileTransferChecksumMismatch = errors.New("file transfer SHA-256 mismatch")
-	// ErrFileTransferRecoveryUnconfirmed means cleanup could not establish a
-	// safe terminal boundary. Callers must not release ownership for reuse;
-	// close the original Session, or let its file-transfer lease expire closed.
-	ErrFileTransferRecoveryUnconfirmed = errors.New("file transfer recovery is unconfirmed; remote state is unknown")
 )
 
 // FileTransferSession is the cursor-based Session view required by file
@@ -71,14 +66,6 @@ type fileTransferCancellationCheckpointer interface {
 type fileTransferRecoveryAborter interface {
 	AbortFileTransferRecovery(context.Context) error
 }
-
-// fileTransferRemoteError distinguishes a completed peer command's failure
-// from a lost or malformed response. A post-block read/write failure permits
-// outer shell-exit recovery; it is not itself proof of final shell restoration.
-type fileTransferRemoteError struct{ reason string }
-
-// Error preserves the existing diagnostic for a completed peer command failure.
-func (e *fileTransferRemoteError) Error() string { return "remote file transfer failed: " + e.reason }
 
 // FileTransferProgress receives transfer byte counts and the total size. A
 // receive operation first invokes it with zero bytes after remote metadata is
@@ -156,9 +143,6 @@ func SendFileWithCancellation(ctx context.Context, terminal FileTransferSession,
 	if err != nil {
 		return FileTransferResult{}, err
 	}
-	if err := protocol.checkRemoteTransferSpace(ctx, remotePath, transferFootprint{bytes: size, entries: 1}); err != nil {
-		return FileTransferResult{}, err
-	}
 	if err := protocol.command(ctx, sendInitCommand(protocol.token, quotedPath, quotedDirectory)); err != nil {
 		return FileTransferResult{}, err
 	}
@@ -184,9 +168,25 @@ func SendFileWithCancellation(ctx context.Context, terminal FileTransferSession,
 		if _, err := io.ReadFull(source, chunk); err != nil {
 			return FileTransferResult{}, fmt.Errorf("read local file at byte %d: %w", transferred, err)
 		}
-		if err := protocol.sendBlock(ctx, quotedPath, chunk); err != nil {
-			err = protocol.diagnoseRemoteStorage(ctx, remotePath, transferFootprint{bytes: size - transferred, entries: 0}, err)
-			return FileTransferResult{}, fmt.Errorf("send file chunk at byte %d: %w", transferred, err)
+		if err := protocol.command(ctx, sendChunkCommand(protocol.token, quotedPath, chunkSize)); err != nil {
+			return FileTransferResult{}, err
+		}
+		if _, err := protocol.expect(ctx, "READY", strconv.FormatInt(chunkSize, 10)); err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				err = errors.Join(err, protocol.finishUnconfirmedSendChunk(chunkSize))
+			}
+			return FileTransferResult{}, fmt.Errorf("prepare remote file chunk at byte %d: %w", transferred, err)
+		}
+		written, err := writeFilePayload(ctx, terminal, chunk)
+		if err != nil {
+			cleanupErr := protocol.finishSendChunk(chunkSize-int64(written), chunkSize)
+			return FileTransferResult{}, errors.Join(fmt.Errorf("send file chunk at byte %d: %w", transferred, err), cleanupErr)
+		}
+		if _, err := protocol.expect(ctx, "ACK", strconv.FormatInt(chunkSize, 10)); err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				err = errors.Join(err, protocol.finishPendingMarker("ACK", strconv.FormatInt(chunkSize, 10)))
+			}
+			return FileTransferResult{}, fmt.Errorf("confirm remote file chunk at byte %d: %w", transferred, err)
 		}
 		if _, err := hasher.Write(chunk); err != nil {
 			return FileTransferResult{}, err
@@ -329,11 +329,6 @@ func ReceiveFileWithCancellation(ctx context.Context, terminal FileTransferSessi
 	if err != nil {
 		return FileTransferResult{}, err
 	}
-	if file, ok := destination.(*os.File); ok {
-		if err := checkLocalTransferSpace(file.Name(), transferFootprint{bytes: size}); err != nil {
-			return FileTransferResult{}, err
-		}
-	}
 	if progress != nil && size > 0 {
 		if err := progress(0, size); err != nil {
 			return FileTransferResult{}, err
@@ -355,9 +350,28 @@ func ReceiveFileWithCancellation(ctx context.Context, terminal FileTransferSessi
 		if remaining := size - transferred; remaining < chunkSize {
 			chunkSize = remaining
 		}
+		if err := protocol.command(ctx, receiveChunkCommand(protocol.token, quotedPath, blockIndex, chunkSize)); err != nil {
+			return FileTransferResult{}, err
+		}
+		if _, err := protocol.expect(ctx, "DATA", strconv.FormatInt(chunkSize, 10)); err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				err = errors.Join(err, protocol.finishUnconfirmedReceiveChunk(chunkSize))
+			}
+			return FileTransferResult{}, fmt.Errorf("start remote file chunk at byte %d: %w", transferred, err)
+		}
 		chunk := buffer[:int(chunkSize)]
-		if err := protocol.receiveBlock(ctx, quotedPath, blockIndex, chunk); err != nil {
-			return FileTransferResult{}, fmt.Errorf("receive file chunk at byte %d: %w", transferred, err)
+		read, err := protocol.readExact(ctx, chunk)
+		if err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				err = errors.Join(err, protocol.finishReceiveChunk(chunk[int(read):], chunkSize))
+			}
+			return FileTransferResult{}, fmt.Errorf("receive remote file chunk at byte %d: %w", transferred, err)
+		}
+		if _, err := protocol.expect(ctx, "ACK", strconv.FormatInt(chunkSize, 10)); err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				err = errors.Join(err, protocol.finishPendingMarker("ACK", strconv.FormatInt(chunkSize, 10)))
+			}
+			return FileTransferResult{}, fmt.Errorf("confirm received file chunk at byte %d: %w", transferred, err)
 		}
 		if err := writeAllTo(destination, chunk); err != nil {
 			return FileTransferResult{}, fmt.Errorf("write local file at byte %d: %w", transferred, err)
@@ -423,7 +437,6 @@ func fileTransferCancellationCheckpoint(ctx context.Context, terminal FileTransf
 // read beyond a control marker. That pending buffer is essential for receive:
 // one Channel read can contain the DATA marker, raw payload, and ACK together.
 type fileProtocol struct {
-	wire     FileTransferWireEncoding
 	terminal FileTransferSession
 	token    string
 	cursor   session.OutputCursor
@@ -444,25 +457,7 @@ func newFileProtocol(ctx context.Context, terminal FileTransferSession) (*filePr
 	if err != nil {
 		return nil, fmt.Errorf("initialize file transfer output cursor: %w", err)
 	}
-	p := &fileProtocol{terminal: terminal, token: token, cursor: recent.Next, wire: FileTransferWireRaw}
-	if selector, ok := terminal.(fileTransferWireSelector); ok {
-		if selected := selector.FileTransferWireEncoding(); selected != "" {
-			p.wire = selected
-		}
-	}
-	if p.wire != FileTransferWireRaw && p.wire != FileTransferWireBase64 {
-		return nil, errors.New("unsupported file transfer wire encoding")
-	}
-	if p.wire == FileTransferWireBase64 {
-		command := fmt.Sprintf("t='%s'; if command -v base64 >/dev/null 2>&1 && command -v tr >/dev/null 2>&1 && [ \"$(printf 'eA==' | base64 -d 2>/dev/null)\" = x ]; then printf '\\n@CTERM:%%s:WIRE:OK\\n' \"$t\"; else printf '\\n@CTERM:%%s:ERROR:base64-tools\\n' \"$t\"; fi", token)
-		if err := p.command(ctx, command); err != nil {
-			return nil, err
-		}
-		if _, err := p.expect(ctx, "WIRE", "OK"); err != nil {
-			return nil, err
-		}
-	}
-	return p, nil
+	return &fileProtocol{terminal: terminal, token: token, cursor: recent.Next}, nil
 }
 
 func newFileTransferToken() (string, error) {
@@ -512,9 +507,6 @@ func (p *fileProtocol) expect(ctx context.Context, phase string, arguments ...st
 func (p *fileProtocol) expectPhase(ctx context.Context, phase string) ([]string, error) {
 	prefix := []byte("@CTERM:" + p.token + ":")
 	for {
-		if len(p.pending) > 2*fileProtocolReadSize {
-			return nil, fmt.Errorf("%w: oversized control record", ErrFileTransferProtocol)
-		}
 		if start := bytes.Index(p.pending, prefix); start >= 0 {
 			if end := bytes.IndexByte(p.pending[start:], '\n'); end >= 0 {
 				end += start
@@ -528,7 +520,7 @@ func (p *fileProtocol) expectPhase(ctx context.Context, phase string) ([]string,
 					shell.commandCompleted()
 				}
 				if fields[0] == "ERROR" {
-					return nil, &fileTransferRemoteError{reason: strings.Join(fields[1:], ":")}
+					return nil, fmt.Errorf("remote file transfer failed: %s", strings.Join(fields[1:], ":"))
 				}
 				if fields[0] != phase {
 					return nil, fmt.Errorf("%w: received %s while waiting for %s", ErrFileTransferProtocol, fields[0], phase)
@@ -630,24 +622,14 @@ func (p *fileProtocol) finishPendingMarker(phase, argument string) error {
 	return p.recoveryError(err)
 }
 
-// recoveryError handles failed recovery, not ordinary transfer failures. Lost
-// output and malformed acknowledgements leave terminal state unconfirmed; a
-// completed peer command can still reach outer shell-exit recovery. Closing
-// stops local access; it does not prove remote cleanup. The marker also prevents
-// release if the close request fails, leaving expiry as the Host-side fallback.
+// recoveryError closes a shared Session only when bounded recovery itself times
+// out. A timed-out Channel write cannot be interrupted through the protocol-
+// neutral Channel interface; closing the owning Session is the portable escape
+// hatch that releases Host-side write serialization and lease state.
 func (p *fileProtocol) recoveryError(err error) error {
-	if err == nil {
+	if err == nil || !errors.Is(err, context.DeadlineExceeded) {
 		return err
 	}
-	if remote, ok := err.(*fileTransferRemoteError); ok && (remote.reason == "read" || remote.reason == "write") {
-		// These markers follow the raw block's TTY restore attempt. Preserve
-		// the transfer failure, then require the outer shell's exit marker.
-		return err
-	}
-	if shell, ok := p.terminal.(*shellFileTransferSession); ok {
-		return shell.recoveryError(err)
-	}
-	err = errors.Join(ErrFileTransferRecoveryUnconfirmed, err)
 	aborter, ok := p.terminal.(fileTransferRecoveryAborter)
 	if !ok {
 		return err
@@ -655,7 +637,7 @@ func (p *fileProtocol) recoveryError(err error) error {
 	abortCtx, cancel := context.WithTimeout(context.Background(), fileTransferRecoveryAbortTimeout)
 	defer cancel()
 	if abortErr := aborter.AbortFileTransferRecovery(abortCtx); abortErr != nil {
-		return errors.Join(err, fmt.Errorf("close Session after unconfirmed file-transfer recovery: %w", abortErr))
+		return errors.Join(err, fmt.Errorf("close Session after file-transfer recovery timeout: %w", abortErr))
 	}
 	return err
 }
@@ -663,7 +645,7 @@ func (p *fileProtocol) recoveryError(err error) error {
 // fileTransferRecoveryContext remains usable after the caller's operation is
 // cancelled but bounds recovery when the target shell stops responding.
 func fileTransferRecoveryContext() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.WithValue(context.Background(), controlRecoveryKey{}, true), fileTransferRecoveryTimeout)
+	return context.WithTimeout(context.Background(), fileTransferRecoveryTimeout)
 }
 
 func writeFilePayload(ctx context.Context, terminal FileTransferSession, data []byte) (int, error) {

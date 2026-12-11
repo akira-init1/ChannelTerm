@@ -14,7 +14,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
 	"github.com/akira-init1/ChannelTerm/internal/core/connectionpolicy"
 	"github.com/akira-init1/ChannelTerm/internal/core/device"
@@ -32,11 +31,10 @@ func TestServerInstructionsCoverRoutingAndSafety(t *testing.T) {
 	for _, required := range []string{
 		"cterm means ChannelTerm",
 		"terminal_list_sessions",
-		"client_instance", "terminal_control", "never retry interrupted input",
 		"terminal_exec",
 		"terminal_write",
 		"terminal_wait_file_transfer",
-		"file_transfer",
+		"channelterm file send/receive",
 		"For discovered devices",
 		"terminal_get_connection_decision",
 		"ask requires approval",
@@ -66,19 +64,9 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools() error = %v", err)
 	}
-	if len(listed.Tools) != len(activityTools) {
-		t.Fatalf("public tool count %d differs from activity summary coverage %d", len(listed.Tools), len(activityTools))
-	}
-	for _, entry := range listed.Tools {
-		if _, ok := activityTools[entry.Name]; !ok {
-			t.Errorf("public tool %s has no reviewed activity summary", entry.Name)
-		}
-	}
 	want := map[string]bool{
-		"channel_connect": true, "channel_info": true, "channel_list": true,
-		"host_idle_status": true, "terminal_control": true, "client_instance": true, "file_transfer_list": true, "file_transfer": true, "terminal_enter_uboot": true, "terminal_export_diagnostics": true, "terminal_read_diagnostic": true,
+		"terminal_enter_uboot": true, "terminal_export_diagnostics": true, "terminal_read_diagnostic": true,
 		"debug_start": true, "debug_command": true, "debug_events": true, "debug_stop": true,
-		"debug_overview": true, "debug_observation_register": true, "debug_observation_report": true,
 		"debug_bridge_list": true, "debug_bridge_start": true, "debug_bridge_status": true, "debug_bridge_renew": true, "debug_bridge_close": true, "debug_bridge_restore": true, "debug_bridge_report": true,
 		"terminal_close": true, "terminal_list_serial_ports": true, "terminal_list_sessions": true,
 		"terminal_open_serial": true, "terminal_read": true, "terminal_read_activity": true,
@@ -89,10 +77,8 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 		"terminal_list_devices": true, "terminal_read_device_events": true, "terminal_wait_device_event": true, "terminal_get_connection_decision": true,
 	}
 	wantOutputProperty := map[string]string{
-		"channel_connect": "channel_id", "channel_info": "channel", "channel_list": "channels",
-		"host_idle_status": "policy", "terminal_control": "action", "client_instance": "action", "file_transfer_list": "transfers", "file_transfer": "status", "terminal_enter_uboot": "status", "terminal_export_diagnostics": "diagnostic_id", "terminal_read_diagnostic": "data",
+		"terminal_enter_uboot": "status", "terminal_export_diagnostics": "diagnostic_id", "terminal_read_diagnostic": "data",
 		"debug_start": "status", "debug_stop": "status", "debug_command": "record", "debug_events": "events",
-		"debug_overview": "operations", "debug_observation_register": "operation", "debug_observation_report": "operation",
 		"debug_bridge_list": "bridges", "debug_bridge_start": "connection", "debug_bridge_status": "status", "debug_bridge_renew": "status", "debug_bridge_close": "status", "debug_bridge_restore": "status", "debug_bridge_report": "sequence",
 		"terminal_close":                        "closed",
 		"terminal_list_serial_ports":            "ports",
@@ -122,9 +108,7 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 		"terminal_get_connection_decision":      "action",
 	}
 	wantTitle := map[string]string{
-		"channel_connect": "Connect Saved SSH Channel", "channel_info": "Inspect Saved Channel", "channel_list": "List Saved Channels",
-		"host_idle_status": "Read Host Idle Policy", "terminal_control": "Session Control and Human Takeover", "client_instance": "Client Instance Presence", "file_transfer_list": "List File Transfer Summaries", "file_transfer": "Transfer Files and Directories", "terminal_enter_uboot": "Enter U-Boot", "terminal_export_diagnostics": "Export Session Diagnostics", "terminal_read_diagnostic": "Download Diagnostic Archive",
-		"debug_overview": "Read Unified GDB Overview", "debug_observation_register": "Register External Debug Observation", "debug_observation_report": "Report Structured Debug Observation",
+		"terminal_enter_uboot": "Enter U-Boot", "terminal_export_diagnostics": "Export Session Diagnostics", "terminal_read_diagnostic": "Download Diagnostic Archive",
 		"debug_bridge_list": "List External GDB Bridge Ports", "debug_bridge_start": "Open External GDB Bridge", "debug_bridge_status": "Read External GDB Bridge Status", "debug_bridge_renew": "Renew External GDB Bridge", "debug_bridge_close": "Close External GDB Bridge and Session", "debug_bridge_restore": "Verify Terminal Restoration after RSP", "debug_bridge_report": "Report External GDB Activity from Codex",
 		"debug_start": "Start User-Space Debugging", "debug_command": "Control GDB", "debug_events": "Read Debug Events", "debug_stop": "End User-Space Debugging",
 		"terminal_close":                        "Close Terminal Session",
@@ -155,11 +139,7 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 		"terminal_get_connection_decision":      "Get Connection Decision",
 	}
 	readOnlyAnnotations := map[string]bool{
-		"channel_info": true, "channel_list": true,
-		"host_idle_status":         true,
-		"file_transfer_list":       true,
 		"terminal_read_diagnostic": true,
-		"debug_overview":           true,
 		"debug_bridge_list":        true,
 		"debug_bridge_status":      true,
 		"terminal_list_sessions":   true, "terminal_read": true, "terminal_read_activity": true,
@@ -170,17 +150,16 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 		"terminal_wait_device_event": true, "terminal_get_connection_decision": true,
 	}
 	destructiveAnnotations := map[string]bool{
-		"terminal_control": true, "file_transfer": true, "terminal_enter_uboot": true,
-		"debug_start": true, "debug_command": true, "debug_stop": true,
+		"terminal_enter_uboot": true,
+		"debug_start":          true, "debug_command": true, "debug_stop": true,
 		"debug_bridge_start": true, "debug_bridge_close": true, "debug_bridge_restore": true,
 		"terminal_open_serial": true, "terminal_exec": true, "terminal_write": true, "terminal_write_leased": true,
 		"terminal_resolve_file_transfer_cancel": true, "terminal_release_lease": true,
 		"terminal_close": true,
 	}
 	openWorldAnnotations := map[string]bool{
-		"channel_connect":  true,
-		"terminal_control": true, "file_transfer": true, "terminal_enter_uboot": true,
-		"debug_start": true, "debug_command": true, "debug_stop": true,
+		"terminal_enter_uboot": true,
+		"debug_start":          true, "debug_command": true, "debug_stop": true,
 		"debug_bridge_start": true, "debug_bridge_close": true, "debug_bridge_restore": true,
 		"terminal_open_serial": true, "terminal_exec": true, "terminal_write": true, "terminal_write_leased": true,
 	}
@@ -188,32 +167,9 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 		t.Fatalf("tools count = %d, want %d", len(listed.Tools), len(want))
 	}
 	seenTitles := make(map[string]string, len(listed.Tools))
-	fileTransferGuidance := map[string][]string{
-		"terminal_begin_file_transfer_cancel": {
-			"first stage of two-stage cancellation", "when a user requests",
-			"active file-transfer lease", "without cancelling the transfer or releasing the lease",
-			"terminal_resolve_file_transfer_cancel", "same session_id and request_id",
-			"cancel=true only for explicit user confirmation", "false to resume",
-			"30 seconds", "waits for lease release", "active=false", "terminal_wait_file_transfer",
-		},
-		"terminal_file_transfer_checkpoint": {
-			"For the transfer process", "safe protocol block boundary",
-			"active file-transfer lease's owner capability", "action=continue", "action=cancel",
-			"blocking while user confirmation is pending until answered or expired",
-			"caller must perform protocol cleanup and release its lease; this tool does neither",
-			"terminal_wait_file_transfer", "terminal_report_file_transfer",
-			"terminal_resolve_file_transfer_cancel", "terminal_begin_file_transfer_cancel",
-			"not a transfer-completion wait or a confirmation answer",
-		},
-	}
 	for _, registered := range listed.Tools {
 		if !want[registered.Name] {
 			t.Errorf("unexpected MCP tool %q", registered.Name)
-		}
-		for _, required := range fileTransferGuidance[registered.Name] {
-			if !strings.Contains(registered.Description, required) {
-				t.Errorf("%s description = %q, want guidance containing %q", registered.Name, registered.Description, required)
-			}
 		}
 		if registered.Name == "terminal_wait_device_event" && !strings.Contains(registered.Description, "terminal_get_connection_decision") {
 			t.Errorf("terminal_wait_device_event description = %q, want connection-decision guidance", registered.Description)
@@ -225,7 +181,7 @@ func TestServerListsAndUsesTerminalTools(t *testing.T) {
 			t.Errorf("terminal_write description must route file uploads to the existing CLI: %q", registered.Description)
 		}
 		assertOutputSchema(t, registered, wantOutputProperty[registered.Name])
-		assertToolAnnotations(t, registered, readOnlyAnnotations[registered.Name], destructiveAnnotations[registered.Name], openWorldAnnotations[registered.Name], registered.Name == "terminal_release_lease" || registered.Name == "debug_start" || registered.Name == "debug_command" || registered.Name == "debug_stop" || registered.Name == "debug_bridge_start" || registered.Name == "debug_bridge_close" || registered.Name == "debug_bridge_restore" || registered.Name == "debug_bridge_report" || registered.Name == "debug_observation_register" || registered.Name == "debug_observation_report")
+		assertToolAnnotations(t, registered, readOnlyAnnotations[registered.Name], destructiveAnnotations[registered.Name], openWorldAnnotations[registered.Name], registered.Name == "terminal_release_lease" || registered.Name == "debug_start" || registered.Name == "debug_command" || registered.Name == "debug_stop" || registered.Name == "debug_bridge_start" || registered.Name == "debug_bridge_close" || registered.Name == "debug_bridge_restore" || registered.Name == "debug_bridge_report")
 		if registered.Title != wantTitle[registered.Name] {
 			t.Errorf("%s title = %q, want %q", registered.Name, registered.Title, wantTitle[registered.Name])
 		}
@@ -300,19 +256,6 @@ func assertOutputSchema(t *testing.T, registered *protocol.Tool, expectedPropert
 	if _, ok := properties[expectedProperty]; !ok {
 		t.Errorf("%s output schema properties = %#v, want %q", registered.Name, properties, expectedProperty)
 	}
-	if registered.Name == "file_transfer" {
-		branches, ok := schema["anyOf"].([]any)
-		if !ok || len(branches) != 2 {
-			t.Fatalf("missing transfer output alternatives: %#v", schema)
-		}
-		for i, key := range []string{"status", "transfer"} {
-			branch, ok := branches[i].(map[string]any)
-			if !ok || !schemaListContains(branch["required"], key) || properties[key] == nil {
-				t.Fatalf("invalid transfer alternative: %#v", branches[i])
-			}
-		}
-		return
-	}
 	if !schemaListContains(schema["required"], expectedProperty) {
 		t.Errorf("%s output schema required = %#v, want %q", registered.Name, schema["required"], expectedProperty)
 	}
@@ -365,10 +308,8 @@ func TestStreamableHTTPServerListsAndUsesTerminalTools(t *testing.T) {
 			t.Fatalf("ListTools() error = %v", err)
 		}
 		want := map[string]bool{
-			"channel_connect": true, "channel_info": true, "channel_list": true,
-			"host_idle_status": true, "terminal_control": true, "client_instance": true, "file_transfer_list": true, "file_transfer": true, "terminal_enter_uboot": true, "terminal_export_diagnostics": true, "terminal_read_diagnostic": true,
+			"terminal_enter_uboot": true, "terminal_export_diagnostics": true, "terminal_read_diagnostic": true,
 			"debug_start": true, "debug_command": true, "debug_events": true, "debug_stop": true,
-			"debug_overview": true, "debug_observation_register": true, "debug_observation_report": true,
 			"debug_bridge_list": true, "debug_bridge_start": true, "debug_bridge_status": true, "debug_bridge_renew": true, "debug_bridge_close": true, "debug_bridge_restore": true, "debug_bridge_report": true,
 			"terminal_close": true, "terminal_list_serial_ports": true, "terminal_list_sessions": true,
 			"terminal_open_serial": true, "terminal_read": true, "terminal_read_activity": true,
@@ -693,7 +634,24 @@ func TestServerWaitDeviceEventDoesNotCreateSession(t *testing.T) {
 		t.Fatalf("Device Registry Start() error = %v", err)
 	}
 
-	registry := newRuntimeTestRegistry(t, manager, devices)
+	registry := tool.NewRegistry()
+	serialTools, err := terminal.NewSerialTools(manager)
+	if err != nil {
+		t.Fatalf("NewSerialTools() error = %v", err)
+	}
+	deviceTools, err := terminal.NewDeviceTools(devices)
+	if err != nil {
+		t.Fatalf("NewDeviceTools() error = %v", err)
+	}
+	decisionTools, err := terminal.NewConnectionDecisionTools(manager, devices, connectionpolicy.PolicyAsk)
+	if err != nil {
+		t.Fatalf("NewConnectionDecisionTools() error = %v", err)
+	}
+	for _, registered := range append(append(serialTools, deviceTools...), decisionTools...) {
+		if err := registry.Register(registered); err != nil {
+			t.Fatalf("Register(%q) error = %v", registered.Name(), err)
+		}
+	}
 	client, closeClient := connectTestClient(t, registry)
 	defer closeClient()
 
@@ -788,10 +746,23 @@ func newTestRegistry(t *testing.T) (*session.Manager, *tool.Registry, *fakeTrans
 	if err != nil {
 		t.Fatalf("session.New() error = %v", err)
 	}
+	if err := core.Connect(context.Background()); err != nil {
+		t.Fatalf("Connect() error = %v", err)
+	}
 	if err := manager.Register(core); err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}
 
+	registry := tool.NewRegistry()
+	registered, err := terminal.NewSerialTools(manager)
+	if err != nil {
+		t.Fatalf("NewSerialTools() error = %v", err)
+	}
+	for _, current := range registered {
+		if err := registry.Register(current); err != nil {
+			t.Fatalf("Register(%q) error = %v", current.Name(), err)
+		}
+	}
 	devices, err := device.NewRegistry(device.ScannerFunc(func(context.Context) ([]device.Endpoint, error) {
 		return nil, nil
 	}))
@@ -799,29 +770,25 @@ func newTestRegistry(t *testing.T) (*session.Manager, *tool.Registry, *fakeTrans
 		t.Fatalf("NewRegistry() error = %v", err)
 	}
 	t.Cleanup(devices.Close)
-	return manager, newRuntimeTestRegistry(t, manager, devices), transport
-}
-
-func newRuntimeTestRegistry(t *testing.T, manager *session.Manager, devices *device.Registry) *tool.Registry {
-	t.Helper()
-	application, err := app.New(app.Dependencies{Manager: manager, Devices: devices, Policy: connectionpolicy.PolicyAsk})
+	deviceTools, err := terminal.NewDeviceTools(devices)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("NewDeviceTools() error = %v", err)
 	}
-	if _, err := application.ManageMasterValve(testControlContext(t.Context()), "open"); err != nil {
-		t.Fatal(err)
-	}
-	tools, err := terminal.NewTools(application)
-	if err != nil {
-		t.Fatal(err)
-	}
-	registry := tool.NewRegistry()
-	for _, current := range tools {
+	for _, current := range deviceTools {
 		if err := registry.Register(current); err != nil {
 			t.Fatalf("Register(%q) error = %v", current.Name(), err)
 		}
 	}
-	return registry
+	decisionTools, err := terminal.NewConnectionDecisionTools(manager, devices, connectionpolicy.PolicyAsk)
+	if err != nil {
+		t.Fatalf("NewConnectionDecisionTools() error = %v", err)
+	}
+	for _, current := range decisionTools {
+		if err := registry.Register(current); err != nil {
+			t.Fatalf("Register(%q) error = %v", current.Name(), err)
+		}
+	}
+	return manager, registry, transport
 }
 
 // mutableDeviceScanner lets the device-event MCP test simulate a physical
@@ -847,47 +814,22 @@ func (s *mutableDeviceScanner) set(endpoints []device.Endpoint) {
 
 func connectTestClient(t *testing.T, registry *tool.Registry) (*protocol.ClientSession, func()) {
 	t.Helper()
-	return connectTestClientAs(t, registry, testControlContext(context.Background()))
-}
-
-func connectTestClientAs(t *testing.T, registry *tool.Registry, identity context.Context) (*protocol.ClientSession, func()) {
-	t.Helper()
-	client, _, closeClient := connectTestClientWithProof(t, registry, identity)
-	return client, closeClient
-}
-
-func connectTestClientWithProof(t *testing.T, registry *tool.Registry, identity context.Context) (*protocol.ClientSession, app.InstanceProof, func()) {
-	t.Helper()
-	return connectFixtureClient(t, registry, identity, true)
-}
-
-// Plain SDK calls exercise business arguments without the interactive client's middleware.
-func connectFixtureClient(t *testing.T, registry *tool.Registry, identity context.Context, interactive bool) (*protocol.ClientSession, app.InstanceProof, func()) {
-	t.Helper()
 	server, err := NewServer(registry, "test")
 	if err != nil {
 		t.Fatalf("NewServer() error = %v", err)
 	}
 	serverTransport, clientTransport := protocol.NewInMemoryTransports()
-	serverSession, err := server.Connect(identity, serverTransport, nil)
+	serverSession, err := server.Connect(context.Background(), serverTransport, nil)
 	if err != nil {
 		t.Fatalf("server Connect() error = %v", err)
 	}
 	client := protocol.NewClient(&protocol.Implementation{Name: "test-client", Version: "1.0"}, nil)
-	var configureControl func(*protocol.ClientSession) app.InstanceProof
-	if interactive {
-		configureControl = configureControlTestClient(t, client)
-	}
 	clientSession, err := client.Connect(context.Background(), clientTransport, nil)
 	if err != nil {
 		_ = serverSession.Close()
 		t.Fatalf("client Connect() error = %v", err)
 	}
-	var proof app.InstanceProof
-	if configureControl != nil {
-		proof = configureControl(clientSession)
-	}
-	return clientSession, proof, func() {
+	return clientSession, func() {
 		_ = clientSession.Close()
 		_ = serverSession.Close()
 	}
@@ -902,18 +844,14 @@ func connectHTTPTestClient(t *testing.T, registry *tool.Registry) (*protocol.Cli
 		t.Fatalf("NewStreamableHTTPHandler() error = %v", err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		handler.ServeHTTP(w, r.WithContext(testControlContext(r.Context())))
-	}))
+	mux.Handle("/mcp", handler)
 	httpServer := httptest.NewServer(mux)
 	client := protocol.NewClient(&protocol.Implementation{Name: "test-client", Version: "1.0"}, nil)
-	configureControl := configureControlTestClient(t, client)
 	clientSession, err := client.Connect(context.Background(), &protocol.StreamableClientTransport{Endpoint: httpServer.URL + "/mcp"}, nil)
 	if err != nil {
 		httpServer.Close()
 		t.Fatalf("Connect() error = %v", err)
 	}
-	configureControl(clientSession)
 	return clientSession, func() {
 		_ = clientSession.Close()
 		httpServer.Close()
@@ -942,27 +880,6 @@ func assertStructuredResultMatchesOutputSchema(t *testing.T, name string, result
 	resolved := resolveOutputSchema(t, name, schema)
 	if err := resolved.Validate(result.StructuredContent); err != nil {
 		t.Errorf("%s structured result does not match output schema: %v\nresult: %#v", name, err, result.StructuredContent)
-	}
-}
-
-func TestControlOutputSchemaRequiresConsistentCleanupEvidence(t *testing.T) {
-	schema, _ := terminalOutputSchema("terminal_control")
-	contract := resolveOutputSchema(t, "terminal_control", schema)
-	for _, tc := range []struct {
-		status, recovery string
-		retry, valid     bool
-	}{
-		{"stopping", "pending", false, true}, {"stopping", "session_closing", false, true},
-		{"taken_over", "restored", false, true}, {"failed", "session_closed", false, true},
-		{"failed", "close_failed", false, true}, {"failed", "close_unknown", false, true},
-		{"failed", "restored", false, false}, {"taken_over", "close_unknown", false, false},
-		{"failed", "close_failed", true, false}, {"stopping", "other", false, false},
-	} {
-		result := map[string]any{"session_id": "board", "version": "original", "status": tc.status, "reason": "user_interrupted", "recovery": tc.recovery, "retry_allowed": tc.retry}
-		err := contract.Validate(map[string]any{"action": "result", "result": result})
-		if (err == nil) != tc.valid {
-			t.Fatalf("receipt %#v: %v", result, err)
-		}
 	}
 }
 

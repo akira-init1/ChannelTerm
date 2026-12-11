@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -23,7 +22,7 @@ type externalBridgeFixture struct {
 func newExternalBridgeFixture(t *testing.T, timeout time.Duration) *externalBridgeFixture {
 	t.Helper()
 	f := newDebugFixture(t) // Opt-in: CHANNELTERM_TEST_GDB=1, with GDB tools on PATH.
-	ctx, cancel := context.WithTimeout(app.WithLocalOperator(t.Context()), timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	t.Cleanup(cancel)
 	dir := t.TempDir()
 	helper := filepath.Join(dir, "channelterm")
@@ -63,33 +62,13 @@ func newExternalBridgeFixture(t *testing.T, timeout time.Duration) *externalBrid
 	}
 	start := f.call(t, "debug_bridge_start", map[string]any{"session_id": f.terminal.ID(), "owner": f.owner, "request_id": "external-1", "acknowledge_unverified_target": true})
 	id := start["status"].(map[string]any)["bridge_id"].(string)
-	t.Cleanup(func() {
-		callTool(t, f.client, "debug_bridge_close", map[string]any{"bridge_id": id, "owner": f.owner})
-	})
+	t.Cleanup(func() { _, _ = f.app.CloseRSPBridge(id, f.owner) })
 	descriptor := filepath.Join(dir, "connection.json")
 	data, _ := json.Marshal(start["connection"])
 	if err := os.WriteFile(descriptor, data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	return &externalBridgeFixture{debugFixture: f, ctx: ctx, dir: dir, helper: helper, ttyState: ttyState, bridgeID: id, descriptor: descriptor}
-}
-
-// status exercises the same authenticated observation path used by an external client.
-func (x *externalBridgeFixture) status(t *testing.T) app.BridgeStatus {
-	t.Helper()
-	row := x.call(t, "debug_bridge_status", map[string]any{"bridge_id": x.bridgeID, "owner": x.owner})
-	data, err := json.Marshal(row["status"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	var status app.BridgeStatus
-	if err := json.Unmarshal(data, &status); err != nil {
-		t.Fatal(err)
-	}
-	if status.BridgeID != x.bridgeID {
-		t.Fatalf("unexpected bridge status: %+v", status)
-	}
-	return status
 }
 
 // TestGDBExternalPTY uses real independently launched GDB/gdbserver and a Linux
@@ -125,7 +104,10 @@ func TestGDBExternalPTY(t *testing.T) {
 		t.Fatalf("actual GDB observations missing: %s", encodedReports)
 	}
 	for {
-		status := x.status(t)
+		status, err := f.app.RSPBridgeStatus(id, f.owner)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if status.State == "disconnected" {
 			break
 		}

@@ -37,24 +37,19 @@ func TestResizeSession(t *testing.T) {
 	if err := manager.RegisterWithMetadata(terminal, session.SessionMetadata{Transport: "ssh", Endpoint: "user@host.example:22"}); err != nil {
 		t.Fatal(err)
 	}
-	ctx := WithLocalOperator(t.Context())
-	owner, err := application.TakeResizeControl(ctx, "SSH-1")
-	if err != nil {
-		t.Fatal(err)
-	}
 	for _, want := range []error{nil, channel.ErrResizeUnsupported, session.ErrNotOpen} {
 		terminal.err = want
-		if err := application.ResizeSession(ctx, "SSH-1", owner, 132, 43); !errors.Is(err, want) {
+		if err := application.ResizeSession("SSH-1", 132, 43); !errors.Is(err, want) {
 			t.Fatalf("ResizeSession = %v; want %v", err, want)
 		}
 		if terminal.cols != 132 || terminal.rows != 43 {
 			t.Fatalf("dimensions = %d x %d", terminal.cols, terminal.rows)
 		}
 	}
-	if err := application.ResizeSession(ctx, "missing", owner, 132, 43); !errors.Is(err, ErrSessionNotFound) {
+	if err := application.ResizeSession("missing", 132, 43); !errors.Is(err, ErrSessionNotFound) {
 		t.Fatalf("unknown Session = %v", err)
 	}
-	if err := (*Application)(nil).ResizeSession(ctx, "SSH-1", owner, 132, 43); !errors.Is(err, ErrNilApplicationManager) {
+	if err := (*Application)(nil).ResizeSession("SSH-1", 132, 43); !errors.Is(err, ErrNilApplicationManager) {
 		t.Fatalf("nil Application = %v", err)
 	}
 }

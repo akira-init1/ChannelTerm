@@ -2,7 +2,6 @@ package command
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -11,8 +10,6 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
-	"github.com/akira-init1/ChannelTerm/internal/core/app"
-	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -30,10 +27,6 @@ const (
 	attachInputModeReceiveLocalPath
 	attachInputModeFileTransfer
 	attachInputModeFileTransferCancelConfirm
-	attachInputModeDirectoryChoice
-	attachInputModeControlConfirm
-	attachInputModeControlWait
-	attachInputModeResumeJob
 )
 
 const controlCRecoveryWindow = 500 * time.Millisecond
@@ -60,20 +53,12 @@ type terminalCommandActivity interface {
 // attachInputPump is its sole stdin/Console reader; menu, path, and transfer
 // modes consume only the pump's ordered results and never read stdin directly.
 type attachInputDispatcher struct {
-	keepCheckpoint     bool
-	listingCheckpoints bool
-	controlInputPaused bool
-	controlDraft       *attachControlRequest
-	controlLast        *attachControlRequest
-	controlDone        <-chan attachControlReply
-	discardBefore      time.Time
-	ctx                context.Context
-	pump               *attachInputPump
-	interrupts         <-chan os.Signal
-	terminal           attachSession
-	console            io.Writer
-	writeLocal         func([]byte) error
-	writeStatus        func([]byte) error
+	ctx         context.Context
+	pump        *attachInputPump
+	interrupts  <-chan os.Signal
+	terminal    attachSession
+	writeLocal  func([]byte) error
+	writeStatus func([]byte) error
 	// writeRemote optionally schedules owner input without blocking local
 	// escape processing. Ordinary attachments retain synchronous writes.
 	writeRemote                  func([]byte) error
@@ -85,15 +70,10 @@ type attachInputDispatcher struct {
 	skipLineFeed                 bool
 	localPath                    string
 	remotePath                   string
-	directoryMode                string
-	directoryRequests            chan chan string
-	directoryAnswer              chan string
 	transferDone                 <-chan error
 	transferCancellation         *fileTransferCancellation
 	transferSummary              *fileTransferSummaryBuffer
 	externalCancelRequest        string
-	externalCancelTimer          *time.Timer
-	externalCancelDeadline       time.Time
 	inputIgnoredAnnounced        bool
 	commandInputIgnoredAnnounced bool
 	// ignoreControlCUntil prevents keyboard auto-repeat and the duplicate
@@ -120,7 +100,6 @@ func newAttachInputDispatcherWithPumpAndInterrupts(ctx context.Context, pump *at
 		stopAttach:            cancel,
 		controller:            interactive.NewController(interactive.DefaultEscapeByte),
 		mode:                  attachInputModeAttach,
-		directoryRequests:     make(chan chan string),
 		transferRunner:        runner,
 	}
 }
@@ -133,9 +112,6 @@ func (d *attachInputDispatcher) run() {
 	for {
 		if d.transferDone != nil {
 			select {
-			case answer := <-d.directoryRequests:
-				d.directoryAnswer = answer
-				d.presentDirectoryChoice()
 			case err := <-d.transferDone:
 				d.finishTransfer(err)
 				continue
@@ -145,7 +121,7 @@ func (d *attachInputDispatcher) run() {
 					d.finishTransfer(<-d.transferDone)
 					return
 				}
-				if !d.dispatchResult(result) {
+				if !d.dispatch(result.data) {
 					return
 				}
 			case interrupt := <-d.interrupts:
@@ -163,16 +139,12 @@ func (d *attachInputDispatcher) run() {
 		}
 
 		if result, ok := d.pump.takePending(); ok {
-			if result.err != nil || !d.dispatchResult(result) {
+			if result.err != nil || !d.dispatch(result.data) {
 				return
 			}
 			continue
 		}
 		select {
-		case reply := <-d.controlDone:
-			d.finishControlRequest(reply)
-		case <-d.externalConfirmationTimeout():
-			d.expireExternalConfirmation()
 		case interrupt := <-d.interrupts:
 			if !d.dispatchInterrupt(interrupt) {
 				return
@@ -180,7 +152,7 @@ func (d *attachInputDispatcher) run() {
 		case <-d.ctx.Done():
 			return
 		case result, ok := <-d.pump.results:
-			if !ok || result.err != nil || !d.dispatchResult(result) {
+			if !ok || result.err != nil || !d.dispatch(result.data) {
 				return
 			}
 		}
@@ -211,8 +183,6 @@ func (d *attachInputDispatcher) handleControlC() bool {
 		return true
 	}
 	switch d.mode {
-	case attachInputModeDirectoryChoice:
-		d.answerDirectoryChoice(0x1b)
 	case attachInputModeAttach:
 		if d.beginExternalTransferCancellationConfirmation() {
 			return true
@@ -228,15 +198,6 @@ func (d *attachInputDispatcher) handleControlC() bool {
 	return true
 }
 
-// dispatchResult discards application-buffered input captured before rejection.
-// Local controls remain available in subsequent input; no old bytes are retried.
-func (d *attachInputDispatcher) dispatchResult(result attachInputResult) bool {
-	if !result.readAt.IsZero() && result.readAt.Before(d.discardBefore) {
-		return true
-	}
-	return d.dispatch(result.data)
-}
-
 func (d *attachInputDispatcher) dispatch(data []byte) bool {
 	// A Windows Ctrl+C can leave both an ETX and a plain C key record queued
 	// behind the CTRL_C_EVENT. While confirmation or cancellation is active,
@@ -249,9 +210,10 @@ func (d *attachInputDispatcher) dispatch(data []byte) bool {
 	if d.mode == attachInputModeFileTransferCancelConfirm && time.Now().Before(d.ignoreControlCUntil) && len(data) > 0 && (data[0] == 'c' || data[0] == 'C') {
 		return true
 	}
-	if !d.terminalCommandInputActive() {
-		d.commandInputIgnoredAnnounced = false
+	if d.terminalCommandInputActive() {
+		return d.ignoreTerminalCommandInput()
 	}
+	d.commandInputIgnoredAnnounced = false
 	for len(data) > 0 {
 		if data[0] == 0x03 {
 			if !d.handleControlC() {
@@ -261,36 +223,18 @@ func (d *attachInputDispatcher) dispatch(data []byte) bool {
 			continue
 		}
 		switch d.mode {
-		case attachInputModeControlConfirm:
-			d.confirmControlRequest(data[0] == 'y' || data[0] == 'Y')
-			return true // Never forward a confirmation or its pasted tail.
-		case attachInputModeControlWait:
-			return d.dispatchAttach(data)
-		case attachInputModeDirectoryChoice:
-			d.answerDirectoryChoice(data[0])
-			return true // Never replay pasted tails into the terminal.
 		case attachInputModeAttach:
 			return d.dispatchAttach(data)
 		case attachInputModeFileMenu:
 			d.dispatchFileMenuByte(data[0])
-		case attachInputModeResumeJob:
-			if data[0] == 0x1b {
-				d.cancelFileShortcut()
-				return true
-			}
-			if !d.dispatchPathByte(data[0]) {
-				return false
-			}
-			if d.mode == attachInputModeAttach {
-				// Empty input cancels locally, including the rest of this paste.
-				return true
-			}
 		case attachInputModeSendLocalPath, attachInputModeSendRemotePath, attachInputModeReceiveRemotePath, attachInputModeReceiveLocalPath:
 			if !d.dispatchPathByte(data[0]) {
 				return false
 			}
 		case attachInputModeFileTransfer:
-			return d.dispatchAttach(data)
+			if !d.ignoreTransferInput() {
+				return false
+			}
 		case attachInputModeFileTransferCancelConfirm:
 			answer := data[0]
 			if answer >= 0x20 && answer != 0x7f && d.writeLocal != nil {
@@ -318,27 +262,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 		if write == nil {
 			write = func(data []byte) error { return writeSession(d.terminal, session.ActorUser, data) }
 		}
-		payload := remote
-		if d.mode == attachInputModeControlWait || d.controlInputPaused {
-			remote = nil
-			return true
-		}
-		if d.mode == attachInputModeFileTransfer {
-			remote = nil
-			return d.ignoreTransferInput()
-		}
-		if d.terminalCommandInputActive() {
-			remote = nil
-			return d.ignoreTerminalCommandInput()
-		}
-		remote = nil // A failed batch must never be appended and retried at the next local escape.
-		if err := write(payload); err != nil {
-			d.discardBefore = time.Now()
-			if d.pump != nil {
-				d.pump.mu.Lock()
-				d.pump.pending = nil
-				d.pump.mu.Unlock()
-			}
+		if err := write(remote); err != nil {
 			return d.writeLocal != nil && d.writeLocal(writeFailureText(err)) == nil
 		}
 		remote = remote[:0]
@@ -360,17 +284,13 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 					return false
 				}
 			case interactive.ActionQuit:
-				if d.mode == attachInputModeFileTransfer {
-					d.beginTransferCancellationConfirmation()
-					return true
-				}
 				if !flushRemote() {
 					d.cancelAttach()
 				}
 				d.cancelAttach()
 				return false
 			case interactive.ActionHelp:
-				if !flushRemote() || d.writeLocal == nil || d.writeLocal(localEscapeHelp(d.console)) != nil {
+				if !flushRemote() || d.writeLocal == nil || d.writeLocal(escapeHelpText) != nil {
 					d.cancelAttach()
 					return false
 				}
@@ -379,25 +299,7 @@ func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
 					d.cancelAttach()
 					return false
 				}
-			case interactive.ActionTakeControl, interactive.ActionAllowAI, interactive.ActionControlResult:
-				if !flushRemote() {
-					return false
-				}
-				if d.mode == attachInputModeFileTransfer {
-					if action.Kind == interactive.ActionTakeControl {
-						d.beginTransferCancellationConfirmation()
-					}
-					return true
-				}
-				if d.controlDone != nil {
-					return true
-				}
-				d.beginControlRequest(action.Kind)
-				return true
 			case interactive.ActionFileTransfer:
-				if d.mode != attachInputModeAttach || d.controlInputPaused || d.terminalCommandInputActive() {
-					return true
-				}
 				if !flushRemote() || !d.enterFileMenu() {
 					return false
 				}
@@ -427,34 +329,15 @@ func (d *attachInputDispatcher) ignoreTerminalCommandInput() bool {
 }
 
 func (d *attachInputDispatcher) enterFileMenu() bool {
-	d.keepCheckpoint = false
-	d.directoryMode = "tar"
 	d.mode = attachInputModeFileMenu
 	return d.writeLocal != nil && d.writeLocal(fileTransferMenuText) == nil
 }
 
 func (d *attachInputDispatcher) dispatchFileMenuByte(value byte) {
 	switch value {
-	case 'k', 'K':
-		d.keepCheckpoint = !d.keepCheckpoint
-		state := "OFF"
-		if d.keepCheckpoint {
-			state = "ON (directories use TAR; per-file mode is unavailable)"
-		}
-		if d.writeLocal == nil || d.writeLocal([]byte("\r\nKeep serial checkpoint: "+state+"\r\nSelect: ")) != nil {
-			d.cancelAttach()
-		}
-	case 'j', 'J':
-		d.startTransfer("jobs", "", "")
 	case 0x1b:
 		d.cancelFileShortcut()
-	case 's', 'S', 'u', 'U', 'f', 'F':
-		if value == 'f' || value == 'F' {
-			d.directoryMode = "preferred"
-		}
-		if value == 'u' || value == 'U' {
-			d.directoryMode = "files"
-		}
+	case 's', 'S':
 		if d.writeLocal == nil || d.writeLocal([]byte{value}) != nil {
 			d.cancelAttach()
 			return
@@ -464,13 +347,7 @@ func (d *attachInputDispatcher) dispatchFileMenuByte(value byte) {
 		if d.writeLocal([]byte("\r\nLocal path: ")) != nil {
 			d.cancelAttach()
 		}
-	case 'r', 'R', 'd', 'D', 'g', 'G':
-		if value == 'g' || value == 'G' {
-			d.directoryMode = "preferred"
-		}
-		if value == 'd' || value == 'D' {
-			d.directoryMode = "files"
-		}
+	case 'r', 'R':
 		if d.writeLocal == nil || d.writeLocal([]byte{value}) != nil {
 			d.cancelAttach()
 			return
@@ -509,9 +386,7 @@ func (d *attachInputDispatcher) dispatchPathByte(value byte) bool {
 			}
 		}
 	default:
-		if d.mode != attachInputModeResumeJob || len(d.line) < 25 {
-			d.line = append(d.line, value)
-		}
+		d.line = append(d.line, value)
 		if d.writeLocal == nil || d.writeLocal([]byte{value}) != nil {
 			return false
 		}
@@ -523,22 +398,7 @@ func (d *attachInputDispatcher) finishPathLine() {
 	value := string(d.line)
 	d.line = d.line[:0]
 	switch d.mode {
-	case attachInputModeResumeJob:
-		value = strings.ToLower(strings.TrimSpace(value))
-		if value == "" {
-			d.cancelFileShortcut()
-			return
-		}
-		if decoded, err := hex.DecodeString(value); err != nil || len(decoded) != 12 {
-			d.mode = attachInputModeFileMenu
-			if d.writeLocal != nil {
-				_ = d.writeLocal([]byte("Invalid checkpoint ID; no transfer started.\r\nSelect: "))
-			}
-			return
-		}
-		d.startTransfer("resume", value, "")
 	case attachInputModeSendLocalPath:
-		value = normalizeShortcutLocalPath(value)
 		if strings.TrimSpace(value) == "" {
 			d.cancelFileShortcut()
 			return
@@ -566,7 +426,6 @@ func (d *attachInputDispatcher) finishPathLine() {
 			d.cancelAttach()
 		}
 	case attachInputModeReceiveLocalPath:
-		value = normalizeShortcutLocalPath(value)
 		if strings.TrimSpace(value) == "" {
 			value = defaultLocalTransferPath(d.remotePath)
 		}
@@ -578,7 +437,6 @@ func (d *attachInputDispatcher) startTransfer(direction, firstPath, secondPath s
 	// The mode changes before the worker starts, so a Ctrl+C read concurrently
 	// with setup is always a transfer cancellation and is never sent remotely.
 	d.mode = attachInputModeFileTransfer
-	d.listingCheckpoints = direction == "jobs"
 	d.ignoreControlCUntil = time.Time{}
 	d.inputIgnoredAnnounced = false
 	d.transferCancellation = newFileTransferCancellation()
@@ -587,19 +445,13 @@ func (d *attachInputDispatcher) startTransfer(direction, firstPath, secondPath s
 		d.cancelAttach()
 		return
 	}
-	startText := fileTransferStartedText(time.Now(), direction, firstPath, secondPath)
-	if d.listingCheckpoints {
-		startText = []byte("\r\nLoading retained serial checkpoints...\r\n")
-	}
-	if d.writeTransferStatus(startText) != nil {
+	if d.writeTransferStatus(fileTransferStartedText(time.Now(), direction, firstPath, secondPath)) != nil {
 		d.cancelAttach()
 		return
 	}
 	done := make(chan error, 1)
 	d.transferDone = done
 	cancellation := d.transferCancellation
-	directoryMode := d.directoryMode
-	keepCheckpoint := d.keepCheckpoint
 	go func() {
 		// Detaching still requests the same safe cancellation through the latch,
 		// but an explicit confirmed cancellation also closes the worker Context.
@@ -615,13 +467,7 @@ func (d *attachInputDispatcher) startTransfer(direction, firstPath, secondPath s
 			case <-cancelWatchDone:
 			}
 		}()
-		choose := func(ctx context.Context) (string, error) {
-			if directoryMode != "preferred" {
-				return directoryMode, nil
-			}
-			return choosePreferredDirectory(ctx, d.directoryRequests)
-		}
-		err := d.transferRunner(workerCtx, nonClosingAttachSession{attachSession: d.terminal, cancellation: cancellation, directoryMode: directoryMode, chooseDirectory: choose, keepCheckpoint: keepCheckpoint}, localOutputWriter{
+		err := d.transferRunner(workerCtx, nonClosingAttachSession{attachSession: d.terminal, cancellation: cancellation}, localOutputWriter{
 			write:                          d.writeLocal,
 			suppressFileTransferResultText: true,
 			deferredSummary:                d.transferSummary,
@@ -655,9 +501,6 @@ func (d *attachInputDispatcher) beginExternalTransferCancellationConfirmation() 
 	if !ok {
 		return false
 	}
-	// Start the local presentation deadline before the RPC. The Host remains
-	// authoritative; network latency must not extend this client's answer window.
-	deadline := time.Now().Add(app.FileTransferCancelConfirmationTimeout)
 	requestID, active, err := controller.BeginFileTransferCancel(d.ctx)
 	if err != nil {
 		if d.writeLocal != nil {
@@ -669,8 +512,6 @@ func (d *attachInputDispatcher) beginExternalTransferCancellationConfirmation() 
 		return false
 	}
 	d.externalCancelRequest = requestID
-	d.externalCancelDeadline = deadline
-	d.externalCancelTimer = time.NewTimer(time.Until(deadline))
 	d.mode = attachInputModeFileTransferCancelConfirm
 	d.ignoreControlCUntil = time.Now().Add(controlCRecoveryWindow)
 	presenter, presentsProgress := d.terminal.(fileTransferCancelPromptPresenter)
@@ -680,8 +521,7 @@ func (d *attachInputDispatcher) beginExternalTransferCancellationConfirmation() 
 		// which one acknowledged block can overwrite the [y/N] question.
 		presenter.fileTransferCancelPromptStarted()
 	}
-	notice := []byte(fmt.Sprintf("\r\n[ChannelTerm] Confirmation limit: %s; unanswered requests are withdrawn.\r\n", app.FileTransferCancelConfirmationTimeout))
-	if d.writeLocal == nil || d.writeLocal(notice) != nil || d.writeLocal(fileTransferCancelConfirmationText) != nil {
+	if d.writeLocal == nil || d.writeLocal(fileTransferCancelConfirmationText) != nil {
 		d.abandonExternalTransferCancellation()
 		d.cancelAttach()
 	}
@@ -709,19 +549,6 @@ func (d *attachInputDispatcher) resolveTransferCancellationConfirmation(cancel b
 		return
 	}
 	_ = d.writeLocal(fileTransferResumedText)
-	d.presentDirectoryChoice()
-}
-
-// presentDirectoryChoice never replaces a pending cancellation confirmation.
-// The worker remains cancellable while its directory decision is deferred.
-func (d *attachInputDispatcher) presentDirectoryChoice() {
-	if d.directoryAnswer == nil || d.mode != attachInputModeFileTransfer {
-		return
-	}
-	d.mode = attachInputModeDirectoryChoice
-	if d.writeLocal == nil || d.writeLocal([]byte("\r\nDirectory transfer: [Enter/t] TAR (uncompressed, auto-extract), [f] per-file; [T/F] remember for CLI and GUI; Esc cancel: ")) != nil {
-		d.requestTransferCancellation()
-	}
 }
 
 func (d *attachInputDispatcher) resolveExternalTransferCancellationConfirmation(cancel bool) {
@@ -731,11 +558,6 @@ func (d *attachInputDispatcher) resolveExternalTransferCancellationConfirmation(
 		d.mode = attachInputModeAttach
 		return
 	}
-	if !time.Now().Before(d.externalCancelDeadline) {
-		d.expireExternalConfirmation()
-		return
-	}
-	d.stopExternalConfirmationTimer()
 	if d.writeLocal != nil && cancel {
 		_ = d.writeLocal([]byte("\r\n"))
 	}
@@ -750,75 +572,18 @@ func (d *attachInputDispatcher) resolveExternalTransferCancellationConfirmation(
 		if presenter, ok := d.terminal.(fileTransferCancelPromptPresenter); ok {
 			presenter.fileTransferCancelPromptFinished()
 		}
-		_ = d.writeLocal([]byte("\r\n[ChannelTerm] Cancellation answer could not be confirmed (the request may have expired or ended): " + err.Error() + "\r\n"))
+		_ = d.writeLocal([]byte("\r\n[ChannelTerm] File transfer cancellation failed: " + err.Error() + "\r\n"))
 		return
 	}
-	switch {
-	case !cancel && state == "resumed":
+	if !cancel && state == "resumed" {
 		_ = d.writeLocal(fileTransferResumedText)
-	case state == "completed":
-		_ = d.writeLocal([]byte("\r\n[ChannelTerm] File transfer already completed.\r\n"))
-	case state == "revoked" || state == "expired":
-		_ = d.writeLocal([]byte("\r\n[ChannelTerm] File-transfer lease " + state + ". Device outcome is unconfirmed.\r\n"))
-	default:
-		return
-	}
-	if presenter, ok := d.terminal.(fileTransferCancelPromptPresenter); ok {
-		presenter.fileTransferCancelPromptFinished()
-	}
-}
-
-// externalConfirmationTimeout only wakes the input dispatcher for presentation.
-// Host correctness never depends on this timer or on a successful cleanup RPC.
-func (d *attachInputDispatcher) externalConfirmationTimeout() <-chan time.Time {
-	if d.externalCancelTimer == nil {
-		return nil
-	}
-	return d.externalCancelTimer.C
-}
-
-func (d *attachInputDispatcher) stopExternalConfirmationTimer() {
-	if d.externalCancelTimer != nil {
-		d.externalCancelTimer.Stop()
-		d.externalCancelTimer = nil
-	}
-}
-
-// expireExternalConfirmation invalidates the local question before cleanup.
-// Keep confirmation input mode until one key dismisses the notice, so a late
-// y/Y or pasted answer cannot become remote shell input after expiry.
-func (d *attachInputDispatcher) expireExternalConfirmation() {
-	requestID := d.externalCancelRequest
-	d.externalCancelRequest = ""
-	d.stopExternalConfirmationTimer()
-	if requestID == "" {
-		return
-	}
-	state := ""
-	var err error
-	if controller, ok := d.terminal.(fileTransferCancelController); ok {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		state, err = controller.ResolveFileTransferCancel(ctx, requestID, false)
-		cancel()
-	}
-	if presenter, ok := d.terminal.(fileTransferCancelPromptPresenter); ok {
-		presenter.fileTransferCancelPromptFinished()
-	}
-	if d.writeLocal != nil {
-		status := "Transfer status is unconfirmed."
-		if err != nil {
-			status += " " + err.Error()
-		} else if state == "completed" {
-			status = "File transfer already completed."
-		} else if state == "resumed" {
-			status = "Pending request withdrawn; the transfer may continue."
+		if presenter, ok := d.terminal.(fileTransferCancelPromptPresenter); ok {
+			presenter.fileTransferCancelPromptFinished()
 		}
-		_ = d.writeLocal([]byte("\r\n[ChannelTerm] Cancellation confirmation window ended. " + status + " Press any key to dismiss.\r\n"))
 	}
 }
 
 func (d *attachInputDispatcher) abandonExternalTransferCancellation() {
-	d.stopExternalConfirmationTimer()
 	if d.externalCancelRequest == "" {
 		return
 	}
@@ -845,7 +610,7 @@ func (d *attachInputDispatcher) ignoreTransferInput() bool {
 }
 
 func (d *attachInputDispatcher) requestTransferCancellation() {
-	if (d.mode != attachInputModeFileTransfer && d.mode != attachInputModeFileTransferCancelConfirm && d.mode != attachInputModeDirectoryChoice) || d.transferCancellation == nil {
+	if (d.mode != attachInputModeFileTransfer && d.mode != attachInputModeFileTransferCancelConfirm) || d.transferCancellation == nil {
 		return
 	}
 	d.transferCancellation.Request()
@@ -853,7 +618,7 @@ func (d *attachInputDispatcher) requestTransferCancellation() {
 
 func (d *attachInputDispatcher) finishTransfer(err error) {
 	cancelled := d.transferCancellation != nil && d.transferCancellation.Cancelled()
-	confirmationPending := d.mode == attachInputModeFileTransferCancelConfirm || d.mode == attachInputModeDirectoryChoice
+	confirmationPending := d.mode == attachInputModeFileTransferCancelConfirm
 	progress := fileTransferCancellationSnapshot{}
 	if d.transferCancellation != nil {
 		progress = d.transferCancellation.Progress()
@@ -866,7 +631,6 @@ func (d *attachInputDispatcher) finishTransfer(err error) {
 		verificationSummary = d.transferSummary.take()
 	}
 	d.transferDone = nil
-	d.directoryAnswer = nil
 	d.transferCancellation = nil
 	d.transferSummary = nil
 	d.inputIgnoredAnnounced = false
@@ -878,22 +642,7 @@ func (d *attachInputDispatcher) finishTransfer(err error) {
 	if cancelled || confirmationPending {
 		d.ignoreControlCUntil = time.Now().Add(controlCRecoveryWindow)
 	}
-	listingCheckpoints := d.listingCheckpoints
-	d.listingCheckpoints = false
 	if d.writeLocal == nil {
-		return
-	}
-	if listingCheckpoints {
-		if err != nil || cancelled {
-			if err != nil {
-				_ = d.writeTransferStatus(fileTransferFailedText(time.Now(), err))
-			}
-			return
-		}
-		d.mode = attachInputModeResumeJob
-		d.line = d.line[:0]
-		d.skipLineFeed = false
-		_ = d.writeLocal([]byte("Resume only after checking the saved source and target. Publishing state must be inspected manually.\r\nCheckpoint ID (empty/Esc cancels): "))
 		return
 	}
 	if err == nil {
@@ -905,9 +654,9 @@ func (d *attachInputDispatcher) finishTransfer(err error) {
 		}
 		return
 	}
-	// Unconfirmed recovery may close the Session and cancel the attachment.
+	// Recovery may close the Session and cancel the attachment after a timeout.
 	// Preserve that failure instead of blaming the user for the resulting cancel.
-	if (cancelled || errors.Is(err, context.Canceled)) && !errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, app.ErrFileTransferRecoveryUnconfirmed) {
+	if (cancelled || errors.Is(err, context.Canceled)) && !errors.Is(err, context.DeadlineExceeded) {
 		_ = d.writeTransferStatus(fileTransferCancelledSummaryText(time.Now(), progress))
 		return
 	}
@@ -942,10 +691,6 @@ func (d *attachInputDispatcher) cancelAttach() {
 // runAttachShortcutFileTransfer adapts the existing file command to the
 // dispatcher's transfer-runner contract without opening a second attachment.
 func runAttachShortcutFileTransfer(ctx context.Context, attached attachSession, output io.Writer, cancelRequested func() bool, direction, firstPath, secondPath string) error {
-	keeper, keep := attached.(interface{ keepFileCheckpoint() bool })
-	if direction == "jobs" || direction == "resume" || (keep && keeper.keepFileCheckpoint()) {
-		return runAttachCheckpoint(ctx, attached, output, cancelRequested, direction, firstPath, secondPath)
-	}
 	dependencies := fileCommandDependencies{
 		newAttach: func(context.Context, string, string) (attachSession, error) {
 			return attached, nil
@@ -955,90 +700,11 @@ func runAttachShortcutFileTransfer(ctx context.Context, attached attachSession, 
 		},
 		transferCancelRequested: cancelRequested,
 	}
-	if chooser, ok := attached.(interface {
-		chooseFileDirectoryMode(context.Context) (string, error)
-	}); ok {
-		dependencies.chooseDirectoryMode = chooser.chooseFileDirectoryMode
-	}
 	if direction == "send" {
-		return runFileSend(ctx, shortcutTransferArguments(attached, firstPath, secondPath), output, dependencies)
+		return runFileSend(ctx, []string{firstPath, secondPath, "--session", "attached"}, output, dependencies)
 	}
 	if direction == "receive" {
-		return runFileReceive(ctx, shortcutTransferArguments(attached, firstPath, secondPath), output, dependencies)
+		return runFileReceive(ctx, []string{firstPath, secondPath, "--session", "attached"}, output, dependencies)
 	}
 	return fmt.Errorf("unsupported attach shortcut transfer direction %q", direction)
-}
-
-func shortcutTransferArguments(attached attachSession, first, second string) []string {
-	args := []string{first, second, "--session", "attached"}
-	mode := "tar"
-	if selected, ok := attached.(interface{ fileTransferDirectoryMode() string }); ok && selected.fileTransferDirectoryMode() == "files" {
-		mode = "files"
-	}
-	args = append(args, "--directory-mode", mode)
-	return args
-}
-
-// choosePreferredDirectory keeps console reads in the dispatcher. Cancellation
-// releases the worker even while it is waiting for a local choice under a lease.
-func choosePreferredDirectory(ctx context.Context, requests chan<- chan string) (string, error) {
-	preference, err := config.LoadTransferPreferences("")
-	if err != nil {
-		return "", err
-	}
-	mode, err := preference.Mode()
-	if err != nil || mode != "ask" {
-		return mode, err
-	}
-	answer := make(chan string, 1)
-	select {
-	case requests <- answer:
-	case <-ctx.Done():
-		return "", ctx.Err()
-	}
-	var choice string
-	select {
-	case choice = <-answer:
-	case <-ctx.Done():
-		return "", ctx.Err()
-	}
-	if choice == "" {
-		return "", context.Canceled
-	}
-	mode = "tar"
-	if choice == "f" || choice == "F" {
-		mode = "files"
-	}
-	if choice == "T" || choice == "F" {
-		path, err := config.DefaultPath()
-		if err != nil {
-			return "", err
-		}
-		if err := config.UpdateContext(ctx, path, func(file *config.File) error { file.Preferences.FileTransfer.DirectoryMode = mode; return nil }); err != nil {
-			return "", err
-		}
-	}
-	return mode, nil
-}
-
-func (d *attachInputDispatcher) answerDirectoryChoice(value byte) {
-	choice := string(value)
-	switch value {
-	case '\r', '\n':
-		choice = "t"
-	case 0x1b:
-		choice = ""
-		d.requestTransferCancellation()
-	case 't', 'T', 'f', 'F':
-	default:
-		return
-	}
-	if d.directoryAnswer != nil {
-		d.directoryAnswer <- choice
-		d.directoryAnswer = nil
-	}
-	d.mode = attachInputModeFileTransfer
-	if d.writeLocal != nil {
-		_ = d.writeLocal([]byte("\r\n"))
-	}
 }

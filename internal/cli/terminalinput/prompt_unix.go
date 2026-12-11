@@ -12,9 +12,8 @@ import (
 )
 
 // Polling a raw terminal lets cancellation restore termios without a lingering
-// reader that could steal the next prompt's input. Navigation already arrives
-// as escape sequences on these terminals.
-func promptByteReader(ctx context.Context, input *os.File, _ bool) func() (byte, error) {
+// reader that could steal the next prompt's input. ReadLine owns stdin alone.
+func promptByteReader(ctx context.Context, input *os.File) func() (byte, error) {
 	fd := int(input.Fd())
 	return func() (byte, error) {
 		for {

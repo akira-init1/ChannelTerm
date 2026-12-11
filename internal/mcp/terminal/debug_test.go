@@ -58,14 +58,12 @@ func TestBridgePortPolicySchemaAndDecode(t *testing.T) {
 	}
 }
 func TestDebugMCPRejectsUnknownFieldsAndInvalidShapes(t *testing.T) {
-	start := (&debugTool{name: "debug_start"}).InputSchema()
-	for _, hostSetting := range []string{"gdb", "gdbserver"} {
-		if _, exposed := start.Properties[hostSetting]; exposed {
-			t.Fatalf("client can select Host executable %s", hostSetting)
+	for _, input := range []string{`{"console":"shell"}`, `{"owner":"x"} {}`, `{"pid":"1"}`, `{"args":"a b"}`} {
+		var q struct {
+			Owner string   `json:"owner"`
+			PID   int      `json:"pid"`
+			Args  []string `json:"args"`
 		}
-	}
-	for _, input := range []string{`{"console":"shell"}`, `{"owner":"x"} {}`, `{"pid":"1"}`, `{"args":"a b"}`, `{"gdb":"/fixture/gdb"}`, `{"gdbserver":"/fixture/gdbserver"}`} {
-		var q app.DebugStartRequest
 		if e := decodeDebug([]byte(input), &q); e == nil {
 			t.Fatalf("accepted %s", input)
 		}

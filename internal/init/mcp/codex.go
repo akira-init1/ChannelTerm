@@ -45,15 +45,14 @@ func (*codexAdapter) Example(endpoint Endpoint) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := writeTOMLExample(map[string]any{"mcp_servers": map[string]any{endpoint.exampleName(): entry}})
+	data, err := writeTOMLExample(map[string]any{"mcp_servers": map[string]any{serverName: entry}})
 	if err != nil {
 		return "", err
 	}
 	return string(data), nil
 }
 
-func (a *codexAdapter) InstallStdio() (InstallResult, error) {
-	endpoint := DefaultEndpoint()
+func (a *codexAdapter) Install(endpoint Endpoint) (InstallResult, error) {
 	root, err := readTOML(a.path)
 	if err != nil {
 		return InstallResult{Path: a.path}, err
@@ -89,9 +88,7 @@ func codexEntry(endpoint Endpoint) (map[string]any, error) {
 		return map[string]any{"command": endpoint.Command, "args": endpoint.Args}, nil
 	case TransportStreamableHTTP:
 		entry := map[string]any{"url": endpoint.URL}
-		if endpoint.TokenVariable != "" {
-			entry["bearer_token_env_var"] = endpoint.TokenVariable
-		} else if headers := cloneHeaders(endpoint.Headers); headers != nil {
+		if headers := cloneHeaders(endpoint.Headers); headers != nil {
 			entry["http_headers"] = headers
 		}
 		return entry, nil

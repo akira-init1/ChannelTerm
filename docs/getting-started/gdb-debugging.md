@@ -14,8 +14,6 @@ and recovery steps. Installation follows the [Agent Skill instructions](mcp-serv
 | [External serial bridge](#external-gdb-over-a-prepared-serial-session) | Prepared serial Session to a Linux board; MCP manages ownership and `rsp-client` connects external GDB. |
 
 An SSH Session to another machine does not satisfy the managed backend's same-environment check.
-An Agent needs `rsp` on the current serial registration to open an external bridge. The executing Host can grant or withdraw this operation through [terminal permissions](../reference/configuration.md#saved-channel-terminal-permissions). Withdrawal closes the active bridge and its original Session.
-
 `debug_bridge_start` accepts only serial Sessions, not SSH Sessions or arbitrary TCP targets.
 
 ## Managed native Linux prerequisites
@@ -27,12 +25,7 @@ crossing, or a development-board backend. Local PTY integration is distinct from
 validation. The separate [external RSP bridge](#external-gdb-over-a-prepared-serial-session) supports
 an independently operated debugger across host environments.
 
-Run the Host and the target Bash as non-root users. Local managed debugging currently requires
-a local operator or a human manager using their own unscoped instance. An Agent's terminal or
-external bridge grant does not authorize local programs. Managed Agent launch and attach are
-unavailable until the Host can enforce a specific program, argument and process scope.
-
-Install GDB, gdbserver, Bash, util-linux `/usr/bin/setpriv` and `/usr/bin/setsid`, and the usual Linux `stty`, `awk`, `cat`, `date`,
+Install GDB, gdbserver, Bash, util-linux `setsid`, and the usual Linux `stty`, `awk`, `cat`, `date`,
 and `sleep` utilities. The host must support pidfds. Use an existing Session at a known idle Bash
 prompt; for example, an SSH Session into the same Linux user/environment. A login on another machine
 or in a different filesystem/PID namespace is rejected during takeover. The ELF must match the
@@ -71,9 +64,7 @@ Call `debug_start`:
 {"session_id":"SSH-1","owner":"EXAMPLE-ONLY-REPLACE-WITH-RANDOM-OWNER","request_id":"start-addition-1","elf":"/tmp/addition","args":[]}
 ```
 
-Keep `status.debug_id`. The Host looks up `gdb` and `gdbserver` on its own PATH. To select a
-toolchain, configure trusted absolute directories in the Host process environment before startup.
-Remove executable path overrides from older `debug_start` calls.
+Keep `status.debug_id`. Optional absolute `gdb` and `gdbserver` paths override Host PATH lookup.
 The initial remote stop occurs before `main`; consume `debug_events` starting at `cursor: 0` before
 continuing. Use each returned `next` as the next cursor:
 
@@ -91,13 +82,8 @@ Call `debug_command` to insert a breakpoint, then continue:
 {"debug_id":"DBG-example","owner":"EXAMPLE-ONLY-REPLACE-WITH-RANDOM-OWNER","request_id":"continue-1","action":"continue"}
 ```
 
-For a managed debugger or RSP bridge, use the control proof returned in `status.control`
-by its start operation for subsequent calls. The Host acquires control for that task.
-
-After GDB accepts an execution command with `^running`, the Host waits for GDB to process a local
-query before returning the original response. This gives GDB time to dispatch the resume before
-a caller requests takeover. Wait for a subsequent `*stopped` event before inspecting values.
-At `add`, use `arguments`, `variables`, `stack`, `threads`, `registers`, or `register_names`.
+Execution commands return MI acceptance; wait for a subsequent `*stopped` event before inspecting
+values. At `add`, use `arguments`, `variables`, `stack`, `threads`, `registers`, or `register_names`.
 `evaluate` with `argument: "a + b"` returns `7`. `next` executes the assignment, after which
 `evaluate` with `argument: "sum"` returns `7`. `step` enters a called function, `finish` returns from
 the current frame, and `thread` / `frame` select a numeric context. Give every command a fresh
@@ -108,15 +94,12 @@ Poll events or issue `action: "renew"` at least every 30 seconds, including whil
 running. A client heartbeat expires after 60 seconds; the Host then attempts bounded detach and
 shell restoration. A tool timeout does not authorize resubmitting a mutation with a different ID.
 
-An ordinary disconnect of the starting HTTP client leaves the operation running.
-
 ## Detach, terminate, and recover
 
 Call `debug_stop` with the same owner and debug ID. The default detaches and leaves the process
 alive. `terminate: true` is allowed only for a process launched by this operation; it is rejected
-for attached processes. If your request disconnects or loses permission while GDB waits for the
-process to stop, the Host attempts to detach and restore the shell. Repeating a completed stop is
-safe. Normal inferior exit automatically runs the same restoration path.
+for attached processes. Repeating a completed stop is safe. Normal inferior exit automatically
+runs the same restoration path.
 
 ```json
 {"debug_id":"DBG-example","owner":"EXAMPLE-ONLY-REPLACE-WITH-RANDOM-OWNER"}
@@ -130,11 +113,8 @@ Bundled CLI attachments suppress the leased RSP output range while independent r
 all bytes and their own cursors.
 
 If restoration cannot be proved, the tool returns an error and closes/removes the Session. A repeat
-stop still reports failure. Read `debug_events` with the original debug ID, owner, and event cursor.
-Its status includes the failed stage in `recovery_failure` and the diagnostic in `error`.
-Reconnect explicitly and inspect the target. When a persistent Host submitted shell input and
-could not verify recovery, use `channelterm task interrupted` to find the `DBG-` record. Acknowledge
-it after reviewing the device outcome. On connection loss, GDB failure, lease expiry,
+stop still reports failure. Ordinary writing is never automatically reopened over an unverified
+shell. Reconnect explicitly and inspect the target. On connection loss, GDB failure, lease expiry,
 or output-buffer loss, the Host closes the Session and kills only its pidfd-owned gdbserver;
 Linux releases its ptrace ownership. This failure cleanup does not intentionally kill an attached
 inferior. A shell watchdog also ends that server after Host death or 45 seconds without a Host
@@ -349,22 +329,12 @@ restoring/closing active bridges; shutting down the Host closes its Sessions.
 
 The two connections serve different purposes:
 
-Bridge management:
-
-```mermaid
-flowchart TB
-    codex["Codex"] -->|"Authenticated MCP HTTP<br/>:37099"| host["Windows<br/>ChannelTerm Host"]
-    host -->|"Creates / manages"| bridge["RSP bridge"]
-```
-
-Debugger traffic and helper liveness:
-
-```mermaid
-flowchart TB
-    gdb["WSL2 / Linux GDB"] --> helper["Linux rsp-client"]
-    helper -->|"TLS/TCP:<br/>data + control"| bridge["Windows RSP bridge"]
-    bridge --> session["Serial Session / COM"]
-    session --> board["Linux board / gdbserver"]
+```text
+Codex -- authenticated MCP HTTP :37099 --> Windows ChannelTerm
+                                             |
+WSL2 GDB --> Linux rsp-client -- TLS/TCP --> RSP bridge
+                              data + control  |
+                                       Serial Session --> COM --> Linux board / gdbserver
 ```
 
 MCP creates/manages the bridge. GDB's data and helper control connections use the bridge's actual
@@ -375,9 +345,7 @@ object, not the MCP Bearer token or management `owner`.
 
 1. Open the serial Session on the Windows Host using the normal serial workflow. Record the actual
    port, baud, data bits, parity, stop bits, and flow-control settings. Do not guess board settings.
-   A human management client can call `terminal_open_serial` through MCP. For an Agent workflow,
-   open the device from the CLI or desktop and grant `rsp` on that registration.
-   This is an **illustrative configuration**, valid only if
+   Call `terminal_open_serial` through MCP. This is an **illustrative configuration**, valid only if
    every setting has been independently confirmed for your board:
 
    ```json
@@ -654,43 +622,3 @@ the port, and only a verified restore resumes normal writes. Windows/WSL2/Linux-
 that environment and must be reported separately from Linux PTY simulation and cross-builds.
 Collect `bridge_id`, lifecycle state/error, lease state, relevant target logs, and the exact test
 commands if behavior differs. Never include the owner, connection token, or private descriptor.
-
-## Observe all registered debug paths
-
-```sh
-channelterm gdb-list --all
-channelterm gdb-list --all --json
-```
-
-These query the existing Host's unified read-only snapshot. Omitting `--all` preserves the
-external serial bridge table and `{endpoint, bridges}` JSON contract. The new JSON mode uses
-`{endpoint, observed_at, operations}`. Electron's Debug sidebar consumes the same snapshot;
-opening it does not attach a terminal or acquire debugger control. Managed GDB's same-Linux
-prerequisites still apply, and an old Host without the observation tool reports unavailable.
-
-Independent TCP/OpenSSH/remote-terminal debuggers must be explicitly registered. Use the
-[observation tools](../reference/mcp-tools.md#external-registration-and-structured-reports) from
-an authenticated executor. For example, a client that owns a GDB/MI process can register:
-
-```json
-{"owner":"EXAMPLE-PRIVATE-OWNER-REPLACE-WITH-RANDOM","request_id":"example-tcp-1","name":"Board TCP","mode":"tcp","executor":"mi","ports":[{"role":"target","configured":"192.0.2.10:2345"}]}
-```
-
-Pass this to `debug_observation_register`, retain the returned operation ID privately with the
-owner, then send observed evidence to `debug_observation_report`:
-
-```json
-{"id":"OBS-example","owner":"EXAMPLE-PRIVATE-OWNER-REPLACE-WITH-RANDOM","sequence":1,"connection":"connected","mi":"*stopped,reason=\"breakpoint-hit\"","ports":[{"role":"target","address":"192.0.2.10:2345"}]}
-```
-
-The sample is illustrative; only report actual evidence from the executor's own MI connection.
-This does not launch GDB or verify the address. Client reports remain labelled separately from
-Host-managed observations. Send increasing snapshots more frequently than 30 seconds and report
-disconnection promptly. A lost response can retry the latest exact report; do not restart target
-commands. No owner capability is needed to read the overview.
-
-For manual inventory use `executor=manual`, which keeps state unknown. SSH-tunnel registrations
-include `local_forward`, `ssh` and remote `target` roles; SSH stdio and SSH-terminal local GDB
-have no target TCP port. Terminal modes require the full SSH Session ID. This observation API
-supports integration with external executors, not an automatic wrapper around arbitrary GDB
-processes or a new GDB launcher. Existing interactive shell sessions remain untouched.

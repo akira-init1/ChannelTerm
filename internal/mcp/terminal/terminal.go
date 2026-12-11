@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path"
 	"sort"
 	"strings"
 	"time"
@@ -23,6 +22,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/akira-init1/ChannelTerm/internal/core/connectionpolicy"
 	"github.com/akira-init1/ChannelTerm/internal/core/device"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
@@ -36,6 +36,8 @@ const (
 )
 
 var (
+	// ErrNilSessionManager is returned when terminal tools have no Session owner.
+	ErrNilSessionManager = app.ErrNilSessionManager
 	// ErrSessionIDRequired is returned when a session operation omits its ID.
 	ErrSessionIDRequired = errors.New("session_id is required")
 	// ErrSessionNotFound is returned when no active Session has the supplied ID.
@@ -60,9 +62,65 @@ var (
 	// ErrInvalidCompletedFileTransferEvent is returned when a completed event
 	// cannot provide the authoritative saved-path result promised by the Tool.
 	ErrInvalidCompletedFileTransferEvent = errors.New("completed file-transfer event is missing required path metadata")
+	// ErrNilDeviceRegistry is returned when device tools have no discovery state owner.
+	ErrNilDeviceRegistry = errors.New("device registry must not be nil")
 	// ErrInvalidSessionLabel is returned when a display label contains a control character.
 	ErrInvalidSessionLabel = errors.New("session label must not contain control characters")
 )
+
+// NewSerialTools creates the serial-open and shared Session tools backed by manager.
+//
+// The returned tools use the standard ChannelTerm configuration path and
+// normal Serial Transport construction. manager owns every Session after a
+// successful terminal_open_serial call and should be closed during application
+// shutdown to release any remaining terminal resources. The constructor name
+// is retained for existing internal callers; transport-neutral Session tools
+// are assembled independently from the serial-open tools.
+func NewSerialTools(manager *session.Manager) ([]tool.Tool, error) {
+	application, err := app.New(app.Dependencies{Manager: manager})
+	if err != nil {
+		return nil, err
+	}
+	return terminalToolsForApplication(application), nil
+}
+
+// NewDeviceTools creates read-only device discovery tools backed by registry.
+//
+// The tools only expose Registry state and events. They do not inspect session
+// state, open endpoints, create Sessions, or send bytes to any device.
+func NewDeviceTools(registry *device.Registry) ([]tool.Tool, error) {
+	if registry == nil {
+		return nil, ErrNilDeviceRegistry
+	}
+	application, err := app.New(app.Dependencies{Manager: session.NewManager(), Devices: registry})
+	if err != nil {
+		return nil, err
+	}
+	return newDeviceTools(application), nil
+}
+
+// NewConnectionDecisionTools creates discovery-decision tools backed by a
+// Device Registry and Session Manager.
+//
+// The tools only report what a client should do after discovery. They never
+// open an endpoint, create a Session, or prompt a user, preserving the boundary
+// between Device Registry observation and client-controlled connection setup.
+func NewConnectionDecisionTools(manager *session.Manager, registry *device.Registry, policy connectionpolicy.Policy) ([]tool.Tool, error) {
+	if manager == nil {
+		return nil, ErrNilSessionManager
+	}
+	if registry == nil {
+		return nil, ErrNilDeviceRegistry
+	}
+	if _, err := connectionpolicy.Parse(string(policy)); err != nil {
+		return nil, err
+	}
+	application, err := app.New(app.Dependencies{Manager: manager, Devices: registry, Policy: policy})
+	if err != nil {
+		return nil, err
+	}
+	return newConnectionDecisionTools(application), nil
+}
 
 // NewTools creates every MCP terminal adapter over one shared Application.
 // Tool names, schemas, and JSON result fields remain protocol compatibility
@@ -74,8 +132,12 @@ func NewTools(application *app.Application) ([]tool.Tool, error) {
 	tools := terminalToolsForApplication(application)
 	tools = append(tools, newDeviceTools(application)...)
 	tools = append(tools, newConnectionDecisionTools(application)...)
-	return authorizeTools(tools, application), nil
+	return tools, nil
 }
+
+type connectableSession = app.ConnectedSession
+type serialSessionFactory = app.SerialSessionFactory
+type serialPortLister func() ([]serialtransport.Port, error)
 
 // serialTools contains the Application dependency for serial endpoint tools.
 type serialTools struct {
@@ -101,13 +163,21 @@ type connectionDecisionTools struct {
 	application *app.Application
 }
 
+func newSerialTools(manager *session.Manager, serviceDependencies app.SerialDependencies, listPorts serialPortLister) ([]tool.Tool, error) {
+	if listPorts == nil {
+		return nil, errors.New("serial port lister must not be nil")
+	}
+	application, err := app.New(app.Dependencies{Manager: manager, Serial: serviceDependencies, ListSerialPorts: listPorts})
+	if err != nil {
+		return nil, err
+	}
+	return terminalToolsForApplication(application), nil
+}
+
 func terminalToolsForApplication(application *app.Application) []tool.Tool {
 	tools := serialToolsForApplication(application)
-	tools = append(tools, channelDiscoveryTool{"channel_list", application}, channelDiscoveryTool{"channel_info", application}, channelConnectTool{application})
-	tools = append(tools, &controlTool{application: application}, &fileTransferTool{application: application}, &clientInstanceTool{application: application}, &listFileTransfersTool{application: application}, &hostIdleTool{application: application})
 	tools = append(tools, debugToolsForApplication(application)...)
 	tools = append(tools, bridgeToolsForApplication(application)...)
-	tools = append(tools, debugObservationTools(application)...)
 	return append(tools, sessionToolsForApplication(application)...)
 }
 
@@ -169,24 +239,24 @@ func (*listDevicesTool) Name() string { return "terminal_list_devices" }
 
 // Description explains that this Tool returns discovery state only.
 func (*listDevicesTool) Description() string {
-	return "List devices from the last successful scan with scan freshness, without opening them or creating sessions. Failed or stale scans retain historical presence only."
+	return "List currently present devices detected by ChannelTerm without opening them or creating sessions."
 }
 
 // InputSchema describes the empty object accepted by this read-only Tool.
 func (*listDevicesTool) InputSchema() tool.InputSchema { return tool.InputSchema{Type: "object"} }
 
-// Call returns Registry records with scan freshness. Presence is independent from whether
+// Call returns current Registry records. Presence is independent from whether
 // any endpoint is currently open through Session Manager.
 func (t *listDevicesTool) Call(ctx context.Context, _ json.RawMessage) (tool.Result, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	snapshot, err := t.application.DeviceSnapshot(ctx)
+	devices, err := t.application.ListDevices(ctx)
 	if err != nil {
 		return nil, err
 	}
-	result := make([]deviceResult, 0, len(snapshot.Devices))
-	for _, discovered := range snapshot.Devices {
+	result := make([]deviceResult, 0, len(devices))
+	for _, discovered := range devices {
 		result = append(result, deviceResult{
 			DeviceID:       discovered.DeviceID,
 			IdentityMethod: string(discovered.IdentityMethod),
@@ -204,11 +274,7 @@ func (t *listDevicesTool) Call(ctx context.Context, _ json.RawMessage) (tool.Res
 			LastSeen:       discovered.LastSeen.Format(time.RFC3339Nano),
 		})
 	}
-	lastScan := ""
-	if !snapshot.LastSuccessfulScan.IsZero() {
-		lastScan = snapshot.LastSuccessfulScan.Format(time.RFC3339Nano)
-	}
-	return tool.Result{"devices": result, "scan_state": string(snapshot.State), "last_scan_at": lastScan}, nil
+	return tool.Result{"devices": result}, nil
 }
 
 type readDeviceEventsTool struct{ *deviceTools }
@@ -339,6 +405,45 @@ func (t *connectionDecisionTool) Call(ctx context.Context, input json.RawMessage
 	return result, nil
 }
 
+// devicePresent performs an exact runtime identity match. Discovery is process
+// local, so labels and persistent-device heuristics are deliberately excluded.
+func devicePresent(devices []device.Device, transport, endpoint string) bool {
+	for _, discovered := range devices {
+		if discovered.Transport == transport && discovered.Endpoint == endpoint && discovered.State == device.StatePresent {
+			return true
+		}
+	}
+	return false
+}
+
+// activeSessionForEndpoint finds a deterministic active Session for the exact
+// transport and endpoint pair. Metadata labels are presentation-only, and a
+// Failed or Closed Session must not permanently prevent a retry.
+func activeSessionForEndpoint(infos []session.SessionInfo, transport, endpoint string) (string, bool) {
+	var id string
+	for _, info := range infos {
+		if info.Metadata.Transport != transport || info.Metadata.Endpoint != endpoint || !isActiveSessionState(info.State) {
+			continue
+		}
+		if id == "" || info.ID < id {
+			id = info.ID
+		}
+	}
+	return id, id != ""
+}
+
+// isActiveSessionState identifies lifecycle stages that still own or are in the
+// process of releasing an endpoint. Failed and Closed states are excluded so
+// discovery can recommend another connection attempt after those lifecycles end.
+func isActiveSessionState(state session.SessionState) bool {
+	switch state {
+	case session.StateNew, session.StateConnecting, session.StateOpen, session.StateClosing:
+		return true
+	default:
+		return false
+	}
+}
+
 // Name returns the stable terminal_list_serial_ports Tool identifier.
 func (*listSerialPortsTool) Name() string { return "terminal_list_serial_ports" }
 
@@ -376,7 +481,7 @@ func (*openSerialTool) Name() string { return "terminal_open_serial" }
 
 // Description explains that the Tool opens a configured serial terminal.
 func (*openSerialTool) Description() string {
-	return "Open or reuse a serial terminal from an operator-selected port or Host profile. Requires human management authority. For discovery-driven opens, follow the connection decision. Agents use an already opened and explicitly authorized registration."
+	return "Open a serial terminal session from a profile and optional connection overrides. When opening after device discovery, call this only after user approval or a terminal_get_connection_decision action of connect; explicit user-requested connections remain allowed."
 }
 
 // InputSchema describes the serial profile and optional connection overrides.
@@ -430,16 +535,6 @@ func (t *openSerialTool) Call(ctx context.Context, input json.RawMessage) (tool.
 	if err != nil {
 		return nil, err
 	}
-	app.ObserveAgentSession(ctx, opened.Info.ID)
-	app.UpdateAgentActivity(ctx, func(record *app.AgentCallActivity) {
-		name := path.Base(strings.ReplaceAll(opened.Info.Metadata.Endpoint, "\\", "/"))
-		if name != "." && name != ".." && len(name) <= 128 && !strings.ContainsFunc(name, unicode.IsControl) {
-			record.OperationDetails.Device = name
-		}
-		if !opened.Reused {
-			record.OperationDetails.Baud = opened.Profile.BaudRate
-		}
-	})
 	return tool.Result{"session_id": opened.Info.ID, "session_ref": opened.Info.Metadata.Reference, "reused": opened.Reused}, nil
 }
 
@@ -450,7 +545,7 @@ func (*listSessionsTool) Name() string { return "terminal_list_sessions" }
 
 // Description explains that the Tool reports active Session metadata.
 func (*listSessionsTool) Description() string {
-	return "List visible terminal registrations with display metadata and lifecycle states. A bound saved Channel requires terminal read access."
+	return "List active terminal sessions with display metadata and lifecycle states."
 }
 
 // InputSchema describes the empty object accepted by this Tool.
@@ -461,26 +556,19 @@ func (t *listSessionsTool) Call(ctx context.Context, _ json.RawMessage) (tool.Re
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	sessions, err := t.application.VisibleSessions(ctx)
-	if err != nil {
-		return nil, err
-	}
+	sessions := t.application.ListSessions()
 	result := make([]sessionSummary, 0, len(sessions))
 	for _, info := range sessions {
 		summary := sessionSummary{
-			ID:         info.ID,
-			Generation: info.Generation,
-			Reference:  info.Metadata.Reference,
-			Transport:  info.Metadata.Transport,
-			Endpoint:   info.Metadata.Endpoint,
-			Label:      info.Metadata.Label,
-			State:      info.State.String(),
+			ID:        info.ID,
+			Reference: info.Metadata.Reference,
+			Transport: info.Metadata.Transport,
+			Endpoint:  info.Metadata.Endpoint,
+			Label:     info.Metadata.Label,
+			State:     info.State.String(),
 		}
-		if lease, active, err := t.application.LeaseStatus(info.Metadata.Reference); err == nil && active {
+		if lease, active, err := t.application.LeaseStatus(info.ID); err == nil && active {
 			summary.Lease = &leaseSummary{Type: string(lease.Type), TransferID: lease.TransferID, CreatedAt: lease.CreatedAt.Format(time.RFC3339Nano), ExpiresAt: lease.ExpiresAt.Format(time.RFC3339Nano), State: lease.State}
-		}
-		if control, err := t.application.SessionControl(ctx, info.Metadata.Reference); err == nil {
-			summary.Control = &control
 		}
 		result = append(result, summary)
 	}
@@ -632,7 +720,6 @@ func encodeActivityEvents(events []session.SessionEvent) []activityEventResult {
 		encoded = append(encoded, activityEventResult{
 			Timestamp: event.Timestamp.Format(time.RFC3339Nano),
 			Actor:     string(event.Actor),
-			Client:    event.Client,
 			Operation: string(event.Operation),
 			Data:      base64.StdEncoding.EncodeToString(event.Data),
 			Encoding:  "base64",
@@ -769,7 +856,6 @@ func (t *waitFileTransferTool) Call(ctx context.Context, input json.RawMessage) 
 				leaseReleased = true
 			}
 			state, terminal := fileTransferTerminalState(event.Type)
-			observeWaitTransferProgress(ctx, event, state)
 			if terminal && terminalEvent == nil {
 				if state == "completed" {
 					if err := validateCompletedFileTransferEvent(event.Metadata); err != nil {
@@ -804,46 +890,6 @@ func (t *waitFileTransferTool) Call(ctx context.Context, input json.RawMessage) 
 func fileTransferEventID(event session.Event) string {
 	transferID, _ := event.Metadata["transfer_id"].(string)
 	return transferID
-}
-
-func observeWaitTransferProgress(ctx context.Context, event session.Event, state string) {
-	if state == "" && event.Type != session.EventFileTransferStarted && event.Type != session.EventFileTransferProgress {
-		return
-	}
-	if state == "" {
-		state = "running"
-	}
-	app.UpdateAgentActivity(ctx, func(record *app.AgentCallActivity) {
-		record.Progress.JobState = state
-		if n, ok := transferProgressBytes(event.Metadata["transferred"]); ok {
-			record.Progress.Bytes = n
-		}
-		if n, ok := transferProgressBytes(event.Metadata["total"]); ok {
-			record.Progress.Total = n
-		}
-	})
-}
-
-func transferProgressBytes(value any) (int64, bool) {
-	switch n := value.(type) {
-	case int64:
-		return n, n >= 0
-	case int:
-		return int64(n), n >= 0
-	case float64:
-		return int64(n), n >= 0 && n <= 1<<53 && float64(int64(n)) == n
-	case json.Number:
-		number, err := n.Int64()
-		return number, err == nil && number >= 0
-	}
-	return 0, false
-}
-
-func observeInputBytes(ctx context.Context, count int) {
-	app.UpdateAgentActivity(ctx, func(record *app.AgentCallActivity) {
-		written := int64(count)
-		record.OperationDetails.BytesWritten = &written
-	})
 }
 
 func validateCompletedFileTransferEvent(metadata map[string]any) error {
@@ -905,13 +951,14 @@ func (*attachSessionTool) Name() string { return "terminal_session_attach" }
 
 // Description explains that this marks an adapter attachment only.
 func (*attachSessionTool) Description() string {
-	return "Attach to an active Session by ID, reference, saved Channel ID or visible nickname. Returns its exact live reference for subsequent calls. Requires terminal read permission."
+	return "Record one client attachment on the Session event stream without acquiring a lease or writing terminal bytes."
 }
 
-// InputSchema identifies the Session. The Host supplies event provenance.
+// InputSchema describes the attached Session and optional display actor.
 func (*attachSessionTool) InputSchema() tool.InputSchema {
 	return tool.InputSchema{Type: "object", Properties: map[string]tool.InputProperty{
 		"session_id": {Type: "string", Description: activeSessionIDDescription},
+		"actor":      {Type: "string", Description: "Optional adapter actor label; defaults to system."},
 	}, Required: []string{"session_id"}}
 }
 
@@ -921,11 +968,10 @@ func (t *attachSessionTool) Call(ctx context.Context, input json.RawMessage) (to
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	id, ref, err := t.application.AttachSession(ctx, args.SessionID)
-	if err != nil {
+	if err := t.application.AttachSession(args.SessionID, args.Actor); err != nil {
 		return nil, err
 	}
-	return tool.Result{"attached": true, "session_id": id, "session_ref": ref}, nil
+	return tool.Result{"attached": true}, nil
 }
 
 // detachSessionTool records one CLI detachment without closing the Session.
@@ -939,7 +985,7 @@ func (*detachSessionTool) Description() string {
 	return "Record one client detachment on the Session event stream without closing it for other clients; use terminal_close only to close the shared Session for everyone."
 }
 
-// InputSchema identifies the detached Session.
+// InputSchema describes the detached Session and optional display actor.
 func (*detachSessionTool) InputSchema() tool.InputSchema { return (&attachSessionTool{}).InputSchema() }
 
 // Call records a detachment event.
@@ -948,11 +994,10 @@ func (t *detachSessionTool) Call(ctx context.Context, input json.RawMessage) (to
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	id, ref, err := t.application.DetachSession(ctx, args.SessionID)
-	if err != nil {
+	if err := t.application.DetachSession(args.SessionID, args.Actor); err != nil {
 		return nil, err
 	}
-	return tool.Result{"detached": true, "session_id": id, "session_ref": ref}, nil
+	return tool.Result{"detached": true}, nil
 }
 
 // reportFileTransferTool is the CLI-to-host bridge for file-transfer events.
@@ -986,7 +1031,7 @@ func (t *reportFileTransferTool) Call(ctx context.Context, input json.RawMessage
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	if err := t.application.ReportFileTransferEvent(ctx, args.SessionID, args.Owner, args.TransferID, session.EventType(args.Type), args.Actor, args.Metadata); err != nil {
+	if err := t.application.ReportFileTransferEvent(args.SessionID, args.Owner, args.TransferID, session.EventType(args.Type), args.Actor, args.Metadata); err != nil {
 		return nil, err
 	}
 	return tool.Result{"published": true}, nil
@@ -996,7 +1041,7 @@ func (t *reportFileTransferTool) Call(ctx context.Context, input json.RawMessage
 func encodeSessionEvents(events []session.Event) []sessionEventResult {
 	encoded := make([]sessionEventResult, 0, len(events))
 	for _, event := range events {
-		encoded = append(encoded, sessionEventResult{ID: event.ID, Timestamp: event.Timestamp.Format(time.RFC3339Nano), SessionID: event.SessionID, Type: string(event.Type), Actor: event.Actor, Client: event.Client, Metadata: event.Metadata})
+		encoded = append(encoded, sessionEventResult{ID: event.ID, Timestamp: event.Timestamp.Format(time.RFC3339Nano), SessionID: event.SessionID, Type: string(event.Type), Actor: event.Actor, Metadata: event.Metadata})
 	}
 	return encoded
 }
@@ -1011,7 +1056,7 @@ func (*executeCommandTool) Name() string { return "terminal_exec" }
 // Description explains that terminal_exec is the history-free alternative to
 // raw writes when an Agent intends to run one non-interactive Bash command.
 func (*executeCommandTool) Description() string {
-	return "Agents need the managed command grant on this registration, Host write access and captured instance/control metadata. Business arguments alone return control_required on an authorized target. The result contains an exit code and cursors. Reading output requires separate read permission. Execute one non-interactive command through an idle Bash prompt without adding it to Bash history; use terminal_write for raw keys or interactive programs. Never use this at a U-Boot prompt: use terminal_write for U-Boot commands, or terminal_enter_uboot to interrupt a fresh boot countdown."
+	return "Execute one non-interactive command through an idle Bash prompt without adding it to Bash history; use terminal_write for raw keys or interactive programs. Never use this at a U-Boot prompt: use terminal_write for U-Boot commands, or terminal_enter_uboot to interrupt a fresh boot countdown."
 }
 
 // InputSchema describes one printable command and its bounded total timeout.
@@ -1046,17 +1091,13 @@ func (t *executeCommandTool) Call(ctx context.Context, input json.RawMessage) (t
 	if err != nil {
 		return nil, fmt.Errorf("execute terminal command on session %q: %w", args.SessionID, err)
 	}
-	reply := tool.Result{
+	return tool.Result{
 		"session_id":   result.SessionID,
 		"command_id":   result.CommandID,
 		"exit_code":    result.ExitCode,
 		"output_start": uint64(result.OutputStart),
 		"output_end":   uint64(result.OutputEnd),
-	}
-	if result.RecordWarning != "" {
-		reply["record_warning"] = result.RecordWarning
-	}
-	return reply, nil
+	}, nil
 }
 
 // Name returns the stable terminal_write Tool identifier.
@@ -1064,7 +1105,7 @@ func (*writeTool) Name() string { return "terminal_write" }
 
 // Description explains that the Tool sends lossless byte input to an active terminal session.
 func (*writeTool) Description() string {
-	return "Write raw UTF-8, hexadecimal, or base64 bytes for raw keys and interactive programs. Agents need terminal write permission on this registration; shell lines follow target history, so use terminal_exec at an idle Bash prompt. Use this for authorized commands at a verified idle U-Boot prompt; use terminal_enter_uboot for countdown interruption. Do not send an empty Enter merely to probe U-Boot: it may repeat the previous command. For Host-root files use file_transfer; otherwise use CLI channelterm file send/receive with --session and the owning --endpoint, then terminal_wait_file_transfer. Do not construct Base64/heredoc uploads with this tool. Run the CLI where the local file and Host are accessible; if unavailable, report the limitation."
+	return "Write raw UTF-8, hexadecimal, or base64 bytes for keys or interactive programs; shell lines follow target history, so use terminal_exec at an idle Bash prompt. Use this for authorized commands at a verified idle U-Boot prompt; use terminal_enter_uboot for countdown interruption. Do not send an empty Enter merely to probe U-Boot: it may repeat the previous command. For files/ELFs use CLI channelterm file send/receive with --session and the owning --endpoint, then terminal_wait_file_transfer. Do not construct Base64/heredoc uploads with this tool. Run the CLI where the local file and Host are accessible; if unavailable, report the limitation."
 }
 
 // InputSchema describes the session ID and text payload required for a write.
@@ -1103,8 +1144,10 @@ func (t *writeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resul
 	if !actor.Valid() {
 		return nil, fmt.Errorf("%w: %q", session.ErrInvalidActor, actor)
 	}
-	n, err := t.application.WriteSession(ctx, args.SessionID, session.WriteRequest{Actor: actor, Data: payload})
-	return rawWriteResult(ctx, args.SessionID, n, err)
+	if _, err := t.application.WriteSession(ctx, args.SessionID, session.WriteRequest{Actor: actor, Data: payload}); err != nil {
+		return nil, fmt.Errorf("write session %q: %w", args.SessionID, err)
+	}
+	return tool.Result{"bytes_written": len(payload)}, nil
 }
 
 // writeLeasedTool writes through a caller-owned lease without extending the
@@ -1116,7 +1159,7 @@ func (*writeLeasedTool) Name() string { return "terminal_write_leased" }
 
 // Description explains that the Tool is only for an active exclusive lease.
 func (*writeLeasedTool) Description() string {
-	return "Write raw bytes under an active Session lease issued to this client and its current terminal write grant on its original registration. Use terminal_write for unleased input."
+	return "Write raw bytes through an active Session lease owned by a managed multi-step operation; normal terminal input must use terminal_write."
 }
 
 // InputSchema describes the normal write payload plus its lease owner capability.
@@ -1147,21 +1190,10 @@ func (t *writeLeasedTool) Call(ctx context.Context, input json.RawMessage) (tool
 	if !actor.Valid() {
 		return nil, fmt.Errorf("%w: %q", session.ErrInvalidActor, actor)
 	}
-	n, err := t.application.WriteSessionWithLease(ctx, args.SessionID, args.Owner, session.WriteRequest{Actor: actor, Data: payload})
-	return rawWriteResult(ctx, args.SessionID, n, err)
-}
-
-// A failed call can still have submitted input. Report the confirmed count so
-// callers can inspect the target before deciding whether new input is safe.
-func rawWriteResult(ctx context.Context, sessionID string, n int, err error) (tool.Result, error) {
-	observeInputBytes(ctx, n)
-	if err != nil {
-		if n == 0 {
-			return nil, fmt.Errorf("write session %q: %w", sessionID, err)
-		}
-		return tool.Result{"bytes_written": n}, fmt.Errorf("write session %q: confirmed byte count %d before failure: %w", sessionID, n, err)
+	if _, err := t.application.WriteSessionWithLease(ctx, args.SessionID, args.Owner, session.WriteRequest{Actor: actor, Data: payload}); err != nil {
+		return nil, fmt.Errorf("write leased session %q: %w", args.SessionID, err)
 	}
-	return tool.Result{"bytes_written": n}, nil
+	return tool.Result{"bytes_written": len(payload)}, nil
 }
 
 // acquireLeaseTool creates an exclusive application-level Session lease.
@@ -1172,7 +1204,7 @@ func (*acquireLeaseTool) Name() string { return "terminal_acquire_lease" }
 
 // Description explains that readers remain available while other writers fail immediately.
 func (*acquireLeaseTool) Description() string {
-	return "Acquire one exclusive Session lease. Readers continue normally and other writers fail until release. When this Host retires the acquiring Agent credential, it revokes the lease and closes the original Session if terminal recovery is uncertain."
+	return "Acquire one exclusive Session lease. Readers continue normally; other writers fail until release."
 }
 
 // InputSchema describes the target, opaque owner capability, and lease type.
@@ -1193,7 +1225,7 @@ func (t *acquireLeaseTool) Call(ctx context.Context, input json.RawMessage) (too
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	lease, err := t.application.AcquireLease(ctx, args.SessionID, args.Owner, app.LeaseType(args.Type))
+	lease, err := t.application.AcquireLease(args.SessionID, args.Owner, app.LeaseType(args.Type))
 	if err != nil {
 		return nil, err
 	}
@@ -1228,7 +1260,7 @@ func (t *renewLeaseTool) Call(ctx context.Context, input json.RawMessage) (tool.
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	lease, err := t.application.RenewLease(ctx, args.SessionID, args.Owner)
+	lease, err := t.application.RenewLease(args.SessionID, args.Owner)
 	if err != nil {
 		return nil, err
 	}
@@ -1242,9 +1274,9 @@ type beginFileTransferCancelTool struct{ *sessionTools }
 // Name returns the stable cancellation-begin Tool identifier.
 func (*beginFileTransferCancelTool) Name() string { return "terminal_begin_file_transfer_cancel" }
 
-// Description explains the two-stage user cancellation workflow.
+// Description explains the conditional Ctrl+C control operation.
 func (*beginFileTransferCancelTool) Description() string {
-	return "Start the first stage of two-stage cancellation when a user requests stopping a Session's file transfer. Requires session_id. With an active file-transfer lease, returns active=true and request_id and marks confirmation pending, without cancelling the transfer or releasing the lease. Then call terminal_resolve_file_transfer_cancel with the same session_id and request_id: cancel=true only for explicit user confirmation (y/Y), otherwise false to resume. Unanswered confirmation expires after 30 seconds; true signals the owner and waits for lease release. Without a file-transfer lease, returns active=false. To observe the final transfer result, use terminal_wait_file_transfer."
+	return "Begin cancellation confirmation only when a file-transfer lease is active on the Session."
 }
 
 // InputSchema describes the observed Session.
@@ -1264,7 +1296,7 @@ func (t *beginFileTransferCancelTool) Call(ctx context.Context, input json.RawMe
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	request, err := t.application.BeginFileTransferCancel(ctx, args.SessionID)
+	request, err := t.application.BeginFileTransferCancel(args.SessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -1277,9 +1309,9 @@ type resolveFileTransferCancelTool struct{ *sessionTools }
 // Name returns the stable cancellation-resolution Tool identifier.
 func (*resolveFileTransferCancelTool) Name() string { return "terminal_resolve_file_transfer_cancel" }
 
-// Description distinguishes the human answer from an independent loss of the lease.
+// Description explains that only cancel=true stops a transfer.
 func (*resolveFileTransferCancelTool) Description() string {
-	return "Resolve a file-transfer cancellation confirmation. False resumes the transfer. True waits for the owner's cleanup and lease release. An expired or revoked lease reports that outcome while physical cleanup may still be running."
+	return "Resolve a file-transfer cancellation confirmation; false resumes and true waits for safe cleanup and lease release."
 }
 
 // InputSchema describes the request ID and explicit confirmation answer.
@@ -1311,9 +1343,9 @@ type fileTransferCheckpointTool struct{ *sessionTools }
 // Name returns the stable transfer checkpoint Tool identifier.
 func (*fileTransferCheckpointTool) Name() string { return "terminal_file_transfer_checkpoint" }
 
-// Description distinguishes owner-side cancellation checks from observation and reporting.
+// Description explains the lease-owner polling contract.
 func (*fileTransferCheckpointTool) Description() string {
-	return "For the transfer process: check cancellation at a safe protocol block boundary using session_id and the active file-transfer lease's owner capability. Returns action=continue or action=cancel, blocking while user confirmation is pending until answered or expired. On cancel, the caller must perform protocol cleanup and release its lease; this tool does neither. Use terminal_wait_file_transfer to observe the final transfer result, terminal_report_file_transfer to publish progress/results, and terminal_resolve_file_transfer_cancel to answer a request from terminal_begin_file_transfer_cancel. This is not a transfer-completion wait or a confirmation answer."
+	return "Check a file-transfer lease at a safe block boundary, waiting while cancellation confirmation is pending."
 }
 
 // InputSchema describes the Session and its opaque lease capability.
@@ -1365,7 +1397,7 @@ func (t *releaseLeaseTool) Call(ctx context.Context, input json.RawMessage) (too
 	if err := decodeInput(input, &args); err != nil {
 		return nil, err
 	}
-	if err := t.application.ReleaseLease(ctx, args.SessionID, args.Owner); err != nil {
+	if err := t.application.ReleaseLease(args.SessionID, args.Owner); err != nil {
 		return nil, err
 	}
 	return tool.Result{"released": true}, nil
@@ -1405,7 +1437,7 @@ func (t *closeTool) Call(ctx context.Context, input json.RawMessage) (tool.Resul
 	if identifier == "" {
 		return nil, ErrSessionIDRequired
 	}
-	closed, err := t.application.CloseSession(ctx, identifier)
+	closed, err := t.application.CloseSession(identifier)
 	if err != nil {
 		if errors.Is(err, app.ErrSessionNotFound) {
 			return nil, fmt.Errorf("%w: %q", ErrSessionNotFound, identifier)
@@ -1461,6 +1493,7 @@ type fileTransferWaitInput struct {
 
 type attachmentInput struct {
 	SessionID string `json:"session_id"`
+	Actor     string `json:"actor"`
 }
 
 type fileTransferEventInput struct {
@@ -1515,22 +1548,20 @@ type deviceEventResult struct {
 }
 
 type activityEventResult struct {
-	Client    session.ClientIdentity `json:"client,omitzero"`
-	Timestamp string                 `json:"timestamp"`
-	Actor     string                 `json:"actor"`
-	Operation string                 `json:"operation"`
-	Data      string                 `json:"data"`
-	Encoding  string                 `json:"encoding"`
+	Timestamp string `json:"timestamp"`
+	Actor     string `json:"actor"`
+	Operation string `json:"operation"`
+	Data      string `json:"data"`
+	Encoding  string `json:"encoding"`
 }
 
 type sessionEventResult struct {
-	Client    session.ClientIdentity `json:"client,omitzero"`
-	ID        uint64                 `json:"id"`
-	Timestamp string                 `json:"timestamp"`
-	SessionID string                 `json:"session_id"`
-	Type      string                 `json:"type"`
-	Actor     string                 `json:"actor"`
-	Metadata  map[string]any         `json:"metadata,omitempty"`
+	ID        uint64         `json:"id"`
+	Timestamp string         `json:"timestamp"`
+	SessionID string         `json:"session_id"`
+	Type      string         `json:"type"`
+	Actor     string         `json:"actor"`
+	Metadata  map[string]any `json:"metadata,omitempty"`
 }
 
 type writeInput struct {
@@ -1565,15 +1596,13 @@ type closeInput struct {
 }
 
 type sessionSummary struct {
-	Generation string             `json:"registration_generation"`
-	Control    *app.ControlStatus `json:"control,omitempty"`
-	ID         string             `json:"session_id"`
-	Reference  string             `json:"session_ref"`
-	Transport  string             `json:"transport"`
-	Endpoint   string             `json:"endpoint"`
-	Label      string             `json:"label"`
-	State      string             `json:"state"`
-	Lease      *leaseSummary      `json:"lease,omitempty"`
+	ID        string        `json:"session_id"`
+	Reference string        `json:"session_ref"`
+	Transport string        `json:"transport"`
+	Endpoint  string        `json:"endpoint"`
+	Label     string        `json:"label"`
+	State     string        `json:"state"`
+	Lease     *leaseSummary `json:"lease,omitempty"`
 }
 
 type leaseSummary struct {
@@ -1586,17 +1615,8 @@ type leaseSummary struct {
 
 func leaseResult(lease app.SessionLease) tool.Result {
 	result := tool.Result{"session_id": lease.SessionID, "type": string(lease.Type), "created_at": lease.CreatedAt.Format(time.RFC3339Nano), "expires_at": lease.ExpiresAt.Format(time.RFC3339Nano), "state": lease.State}
-	if lease.Control.Version != "" {
-		result["control"] = lease.Control
-	}
-	if lease.Client != (session.ClientIdentity{}) {
-		result["client"] = lease.Client
-	}
 	if lease.TransferID != "" {
 		result["transfer_id"] = lease.TransferID
-	}
-	if lease.CheckpointTarget.Registration != "" {
-		result["checkpoint_target"] = lease.CheckpointTarget
 	}
 	return result
 }
@@ -1636,10 +1656,6 @@ func decodeInput(input json.RawMessage, destination any) error {
 // caller validates before invoking this helper.
 func waitContext(parent context.Context, timeoutMS *int64) (context.Context, context.CancelFunc, error) {
 	if timeoutMS == nil {
-		if app.ClientIdentityFromContext(parent).InstanceID == "" {
-			ctx, cancel := context.WithTimeout(parent, maxWaitTimeout)
-			return ctx, cancel, nil
-		}
 		return parent, func() {}, nil
 	}
 	if *timeoutMS <= 0 {

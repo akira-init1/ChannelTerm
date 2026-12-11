@@ -20,7 +20,7 @@ func TestAttachInputDispatcherRoutesControlCByMode(t *testing.T) {
 	defer inputReader.Close()
 	defer inputWriter.Close()
 	pump := newAttachInputPump(inputReader)
-	attached := &eventReportingAttachSession{}
+	attached := &fakeAttachSession{}
 	var output lockedBuffer
 	transferStarted := make(chan struct{})
 	transferCancelled := make(chan struct{})
@@ -177,7 +177,7 @@ func TestAttachInputDispatcherContextCancellationTerminatesProgressLine(t *testi
 	}
 	started := make(chan struct{})
 	dispatcher := newAttachInputDispatcherWithPump(ctx, &pump, &fakeAttachSession{}, writeLocal, func() error { return nil }, func() {}, func(_ context.Context, transfer attachSession, workerOutput io.Writer, _ func() bool, _ string, _, _ string) error {
-		progress := newFileTransferProgress(context.Background(), workerOutput, &eventReportingAttachSession{}, map[string]any{"direction": "send"})
+		progress := newFileTransferProgress(context.Background(), workerOutput, nil, map[string]any{"direction": "send"})
 		if err := progress.Start(64 * 1024); err != nil {
 			return err
 		}
@@ -212,7 +212,7 @@ func TestAttachInputDispatcherPrintsCompletionBeforeVerificationSummary(t *testi
 		return err
 	}, func() error { return nil }, func() {}, func(_ context.Context, _ attachSession, workerOutput io.Writer, _ func() bool, _ string, _, _ string) error {
 		const total = 28 * 1024
-		progress := newFileTransferProgress(context.Background(), workerOutput, &eventReportingAttachSession{}, map[string]any{"direction": "send"})
+		progress := newFileTransferProgress(context.Background(), workerOutput, nil, map[string]any{"direction": "send"})
 		if err := progress.Report(total, total); err != nil {
 			return err
 		}
@@ -1028,35 +1028,4 @@ func (r *countingInputReader) maxConcurrentReads() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.maxActive
-}
-
-func TestAttachControlRejectionDiscardsBufferedInputAndDoesNotReplayBatch(t *testing.T) {
-	pump := attachInputPump{pending: []byte("old-pending")}
-	d := newAttachInputDispatcherWithPump(context.Background(), &pump, &fakeAttachSession{}, func([]byte) error { return nil }, func() error { return nil }, func() {}, nil)
-	var writes []string
-	fail := true
-	d.writeRemote = func(b []byte) error {
-		writes = append(writes, string(b))
-		if fail {
-			return errors.New("control version stale; input discarded")
-		}
-		return nil
-	}
-	queued := time.Now().Add(-time.Second)
-	if !d.dispatchAttach([]byte("rejected\x1d?")) {
-		t.Fatal("local help became unavailable")
-	}
-	fail = false
-	if !d.dispatchResult(attachInputResult{data: []byte("queued-before-rejection"), readAt: queued}) {
-		t.Fatal("discard ended attachment")
-	}
-	if _, ok := pump.takePending(); ok {
-		t.Fatal("pending input survived rejection")
-	}
-	if !d.dispatchResult(attachInputResult{data: []byte("new-input"), readAt: time.Now()}) {
-		t.Fatal("new input unavailable")
-	}
-	if strings.Join(writes, "|") != "rejected|new-input" {
-		t.Fatal("input replayed", writes)
-	}
 }

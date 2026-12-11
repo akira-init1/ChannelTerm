@@ -32,19 +32,17 @@ type BridgeReportResult struct {
 // ReportRSPBridge publishes Codex-reported text through the Session event stream.
 // It never writes target bytes, runs GDB, changes target state, or renews leases.
 // Failure/cancellation affects only reporting. The latest identical report may
-// be retried by the current authorized writer without duplication.
+// be retried without duplication; older/conflicting sequences are rejected.
 // Only bounded UTF-8 text is accepted, with known bridge capabilities rejected.
 // Callers remain responsible for omitting other secrets and raw RSP traffic.
 func (a *Application) ReportRSPBridge(ctx context.Context, q BridgeReportRequest) (BridgeReportResult, error) {
-	r, err := a.ownedBridge(ctx, q.BridgeID, q.Owner, ClientWrite)
+	if err := ctx.Err(); err != nil {
+		return BridgeReportResult{}, err
+	}
+	r, err := a.bridges.get(q.BridgeID, q.Owner)
 	if err != nil {
 		return BridgeReportResult{}, err
 	}
-	ctx, finish, err := a.guardBridgeWriter(ctx, r)
-	if err != nil {
-		return BridgeReportResult{}, err
-	}
-	defer finish()
 	if q.Kind != "command" && q.Kind != "result" && q.Kind != "state" {
 		return BridgeReportResult{}, errors.New("report kind must be command, result, or state")
 	}
@@ -59,25 +57,19 @@ func (a *Application) ReportRSPBridge(ctx context.Context, q BridgeReportRequest
 	digest := sha256.Sum256([]byte(q.Kind + "\x00" + q.Text))
 	r.op.Lock()
 	defer r.op.Unlock()
-	s := r.snapshot()
-	if bridgeEnded(s.State) || s.State == "recovering" || !time.Now().Before(s.ExpiresAt) || r.terminal.State() != session.StateOpen {
-		return BridgeReportResult{}, errors.New("bridge is not accepting reports; debugging and recovery are managed separately")
-	}
-	// Admit both publication and duplicate receipts after waiting for shutdown
-	// or another report. Takeover and lease expiry fence the original writer.
-	if err := a.checkDebugWriter(ctx, r.terminal, r.reference, r.owner); err != nil {
-		if cause := context.Cause(ctx); cause != nil {
-			return BridgeReportResult{}, cause
-		}
+	if err := ctx.Err(); err != nil {
 		return BridgeReportResult{}, err
 	}
-	a.observeAgentRegistration(ctx, r.terminal.ID(), r.reference)
 	result := BridgeReportResult{BridgeID: r.id, Sequence: q.Sequence}
 	if q.Sequence == r.reportSequence && digest == r.reportDigest {
 		return result, nil
 	}
 	if q.Sequence <= r.reportSequence {
 		return BridgeReportResult{}, errors.New("report sequence must increase; only the latest identical report may be retried")
+	}
+	s := r.snapshot()
+	if bridgeEnded(s.State) || s.State == "recovering" || !time.Now().Before(s.ExpiresAt) || r.terminal.State() != session.StateOpen {
+		return BridgeReportResult{}, errors.New("bridge is not accepting reports; debugging and recovery are managed separately")
 	}
 	r.terminal.PublishEvent(session.Event{
 		Type: session.EventDebugClientReport, Actor: string(session.ActorAgent),

@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -17,13 +16,18 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
-	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/core/tool"
 	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/sys/unix"
 )
+
+type debugPTYTransport struct{ master *os.File }
+
+func (p debugPTYTransport) Connect(context.Context) (channel.Channel, error) {
+	return channel.NewStream(p.master)
+}
 
 type debugFixture struct {
 	shell *exec.Cmd
@@ -33,11 +37,9 @@ type debugFixture struct {
 	terminal session.Session
 	app      *app.Application
 	client   *protocol.ClientSession
-	proof    app.InstanceProof
 	slave    *os.File
 	original *unix.Termios
 	elf      string
-	records  config.TaskInterruptions
 	owner    string
 	id       string
 	cursor   uint64
@@ -66,7 +68,6 @@ func newDebugFixture(t *testing.T) *debugFixture {
 #include <sys/prctl.h>
 #include <sys/stat.h>
 volatile int done;
-int no_new_privs;
 /* A debugger interrupt pending during disconnect must not end this fixture. */
 void handle_interrupt(int signal_number) { (void)signal_number; }
 void *worker(void *p) { while (!done) usleep(1000); return 0; }
@@ -79,7 +80,6 @@ int add(int a, int b) {
  return sum;
 }
 int main(int argc, char **argv) {
- no_new_privs = prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0);
  if (argc == 3 && (strcmp(argv[1], "wait") == 0 || strcmp(argv[1], "wait-retain-fd") == 0)) {
   int retained_fd = strcmp(argv[1], "wait-retain-fd") == 0 ? 3 : -1;
   /* The attach fixture must not inherit runner pipes, sockets or PTYs. */
@@ -146,12 +146,11 @@ int main(int argc, char **argv) {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { shell.Process.Kill(); shell.Wait() })
-	stream, e := channel.NewStream(master)
+	s, e := session.New("debug-pty", debugPTYTransport{master})
 	if e != nil {
 		t.Fatal(e)
 	}
-	s, e := session.New("debug-pty", stream)
-	if e != nil {
+	if e = s.Connect(context.Background()); e != nil {
 		t.Fatal(e)
 	}
 	manager := session.NewManager()
@@ -159,8 +158,7 @@ int main(int argc, char **argv) {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() { manager.Close() })
-	records := config.TaskInterruptions{Directory: filepath.Join(dir, "interruptions")}
-	a, e := app.New(app.Dependencies{Manager: manager, TaskInterruptions: records})
+	a, e := app.New(app.Dependencies{Manager: manager})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -174,7 +172,7 @@ int main(int argc, char **argv) {
 			t.Fatal(e)
 		}
 	}
-	client, proof, closeClient := connectTestClientWithProof(t, registry, testControlContext(t.Context()))
+	client, closeClient := connectTestClient(t, registry)
 	t.Cleanup(closeClient)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -192,7 +190,7 @@ int main(int argc, char **argv) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	fixture := &debugFixture{shell: shell, terminal: s, app: a, client: client, proof: proof, slave: slave, original: original, elf: elf, records: records, owner: strings.Repeat("test-owner-", 4)}
+	fixture := &debugFixture{shell: shell, terminal: s, app: a, client: client, slave: slave, original: original, elf: elf, owner: strings.Repeat("test-owner-", 4)}
 	watch, stopWatch := context.WithCancel(context.Background())
 	t.Cleanup(stopWatch)
 	go func() {
@@ -242,16 +240,15 @@ func (f *debugFixture) start(t *testing.T, pid int) {
 	q := map[string]any{"session_id": "debug-pty", "owner": f.owner, "request_id": "start-addition", "elf": f.elf, "pid": pid}
 	out := f.call(t, "debug_start", q)
 	f.id = out["status"].(map[string]any)["debug_id"].(string)
-	if marker, err := os.Stat(filepath.Join(f.records.Directory, f.id+".pending")); err != nil || !marker.Mode().IsRegular() || marker.Size() != 0 {
-		t.Fatal("running GDB session has no durable interruption record", err)
-	}
 	again := f.call(t, "debug_start", q)
 	if out["status"].(map[string]any)["debug_id"] != again["status"].(map[string]any)["debug_id"] {
 		t.Fatalf("start retry changed result: %v / %v", out, again)
 	}
 	t.Cleanup(func() {
 		if f.id != "" {
-			callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner})
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			defer cancel()
+			_, _ = f.app.StopDebug(ctx, f.id, f.owner, false)
 		}
 	})
 }
@@ -296,12 +293,7 @@ func (f *debugFixture) assertShell(t *testing.T) {
 	if _, active, e := f.app.LeaseStatus("debug-pty"); e != nil || active {
 		t.Fatalf("lease still active=%t err=%v", active, e)
 	}
-	if f.id != "" {
-		if _, err := os.Stat(filepath.Join(f.records.Directory, f.id+".pending")); !os.IsNotExist(err) {
-			t.Fatal("restored GDB task retained an interruption record", err)
-		}
-	}
-	result, e := f.app.ExecuteTerminalCommand(app.WithLocalOperator(t.Context()), "debug-pty", "printf 'AFTER_DEBUG_UNIQUE_241809'")
+	result, e := f.app.ExecuteTerminalCommand(context.Background(), "debug-pty", "printf 'AFTER_DEBUG_UNIQUE_241809'")
 	if e != nil || result.ExitCode != 0 {
 		t.Fatalf("shell unusable: %+v %v", result, e)
 	}
@@ -310,7 +302,7 @@ func (f *debugFixture) assertShell(t *testing.T) {
 func TestGDBLocalMCPAddition(t *testing.T) {
 	f := newDebugFixture(t)
 	f.start(t, 0)
-	if _, e := f.app.WriteSession(app.WithLocalOperator(context.Background()), "debug-pty", session.WriteRequest{Actor: session.ActorUser, Data: []byte("bad")}); e == nil {
+	if _, e := f.app.WriteSession(context.Background(), "debug-pty", session.WriteRequest{Actor: session.ActorUser, Data: []byte("bad")}); e == nil {
 		t.Fatal("ordinary write bypassed lease")
 	}
 	f.command(t, "break_insert", "add")
@@ -351,10 +343,7 @@ func TestGDBLocalMCPAddition(t *testing.T) {
 			}
 		}
 	}
-	if out := f.command(t, "evaluate", "no_new_privs"); out["record"].(map[string]any)["results"].(map[string]any)["value"] != "1" {
-		t.Fatal("launched program did not inherit no_new_privs", out)
-	}
-	if out := f.command(t, "evaluate", "a + b"); out["record"].(map[string]any)["results"].(map[string]any)["value"] != "7" {
+	if out := f.command(t, "evaluate", "a + b"); !strings.Contains(fmt.Sprint(out), "7") {
 		t.Fatalf("wrong addition: %v", out)
 	}
 	f.command(t, "step", "")
@@ -365,34 +354,14 @@ func TestGDBLocalMCPAddition(t *testing.T) {
 	f.wait(t, "stopped")
 	f.command(t, "finish", "")
 	f.wait(t, "stopped")
-	// Returning from plus can stop before its return value is stored in sum.
-	f.command(t, "next", "")
-	f.wait(t, "stopped")
-	if out := f.command(t, "evaluate", "sum"); out["record"].(map[string]any)["results"].(map[string]any)["value"] != "7" {
+	if out := f.command(t, "evaluate", "sum"); !strings.Contains(fmt.Sprint(out), "7") {
 		t.Fatalf("wrong sum: %v", out)
 	}
+	f.command(t, "next", "")
+	f.wait(t, "stopped")
 	f.command(t, "finish", "")
 	f.wait(t, "stopped")
 	f.command(t, "continue", "")
-	// Automatic shell recovery releases control. Observe its completion before
-	// fetching a fresh generation for the final MCP event read.
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-	defer cancel()
-	var cursor session.EventCursor
-	recovered := false
-	for !recovered {
-		chunk, err := f.terminal.ReadEvents(ctx, cursor, 128)
-		if err != nil {
-			t.Fatalf("waiting for automatic shell recovery: %v", err)
-		}
-		cursor = chunk.Next
-		for _, event := range chunk.Events {
-			if event.Type == session.EventDebugState && event.Metadata["debug_id"] == f.id && event.Metadata["state"] == "closed" {
-				recovered = true
-				break
-			}
-		}
-	}
 	f.wait(t, "closed")
 	out := f.call(t, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner})
 	if out["status"].(map[string]any)["state"] != "closed" {
@@ -518,7 +487,7 @@ func TestGDBLocalMCPAttachDetach(t *testing.T) {
 	// them before signalling readiness; the production attach guard stays strict.
 	inferior := f.startAttachInferior(t, nil, reader, f.slave)
 	f.start(t, inferior.Process.Pid)
-	if res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner, "terminate": true}); !res.IsError || !strings.Contains(resultText(t, res), "attached process") {
+	if _, e := f.app.StopDebug(context.Background(), f.id, f.owner, true); e == nil {
 		t.Fatal("attached termination accepted")
 	}
 	f.command(t, "continue", "")
@@ -527,133 +496,9 @@ func TestGDBLocalMCPAttachDetach(t *testing.T) {
 	f.assertShell(t)
 }
 
-func TestGDBLocalAndExternalBridgeExcludeEachOther(t *testing.T) {
-	for _, managedFirst := range []bool{true, false} {
-		t.Run(fmt.Sprintf("managed_first_%t", managedFirst), func(t *testing.T) {
-			f := newDebugFixture(t)
-			operator := app.WithLocalOperator(t.Context())
-			q := app.BridgeStartRequest{SessionID: f.terminal.ID(), Owner: f.owner, RequestID: "bridge", ListenAddress: "127.0.0.1:0", AcknowledgeUnverifiedTarget: true}
-			if managedFirst {
-				f.start(t, 0)
-				bridge, err := f.app.StartRSPBridge(operator, q)
-				if !errors.Is(err, app.ErrSessionBusy) || bridge.Connection != nil {
-					t.Fatal("external bridge admitted over managed lease", err)
-				}
-				f.call(t, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner})
-				f.assertShell(t)
-				return
-			}
-			bridge, err := f.app.StartRSPBridge(operator, q)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _, _ = f.app.CloseRSPBridge(operator, bridge.Status.BridgeID, q.Owner) })
-			_, err = f.app.StartDebug(operator, app.DebugStartRequest{SessionID: q.SessionID, Owner: f.owner, RequestID: "managed", ELF: f.elf})
-			if !errors.Is(err, app.ErrSessionBusy) {
-				t.Fatal("managed GDB admitted over external bridge lease", err)
-			}
-			if status, err := f.app.RSPBridgeStatus(operator, bridge.Status.BridgeID, q.Owner); err != nil || status.State != "listening" {
-				t.Fatal("conflict disturbed the existing bridge", status.State, err)
-			}
-		})
-	}
-}
-
-func TestGDBLocalHostShutdownDetachesInferior(t *testing.T) {
-	f := newDebugFixture(t)
-	inferior := f.startAttachInferior(t, nil)
-	f.start(t, inferior.Process.Pid)
-	f.command(t, "continue", "")
-	grace, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
-	if err := f.app.Shutdown(grace); err != nil {
-		t.Fatal(err)
-	}
-	waitInferiorDetached(t, inferior)
-	if _, err := os.Stat(filepath.Join(f.records.Directory, f.id+".pending")); !os.IsNotExist(err) {
-		t.Fatalf("interruption marker after debugger cleanup: %v", err)
-	}
-}
-
-func TestGDBLocalHumanTakeoverDetachesInferior(t *testing.T) {
-	f := newDebugFixture(t)
-	inferior := f.startAttachInferior(t, nil)
-	f.start(t, inferior.Process.Pid)
-	f.command(t, "continue", "")
-	human := testControlContext(t.Context())
-	_, instance, err := f.app.RegisterClientInstance(human, app.InstanceRegistration{Name: "operator", Entry: "test"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	human, err = f.app.BindClientInstance(app.WithInstanceProof(human, instance), "mcp")
-	if err != nil {
-		t.Fatal(err)
-	}
-	view, err := f.app.SessionControl(human, f.terminal.ID())
-	if err != nil {
-		t.Fatal(err)
-	}
-	proof := app.ControlProof{Version: view.Version, OperationID: view.OperationID}
-	result, err := f.app.TakeControl(human, f.terminal.ID(), proof)
-	deadline := time.Now().Add(15 * time.Second)
-	for err == nil && result.Status == "stopping" && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-		result, err = f.app.ControlOutcome(human, f.terminal.ID(), proof)
-	}
-	if err != nil || result.Status != "taken_over" || result.Recovery != "restored" {
-		t.Fatalf("takeover did not recover the debugger: %+v, %v", result, err)
-	}
-	waitInferiorDetached(t, inferior)
-	f.assertShell(t)
-}
-
-func TestGDBLocalAgentCannotLaunchOrAttachWithoutTargetAuthority(t *testing.T) {
-	f := newDebugFixture(t)
-	inferior := f.startAttachInferior(t, nil)
-	store := config.ClientStore{Path: filepath.Join(t.TempDir(), "clients.json")}
-	identity, token, err := store.AddAgent("fixture", "Debugger")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.SetWriteAllowed(identity.ID, true); err != nil {
-		t.Fatal(err)
-	}
-	host := app.NewHostCredentials(store)
-	ctx, release, err := host.Authenticate(t.Context(), token)
-	if err != nil || ctx == nil {
-		t.Fatal("authentication", err)
-	}
-	defer release()
-	_, proof, err := f.app.RegisterClientInstance(ctx, app.InstanceRegistration{Name: "fixture", Entry: "test"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, err = f.app.BindClientInstance(app.WithInstanceProof(ctx, proof), "mcp")
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx = app.ExternalControl(ctx)
-	idle, err := f.app.SessionControl(ctx, f.terminal.ID())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.app.BeginControl(ctx, f.terminal.ID(), app.ControlProof{Version: idle.Version}); !errors.Is(err, app.ErrTerminalWriteGrantRequired) {
-		t.Fatal("debug fixture unexpectedly received a raw terminal grant", err)
-	}
-	ctx = app.WithControlProof(ctx, app.ControlProof{Version: idle.Version})
-	for _, pid := range []int{0, inferior.Process.Pid} {
-		status, err := f.app.StartDebug(ctx, app.DebugStartRequest{SessionID: f.terminal.ID(), Owner: f.owner, RequestID: "start", ELF: f.elf, PID: pid})
-		if !errors.Is(err, app.ErrManagedDebugTargetRequired) || status.DebugID != "" {
-			t.Fatal("Agent admitted without program or process authority", status, err)
-		}
-	}
-	waitInferiorDetached(t, inferior)
-	f.assertShell(t)
-}
-
 func TestGDBLocalRejectsUnsafeAttachAndMismatchedELF(t *testing.T) {
 	f := newDebugFixture(t)
-	ctx := app.WithLocalOperator(t.Context())
+	ctx := context.Background()
 	// A Bash process owns the very PTY used by this Session.
 	bash, e := os.Readlink(fmt.Sprintf("/proc/%d/exe", f.shell.Process.Pid))
 	if e != nil {
@@ -704,73 +549,48 @@ func TestGDBLocalRejectsUnsafeAttachAndMismatchedELF(t *testing.T) {
 func TestGDBLocalLostShellFailsClosed(t *testing.T) {
 	f := newDebugFixture(t)
 	f.start(t, 0)
-	// Keep the PTY slave open. Depending on when gdbserver detects the lost
-	// shell, either detach or the subsequent shell verification can fail.
+	// Leave the PTY slave open but remove the shell, so a successful detach cannot
+	// be mistaken for successful terminal recovery.
 	if e := f.shell.Process.Kill(); e != nil {
 		t.Fatal(e)
 	}
-	res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner})
-	if !res.IsError {
-		t.Fatalf("missing shell falsely recovered: %s", resultText(t, res))
+	_, e := f.app.StopDebug(context.Background(), f.id, f.owner, false)
+	if e == nil || !strings.Contains(e.Error(), "recovery failed") {
+		t.Fatalf("missing shell falsely recovered: %v", e)
 	}
-	events := f.call(t, "debug_events", map[string]any{"debug_id": f.id, "owner": f.owner, "cursor": f.cursor})
-	status := events["status"].(map[string]any)
-	if status["state"] != "failed" || f.terminal.State() != session.StateClosed {
-		t.Fatal("missing shell left run or Session active", status, f.terminal.State())
-	}
-	switch status["recovery_failure"] {
-	case "detach", "footer", "shell_probe", "rsp", "session", "mi":
-	default:
-		t.Fatal("missing recovery failure stage", status)
-	}
-	cause, _ := status["error"].(string)
-	if cause == "" || !strings.Contains(resultText(t, res), cause) {
-		t.Fatal("Stop lost the retained diagnostic", status, resultText(t, res))
-	}
-	if _, e := f.app.WriteSession(app.WithLocalOperator(context.Background()), "debug-pty", session.WriteRequest{Actor: session.ActorUser, Data: []byte("printf should-not-run\n")}); e == nil {
+	if _, e = f.app.WriteSession(context.Background(), "debug-pty", session.WriteRequest{Actor: session.ActorUser, Data: []byte("printf should-not-run\n")}); e == nil {
 		t.Fatal("ordinary input reopened after failed recovery")
 	}
-	if again := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner}); !again.IsError || resultText(t, again) != resultText(t, res) {
-		t.Fatal("repeat Stop changed the failure", resultText(t, again))
-	}
-	// A fresh Host can inspect the durable record without recreating the run.
-	manager := session.NewManager()
-	t.Cleanup(func() { manager.Close() })
-	fresh, err := app.New(app.Dependencies{Manager: manager, TaskInterruptions: f.records})
-	if err != nil {
-		t.Fatal(err)
-	}
-	overview, err := fresh.DebugOverview(app.WithLocalOperator(t.Context()))
-	if err != nil || len(overview.Operations) != 0 || len(fresh.ListSessions()) != 0 {
-		t.Fatal("fresh Application revived interrupted work", overview, err)
-	}
-	rows, err := f.records.List(t.Context())
-	if err != nil || len(rows) != 1 || rows[0].ID != f.id || rows[0].State != "interrupted" || rows[0].DeviceOutcome != "unknown" {
-		t.Fatal("failed shell recovery did not leave a reviewable debugger record", rows, err)
+	if _, e = f.app.StopDebug(context.Background(), f.id, f.owner, false); e == nil {
+		t.Fatal("repeat failed stop returned success")
 	}
 }
 
 func TestGDBLocalMCPAuthorizationAndIdempotency(t *testing.T) {
 	f := newDebugFixture(t)
 	f.start(t, 0)
-	q := map[string]any{"debug_id": f.id, "owner": f.owner, "request_id": "same-break", "action": "break_insert", "argument": "add"}
-	first := f.call(t, "debug_command", q)
-	again := f.call(t, "debug_command", q)
-	if !reflect.DeepEqual(first, again) {
-		t.Fatalf("command retry: %v / %v", first, again)
+	q := app.DebugCommandRequest{DebugID: f.id, Owner: f.owner, RequestID: "same-break", Action: "break_insert", Argument: "add"}
+	first, e := f.app.DebugCommand(context.Background(), q)
+	if e != nil {
+		t.Fatal(e)
 	}
-	q["argument"] = "main"
-	if res := callTool(t, f.client, "debug_command", q); !res.IsError {
+	again, e := f.app.DebugCommand(context.Background(), q)
+	if e != nil || !reflect.DeepEqual(first, again) {
+		t.Fatalf("command retry: %v %v", again, e)
+	}
+	q.Argument = "main"
+	if _, e = f.app.DebugCommand(context.Background(), q); e == nil {
 		t.Fatal("conflicting command retry accepted")
 	}
-	q["owner"], q["request_id"] = "wrong", "bad-owner"
-	if res := callTool(t, f.client, "debug_command", q); !res.IsError {
+	q.Owner = "wrong"
+	q.RequestID = "bad-owner"
+	if _, e = f.app.DebugCommand(context.Background(), q); e == nil {
 		t.Fatal("wrong command owner accepted")
 	}
-	if res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": "wrong"}); !res.IsError {
+	if _, e = f.app.StopDebug(context.Background(), f.id, "wrong", false); e == nil {
 		t.Fatal("wrong stop owner accepted")
 	}
-	if res := callTool(t, f.client, "debug_events", map[string]any{"debug_id": f.id, "owner": "wrong", "cursor": 0}); !res.IsError {
+	if _, e = f.app.ReadDebugEvents(context.Background(), f.id, "wrong", 0); e == nil {
 		t.Fatal("wrong event owner accepted")
 	}
 	f.command(t, "renew", "")
@@ -797,7 +617,7 @@ func TestGDBLocalRenewalAndDisconnectPreservesAttachedProcess(t *testing.T) {
 		t.Fatal(e)
 	}
 	f.wait(t, "failed")
-	if res := callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner}); !res.IsError {
+	if _, e = f.app.StopDebug(context.Background(), f.id, f.owner, false); e == nil {
 		t.Fatal("disconnect falsely recovered")
 	}
 	waitInferiorDetached(t, inferior)
@@ -818,9 +638,7 @@ func TestGDBLocalLiteralArgumentsAndELFPath(t *testing.T) {
 	argument := "literal $(touch " + marker + ")"
 	out := f.call(t, "debug_start", map[string]any{"session_id": "debug-pty", "owner": f.owner, "request_id": "literal-args", "elf": path, "args": []string{argument}})
 	f.id = out["status"].(map[string]any)["debug_id"].(string)
-	t.Cleanup(func() {
-		callTool(t, f.client, "debug_stop", map[string]any{"debug_id": f.id, "owner": f.owner, "terminate": true})
-	})
+	t.Cleanup(func() { _, _ = f.app.StopDebug(context.Background(), f.id, f.owner, true) })
 	f.wait(t, "stopped")
 	f.command(t, "break_insert", "main")
 	f.command(t, "continue", "")

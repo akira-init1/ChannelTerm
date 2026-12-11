@@ -6,57 +6,8 @@ import (
 	"reflect"
 	"sync"
 	"testing"
-	"testing/synctest"
 	"time"
 )
-
-func TestRegistryCloseWaitsForActiveScan(t *testing.T) {
-	for _, phase := range []string{"initial", "periodic"} {
-		t.Run(phase, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				entered, cancelled, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
-				first := true
-				scan := ScannerFunc(func(ctx context.Context) ([]Endpoint, error) {
-					if phase == "periodic" && first {
-						first = false
-						return nil, nil
-					}
-					close(entered)
-					<-ctx.Done()
-					close(cancelled)
-					<-release // model a native call unwinding after cancellation
-					return nil, ctx.Err()
-				})
-				registry, err := newRegistry(scan, time.Millisecond, 4, time.Now)
-				if err != nil {
-					t.Fatal(err)
-				}
-				started := make(chan error, 1)
-				go func() { started <- registry.Start(t.Context()) }()
-				<-entered
-				if err := registry.Start(t.Context()); !errors.Is(err, ErrRegistryStarted) {
-					t.Fatalf("overlapping Start() = %v", err)
-				}
-				closed := make(chan struct{}, 2)
-				for range 2 {
-					go func() { registry.Close(); closed <- struct{}{} }()
-				}
-				<-cancelled
-				synctest.Wait()
-				if len(closed) != 0 {
-					t.Error("Close returned before scanner cleanup")
-				}
-				close(release)
-				<-closed
-				<-closed
-				err = <-started
-				if phase == "initial" && !errors.Is(err, ErrRegistryClosed) || phase == "periodic" && err != nil {
-					t.Fatalf("Start() during %s shutdown = %v", phase, err)
-				}
-			})
-		})
-	}
-}
 
 func TestRegistryBaselinesInitialDevicesWithoutAppearedEvents(t *testing.T) {
 	scanner := &fakeScanner{results: [][]Endpoint{{{Transport: "serial", Endpoint: "COM6"}, {Transport: "serial", Endpoint: "COM8"}}}}

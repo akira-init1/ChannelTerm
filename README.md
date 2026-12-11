@@ -2,21 +2,13 @@
 
 # ChannelTerm
 
-**Serial and SSH terminals for everyday work and device debugging**
+**Debug your board with AI. Stay in the same terminal.**
 
-Use the GUI or CLI on Windows, Linux or macOS without an AI client. Through MCP, an authorized Agent can read a terminal or run independent SSH file transfers unattended. People can observe device output and take over a shared terminal. Multiple Agents can have separate credentials, grants and revocation.
+ChannelTerm lets you and your AI client share a live serial or SSH terminal. Read the same device output, follow AI terminal commands, and take turns operating the board. It runs on Windows, Linux, and macOS and connects external AI clients through MCP.
 
-Save a serial or SSH endpoint under a nickname and choose which Agent credentials may discover it. Once the Host verifies the binding, an Agent can use the nickname to read terminal output, send raw input, or transfer files according to its separate permissions. Connections are manual by default. An administrator can let an Agent request a pinned SSH login for this Host lifetime or after the designated Host restarts. The administrator can separately approve terminal operations and specific file transfers so the Agent can start new work after that restart. Device tasks are never replayed. In Saved Channels, an administrator can inspect each Agent’s effective permissions and revoke an operation across temporary and persistent grants. The same controls are available headless with `channelterm grants`. [Manage saved Channels](docs/reference/cli.md#saved-channels).
+Use GDB to let AI set breakpoints, step through Linux programs, and inspect variables. Connect the serial port on Windows and run GDB in WSL2, or keep the shared console open while GDB uses the board's Ethernet connection. [Choose a debugging setup](#gdb-debugging).
 
-Use GDB to let AI set breakpoints, step through Linux programs, and inspect variables. Connect the serial port on Windows and run GDB in WSL2, or keep the shared console open while GDB uses the board's Ethernet connection. An Agent needs the `rsp` grant on the serial registration to open an external GDB bridge. [Choose a debugging setup](#gdb-debugging).
-
-For short boot windows, let the Host interrupt U-Boot and verify the prompt. Export a diagnostic ZIP with optional raw bytes when investigating failures. Agents need the `uboot` grant on the serial registration. [U-Boot and diagnostic workflow](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
-
-All Sessions now use authenticated operation control. Current CLI/Electron clients adapt automatically; older writers and unregistered stdio must migrate. Human takeover stops conflicting terminal operations before recovery. Agent input on that terminal stays paused until explicitly allowed. Separately authorized SSH file transfers can continue or start during takeover. Unknown recovery can close the Session; interrupted input is never replayed. See the [migration guide](docs/getting-started/http-authentication-migration.md#default-controlled-sessions).
-
-In Electron, **Block AI access** protects a saved connection across reconnects. After a temporary takeover, an interrupted agent can wait up to three minutes by default for explicit release. See the [terminal directory and controls](docs/reference/gui-menus.md#terminal-directory-and-naming).
-
-From the Electron welcome page, open **AI Integration** to register the connected Host with Codex, Claude Code or Pi. OpenCode uses manual setup. New agents need explicit permission to read a terminal. Writes are disabled by default. Under **Agent identities**, open **Agent permissions** to grant device operations on this Host. [Connect an agent](docs/reference/gui-menus.md#ai-integration).
+For short boot windows, let the Host interrupt U-Boot and verify the prompt. Export a diagnostic ZIP with optional raw bytes when investigating failures. [U-Boot and diagnostic workflow](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
 ## Why ChannelTerm?
 
@@ -30,12 +22,12 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-Each observer has an independent output cursor. An attached CLI previews new Agent input. Electron shows device output and identifies the source and byte count of writes in its Activity panel. [External debugger visibility](#gdb-debugging).
+Each client reads independently, so an AI reader does not consume the output you are watching. ChannelTerm displays AI terminal writes in your attachment; external debugger output has its own [visibility rules](#gdb-debugging).
 
 ## What It Enables
 
 - **Share the console:** human CLI and AI/MCP clients use one serial or SSH Session.
-- **Follow the work:** Follow Agent input in the attached CLI alongside device output.
+- **Follow the work:** see AI terminal commands alongside the device's output.
 - **Debug Linux programs:** use managed GDB, a serial bridge, or GDB over the network.
 - **Move files:** transfer over a shared serial Session with SHA-256 checks, or use dedicated SFTP/SCP connections.
 - **Start with one attachment:** `channelterm attach` can create the local shared Host automatically.
@@ -69,8 +61,6 @@ Supported desktop targets are Windows, Linux, and macOS on amd64/arm64. See [Bui
 [configuration locations](docs/reference/configuration.md). Repository checks and cross-build
 scripts are covered by [Building and testing](docs/development/building-and-testing.md).
 
-The unsigned release candidate was validated for controlled use on Windows amd64 and Linux amd64 (WSL2). [Platform validation and remaining checks](docs/development/building-and-testing.md#release-candidate-validation-at-7b30bbc).
-
 ## Quick Start: One Command, One Terminal
 
 List detected serial devices, saved profiles, and Sessions from the default HTTP Host when it is
@@ -85,13 +75,14 @@ local devices and profiles.
 
 See the [CLI reference](docs/reference/cli.md#list) for the complete option contract.
 
-Optional Agent setup. For human-only use, skip directly to the platform command below. Choose HTTP below to register an installed Agent with its own identity. Set the indicated environment variable from its private credential file, then reload the Agent. For manual or remote setup, use `channelterm agent add`. Writing requires an explicit grant. [MCP](docs/getting-started/http-authentication-migration.md).
-
-The Host starts with its Master Valve closed. An operator can run `channelterm valve open` to permit already-authorized AI device access and `channelterm valve close` to block it.
+If an AI client should join the Session, configure a supported client once before attaching:
 
 ```bash
 channelterm init --mcp
 ```
+
+Choose HTTP, or press Enter for the HTTP default. The configuration includes the local Bearer
+credential. Reload the AI client if it does not pick up configuration changes immediately.
 
 Then run the command for the current platform:
 
@@ -108,37 +99,20 @@ channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 
 That single `attach` command opens the serial device and attaches the current terminal. When no
 compatible Host is already running at the default endpoint, it also starts a temporary local HTTP
-MCP Session Host automatically. Look for the Session reference and ID in the startup output:
+MCP Session Host automatically. Typical startup output is:
 
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
+[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.
 ```
-
-To share this temporary terminal's output with an HTTP Agent, grant it read access for the current registration. Repeat after reconnecting. To send input, also enable writes for that Agent and grant write access on this registration. [Grant temporary terminal access](docs/reference/cli.md#temporary-session-terminal-access).
 
 No separate MCP-server terminal is required for this quick path. While the attachment remains open,
 a configured HTTP MCP client can use `http://127.0.0.1:37099/mcp` and operate the same `SER-1`.
-The temporary Host and every Session it owns stop when the creating attachment exits.
+The temporary Host and every Session it owns stop when the creating attachment exits; use a
+persistent Host only when Sessions must outlive that terminal.
 
 `--label board` is an optional display name, not an identifier. Use `SER-1` or the opaque Session ID
 when another client needs to refer to the Session.
-
-### After the last terminal leaves
-
-Start one of these Hosts in a separate terminal before connecting. With default configuration, the
-outcomes below apply when the last human terminal leaves normally with `Ctrl+] q` and no other client
-or task uses the Session.
-
-| Goal | Host command | Result |
-| --- | --- | --- |
-| Release the serial port after use | `channelterm mcp --transport http` | The port is released immediately. An SSH Session closes, so its shell cannot be rejoined. The Host exits after about 30 seconds of complete inactivity. |
-| Keep only the Host ready | `channelterm mcp --transport http --idle-exit-timeout 0s` | The Host keeps listening and releases the port or SSH Session immediately. The next SSH connection opens a new shell. |
-| Keep the Host and existing Sessions | `channelterm mcp --transport http --idle-session-timeout 0s --idle-exit-timeout 0s` | The port stays occupied. You can reattach to the same SSH shell while the Host and SSH connection are running. |
-
-Once the Host prints `MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp`, it can accept
-clients and may stay silent. For SSH, open the shell from another terminal with
-`channelterm ssh user@host.example --shared`. To rejoin a retained shell, use its printed reference,
-for example `channelterm attach SSH-1`. Press `Ctrl+C` in the Host terminal to close all its Sessions.
 
 ### Common workflows
 
@@ -146,11 +120,17 @@ for example `channelterm attach SSH-1`. Press `Ctrl+C` in the Host terminal to c
 | --- | --- |
 | Open a shared serial Session and auto-start a temporary Host | `channelterm attach COM8 --baud 115200` |
 | Configure a supported AI client for the shared HTTP Host | `channelterm init --mcp` |
+| Keep the Host and Sessions alive independently | `channelterm mcp --transport http` |
 | List or join an existing Session | `channelterm list --kind session` then `channelterm attach SER-1` |
 | Open a private serial connection with no MCP sharing | `channelterm attach COM8 --private --baud 115200` |
 | Watch structured Session activity | `channelterm events SER-1` |
 | Open the guided file-transfer menu in the current shared attachment | Press `Ctrl+]`, then press `f` |
 | Send or receive through a shared Session | `channelterm file send firmware.bin --session SER-1` or `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
+
+A persistent Host is a separate long-running process. After it reports
+`MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp`, other shells and configured AI clients
+can create or join Sessions. Silence after the readiness line is normal; stop the Host with
+`Ctrl+C` when all of its Sessions should close.
 
 During ordinary terminal use, outside a file transfer or debugger takeover:
 
@@ -160,16 +140,18 @@ Ctrl+] q    Leave this CLI; an attachment-owned temporary Host also stops
 Ctrl+] ?    Show local escape help
 ```
 
-See the [CLI reference](docs/reference/cli.md#attach) for all local controls and the [MCP workflow](docs/getting-started/mcp-server.md) for client setup and Agent access to operator-opened Sessions.
-
-Monitor registered Agent calls from a separate terminal with `channelterm agent activity --watch` or use **View > Agent Activity** in the desktop app. Both read the same Host snapshot. [Monitor Agent activity](docs/getting-started/mcp-server.md#monitor-agent-activity).
+See the [CLI reference](docs/reference/cli.md#attach) for all local controls and the [MCP workflow](docs/getting-started/mcp-server.md) for client setup and AI-created Sessions.
 
 For reusable workflow guidance, install the bundled
 [`cterm-serial-debug` Agent Skill](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)
 in an Agent Skills-compatible client. `channelterm init --mcp` configures MCP clients but does not
 install the Skill.
 
-The HTTP server requires registered Bearer credentials and defaults to a loopback-only listener. Local CLI/Electron clients use a separate management credential; AI clients use independent credentials with explicit write grants. It can also [listen on a trusted LAN](docs/getting-started/mcp-server.md#listen-on-a-lan); remote clients send their own credential through the `Authorization` header. Do not expose the endpoint without TLS and separate network access controls.
+The HTTP server requires a per-user Bearer token and defaults to a loopback-only listener. Built-in
+CLI clients use the local token automatically. It can also [listen on a trusted
+LAN](docs/getting-started/mcp-server.md#listen-on-a-lan); remote clients must use the Host's reachable
+address and send the same token through the `Authorization` header. Do not expose the endpoint
+without TLS and separate network access controls.
 
 <a id="example-workflows"></a>
 <a id="embedded-linux-debugging"></a>
@@ -177,12 +159,6 @@ The HTTP server requires registered Bearer credentials and defaults to a loopbac
 <a id="human-intervenes"></a>
 
 ## A Shared Terminal in Practice
-
-For this example, enable Host writes for the Agent and grant `exec` on the verified terminal registration.
-
-On the executing Host, open the Master Valve, check the Channel Valve and approve `terminal.exec` for this Agent and registration with `channelterm collab start`. All clients using that Agent credential share the approval. Restarting the Host ends it. [CLI workflow](docs/reference/cli.md#approve-an-agent-on-a-terminal).
-
-This example uses a client that supplies the required terminal control metadata. A standard MCP client sending only the target and command cannot currently run `terminal_exec`.
 
 An attached CLI renders an Agent command as a local `AI` activity block. `terminal_exec` keeps that
 command out of an idle Bash prompt's history; the lines after the block are still the device's raw
@@ -218,9 +194,6 @@ channelterm ssh user@192.168.1.50
 
 # Terminal 2: observe and use the same shell.
 channelterm attach SSH-1
-
-# In a third terminal, open another SSH target on the same Host.
-channelterm ssh user@192.168.1.51 --shared
 ```
 
 Keep the first command running: exiting it closes this Host and its Sessions. The default local sharing port must be free; use `--listen` and the printed attach endpoint for a separate Host. See the [SSH workflow](docs/getting-started/ssh-terminal.md) for key paths, host verification, ports, and current limits.
@@ -235,11 +208,6 @@ channelterm sftp user@192.168.1.50 put ./firmware.bin /tmp/firmware.bin
 channelterm sftp user@192.168.1.50 get /tmp/log.txt ./log.txt
 channelterm scp user@192.168.1.50 put ./release /tmp/release --recursive
 ```
-
-The Electron GUI also offers SFTP/SCP progress and cancellation from an open SSH Session's
-Send/Receive actions. For a single SFTP file, select the resume option or repeat the CLI command
-with `--resume`; the existing prefix and complete file are verified. SCP and directories cannot
-resume. See the [SSH file workflow](docs/getting-started/file-transfer.md#electron-sftpscp-progress-and-resume).
 
 These commands use the same key/password authentication and host verification as SSH, with a
 dedicated connection independent of terminal Sessions. Replacing existing files requires
@@ -264,16 +232,6 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 
 Transfers require an idle Linux shell with the utilities listed in the [file-transfer workflow](docs/getting-started/file-transfer.md). They verify SHA-256 and select a new name instead of overwriting an existing destination. During a transfer, `Ctrl+C` in a shared attachment asks for cancellation; other writers remain blocked until cleanup releases the lease.
 
-GUI and CLI file transfers default to Base64, requiring `base64` and `tr` on the device.
-Use `--wire raw` only for compatible eight-bit links without XON/XOFF; file contents remain unchanged.
-
-Opt-in resumable transfers support files and directories in both directions, including manual recovery after GUI/Host restart. Enable the GUI checkpoint option or use `--resumable`, then `file resume JOB_ID --session SESSION`. See the [resume workflow](docs/getting-started/file-transfer.md#manual-resume-for-serial-files-and-directories) for snapshots, validation and uncertain publication.
-
-AI clients can use the single `file_transfer` MCP tool for Host-local files, multiple selections,
-directories and optional TAR/gzip bundles over serial or SSH. Enable a dedicated Host transfer root
-and authorize the client for the target, protocol and direction. See the [managed transfer workflow](docs/getting-started/file-transfer.md#managed-mcp-transfers).
-With a per-Session grant, an agent can use the existing SSH login for SCP or SFTP without receiving credentials.
-
 <a id="gdb-debugging"></a>
 
 ## Remote debugging with GDB
@@ -284,7 +242,7 @@ Choose how the debugger reaches your Linux program. Each path needs tools and sy
 | --- | --- | --- |
 | [Serial bridge](#gdb-serial-bridge) | Workstation GDB → ChannelTerm → board serial port; Windows + WSL2 example below | Reserved for GDB until restored |
 | [Serial console + TCP](#gdb-serial-tcp) | Workstation GDB → board network interface; WSL2, Linux, Windows, or macOS with compatible GDB | Available for independent shell/log work |
-| [Managed GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP tools control GDB; Host, shell, tools, and ELF must share one native Linux environment. A local operator or nondelegated human manager can use a non-root Host and shell. Target grants for ordinary Agents are unavailable. | The selected Session is reserved during debugging |
+| [Managed GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP tools control GDB; Host, shell, tools, and ELF must share one native Linux environment | The selected Session is reserved during debugging |
 
 <a id="gdb-serial-bridge"></a>
 
@@ -292,30 +250,26 @@ Choose how the debugger reaches your Linux program. Each path needs tools and sy
 
 **Windows connects the serial port; WSL2 runs GDB; the AI coordinates remote debugging.** The Windows ChannelTerm Host keeps the COM port and shared Session open. A target-compatible GDB in WSL2 connects through the Linux `channelterm rsp-client` helper and the authenticated TLS/TCP bridge to the board's Linux gdbserver.
 
-**Control and observation**
-
 ```mermaid
-flowchart TB
+flowchart LR
     AI["AI client"]
     Human["Human terminal"]
-    Host["Windows<br/>ChannelTerm Host"]
-    GDB["WSL2 / Linux<br/>Target-compatible<br/>GDB"]
-    AI -->|"MCP:<br/>prepare and manage"| Host
-    AI -->|"Process tool:<br/>GDB commands"| GDB
+    subgraph Windows
+        Host["ChannelTerm Host"]
+        COM["COM port"]
+        Host <--> COM
+    end
+    subgraph WSL2["WSL2 / Linux"]
+        GDB["Target-compatible GDB"]
+        Helper["Linux channelterm rsp-client"]
+        GDB <--> Helper
+    end
+    Board["Linux board / gdbserver"]
+    AI -->|"MCP: prepare and manage"| Host
+    AI -->|"Process tool: GDB commands"| GDB
     Human ---|"attach / AI reports"| Host
-```
-
-**RSP data path**
-
-```mermaid
-flowchart TB
-    GDB["WSL2 / Linux<br/>Target-compatible<br/>GDB"]
-    Helper["Linux channelterm<br/>rsp-client"]
-    Host["Windows ChannelTerm Host<br/>COM port"]
-    Board["Linux board<br/>gdbserver"]
-    GDB <--> Helper
     Helper <-->|"TLS/TCP"| Host
-    Host <-->|"Serial RSP"| Board
+    COM <-->|"Serial RSP"| Board
 ```
 
 Keep your Windows serial driver and Linux toolchain: the serial device stays on Windows, and the board needs no network GDB port.
@@ -344,18 +298,18 @@ For this serial bridge, AI can publish actual commands and observations through 
 Keep the serial console available for shared logs and shell work while GDB uses the network. The serial Host and GDB can be on the same computer or different computers; choose each environment's serial driver and target toolchain independently.
 
 ```mermaid
-flowchart TB
+flowchart LR
     AI["AI client"]
     Human["Human terminal"]
     Host["ChannelTerm Host"]
-    GDB["Workstation GDB<br/>WSL2 / Linux<br/>Windows / macOS"]
+    GDB["Workstation GDB: WSL2 / Linux / Windows / macOS"]
     subgraph Board["Linux board"]
         Console["Serial shell / logs"]
         Server["gdbserver"]
     end
     Human ---|"attach"| Host
     AI -->|"MCP"| Host
-    AI -->|"Process tool:<br/>GDB commands"| GDB
+    AI -->|"Process tool: GDB commands"| GDB
     Host <-->|"Serial"| Console
     GDB <-->|"TCP / Ethernet"| Server
 ```
@@ -388,7 +342,9 @@ Shared references such as `SER-1` are valid only within the owning Host process.
 
 ## Configuration
 
-`config.toml` contains user-owned serial profiles and connection policy; `state.json` stores managed device identity. `http-host.json` selects an independent HTTP client registry using a public Host ID. Client tokens are private credentials; never share or commit them.
+`config.toml` contains user-owned serial profiles and connection policy. `state.json` is
+ChannelTerm-managed device identity state. `http-auth-token` is the secret used to authenticate MCP
+HTTP clients; do not share or commit it.
 
 ```powershell
 # Save and reuse a serial profile.
@@ -401,21 +357,13 @@ channelterm serial --config ./channelterm.toml --profile board
 
 Common options are `--profile`, `--save`, `--config`, `--port`, and `--baud`; the MCP Host also
 accepts `--connection-policy ask|auto|deny`. `--config` changes only the selected `config.toml`, not
-the default `state.json` or `http-host.json`. See [Serial profiles](docs/getting-started/serial-profiles.md)
+the default `state.json` or `http-auth-token`. See [Serial profiles](docs/getting-started/serial-profiles.md)
 and the [configuration reference](docs/reference/configuration.md) for complete fields, precedence,
 validation, and persistence behavior.
 
 ## Documentation
 
 - [Documentation index](docs/README.md)
-- [Electron GUI prototype and development](docs/development/electron-gui.md) — The default local Host connects or starts automatically; create serial and SSH Sessions directly in the GUI. Browse device directories and transfer serial files/folders in either direction with GUI progress. Open multiple windows and terminal tabs, and move a tab to a new window without closing its shared Session. Reorder tabs and use two side-by-side or stacked terminal views with independent output cursors.
-
-Open **AI Integration** to register an Agent, inspect its MCP configuration, or confirm a repair for the selected identity. [Setup and repair](docs/getting-started/mcp-server.md#desktop-client-setup-and-repair).
-
-Local unsigned [desktop packages](docs/development/electron-gui.md#local-desktop-packages) bundle Electron and matching Host/CLI helpers, so users need no Node or Go. Windows x64 ZIP and per-user installer checks are available; other native targets and real devices still require acceptance. Signing and desktop publishing are not configured.
-
-HTTP Hosts release unused Sessions and exit when idle by default. Enable background MCP in the desktop Host settings to keep the listener available. [idle policy and migration](docs/reference/configuration.md#host-idle-policy)
-
 - [Serial terminal workflow](docs/getting-started/serial-terminal.md)
 - [SSH shell workflow](docs/getting-started/ssh-terminal.md)
 - [Shared Session workflow](docs/getting-started/shared-session.md)
@@ -431,7 +379,7 @@ For exact command flags and defaults, the running program's `--help` output is a
 
 ## Roadmap
 
-Serial and SSH PTY shells are implemented Transports; dedicated SFTP and legacy SCP file clients are also available. Arbitrary SSH exec and Telnet remain future directions rather than implemented features or release commitments.
+Serial and SSH PTY shells are implemented Transports; dedicated SFTP and legacy SCP file clients are also available. Arbitrary SSH exec, Telnet, and stronger multi-writer coordination remain future directions rather than implemented features or release commitments.
 
 ChannelTerm does not currently implement JTAG/OpenOCD, virtual serial devices, a built-in AI, or multi-agent orchestration.
 

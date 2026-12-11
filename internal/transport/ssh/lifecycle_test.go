@@ -34,15 +34,13 @@ func TestSessionDisconnectAndReopen(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, id := range []string{"before-disconnect", "after-reconnect"} {
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				defer cancel()
-				stream, err := transport.Connect(ctx)
+				terminal, err := session.New(id, transport)
 				if err != nil {
 					t.Fatal(err)
 				}
-				terminal, err := session.New(id, stream)
-				if err != nil {
-					_ = stream.Close()
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				if err := terminal.Connect(ctx); err != nil {
 					t.Fatal(err)
 				}
 				if err := manager.Register(terminal); err != nil {

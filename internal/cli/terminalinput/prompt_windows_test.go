@@ -51,21 +51,6 @@ func testPromptWindowsConsole(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeInput := windowsKernel32.NewProc("WriteConsoleInputW")
-	sendKey := func(key, value uint16) {
-		t.Helper()
-		record := windowsInputRecord{eventType: windowsKeyEvent, key: windowsKeyEventRecord{keyDown: 1, repeatCount: 1, virtualKeyCode: key, unicodeChar: value}}
-		switch key {
-		case windowsVirtualKeyUp:
-			record.key.virtualScanCode = 0x48
-		case windowsVirtualKeyDown:
-			record.key.virtualScanCode = 0x50
-		}
-		var count uint32
-		ok, _, err := writeInput.Call(input.Fd(), uintptr(unsafe.Pointer(&record)), 1, uintptr(unsafe.Pointer(&count)))
-		if ok == 0 || count != 1 {
-			t.Fatal(err)
-		}
-	}
 	for _, tc := range []struct {
 		input, want string
 		wantErr     error
@@ -73,7 +58,12 @@ func testPromptWindowsConsole(t *testing.T) {
 		{"fake中\b😀\r", "fake😀", nil}, {"fake\x03", "", context.Canceled}, {"", "", context.DeadlineExceeded},
 	} {
 		for _, value := range utf16.Encode([]rune(tc.input)) {
-			sendKey(0, value)
+			record := windowsInputRecord{eventType: windowsKeyEvent, key: windowsKeyEventRecord{keyDown: 1, repeatCount: 1, unicodeChar: value}}
+			var count uint32
+			ok, _, err := writeInput.Call(input.Fd(), uintptr(unsafe.Pointer(&record)), 1, uintptr(unsafe.Pointer(&count)))
+			if ok == 0 || count != 1 {
+				t.Fatal(err)
+			}
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 		var output bytes.Buffer
@@ -89,31 +79,5 @@ func testPromptWindowsConsole(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(current, original) {
 			t.Fatal("console mode not restored")
 		}
-	}
-	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-	defer cancel()
-	var visited []int
-	index, err := ReadSelection(ctx, input, 3, func(index int) error {
-		if len(visited) == 0 {
-			for _, key := range []uint16{windowsVirtualKeyDown, windowsVirtualKeyDown, windowsVirtualKeyUp} {
-				sendKey(key, 0)
-			}
-			for _, value := range "\ryes\r" {
-				sendKey(0, uint16(value))
-			}
-		}
-		visited = append(visited, index)
-		return nil
-	})
-	if err != nil || index != 1 || !reflect.DeepEqual(visited, []int{0, 1, 2, 1}) {
-		t.Fatalf("selection=%d, visited=%v, err=%v", index, visited, err)
-	}
-	current, err := term.GetState(int(input.Fd()))
-	if err != nil || !reflect.DeepEqual(current, original) {
-		t.Fatal("console mode not restored after selection")
-	}
-	answer, err := ReadLine(ctx, input, &bytes.Buffer{}, "Confirm: ", false)
-	if err != nil || string(answer) != "yes" {
-		t.Fatalf("selection consumed confirmation: %q (%v)", answer, err)
 	}
 }

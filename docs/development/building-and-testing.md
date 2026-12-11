@@ -11,41 +11,6 @@ go vet ./...
 go test -race ./...
 ```
 
-The root module excludes `./bin` from wildcard package discovery. This
-Git-ignored artifact directory can contain standalone diagnostics and generated
-Go fragments. Keep product packages and their tests in the repository source tree.
-
-Tagged release builds use the current stable Go patch release. The `go`
-directive in `go.mod` specifies language and module compatibility. Check the
-toolchain version against Go security advisories before distributing local builds.
-
-On macOS, the resumable transfer tests use a local shell to simulate the target board. Install
-Homebrew `coreutils` and put its unprefixed commands on the test process's path.
-
-```sh
-brew install coreutils
-PATH="$(brew --prefix coreutils)/libexec/gnubin:$PATH" go test ./...
-```
-
-The simulated board uses GNU `stat` to report free space and GNU `mv` to publish a directory
-without replacing a competing destination. CI configures these tools for the macOS Go job.
-
-The pinned serial dependency has a local flow-control patch in a nested module. Also run
-`go test go.bug.st/serial -run 'TestFlowControl|TestDiscovery|TestSerialAliasOwnership' -count=1` (with `-race` on Linux).
-These tests use flag structures and disposable Linux PTYs, not physical ports. See the
-[patch maintenance instructions](../../third_party/serial/CHANNELTERM.md).
-
-Run `go test -race ./internal/core/config -run '^TestChannelExecutionAcrossProcesses$' -count=3`
-to check local Host ownership. A subprocess holds an SSH claim while the parent
-claims an independent serial interface. The test covers conflicting Channel IDs
-across backends, peer aliases and SSH takeover after an abrupt process exit.
-For the equivalent hardware checks, see [same-board interface ownership](#same-board-interface-ownership).
-
-The local SSH dependency is a nested module. Run `go test golang.org/x/crypto/ssh`
-and `go test -race golang.org/x/crypto/ssh` alongside the repository suite to exercise
-file channel cancellation, bounded cleanup and concurrent traffic. See the
-[dependency maintenance notes](../../third_party/xcrypto/CHANNELTERM.md).
-
 Documentation-only changes do not require formatting unchanged Go files but still require repository
 tests and vet before completion.
 
@@ -90,13 +55,6 @@ go test -run '^$' -bench . -benchmem ./internal/core/session
 ```
 
 ## Build scripts
-
-The Electron GUI is a separate build target with its own dependency lock and build output under
-`gui/electron/`. Its [development guide](electron-gui.md#checks-and-isolated-host) owns the npm
-checks and native desktop acceptance test. CLI commands below never invoke Node or npm; the GUI
-asset build does not compile or copy Go Core. Its separate [local package command](electron-gui.md#local-desktop-packages)
-builds matching Go companions and combines them with Electron; package acceptance is additional to
-the checks above. Existing tagged CLI releases remain unchanged.
 
 PowerShell:
 
@@ -149,7 +107,7 @@ separately opt-in through `CHANNELTERM_TEST_RSP_LONG=1`.
 tag is `v` followed by a SemVer version, strips the `v` for the embedded CLI version, tests and
 cross-builds with `CGO_ENABLED=0`, and packages all six supported targets. Windows archives are ZIP
 files containing `channelterm.exe`; Linux and macOS archives are tarballs containing `channelterm`.
-All executable archives also include the project `LICENSE` and `THIRD_PARTY_NOTICES`.
+All executable archives also include `THIRD_PARTY_NOTICES` for the SSH dependency.
 Public macOS archives use `macos` in their filenames, such as
 `channelterm_0.1.0_macos_arm64.tar.gz`; the underlying Go build target and intermediate artifact
 names retain the toolchain's `darwin` identifier.
@@ -208,60 +166,7 @@ GitHub Release workflow described above.
 Report exact commands and results. Do not claim real hardware, another OS, or external MCP client
 verification based only on unit tests or cross-compilation.
 
-### Release candidate validation at 7b30bbc
-
-The unsigned candidate passed controlled-use acceptance on Windows amd64 and Linux amd64.
-The evidence below applies to artifacts built from this commit.
-
-| Target | Evidence | Boundaries |
-| --- | --- | --- |
-| Windows amd64 | CLI ZIP, desktop ZIP and per-user NSIS installation and launch, Companion reuse and shutdown | Authenticode and upgrades from earlier desktop installers remain unverified. |
-| Linux amd64 | CLI and desktop under WSL2 Ubuntu 24.04, deb installation and tar launch with X11 | Physical Linux desktops, Wayland and other distributions remain unverified. |
-| Windows and Linux arm64 | CLI and desktop artifacts inspected | Native installation and execution remain unverified. |
-| macOS amd64 and arm64 | CLI cross-build and archive inspection | Native execution, desktop packaging, signing, notarization and Gatekeeper remain unverified. |
-
-A Windows amd64 Host and one embedded Linux board passed three-client serial sharing, human
-takeover, bidirectional serial/SCP/SFTP integrity checks, selective revocation and resource release.
-After forced executor process exit, the same Agent established a fresh SSH registration and started
-new work. The old task remained interrupted with unknown outcome. The board stayed powered during
-this check. Physical reboot, RTS/CTS and service-manager boot/crash recovery remain unverified.
-
-The candidate's Go binary scans found no matches at scan time. Build-time npm and Python image-tool
-advisories remain in scope for release review. Mutable CI action and toolchain references can change
-later builds. Review the actual artifacts and signing status for each distribution.
-
-### Same-board interface ownership
-
-Use a board with an authorized serial console and SSH login. Verify its current network address
-and SSH host key through the console or another trusted source. Record the serial settings.
-Use two local Host processes with separate listeners, a shared disposable Channel catalog and
-test credentials. Keep the board and both registrations live during the concurrent checks.
-
-1. Bind a serial Channel on the first Host and a pinned SSH Channel on the second. On Linux,
-   compare `/proc/sys/kernel/random/boot_id` through the two terminals to confirm they reached
-   the same running board. Verify a second open of the occupied serial port or SSH peer from
-   the other Host fails. Check that both original terminals still respond.
-2. Publish a terminal read grant through the serial owner. Start an Agent read, withdraw its
-   grant and reload on that Host. Verify the read is cancelled and a fresh read is denied.
-   Restore the rule in the shared file. A reload sent to the SSH Host must fail for the serial
-   Channel, and the Agent must still be denied on the serial owner.
-3. Test normal shutdown and abrupt exit of the serial owner in separate runs. Once the OS
-   releases the interface, open it on the surviving Host and bind the new registration. The
-   Agent must still be denied until the new owner verifies the target and explicitly publishes
-   the current rule. Confirm the original SSH registration still responds.
-
-Record which ownership, authorization and data-transfer checks ran. For file verification,
-use a unique test directory, check the bytes in both directions for each tested protocol,
-and confirm cleanup. See the [Channel commands](../reference/cli.md#saved-channels) and
-[terminal read permissions](../reference/configuration.md#saved-channel-terminal-permissions).
-
 ## Local OpenSSH integration tests
-
-Set `CHANNELTERM_TEST_EXECUTOR_CLI` to the absolute path of a freshly built ChannelTerm CLI and run
-`go test ./internal/mcp -run '^TestSSHLoginAfterExecutorCrash$' -count=1 -v` to test delegated SSH
-login through the management and Agent CLIs. The test uses an ephemeral loopback SSH peer and
-private test directories. It kills its own executor processes and checks that only a fresh
-request can log in after a restart, subject to the current delegation. The Agent then performs terminal I/O and a checksummed SFTP upload. Linux also exercises `terminal_exec` through an interactive Bash PTY and requires util-linux `script`. The test checks interruption records, in-flight withdrawal, forbidden protocol/direction pairs and restoration of ordinary files.
 
 Ordinary package tests also verify password fallback/retry, explicit first-host trust persistence,
 rejected changed/revoked keys, cancellation, and concurrent trust writes using ephemeral credentials.
@@ -275,17 +180,6 @@ The opt-in real OpenSSH suite below remains key-authenticated; password-only rem
 and native macOS console interaction still need their own deployment validation.
 
 On Linux/WSL2, `bash scripts/test-ssh-local.sh` runs the real OpenSSH suite with race detection.
-For managed file transfer, `TestManagedOpenSSHLoopback` in `internal/mcp` accepts a separate
-disposable loopback OpenSSH server running under the test user on the same filesystem. Point
-`CHANNELTERM_TEST_MANAGED_LOOPBACK` at a temporary JSON file with `User`, loopback IP `Host`,
-numeric `Port`, fixture private key path `Identity`, pinned known-hosts path `Trust`, compiled
-ChannelTerm executable `CLI`, and private OpenSSH DEBUG1 log path `Log`. The server must permit
-legacy SCP exec. Enable the SFTP subsystem for both protocols, or disable it and set `SCPOnly`
-to true. The test counts authentication and subsystem requests and checks both copies on disk.
-Set `CHANNELTERM_TEST_TRANSFER_BENCH=1` for three rounds of 16 KiB, 1 MiB, 16 MiB and a tree
-of small files. Run `go test ./internal/mcp -run '^TestManagedOpenSSHLoopback$' -count=1 -v`.
-
-The PTY suite uses its own fixture.
 It requires a non-root user, OpenSSH server (`sshd`) and `ssh-keygen`, Python 3, Vim, htop, and Go.
 Use `CHANNELTERM_TEST_SSHD=/absolute/path/to/sshd` and
 `CHANNELTERM_TEST_HTOP=/absolute/path/to/htop` when those binaries are not on PATH. Extracted
@@ -326,8 +220,7 @@ claim follows from this localhost suite.
 
 ## Local GDB integration tests
 
-Run the managed suite as a non-root Linux user with GDB, gdbserver, GCC, Bash, and
-util-linux installed (including `/usr/bin/setpriv` and `/usr/bin/setsid`):
+On native Linux with GDB, gdbserver, GCC, Bash, and util-linux on PATH, run:
 
 ```bash
 CHANNELTERM_TEST_GDB=1 go test -race ./internal/mcp -run '^TestGDBLocal' -count=1 -v
@@ -428,71 +321,3 @@ Cross-builds cover all six desktop targets with CGO disabled;
 they are not native Windows validation. Follow the
 [external workflow's evidence checklist](../getting-started/gdb-debugging.md#evidence-boundaries-and-diagnostics)
 for Windows/WSL2/Linux-board acceptance and record each tested board and architecture separately.
-
-## CLI status bar checks
-
-Ordinary Go tests cover split UTF-8/ANSI, bounded buffering, unsupported-control downgrade,
-concurrent output/status updates, cleanup failures, canceled/failed polling, registration identity,
-pipe opt-out and unchanged independent MCP output/input. They need no physical ports or credentials.
-The footer is local presentation; no Go build or ordinary test depends on Electron.
-
-Opt in to the native synthetic keyboard probes on Windows or Linux, respectively:
-
-```powershell
-$env:CHANNELTERM_TEST_STATUS_CONSOLE = '1'
-go test ./internal/cli/command -run '^TestStatusBarWindowsConsole$' -count=1
-Remove-Item Env:CHANNELTERM_TEST_STATUS_CONSOLE
-```
-
-```bash
-CHANNELTERM_TEST_STATUS_CONSOLE=1 go test -race ./internal/cli/command -run '^TestStatusBarLinuxConsole$' -count=1
-```
-
-These create a disposable ConPTY/Linux PTY and run a child test that compares ASCII, cursor-key,
-UTF-8 Chinese and Enter bytes during status refresh. They neither open a device nor prove OS IME
-composition, native desktop appearance, macOS rendering or arbitrary terminal-emulator compatibility.
-Report WSL Linux execution as WSL, not a native Linux desktop. Windows requires ConPTY support.
-
-For actual screen-state assertions, install the pinned Electron development dependencies first
-(see [GUI setup](electron-gui.md)), then from the root on Windows run:
-
-```powershell
-New-Item -ItemType Directory -Force bin/tests | Out-Null
-$env:CHANNELTERM_TEST_STATUS_TRACE = Join-Path (Get-Location) 'bin/tests/status-traces.json'
-go test ./internal/cli/command -run '^TestStatusBarVTTrace$' -count=1
-Remove-Item Env:CHANNELTERM_TEST_STATUS_TRACE
-node -e "const e={...process.env};delete e.ELECTRON_RUN_AS_NODE;require('child_process').execFileSync(require('./gui/electron/node_modules/electron'),['scripts/test-cli-status.cjs','bin/tests/status-traces.json'],{env:e,stdio:'inherit',windowsHide:true});"
-```
-
-This feeds the production coordinator's bytes into pinned xterm and checks cursor preservation,
-scrolling, Chinese text, long-line wrap, clear/absolute/alternate-screen downgrade, resize and restored
-scroll margins. It verifies the [limited contract](../reference/cli.md#local-status-bar), not a footer
-surviving full-screen programs. Separately test real terminals with interactive editing, IME, Ctrl+C,
-`Ctrl+] q`, EOF and connection failure. Record emulator/OS/version, expected versus actual output,
-and use `--status-bar=false` as the ordinary-presentation recovery path.
-
-## Grant management and unattended SSH acceptance
-
-Build the CLI first. Set `CHANNELTERM_TEST_EXECUTOR_CLI` to its absolute path for this command.
-
-```sh
-go test -race ./internal/mcp -run '^TestSSHLoginAfterExecutorCrash$' -count=2
-```
-
-The test launches isolated HTTP Host processes, uses generated credentials and a loopback SSH
-peer, kills the active executor, and requires the same Agent to finish new work on a fresh
-registration. Linux also exercises managed Bash commands. Run
-`go test -race ./internal/core/config -run '^TestBusinessPublicationProcessDeath$'` to check a
-writer killed before and after protected grant replacement.
-
-From `gui/electron`, `npm run test:desktop` exercises the production permissions dialog with
-a local Host fixture. A temporary read immediately changes the Agent's MCP result. An offline
-SSH Channel can have a persistent business approval and a separately configured login mode.
-
-## Native packaged-device release gate
-
-Use the [desktop native-device checklist](electron-gui.md#native-device-acceptance) in addition to
-unit, race, cross-build and isolated package tests. Track all six supported OS/architecture pairs
-separately. A physical serial open with no received data is only an open/ownership result; a failed
-SSH login establishes neither shell nor file-transfer acceptance. Keep missing hardware,
-credentials, IME and clean-machine environments explicitly unverified until exercised.
