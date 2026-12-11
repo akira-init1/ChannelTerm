@@ -76,7 +76,9 @@ channelterm attach SSH-1
 channelterm list --transport ssh
 ```
 
-Run `list` before attaching or from a third terminal. Both clients see the same retained terminal
+Run `list` before attaching or from a third terminal. The SSH list shows each known account,
+host and port alongside its configured login key. Saved bindings appear even when the board is
+offline. Add `--long` to find the Session reference for `attach`. Both clients see the same retained terminal
 bytes and future output. Writes are serialized by the existing Session, but this does not
 coordinate concurrent commands or remote shell state.
 

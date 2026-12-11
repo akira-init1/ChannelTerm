@@ -184,6 +184,22 @@ La salida exacta depende del dispositivo conectado. El bloque `AI` es una presen
 
 Ejecuta `channelterm setup key` para crear la clave de acceso a la placa y mostrar la clave pública. Añádela una vez a `~/.ssh/authorized_keys` de la cuenta de la placa para usarla con SSH, SFTP, SCP y MCP. Al repetir el comando se muestra la misma clave pública.
 
+Si ya puedes acceder a una placa con otra clave privada, impórtala una vez y asóciala a la cuenta, el host y el puerto SSH que utilizas. Sustituye la ruta de Windows y `board.example` por tus propios valores.
+
+```powershell
+channelterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
+channelterm ssh key bind vendor_key root@board.example -p 2222
+channelterm ssh root@board.example -p 2222
+```
+
+Ejecuta `channelterm list --transport ssh` para ver qué clave se usará en el próximo inicio de sesión en cada destino. La lista incluye las asociaciones guardadas y las sesiones SSH compartidas activas. Dos puertos de la misma placa pueden usar claves distintas.
+
+```text
+SSH TARGET               KEY
+root@board.example:22    ChannelTerm_ed25519
+root@board.example:2222  vendor_key
+```
+
 Conéctate con una clave privada autorizada (las claves cifradas solicitan una frase de contraseña) o introduce tu contraseña cuando se solicite
 (ninguna se guarda). Para un servidor desconocido, verifica la huella mostrada y escribe `yes` para
 guardar su clave pública en `<directorio de configuración de ChannelTerm>/ssh/known_hosts`. Si cambia la clave del servidor, verifica la nueva huella antes de confirmar el reemplazo.

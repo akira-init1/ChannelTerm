@@ -181,6 +181,22 @@ root@board:~#
 
 `channelterm setup key` でボードへのログイン用の鍵を作り、公開鍵を表示します。ボードの対象アカウントの `~/.ssh/authorized_keys` に一度追加すれば、SSH、SFTP、SCP、MCP から使えます。もう一度実行すると同じ公開鍵を表示します。
 
+すでに別の秘密鍵でログインできるボードでは、その鍵を一度インポートし、ログインに使うユーザー名、ホスト名、SSH ポートに紐付けます。例の Windows パスと `board.example` は実際の値に置き換えてください。
+
+```powershell
+channelterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
+channelterm ssh key bind vendor_key root@board.example -p 2222
+channelterm ssh root@board.example -p 2222
+```
+
+`channelterm list --transport ssh` を実行すると、接続先ごとに次のログインで使う鍵が分かります。保存した紐付けと現在の共有 SSH セッションが一覧に表示されます。同じボードでも、ポートごとに異なる鍵を使えます。
+
+```text
+SSH TARGET               KEY
+root@board.example:22    ChannelTerm_ed25519
+root@board.example:2222  vendor_key
+```
+
 認証を許可された秘密鍵を使用するか、要求されたらパスワードを入力します。暗号化された秘密鍵にはパスフレーズが必要です（どちらも保存されません）。
 未知のサーバーでは表示されたフィンガープリントを確認し、`yes` を入力すると公開鍵が `<ChannelTerm 設定ディレクトリ>/ssh/known_hosts` に保存されます。
 サーバー鍵が変わった場合は、新しいフィンガープリントを照合してから置き換えを承認してください。これらの入力には対話型ターミナルが必要です。

@@ -182,6 +182,22 @@ device's normal history behavior.
 
 Run `channelterm setup key` to create your board login key and print its public key. Add the public key to the board account’s `~/.ssh/authorized_keys` once. SSH, SFTP, SCP and MCP can then use it. Run the same command to see the public key again.
 
+If a board already accepts another private key, import it once and bind it to the account, host and SSH port you use. Replace the Windows path and `board.example` with your own values.
+
+```powershell
+channelterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
+channelterm ssh key bind vendor_key root@board.example -p 2222
+channelterm ssh root@board.example -p 2222
+```
+
+Use `channelterm list --transport ssh` to see which key each target will use on its next login. The list includes saved bindings and active shared SSH sessions. For example, the same board can use a different key on port `2222`.
+
+```text
+SSH TARGET               KEY
+root@board.example:22    ChannelTerm_ed25519
+root@board.example:2222  vendor_key
+```
+
 Connect using an authorized private key (encrypted keys prompt for a passphrase) or enter your
 login password when prompted. Passwords and key passphrases are not saved. For an unknown server,
 verify its displayed fingerprint and enter `yes` to save its public

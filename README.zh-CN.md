@@ -173,6 +173,22 @@ root@board:~#
 
 运行 `channelterm setup key` 生成开发板登录密钥并显示公钥。把公钥加入板子上目标账号的 `~/.ssh/authorized_keys` 一次，SSH、SFTP、SCP 和 MCP 就能用这把钥匙。以后再运行同一条命令，只会显示原来的公钥。
 
+如果一块板子已经能用另一把私钥登录，导入一次，再把它绑定到登录账号、板子地址和 SSH 端口。把下面的 Windows 路径和 `board.example` 换成你自己的。
+
+```powershell
+channelterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
+channelterm ssh key bind vendor_key root@board.example -p 2222
+channelterm ssh root@board.example -p 2222
+```
+
+想看每个目标下次登录会用哪把钥匙，运行 `channelterm list --transport ssh`。列表里有已保存的绑定和当前共享的 SSH 连接。例如，同一块板子的两个端口可以用不同的钥匙。
+
+```text
+SSH TARGET               KEY
+root@board.example:22    ChannelTerm_ed25519
+root@board.example:2222  vendor_key
+```
+
 使用已授权的私钥（加密私钥会提示输入口令），或按提示输入登录密码，两者均不保存。首次连接未知服务器时，核验显示的指纹后输入
 `yes`，将服务器公钥保存到 `<ChannelTerm 配置目录>/ssh/known_hosts`。已知服务器换钥时，核对新指纹并输入 `yes` 即可更新记录并继续连接。交互提示需要真实终端：
 

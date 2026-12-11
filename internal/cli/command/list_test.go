@@ -5,6 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,7 +16,7 @@ import (
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
 )
 
-func TestRunListHelpUsesCurrentSerialExample(t *testing.T) {
+func TestRunListHelpDescribesSerialAndSSHViews(t *testing.T) {
 	sources := listSources{
 		configPath:   func() (string, error) { return "config.toml", nil },
 		loadConfig:   func(string) (config.File, error) { return config.File{}, nil },
@@ -28,8 +31,8 @@ func TestRunListHelpUsesCurrentSerialExample(t *testing.T) {
 	if !strings.Contains(got, "comma-separated transport names, for example serial") {
 		t.Errorf("list help = %q, want current serial transport example", got)
 	}
-	if strings.Contains(got, "serial or ssh") {
-		t.Errorf("list help = %q, must not present unimplemented SSH as a current example", got)
+	if !strings.Contains(got, "--transport ssh") || !strings.Contains(got, "next login key") {
+		t.Errorf("list help = %q, want the SSH target and key view", got)
 	}
 }
 
@@ -80,6 +83,8 @@ func TestRunListMergesLocalSessionIntoTargetRow(t *testing.T) {
 
 func TestRunListShowsSessionLeaseOccupancy(t *testing.T) {
 	sources := listSources{
+		configPath:   func() (string, error) { return "config.toml", nil },
+		loadConfig:   func(string) (config.File, error) { return config.File{}, nil },
 		listPorts:    func() ([]serialtransport.Port, error) { return nil, nil },
 		listProfiles: func(context.Context, string) ([]app.SerialProfileInfo, error) { return nil, nil },
 		listSessions: func(context.Context, string) ([]mcpListedSession, error) {
@@ -194,13 +199,12 @@ func TestRunListDoesNotMergeRemoteMCPSessionWithLocalPort(t *testing.T) {
 	}
 }
 
-func TestRunListJSONSkipsExcludedLocalSources(t *testing.T) {
+func TestRunListSSHSessionSkipsSerialSources(t *testing.T) {
 	localSourceCalled := false
 	sources := listSources{
 		configPath: func() (string, error) { return "config.toml", nil },
 		loadConfig: func(string) (config.File, error) {
-			localSourceCalled = true
-			return config.File{}, errors.New("config source should not run")
+			return config.File{}, nil
 		},
 		listPorts: func() ([]serialtransport.Port, error) {
 			localSourceCalled = true
@@ -225,8 +229,77 @@ func TestRunListJSONSkipsExcludedLocalSources(t *testing.T) {
 		t.Fatalf("report = %#v, want online with one SSH session", report)
 	}
 	item := report.Items[0]
-	if item.Reference != "SSH-1" || item.SessionID != "ssh-opaque" || item.Transport != "ssh" || item.Occupancy != "owned by ChannelTerm" {
+	if item.Reference != "SSH-1" || item.SessionID != "ssh-opaque" || item.Transport != "ssh" || item.Occupancy != "owned by ChannelTerm" || item.SSHKey != config.DefaultSSHIdentity {
 		t.Errorf("JSON item = %#v, want SSH short reference and canonical ID", item)
+	}
+}
+
+func TestSSHListConfiguredAndSharedTargets(t *testing.T) {
+	const saved = "root@[::1]:2222"
+	const shared = "root@board:2222"
+	const otherPort = "root@board:22"
+	const otherUser = "Root@board:2222"
+	path := filepath.Join(t.TempDir(), "config.toml")
+	settings := "[ssh.bindings]\n'" + saved + "' = 'ipv6_key'\n'" + shared + "' = 'vendor_key'\n"
+	if err := os.WriteFile(path, []byte(settings), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sources := listSources{
+		configPath: func() (string, error) { t.Fatal("ignored --config"); return "", nil },
+		loadConfig: config.Load,
+		listPorts:  func() ([]serialtransport.Port, error) { t.Fatal("scanned serial ports"); return nil, nil },
+		listSessions: func(context.Context, string) ([]mcpListedSession, error) {
+			return []mcpListedSession{
+				{Transport: "ssh", Endpoint: shared, Reference: "SSH-1", ID: "id-1", State: "open"},
+				{Transport: "ssh", Endpoint: otherPort}, {Transport: "ssh", Endpoint: otherUser},
+				{Transport: "serial", Endpoint: "COM8"},
+			}, nil
+		},
+	}
+	run := func(flags ...string) string {
+		t.Helper()
+		var out bytes.Buffer
+		args := append([]string{"--transport", "ssh", "--config", path}, flags...)
+		if err := runListWithSources(context.Background(), args, &out, sources); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	rows := strings.Split(strings.TrimSpace(run()), "\n")
+	wants := [][]string{{"SSH", "TARGET", "KEY"}, {otherUser, config.DefaultSSHIdentity}, {saved, "ipv6_key"}, {otherPort, config.DefaultSSHIdentity}, {shared, "vendor_key"}}
+	if len(rows) != len(wants)+1 {
+		t.Fatalf("unexpected compact rows: %q", rows)
+	}
+	for i, want := range wants {
+		if !slices.Equal(strings.Fields(rows[i+1]), want) {
+			t.Errorf("row %d = %q, want %v", i, rows[i+1], want)
+		}
+	}
+	if long := run("--long"); !strings.Contains(long, "id-1") || !strings.Contains(long, "vendor_key") || !strings.Contains(long, "SSH-1") {
+		t.Errorf("long output missing session details or key: %q", long)
+	}
+	var report listReport
+	if err := json.Unmarshal([]byte(run("--json")), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Items) != 4 || report.Items[3].SessionID != "id-1" || report.Items[3].SSHKey != "vendor_key" || report.Items[3].Source != "config+mcp" {
+		t.Fatalf("unexpected merged JSON: %+v", report.Items)
+	}
+	if live := run("--kind", "session"); strings.Contains(live, saved) || !strings.Contains(live, "vendor_key") {
+		t.Errorf("wrong session selection: %q", live)
+	}
+	sources.listSessions = func(context.Context, string) ([]mcpListedSession, error) { return nil, errors.New("offline") }
+	for _, flags := range [][]string{nil, {"--no-mcp"}, {"--kind", "profile"}} {
+		got := run(flags...)
+		if !strings.Contains(got, saved) || !strings.Contains(got, shared) || strings.Contains(got, otherUser) {
+			t.Errorf("saved bindings for %v: %q", flags, got)
+		}
+	}
+	if err := os.WriteFile(path, []byte("invalid ["), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runListWithSources(context.Background(), []string{"--transport", "ssh", "--no-mcp", "--config", path}, &bytes.Buffer{}, sources); err == nil {
+		t.Fatal("ignored malformed config")
 	}
 }
 

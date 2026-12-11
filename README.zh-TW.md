@@ -173,6 +173,22 @@ root@board:~#
 
 執行 `channelterm setup key` 產生開發板登入金鑰並顯示公鑰。把公鑰加入板上目標帳號的 `~/.ssh/authorized_keys` 一次，SSH、SFTP、SCP 和 MCP 就能使用這把金鑰。再次執行同一指令可顯示原來的公鑰。
 
+如果某塊板子已經可以用另一把私鑰登入，匯入一次，再將它綁定到登入帳號、板子位址和 SSH 連接埠。請將下方的 Windows 路徑和 `board.example` 換成自己的設定。
+
+```powershell
+channelterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
+channelterm ssh key bind vendor_key root@board.example -p 2222
+channelterm ssh root@board.example -p 2222
+```
+
+執行 `channelterm list --transport ssh` 可查看各個目標下次登入會使用哪把金鑰。清單包含已儲存的綁定及目前共用的 SSH 連線。例如，同一塊板子的兩個連接埠可以使用不同的金鑰。
+
+```text
+SSH TARGET               KEY
+root@board.example:22    ChannelTerm_ed25519
+root@board.example:2222  vendor_key
+```
+
 使用已授權的私鑰（加密私鑰會提示輸入口令），或依提示輸入登入密碼，兩者均不儲存。首次連線至未知伺服器時，核驗顯示的指紋後輸入
 `yes`，將伺服器公鑰儲存至 `<ChannelTerm 設定目錄>/ssh/known_hosts`。已知伺服器更換金鑰時，核對新指紋並輸入 `yes` 即可更新記錄並繼續連線。互動提示需要實際終端機：
 

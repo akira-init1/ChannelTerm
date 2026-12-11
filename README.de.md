@@ -184,6 +184,22 @@ Die genaue Befehlsausgabe hängt vom angeschlossenen Gerät ab. Der `AI`-Block i
 
 Mit `channelterm setup key` erstellen Sie den Anmeldeschlüssel für das Board und zeigen den öffentlichen Schlüssel an. Fügen Sie ihn einmal zu `~/.ssh/authorized_keys` des Zielkontos hinzu. SSH, SFTP, SCP und MCP können diesen Schlüssel verwenden. Ein erneuter Aufruf zeigt denselben öffentlichen Schlüssel an.
 
+Wenn Sie sich auf einem Board bereits mit einem anderen privaten Schlüssel anmelden, importieren Sie ihn einmal und binden Sie ihn an Benutzerkonto, Host und SSH-Port. Ersetzen Sie den Windows-Pfad und `board.example` durch Ihre eigenen Werte.
+
+```powershell
+channelterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
+channelterm ssh key bind vendor_key root@board.example -p 2222
+channelterm ssh root@board.example -p 2222
+```
+
+Mit `channelterm list --transport ssh` sehen Sie, welcher Schlüssel bei der nächsten Anmeldung an jedem Ziel verwendet wird. Die Liste umfasst gespeicherte Zuordnungen und aktive gemeinsame SSH-Sitzungen. Zwei Ports desselben Boards können unterschiedliche Schlüssel verwenden.
+
+```text
+SSH TARGET               KEY
+root@board.example:22    ChannelTerm_ed25519
+root@board.example:2222  vendor_key
+```
+
 Verbinden Sie sich mit einem autorisierten privaten Schlüssel (verschlüsselte Schlüssel fragen nach einer Passphrase) oder geben Sie auf
 Nachfrage Ihr Passwort ein (beides wird nicht gespeichert). Prüfen Sie bei einem unbekannten Server den
 angezeigten Fingerabdruck und geben Sie `yes` ein, um seinen öffentlichen Schlüssel in

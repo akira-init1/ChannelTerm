@@ -766,6 +766,19 @@ profile rows, `reference` is now the same native endpoint as `target`; it is no 
 `SER-<port>` value. Treat JSON fields as the script-oriented output; the compact table is
 presentation-oriented.
 
+With SSH as the only transport filter, `channelterm list --transport ssh` shows two columns,
+`SSH TARGET` and `KEY`. Each exact account, host and port appears once, combining shared SSH
+Sessions on the selected Host with destinations in the local configuration's `[ssh.bindings]`.
+The key name is the local choice for the next login: the bound name or `ChannelTerm_ed25519`.
+The command reads no key files. A password or explicit `-i` used for a previous login does
+not change that choice. Private Sessions and login history are outside the inventory.
+
+Use `--kind session` for shared Sessions, `--kind profile` for saved bindings, or `--no-mcp`
+to list bindings offline. Add `--long` to see Session references alongside keys. In SSH-only
+JSON, `ssh_key` carries the same name. When a Session also has a binding, the combined row
+retains its Session fields. With a remote `--endpoint`, key names still describe the local
+configuration selected by `--config`.
+
 Examples:
 
 ```powershell

@@ -186,6 +186,22 @@ La sortie exacte dépend de l’appareil connecté. Le bloc `AI` est une présen
 
 Exécutez `channelterm setup key` pour créer la clé de connexion à la carte et afficher sa clé publique. Ajoutez-la une fois au fichier `~/.ssh/authorized_keys` du compte sur la carte pour l’utiliser avec SSH, SFTP, SCP et MCP. Relancez la commande pour retrouver la même clé publique.
 
+Si vous utilisez déjà une autre clé privée pour accéder à une carte, importez-la une fois et associez-la au compte, à l’hôte et au port SSH utilisés. Remplacez le chemin Windows et `board.example` par vos propres valeurs.
+
+```powershell
+channelterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
+channelterm ssh key bind vendor_key root@board.example -p 2222
+channelterm ssh root@board.example -p 2222
+```
+
+Exécutez `channelterm list --transport ssh` pour voir la clé qui sera utilisée à la prochaine connexion à chaque destination. La liste comprend les associations enregistrées et les sessions SSH partagées actives. Deux ports d’une même carte peuvent utiliser des clés différentes.
+
+```text
+SSH TARGET               KEY
+root@board.example:22    ChannelTerm_ed25519
+root@board.example:2222  vendor_key
+```
+
 Connectez-vous avec une clé privée autorisée (une phrase secrète est demandée pour les clés chiffrées) ou saisissez votre mot de passe à la demande
 (aucun des deux n'est enregistré). Pour un serveur inconnu, vérifiez l'empreinte affichée et saisissez `yes`
 pour enregistrer sa clé publique dans `<répertoire de configuration de ChannelTerm>/ssh/known_hosts`. Si la clé du serveur a changé, vérifiez la nouvelle empreinte avant de confirmer le remplacement.

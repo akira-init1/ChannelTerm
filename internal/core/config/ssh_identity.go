@@ -16,6 +16,15 @@ type SSH struct {
 	Bindings map[string]string `toml:"bindings,omitempty"`
 }
 
+// IdentityName returns the key name for the next login and whether this exact
+// endpoint has a binding. It does not read a key file.
+func (s SSH) IdentityName(endpoint string) (name string, bound bool) {
+	if name, bound := s.Bindings[endpoint]; bound {
+		return name, true
+	}
+	return DefaultSSHIdentity, false
+}
+
 var sshIdentityName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 
 // SSHIdentityPath resolves a single portable identity name under the user data directory.
@@ -41,10 +50,7 @@ func SelectedSSHIdentity(endpoint string) (string, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	name, bound := file.SSH.Bindings[endpoint]
-	if !bound {
-		name = DefaultSSHIdentity
-	}
+	name, bound := file.SSH.IdentityName(endpoint)
 	path, err := SSHIdentityPath(name)
 	if err != nil {
 		return "", err

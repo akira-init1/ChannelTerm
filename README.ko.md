@@ -180,6 +180,22 @@ root@board:~#
 
 `channelterm setup key`를 실행해 보드 로그인 키를 만들고 공개 키를 확인하세요. 보드 계정의 `~/.ssh/authorized_keys`에 공개 키를 한 번 추가하면 SSH, SFTP, SCP, MCP에서 쓸 수 있습니다. 다시 실행하면 같은 공개 키가 표시됩니다.
 
+이미 다른 개인 키로 로그인하는 보드가 있다면 그 키를 한 번 가져와 로그인할 계정, 호스트, SSH 포트에 연결하세요. 아래의 Windows 경로와 `board.example`을 실제 값으로 바꾸세요.
+
+```powershell
+channelterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
+channelterm ssh key bind vendor_key root@board.example -p 2222
+channelterm ssh root@board.example -p 2222
+```
+
+`channelterm list --transport ssh`를 실행하면 각 대상에 다음번에 로그인할 때 사용할 키를 볼 수 있습니다. 목록에는 저장된 키 연결과 현재 공유 중인 SSH 세션이 표시됩니다. 같은 보드에서도 포트마다 다른 키를 사용할 수 있습니다.
+
+```text
+SSH TARGET               KEY
+root@board.example:22    ChannelTerm_ed25519
+root@board.example:2222  vendor_key
+```
+
 인증이 허용된 개인 키를 사용하거나 요청 시 비밀번호를 입력하세요. 암호화된 개인 키는 암호문구를 요청합니다(둘 다 저장되지 않습니다).
 알 수 없는 서버는 표시된 지문을 확인한 뒤 `yes`를 입력하면 공개 키가 `<ChannelTerm 설정 디렉터리>/ssh/known_hosts`에 저장됩니다.
 서버 키가 바뀌면 새 지문을 확인한 뒤 교체를 승인하세요. 이러한 입력에는 대화형 터미널이 필요합니다.
