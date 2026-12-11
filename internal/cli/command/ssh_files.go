@@ -60,7 +60,7 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 		fmt.Fprintln(output, "Dedicated SSH connection: no PTY, shared Session, or MCP listener. Ctrl+C cancels.")
 		fmt.Fprintln(output, "Terminal output shows per-file progress, speed and ETA; redirected output omits the progress bar.")
 		fmt.Fprintln(output, "Paths are literal; no glob or ~ expansion. Existing destination directories receive the source basename.")
-		fmt.Fprintln(output, "Passwords are not saved. Unknown host keys require confirmation; changed keys are rejected.")
+		fmt.Fprintln(output, "Passwords are not saved. New and changed host keys require fingerprint verification and confirmation.")
 		flags.PrintDefaults()
 	}
 	if len(args) == 0 {

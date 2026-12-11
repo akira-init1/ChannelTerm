@@ -54,6 +54,7 @@ func configureSSHAuthentication(config *sshtransport.Config, input io.Reader, ou
 		config.Password = interaction.password
 		config.KeyPassphrase = interaction.keyPassphrase
 		config.ConfirmHostKey = interaction.confirmHostKey
+		config.ConfirmChangedHostKey = interaction.confirmHostKey
 	} else if config.PrivateKeyPath == "" && len(config.PrivateKeyPaths) == 0 {
 		return errors.New("no default SSH private key found; password login requires a terminal on stdin, or specify --identity PATH")
 	}
@@ -92,6 +93,9 @@ func (p sshInteraction) password(ctx context.Context) ([]byte, error) {
 
 func (p sshInteraction) confirmHostKey(ctx context.Context, key sshtransport.HostKey) (bool, error) {
 	prompt := fmt.Sprintf("The authenticity of host %q cannot be established.\r\n%s key fingerprint is %s.\r\nVerify this fingerprint with the server administrator.\r\nTrust and save this host key (yes/no)? ", key.Address, key.Algorithm, key.Fingerprint)
+	if key.PreviousFingerprint != "" {
+		prompt = fmt.Sprintf("SSH host key changed for %q.\r\nStored fingerprint: %s\r\nNew %s fingerprint: %s\r\nVerify the new fingerprint with the server administrator.\r\nReplace this host key and connect (yes/no)? ", key.Address, key.PreviousFingerprint, key.Algorithm, key.Fingerprint)
+	}
 	answer, err := terminalinput.ReadLine(ctx, p.input, p.output, prompt, false)
 	return strings.TrimSpace(string(answer)) == "yes", err
 }

@@ -39,7 +39,7 @@ For C/C++ source-level debugging, hand off the selected Session, Host, and targe
 
 ## Authenticate without weakening trust
 
-- On first use, verify the displayed fingerprint through a trusted source before accepting it. Unknown-host confirmation records a public key in `known_hosts`, not a password. Changed or revoked keys are rejected; do not delete trust records or bypass verification to make a connection succeed.
+- On first use, verify the displayed fingerprint through a trusted source before accepting it. Unknown-host confirmation records a public key in `known_hosts`, not a password. For a changed key, have the operator verify the new fingerprint independently and answer the replacement prompt. Revoked keys remain blocked.
 - ChannelTerm tries existing `~/.ssh/id_ed25519` and `~/.ssh/id_rsa` keys by default. Repeated `--identity` options select an explicit candidate list. Invalid/missing selected keys fail; a rejected valid key may fall back to a password if the server offers it and the local input supports prompts. Passwords and passphrases are neither echoed nor saved.
 - It does not use `ssh-agent`, `~/.ssh/config`, or keyboard-interactive authentication. Translate known address/port/identity settings into supported explicit options; do not assume aliases, jump hosts, or agent-held keys will work. Do not put secrets in arguments, terminal commands, or reports.
 

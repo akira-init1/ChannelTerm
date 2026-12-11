@@ -165,7 +165,9 @@ are never imported automatically. After upgrading, verify each server on first u
 previously verified file with `--known-hosts PATH`. Uninstall, including `--purge`, preserves the
 SSH trust directory. Interactive confirmation of an unknown server appends its public key to the selected file,
 creating the parent directory/file if needed (0700/0600 creation modes on Unix; Windows uses inherited
-ACLs). Existing records, permissions, comments, and hashed entries are preserved. Writers coordinate
+ACLs). For a confirmed key change, ChannelTerm replaces only the reviewed host record in a writable
+regular file. The replacement retains comments and other records, uses a private file on Unix, and
+retains the destination access controls on Windows. Writers coordinate
 through a sibling `.lock` file and recheck trust after confirmation. This lock coordinates ChannelTerm
 writers; unrelated SSH clients do not necessarily honor it. Trust files use the OpenSSH format and
 are separate from ChannelTerm TOML. No client key pair is generated or copied automatically.

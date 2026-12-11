@@ -18,13 +18,16 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
-// HostKey is the non-secret identity displayed for an unknown SSH server.
+// HostKey is the non-secret identity displayed for an SSH server.
 // Address uses OpenSSH's normalized host/port form; Fingerprint uses SHA256.
 // Adapters approve this identity, never supply replacement key material.
 type HostKey struct {
 	Address     string
 	Algorithm   string
 	Fingerprint string
+	// PreviousFingerprint identifies the single stored key being replaced.
+	// It is empty for first-use confirmation.
+	PreviousFingerprint string
 }
 
 func unknownHostKey(err error) bool {
@@ -96,7 +99,7 @@ func preferredHostKeyAlgorithms(verify gossh.HostKeyCallback, authorities map[in
 		}
 	}
 	// Retain other algorithms so an unavailable trusted key is still diagnosed
-	// by the same strict verifier as a mismatch, without a replacement prompt.
+	// by the verifier as a mismatch.
 	if trustedAuthority {
 		return append(append(certificates, preferred...), remaining...)
 	}
@@ -120,16 +123,36 @@ func (hostKeyProbe) Verify([]byte, *gossh.Signature) error {
 
 func (t *Transport) checkHostKey(ctx context.Context, budget *setupBudget, host string, remote net.Addr, key gossh.PublicKey) error {
 	err := t.verifyHostKey(host, remote, key)
-	if err == nil || !unknownHostKey(err) || t.config.ConfirmHostKey == nil {
+	var mismatch *knownhosts.KeyError
+	if !errors.As(err, &mismatch) {
+		return err
+	}
+	display := HostKey{Address: knownhosts.Normalize(host), Algorithm: key.Type(), Fingerprint: gossh.FingerprintSHA256(key)}
+	confirm := t.config.ConfirmHostKey
+	var replacement *hostKeyReplacement
+	if len(mismatch.Want) > 0 {
+		confirm = t.config.ConfirmChangedHostKey
+		if _, certificate := key.(*gossh.Certificate); certificate || confirm == nil || len(mismatch.Want) != 1 {
+			return err
+		}
+		known := mismatch.Want[0]
+		if _, certificate := known.Key.(*gossh.Certificate); certificate {
+			return err
+		}
+		replacement, err = prepareHostKeyReplacement(t.config.KnownHostsPath, display.Address, known, key)
+		if err != nil {
+			return err
+		}
+		display.PreviousFingerprint = gossh.FingerprintSHA256(known.Key)
+	}
+	if confirm == nil {
 		return err
 	}
 	budget.pause()
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
 	}
-	approved, promptErr := t.config.ConfirmHostKey(ctx, HostKey{
-		Address: knownhosts.Normalize(host), Algorithm: key.Type(), Fingerprint: gossh.FingerprintSHA256(key),
-	})
+	approved, promptErr := confirm(ctx, display)
 	budget.resume()
 	if ctx.Err() != nil {
 		return context.Cause(ctx)
@@ -138,16 +161,15 @@ func (t *Transport) checkHostKey(ctx context.Context, budget *setupBudget, host 
 		return fmt.Errorf("confirm SSH host key: %w", promptErr)
 	}
 	if !approved {
-		return fmt.Errorf("SSH host key not trusted: %w", err)
+		return fmt.Errorf("SSH host key not trusted: %w", mismatch)
 	}
-	return saveHostKey(ctx, t.config.KnownHostsPath, host, remote, key)
+	return saveHostKey(ctx, t.config.KnownHostsPath, host, remote, key, replacement)
 }
 
 // saveHostKey rechecks under an interprocess lock after user interaction.
 // Another ChannelTerm process may have trusted a different key while the prompt
-// was open. Never overwrite such a record or append a duplicate. Existing file
-// contents (including comments and hashed records) are preserved byte for byte.
-func saveHostKey(ctx context.Context, path, host string, remote net.Addr, key gossh.PublicKey) error {
+// was open. Only replace the file snapshot covered by an explicit approval.
+func saveHostKey(ctx context.Context, path, host string, remote net.Addr, key gossh.PublicKey, replacement *hostKeyReplacement) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -169,10 +191,17 @@ func saveHostKey(ctx context.Context, path, host string, remote net.Addr, key go
 		if err == nil {
 			return nil
 		}
+		if replacement != nil {
+			var current *knownhosts.KeyError
+			if errors.As(err, &current) && len(current.Want) == 1 && current.Want[0].Line == replacement.line && gossh.FingerprintSHA256(current.Want[0].Key) == replacement.oldFingerprint {
+				return replacement.save(ctx, path, host, remote, key)
+			}
+			return fmt.Errorf("SSH known_hosts changed during confirmation: %w", err)
+		}
 		if !unknownHostKey(err) {
 			return fmt.Errorf("SSH known_hosts changed during confirmation: %w", err)
 		}
-	} else if !errors.Is(err, os.ErrNotExist) {
+	} else if replacement != nil || !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("reload SSH known_hosts: %w", err)
 	}
 	if err := ctx.Err(); err != nil {

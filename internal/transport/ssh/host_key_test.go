@@ -19,6 +19,86 @@ import (
 	"golang.org/x/crypto/ssh/knownhosts"
 )
 
+func TestChangedHostKeyRequiresApprovalForExactRecord(t *testing.T) {
+	for _, mode := range []string{"accept", "hashed", "decline", "cancel", "concurrent-change", "wildcard", "aliases", "multiple", "authority", "revoked"} {
+		t.Run(mode, func(t *testing.T) {
+			old, next := testSigner(t).PublicKey(), testSigner(t)
+			server := startTestServer(t, "", next)
+			path := server.config.KnownHostsPath
+			addr := net.JoinHostPort(server.config.Host, strconv.Itoa(server.config.Port))
+			name := knownhosts.Normalize(addr)
+			switch mode {
+			case "hashed":
+				name = knownhosts.HashHostname(name)
+			case "wildcard":
+				name = "[*]:" + strconv.Itoa(server.config.Port)
+			case "aliases":
+				name += ",example.test"
+			case "authority":
+				name = "@cert-authority " + name
+			}
+			other := "# unrelated record\r\n" + knownhosts.Line([]string{"127.0.0.1:22"}, old) + "\r\n"
+			record := func(k gossh.PublicKey) string {
+				return name + " " + strings.TrimSpace(string(gossh.MarshalAuthorizedKey(k))) + " board\r\n"
+			}
+			expected := other + record(old)
+			if mode == "multiple" {
+				expected += record(testSigner(t).PublicKey())
+			}
+			if mode == "revoked" {
+				expected += "@revoked " + record(next.PublicKey())
+			}
+			if err := os.WriteFile(path, []byte(expected), 0600); err != nil {
+				t.Fatal(err)
+			}
+			prompts := 0
+			server.config.ConfirmChangedHostKey = func(_ context.Context, key HostKey) (bool, error) {
+				prompts++
+				if key.Address != knownhosts.Normalize(addr) || key.PreviousFingerprint != gossh.FingerprintSHA256(old) || key.Fingerprint != gossh.FingerprintSHA256(next.PublicKey()) {
+					t.Errorf("unexpected replacement prompt: %+v", key)
+					return false, nil
+				}
+				switch mode {
+				case "cancel":
+					return false, context.Canceled
+				case "decline":
+					return false, nil
+				case "concurrent-change":
+					expected = other + record(testSigner(t).PublicKey())
+					if err := os.WriteFile(path, []byte(expected), 0600); err != nil {
+						return false, err
+					}
+				}
+				return true, nil
+			}
+			transport, err := New(server.config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stream, err := transport.Connect(context.Background())
+			if stream != nil {
+				defer stream.Close()
+			}
+			success := mode == "accept" || mode == "hashed"
+			if (err == nil) != success {
+				t.Fatalf("connection error = %v, want success=%v", err, success)
+			}
+			if success {
+				expected = other + record(next.PublicKey())
+			}
+			wantPrompts := 1
+			switch mode {
+			case "aliases", "wildcard", "multiple", "authority", "revoked":
+				wantPrompts = 0
+			}
+			data, err := os.ReadFile(path)
+			if err != nil || string(data) != expected || prompts != wantPrompts {
+				t.Fatalf("trust file or prompts differ: error=%v prompts=%d want=%d", err, prompts, wantPrompts)
+			}
+		})
+	}
+}
+
 // TestUnknownHostPrefersRawKey verifies first-use confirmation when a server
 // also offers an untrusted certificate, for both shell and file connections.
 // Refusal, cancellation, missing interaction, and certificate-only peers must

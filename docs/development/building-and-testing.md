@@ -169,7 +169,7 @@ verification based only on unit tests or cross-compilation.
 ## Local OpenSSH integration tests
 
 Ordinary package tests also verify password fallback/retry, explicit first-host trust persistence,
-rejected changed/revoked keys, cancellation, and concurrent trust writes using ephemeral credentials.
+confirmed and rejected key replacements, revoked keys, cancellation, and concurrent trust writes using ephemeral credentials.
 On Linux, `go test ./internal/cli/command -run '^TestSSHInteractiveAuthentication$'` drives the real CLI
 through PTYs against a generated-key loopback server, including hidden password input and termios
 restoration. It does not require sshd. On Windows,

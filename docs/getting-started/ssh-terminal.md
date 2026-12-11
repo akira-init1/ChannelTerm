@@ -26,8 +26,9 @@ authentication, or `~/.ssh/config`.
 On first connection, verify the displayed server fingerprint through a trusted source, then enter
 `yes` to save its public key in `ssh/known_hosts` in the [ChannelTerm configuration directory](../reference/configuration.md#paths).
 A server previously trusted only by OpenSSH needs verification on first use in ChannelTerm.
-Changed or revoked keys in the selected trust file are rejected;
-they are never automatically replaced. Never trust the result of a network scan alone.
+After a board is reflashed, the terminal can show the stored and new fingerprints. Verify the new
+fingerprint through the board's serial console or another trusted source. Enter `yes` to replace
+the record for that address and port and continue, or `no` to keep the old record and disconnect. Never trust the result of a network scan alone.
 Use `--known-hosts PATH` for a separate trust database; nondefault ports use OpenSSH's
 `[host]:port` entry form. No host-key verification bypass is provided.
 If a server offers both a raw key and a certificate, first-use confirmation can use its raw key

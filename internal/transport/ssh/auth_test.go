@@ -226,7 +226,7 @@ func TestSaveHostKeyPreservesRecordsAndSerializesWriters(t *testing.T) {
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
-					if err := saveHostKey(context.Background(), path, host, remote, key); err != nil {
+					if err := saveHostKey(context.Background(), path, host, remote, key, nil); err != nil {
 						t.Error(err)
 					}
 				}()

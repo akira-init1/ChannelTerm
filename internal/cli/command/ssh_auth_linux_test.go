@@ -4,16 +4,20 @@ package command
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	gossh "golang.org/x/crypto/ssh"
 )
 
 // TestSSHInteractiveAuthentication uses a real Linux PTY and generated-key
 // loopback server. It needs no external sshd or personal credentials.
 func TestSSHInteractiveAuthentication(t *testing.T) {
-	for _, mode := range []string{"accept", "reject", "cancel-host", "cancel-password", "wrong-password", "known-host"} {
+	for _, mode := range []string{"accept", "reject", "cancel-host", "cancel-password", "wrong-password", "known-host", "changed-host"} {
 		t.Run(mode, func(t *testing.T) {
 			home := t.TempDir()
 			t.Setenv("HOME", home)
@@ -54,16 +58,31 @@ func TestSSHInteractiveAuthentication(t *testing.T) {
 					t.Errorf("OpenSSH trust file changed: %v", err)
 				}
 			})
-			if mode == "known-host" {
+			if mode == "known-host" || mode == "changed-host" {
 				if err := os.MkdirAll(filepath.Dir(trust), 0700); err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(trust, serverRecord, 0600); err != nil {
+				stored := serverRecord
+				if mode == "changed-host" {
+					public, _, err := ed25519.GenerateKey(rand.Reader)
+					if err != nil {
+						t.Fatal(err)
+					}
+					old, err := gossh.NewPublicKey(public)
+					if err != nil {
+						t.Fatal(err)
+					}
+					stored = append([]byte(strings.Fields(string(serverRecord))[0]+" "), gossh.MarshalAuthorizedKey(old)...)
+				}
+				if err := os.WriteFile(trust, stored, 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
 			owner := startSSHPTYProcess(t, append([]string{"ssh"}, filtered...))
-			if mode != "known-host" {
+			if mode == "changed-host" {
+				owner.wait(0, "Replace this host key and connect (yes/no)? ")
+				owner.write("yes\r")
+			} else if mode != "known-host" {
 				owner.wait(0, "Trust and save this host key (yes/no)? ")
 				if mode == "reject" || mode == "cancel-host" {
 					if mode == "reject" {

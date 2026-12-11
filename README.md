@@ -186,7 +186,7 @@ device's normal history behavior.
 Connect using an authorized private key (encrypted keys prompt for a passphrase) or enter your
 login password when prompted. Passwords and key passphrases are not saved. For an unknown server,
 verify its displayed fingerprint and enter `yes` to save its public
-key in `<ChannelTerm config directory>/ssh/known_hosts`; changed keys are rejected. Prompts require an interactive terminal:
+key in `<ChannelTerm config directory>/ssh/known_hosts`. For a changed server key, verify the new fingerprint before approving replacement. Prompts require an interactive terminal:
 
 ```bash
 # Terminal 1: open the shell; then run uname -a at its prompt.

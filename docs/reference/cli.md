@@ -316,7 +316,10 @@ SSH, SFTP, and SCP prefer algorithms recorded for that host in `known_hosts`; th
 still verified. Without a matching `@cert-authority` record, raw keys are preferred over certificates,
 including on first connection, so a server offering both can use the normal fingerprint confirmation.
 A certificate-only server requires a trusted matching CA and valid certificate.
-Changed or revoked keys are always rejected without a replacement prompt.
+For a changed raw host key, an interactive terminal shows the address and both fingerprints.
+Only `yes` replaces a single exact-address or hashed record for that port and continues setup.
+Declining, cancelling, or using redirected input rejects the change. Revoked keys, certificate
+errors, wildcard or shared records, and multiple matching records require separate review.
 A save failure aborts the connection before password authentication.
 Only an actual terminal on stdin enables prompts; redirected input requires an authorized private
 key and pretrusted host. There is no password flag/environment variable or insecure host-key bypass.

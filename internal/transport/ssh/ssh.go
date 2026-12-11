@@ -68,6 +68,10 @@ type Config struct {
 	// The callback must honor ctx; adapters own presentation. Network setup time
 	// excludes callbacks, but the caller's cancellation/deadline still applies.
 	ConfirmHostKey func(ctx context.Context, key HostKey) (bool, error)
+
+	// ConfirmChangedHostKey explicitly approves replacing one host-specific
+	// record before authentication. Nil keeps strict mismatch rejection.
+	ConfirmChangedHostKey func(ctx context.Context, key HostKey) (bool, error)
 }
 
 // Transport retains validated connection settings, never a live stream.
