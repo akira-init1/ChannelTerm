@@ -307,7 +307,8 @@ up to three times (the server may disconnect earlier), and never saved or placed
 Candidates are prepared only when their turn is reached, including legacy encrypted PEM keys.
 Server policy and the backend's 64 authentication-method-attempt limit can stop a long candidate list.
 
-The default trust file is `~/.ssh/known_hosts`, shared with OpenSSH on Windows, Linux, and macOS.
+SSH, SFTP, and SCP default to `ssh/known_hosts` in the ChannelTerm configuration directory.
+Use `--known-hosts PATH` to select a different file. See [SSH settings](configuration.md#ssh-cli-settings).
 An unknown key displays its algorithm and SHA256 fingerprint. Only the exact answer `yes` after
 trimming surrounding whitespace approves saving it; any other answer rejects it. Verify the
 fingerprint through a trusted source before approving. When a server offers multiple raw host keys,

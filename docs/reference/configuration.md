@@ -16,6 +16,7 @@ The default directory is the platform directory returned by Go's `os.UserConfigD
 
 - User configuration: `config.toml`
 - Managed device identity state: `state.json`
+- SSH server trust for `ssh`, `sftp`, and `scp`: `ssh/known_hosts` (created on first approval)
 - Streamable HTTP bearer credential: `http-auth-token`
 
 CLI and MCP serial opens use `LoadOrCreate`, which creates a minimal `config.toml` with owner-only
@@ -27,7 +28,7 @@ and reports malformed configuration without resetting it.
 `--config` and MCP `config_path` select an alternate TOML path for that operation. They do not move
 the default `state.json` or `http-auth-token`.
 
-`channelterm uninstall` preserves all three files. `channelterm uninstall --purge` explicitly
+`channelterm uninstall` preserves the files listed above. `channelterm uninstall --purge` explicitly
 removes the default `config.toml`, `state.json`, `http-auth-token`, and their known adjacent lock
 files after confirmation. It never recursively removes unknown files from the configuration
 directory and does not edit third-party MCP client configurations. The separate `install.json`
@@ -158,8 +159,11 @@ a given state file.
 ## SSH CLI settings
 
 SSH connections use explicit CLI options and do not add TOML fields or saved profiles. The CLI
-reads an optional private key and `known_hosts` from the user's `.ssh` directory unless paths are
-supplied. Interactive confirmation of an unknown server appends its public key to that trust file,
+looks for login identities in the user's `.ssh` directory and verifies servers against
+`ssh/known_hosts` under the ChannelTerm configuration directory. System OpenSSH trust records
+are never imported automatically. After upgrading, verify each server on first use or supply a
+previously verified file with `--known-hosts PATH`. Uninstall, including `--purge`, preserves the
+SSH trust directory. Interactive confirmation of an unknown server appends its public key to the selected file,
 creating the parent directory/file if needed (0700/0600 creation modes on Unix; Windows uses inherited
 ACLs). Existing records, permissions, comments, and hashed entries are preserved. Writers coordinate
 through a sibling `.lock` file and recheck trust after confirmation. This lock coordinates ChannelTerm

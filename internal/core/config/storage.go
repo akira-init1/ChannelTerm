@@ -28,6 +28,16 @@ func DefaultPath() (string, error) {
 	return filepath.Join(directory, applicationDirectory, configurationFile), nil
 }
 
+// DefaultSSHKnownHostsPath locates the per-user SSH trust file beside the
+// application configuration, without creating it or importing OpenSSH records.
+func DefaultSSHKnownHostsPath() (string, error) {
+	path, err := DefaultPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(path), "ssh", "known_hosts"), nil
+}
+
 // DefaultStatePath returns the platform's normal location for state.json.
 //
 // State is kept beside the user configuration but has a separate lifecycle:

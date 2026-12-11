@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
+	userconfig "github.com/akira-init1/ChannelTerm/internal/core/config"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 	"golang.org/x/term"
 )
@@ -25,25 +26,27 @@ type sshInteraction struct {
 // configureSSHAuthentication shares path resolution and interactive callbacks
 // between terminal and dedicated file connections. It never opens a connection.
 func configureSSHAuthentication(config *sshtransport.Config, input io.Reader, output io.Writer) error {
-	if config.PrivateKeyPath == "" && len(config.PrivateKeyPaths) == 0 || config.KnownHostsPath == "" {
+	if config.KnownHostsPath == "" {
+		path, err := userconfig.DefaultSSHKnownHostsPath()
+		if err != nil {
+			return err
+		}
+		config.KnownHostsPath = path
+	}
+	if config.PrivateKeyPath == "" && len(config.PrivateKeyPaths) == 0 {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return fmt.Errorf("resolve SSH configuration directory: %w", err)
 		}
-		if config.PrivateKeyPath == "" && len(config.PrivateKeyPaths) == 0 {
-			for _, name := range []string{"id_ed25519", "id_rsa"} {
-				candidate := filepath.Join(home, ".ssh", name)
-				if _, err := os.Stat(candidate); !errors.Is(err, os.ErrNotExist) {
-					if config.PrivateKeyPath == "" {
-						config.PrivateKeyPath = candidate
-					} else {
-						config.PrivateKeyPaths = append(config.PrivateKeyPaths, candidate)
-					}
+		for _, name := range []string{"id_ed25519", "id_rsa"} {
+			candidate := filepath.Join(home, ".ssh", name)
+			if _, err := os.Stat(candidate); !errors.Is(err, os.ErrNotExist) {
+				if config.PrivateKeyPath == "" {
+					config.PrivateKeyPath = candidate
+				} else {
+					config.PrivateKeyPaths = append(config.PrivateKeyPaths, candidate)
 				}
 			}
-		}
-		if config.KnownHostsPath == "" {
-			config.KnownHostsPath = filepath.Join(home, ".ssh", "known_hosts")
 		}
 	}
 	if file, ok := input.(*os.File); ok && term.IsTerminal(int(file.Fd())) {

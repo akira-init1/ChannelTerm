@@ -30,7 +30,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	var identities identityFlags
 	flags.Var(&identities, "identity", "private key; repeat to try in order (default ~/.ssh/id_ed25519, then id_rsa)")
 	flags.Var(&identities, "i", "alias for --identity; repeatable")
-	hosts := flags.String("known-hosts", "", "trusted host keys (default ~/.ssh/known_hosts)")
+	hosts := flags.String("known-hosts", "", "trusted host keys (default ssh/known_hosts in the ChannelTerm configuration directory)")
 	terminalType := flags.String("term", "xterm-256color", "remote PTY terminal type")
 	columns := flags.Int("cols", 0, "initial PTY columns (default local terminal size, or 80)")
 	rows := flags.Int("rows", 0, "initial PTY rows (default local terminal size, or 24)")

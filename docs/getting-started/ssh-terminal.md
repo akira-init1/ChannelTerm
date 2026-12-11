@@ -24,9 +24,9 @@ server rejection of a valid key proceeds to the next candidate. It does not use 
 authentication, or `~/.ssh/config`.
 
 On first connection, verify the displayed server fingerprint through a trusted source, then enter
-`yes` to save its public key in `~/.ssh/known_hosts`. This is server identity, not a saved password
-or generated client private key. Windows uses the user's `.ssh` directory just like Linux/macOS.
-Existing OpenSSH trust records work without another prompt. Changed or revoked keys are rejected;
+`yes` to save its public key in `ssh/known_hosts` in the [ChannelTerm configuration directory](../reference/configuration.md#paths).
+A server previously trusted only by OpenSSH needs verification on first use in ChannelTerm.
+Changed or revoked keys in the selected trust file are rejected;
 they are never automatically replaced. Never trust the result of a network scan alone.
 Use `--known-hosts PATH` for a separate trust database; nondefault ports use OpenSSH's
 `[host]:port` entry form. No host-key verification bypass is provided.

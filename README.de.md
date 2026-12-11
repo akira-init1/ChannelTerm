@@ -189,7 +189,7 @@ Die genaue Befehlsausgabe hängt vom angeschlossenen Gerät ab. Der `AI`-Block i
 Verbinden Sie sich mit einem autorisierten privaten Schlüssel (verschlüsselte Schlüssel fragen nach einer Passphrase) oder geben Sie auf
 Nachfrage Ihr Passwort ein (beides wird nicht gespeichert). Prüfen Sie bei einem unbekannten Server den
 angezeigten Fingerabdruck und geben Sie `yes` ein, um seinen öffentlichen Schlüssel in
-`~/.ssh/known_hosts` zu speichern; geänderte Schlüssel werden abgelehnt. Die Abfragen benötigen ein interaktives Terminal:
+`<ChannelTerm-Konfigurationsverzeichnis>/ssh/known_hosts` zu speichern; geänderte Schlüssel werden abgelehnt. Die Abfragen benötigen ein interaktives Terminal:
 
 ```bash
 # Terminal 1: Shell öffnen, dann dort uname -a ausführen.
