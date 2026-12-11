@@ -50,7 +50,7 @@ channelterm scp user@host.example get /tmp/log.txt ./log.txt --verify=sha256
 
 The target must be at an idle POSIX-style Linux shell with an empty input line and `mkdir`, `stty`, `dd`, `wc`, `sha256sum`, and `sleep`. The CLI supports minimal `dd` without `iflag=fullblock` and performs the preflight. If it rejects unsubmitted input, have the user clear the shell line before retrying. Directories also require `tar` and temporary archive/staging space. Do not probe unknown MCU or bootloader input with shell commands.
 
-Reuse the intended Session. Obtain its opaque `session_id` or short reference and its owning HTTP endpoint; a port or label is not a Session ID. If no Session exists, establish it using the actual serial settings, optionally following `cterm-serial-debug` when installed. Never guess communication settings. `file` neither opens the serial port nor starts a Host. Keep the attachment that owns a temporary Host running.
+Reuse the intended Session. Obtain its opaque `session_id` or short reference and its owning HTTP endpoint; a port or label is not a Session ID. If no Session exists, establish it using the actual serial settings, optionally following `cterm-serial-debug` when installed. Never guess communication settings. `file` neither opens the serial port nor starts a Host. Keep the Host running for the transfer.
 
 When observing through MCP, capture `next` from `terminal_session_events` before starting. This is an event cursor, not an output/activity cursor. Run the CLI where the local path and Host are accessible:
 

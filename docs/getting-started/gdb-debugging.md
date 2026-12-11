@@ -158,8 +158,7 @@ External local GDB requires a persistent process execution tool in addition to a
 
 ### Check the target and build
 
-Open or reuse the intended [SSH Session](ssh-terminal.md), record its owning endpoint, and keep its
-foreground owner alive. At an idle target shell, check `uname -s`, `uname -m`, and the debugger needed
+Open or reuse the intended [SSH Session](ssh-terminal.md) and keep its Host running. At an idle target shell, check `uname -s`, `uname -m`, and the debugger needed
 for the selected path. For gdbserver:
 
 ```sh

@@ -42,7 +42,7 @@ func terminalToolAnnotations(name string) (*protocol.ToolAnnotations, bool) {
 		"terminal_wait_device_event",
 		"terminal_get_connection_decision":
 		readOnly = true
-	case "terminal_open_serial", "terminal_exec", "terminal_write", "terminal_write_leased":
+	case "terminal_open_ssh", "terminal_open_serial", "terminal_exec", "terminal_write", "terminal_write_leased":
 		destructive = true
 		openWorld = true
 	case "terminal_resolve_file_transfer_cancel", "terminal_release_lease", "terminal_close":

@@ -97,19 +97,15 @@ channelterm attach /dev/ttyUSB0 --baud 115200 --label board
 channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-That single `attach` command opens the serial device and attaches the current terminal. When no
-compatible Host is already running at the default endpoint, it also starts a temporary local HTTP
-MCP Session Host automatically. Typical startup output is:
+Open a shared serial port. The first window starts the local Host if needed.
 
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
-[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.
 ```
 
-No separate MCP-server terminal is required for this quick path. While the attachment remains open,
-a configured HTTP MCP client can use `http://127.0.0.1:37099/mcp` and operate the same `SER-1`.
-The temporary Host and every Session it owns stop when the creating attachment exits; use a
-persistent Host only when Sessions must outlive that terminal.
+All shared SSH and serial connections use `http://127.0.0.1:37099/mcp`. You can close the first window and keep using the boards. If another program is using port `37099`, ChannelTerm reports an error.
+
+Two windows can share one serial port. To use it privately, close the shared session first. For example, run `channelterm close SER-1` before opening `COM8` with `--private`.
 
 `--label board` is an optional display name, not an identifier. Use `SER-1` or the opaque Session ID
 when another client needs to refer to the Session.
@@ -118,9 +114,9 @@ when another client needs to refer to the Session.
 
 | Goal | Command |
 | --- | --- |
-| Open a shared serial Session and auto-start a temporary Host | `channelterm attach COM8 --baud 115200` |
+| Open a shared serial port | `channelterm attach COM8 --baud 115200` |
 | Configure a supported AI client for the shared HTTP Host | `channelterm init --mcp` |
-| Keep the Host and Sessions alive independently | `channelterm mcp --transport http` |
+| Start the Host manually | `channelterm mcp --transport http` |
 | List or join an existing Session | `channelterm list --kind session` then `channelterm attach SER-1` |
 | Open a private serial connection with no MCP sharing | `channelterm attach COM8 --private --baud 115200` |
 | Watch structured Session activity | `channelterm events SER-1` |
@@ -136,7 +132,7 @@ During ordinary terminal use, outside a file transfer or debugger takeover:
 
 ```text
 Ctrl+C      Send 0x03 to the remote terminal
-Ctrl+] q    Leave this CLI; an attachment-owned temporary Host also stops
+Ctrl+] q    Detach this window
 Ctrl+] ?    Show local escape help
 ```
 
@@ -196,7 +192,7 @@ channelterm ssh user@192.168.1.50
 channelterm attach SSH-1
 ```
 
-Keep the first command running: exiting it closes this Host and its Sessions. The default local sharing port must be free; use `--listen` and the printed attach endpoint for a separate Host. See the [SSH workflow](docs/getting-started/ssh-terminal.md) for key paths, host verification, ports, and current limits.
+An authorized MCP client can open SSH by username, host and port. Use `channelterm ssh user@host --private` for a shell only you can see. Both modes use ChannelTerm’s own `ssh/known_hosts`. [SSH workflow](docs/getting-started/ssh-terminal.md)
 
 ## Files over SSH
 
@@ -338,7 +334,7 @@ The Session Host owns connections and Session lifetimes. A Serial or SSH Transpo
 
 Readers have independent cursors. Raw writes are serialized but do not coordinate shell commands; application leases temporarily block other writers during command execution, transfers, and debugging. See [shared Sessions](docs/getting-started/shared-session.md) for ownership and concurrency.
 
-Shared references such as `SER-1` are valid only within the owning Host process. Stopping that Host closes its Sessions. A secondary attachment can leave independently. Exiting the attachment that owns a temporary Host, or the SSH command that created its Host, also closes that Host and its Sessions. See the [architecture overview](docs/architecture/overview.md) for the layer boundaries.
+Session references such as `SER-1` belong to the Host that issued them. Stopping the Host closes its sessions. [architecture overview](docs/architecture/overview.md)
 
 ## Configuration
 

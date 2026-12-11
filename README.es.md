@@ -103,19 +103,15 @@ channelterm attach /dev/ttyUSB0 --baud 115200 --label board
 channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-Ese único comando `attach` abre el dispositivo serie y conecta el terminal actual. Si no hay un Host
-compatible en el endpoint predeterminado, también inicia automáticamente un Host de Session MCP HTTP
-local y temporal. Una salida típica es:
+Abre un puerto serie compartido. La primera ventana inicia el Host local si hace falta.
 
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
-[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.
 ```
 
-Esta ruta rápida no requiere otro terminal para el servidor MCP. Mientras el attachment permanezca
-abierto, un cliente MCP HTTP configurado puede usar `http://127.0.0.1:37099/mcp` y operar la misma
-Session `SER-1`. El Host temporal y todas sus Sessions se detienen cuando finaliza el attachment que
-lo creó. Usa un Host persistente solo cuando las Sessions deban sobrevivir a ese terminal.
+Todas las conexiones SSH y serie compartidas usan `http://127.0.0.1:37099/mcp`. Puedes cerrar la primera ventana y seguir usando las placas. Si otro programa ocupa `37099`, ChannelTerm muestra un error.
+
+Dos ventanas pueden compartir un puerto serie. Para usar `COM8` en privado, cierra primero su sesión compartida con `channelterm close SER-1` y luego ábrelo con `--private`.
 
 `--label board` es un nombre visual opcional, no un identificador. Los demás clientes deben usar
 `SER-1` o el ID opaco completo de la Session.
@@ -124,9 +120,9 @@ lo creó. Usa un Host persistente solo cuando las Sessions deban sobrevivir a es
 
 | Objetivo | Comando |
 | --- | --- |
-| Abrir una Session serie compartida e iniciar automáticamente un Host temporal | `channelterm attach COM8 --baud 115200` |
+| Abrir un puerto serie compartido | `channelterm attach COM8 --baud 115200` |
 | Configurar un cliente de IA compatible para el Host HTTP compartido | `channelterm init --mcp` |
-| Mantener el Host y las Sessions activos de forma independiente | `channelterm mcp --transport http` |
+| Iniciar el Host manualmente | `channelterm mcp --transport http` |
 | Enumerar o unirse a una Session existente | `channelterm list --kind session` y después `channelterm attach SER-1` |
 | Abrir una conexión serie privada sin compartir por MCP | `channelterm attach COM8 --private --baud 115200` |
 | Observar eventos estructurados de la Session | `channelterm events SER-1` |
@@ -142,7 +138,7 @@ Durante el uso normal del terminal, fuera de una transferencia o del control del
 
 ```text
 Ctrl+C      Enviar 0x03 al terminal remoto
-Ctrl+] q    Salir de este CLI; también se detiene cualquier Host temporal que le pertenezca
+Ctrl+] q    Salir de esta ventana
 Ctrl+] ?    Mostrar la ayuda local de secuencias de escape
 ```
 
@@ -198,7 +194,7 @@ channelterm ssh user@192.168.1.50
 channelterm attach SSH-1
 ```
 
-Mantén activo el primer comando: al salir se cierran este Host y sus Sessions. El puerto local predeterminado debe estar libre; usa `--listen` y el endpoint de attach mostrado para otro Host. El [flujo SSH](docs/getting-started/ssh-terminal.md) explica las rutas de claves, la verificación del servidor, los puertos y las limitaciones actuales.
+Un cliente MCP autorizado puede abrir SSH indicando usuario, host y puerto. Para uso privado, ejecuta `channelterm ssh user@host --private`. Ambos modos usan el archivo `ssh/known_hosts` de ChannelTerm. [flujo SSH](docs/getting-started/ssh-terminal.md)
 
 ## Archivos mediante SSH
 
@@ -340,7 +336,7 @@ El Session Host posee las conexiones y administra la vida de las Sessions. Un Se
 
 Cada lector tiene cursores independientes. Las escrituras en bruto se serializan, pero no coordinan el significado de los comandos de shell. Las concesiones de la aplicación bloquean temporalmente a otros escritores durante comandos, transferencias y depuración. Consulte [Sessions compartidas](docs/getting-started/shared-session.md) para propiedad y concurrencia.
 
-Las referencias compartidas como `SER-1` solo son válidas dentro del proceso Host propietario. Detener ese Host cierra sus Sessions. Una conexión CLI adicional puede salir de forma independiente, pero salir de la conexión que posee un Host temporal o del comando SSH propietario también cierra sus Sessions. Consulte la [descripción de la arquitectura](docs/architecture/overview.md) para los límites entre capas.
+Las referencias como `SER-1` solo son válidas en su Host. Al detenerlo se cierran sus sesiones. [descripción de la arquitectura](docs/architecture/overview.md)
 
 ## Configuración
 

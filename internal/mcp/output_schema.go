@@ -61,7 +61,7 @@ func terminalOutputSchema(name string) (jsonSchema, bool) {
 		schema = cursorChunkSchema(deviceEventSchema())
 	case "terminal_get_connection_decision":
 		schema = connectionDecisionSchema()
-	case "terminal_open_serial":
+	case "terminal_open_serial", "terminal_open_ssh":
 		schema = objectSchema(map[string]jsonSchema{
 			"session_id":  stringSchema(),
 			"session_ref": stringSchema(),

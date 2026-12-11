@@ -1,7 +1,8 @@
 # SSH Terminal
 
-SSH opens one interactive PTY shell and shares its ChannelTerm Session through the existing local
-HTTP Host. The foreground `ssh` command owns that Host. For dedicated SFTP or legacy SCP operations,
+By default, `channelterm ssh` opens or reuses an interactive shell on the shared local Host.
+Use `channelterm ssh user@host.example --private` to keep the shell in this window only.
+For dedicated SFTP or legacy SCP operations,
 use the [file-transfer workflow](file-transfer.md#sftp-and-scp-over-ssh); those connections do not share
 the terminal Session or insert protocol bytes into its history. Arbitrary SSH exec is not exposed.
 
@@ -42,7 +43,7 @@ subject to the server's own limits. Connection profiles and remembered passwords
 
 ## Open and share a shell
 
-With the default local sharing port free:
+To open a shared shell:
 
 ```bash
 channelterm ssh user@192.168.1.50
@@ -107,12 +108,18 @@ by default. No input is replayed, and reconnection still requires a new command.
 
 ## Host lifetime and other listeners
 
-The default Host listens only on `127.0.0.1:37099/mcp` and requires the existing ChannelTerm Bearer
-token. Clients with the token can control its Sessions through existing tools. Do not share it with
-untrusted clients. SSH private keys stay in the opening process and never enter Session metadata.
+All default shared shells use `http://127.0.0.1:37099/mcp` alongside serial Sessions. A local CLI
+can start the Host or join the one already running. The Host keeps the SSH connection when the CLI
+detaches. Use `channelterm close SSH-1` to end one shared shell or `channelterm mcp --stop` to end
+the default Host and its Sessions. A private shell closes when its own window exits.
 
-If another Host already occupies the default address, SSH fails before opening a remote connection.
-It does not add Sessions to that separate Host. Select another loopback port:
+On the authenticated loopback HTTP Host, MCP clients can also call [`terminal_open_ssh`](../reference/mcp-tools.md#terminal_open_ssh)
+with a username, host and optional SSH port. The Host needs a usable local key and a trusted server
+fingerprint. If a password, key passphrase or trust decision is needed, open the shared shell in a
+local terminal first. Shared and private shells use the same ChannelTerm `ssh/known_hosts` by default.
+
+If a different program occupies `37099`, startup reports an error. To **deliberately** run a separate
+foreground Host on another loopback port, specify its address explicitly:
 
 ```bash
 channelterm ssh user@192.168.1.50 --listen 127.0.0.1:37100
@@ -124,11 +131,9 @@ Run these commands in separate terminals. Session references are local to a Host
 can each have `SSH-1`. A ready, idle Host/shell can remain silent until input or remote output arrives;
 the printed endpoint plus a successful `list` confirms readiness.
 
-Ctrl+C cancels initial connection setup. Once attached, it is sent to the remote PTY. Use `Ctrl+] q`
-to exit locally. Input EOF also closes the owning `ssh` command. In that terminal, exit closes the Host and all its Sessions; in another
-`attach` terminal it detaches only that client. Remote shell exit/disconnection ends the Session,
-causes an existing read-path diagnostic, and restores local terminal mode. Stopping the owner does
-not leave a background SSH connection.
+Ctrl+C cancels initial setup. Once attached, it is sent to the remote PTY. `Ctrl+] q` detaches
+from the default shared Host. With a separate `--listen` address, exiting the creating SSH command
+also closes that dedicated Host. Exiting the shell on the board ends that SSH Session for everyone.
 
 ## Diagnostics and verification
 
@@ -176,18 +181,15 @@ They do not provide visual certification of every terminal emulator or interacti
 ## Current validation limits and recovery
 
 - **Closure is delivered through the read path.** Pending output/event readers terminate when
-  the owner or remote connection ends. There is no dedicated `SESSION_CLOSED` event or guarantee
+  the Host or remote connection ends. There is no dedicated `SESSION_CLOSED` event or guarantee
   of a final structured notification before the Host stops. Secondary attachments report a read
   error and restore local terminal mode; normal remote shell exit currently uses that error path too.
 - **Recovery is explicit.** A closed or reset connection is reaped by the existing Manager.
   Start `channelterm ssh` again to open a new shell and reattach to its printed reference.
   Commands, terminal state, and output cursors are not replayed into the new connection.
 - **Silent network loss needs explicit limits.** `--timeout` bounds setup only. Without keepalive,
-  a shell can wait until TCP reports failure or the owner exits. The owner processes local escapes
-  independently of its ordered remote write worker: `Ctrl+] q` closes the owned connection and joins
-  that worker even when a write is blocked, without requiring `--write-timeout`. Exit discards queued,
-  unsent input; it is never replayed. The queue holds at most 256 input batches (up to 4 KiB each);
-  overflow reports an error and closes the connection. Use SFTP for bulk data rather than huge pastes.
+  a shell can wait until TCP reports failure or the Session closes. A dedicated foreground Host
+  (`--listen` on a separate port) closes its connection on local quit, including during blocked writes.
   Heartbeat replies alone do not mean the remote shell is consuming input. Ordinary secondary
   attachments retain their existing synchronous write behavior and cannot close the owner's Session.
 - **Worker checks have a defined boundary.** Repeated-close tests inspect SSH, Session, Manager,

@@ -1,6 +1,10 @@
 # MCP Server
 
-ChannelTerm exposes the same terminal Tool Registry over MCP stdio and stateless Streamable HTTP.
+ChannelTerm exposes terminal tools over MCP stdio and Streamable HTTP. Use the default HTTP
+endpoint `http://127.0.0.1:37099/mcp` to work with the SSH and serial Sessions opened from your
+terminal windows. On the loopback HTTP Host, [`terminal_open_ssh`](../reference/mcp-tools.md#terminal_open_ssh)
+can also open a trusted board directly. See [shared Sessions](shared-session.md) for a mixed SSH
+and serial example and the difference between detaching and closing a Session.
 
 For short bootloader windows, use the Host-side U-Boot operation and
 [diagnostic export workflow](serial-terminal.md#enter-u-boot-and-export-evidence). Keep the owning

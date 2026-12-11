@@ -69,6 +69,7 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 | `terminal_wait` | Wait for Terminal Output |
 | `terminal_wait_activity` | Wait for Session Activity |
 | `terminal_open_serial` | Open Serial Session |
+| `terminal_open_ssh` | Open Shared SSH Session (loopback HTTP) |
 | `terminal_list_serial_ports` | List Serial Ports |
 | `terminal_list_devices` | List Discovered Devices |
 | `terminal_read_device_events` | Read Device Events |
@@ -87,10 +88,7 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 | `debug_bridge_restore` | Verify Terminal Restoration after RSP |
 | `debug_bridge_report` | Report External GDB Activity from Codex |
 
-Streamable HTTP requests require `Authorization: Bearer <token>`. An automatically started,
-attachment-owned Host returns `X-ChannelTerm-Host-Lifetime: attachment` on every authenticated MCP
-response so clients can distinguish it from a separately started persistent Host. The header does
-not change tool schemas or result objects.
+Streamable HTTP requests require `Authorization: Bearer <token>`. The default background Host survives CLI detachment.
 
 ## Common cursor rules
 
@@ -109,10 +107,8 @@ not change tool schemas or result objects.
 Session-addressed tools accept either an opaque `session_id` or a current short Session reference
 such as `SER-1` in the property named `session_id`. Their schemas describe this transport-neutral
 input as an active Session ID or short reference. These tools are transport-neutral once a Session
-is active; `terminal_open_serial` is currently the only MCP tool that creates a Session.
-The CLI `ssh` command can host SSH Sessions accessible through the existing generic Session
-tools, including `SSH-N` references. There is no MCP tool for opening SSH connections. Labels and
-`device_id` values are not Session addresses.
+is active. `terminal_open_serial` opens serial Sessions. The local HTTP Host also provides
+`terminal_open_ssh`. Labels and `device_id` values are not Session addresses.
 
 Dedicated `sftp`/`scp` CLI operations do not create terminal Sessions and are not new MCP tools.
 They use independent authenticated file connections rather than `terminal_write` protocol bytes.
@@ -222,6 +218,16 @@ Important errors: missing/blank fields, cancellation, or unavailable Device Regi
 tool never prompts, opens, closes, or writes. `ask` requires client-obtained user approval;
 `connect` permits a client-controlled open only when connection settings are known. `deny` affects
 discovery-driven behavior, not an explicit user request.
+
+## `terminal_open_ssh`
+
+On a loopback HTTP Host, an authenticated MCP client can open or reuse a shared SSH shell. Supply
+`user` and `host`, with optional `port` (default `22`) and `label`. The result contains `session_id`,
+`session_ref`, and `reused`. Use the returned reference with the usual Session tools.
+
+The Host uses its local SSH identity and ChannelTerm `ssh/known_hosts`. Passwords, key paths and
+trust decisions are not tool arguments. If the server key is unknown or changed, or login needs
+a password or passphrase, use the [local SSH workflow](../getting-started/ssh-terminal.md).
 
 ## `terminal_open_serial`
 

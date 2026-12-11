@@ -17,6 +17,7 @@ The default directory is the platform directory returned by Go's `os.UserConfigD
 - User configuration: `config.toml`
 - Managed device identity state: `state.json`
 - SSH server trust for `ssh`, `sftp`, and `scp`: `ssh/known_hosts` (created on first approval)
+- Local CLI control credential for the shared loopback Host: `ssh/local-control-key` (created on first use)
 - Streamable HTTP bearer credential: `http-auth-token`
 
 CLI and MCP serial opens use `LoadOrCreate`, which creates a minimal `config.toml` with owner-only

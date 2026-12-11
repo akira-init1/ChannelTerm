@@ -1,9 +1,8 @@
 # Shared Sessions
 
-An HTTP MCP process can act as a local Session Host. It owns the underlying connection while
-CLI windows and MCP Clients use independent cursors over the same Session. When `attach` starts the
-default local Host automatically, that Host is stopped when the initiating `attach` process exits. A
-manually started Host remains available until it is stopped explicitly.
+By default, shared SSH and serial connections belong to one background Host at `http://127.0.0.1:37099/mcp`.
+The first shared window starts it if needed. Concurrent windows reuse the same Host. If another
+program occupies the port, the command reports an error. Detaching a window leaves the boards connected.
 
 ```text
 Endpoint -> Serial or SSH Transport -> Channel -> Session -> Client / Attachment
@@ -100,18 +99,17 @@ target, not with a Session reference.
 
 ## Lifecycle boundary
 
-An ordinary attachment disconnects without closing its shared Session. Host owners have a different
-lifetime boundary:
-
-| Process that exits | Effect |
+| Action | Effect |
 | --- | --- |
-| Secondary `attach`, or an attachment to a separately running Host | Only that attachment leaves; the Host and Sessions remain. |
-| `attach` that created the temporary Host | The temporary Host and all of its Sessions stop. |
-| Foreground `ssh` owner | Its sharing Host and all of its Sessions stop. |
-| Separately started `mcp --transport http` Host | All Sessions owned by that Host close. |
+| Close any default shared window, including the first | Only that window detaches. |
+| Run `channelterm close SER-1` or call `terminal_close` | The Host closes that Session and releases its port. |
+| Run `channelterm mcp --stop` | The default Host and all its Sessions close. |
+| Leave a private serial or SSH window | Its private connection closes. |
+| Exit an `ssh` command started with a separate `--listen` address | Its dedicated foreground Host and Sessions close. |
 
-`terminal_close` removes and closes one host-owned Session. Session references such as `SER-1`
-are valid only for that Host process lifetime.
+Two windows that attach to the same serial port share one physical open. For private use, close
+the shared Session first, then open the port with `attach COM8 --private`. Use the actual reference
+from `channelterm list --kind session`. References belong to the Host that issued them.
 
 If the underlying serial Channel ends or its reader fails, the host automatically removes and closes
 the affected Session. Its short reference and opaque ID stop resolving, retained buffers are
@@ -129,16 +127,17 @@ See [Identifiers](../reference/identifiers.md) before passing serial targets, Se
 
 ## Shared SSH shell
 
-`channelterm ssh user@host.example` opens an SSH PTY shell and hosts it as `SSH-1` by default.
-Another terminal can run `channelterm attach SSH-1` and observe the same retained output using
-an independent cursor. `channelterm list --transport ssh` lists the active Session.
-The foreground `ssh` command owns this Host: keep it open while other attachments use the shell.
-Exiting a secondary attachment does not close the shell; exiting the owner stops its entire Host.
+Open a shell with `channelterm ssh user@host.example` and join it from another window using the
+reference printed at startup, for example `channelterm attach SSH-1`. For a private shell, add
+`--private`. For credentials and first-use or changed-key confirmation, see the [SSH workflow](ssh-terminal.md).
 
-SSH uses private-key or interactive password authentication and verified host keys. It cannot open a new SSH connection
-inside a separately started Host; choose a distinct loopback `--listen` address if one is already
-running. Follow the [SSH terminal workflow](ssh-terminal.md) for prerequisites, alternate ports,
-and safe shutdown. The Session read/write model is unchanged.
+### Check which connections are shared
+
+On a fresh Host, open shared SSH shells on two different boards and two distinct shared serial ports.
+Open a fifth shell with `ssh --private`. An authorized MCP client calling `terminal_list_sessions` at
+`http://127.0.0.1:37099/mcp` should see two SSH and two serial Sessions. Close the first shared window
+with `Ctrl+] q` and list again. The same four references should remain. Use `channelterm close` with
+each test reference to release the devices afterward.
 
 ## Exclusive user-space debugging
 

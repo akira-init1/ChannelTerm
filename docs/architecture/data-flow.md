@@ -28,7 +28,7 @@ independent absolute cursor. Slow consumers cannot block the Channel reader; the
 
 ## Terminal input
 
-The foreground SSH owner inserts one bounded, ordered CLI write worker between its local input
+For a dedicated SSH Host (`--listen` on a separate port), the foreground CLI inserts one bounded, ordered CLI write worker between its local input
 controller and the existing MCP/Application write path. Local quit cancels the owner and closes
 its Manager to release a blocked Channel write, then joins the worker before restoring terminal
 state. File shortcuts wait for earlier queued input. Ordinary attachments remain synchronous;
@@ -116,7 +116,7 @@ Sessions do not permanently reserve the endpoint.
 ```text
 channelterm ssh USER@HOST
           |
-          +--> CLI resolves key/trust paths, validates config via Transport, reserves loopback listener
+          +--> CLI validates settings and authenticates the default local Host
           v
 Application.OpenSSH -> Manager.GetOrCreate(ssh, user@host:port)
           |
@@ -139,10 +139,12 @@ Transport verifies host identity and persists explicitly approved unknown keys; 
 confirmation and hidden password entry through cancellable local-console adapters. A future GUI can
 provide those callbacks without terminal I/O. Channel and Session remain library-neutral.
 
-The foreground SSH command owns the Manager and Host. Exiting that command closes its Sessions;
-closing a secondary attachment only detaches that client. The default sharing listener is
-`127.0.0.1:37099`; an occupied listener fails before connecting to SSH. `--listen` can select a
-separate loopback Host. SSH does not add discovery, saved profiles, or MCP opening tools.
+The default local Host owns the Manager and SSH connection. The CLI authenticates the Host using
+its per-user `ssh/local-control-key` over mutually authenticated TLS on the same loopback listener.
+Password, passphrase and fingerprint prompts return to the terminal that requested the connection.
+Detaching that terminal leaves the Session active. `terminal_open_ssh` uses noninteractive Host
+credentials. Private SSH keeps its Manager in the CLI process. An explicit nondefault `--listen`
+retains a dedicated foreground Host.
 
 Dedicated file operations follow a separate path:
 

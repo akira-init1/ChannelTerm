@@ -29,6 +29,7 @@ import (
 	initmcp "github.com/akira-init1/ChannelTerm/internal/init/mcp"
 	"github.com/akira-init1/ChannelTerm/internal/mcp"
 	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
+	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -148,6 +149,24 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "file" {
 		return runFile(ctx, args[1:], output, newAttach)
 	}
+	if len(args) > 0 && args[0] == "close" {
+		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+			fmt.Fprintln(output, "Usage: channelterm close SESSION (closes it for all clients of the default Host)")
+			return nil
+		}
+		if len(args) != 2 || strings.TrimSpace(args[1]) == "" {
+			return errors.New("close requires one shared Session ID or reference")
+		}
+		if err := localHostCommand(ctx, "probe"); err != nil {
+			return err
+		}
+		client, _, err := connectMCPClient(ctx, defaultMCPEndpoint)
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		return callMCPTool(ctx, client, "terminal_close", map[string]any{"session_id": args[1]}, nil)
+	}
 	if len(args) > 0 && args[0] == "events" {
 		return runEvents(ctx, args[1:], output)
 	}
@@ -185,6 +204,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "  attach  Attach to a Session hosted by local MCP HTTP")
 		fmt.Fprintln(output, "  events  Stream structured events from a shared Session")
 		fmt.Fprintln(output, "  file    Send or receive a file through a shared Session")
+		fmt.Fprintln(output, "  close    Close one shared Session on the default Host")
 		fmt.Fprintln(output, "  gdb-list List external GDB bridge ports in an existing Host")
 		fmt.Fprintln(output, "  help    Show this help message")
 		fmt.Fprintln(output, "  init    Configure supported MCP clients")
@@ -410,9 +430,14 @@ func selectMCPAdapters(adapters []initmcp.Adapter, identifier string) ([]initmcp
 // own Sessions. Stdio writes no status text because standard MCP clients reserve
 // stdout for newline-delimited JSON-RPC; HTTP startup status is sent to stderr.
 func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
+	if len(args) == 1 && args[0] == "--stop" {
+		return localHostCommand(ctx, "stop")
+	}
+
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(output)
 	transport := flags.String("transport", "stdio", "MCP transport: stdio or http")
+	flags.Bool("stop", false, "stop the local Host and its Sessions (use --stop alone)")
 	listen := flags.String("listen", defaultMCPListen, "HTTP listen address when --transport=http")
 	path := flags.String("path", defaultMCPPath, "HTTP endpoint path when --transport=http")
 	connectionPolicy := flags.String("connection-policy", "", "Discovery policy: ask, auto, or deny")
@@ -429,6 +454,9 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 			return nil
 		}
 		return err
+	}
+	if flagWasProvided(flags, "stop") {
+		return errors.New("use mcp --stop alone")
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected mcp argument %q", flags.Arg(0))
@@ -499,7 +527,32 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		return err
 	}
 	temporaryHost := os.Getenv(internalTemporaryHostEnvVar) == "1"
-	return runMCPHTTP(ctx, registry, *listen, endpointPath, token, temporaryHost, os.Stderr)
+	listener, err := net.Listen("tcp", *listen)
+	if err != nil {
+		return fmt.Errorf("listen for MCP Streamable HTTP on %q: %w", *listen, err)
+	}
+	var operator http.Handler
+	if isLoopbackListen(listener.Addr().String()) {
+		application, err := app.New(app.Dependencies{Manager: manager})
+		if err != nil {
+			listener.Close()
+			return err
+		}
+		tlsConfig, err := localSSHTLS()
+		if err != nil {
+			listener.Close()
+			return err
+		}
+		if err := registry.Register(&terminal.SSHOpenTool{Application: application, Configure: func(c *sshtransport.Config) error { return configureSSHAuthentication(c, nil, io.Discard) }}); err != nil {
+			listener.Close()
+			return err
+		}
+		var stopHost context.CancelFunc
+		ctx, stopHost = context.WithCancel(ctx)
+		defer stopHost()
+		operator = sshOperatorHandler(ctx, application, tlsConfig, token, stopHost)
+	}
+	return serveMCPHTTP(ctx, registry, listener, endpointPath, token, temporaryHost, os.Stderr, false, operator)
 }
 
 // loadHTTPAuthToken resolves one credential for both Host and built-in client
@@ -548,7 +601,7 @@ func runMCPHTTP(ctx context.Context, registry *tool.Registry, listen, path, toke
 // closeOnCancel is used by a foreground SSH owner after closing its Sessions:
 // remaining client connections have no live Session to finish and are closed
 // immediately. Standalone MCP Hosts retain their graceful shutdown behavior.
-func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Listener, path, token string, temporaryHost bool, stderr io.Writer, closeOnCancel bool) error {
+func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Listener, path, token string, temporaryHost bool, stderr io.Writer, closeOnCancel bool, operator ...http.Handler) error {
 	handler, err := mcp.NewStreamableHTTPHandler(registry, version)
 	if err != nil {
 		closeErr := listener.Close()
@@ -558,6 +611,13 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 		return fmt.Errorf("create MCP Streamable HTTP handler: %w", err)
 	}
 	mux := http.NewServeMux()
+	if len(operator) > 0 && operator[0] != nil {
+		if path == sshControlPath {
+			listener.Close()
+			return errors.New("MCP path conflicts with local SSH setup path")
+		}
+		mux.Handle(sshControlPath, operator[0])
+	}
 	mux.Handle(path, requireBearerToken(token, advertiseHostLifetime(temporaryHost, handler)))
 	server := &http.Server{Handler: mux}
 	endpoint := httpEndpoint(listener.Addr().String(), path)

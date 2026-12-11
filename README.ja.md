@@ -101,19 +101,15 @@ channelterm attach /dev/ttyUSB0 --baud 115200 --label board
 channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-この 1 つの `attach` コマンドがシリアルデバイスを開き、現在の端末を接続します。既定の
-エンドポイントで互換 Host が動作していない場合は、一時的なローカル HTTP MCP Session Host も
-自動的に起動します。代表的な起動出力は次のとおりです。
+共有シリアルポートを開きます。必要に応じて最初のウィンドウが Host を起動します。
 
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
-[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.
 ```
 
-このクイックパスでは、MCP サーバー用の別端末は不要です。アタッチメントが動作している間、設定済み
-HTTP MCP クライアントは `http://127.0.0.1:37099/mcp` を使用して同じ `SER-1` を操作できます。
-作成元のアタッチメントが終了すると、一時 Host とそのすべての Session も停止します。Session を
-現在の端末から独立して維持する必要がある場合だけ、永続 Host を別に実行します。
+共有の SSH 接続とシリアル接続はすべて `http://127.0.0.1:37099/mcp` を使います。最初のウィンドウを閉じても、ほかのウィンドウからボードを使えます。別のプログラムが `37099` を使用中ならエラーが表示されます。
+
+同じシリアルポートを複数のウィンドウで共有できます。`COM8` を専有するには、まず `channelterm close SER-1` で対応する共有接続を閉じてから `--private` で開きます。
 
 `--label board` は任意の表示名であり、識別子ではありません。他のクライアントは `SER-1` または
 完全な Session ID を使用します。
@@ -122,9 +118,9 @@ HTTP MCP クライアントは `http://127.0.0.1:37099/mcp` を使用して同�
 
 | 目的 | コマンド |
 | --- | --- |
-| 共有シリアル Session を開き、一時 Host を自動起動 | `channelterm attach COM8 --baud 115200` |
+| 共有シリアルポートを開く | `channelterm attach COM8 --baud 115200` |
 | 対応 AI クライアントに共有 HTTP Host を設定 | `channelterm init --mcp` |
-| Host と Session を独立して維持 | `channelterm mcp --transport http` |
+| Host を手動で起動 | `channelterm mcp --transport http` |
 | 既存 Session を一覧または接続 | `channelterm list --kind session` の後に `channelterm attach SER-1` |
 | MCP 共有なしのプライベート接続を開く | `channelterm attach COM8 --private --baud 115200` |
 | 構造化 Session アクティビティを監視 | `channelterm events SER-1` |
@@ -140,7 +136,7 @@ AI クライアントが Session を作成または接続できます。準備�
 
 ```text
 Ctrl+C      リモート端末へ 0x03 を送信
-Ctrl+] q    現在の CLI を終了（一時 Host の所有者なら Host も停止）
+Ctrl+] q    このウィンドウから切り離す
 Ctrl+] ?    ローカルのエスケープヘルプを表示
 ```
 
@@ -194,7 +190,7 @@ channelterm ssh user@192.168.1.50
 channelterm attach SSH-1
 ```
 
-最初のコマンドを実行したままにしてください。終了すると、この Host と Session も閉じます。既定のローカル共有ポートが使用中の場合は、`--listen` と表示された attach エンドポイントで別の Host を使います。鍵のパス、ホスト検証、ポート、現在の制限は [SSH ワークフロー](docs/getting-started/ssh-terminal.md)を参照してください。
+認証済みの MCP クライアントはユーザー名、ホスト、ポートを指定して SSH 接続を開けます。自分だけで使うには `channelterm ssh user@host --private` を実行します。どちらも ChannelTerm 専用の `ssh/known_hosts` を使います。 [SSH ワークフロー](docs/getting-started/ssh-terminal.md)
 
 ## SSH 経由のファイル転送
 
@@ -335,7 +331,7 @@ Session Host は接続と Session のライフサイクルを所有します。S
 
 読み手ごとに独立したカーソルを使います。生の書き込みは直列化されますが、シェルコマンドの意味までは調整しません。コマンド実行、転送、デバッグ中は、アプリケーションのリースが他の書き込みを一時的にブロックします。所有権と並行性については[共有 Session](docs/getting-started/shared-session.md)を参照してください。
 
-`SER-1` などの共有参照は、所有元の Host プロセス内でのみ有効です。Host を停止すると、その Session は閉じます。追加のアタッチメントは単独で終了できますが、一時 Host を所有するアタッチメントや所有元の SSH コマンドを終了すると、それらの Session も閉じます。レイヤーの境界は[アーキテクチャ概要](docs/architecture/overview.md)を参照してください。
+`SER-1` などの番号は、その Host 内で有効です。Host を停止すると、そこにあるすべてのセッションが閉じます。 [アーキテクチャ概要](docs/architecture/overview.md)
 
 ## 設定
 

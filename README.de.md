@@ -103,20 +103,15 @@ channelterm attach /dev/ttyUSB0 --baud 115200 --label board
 channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-Dieser einzelne `attach`-Befehl öffnet das serielle Gerät und verbindet das aktuelle Terminal. Wenn
-am Standard-Endpunkt kein kompatibler Host läuft, startet er automatisch einen temporären lokalen
-HTTP-MCP-Session-Host. Eine typische Ausgabe lautet:
+Öffnen Sie einen gemeinsamen seriellen Port. Bei Bedarf startet das erste Fenster den lokalen Host.
 
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
-[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.
 ```
 
-Für diesen schnellen Ablauf ist kein separates MCP-Server-Terminal nötig. Solange die Verbindung
-offen bleibt, kann ein konfigurierter HTTP-MCP-Client `http://127.0.0.1:37099/mcp` verwenden und
-dieselbe Session `SER-1` bedienen. Der temporäre Host und alle von ihm verwalteten Sessions enden,
-wenn die erzeugende Verbindung beendet wird. Verwenden Sie einen dauerhaften Host nur dann, wenn
-Sessions unabhängig von diesem Terminal weiterlaufen müssen.
+Alle gemeinsamen SSH- und seriellen Verbindungen nutzen `http://127.0.0.1:37099/mcp`. Die Boards bleiben erreichbar, wenn Sie das erste Fenster schließen. Belegt ein anderes Programm `37099`, meldet ChannelTerm einen Fehler.
+
+Zwei Fenster können denselben seriellen Port nutzen. Um `COM8` privat zu öffnen, schließen Sie zuerst die zugehörige gemeinsame Session mit `channelterm close SER-1` und öffnen den Port dann mit `--private`.
 
 `--label board` ist ein optionaler Anzeigename, keine Kennung. Andere Clients müssen `SER-1` oder die
 vollständige undurchsichtige Session-ID verwenden.
@@ -125,9 +120,9 @@ vollständige undurchsichtige Session-ID verwenden.
 
 | Ziel | Befehl |
 | --- | --- |
-| Eine gemeinsam genutzte serielle Session öffnen und automatisch einen temporären Host starten | `channelterm attach COM8 --baud 115200` |
+| Gemeinsamen seriellen Port öffnen | `channelterm attach COM8 --baud 115200` |
 | Einen unterstützten KI-Client für den gemeinsamen HTTP-Host konfigurieren | `channelterm init --mcp` |
-| Host und Sessions unabhängig vom Terminal aktiv halten | `channelterm mcp --transport http` |
+| Host manuell starten | `channelterm mcp --transport http` |
 | Vorhandene Sessions auflisten oder ihnen beitreten | `channelterm list --kind session`, danach `channelterm attach SER-1` |
 | Eine private serielle Verbindung ohne MCP-Freigabe öffnen | `channelterm attach COM8 --private --baud 115200` |
 | Strukturierte Session-Ereignisse beobachten | `channelterm events SER-1` |
@@ -143,7 +138,7 @@ Bei normaler Terminalnutzung außerhalb von Dateiübertragung oder Debugger-Übe
 
 ```text
 Ctrl+C      0x03 an das entfernte Terminal senden
-Ctrl+] q    Dieses CLI verlassen; ein von ihm gestarteter temporärer Host endet ebenfalls
+Ctrl+] q    Dieses Fenster trennen
 Ctrl+] ?    Lokale Hilfe zu Escape-Befehlen anzeigen
 ```
 
@@ -199,7 +194,7 @@ channelterm ssh user@192.168.1.50
 channelterm attach SSH-1
 ```
 
-Lassen Sie den ersten Befehl laufen: Beim Beenden werden dieser Host und seine Sessions geschlossen. Der lokale Standardport muss frei sein; mit `--listen` und dem ausgegebenen Attach-Endpunkt verwenden Sie einen separaten Host. Der [SSH-Ablauf](docs/getting-started/ssh-terminal.md) beschreibt Schlüsselpfade, Hostprüfung, Ports und aktuelle Grenzen.
+Ein autorisierter MCP-Client kann SSH mit Benutzername, Host und Port öffnen. Für eine private Shell verwenden Sie `channelterm ssh user@host --private`. Beide Modi nutzen die ChannelTerm-eigene Datei `ssh/known_hosts`. [SSH-Ablauf](docs/getting-started/ssh-terminal.md)
 
 ## Dateien über SSH übertragen
 
@@ -341,7 +336,7 @@ Der Session Host besitzt die Verbindungen und verwaltet die Session-Lebensdauer.
 
 Leser haben unabhängige Cursor. Rohe Schreibzugriffe werden serialisiert, koordinieren aber nicht die Bedeutung von Shell-Befehlen. Application-Leases sperren andere Schreiber vorübergehend während Befehlsausführung, Übertragungen und Debugging. Siehe [gemeinsame Sessions](docs/getting-started/shared-session.md) für Besitz und Nebenläufigkeit.
 
-Gemeinsame Referenzen wie `SER-1` gelten nur innerhalb des besitzenden Host-Prozesses. Das Stoppen dieses Hosts schließt seine Sessions. Ein zusätzliches Attachment kann unabhängig beendet werden; beim Beenden des Attachments mit eigenem temporären Host oder des besitzenden SSH-Befehls werden auch deren Sessions geschlossen. Die Schichtgrenzen beschreibt die [Architekturübersicht](docs/architecture/overview.md).
+Verweise wie `SER-1` gelten nur für den jeweiligen Host. Wird er beendet, schließen sich seine Sessions. [Architekturübersicht](docs/architecture/overview.md)
 
 ## Konfiguration
 

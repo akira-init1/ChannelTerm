@@ -96,18 +96,15 @@ channelterm attach /dev/ttyUSB0 --baud 115200 --label board
 channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-这一条 `attach` 命令会打开串口并让当前终端接入。如果默认端点没有兼容的 Host，它还会自动
-启动一个临时的本机 HTTP MCP Session Host。典型输出如下：
+打开共享串口。第一个窗口会按需启动本机服务。
 
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
-[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.
 ```
 
-快速使用时不需要另外打开一个终端运行 MCP 服务器。只要这个附件保持运行，已配置的 HTTP MCP
-客户端就能通过 `http://127.0.0.1:37099/mcp` 操作同一个 `SER-1`。创建临时 Host 的附件退出后，
-该 Host 及其全部 Session 都会停止。只有当 Session 必须独立于当前终端继续存在时，才需要单独
-运行持久 Host。
+所有共享的 SSH 和串口都用 `http://127.0.0.1:37099/mcp`。关掉第一个窗口，其他窗口仍能使用这些板子。如果别的程序占了 `37099`，ChannelTerm 会报错。
+
+两个窗口可以共用一个串口。想把 `COM8` 改成自己独占，先用 `channelterm close SER-1` 关闭对应的共享连接，再用 `--private` 打开。
 
 `--label board` 只是可选显示名称，不是标识符。其他客户端应使用 `SER-1` 或完整 Session ID。
 
@@ -115,9 +112,9 @@ Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 
 | 目标 | 命令 |
 | --- | --- |
-| 打开共享串口 Session，并自动启动临时 Host | `channelterm attach COM8 --baud 115200` |
+| 打开共享串口 | `channelterm attach COM8 --baud 115200` |
 | 为受支持的 AI 客户端配置共享 HTTP Host | `channelterm init --mcp` |
-| 让 Host 和 Session 独立持续运行 | `channelterm mcp --transport http` |
+| 手动启动本机服务 | `channelterm mcp --transport http` |
 | 列出或加入已有 Session | `channelterm list --kind session`，然后执行 `channelterm attach SER-1` |
 | 打开不通过 MCP 共享的私有串口 | `channelterm attach COM8 --private --baud 115200` |
 | 观察结构化 Session 活动 | `channelterm events SER-1` |
@@ -133,7 +130,7 @@ Session 时按 `Ctrl+C`。
 
 ```text
 Ctrl+C      向远端终端发送 0x03
-Ctrl+] q    退出当前 CLI；若它拥有临时 Host，该 Host 也会停止
+Ctrl+] q    退出当前窗口
 Ctrl+] ?    显示本地转义帮助
 ```
 
@@ -184,7 +181,7 @@ channelterm ssh user@192.168.1.50
 channelterm attach SSH-1
 ```
 
-保持第一个命令运行；退出它会关闭该 Host 及其 Session。默认本机共享端口必须空闲；如已占用，可用 `--listen` 指定另一个 Host，并使用输出中的 attach endpoint。私钥路径、主机校验、端口和当前限制见 [SSH 使用流程](docs/getting-started/ssh-terminal.md)。
+已授权的 MCP 客户端可以用用户名、主机和端口发起 SSH。只想自己用时，运行 `channelterm ssh user@host --private`。两种模式都用 ChannelTerm 自己的 `ssh/known_hosts` 记住板子的身份。 [SSH 使用流程](docs/getting-started/ssh-terminal.md)
 
 ## 通过 SSH 传输文件
 
@@ -324,7 +321,7 @@ Session Host 拥有连接并管理 Session 生命周期。Serial 或 SSH Transpo
 
 读取者拥有独立游标。原始写入会串行化，但不会协调 shell 命令的语义；应用层租约会在命令执行、文件传输和调试期间暂时阻止其他写入者。所有权和并发规则见[共享 Session](docs/getting-started/shared-session.md)。
 
-`SER-1` 等共享引用仅在所属 Host 进程内有效。停止 Host 会关闭其 Sessions。后来加入的连接可以单独退出，但退出拥有临时 Host 的连接或创建 Host 的 SSH 命令时，也会关闭其 Sessions。各层职责见[架构概览](docs/architecture/overview.md)。
+`SER-1` 这样的编号只在当前服务里有效。停止服务会关闭它管理的所有连接。 [架构概览](docs/architecture/overview.md)
 
 ## 配置
 

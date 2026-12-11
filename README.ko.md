@@ -101,19 +101,15 @@ channelterm attach /dev/ttyUSB0 --baud 115200 --label board
 channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-이 `attach` 명령 하나가 시리얼 장치를 열고 현재 터미널을 연결합니다. 기본 엔드포인트에서 호환되는
-Host가 실행 중이 아니면 임시 로컬 HTTP MCP Session Host도 자동으로 시작합니다. 일반적인 시작
-출력은 다음과 같습니다.
+공유 시리얼 포트를 엽니다. 필요하면 첫 창에서 로컬 Host를 시작합니다.
 
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
-[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.
 ```
 
-이 빠른 경로에는 MCP 서버용 별도 터미널이 필요하지 않습니다. 연결이 유지되는 동안 설정된 HTTP MCP
-클라이언트는 `http://127.0.0.1:37099/mcp`를 사용하여 같은 `SER-1`을 조작할 수 있습니다. 생성한
-연결이 종료되면 임시 Host와 그 Host가 소유한 모든 Session도 중지됩니다. Session이 현재 터미널과
-독립적으로 유지되어야 할 때만 영구 Host를 별도로 실행합니다.
+공유 SSH 연결과 시리얼 연결은 모두 `http://127.0.0.1:37099/mcp`를 사용합니다. 첫 창을 닫아도 다른 창에서 보드를 계속 쓸 수 있습니다. 다른 프로그램이 `37099`를 사용 중이면 오류가 표시됩니다.
+
+여러 창에서 시리얼 포트 하나를 공유할 수 있습니다. `COM8`을 혼자 쓰려면 `channelterm close SER-1`으로 해당 공유 연결을 닫은 뒤 `--private`로 여세요.
 
 `--label board`는 선택적인 표시 이름이지 식별자가 아닙니다. 다른 클라이언트는 `SER-1` 또는 전체
 Session ID를 사용해야 합니다.
@@ -122,9 +118,9 @@ Session ID를 사용해야 합니다.
 
 | 목적 | 명령 |
 | --- | --- |
-| 공유 시리얼 Session을 열고 임시 Host 자동 시작 | `channelterm attach COM8 --baud 115200` |
+| 공유 시리얼 포트 열기 | `channelterm attach COM8 --baud 115200` |
 | 지원되는 AI 클라이언트에 공유 HTTP Host 설정 | `channelterm init --mcp` |
-| Host와 Session을 독립적으로 계속 실행 | `channelterm mcp --transport http` |
+| Host를 직접 시작 | `channelterm mcp --transport http` |
 | 기존 Session 목록 확인 또는 연결 | `channelterm list --kind session` 실행 후 `channelterm attach SER-1` |
 | MCP 공유 없는 비공개 시리얼 연결 열기 | `channelterm attach COM8 --private --baud 115200` |
 | 구조화된 Session 활동 관찰 | `channelterm events SER-1` |
@@ -140,7 +136,7 @@ Host와 모든 Session을 닫을 때 `Ctrl+C`를 누르십시오.
 
 ```text
 Ctrl+C      원격 터미널에 0x03 전송
-Ctrl+] q    현재 CLI 종료(소유한 임시 Host가 있으면 Host도 중지)
+Ctrl+] q    이 창만 닫기
 Ctrl+] ?    로컬 이스케이프 도움말 표시
 ```
 
@@ -193,7 +189,7 @@ channelterm ssh user@192.168.1.50
 channelterm attach SSH-1
 ```
 
-첫 번째 명령을 계속 실행해 두세요. 종료하면 이 Host와 Session도 닫힙니다. 기본 로컬 공유 포트가 사용 중이면 `--listen`과 출력된 attach 엔드포인트로 별도 Host를 사용하세요. 키 경로, 호스트 검증, 포트 및 현재 제한은 [SSH 워크플로](docs/getting-started/ssh-terminal.md)를 참조하세요.
+권한이 있는 MCP 클라이언트는 사용자 이름, 호스트, 포트를 지정해 SSH 연결을 열 수 있습니다. 혼자 쓰려면 `channelterm ssh user@host --private`를 실행하세요. 두 모드 모두 ChannelTerm의 `ssh/known_hosts`를 사용합니다. [SSH 워크플로](docs/getting-started/ssh-terminal.md)
 
 ## SSH 파일 전송
 
@@ -334,7 +330,7 @@ Session Host는 연결과 Session 수명을 소유합니다. Serial 또는 SSH T
 
 각 읽기 클라이언트는 독립적인 커서를 사용합니다. 원시 쓰기는 직렬화되지만 셸 명령의 의미까지 조정하지는 않습니다. 명령 실행, 전송 및 디버깅 중에는 애플리케이션 임대가 다른 쓰기를 일시적으로 차단합니다. 소유권과 동시성은 [공유 Session](docs/getting-started/shared-session.md)을 참고하세요.
 
-`SER-1` 같은 공유 참조는 소유 Host 프로세스 안에서만 유효합니다. Host를 중지하면 해당 Session이 닫힙니다. 추가 연결은 독립적으로 종료할 수 있지만, 임시 Host를 소유한 연결이나 소유 SSH 명령을 종료하면 해당 Session도 닫힙니다. 계층 경계는 [아키텍처 개요](docs/architecture/overview.md)를 참고하세요.
+`SER-1` 같은 번호는 해당 Host에서만 유효합니다. Host를 중지하면 그 Host의 세션이 모두 닫힙니다. [아키텍처 개요](docs/architecture/overview.md)
 
 ## 설정
 

@@ -9,11 +9,15 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/gofrs/flock"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -438,12 +442,9 @@ func runAttachTargetFirstWithInterrupts(ctx context.Context, target string, args
 			serialArgs = append(serialArgs, fmt.Sprintf("--highlight=%t", *highlightEnabled))
 			return runApplicationConnect(ctx, append([]string{target}, serialArgs...), input, output, nil)
 		}
-		opened, reused, startedHost, err := openSharedSerialTarget(ctx, strings.TrimSpace(*endpoint), target, serialArgs)
+		opened, reused, err := openSharedSerialTarget(ctx, strings.TrimSpace(*endpoint), target, serialArgs)
 		if err != nil {
 			return err
-		}
-		if startedHost != nil {
-			defer startedHost.stop()
 		}
 		state := "created"
 		if reused {
@@ -581,50 +582,47 @@ func isNativeSerialTarget(value string) bool {
 // openSharedSerialTarget ensures the local Session Host exists, then uses its
 // normal MCP tools to atomically create or reuse a serial Session. The Host is
 // the sole physical-port owner; this CLI only attaches afterwards.
-func openSharedSerialTarget(ctx context.Context, endpoint, target string, serialArgs []string) (opened mcpListedSession, reused bool, startedHost *autoStartedMCPHost, err error) {
+func openSharedSerialTarget(ctx context.Context, endpoint, target string, serialArgs []string) (opened mcpListedSession, reused bool, err error) {
 	if !isLocalMCPEndpoint(endpoint) {
-		return mcpListedSession{}, false, nil, errors.New("opening a serial target requires a local Session Host endpoint")
+		return mcpListedSession{}, false, errors.New("opening a serial target requires a local Session Host endpoint")
 	}
 	application, err := app.New(app.Dependencies{Manager: session.NewManager()})
 	if err != nil {
-		return mcpListedSession{}, false, nil, err
+		return mcpListedSession{}, false, err
 	}
 	port, err := application.ResolveSerialTarget(ctx, target)
 	if err != nil {
-		return mcpListedSession{}, false, nil, err
+		return mcpListedSession{}, false, err
 	}
-	startedHost, err = ensureMCPHost(ctx, endpoint)
-	if err != nil {
-		return mcpListedSession{}, false, nil, err
+	if err := ensurePersistentHost(ctx, endpoint); err != nil {
+		return mcpListedSession{}, false, err
 	}
-	// Do not leave an automatically started Host behind if opening the target
-	// fails before ownership is returned to the attach command.
-	defer func() {
-		if err != nil && startedHost != nil {
-			startedHost.stop()
+	if endpoint == defaultMCPEndpoint {
+		if err := localHostCommand(ctx, "probe"); err != nil {
+			return mcpListedSession{}, false, err
 		}
-	}()
+	}
 	client, _, err := connectMCPClient(ctx, endpoint)
 	if err != nil {
-		return mcpListedSession{}, false, nil, fmt.Errorf("connect Session Host %q: %w", endpoint, err)
+		return mcpListedSession{}, false, fmt.Errorf("connect Session Host %q: %w", endpoint, err)
 	}
 	defer func() { _ = client.Close() }()
 	var listed struct {
 		Sessions []mcpListedSession `json:"sessions"`
 	}
 	if err := callMCPTool(ctx, client, "terminal_list_sessions", map[string]any{}, &listed); err != nil {
-		return mcpListedSession{}, false, nil, err
+		return mcpListedSession{}, false, err
 	}
 	if !attachOptionIsProvided(serialArgs, "save") {
 		for _, candidate := range listed.Sessions {
 			if candidate.Transport == "serial" && serialtransport.SamePortName(candidate.Endpoint, port) && candidate.State == "open" {
-				return candidate, true, startedHost, nil
+				return candidate, true, nil
 			}
 		}
 	}
 	arguments, err := attachSerialOpenArguments(serialArgs, port)
 	if err != nil {
-		return mcpListedSession{}, false, nil, err
+		return mcpListedSession{}, false, err
 	}
 	var openedResponse struct {
 		ID        string `json:"session_id"`
@@ -632,9 +630,9 @@ func openSharedSerialTarget(ctx context.Context, endpoint, target string, serial
 		Reused    bool   `json:"reused"`
 	}
 	if err := callMCPTool(ctx, client, "terminal_open_serial", arguments, &openedResponse); err != nil {
-		return mcpListedSession{}, false, nil, err
+		return mcpListedSession{}, false, err
 	}
-	return mcpListedSession{ID: openedResponse.ID, Reference: openedResponse.Reference, Transport: "serial", Endpoint: port, State: "open"}, openedResponse.Reused, startedHost, nil
+	return mcpListedSession{ID: openedResponse.ID, Reference: openedResponse.Reference, Transport: "serial", Endpoint: port, State: "open"}, openedResponse.Reused, nil
 }
 
 // attachSerialOpenArguments translates explicitly supplied attach options to
@@ -704,97 +702,63 @@ func attachOptionIsProvided(args []string, option string) bool {
 	return false
 }
 
-// autoStartedMCPHost is a default Host process started by one attach command.
-// It is deliberately distinct from a pre-existing or manually started Host:
-// only the command that created it stops it when that attachment ends.
-type autoStartedMCPHost struct {
-	done     <-chan struct{}
-	signal   func() error
-	kill     func() error
-	stopOnce sync.Once
-}
-
-// stop requests graceful process shutdown before forcibly ending a Host that
-// did not respond. It is safe to call more than once.
-func (h *autoStartedMCPHost) stop() {
-	if h == nil {
-		return
-	}
-	h.stopOnce.Do(func() {
-		select {
-		case <-h.done:
-			return
-		default:
-		}
-		if h.signal() != nil {
-			_ = h.kill()
-		}
-		timer := time.NewTimer(5 * time.Second)
-		defer timer.Stop()
-		select {
-		case <-h.done:
-		case <-timer.C:
-			_ = h.kill()
-			// Do not keep the attaching process alive forever if the operating
-			// system rejects a final kill request. The normal path above still
-			// waits for the child so it can be reaped.
-			select {
-			case <-h.done:
-			case <-time.After(time.Second):
-			}
-		}
-	})
-}
-
-// newAutoStartedMCPHost starts command's waiter immediately so the child is
-// reaped even when the parent exits after a failed readiness check.
-func newAutoStartedMCPHost(command *exec.Cmd) *autoStartedMCPHost {
-	done := make(chan struct{})
-	go func() {
-		_ = command.Wait()
-		close(done)
-	}()
-	return &autoStartedMCPHost{
-		done:   done,
-		signal: func() error { return command.Process.Signal(os.Interrupt) },
-		kill:   func() error { return command.Process.Kill() },
-	}
-}
-
-// ensureMCPHost starts the default loopback Host when it is absent. A returned
-// Host is owned by the caller and must be stopped when that attach command
-// exits; an already-running Host returns nil and is never stopped here.
-func ensureMCPHost(ctx context.Context, endpoint string) (*autoStartedMCPHost, error) {
-	if _, err := listMCPSessions(ctx, endpoint); err == nil {
-		return nil, nil
-	}
+// ensurePersistentHost serializes default Host startup across CLI processes.
+// Custom endpoints must already be running. A busy port never selects another.
+func ensurePersistentHost(ctx context.Context, endpoint string) error {
 	if endpoint != defaultMCPEndpoint {
-		return nil, fmt.Errorf("Session Host %q is offline; start it explicitly before attach", endpoint)
+		return nil
+	}
+	cfgPath, err := config.DefaultPath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0700); err != nil {
+		return err
+	}
+	lock := flock.New(filepath.Join(filepath.Dir(cfgPath), "host-start.lock"))
+	wait, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	ok, err := lock.TryLockContext(wait, 50*time.Millisecond)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("timed out waiting for Host startup")
+	}
+	defer lock.Close()
+	listening := func() bool {
+		conn, err := net.DialTimeout("tcp", defaultMCPListen, 150*time.Millisecond)
+		if err != nil {
+			return false
+		}
+		conn.Close()
+		return true
+	}
+	if listening() {
+		return nil
 	}
 	command := exec.Command(os.Args[0], "mcp", "--transport", "http")
-	command.Env = append(os.Environ(), internalTemporaryHostEnvVar+"=1")
-	command.Stdin = nil
-	command.Stdout = io.Discard
-	command.Stderr = io.Discard
+	command.Env = append(os.Environ(), internalTemporaryHostEnvVar+"=0")
+	detachHostProcess(command)
 	if err := command.Start(); err != nil {
-		return nil, fmt.Errorf("start Session Host: %w", err)
+		return fmt.Errorf("start shared Host: %w", err)
 	}
-	host := newAutoStartedMCPHost(command)
-	deadline := time.NewTimer(5 * time.Second)
-	defer deadline.Stop()
-	tick := time.NewTicker(100 * time.Millisecond)
-	defer tick.Stop()
+	exited := make(chan error, 1)
+	go func() { exited <- command.Wait() }()
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
 	for {
 		select {
-		case <-ctx.Done():
-			host.stop()
-			return nil, ctx.Err()
-		case <-deadline.C:
-			host.stop()
-			return nil, errors.New("Session Host did not become ready within 5 seconds")
-		case <-tick.C:
-			if _, err := listMCPSessions(ctx, endpoint); err == nil {
-				return host, nil
+		case <-wait.Done():
+			return fmt.Errorf("shared Host readiness: %w", wait.Err())
+		case err := <-exited:
+			if listening() {
+				return nil
+			}
+			return fmt.Errorf("shared Host exited before listening: %v", err)
+		case <-ticker.C:
+			if listening() {
+				return nil
 			}
 		}
 	}

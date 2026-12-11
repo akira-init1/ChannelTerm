@@ -286,7 +286,7 @@ physical open, so a saved profile may remain after an open failure.
 
 ## `ssh`
 
-Purpose: open an SSH PTY interactive shell in a foreground, loopback-only Session Host.
+Open an interactive SSH shell on the shared local Host, or use `--private` for a window-owned connection.
 
 ```bash
 channelterm ssh USER@HOST [options]
@@ -344,14 +344,13 @@ ssh-agent, ssh_config, keyboard-interactive authentication, and arbitrary
 SSH exec are not supported. Dedicated file operations use `sftp` or `scp`, described below.
 A server offering only keyboard-interactive requires a different client.
 
-The Host uses the existing Bearer-token authentication and defaults to `127.0.0.1:37099/mcp`.
-`--listen` accepts only a loopback IP and port. An occupied port fails before SSH connection;
-this command cannot add SSH Sessions to a separately running Host. Choose another loopback port
-and pass the printed `--endpoint` to `attach` and `list` in that case. SSH does not add MCP tools.
-Existing generic Session tools provide access to the already-open shell.
+Default SSH and serial windows share the authenticated Host at `127.0.0.1:37099/mcp`. The first
+window can start it. `Ctrl+] q` or input EOF detaches the window. `channelterm close SESSION`
+closes just that Session on the default Host. `channelterm mcp --stop` closes the Host and all of its Sessions.
+`ssh --private` opens a window-owned shell with no MCP access. An explicit, nondefault loopback
+`--listen` creates a dedicated Host for the lifetime of the opening command. `--private` and
+`--listen` are mutually exclusive. See [MCP SSH opening](mcp-tools.md#terminal_open_ssh).
 
-The foreground command owns the Host and Manager. `Ctrl+] q`, input EOF, or process cancellation
-closes its Sessions and listener. In a secondary `attach`, `Ctrl+] q` detaches only that client.
 Ctrl+C cancels initial setup; after attachment it is ordinary input to the remote PTY, using
 existing attach controls. Remote shell closure/disconnection follows the existing Session read
 error path and ends the foreground command with a diagnostic. Terminal raw mode is restored.
@@ -362,7 +361,7 @@ defaults to 3 and must be positive: each probe waits at most interval times coun
 including a negative reply. Only one probe is outstanding, and the first starts after one interval.
 An unanswered probe closes the connection. `--write-timeout` bounds each shell write and resize
 (default 0, disabled), including remote flow control; expiry closes the connection without replay.
-The owning terminal processes local escape independently of its remote write worker. `Ctrl+] q`
+With a dedicated foreground Host, the terminal handles local escape independently of its remote write worker. `Ctrl+] q`
 closes the owned connection and joins that worker even during blocked writes, without a timeout.
 At most 256 batches of up to 4 KiB are queued in order. Overflow explicitly closes the connection;
 exit discards unsent input and never replays it. File shortcuts wait for earlier queued writes
@@ -513,15 +512,10 @@ For compatibility, flags may precede an existing Session reference, but the docu
 human-oriented syntax places the target or Session first. Serial options with a Session reference
 are rejected. `--private` with a Session reference is rejected.
 
-When opening a target against the default local endpoint, `attach` may start
-`channelterm mcp --transport http` in the background and wait up to five seconds for readiness. That
-automatically started Host belongs to this `attach` process and is stopped, with its Sessions, when
-the process exits. It marks authenticated HTTP responses as attachment-owned, so every bundled
-attachment or file client that joins it prints the same lifecycle notice. Start
-`channelterm mcp --transport http` separately before attaching when the Host must survive the first
-attachment. An already-running or manually started Host is never stopped by `attach`. It will not
-auto-start a custom or remote endpoint. Opening a target through MCP requires a local loopback
-endpoint. A reused Session retains its original metadata and connection settings; new attach flags
+When opening a target against the default local endpoint, concurrent `attach` and `ssh` processes
+start or reuse one background Host. Closing the first window leaves all shared Sessions available.
+A conflicting listener produces an error. A custom endpoint must already be running.
+Opening a serial target through `attach` requires a local loopback endpoint. A reused Session retains its original metadata and connection settings; new attach flags
 do not reconfigure it. Supplying `--save` still runs the open/save workflow rather than bypassing it
 for an already listed Session.
 
@@ -586,8 +580,8 @@ with `reason: user_cancelled`, `lease_released: true`, the transfer ID, and last
 It suppresses the transfer worker's intermediate failure report for this confirmed cancellation.
 Residual console input from the confirming Ctrl+C is ignored; normal attachment input resumes
 after the transfer ends. This feedback is not
-Session output. `Ctrl+] q` does not call `terminal_close`; it leaves this attachment. If that
-attachment owns the temporary Host, exiting also stops the Host and all of its Sessions.
+Session output. `Ctrl+] q` does not call `terminal_close`; it leaves this attachment.
+
 
 During a managed `debug` lease, attachment rendering suppresses the corresponding raw RSP cursor
 range. Ordinary input receives the Host's busy error; local escape controls remain available.
@@ -799,9 +793,8 @@ channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--con
 Startup loads or creates `config.toml` and `state.json`, starts serial discovery, registers tools,
 and then serves until cancellation or client/process termination. Stdio writes no status text to
 stdout. HTTP writes its effective endpoint to stderr and warns when the bound address is not
-loopback. HTTP requires the configured Bearer token. An attachment-owned auto-started Host also
-returns `X-ChannelTerm-Host-Lifetime: attachment` on authenticated responses; a separately started
-Host omits that header.
+loopback. HTTP requires the configured Bearer token. The default background Host survives CLI detachment.
+Use `channelterm mcp --stop` to stop it.
 
 ```powershell
 channelterm mcp

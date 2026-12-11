@@ -19,9 +19,8 @@ import (
 	"golang.org/x/term"
 )
 
-// runSSH owns one foreground SSH Session Host and uses the existing attachment
-// UI. Other clients join through the unchanged authenticated MCP tools. The
-// foreground command's exit closes its Manager and all owned SSH resources.
+// runSSH selects the persistent shared Host, a private in-process Session,
+// or an explicitly requested standalone listening address.
 func runSSH(ctx context.Context, args []string, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
 	flags := flag.NewFlagSet("ssh", flag.ContinueOnError)
 	flags.SetOutput(output)
@@ -39,13 +38,15 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	keepAliveCount := flags.Int("keepalive-count", 3, "maximum response wait in keepalive intervals")
 	writeTimeout := flags.Duration("write-timeout", 0, "maximum shell write/resize duration before closing SSH (0 disables)")
 	listen := flags.String("listen", defaultMCPListen, "local sharing address; must use a loopback IP")
+	private := flags.Bool("private", false, "open SSH in this window only, without a Host or MCP")
 	label := flags.String("label", "", "display-only Session label")
 	highlight := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm ssh USER@HOST [options]")
 		fmt.Fprintln(output, "Open a key- or password-authenticated PTY shell and share it as SSH-1.")
 		fmt.Fprintln(output, "In another terminal: channelterm attach SSH-1")
-		fmt.Fprintln(output, "The foreground SSH command owns the Host; Ctrl+] q closes it and its Sessions.")
+		fmt.Fprintln(output, "By default SSH joins the persistent local Host. Ctrl+] q detaches this window.")
+		fmt.Fprintln(output, "--private closes its own SSH connection on exit. A separate --listen address starts a foreground Host.")
 		fmt.Fprintln(output, "Verify the fingerprint before confirming a new host key or replacing a changed host key.")
 		fmt.Fprintln(output, "Interactive terminals can enter passwords and private-key passphrases (not saved). ssh-agent,")
 		fmt.Fprintln(output, "ssh_config, keyboard-interactive authentication, and arbitrary SSH exec are not supported.")
@@ -65,6 +66,9 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}
 	if flags.NArg() != 1 {
 		return errors.New("ssh requires exactly one USER@HOST destination")
+	}
+	if *private && flagWasProvided(flags, "listen") {
+		return errors.New("--private and --listen cannot be combined")
 	}
 	user, host, found := strings.Cut(flags.Arg(0), "@")
 	if !found || user == "" || host == "" {
@@ -111,6 +115,9 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}
 	if _, err := sshtransport.New(configuration); err != nil {
 		return err
+	}
+	if *private || *listen == defaultMCPListen {
+		return runManagedSSH(ctx, configuration, *label, *private, *highlight, terminal, initialSize, input, output, interrupts)
 	}
 	token, err := loadHTTPAuthToken()
 	if err != nil {

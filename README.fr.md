@@ -105,20 +105,15 @@ channelterm attach /dev/ttyUSB0 --baud 115200 --label board
 channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-Cette seule commande `attach` ouvre le périphérique série et connecte le terminal courant. Si aucun
-Host compatible n’écoute sur le point de terminaison par défaut, elle démarre automatiquement un
-Host de Session MCP HTTP local temporaire. Une sortie typique est :
+Ouvrez un port série partagé. La première fenêtre démarre le Host local si nécessaire.
 
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
-[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.
 ```
 
-Aucun terminal distinct n’est nécessaire pour le serveur MCP dans ce parcours rapide. Tant que
-l’attachement reste ouvert, un client MCP HTTP configuré peut utiliser
-`http://127.0.0.1:37099/mcp` et piloter la même Session `SER-1`. Le Host temporaire et toutes ses
-Sessions s’arrêtent lorsque l’attachement qui l’a créé se termine. Utilisez un Host persistant
-seulement si les Sessions doivent survivre à ce terminal.
+Toutes les connexions SSH et série partagées utilisent `http://127.0.0.1:37099/mcp`. Vous pouvez fermer la première fenêtre et continuer à utiliser les cartes. Si un autre programme occupe `37099`, ChannelTerm signale une erreur.
+
+Deux fenêtres peuvent partager le même port série. Pour utiliser `COM8` en privé, fermez d’abord la session correspondante avec `channelterm close SER-1`, puis ouvrez le port avec `--private`.
 
 `--label board` est un nom d’affichage facultatif, pas un identifiant. Les autres clients doivent
 utiliser `SER-1` ou l’ID opaque complet de la Session.
@@ -127,9 +122,9 @@ utiliser `SER-1` ou l’ID opaque complet de la Session.
 
 | Objectif | Commande |
 | --- | --- |
-| Ouvrir une Session série partagée et démarrer automatiquement un Host temporaire | `channelterm attach COM8 --baud 115200` |
+| Ouvrir un port série partagé | `channelterm attach COM8 --baud 115200` |
 | Configurer un client IA pris en charge pour le Host HTTP partagé | `channelterm init --mcp` |
-| Maintenir le Host et les Sessions indépendamment du terminal | `channelterm mcp --transport http` |
+| Démarrer le Host manuellement | `channelterm mcp --transport http` |
 | Lister ou rejoindre une Session existante | `channelterm list --kind session`, puis `channelterm attach SER-1` |
 | Ouvrir une connexion série privée sans partage MCP | `channelterm attach COM8 --private --baud 115200` |
 | Observer les événements structurés d’une Session | `channelterm events SER-1` |
@@ -145,7 +140,7 @@ En usage normal du terminal, hors transfert de fichiers ou prise de contrôle pa
 
 ```text
 Ctrl+C      Envoyer 0x03 au terminal distant
-Ctrl+] q    Quitter ce CLI ; un Host temporaire détenu par cet attachement s’arrête aussi
+Ctrl+] q    Détacher cette fenêtre
 Ctrl+] ?    Afficher l’aide locale des séquences d’échappement
 ```
 
@@ -201,7 +196,7 @@ channelterm ssh user@192.168.1.50
 channelterm attach SSH-1
 ```
 
-Gardez la première commande ouverte : sa fermeture arrête ce Host et ses Sessions. Le port local par défaut doit être libre ; utilisez `--listen` et le point de connexion attach affiché pour un autre Host. Le [guide SSH](docs/getting-started/ssh-terminal.md) décrit les chemins des clés, la vérification du serveur, les ports et les limites actuelles.
+Un client MCP autorisé peut ouvrir une connexion SSH en indiquant le nom d’utilisateur, l’hôte et le port. Pour un usage privé, lancez `channelterm ssh user@host --private`. Les deux modes utilisent le fichier `ssh/known_hosts` de ChannelTerm. [guide SSH](docs/getting-started/ssh-terminal.md)
 
 ## Fichiers via SSH
 
@@ -343,7 +338,7 @@ Le Session Host possède les connexions et gère la durée de vie des Sessions. 
 
 Les lecteurs disposent de curseurs indépendants. Les écritures brutes sont sérialisées, sans coordination du sens des commandes shell. Les baux applicatifs bloquent temporairement les autres écritures pendant les commandes, transferts et débogages. Voir les [Sessions partagées](docs/getting-started/shared-session.md) pour la propriété et la concurrence.
 
-Les références partagées comme `SER-1` ne sont valides que dans le processus Host qui les possède. Arrêter ce Host ferme ses Sessions. Une connexion CLI supplémentaire peut se terminer indépendamment, mais quitter la connexion propriétaire d’un Host temporaire ou la commande SSH propriétaire ferme aussi leurs Sessions. Voir la [vue d’ensemble de l’architecture](docs/architecture/overview.md) pour les limites entre couches.
+Une référence comme `SER-1` appartient au Host qui l’a créée. Arrêter le Host ferme ses sessions. [vue d’ensemble de l’architecture](docs/architecture/overview.md)
 
 ## Configuration
 

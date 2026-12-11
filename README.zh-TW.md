@@ -96,18 +96,15 @@ channelterm attach /dev/ttyUSB0 --baud 115200 --label board
 channelterm attach /dev/cu.usbserial-110 --baud 115200 --label board
 ```
 
-這一條 `attach` 命令會開啟序列埠並讓目前終端機連入。如果預設端點沒有相容的 Host，它也會
-自動啟動暫時的本機 HTTP MCP Session Host。典型輸出如下：
+開啟共用序列埠。第一個視窗會視需要啟動本機服務。
 
 ```text
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
-[ChannelTerm] Temporary Session Host started; it and all shared Sessions stop when this attachment exits. Run 'channelterm mcp --transport http' separately for a persistent Host.
 ```
 
-快速使用時不必另外開一個終端機執行 MCP 伺服器。只要此附件保持執行，已設定的 HTTP MCP 用戶端
-即可透過 `http://127.0.0.1:37099/mcp` 操作同一個 `SER-1`。建立暫時 Host 的附件離開後，該 Host
-與其所有 Session 都會停止。只有 Session 必須獨立於目前終端機持續存在時，才需要另外執行持久
-Host。
+所有共用的 SSH 和序列埠都使用 `http://127.0.0.1:37099/mcp`。關掉第一個視窗後，其他視窗仍可使用這些開發板。若其他程式佔用 `37099`，ChannelTerm 會顯示錯誤。
+
+兩個視窗可以共用同一個序列埠。若要獨佔 `COM8`，先用 `channelterm close SER-1` 關閉對應的共用連線，再用 `--private` 開啟。
 
 `--label board` 只是選用顯示名稱，不是識別碼。其他用戶端應使用 `SER-1` 或完整 Session ID。
 
@@ -115,9 +112,9 @@ Host。
 
 | 目標 | 命令 |
 | --- | --- |
-| 開啟共用序列埠 Session，並自動啟動暫時 Host | `channelterm attach COM8 --baud 115200` |
+| 開啟共用序列埠 | `channelterm attach COM8 --baud 115200` |
 | 為支援的 AI 用戶端設定共用 HTTP Host | `channelterm init --mcp` |
-| 讓 Host 與 Session 獨立持續執行 | `channelterm mcp --transport http` |
+| 手動啟動本機服務 | `channelterm mcp --transport http` |
 | 列出或加入既有 Session | `channelterm list --kind session`，接著執行 `channelterm attach SER-1` |
 | 開啟不透過 MCP 共用的私有序列埠 | `channelterm attach COM8 --private --baud 115200` |
 | 觀察結構化 Session 活動 | `channelterm events SER-1` |
@@ -133,7 +130,7 @@ Session 時按 `Ctrl+C`。
 
 ```text
 Ctrl+C      將 0x03 傳送到遠端終端
-Ctrl+] q    離開目前 CLI；若它擁有暫時 Host，該 Host 也會停止
+Ctrl+] q    離開目前的視窗
 Ctrl+] ?    顯示本機跳脫說明
 ```
 
@@ -184,7 +181,7 @@ channelterm ssh user@192.168.1.50
 channelterm attach SSH-1
 ```
 
-保持第一個命令執行；結束它會關閉該 Host 及其 Session。預設本機共用連接埠必須閒置；若已占用，可用 `--listen` 指定另一個 Host，並使用輸出中的 attach endpoint。私鑰路徑、主機驗證、連接埠與目前限制見 [SSH 使用流程](docs/getting-started/ssh-terminal.md)。
+已授權的 MCP 用戶端可以指定使用者名稱、主機和連接埠來開啟 SSH。只想自己使用時，執行 `channelterm ssh user@host --private`。兩種模式都使用 ChannelTerm 自己的 `ssh/known_hosts` 記住開發板的身分。 [SSH 使用流程](docs/getting-started/ssh-terminal.md)
 
 ## 透過 SSH 傳輸檔案
 
@@ -324,7 +321,7 @@ Session Host 擁有連線並管理 Session 生命週期。Serial 或 SSH Transpo
 
 讀取者擁有獨立游標。原始寫入會序列化，但不會協調 shell 命令的語意；應用層租約會在命令執行、檔案傳輸及除錯期間暫時阻擋其他寫入者。所有權與並行規則見[共用 Session](docs/getting-started/shared-session.md)。
 
-`SER-1` 等共用參照僅在所屬 Host 程序內有效。停止 Host 會關閉其 Sessions。後來加入的連線可以單獨退出，但退出擁有臨時 Host 的連線或建立 Host 的 SSH 命令時，也會關閉其 Sessions。各層職責見[架構概觀](docs/architecture/overview.md)。
+`SER-1` 這類編號只在目前的服務中有效。停止服務會關閉它管理的所有連線。 [架構概觀](docs/architecture/overview.md)
 
 ## 設定
 
