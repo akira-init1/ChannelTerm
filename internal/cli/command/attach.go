@@ -79,6 +79,8 @@ type attachSessionFactory func(context.Context, string, string) (attachSession, 
 // Session and its single Transport reader.
 type mcpAttachSession struct {
 	id            string
+	listed        mcpListedSession
+	sshPeerIP     string
 	client        *protocol.ClientSession
 	leaseOwner    string
 	transferID    string
@@ -201,7 +203,6 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	if len(remaining) > 0 {
 		return fmt.Errorf("unexpected attach argument %q", remaining[0])
 	}
-	renderer := resolveHighlightRenderer(*highlightEnabled, output)
 	if newAttach == nil {
 		return errors.New("attach session factory must not be nil")
 	}
@@ -229,6 +230,23 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 		}
 	}()
 
+	output, stopDisplay, err := startConnectionDisplay(ctx, output, func() connectionInfo {
+		if source, ok := attached.(interface {
+			connectionInfo(context.Context, string) connectionInfo
+		}); ok {
+			return source.connectionInfo(ctx, *endpoint)
+		}
+		return connectionInfo{}
+	})
+	if err != nil {
+		return fmt.Errorf("show connection: %w", err)
+	}
+	defer func() {
+		if displayErr := stopDisplay(); displayErr != nil {
+			err = errors.Join(err, displayErr)
+		}
+	}()
+	renderer := resolveHighlightRenderer(*highlightEnabled, output)
 	attachCtx, cancel := context.WithCancel(ctx)
 	var activityWait sync.WaitGroup
 	var eventWait sync.WaitGroup
@@ -742,16 +760,14 @@ func ensurePersistentHost(ctx context.Context, endpoint string) error {
 // authoritative Session map.
 func (s *mcpAttachSession) verify(ctx context.Context) error {
 	var listed struct {
-		Sessions []struct {
-			ID        string `json:"session_id"`
-			Reference string `json:"session_ref"`
-		} `json:"sessions"`
+		Sessions []mcpListedSession `json:"sessions"`
 	}
 	if err := s.call(ctx, "terminal_list_sessions", map[string]any{}, &listed); err != nil {
 		return err
 	}
 	for _, candidate := range listed.Sessions {
 		if candidate.ID == s.id || candidate.Reference == s.id {
+			s.listed = candidate
 			return nil
 		}
 	}

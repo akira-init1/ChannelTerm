@@ -30,6 +30,10 @@ type sshSetupMessage struct {
 	Interactive                               bool                  `json:",omitempty"`
 	Key                                       *sshtransport.HostKey `json:",omitempty"`
 	MCPPath                                   string                `json:",omitempty"`
+	SessionID                                 string                `json:",omitempty"`
+	PeerIP                                    string                `json:",omitempty"`
+	Hostname                                  string                `json:",omitempty"`
+	BaudRate                                  int                   `json:",omitempty"`
 	Path                                      string                `json:",omitempty"`
 	Secret                                    []byte                `json:",omitempty"`
 	Approved                                  bool                  `json:",omitempty"`
@@ -165,6 +169,7 @@ func openSharedSSH(ctx context.Context, endpoint *url.URL, config sshtransport.C
 		reply := sshSetupMessage{Kind: "answer"}
 		switch {
 		case prompt.Kind == "opened" && prompt.Result != nil:
+			shared.pending.sshPeerIP = prompt.PeerIP
 			return shared, *prompt.Result, nil
 		case prompt.Kind == "error":
 			return nil, empty, errors.New(prompt.Error)
@@ -224,6 +229,19 @@ func sshOperatorHandler(hostCtx context.Context, application *app.Application, c
 		case "probe", "stop":
 			if err := c.output.Encode(sshSetupMessage{Kind: "ok"}); err == nil && req.Kind == "stop" {
 				stopHost()
+			}
+			return
+		case "serial-info", "ssh-info":
+			if req.MCPPath == "" || !sameMCPPath(req.MCPPath, mcpPath) {
+				return
+			}
+			if req.Kind == "ssh-info" {
+				_ = c.output.Encode(sshSetupMessage{
+					Kind: "ok", PeerIP: application.SSHPeerIP(req.SessionID),
+					Hostname: application.SSHHostname(hostCtx, req.SessionID),
+				})
+			} else if baud, ok := application.SerialBaudRate(req.SessionID); ok {
+				_ = c.output.Encode(sshSetupMessage{Kind: "ok", BaudRate: baud})
 			}
 			return
 		case "open":
@@ -297,7 +315,7 @@ func serveSSHSetup(parent context.Context, c *sshControl, application *app.Appli
 		_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: err.Error()})
 		return
 	}
-	if err := c.output.Encode(sshSetupMessage{Kind: "opened", Result: &opened}); err != nil {
+	if err := c.output.Encode(sshSetupMessage{Kind: "opened", Result: &opened, PeerIP: application.SSHPeerIP(opened.Info.ID)}); err != nil {
 		return
 	}
 	for {
@@ -322,30 +340,37 @@ func serveSSHSetup(parent context.Context, c *sshControl, application *app.Appli
 // localHostCommand authenticates a listener before releasing the MCP bearer or
 // requesting a shutdown. It never starts a Host as a side effect.
 func localHostCommand(ctx context.Context, kind string) error {
+	_, err := localHostRequest(ctx, defaultMCPListen, sshSetupMessage{Kind: kind})
+	return err
+}
+
+func localHostRequest(ctx context.Context, address string, request sshSetupMessage) (sshSetupMessage, error) {
 	cfg, err := localSSHTLS()
 	if err != nil {
-		return err
+		return sshSetupMessage{}, err
 	}
-	conn, err := dialOperator(ctx, defaultMCPListen, cfg)
+	conn, err := dialOperator(ctx, address, cfg)
 	if err != nil {
-		return err
+		return sshSetupMessage{}, err
 	}
 	defer conn.Close()
-	token, err := loadHTTPAuthToken()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	request.Token, err = loadHTTPAuthToken()
 	if err != nil {
-		return err
+		return sshSetupMessage{}, err
 	}
 	c := newSSHControl(conn)
 	conn.SetDeadline(time.Now().Add(5 * time.Second))
-	if err := c.output.Encode(sshSetupMessage{Kind: kind, Token: token}); err != nil {
-		return err
+	if err := c.output.Encode(request); err != nil {
+		return sshSetupMessage{}, err
 	}
 	response, err := c.read()
 	if err != nil {
-		return fmt.Errorf("local Host authentication or command failed: %w", err)
+		return sshSetupMessage{}, fmt.Errorf("local Host authentication or command failed: %w", err)
 	}
 	if response.Kind != "ok" {
-		return errors.New("unexpected local Host response")
+		return sshSetupMessage{}, errors.New("unexpected local Host response")
 	}
-	return nil
+	return response, nil
 }

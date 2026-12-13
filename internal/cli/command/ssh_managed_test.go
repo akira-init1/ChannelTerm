@@ -63,6 +63,7 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 		return sshtransport.Config{User: "test-user", Host: "127.0.0.1", Port: port, PrivateKeyPath: args[4], KnownHostsPath: args[6]}, args
 	}
 	first, _ := sshFixture(true)
+	first.Host = "localhost"
 	second, _ := sshFixture(false)
 	first.PrivateKeyPath = ""
 	first.KnownHostsPath = filepath.Join(home, "known_hosts")
@@ -193,7 +194,26 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ownerIP := ctrl.pending.sshPeerIP
 	ctrl.Close()
+	if ownerIP != "127.0.0.1" {
+		t.Fatalf("shared SSH peer = %q", ownerIP)
+	}
+	attached, err := newMCPAttachSession(ctx, endpoint, opened.Info.Metadata.Reference)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := attached.(*mcpAttachSession).connectionInfo(ctx, endpoint)
+	label := info.updatedLabel(ctx)
+	if err := attached.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if want := "SSH-1 | test-user@127.0.0.1:" + strconv.Itoa(first.Port) + " | imx6ull"; label != want {
+		t.Fatalf("attached label = %q, want %q", label, want)
+	}
+	if application.SSHPeerIP("SSH-1") != "" || localConnectionDetails(ctx, endpoint+"-other", opened.Info.ID, "ssh-info").PeerIP != "" {
+		t.Fatal("peer lookup accepted a reference or mismatched Host path")
+	}
 	if confirmed != 1 || passwords != 1 || opened.Info.Metadata.Reference != "SSH-1" {
 		t.Fatalf("confirmations=%d passwords=%d ref=%s", confirmed, passwords, opened.Info.Metadata.Reference)
 	}
@@ -227,7 +247,7 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	if !strings.Contains(joined.String(), "Shared Host: "+endpoint) || !strings.Contains(joined.String(), "Reused existing") {
+	if strings.Contains(joined.String(), "imx6ull") || !strings.Contains(joined.String(), "Shared Host: "+endpoint) || !strings.Contains(joined.String(), "Reused existing") {
 		t.Fatal(joined.String())
 	}
 	wrongPath := *hostURL
@@ -289,6 +309,9 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	}
 	if err := callMCPTool(ctx, client, "terminal_close", map[string]any{"session_id": opened.Info.ID}, nil); err != nil {
 		t.Fatal(err)
+	}
+	if application.SSHPeerIP(opened.Info.ID) != "" {
+		t.Fatal("closed SSH Session still reported a peer")
 	}
 	if remaining, err := listMCPSessions(ctx, endpoint); err != nil || len(remaining) != 3 {
 		t.Fatalf("remaining %+v, %v", remaining, err)

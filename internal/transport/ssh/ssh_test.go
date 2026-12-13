@@ -152,6 +152,13 @@ func startTestServer(t *testing.T, behavior string, hostKeys ...gossh.Signer) *t
 							continue
 						}
 						_, _ = ch.Write([]byte("ready> "))
+						if strings.HasPrefix(behavior, "hostname-") {
+							workers.Add(1)
+							go func() {
+								defer workers.Done()
+								s.serveHostnameRequests(channels, behavior)
+							}()
+						}
 						if behavior == "unread-input" {
 							continue
 						}

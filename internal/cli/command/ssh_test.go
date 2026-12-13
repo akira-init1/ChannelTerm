@@ -93,7 +93,13 @@ func sshCommandServerWithShell(t *testing.T, password bool, shell func(gossh.Cha
 		if err != nil {
 			return
 		}
-		defer server.Close()
+		var hostnameDone chan struct{}
+		defer func() {
+			_ = server.Close()
+			if hostnameDone != nil {
+				<-hostnameDone
+			}
+		}()
 		go gossh.DiscardRequests(requests)
 		for request := range channels {
 			if request.ChannelType() != "session" {
@@ -109,6 +115,12 @@ func sshCommandServerWithShell(t *testing.T, password bool, shell func(gossh.Cha
 				if req.Type != "shell" {
 					continue
 				}
+				// The independent exec channel must work while the PTY is idle.
+				hostnameDone = make(chan struct{})
+				go func() {
+					defer close(hostnameDone)
+					serveTestHostname(channels)
+				}()
 				if shell != nil {
 					shell(ch)
 					return
@@ -140,6 +152,33 @@ func sshCommandServerWithShell(t *testing.T, password bool, shell func(gossh.Cha
 	})
 	_, port, _ := net.SplitHostPort(listener.Addr().String())
 	return []string{"test-user@127.0.0.1", "--port", port, "--identity", identity, "--known-hosts", trusted, "--listen", "127.0.0.1:0", "--highlight=false"}, done
+}
+
+// serveTestHostname accepts only the fixed command, with no PTY or shell.
+func serveTestHostname(channels <-chan gossh.NewChannel) {
+	for request := range channels {
+		if request.ChannelType() != "session" {
+			_ = request.Reject(gossh.UnknownChannelType, "session required")
+			continue
+		}
+		ch, requests, err := request.Accept()
+		if err != nil {
+			return
+		}
+		req, ok := <-requests
+		if !ok {
+			_ = ch.Close()
+			return
+		}
+		var payload struct{ Command string }
+		valid := req.Type == "exec" && gossh.Unmarshal(req.Payload, &payload) == nil && payload.Command == "hostname"
+		_ = req.Reply(valid, nil)
+		if valid {
+			_, _ = io.WriteString(ch, "imx6ull\n")
+			_, _ = ch.SendRequest("exit-status", false, gossh.Marshal(struct{ Status uint32 }{0}))
+		}
+		_ = ch.Close()
+	}
 }
 
 func waitSSHOutput(t *testing.T, output *lockedBuffer, expected string) string {

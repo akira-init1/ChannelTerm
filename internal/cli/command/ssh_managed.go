@@ -17,7 +17,12 @@ import (
 
 // privateSSHAttachment feeds the terminal UI directly from Application.
 // It has no network listener, MCP client, or shared Session registration.
-type privateSSHAttachment struct{ applicationSession }
+type privateSSHAttachment struct {
+	applicationSession
+	info connectionInfo
+}
+
+func (a privateSSHAttachment) connectionInfo(context.Context, string) connectionInfo { return a.info }
 
 func (a privateSSHAttachment) ReadRecent(ctx context.Context, limit int) (session.OutputChunk, error) {
 	return a.application.ReadSession(ctx, a.identifier, nil, limit)
@@ -67,7 +72,12 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpo
 			return err
 		}
 		factory = func(context.Context, string, string) (attachSession, error) {
-			return privateSSHAttachment{applicationSession{application, opened.Info.ID}}, nil
+			info := localSSHInfo(application, opened.Info.ID, opened.Info.Metadata.Reference, opened.Info.Metadata.Endpoint)
+			info.private = true
+			return privateSSHAttachment{
+				applicationSession: applicationSession{application, opened.Info.ID},
+				info:               info,
+			}, nil
 		}
 		resize = func(cols, rows uint16) error { return application.ResizeSession(opened.Info.ID, cols, rows) }
 		onExit = func() { cancel(); _ = manager.Close() }
@@ -93,7 +103,9 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpo
 	if terminal != nil && !opened.Reused {
 		done := make(chan error, 1)
 		go func() {
-			watchErr := terminalinput.WatchSize(ctx, terminal, size, resize)
+			watchErr := terminalinput.WatchSize(ctx, terminal, size, func(cols, rows uint16) error {
+				return resize(cols, sshContentRows(output, cols, rows))
+			})
 			if ctx.Err() == nil && watchErr != nil {
 				cancel()
 				done <- watchErr

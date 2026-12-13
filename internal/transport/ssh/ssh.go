@@ -422,12 +422,23 @@ func (s *shellStream) Close() error {
 // wrapper. The live backend session remains private to this Transport package.
 type shellChannel struct {
 	*channel.Stream
+	hostname     hostnameLookup
 	shell        *gossh.Session
 	client       *liveClient
 	writeTimeout time.Duration
 }
 
 var _ channel.Resizer = (*shellChannel)(nil)
+
+// PeerIP returns the address of this authenticated shell's TCP connection.
+// It never resolves the configured hostname again or exposes the SSH client.
+func (s *shellChannel) PeerIP() string {
+	peer, ok := s.client.RemoteAddr().(*net.TCPAddr)
+	if !ok || peer.IP == nil {
+		return ""
+	}
+	return peer.IP.String()
+}
 
 // Resize sends a window-change request on the existing interactive shell.
 // Dimensions are character columns then rows; the backend takes rows first.

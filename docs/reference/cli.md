@@ -220,6 +220,20 @@ Private connection lifecycle:
   the local controller; the original console mode is restored when the command exits.
 - It sends no startup input unless `--wake` resolves to true.
 - `Ctrl+C` is remote input. Use `Ctrl+] q` for a local exit.
+- On a VT-capable output terminal, `serial`, `connect`, `ssh` and `attach` reserve the bottom
+  row for the connection, for example `SER-1 | COM8 | 115200` or `SSH-1 | root@192.0.2.8:22 | imx6ull`.
+  SSH uses the connected peer IP when available. The first interactive viewer requests the fixed
+  `hostname` command once per live shell, using a separate non-PTY channel on that connection.
+  The shell stays usable during the query. Failure, invalid output or a two-second timeout leaves
+  the name out. Secondary windows can get these details through the authenticated operator
+  connection of a compatible persistent local Host. Otherwise they keep the original target.
+  Redirected output and MCP tools alone do not trigger the command.
+  Private connections append `| private`. The bar is independent of `--highlight`, clips to the
+  window width and disappears on exit. Redirected output, `TERM=dumb` and windows smaller than
+  two columns or three rows have no bar. The bar never enters Session history or MCP results.
+  A shared serial attachment requests the opening rate by Session ID over the existing authenticated
+  local operator connection. If unavailable (including remote or older Hosts), the rate is omitted.
+  Terminals that ignore scroll margins or programs that take over the screen can disrupt the bar.
 - Pressing `Ctrl+]` enters local escape mode and displays the available escape commands locally;
   press `Esc` to cancel that local mode without sending a byte. Cancellation reports
   `[ChannelTerm] Escape cancelled` locally and returns the next input to normal remote forwarding.
@@ -277,7 +291,8 @@ Private connection lifecycle:
   presentation; semantic highlighting resumes only after remote state is reset and a safe line
   boundary is reached. Full-screen programs such as `vim` and `htop` are therefore not mixed with
   semantic styling.
-  The startup size probe `ESC 7`, `CSI r`, `CSI 999;999 H`, `CSI 6 n`, `ESC 8` is also preserved.
+  The startup size probe `ESC 7`, `CSI r`, `CSI 999;999 H`, `CSI 6 n`, `ESC 8` is forwarded.
+  With the bar active, local margin and cursor corrections keep the probe inside the content area.
   When this exact sequence starts at a fresh line with default attributes outside the alternate
   screen, its cursor restoration allows the first shell prompt to be highlighted immediately.
   Incomplete probes and other cursor-control sequences remain raw until a safe boundary.
@@ -365,6 +380,7 @@ opening, PTY, and shell requests. Time spent answering trust/password prompts is
 cancellation and deadlines remain active. The PTY defaults to `xterm-256color`. Initial dimensions use
 `--cols`/`--rows` when supplied, otherwise the owner's output terminal (or input terminal when
 output is redirected), with an 80-column by 24-row fallback if size querying is unavailable.
+Automatic measurements exclude the connection bar. An explicit initial `--rows` is used as given.
 Only the foreground `ssh` terminal controls subsequent PTY resizing; secondary `attach` windows
 do not send size requests. Explicit dimensions apply initially and remain until the owner's
 local size changes, at which point both dimensions follow that terminal. Without a local terminal,

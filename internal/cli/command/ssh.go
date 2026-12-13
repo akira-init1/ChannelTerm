@@ -35,7 +35,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	hosts := flags.String("known-hosts", "", "trusted host keys (default ssh/known_hosts in the ChannelTerm configuration directory)")
 	terminalType := flags.String("term", "xterm-256color", "remote PTY terminal type")
 	columns := flags.Int("cols", 0, "initial PTY columns (default local terminal size, or 80)")
-	rows := flags.Int("rows", 0, "initial PTY rows (default local terminal size, or 24)")
+	rows := flags.Int("rows", 0, "initial PTY rows (default local content height, or 24)")
 	timeout := flags.Duration("timeout", 10*time.Second, "network setup timeout, excluding time spent answering prompts")
 	keepAlive := flags.Duration("keepalive-interval", 0, "SSH liveness probe interval after setup (0 disables)")
 	keepAliveCount := flags.Int("keepalive-count", 3, "maximum response wait in keepalive intervals")
@@ -56,6 +56,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		fmt.Fprintln(output, "ssh_config, keyboard-interactive authentication, and arbitrary SSH exec are not supported.")
 		fmt.Fprintln(output, "Use the sftp or scp command for dedicated SSH file operations.")
 		fmt.Fprintln(output, "The owning terminal controls PTY resizing; secondary attachments do not resize it.")
+		fmt.Fprintln(output, "The interactive connection bar runs hostname once on a separate SSH channel when available.")
 		fmt.Fprintln(output, "Use channelterm setup key to prepare an identity, or ssh key bind NAME USER@HOST [-p PORT] to select one for a board.")
 		flags.PrintDefaults()
 	}
@@ -114,7 +115,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		*columns = int(initialSize.Columns)
 	}
 	if *rows == 0 {
-		*rows = int(initialSize.Rows)
+		*rows = int(sshContentRows(output, initialSize.Columns, initialSize.Rows))
 	}
 	configuration := sshtransport.Config{
 		User: user, Host: host, Port: *port, KnownHostsPath: *hosts,
@@ -211,7 +212,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	} else {
 		go func() {
 			resizeErr := terminalinput.WatchSize(resizeCtx, terminal, initialSize, func(cols, rows uint16) error {
-				return application.ResizeSession(opened.Info.ID, cols, rows)
+				return application.ResizeSession(opened.Info.ID, cols, sshContentRows(output, cols, rows))
 			})
 			if resizeCtx.Err() != nil {
 				resizeErr = nil
@@ -252,20 +253,30 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}()
 	return runAttachSessionWithInputEnd(hostCtx, []string{
 		"--endpoint", endpoint, "--highlight=" + strconv.FormatBool(*highlight), opened.Info.ID,
-	}, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = manager.Close() })
+	}, input, output, newSSHOwnerAttachment(application), attachInterrupts, func() { stopHost(); _ = manager.Close() })
 }
 
 // sshOwnerAttachment releases the local MCP client after its owning Manager
 // closes all Sessions. A detach RPC at that point would address a removed Session.
 // Embedding the concrete adapter preserves its optional event/transfer interfaces.
-type sshOwnerAttachment struct{ *mcpAttachSession }
+type sshOwnerAttachment struct {
+	*mcpAttachSession
+	info connectionInfo
+}
+
+func (s *sshOwnerAttachment) connectionInfo(context.Context, string) connectionInfo { return s.info }
 
 // Close releases only the client; the foreground command owns Session shutdown.
 func (s *sshOwnerAttachment) Close() error { return s.client.Close() }
-func newSSHOwnerAttachment(ctx context.Context, endpoint, id string) (attachSession, error) {
-	attached, err := newMCPAttachSession(ctx, endpoint, id)
-	if err != nil {
-		return nil, err
+
+func newSSHOwnerAttachment(application *app.Application) attachSessionFactory {
+	return func(ctx context.Context, endpoint, id string) (attachSession, error) {
+		attached, err := newMCPAttachSession(ctx, endpoint, id)
+		if err != nil {
+			return nil, err
+		}
+		owner := &sshOwnerAttachment{mcpAttachSession: attached.(*mcpAttachSession)}
+		owner.info = localSSHInfo(application, id, owner.listed.Reference, owner.listed.Endpoint)
+		return owner, nil
 	}
-	return &sshOwnerAttachment{attached.(*mcpAttachSession)}, nil
 }

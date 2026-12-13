@@ -113,6 +113,11 @@ channelterm connect COM8 --baud 115200
 
 ## Interactive input
 
+On a compatible terminal the bottom row stays visible while device output scrolls above it.
+For example, `SER-1 | COM8 | 9600` identifies the open connection. A second window shows the
+original rate even if it requested a different one. If the Host cannot confirm the rate,
+the row shows only `SER-1 | COM8`.
+
 The CLI puts an interactive terminal into raw mode and restores it when the command exits.
 
 On Windows Console hosts, navigation keys are sent as standard VT sequences: for example, Up is

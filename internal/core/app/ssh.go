@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/channel"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
@@ -24,6 +25,61 @@ type OpenSSHResult struct {
 	Reused bool
 }
 
+// Each shell has its own transport adapter and keeps its original reuse key.
+type sshShellTransport struct {
+	source   *sshtransport.Transport
+	peerIP   string
+	hostname func(context.Context) string
+}
+
+// Connect records the peer before registration and transfers the Channel
+// to the Session. The adapter is used once and never owns the live stream.
+func (t *sshShellTransport) Connect(ctx context.Context) (channel.Channel, error) {
+	stream, err := t.source.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if peer, ok := stream.(interface{ PeerIP() string }); ok {
+		t.peerIP = peer.PeerIP()
+	}
+	if source, ok := stream.(interface{ Hostname(context.Context) string }); ok {
+		t.hostname = source.Hostname
+	}
+	return stream, nil
+}
+
+type sshSession struct {
+	*session.Core
+	shell *sshShellTransport
+}
+
+// SSHPeerIP returns the actual peer of an open SSH shell by opaque Session ID.
+// Missing, closed or unsupported Sessions have no verified peer address.
+func (a *Application) SSHPeerIP(id string) string {
+	if shell := a.openSSHShell(id); shell != nil {
+		return shell.peerIP
+	}
+	return ""
+}
+
+// SSHHostname requests the fixed hostname lookup for one live shell. It
+// returns an empty string when unavailable. Cancelling ctx stops this wait.
+func (a *Application) SSHHostname(ctx context.Context, id string) string {
+	if shell := a.openSSHShell(id); shell != nil && shell.hostname != nil {
+		return shell.hostname(ctx)
+	}
+	return ""
+}
+
+func (a *Application) openSSHShell(id string) *sshShellTransport {
+	current, _ := a.manager.Get(id)
+	ssh, ok := current.(*sshSession)
+	if !ok || ssh.ID() != id || ssh.State() != session.StateOpen {
+		return nil
+	}
+	return ssh.shell
+}
+
 // OpenSSH opens or reuses a Session for the exact SSH user, host, and port.
 // ctx cancels connection setup and duplicate-open waiting. Reuse retains the
 // original credentials, PTY settings, and label; it does not reauthenticate.
@@ -31,7 +87,12 @@ type OpenSSHResult struct {
 // handling. No SSH configuration file or discovery state is created.
 func (a *Application) OpenSSH(ctx context.Context, request OpenSSHRequest) (OpenSSHResult, error) {
 	return a.openSSH(ctx, request, func(id string, transport *sshtransport.Transport) (ConnectedSession, error) {
-		return session.New(id, transport)
+		shell := &sshShellTransport{source: transport}
+		core, err := session.New(id, shell)
+		if err != nil {
+			return nil, err
+		}
+		return &sshSession{Core: core, shell: shell}, nil
 	})
 }
 

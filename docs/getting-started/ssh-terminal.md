@@ -82,6 +82,12 @@ offline. Add `--long` to find the Session reference for `attach`. Both clients s
 bytes and future output. Writes are serialized by the existing Session, but this does not
 coordinate concurrent commands or remote shell state.
 
+On a compatible terminal the bottom row identifies the connection, for example
+`SSH-1 | root@192.0.2.8:22 | imx6ull`. After login, ChannelTerm runs `hostname` in the background
+on a separate SSH channel. The name comes from the server and is for display only. If the
+server rejects the command or does not answer in time, the bar keeps `SSH-1 | root@192.0.2.8:22`.
+Reattaching uses the same result. Reconnect to refresh a changed hostname.
+Output scrolls above the bar. Automatic sizing reserves this row.
 The foreground `ssh` terminal controls the remote PTY size. Initial dimensions come from its
 output terminal, or its input terminal when output is redirected, with an 80-by-24 fallback when
 size querying is unavailable. `--cols` and `--rows` override the initial dimensions; after the
@@ -91,7 +97,7 @@ or smaller. There is no size-control handoff. With no local terminal, dimensions
 
 Linux/macOS detect changes through `SIGWINCH`; Windows queries the visible console window every
 250 ms. Resizing the owner from 36 rows by 100 columns to 43 by 132 should make remote `stty size`
-print `43 132`. Vim and htop can redraw on the same running shell without reconnecting. Adjust
+print `42 132` with the bar visible. Vim and htop can redraw on the same running shell without reconnecting. Adjust
 only the owner's window when checking this behavior; differently sized attachments may wrap or
 clip the shared full-screen output. See the [CLI reference](../reference/cli.md#ssh) for precise
 size validation and shutdown behavior.

@@ -872,36 +872,6 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected serial argument %q", flags.Arg(0))
 	}
-	renderer := resolveHighlightRenderer(*highlightEnabled, output)
-	var outputMu sync.Mutex
-	promptTimestamps := newPromptTimestampRenderer(terminalOutputWriter(output, renderer), terminalOutputFlusher(renderer), time.Now)
-	writeLocalOutput := func(data []byte) error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		if err := promptTimestamps.Flush(); err != nil {
-			return err
-		}
-		return writeAll(output, data)
-	}
-	writeTerminalOutput := func(data []byte) error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		return promptTimestamps.Write(data)
-	}
-	flushTerminalOutput := func() error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		return promptTimestamps.Flush()
-	}
-	togglePromptTimestamps := func() error {
-		outputMu.Lock()
-		defer outputMu.Unlock()
-		enabled, err := promptTimestamps.Toggle()
-		if err != nil {
-			return err
-		}
-		return writeAll(output, promptTimestampStatusText(enabled))
-	}
 	if flagWasProvided(flags, "save") {
 		if strings.TrimSpace(*saveName) == "" {
 			return errors.New("serial profile name for --save must not be empty")
@@ -931,6 +901,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	}
 	input = rawInput
 	var inputDone <-chan struct{}
+	var stopDisplay func() error
 	defer func() {
 		// Stop new input dispatch first, then close the Session so an active
 		// transport Write is interrupted. Waiting for the dispatcher before
@@ -940,6 +911,11 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		_, closeErr := application.CloseSession(opened.Info.ID)
 		if inputDone != nil {
 			<-inputDone
+		}
+		if stopDisplay != nil {
+			if displayErr := stopDisplay(); displayErr != nil {
+				err = errors.Join(err, displayErr)
+			}
 		}
 		restoreErr := stopInputEcho()
 		if restoreErr != nil && err == nil {
@@ -955,6 +931,42 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		if err := writeTargetStatus(output, target); err != nil {
 			return fmt.Errorf("write target status: %w", err)
 		}
+	}
+	output, stopDisplay, err = startConnectionDisplay(sessionCtx, output, func() connectionInfo {
+		return connectionInfo{reference: opened.Info.Metadata.Reference, target: opened.Profile.Port, baud: opened.Profile.BaudRate, private: true}
+	})
+	if err != nil {
+		return fmt.Errorf("show connection: %w", err)
+	}
+	renderer := resolveHighlightRenderer(*highlightEnabled, output)
+	var outputMu sync.Mutex
+	promptTimestamps := newPromptTimestampRenderer(terminalOutputWriter(output, renderer), terminalOutputFlusher(renderer), time.Now)
+	writeLocalOutput := func(data []byte) error {
+		outputMu.Lock()
+		defer outputMu.Unlock()
+		if err := promptTimestamps.Flush(); err != nil {
+			return err
+		}
+		return writeAll(output, data)
+	}
+	writeTerminalOutput := func(data []byte) error {
+		outputMu.Lock()
+		defer outputMu.Unlock()
+		return promptTimestamps.Write(data)
+	}
+	flushTerminalOutput := func() error {
+		outputMu.Lock()
+		defer outputMu.Unlock()
+		return promptTimestamps.Flush()
+	}
+	togglePromptTimestamps := func() error {
+		outputMu.Lock()
+		defer outputMu.Unlock()
+		enabled, err := promptTimestamps.Toggle()
+		if err != nil {
+			return err
+		}
+		return writeAll(output, promptTimestampStatusText(enabled))
 	}
 	// Input has an independent goroutine because a blocked serial Write must not
 	// delay output forwarding. Session's dedicated reader and bounded buffer keep

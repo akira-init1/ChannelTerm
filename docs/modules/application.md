@@ -61,6 +61,11 @@ A Session candidate is connected before Manager registration. On construction, c
 cancellation, or wake failure, the service closes the unregistered candidate. A reused Session keeps
 the original profile, label, and Transport configuration.
 
+`SerialBaudRate` looks up an open native serial Session by opaque ID. It reports the rate
+used to open that instance, even after a profile change or reuse with different overrides.
+This value stays with the application-owned serial wrapper and is absent from generic Session
+metadata and MCP tool results.
+
 Generated Session IDs use 16 random bytes encoded as hex. ID generation is retried a bounded number
 of times if it collides with an existing registration.
 
@@ -71,6 +76,12 @@ is the exact `user@host:port` (IPv6 is bracketed), paired with transport `ssh`. 
 ports create independent Sessions. Reuse preserves the first connection's credentials, label,
 and PTY dimensions; it does not authenticate again or resize the shell. No DNS alias or hostname
 case normalization is implied. Metadata contains no key, password, or signer.
+
+`SSHPeerIP` looks up an open shell by opaque Session ID. The application captures the
+connected peer once before registration. Reuse preserves that address independently of
+later DNS changes. `SSHHostname` requests the optional, shell-owned hostname lookup using the
+same ID check. Cancelling a viewer stops only its wait. Both values stay outside the generic
+Session metadata, reuse keys and MCP tool results.
 
 `OpenSSHRequest.Config` carries library-independent settings, credential file paths, and optional
 context-aware password/unknown-host confirmation callbacks supplied by the adapter. Application

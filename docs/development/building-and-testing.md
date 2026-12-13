@@ -209,7 +209,8 @@ server diagnostics are printed before cleanup.
 The real suite checks initial PTY negotiation, Vim and htop interaction, Ctrl+C, local escape,
 owner/observer shutdown, terminal restoration, server connection termination, explicit reopening,
 and packet dropping after setup. Resize tests require remote `stty size` to follow the owner
-from `36 100` to `43 132` and through successive/burst changes. They verify that secondary
+from `35 100` to `42 132` (36 and 43 local rows with one reserved for the connection bar)
+and through successive/burst changes. They verify that secondary
 attachments do not compete, initial flag overrides persist until a local change, zero dimensions
 are ignored, Vim reports updated dimensions, and htop redraws at the new height. The unit suite
 also covers invalid sizes, watcher cancellation, concurrent Resize/Close, and a blocked resize

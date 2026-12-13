@@ -228,13 +228,38 @@ func serialProfileToTransportConfig(profile config.SerialProfile) serialtranspor
 	}
 }
 
+// Keep the opening configuration with the owning instance. Resolving a
+// profile again on reuse may give a different value from the one in use.
+type serialSession struct {
+	*session.Core
+	baudRate int
+}
+
+// SerialBaudRate returns the configured rate of an open native serial Session
+// by opaque ID. A short reference may have been reassigned since discovery.
+func (a *Application) SerialBaudRate(id string) (int, bool) {
+	current, ok := a.manager.Get(id)
+	if !ok || current.ID() != id {
+		return 0, false
+	}
+	serial, ok := current.(*serialSession)
+	if !ok || serial.State() != session.StateOpen {
+		return 0, false
+	}
+	return serial.baudRate, true
+}
+
 // newSerialSession constructs the normal Serial Transport and its Session Core.
 func newSerialSession(id string, configuration serialtransport.Config) (ConnectedSession, error) {
 	transport, err := serialtransport.New(configuration)
 	if err != nil {
 		return nil, err
 	}
-	return session.New(id, transport)
+	core, err := session.New(id, transport)
+	if err != nil {
+		return nil, err
+	}
+	return &serialSession{Core: core, baudRate: configuration.BaudRate}, nil
 }
 
 // writeAll retries short writes so the opt-in wake byte follows Session's
