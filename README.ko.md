@@ -6,7 +6,7 @@
 
 ChannelTerm은 사용자와 AI 클라이언트가 실제 직렬 또는 SSH 터미널을 공유하게 합니다. 같은 장치 출력을 읽고, AI의 터미널 명령을 확인하며, 번갈아 보드를 조작할 수 있습니다. Windows, Linux, macOS에서 실행되며 MCP로 외부 AI 클라이언트에 연결합니다.
 
-GDB를 통해 AI가 중단점을 설정하고 Linux 프로그램을 단계 실행하며 변수를 확인할 수 있습니다. Windows가 직렬 포트에 연결하고 WSL2가 GDB를 실행하거나, 공유 콘솔을 유지하면서 GDB가 보드의 Ethernet을 사용할 수 있습니다. [디버깅 구성 선택](#gdb-debugging).
+GDB를 통해 AI가 중단점을 설정하고 Linux 프로그램을 단계 실행하며 변수를 확인할 수 있습니다. Windows가 직렬 포트에 연결하고 WSL2가 GDB를 실행하거나, 공유 콘솔을 유지하면서 GDB가 보드의 Ethernet을 사용할 수 있습니다. [디버깅 구성 선택](#gdb-원격-디버깅).
 
 > 이 문서는 한국어 안내 문서입니다. 동작, 옵션, 호환성에 관한 기준은 영문
 > [README](README.md), 현재 소스 코드와 `channelterm --help`입니다.
@@ -25,7 +25,7 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-각 클라이언트가 독립적으로 읽으므로 AI가 사용자가 보고 있는 출력을 소비하지 않습니다. ChannelTerm은 AI의 터미널 쓰기를 표시하며, 외부 디버거에는 별도의 [표시 범위](#gdb-debugging)가 적용됩니다.
+각 클라이언트가 독립적으로 읽으므로 AI가 사용자가 보고 있는 출력을 소비하지 않습니다. ChannelTerm은 AI의 터미널 쓰기를 표시하며, 외부 디버거에는 별도의 [표시 범위](#gdb-원격-디버깅)가 적용됩니다.
 
 ## 제공하는 기능
 
@@ -34,6 +34,7 @@ Serial device ---- Session
 - **Linux 디버깅:** 관리형 GDB, 직렬 브리지 또는 네트워크 GDB를 사용합니다.
 - **파일 전송:** 공유 직렬 Session과 SHA-256 검증 또는 독립 SFTP/SCP 연결을 사용합니다.
 - **attach로 시작:** `channelterm serial PORT`가 로컬 공유 Host를 자동 생성할 수 있습니다.
+- **[프로젝트별로 환경 분리](#보드-두-대를-동시에-디버깅하기)**. 보드마다 로컬 MCP Host를 따로 두고 시리얼 및 SSH 세션을 관리할 수 있습니다.
 
 ## 설치
 
@@ -107,12 +108,27 @@ channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-공유 SSH 연결과 시리얼 연결은 모두 `http://127.0.0.1:37099/mcp`를 사용합니다. 첫 창을 닫아도 다른 창에서 보드를 계속 쓸 수 있습니다. 다른 프로그램이 `37099`를 사용 중이면 오류가 표시됩니다.
+공유 SSH 및 시리얼 연결은 기본적으로 `http://127.0.0.1:37099/mcp`를 사용합니다. 첫 창을 닫아도 다른 창에서 보드를 계속 쓸 수 있습니다. 다른 프로그램이 `37099`를 사용 중이면 오류가 표시됩니다.
 
 여러 창에서 시리얼 포트 하나를 공유할 수 있습니다. `COM8`을 혼자 쓰려면 `channelterm close SER-1`으로 해당 공유 연결을 닫은 뒤 `--private`로 여세요.
 
 `--label board`는 선택적인 표시 이름이지 식별자가 아닙니다. 다른 클라이언트는 `SER-1` 또는 전체
 Session ID를 사용해야 합니다.
+
+첫 연결에서 별칭을 저장하려면 아래 포트와 전송 속도를 장치에 맞게 바꾸세요. `Ctrl+] q`로 나간 뒤 두 번째 명령으로 기존 세션에 참여하거나 종료된 경우 다시 연결합니다.
+
+```bash
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
+```
+
+처음 저장할 때도 `default`를 자동 설정하지 않으며 기존 값을 유지합니다. `--profile NAME`은 비공개 연결입니다. 세션을 재사용하면 원래 이름과 설정이 유지됩니다. 하단 표시줄은 순서대로 별칭, `--label` 지정, 포트만 있는 예입니다.
+
+```text
+SER-1 | imx6ull | COM8 | 115200
+SER-1 | board | COM8 | 115200
+SER-1 | COM8 | 115200
+```
 
 ### 자주 쓰는 워크플로
 
@@ -152,11 +168,6 @@ HTTP Host에는 Bearer token이 필요하며 기본적으로 루프백 주소에
 수도 있지만, 원격 클라이언트는 Host의 연결 가능한 LAN 주소를 사용하고 `Authorization` 헤더로 같은
 token을 보내야 합니다. TLS와 별도의 네트워크 접근 제어 없이 신뢰할 수 없는 네트워크에 엔드포인트를
 직접 노출하지 마십시오.
-
-<a id="워크플로-예"></a>
-<a id="임베디드-linux-디버깅"></a>
-<a id="ai가-조작하고-사람이-관찰"></a>
-<a id="사람이-개입"></a>
 
 ## 공유 터미널 사용 예
 
@@ -205,12 +216,48 @@ root@board.example:2222  vendor_key
 ```bash
 # 터미널 1: 셸을 열고 해당 프롬프트에서 uname -a를 실행합니다.
 channelterm ssh user@192.168.1.50
-
-# 터미널 2: 같은 셸의 출력을 보고 사용합니다.
-channelterm attach SSH-1
 ```
 
+다른 터미널에 연결 시 표시된 `Attach:` 명령을 복사해 실행하세요. 번호는 Host가 할당하며 기본 Host가 아니면 주소가 필요합니다. 비공개 연결에는 참여 명령이 없습니다.
+
 권한이 있는 MCP 클라이언트는 사용자 이름, 호스트, 포트를 지정해 SSH 연결을 열 수 있습니다. 혼자 쓰려면 `channelterm ssh user@host --private`를 실행하세요. 두 모드 모두 ChannelTerm의 `ssh/known_hosts`를 사용합니다. [SSH 워크플로](docs/getting-started/ssh-terminal.md)
+
+## 보드 두 대를 동시에 디버깅하기
+
+보드 A는 기본 포트 `37099`의 Host를 계속 사용합니다. 보드 B용으로 아래 명령을 각각 별도의 터미널에서 실행하세요. 첫 번째 명령은 실행 상태로 두고 `COM9`와 `board-b.example`을 보드 B의 포트와 주소로 바꾸세요.
+
+```bash
+channelterm mcp --transport http --listen 127.0.0.1:37999
+channelterm serial COM9 --baud 1500000 --save rk3588 --endpoint 37999
+channelterm ssh root@board-b.example -p 22 --endpoint 37999
+channelterm list --endpoint 37999
+```
+
+`--listen`은 B의 Host를 시작하고 `--endpoint 37999`는 `http://127.0.0.1:37999/mcp`를 선택합니다. `-p`는 보드의 SSH 포트입니다. 두 Host를 한 AI 클라이언트에서 쓰려면 HTTP로 각각 등록한 뒤 클라이언트를 새로 고치세요.
+
+```bash
+channelterm init --mcp --name imx6ull --endpoint 37099
+channelterm init --mcp --name rk3588 --endpoint 37999
+```
+
+등록해도 Host가 시작되지는 않습니다. Skills는 한 세트만 설치하세요. 확인된 대상이 하나이면 자동 선택하고 모호하면 먼저 묻도록 AI에 안내합니다. 두 Host에서 같은 저장 설정이 보일 수 있습니다. [MCP](docs/getting-started/mcp-server.md#register-more-than-one-local-host)
+
+`list`로 번호를 확인하세요. 양쪽에 `SER-1`이 있으면 첫 명령으로 후보를 보고 `q`로 취소합니다. 두 번째 명령은 B의 시리얼 세션만 모든 사용자에 대해 닫습니다.
+
+```bash
+channelterm close SER-1
+channelterm close SER-1 --endpoint 37999
+```
+
+```text
+1  http://127.0.0.1:37099/mcp  SER-1  COM8  imx6ull  115200
+2  http://127.0.0.1:37999/mcp  SER-1  COM9  rk3588  1500000
+Select a session to close [1-2, q to cancel]
+```
+
+`channelterm mcp --stop`에서 `127.0.0.1:37999`를 선택한 뒤 남은 세션을 확인하고 중지합니다. 대신 `channelterm mcp --stop --endpoint 37999`를 실행해도 됩니다. A는 계속 작동합니다. `Ctrl+] q`는 현재 공유 창에서만 나갑니다.
+
+관리 가능한 로컬 Host만 검색합니다. 세션, 번호, 기록은 분리되지만 같은 계정은 토큰, 키, 설정을 공유할 수 있습니다. 포트를 나눠도 장치 접근 권한은 분리되지 않습니다. [로컬 Host 관리](docs/reference/cli.md#local-host-management)
 
 ## SSH 파일 전송
 
@@ -230,8 +277,6 @@ SSH와 동일한 키/비밀번호 인증 및 호스트 검증을 사용하며, �
 공유 터미널 Session을 통한 파일 전송은 간단한 Linux-shell 프로토콜을 사용합니다.
 독립된 SSH 파일 연결은 SFTP 또는 기존 SCP를 사용합니다.
 
-<a id="ai-파일-및-로컬-제어"></a>
-
 ## 공유 Session을 통한 파일 전송
 
 같은 공유 시리얼 Session으로 일반 파일과 디렉터리도 전송할 수 있습니다. AI 클라이언트나 보드에 별도로 설치하는 전송 에이전트는 필요하지 않습니다. 실행 중인 공유 `attach`에서 `Ctrl+]` 다음 `f`를 누르면 안내식 송수신 메뉴가 열립니다. 디렉터리는 표준 tar와 확인 응답이 있는 취소 가능한 청크 전송을 사용합니다. 같은 작업을 명령으로도 실행할 수 있습니다.
@@ -245,19 +290,15 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 
 전송에는 유휴 Linux 셸과 [파일 전송 안내](docs/getting-started/file-transfer.md)에 나열된 도구가 필요합니다. SHA-256을 검증하고 기존 대상을 덮어쓰지 않도록 새 이름을 선택합니다. 전송 중 공유 연결에서 `Ctrl+C`를 누르면 취소 여부를 묻습니다. 정리가 끝나 임대를 해제할 때까지 다른 쓰기는 차단됩니다.
 
-<a id="gdb-debugging"></a>
-
 ## GDB 원격 디버깅
 
 디버거가 Linux 프로그램에 연결되는 방식을 선택하세요. 각 방식에는 대상 호환 도구와 일치하는 심볼이 필요합니다.
 
 | 방식 | GDB 연결 경로 | 디버깅 중 콘솔 / Session |
 | --- | --- | --- |
-| [직렬 브리지](#gdb-serial-bridge) | 워크스테이션 GDB → ChannelTerm → 보드 직렬 포트; 아래는 Windows + WSL2 예제 | 복원할 때까지 GDB가 점유 |
-| [직렬 콘솔 + TCP](#gdb-serial-tcp) | 워크스테이션 GDB → 보드 네트워크; 호환 GDB가 있는 WSL2, Linux, Windows, macOS | 독립된 셸/로그 작업에 사용 가능 |
+| [직렬 브리지](#직렬-gdb-브리지-windows--wsl2) | 워크스테이션 GDB → ChannelTerm → 보드 직렬 포트; 아래는 Windows + WSL2 예제 | 복원할 때까지 GDB가 점유 |
+| [직렬 콘솔 + TCP](#공유-직렬-콘솔--ethernet-gdb-디버깅) | 워크스테이션 GDB → 보드 네트워크; 호환 GDB가 있는 WSL2, Linux, Windows, macOS | 독립된 셸/로그 작업에 사용 가능 |
 | [관리형 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP가 GDB 제어; Host, 셸, 도구, ELF가 같은 네이티브 Linux 환경 | 선택한 Session은 디버깅 중 점유됨 |
-
-<a id="gdb-serial-bridge"></a>
 
 ### 직렬 GDB 브리지: Windows + WSL2
 
@@ -303,8 +344,6 @@ Windows 직렬 드라이버와 Linux 도구 모음을 계속 사용할 수 있�
 4. Windows에서 `channelterm gdb-list` 또는 `channelterm gdb-list --json`으로 브리지 포트와 상태를 확인합니다. GDB detach 후 보드가 셸로 돌아왔는지 확인하고 저장한 TTY 상태로 `debug_bridge_restore`를 호출하여 공유 터미널 사용을 재개합니다.
 
 이 직렬 브리지에서는 AI가 실제 명령과 관찰 결과를 `debug_bridge_report`로 연결된 터미널에 보고할 수 있습니다. AI 보고서로 명시되며 GDB의 완전한 자동 기록은 아닙니다.
-
-<a id="gdb-serial-tcp"></a>
 
 ### 공유 직렬 콘솔 + Ethernet GDB 디버깅
 
@@ -361,11 +400,11 @@ ChannelTerm이 관리하는 장치 식별 상태입니다. `http-auth-token`은 
 
 ```powershell
 # 시리얼 Profile을 저장하고 다시 사용합니다.
-channelterm serial --port COM8 --baud 115200 --save board
-channelterm serial --profile board
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
 
 # 이 작업에서 다른 config.toml을 사용합니다.
-channelterm serial --config ./channelterm.toml --profile board
+channelterm serial --config ./channelterm.toml --profile imx6ull
 ```
 
 주요 옵션은 `--profile`, `--save`, `--config`, `--port`, `--baud`입니다. MCP Host는

@@ -6,7 +6,7 @@
 
 ChannelTerm vous permet de partager un vrai terminal série ou SSH avec votre client IA. Lisez la même sortie, suivez les commandes de terminal de l’IA et utilisez la carte à tour de rôle. Il fonctionne sous Windows, Linux et macOS et connecte les clients IA externes via MCP.
 
-Avec GDB, l’IA peut poser des points d’arrêt, parcourir un programme Linux et examiner ses variables. Connectez le port série sous Windows et lancez GDB dans WSL2, ou gardez la console partagée pendant que GDB utilise Ethernet. [Choisir une configuration](#gdb-debugging).
+Avec GDB, l’IA peut poser des points d’arrêt, parcourir un programme Linux et examiner ses variables. Connectez le port série sous Windows et lancez GDB dans WSL2, ou gardez la console partagée pendant que GDB utilise Ethernet. [Choisir une configuration](#débogage-distant-avec-gdb).
 
 > Ce document est la page d’entrée en français. Le [README anglais](README.md), le code source
 > actuel et `channelterm --help` font autorité pour le comportement, les options et la compatibilité.
@@ -25,7 +25,7 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-Chaque client lit indépendamment : l’IA ne consomme pas la sortie que vous observez. ChannelTerm affiche les écritures de terminal de l’IA ; les débogueurs externes ont leurs propres [règles de visibilité](#gdb-debugging).
+Chaque client lit indépendamment : l’IA ne consomme pas la sortie que vous observez. ChannelTerm affiche les écritures de terminal de l’IA ; les débogueurs externes ont leurs propres [règles de visibilité](#débogage-distant-avec-gdb).
 
 ## Ce que permet ChannelTerm
 
@@ -34,6 +34,7 @@ Chaque client lit indépendamment : l’IA ne consomme pas la sortie que vous ob
 - **Déboguer Linux :** avec GDB géré, un pont série ou GDB par le réseau.
 - **Transférer des fichiers :** sur la Session série partagée avec SHA-256, ou par des connexions SFTP/SCP dédiées.
 - **Démarrer avec un attach :** `channelterm serial PORT` peut créer automatiquement le Host local partagé.
+- **[Séparer les projets](#déboguer-deux-cartes-en-parallèle)** en attribuant à chaque carte son propre Host MCP local pour les sessions série et SSH.
 
 ## Installation
 
@@ -111,12 +112,27 @@ Ouvrez un port série partagé. La première fenêtre démarre le Host local si 
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-Toutes les connexions SSH et série partagées utilisent `http://127.0.0.1:37099/mcp`. Vous pouvez fermer la première fenêtre et continuer à utiliser les cartes. Si un autre programme occupe `37099`, ChannelTerm signale une erreur.
+Par défaut, les connexions SSH et série partagées utilisent `http://127.0.0.1:37099/mcp`. Vous pouvez fermer la première fenêtre et continuer à utiliser les cartes. Si un autre programme occupe `37099`, ChannelTerm signale une erreur.
 
 Deux fenêtres peuvent partager le même port série. Pour utiliser `COM8` en privé, fermez d’abord la session correspondante avec `channelterm close SER-1`, puis ouvrez le port avec `--private`.
 
 `--label board` est un nom d’affichage facultatif, pas un identifiant. Les autres clients doivent
 utiliser `SER-1` ou l’ID opaque complet de la Session.
+
+Pour enregistrer un alias à la première connexion, adaptez le port et le débit. Quittez avec `Ctrl+] q` puis lancez la deuxième commande pour rejoindre la session ou vous reconnecter si elle est terminée.
+
+```bash
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
+```
+
+Le premier enregistrement ne définit pas `default` et conserve la valeur existante. `--profile NAME` reste privé. Une session réutilisée garde son nom et ses réglages. Les exemples affichent l’alias, un nom donné par `--label` ou le port seul.
+
+```text
+SER-1 | imx6ull | COM8 | 115200
+SER-1 | board | COM8 | 115200
+SER-1 | COM8 | 115200
+```
 
 ### Utilisations courantes
 
@@ -158,11 +174,6 @@ intégrés lisent automatiquement le token de l’utilisateur local. Le Host peu
 clients distants doivent employer son adresse joignable et envoyer le même token dans l’en-tête
 `Authorization`. N’exposez pas ce point de terminaison à un réseau non fiable sans TLS et contrôles
 d’accès réseau supplémentaires.
-
-<a id="exemples-de-workflows"></a>
-<a id="débogage-linux-embarqué"></a>
-<a id="lia-agit-lutilisateur-observe"></a>
-<a id="lutilisateur-intervient"></a>
 
 ## Un terminal partagé en pratique
 
@@ -212,12 +223,48 @@ Ces invites nécessitent un terminal interactif :
 ```bash
 # Terminal 1 : ouvrir le shell, puis y exécuter uname -a.
 channelterm ssh user@192.168.1.50
-
-# Terminal 2 : observer et utiliser le même shell.
-channelterm attach SSH-1
 ```
 
+Copiez la commande `Attach:` affichée à la connexion dans un autre terminal. Le Host attribue le numéro. Précisez l’adresse pour tout autre Host que celui par défaut. Les connexions privées n’affichent pas cette commande.
+
 Un client MCP autorisé peut ouvrir une connexion SSH en indiquant le nom d’utilisateur, l’hôte et le port. Pour un usage privé, lancez `channelterm ssh user@host --private`. Les deux modes utilisent le fichier `ssh/known_hosts` de ChannelTerm. [guide SSH](docs/getting-started/ssh-terminal.md)
+
+## Déboguer deux cartes en parallèle
+
+Gardez la carte A sur le Host par défaut du port `37099`. Pour la carte B, exécutez chaque ligne dans un terminal distinct. Laissez la première commande en cours d’exécution et remplacez `COM9` et `board-b.example` par le port et l’adresse de la carte B.
+
+```bash
+channelterm mcp --transport http --listen 127.0.0.1:37999
+channelterm serial COM9 --baud 1500000 --save rk3588 --endpoint 37999
+channelterm ssh root@board-b.example -p 22 --endpoint 37999
+channelterm list --endpoint 37999
+```
+
+`--listen` démarre le Host de B. `--endpoint 37999` sélectionne `http://127.0.0.1:37999/mcp`. `-p` indique le port SSH de la carte. Enregistrez les deux Hosts en HTTP et rechargez le client IA.
+
+```bash
+channelterm init --mcp --name imx6ull --endpoint 37099
+channelterm init --mcp --name rk3588 --endpoint 37999
+```
+
+L’enregistrement ne démarre aucun Host. Installez les Skills une seule fois. Elles indiquent à l’IA de choisir une cible vérifiée unique et de demander en cas de doute. Les deux Hosts peuvent voir le même profil. [MCP](docs/getting-started/mcp-server.md#register-more-than-one-local-host)
+
+Vérifiez les numéros avec `list`. Si les deux Hosts ont une session `SER-1`, affichez les choix avec la première commande et annulez avec `q`. La seconde ferme uniquement la session série de B pour tous.
+
+```bash
+channelterm close SER-1
+channelterm close SER-1 --endpoint 37999
+```
+
+```text
+1  http://127.0.0.1:37099/mcp  SER-1  COM8  imx6ull  115200
+2  http://127.0.0.1:37999/mcp  SER-1  COM9  rk3588  1500000
+Select a session to close [1-2, q to cancel]
+```
+
+Dans `channelterm mcp --stop`, choisissez `127.0.0.1:37999`, vérifiez les sessions restantes et confirmez. Vous pouvez aussi utiliser directement `channelterm mcp --stop --endpoint 37999`. A reste actif. `Ctrl+] q` quitte seulement la fenêtre partagée actuelle.
+
+Seuls les Hosts locaux administrables sont détectés. Les sessions, numéros et historiques sont distincts. Un même compte peut partager jetons, clés et configuration. Des ports différents ne limitent pas les droits d’accès au matériel. [Gestion des Hosts locaux](docs/reference/cli.md#local-host-management)
 
 ## Fichiers via SSH
 
@@ -238,8 +285,6 @@ pour les règles des répertoires, l'annulation et les limites.
 Les transferts via les Sessions de terminal partagées utilisent un petit protocole de shell Linux.
 Les connexions SSH dédiées aux fichiers utilisent SFTP ou SCP classique.
 
-<a id="ia-fichiers-et-commandes-locales"></a>
-
 ## Fichiers via une Session partagée
 
 La même Session série partagée peut aussi transférer des fichiers ordinaires et des répertoires, sans client IA ni agent de transfert installé séparément sur la carte. Dans un `attach` partagé actif, appuyez sur `Ctrl+]`, puis sur `f`, pour ouvrir le menu guidé d’envoi/réception. Les répertoires utilisent tar standard et des blocs acquittés qui facilitent l’annulation. Les mêmes opérations sont disponibles en ligne de commande :
@@ -253,19 +298,15 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 
 Les transferts nécessitent un shell Linux inactif et les outils indiqués dans le [guide de transfert](docs/getting-started/file-transfer.md). Ils vérifient SHA-256 et choisissent un nouveau nom au lieu d’écraser une destination existante. Pendant un transfert, `Ctrl+C` dans un attachement partagé demande confirmation de l’annulation ; les autres écritures restent bloquées jusqu’à la fin du nettoyage et à la libération du bail.
 
-<a id="gdb-debugging"></a>
-
 ## Débogage distant avec GDB
 
 Choisissez comment le débogueur atteint votre programme Linux. Chaque voie nécessite des outils compatibles avec la cible et les symboles correspondants.
 
 | Voie | Connexion GDB | Console / Session pendant le débogage |
 | --- | --- | --- |
-| [Pont série](#gdb-serial-bridge) | GDB du poste → ChannelTerm → port série de la carte ; exemple Windows + WSL2 ci-dessous | Réservée à GDB jusqu’à restauration |
-| [Console série + TCP](#gdb-serial-tcp) | GDB du poste → réseau de la carte ; WSL2, Linux, Windows ou macOS avec GDB compatible | Disponible pour le shell et les journaux indépendants |
+| [Pont série](#pont-gdb-série--windows--wsl2) | GDB du poste → ChannelTerm → port série de la carte ; exemple Windows + WSL2 ci-dessous | Réservée à GDB jusqu’à restauration |
+| [Console série + TCP](#console-série-partagée--gdb-par-ethernet) | GDB du poste → réseau de la carte ; WSL2, Linux, Windows ou macOS avec GDB compatible | Disponible pour le shell et les journaux indépendants |
 | [GDB/MI géré](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP contrôle GDB ; Host, shell, outils et ELF dans un même Linux natif | Session choisie réservée pendant le débogage |
-
-<a id="gdb-serial-bridge"></a>
 
 ### Pont GDB série : Windows + WSL2
 
@@ -311,8 +352,6 @@ Conservez le pilote série Windows et la chaîne Linux : le périphérique séri
 4. Sous Windows, `channelterm gdb-list` ou `channelterm gdb-list --json` affichent les ports et états des ponts. Après GDB detach, confirmez le retour de la carte au shell, puis appelez `debug_bridge_restore` avec l’état TTY sauvegardé pour reprendre l’usage du terminal partagé.
 
 Pour ce pont série, l’IA peut publier ses commandes réelles et observations via `debug_bridge_report` dans le terminal attaché. Ces entrées sont étiquetées comme rapports IA, pas comme un enregistrement automatique complet de GDB.
-
-<a id="gdb-serial-tcp"></a>
 
 ### Console série partagée + GDB par Ethernet
 
@@ -370,11 +409,11 @@ le dépôt.
 
 ```powershell
 # Enregistrer et réutiliser un profil série.
-channelterm serial --port COM8 --baud 115200 --save board
-channelterm serial --profile board
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
 
 # Utiliser un autre config.toml pour cette opération.
-channelterm serial --config ./channelterm.toml --profile board
+channelterm serial --config ./channelterm.toml --profile imx6ull
 ```
 
 Les options courantes sont `--profile`, `--save`, `--config`, `--port` et `--baud`. Le Host MCP

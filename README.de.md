@@ -6,7 +6,7 @@
 
 ChannelTerm lässt Sie und Ihren KI-Client ein echtes serielles oder SSH-Terminal teilen. Lesen Sie dieselbe Geräteausgabe, verfolgen Sie KI-Terminalbefehle und bedienen Sie das Board abwechselnd. Es läuft unter Windows, Linux und macOS und bindet externe KI-Clients über MCP an.
 
-Mit GDB kann die KI Haltepunkte setzen, Linux-Programme schrittweise ausführen und Variablen prüfen. Verbinden Sie den seriellen Port unter Windows und starten Sie GDB in WSL2, oder behalten Sie die gemeinsame Konsole, während GDB das Board über Ethernet erreicht. [Debugging-Aufbau wählen](#gdb-debugging).
+Mit GDB kann die KI Haltepunkte setzen, Linux-Programme schrittweise ausführen und Variablen prüfen. Verbinden Sie den seriellen Port unter Windows und starten Sie GDB in WSL2, oder behalten Sie die gemeinsame Konsole, während GDB das Board über Ethernet erreicht. [Debugging-Aufbau wählen](#remote-debugging-mit-gdb).
 
 > Dieses Dokument ist der deutschsprachige Einstieg. Für Verhalten, Optionen und Kompatibilität
 > sind das englische [README](README.md), der aktuelle Quellcode und `channelterm --help`
@@ -26,7 +26,7 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-Jeder Client liest unabhängig; die KI verbraucht keine Ausgabe, die Sie beobachten. ChannelTerm zeigt KI-Terminaleingaben in Ihrem Terminal an; für externe Debugger gelten eigene [Sichtbarkeitsregeln](#gdb-debugging).
+Jeder Client liest unabhängig; die KI verbraucht keine Ausgabe, die Sie beobachten. ChannelTerm zeigt KI-Terminaleingaben in Ihrem Terminal an; für externe Debugger gelten eigene [Sichtbarkeitsregeln](#remote-debugging-mit-gdb).
 
 ## Möglichkeiten
 
@@ -35,6 +35,7 @@ Jeder Client liest unabhängig; die KI verbraucht keine Ausgabe, die Sie beobach
 - **Linux-Programme debuggen:** mit verwaltetem GDB, serieller Brücke oder Netzwerk-GDB.
 - **Dateien übertragen:** über die gemeinsame serielle Session mit SHA-256-Prüfung oder über eigene SFTP/SCP-Verbindungen.
 - **Mit einem Attach starten:** `channelterm serial PORT` kann den lokalen gemeinsamen Host automatisch erstellen.
+- **[Projekte trennen](#zwei-boards-parallel-debuggen)** – Verwalten Sie die seriellen und SSH-Sitzungen jedes Boards auf einem eigenen lokalen MCP-Host.
 
 ## Installation
 
@@ -109,12 +110,27 @@ channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-Alle gemeinsamen SSH- und seriellen Verbindungen nutzen `http://127.0.0.1:37099/mcp`. Die Boards bleiben erreichbar, wenn Sie das erste Fenster schließen. Belegt ein anderes Programm `37099`, meldet ChannelTerm einen Fehler.
+Gemeinsame SSH- und serielle Verbindungen nutzen standardmäßig `http://127.0.0.1:37099/mcp`. Die Boards bleiben erreichbar, wenn Sie das erste Fenster schließen. Belegt ein anderes Programm `37099`, meldet ChannelTerm einen Fehler.
 
 Zwei Fenster können denselben seriellen Port nutzen. Um `COM8` privat zu öffnen, schließen Sie zuerst die zugehörige gemeinsame Session mit `channelterm close SER-1` und öffnen den Port dann mit `--private`.
 
 `--label board` ist ein optionaler Anzeigename, keine Kennung. Andere Clients müssen `SER-1` oder die
 vollständige undurchsichtige Session-ID verwenden.
+
+So speichern Sie beim ersten Verbinden einen Namen. Passen Sie Port und Baudrate an. Verlassen Sie das Fenster mit `Ctrl+] q`. Der zweite Befehl tritt der Sitzung bei oder stellt die Verbindung erneut her.
+
+```bash
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
+```
+
+Auch beim ersten Speichern bleibt `default` unverändert. `--profile NAME` bleibt privat. Bei Wiederverwendung bleiben Name und Einstellungen erhalten. Die Statuszeilen zeigen Profil, `--label` oder nur den Port.
+
+```text
+SER-1 | imx6ull | COM8 | 115200
+SER-1 | board | COM8 | 115200
+SER-1 | COM8 | 115200
+```
 
 ### Häufige Abläufe
 
@@ -156,11 +172,6 @@ integrierten CLI-Clients lesen das lokale Benutzertoken automatisch. Der Host ka
 Entfernte Clients müssen seine erreichbare Adresse verwenden und dasselbe Token im
 `Authorization`-Header senden. Stellen Sie den Endpunkt nicht ohne TLS und zusätzliche
 Netzwerkzugriffskontrollen in einem nicht vertrauenswürdigen Netzwerk bereit.
-
-<a id="beispielabläufe"></a>
-<a id="embedded-linux-debugging"></a>
-<a id="die-ki-bedient-der-mensch-beobachtet"></a>
-<a id="der-mensch-greift-ein"></a>
 
 ## Ein gemeinsames Terminal in der Praxis
 
@@ -210,12 +221,48 @@ angezeigten Fingerabdruck und geben Sie `yes` ein, um seinen öffentlichen Schl�
 ```bash
 # Terminal 1: Shell öffnen, dann dort uname -a ausführen.
 channelterm ssh user@192.168.1.50
-
-# Terminal 2: dieselbe Shell beobachten und bedienen.
-channelterm attach SSH-1
 ```
 
+Kopieren Sie den angezeigten Befehl `Attach:` in ein zweites Terminal. Der Host vergibt die Nummer. Für andere Hosts ist die Adresse erforderlich. Private Verbindungen haben keinen Beitrittsbefehl.
+
 Ein autorisierter MCP-Client kann SSH mit Benutzername, Host und Port öffnen. Für eine private Shell verwenden Sie `channelterm ssh user@host --private`. Beide Modi nutzen die ChannelTerm-eigene Datei `ssh/known_hosts`. [SSH-Ablauf](docs/getting-started/ssh-terminal.md)
+
+## Zwei Boards parallel debuggen
+
+Board A bleibt auf dem Standard-Host an Port `37099`. Führen Sie für Board B jede Zeile in einem eigenen Terminal aus. Lassen Sie den ersten Befehl weiterlaufen und ersetzen Sie `COM9` und `board-b.example` durch den Anschluss und die Adresse von Board B.
+
+```bash
+channelterm mcp --transport http --listen 127.0.0.1:37999
+channelterm serial COM9 --baud 1500000 --save rk3588 --endpoint 37999
+channelterm ssh root@board-b.example -p 22 --endpoint 37999
+channelterm list --endpoint 37999
+```
+
+`--listen` startet den Host für B. `--endpoint 37999` wählt `http://127.0.0.1:37999/mcp`. `-p` gibt den SSH-Port des Boards an. Registrieren Sie beide Hosts per HTTP und laden Sie den KI-Client neu.
+
+```bash
+channelterm init --mcp --name imx6ull --endpoint 37099
+channelterm init --mcp --name rk3588 --endpoint 37999
+```
+
+Die Registrierung startet keinen Host. Installieren Sie die Skills einmal. Sie weisen die KI an, nur ein eindeutig bestätigtes Ziel zu wählen und bei Mehrdeutigkeit nachzufragen. Beide Hosts können dasselbe Profil sehen. [MCP](docs/getting-started/mcp-server.md#register-more-than-one-local-host)
+
+Prüfen Sie die Nummern mit `list`. Gibt es zweimal `SER-1`, zeigen Sie mit dem ersten Befehl die Auswahl an und brechen Sie mit `q` ab. Der zweite schließt nur die serielle Sitzung auf B für alle.
+
+```bash
+channelterm close SER-1
+channelterm close SER-1 --endpoint 37999
+```
+
+```text
+1  http://127.0.0.1:37099/mcp  SER-1  COM8  imx6ull  115200
+2  http://127.0.0.1:37999/mcp  SER-1  COM9  rk3588  1500000
+Select a session to close [1-2, q to cancel]
+```
+
+Wählen Sie in `channelterm mcp --stop` die Adresse `127.0.0.1:37999`, prüfen Sie die übrigen Sitzungen und bestätigen Sie. Alternativ verwenden Sie `channelterm mcp --stop --endpoint 37999`. A bleibt aktiv. `Ctrl+] q` verlässt nur das aktuelle gemeinsame Fenster.
+
+Nur verwaltbare lokale Hosts werden erkannt. Sitzungen, Nummern und Verlauf sind getrennt. Dasselbe Konto kann Token, Schlüssel und Einstellungen teilen. Getrennte Ports beschränken keine Geräteberechtigungen. [Lokale Hosts verwalten](docs/reference/cli.md#local-host-management)
 
 ## Dateien über SSH übertragen
 
@@ -236,8 +283,6 @@ jedoch eine von Terminal-Sessions unabhängige Verbindung. Das Ersetzen vorhande
 Dateiübertragungen über gemeinsame Terminal-Sessions verwenden ein kleines Linux-Shell-Protokoll.
 Separate SSH-Dateiverbindungen verwenden SFTP oder das klassische SCP.
 
-<a id="ki-dateien-und-lokale-steuerung"></a>
-
 ## Dateien über eine gemeinsame Session übertragen
 
 Dieselbe gemeinsame serielle Session kann auch reguläre Dateien und Verzeichnisse übertragen, ohne KI-Client oder separat installierten Übertragungsagenten auf dem Board. Drücken Sie in einem aktiven gemeinsamen `attach` zuerst `Ctrl+]` und dann `f`, um das geführte Sende-/Empfangsmenü zu öffnen. Verzeichnisse verwenden Standard-tar sowie bestätigte, gut abbrechbare Datenblöcke. Dieselben Vorgänge sind als Befehle verfügbar:
@@ -251,19 +296,15 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 
 Übertragungen benötigen eine wartende Linux-Shell und die im [Dateitransfer-Workflow](docs/getting-started/file-transfer.md) genannten Programme. Sie prüfen SHA-256 und wählen einen neuen Namen, statt ein vorhandenes Ziel zu überschreiben. Während einer Übertragung fragt `Ctrl+C` in einem gemeinsamen Attachment nach einer Abbruchbestätigung; andere Schreibzugriffe bleiben bis zur Bereinigung und Lease-Freigabe gesperrt.
 
-<a id="gdb-debugging"></a>
-
 ## Remote-Debugging mit GDB
 
 Wählen Sie, wie der Debugger Ihr Linux-Programm erreicht. Jeder Weg benötigt zielkompatible Werkzeuge und passende Symbole.
 
 | Weg | GDB-Verbindung | Konsole / Session während des Debuggings |
 | --- | --- | --- |
-| [Serielle Brücke](#gdb-serial-bridge) | Workstation-GDB → ChannelTerm → Board-Seriell; Windows/WSL2-Beispiel unten | Bis zur Wiederherstellung für GDB reserviert |
-| [Serielle Konsole + TCP](#gdb-serial-tcp) | Workstation-GDB → Board-Netzwerk; WSL2, Linux, Windows oder macOS mit kompatiblem GDB | Für unabhängige Shell-/Log-Arbeit verfügbar |
+| [Serielle Brücke](#serielle-gdb-brücke-windows--wsl2) | Workstation-GDB → ChannelTerm → Board-Seriell; Windows/WSL2-Beispiel unten | Bis zur Wiederherstellung für GDB reserviert |
+| [Serielle Konsole + TCP](#gemeinsame-serielle-konsole--gdb-über-ethernet) | Workstation-GDB → Board-Netzwerk; WSL2, Linux, Windows oder macOS mit kompatiblem GDB | Für unabhängige Shell-/Log-Arbeit verfügbar |
 | [Verwaltetes GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP steuert GDB; Host, Shell, Werkzeuge und ELF in einer nativen Linux-Umgebung | Ausgewählte Session während des Debuggings reserviert |
-
-<a id="gdb-serial-bridge"></a>
 
 ### Serielle GDB-Brücke: Windows + WSL2
 
@@ -309,8 +350,6 @@ Behalten Sie Windows-Treiber und Linux-Toolchain: Das serielle Gerät bleibt unt
 4. Unter Windows zeigen `channelterm gdb-list` und `channelterm gdb-list --json` Brückenports und Zustände. Prüfen Sie nach GDB detach, dass das Board wieder in der Shell ist, und rufen Sie `debug_bridge_restore` mit dem gesicherten TTY-Zustand auf, um das gemeinsame Terminal weiterzuverwenden.
 
 Bei dieser seriellen Brücke kann die KI tatsächliche Befehle und Beobachtungen mit `debug_bridge_report` im angehängten Terminal melden. Die Einträge sind als KI-Berichte gekennzeichnet, nicht als vollständiges automatisches GDB-Protokoll.
-
-<a id="gdb-serial-tcp"></a>
 
 ### Gemeinsame serielle Konsole + GDB über Ethernet
 
@@ -367,11 +406,11 @@ Authentifizierung von MCP-HTTP-Clients; geben Sie es nicht weiter und committen 
 
 ```powershell
 # Ein serielles Profil speichern und wiederverwenden.
-channelterm serial --port COM8 --baud 115200 --save board
-channelterm serial --profile board
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
 
 # Für diesen Vorgang eine andere config.toml verwenden.
-channelterm serial --config ./channelterm.toml --profile board
+channelterm serial --config ./channelterm.toml --profile imx6ull
 ```
 
 Häufige Optionen sind `--profile`, `--save`, `--config`, `--port` und `--baud`. Der MCP-Host

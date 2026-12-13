@@ -6,7 +6,7 @@
 
 ChannelTerm は、あなたと AI クライアントで実際のシリアル端末や SSH 端末を共有します。同じデバイス出力を読み、AI の端末コマンドを確認し、交代でボードを操作できます。Windows、Linux、macOS に対応し、MCP で外部 AI クライアントと接続します。
 
-GDB を使えば、AI にブレークポイント設定、Linux プログラムのステップ実行、変数確認を任せられます。Windows でシリアル接続して WSL2 で GDB を動かす構成や、共有コンソールを保ちつつ GDB が Ethernet を使う構成を選べます。[デバッグ構成を選ぶ](#gdb-debugging)。
+GDB を使えば、AI にブレークポイント設定、Linux プログラムのステップ実行、変数確認を任せられます。Windows でシリアル接続して WSL2 で GDB を動かす構成や、共有コンソールを保ちつつ GDB が Ethernet を使う構成を選べます。[デバッグ構成を選ぶ](#gdb-によるリモートデバッグ)。
 
 > この文書は日本語版の入口です。動作、オプション、互換性については、英語版
 > [README](README.md)、現在のソースコード、および `channelterm --help` が基準です。
@@ -25,7 +25,7 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-各クライアントは独立して読むため、AI が読んでも人間が見ている出力は消費されません。ChannelTerm は AI の端末書き込みを表示します。外部デバッガーには別の[表示範囲](#gdb-debugging)があります。
+各クライアントは独立して読むため、AI が読んでも人間が見ている出力は消費されません。ChannelTerm は AI の端末書き込みを表示します。外部デバッガーには別の[表示範囲](#gdb-によるリモートデバッグ)があります。
 
 ## できること
 
@@ -34,6 +34,7 @@ Serial device ---- Session
 - **Linux をデバッグ：**管理型 GDB、シリアルブリッジ、ネットワーク GDB を利用。
 - **ファイルを転送：**共有シリアル Session と SHA-256 検証、または独立した SFTP/SCP 接続。
 - **attach で開始：**`channelterm serial PORT` がローカル共有 Host を自動作成可能。
+- **[プロジェクトごとに環境を分ける](#2-台のボードを並行してデバッグする)**。ボードごとにローカル MCP Host を用意し、シリアルと SSH のセッションをまとめて管理できます。
 
 ## インストール
 
@@ -107,12 +108,27 @@ channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-共有の SSH 接続とシリアル接続はすべて `http://127.0.0.1:37099/mcp` を使います。最初のウィンドウを閉じても、ほかのウィンドウからボードを使えます。別のプログラムが `37099` を使用中ならエラーが表示されます。
+共有の SSH 接続とシリアル接続は既定で `http://127.0.0.1:37099/mcp` を使います。最初のウィンドウを閉じても、ほかのウィンドウからボードを使えます。別のプログラムが `37099` を使用中ならエラーが表示されます。
 
 同じシリアルポートを複数のウィンドウで共有できます。`COM8` を専有するには、まず `channelterm close SER-1` で対応する共有接続を閉じてから `--private` で開きます。
 
 `--label board` は任意の表示名であり、識別子ではありません。他のクライアントは `SER-1` または
 完全な Session ID を使用します。
+
+初回に別名を保存するには、次の例のポートとボーレートを実機に合わせます。`Ctrl+] q` で離れ、2 行目で元のセッションに参加します。終了済みなら再接続します。
+
+```bash
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
+```
+
+初回も `default` を自動設定せず、既存値を維持します。`--profile NAME` は従来どおり非共有です。再利用時は元の名前と通信設定が残ります。下部の表示例は順に別名、`--label` 指定、ポートのみです。
+
+```text
+SER-1 | imx6ull | COM8 | 115200
+SER-1 | board | COM8 | 115200
+SER-1 | COM8 | 115200
+```
 
 ### よく使うワークフロー
 
@@ -153,11 +169,6 @@ HTTP Host は Bearer token を必要とし、既定ではループバックだ�
 こともできますが、リモートクライアントは Host の到達可能な LAN アドレスを使用し、
 `Authorization` ヘッダーで同じ token を送信する必要があります。TLS と追加のネットワークアクセス
 制御なしで信頼できないネットワークへ公開しないでください。
-
-<a id="ワークフローの例"></a>
-<a id="組み込み-linux-のデバッグ"></a>
-<a id="ai-が操作し人間が観察する"></a>
-<a id="人間が介入する"></a>
 
 ## 共有端末の実例
 
@@ -206,12 +217,48 @@ root@board.example:2222  vendor_key
 ```bash
 # 端末 1：シェルを開き、そのプロンプトで uname -a を実行します。
 channelterm ssh user@192.168.1.50
-
-# 端末 2：同じシェルの出力を確認し、操作します。
-channelterm attach SSH-1
 ```
 
+別の端末で接続時の `Attach:` コマンドをコピーして実行します。番号は Host が割り当て、既定以外ではアドレスも必要です。非共有接続では参加コマンドは表示されません。
+
 認証済みの MCP クライアントはユーザー名、ホスト、ポートを指定して SSH 接続を開けます。自分だけで使うには `channelterm ssh user@host --private` を実行します。どちらも ChannelTerm 専用の `ssh/known_hosts` を使います。 [SSH ワークフロー](docs/getting-started/ssh-terminal.md)
+
+## 2 台のボードを並行してデバッグする
+
+ボード A は既定のポート `37099` の Host を引き続き使います。ボード B 用に、次のコマンドをそれぞれ別のターミナルで実行します。最初のコマンドは起動したままにし、`COM9` と `board-b.example` はボード B のポートとアドレスに置き換えてください。
+
+```bash
+channelterm mcp --transport http --listen 127.0.0.1:37999
+channelterm serial COM9 --baud 1500000 --save rk3588 --endpoint 37999
+channelterm ssh root@board-b.example -p 22 --endpoint 37999
+channelterm list --endpoint 37999
+```
+
+`--listen` で B の Host を起動し、`--endpoint 37999` で `http://127.0.0.1:37999/mcp` を選びます。`-p` はボード側の SSH ポートです。両方を同じ AI クライアントで使うには HTTP で登録し、再読み込みします。
+
+```bash
+channelterm init --mcp --name imx6ull --endpoint 37099
+channelterm init --mcp --name rk3588 --endpoint 37999
+```
+
+登録しても Host は起動しません。Skills は 1 組だけ導入します。確認できた候補が 1 件なら選択し、複数ならユーザーに確認するよう AI に指示します。両方から同じ設定が見える場合があります。 [MCP](docs/getting-started/mcp-server.md#register-more-than-one-local-host)
+
+番号は `list` で確認します。両方に `SER-1` がある場合、1 行目で候補を確認して `q` で取り消します。2 行目は B のシリアル接続だけを全員分閉じます。
+
+```bash
+channelterm close SER-1
+channelterm close SER-1 --endpoint 37999
+```
+
+```text
+1  http://127.0.0.1:37099/mcp  SER-1  COM8  imx6ull  115200
+2  http://127.0.0.1:37999/mcp  SER-1  COM9  rk3588  1500000
+Select a session to close [1-2, q to cancel]
+```
+
+`channelterm mcp --stop` で `127.0.0.1:37999` を選び、残るセッションを確認して停止します。代わりに `channelterm mcp --stop --endpoint 37999` でも停止できます。A は動作を続けます。`Ctrl+] q` は現在の共有画面を離れるだけです。
+
+検出対象は管理可能なローカル Host のみです。セッション、番号、履歴は個別ですが、同じアカウントではトークン、鍵、設定を共有する場合があります。ポートを分けても機器へのアクセス権は分離されません。 [ローカル Host の管理](docs/reference/cli.md#local-host-management)
 
 ## SSH 経由のファイル転送
 
@@ -231,8 +278,6 @@ SSH と同じ鍵・パスワード認証とホスト検証を使い、端末 Ses
 共有端末 Session 経由のファイル転送は小規模な Linux-shell プロトコルを使用します。
 独立した SSH ファイル接続は SFTP または従来の SCP を使用します。
 
-<a id="aiファイルローカル操作"></a>
-
 ## 共有 Session でのファイル転送
 
 同じ共有シリアル Session で通常のファイルやディレクトリも転送でき、AI クライアントや別途インストールするボード側の転送エージェントは不要です。実行中の共有 `attach` で `Ctrl+]`、続けて `f` を押すと、ガイド付き送受信メニューが開きます。ディレクトリには標準 tar と、確認応答を伴いキャンセルしやすいチャンク転送を使用します。同じ操作はコマンドでも実行できます。
@@ -246,19 +291,15 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 
 転送には、待機中の Linux シェルと[ファイル転送ガイド](docs/getting-started/file-transfer.md)に記載されたツールが必要です。SHA-256 を検証し、既存の宛先を上書きせず新しい名前を選びます。転送中に共有アタッチメントで `Ctrl+C` を押すとキャンセルの確認が表示されます。後処理がリースを解放するまで、他の書き込みはブロックされます。
 
-<a id="gdb-debugging"></a>
-
 ## GDB によるリモートデバッグ
 
 デバッガーから Linux プログラムへの接続方式を選びます。いずれもターゲット対応ツールと一致するシンボルが必要です。
 
 | 方式 | GDB の接続経路 | デバッグ中のコンソール／Session |
 | --- | --- | --- |
-| [シリアルブリッジ](#gdb-serial-bridge) | ワークステーション GDB → ChannelTerm → ボードのシリアル；下記は Windows + WSL2 の例 | 復元まで GDB が占有 |
-| [シリアルコンソール + TCP](#gdb-serial-tcp) | ワークステーション GDB → ボードのネットワーク；対応 GDB があれば WSL2、Linux、Windows、macOS | 独立したシェル／ログ操作に利用可能 |
+| [シリアルブリッジ](#シリアル-gdb-ブリッジwindows--wsl2) | ワークステーション GDB → ChannelTerm → ボードのシリアル；下記は Windows + WSL2 の例 | 復元まで GDB が占有 |
+| [シリアルコンソール + TCP](#共有シリアルコンソール--ethernet-経由の-gdb) | ワークステーション GDB → ボードのネットワーク；対応 GDB があれば WSL2、Linux、Windows、macOS | 独立したシェル／ログ操作に利用可能 |
 | [管理型 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP が GDB を操作；Host、シェル、ツール、ELF は同一ネイティブ Linux 環境 | 選択した Session をデバッグ中は占有 |
-
-<a id="gdb-serial-bridge"></a>
 
 ### シリアル GDB ブリッジ：Windows + WSL2
 
@@ -304,8 +345,6 @@ Windows のシリアルドライバーと Linux ツールチェーンをその�
 4. Windows で `channelterm gdb-list` または `channelterm gdb-list --json` を使い、ブリッジのポートと状態を確認します。GDB detach 後、ボードがシェルに戻ったことを確認して保存した TTY 状態で `debug_bridge_restore` を呼び出し、共有端末の利用を再開します。
 
 このシリアルブリッジでは、AI が実際のコマンドや観測結果を `debug_bridge_report` で接続中の端末に報告できます。AI レポートと明示され、GDB の完全な自動記録ではありません。
-
-<a id="gdb-serial-tcp"></a>
 
 ### 共有シリアルコンソール + Ethernet 経由の GDB
 
@@ -362,11 +401,11 @@ ChannelTerm が管理するデバイス識別状態です。`http-auth-token` �
 
 ```powershell
 # シリアル Profile を保存して再利用します。
-channelterm serial --port COM8 --baud 115200 --save board
-channelterm serial --profile board
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
 
 # この操作で別の config.toml を使用します。
-channelterm serial --config ./channelterm.toml --profile board
+channelterm serial --config ./channelterm.toml --profile imx6ull
 ```
 
 主なオプションは `--profile`、`--save`、`--config`、`--port`、`--baud` です。MCP Host は

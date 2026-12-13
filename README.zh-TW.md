@@ -6,7 +6,7 @@
 
 ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：讀取相同的裝置輸出、查看 AI 的終端機命令，並輪流操作開發板。支援 Windows、Linux 與 macOS，透過 MCP 接入外部 AI 用戶端。
 
-也可以讓 AI 使用 GDB 設定中斷點、逐步執行 Linux 程式、檢查變數。Windows 連序列埠、WSL2 跑 GDB；或保留共享序列埠主控台，讓 GDB 走開發板網路。[選擇除錯方案](#gdb-debugging)。
+也可以讓 AI 使用 GDB 設定中斷點、逐步執行 Linux 程式、檢查變數。Windows 連序列埠、WSL2 跑 GDB；或保留共享序列埠主控台，讓 GDB 走開發板網路。[選擇除錯方案](#使用-gdb-遠端除錯)。
 
 > 本文是繁體中文入口。行為、參數與相容性以英文 [README](README.md)、目前原始碼及
 > `channelterm --help` 為準。
@@ -25,7 +25,7 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-各用戶端獨立讀取輸出，AI 的讀取不會消耗你正在看的資料。ChannelTerm 會在已連接終端機中顯示 AI 的終端機寫入；外部除錯器輸出的[顯示範圍](#gdb-debugging)另有說明。
+各用戶端獨立讀取輸出，AI 的讀取不會消耗你正在看的資料。ChannelTerm 會在已連接終端機中顯示 AI 的終端機寫入；外部除錯器輸出的[顯示範圍](#使用-gdb-遠端除錯)另有說明。
 
 ## 支援的能力
 
@@ -34,6 +34,7 @@ Serial device ---- Session
 - **除錯 Linux 程式：**支援託管 GDB、序列埠橋接或網路 GDB 流程。
 - **傳輸檔案：**透過共享序列埠 Session 傳輸並驗證 SHA-256，也可使用獨立的 SFTP/SCP 連線。
 - **一條命令接入：**`channelterm serial PORT` 可自動建立本機共享 Host。
+- **[同時為多塊開發板除錯](#同時為兩塊開發板除錯)**，用不同連接埠的本機 MCP Host 分開管理各專案的序列埠和 SSH 工作階段。
 
 ## 安裝
 
@@ -102,11 +103,26 @@ channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-所有共用的 SSH 和序列埠都使用 `http://127.0.0.1:37099/mcp`。關掉第一個視窗後，其他視窗仍可使用這些開發板。若其他程式佔用 `37099`，ChannelTerm 會顯示錯誤。
+共用 SSH 和序列埠連線預設使用 `http://127.0.0.1:37099/mcp`。關掉第一個視窗後，其他視窗仍可使用這些開發板。若其他程式佔用 `37099`，ChannelTerm 會顯示錯誤。
 
 兩個視窗可以共用同一個序列埠。若要獨佔 `COM8`，先用 `channelterm close SER-1` 關閉對應的共用連線，再用 `--private` 開啟。
 
 `--label board` 只是選用顯示名稱，不是識別碼。其他用戶端應使用 `SER-1` 或完整 Session ID。
+
+首次連線時可以用以下指令儲存別名。請替換連接埠和鮑率。按 `Ctrl+] q` 離開視窗，再執行第二行加入原工作階段，或在結束後重新連線。
+
+```bash
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
+```
+
+首次儲存不會自動設定 `default`，既有值維持不變。`--profile NAME` 仍為私人連線。共用原連線會保留名稱和實際設定。底欄範例依序顯示別名、`--label` 指定的名稱及未命名的連接埠。
+
+```text
+SER-1 | imx6ull | COM8 | 115200
+SER-1 | board | COM8 | 115200
+SER-1 | COM8 | 115200
+```
 
 ### 常用方式
 
@@ -145,11 +161,6 @@ HTTP Host 需要 Bearer token，預設僅監聽回環位址。內建 CLI 會讀�
 [監聽受信任的區域網路](docs/getting-started/mcp-server.md#listen-on-a-lan)，遠端用戶端必須使用 Host
 可連線的區域網路位址，並透過 `Authorization` 標頭傳送相同的 token。請勿將沒有 TLS 與額外
 網路存取控制保護的端點直接暴露到不受信任的網路。
-
-<a id="使用情境"></a>
-<a id="嵌入式-linux-除錯"></a>
-<a id="ai-操作人類觀察"></a>
-<a id="人類介入"></a>
 
 ## 共用終端機實際範例
 
@@ -197,12 +208,48 @@ Agent 可以用 `terminal_list_ssh_targets` 查看同一份板子清單。需要
 ```bash
 # 終端機 1：開啟 shell，在遠端提示符下執行 uname -a。
 channelterm ssh user@192.168.1.50
-
-# 終端機 2：查看並使用同一個 shell。
-channelterm attach SSH-1
 ```
 
+在另一個終端機複製執行畫面上的 `Attach:` 指令。編號由目前的 Host 分配，非預設 Host 須附位址。私人連線不提供加入指令。
+
 已授權的 MCP 用戶端可以指定使用者名稱、主機和連接埠來開啟 SSH。只想自己使用時，執行 `channelterm ssh user@host --private`。兩種模式都使用 ChannelTerm 自己的 `ssh/known_hosts` 記住開發板的身分。 [SSH 使用流程](docs/getting-started/ssh-terminal.md)
+
+## 同時為兩塊開發板除錯
+
+開發板 A 繼續使用預設連接埠 `37099`。開發板 B 使用另一個 Host。請在三個終端機中分別執行下列指令，讓第一個指令持續執行，並將 `COM9` 和 `board-b.example` 換成開發板 B 的序列埠和位址。
+
+```bash
+channelterm mcp --transport http --listen 127.0.0.1:37999
+channelterm serial COM9 --baud 1500000 --save rk3588 --endpoint 37999
+channelterm ssh root@board-b.example -p 22 --endpoint 37999
+channelterm list --endpoint 37999
+```
+
+`--listen` 啟動 B 的 Host，`--endpoint 37999` 選取 `http://127.0.0.1:37999/mcp`，`-p` 指定開發板的 SSH 連接埠。要在同一個 AI 用戶端使用兩台 Host，分別選 HTTP 註冊，再重新載入用戶端。
+
+```bash
+channelterm init --mcp --name imx6ull --endpoint 37099
+channelterm init --mcp --name rk3588 --endpoint 37999
+```
+
+註冊不會啟動 Host。Skills 只需安裝一套，引導 AI 在確認唯一目標後自動選取，有歧義時先詢問。兩台 Host 可能看見相同的設定檔。 [MCP](docs/getting-started/mcp-server.md#register-more-than-one-local-host)
+
+編號以 `list` 為準。兩邊都有 `SER-1` 時，先執行第一行查看候選，輸入 `q` 取消。第二行只關閉 B 的序列埠，所有共用此連線的視窗都會中斷。
+
+```bash
+channelterm close SER-1
+channelterm close SER-1 --endpoint 37999
+```
+
+```text
+1  http://127.0.0.1:37099/mcp  SER-1  COM8  imx6ull  115200
+2  http://127.0.0.1:37999/mcp  SER-1  COM9  rk3588  1500000
+Select a session to close [1-2, q to cancel]
+```
+
+執行 `channelterm mcp --stop`，選擇 `127.0.0.1:37999`，核對剩餘工作階段後確認。也可直接執行 `channelterm mcp --stop --endpoint 37999`，兩者擇一。A 保持連線。`Ctrl+] q` 只離開目前的共用視窗。
+
+自動探索僅限可管理的本機 Host。工作階段、編號和歷程各自獨立，同一帳號仍可能共用權杖、金鑰和設定。分開連接埠無法限制裝置存取權。 [本機 Host 管理](docs/reference/cli.md#local-host-management)
 
 ## 透過 SSH 傳輸檔案
 
@@ -221,8 +268,6 @@ channelterm scp user@192.168.1.50 put ./release /tmp/release --recursive
 
 透過共用終端 Session 傳輸檔案使用輕量的 Linux-shell 協定。獨立 SSH 檔案連線使用 SFTP 或傳統 SCP。
 
-<a id="ai檔案與本機控制"></a>
-
 ## 透過共用 Session 傳輸檔案
 
 同一個共用序列埠 Session 也能傳輸一般檔案與目錄，無需 AI 用戶端，也無需在板端另行安裝傳輸代理。在執行中的共用 `attach` 中，先按 `Ctrl+]`，再按 `f`，即可開啟引導式傳送/接收選單。目錄傳輸使用標準 tar 與帶確認、便於取消的資料區塊；相同操作也能透過命令完成：
@@ -236,19 +281,15 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 
 傳輸需要閒置的 Linux shell，以及[檔案傳輸流程](docs/getting-started/file-transfer.md)列出的工具。傳輸會驗證 SHA-256，並選擇新名稱以避免覆寫既有目標。傳輸期間，在共用附件中按 `Ctrl+C` 會詢問是否取消；清理完成並釋放租約前，其他寫入者仍被阻擋。
 
-<a id="gdb-debugging"></a>
-
 ## 使用 GDB 遠端除錯
 
 依照除錯器到 Linux 程式的連線方式選擇方案。各方案均需使用相容目標的工具與相符的符號。
 
 | 方案 | GDB 連線路徑 | 除錯時的主控台／Session |
 | --- | --- | --- |
-| [序列埠橋接](#gdb-serial-bridge) | 工作站 GDB → ChannelTerm → 板端序列埠；下方以 Windows + WSL2 為例 | 由 GDB 占用，還原後繼續使用 |
-| [序列埠主控台 + TCP](#gdb-serial-tcp) | 工作站 GDB → 板端網路；WSL2、Linux、Windows、macOS 均可使用相容的 GDB | 可繼續進行獨立的 shell／日誌操作 |
+| [序列埠橋接](#序列埠-gdb-橋接windows--wsl2) | 工作站 GDB → ChannelTerm → 板端序列埠；下方以 Windows + WSL2 為例 | 由 GDB 占用，還原後繼續使用 |
+| [序列埠主控台 + TCP](#共享序列埠主控台--網路-gdb-除錯) | 工作站 GDB → 板端網路；WSL2、Linux、Windows、macOS 均可使用相容的 GDB | 可繼續進行獨立的 shell／日誌操作 |
 | [託管 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP 工具控制 GDB；Host、shell、工具與 ELF 須在同一原生 Linux 環境 | 所選 Session 在除錯期間被占用 |
-
-<a id="gdb-serial-bridge"></a>
 
 ### 序列埠 GDB 橋接：Windows + WSL2
 
@@ -294,8 +335,6 @@ flowchart LR
 4. 在 Windows 上用 `channelterm gdb-list` 或 `channelterm gdb-list --json` 查看橋接連接埠與狀態。GDB detach 後，確認板端已返回 shell，再帶入儲存的 TTY 狀態呼叫 `debug_bridge_restore`，恢復共享終端機使用。
 
 使用此序列埠橋接時，AI 可透過 `debug_bridge_report` 將實際執行的命令與觀察結果回報到已連接終端機，方便你跟隨除錯。這些內容明確標記為 AI 報告，並非完整的 GDB 自動操作紀錄。
-
-<a id="gdb-serial-tcp"></a>
 
 ### 共享序列埠主控台 + 網路 GDB 除錯
 
@@ -351,11 +390,11 @@ Session Host 擁有連線並管理 Session 生命週期。Serial 或 SSH Transpo
 
 ```powershell
 # 儲存並重複使用序列埠 Profile。
-channelterm serial --port COM8 --baud 115200 --save board
-channelterm serial --profile board
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
 
 # 本次操作使用另一個 config.toml。
-channelterm serial --config ./channelterm.toml --profile board
+channelterm serial --config ./channelterm.toml --profile imx6ull
 ```
 
 常用參數包括 `--profile`、`--save`、`--config`、`--port` 與 `--baud`；MCP Host 也支援

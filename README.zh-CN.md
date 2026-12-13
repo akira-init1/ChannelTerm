@@ -6,7 +6,7 @@
 
 ChannelTerm 让你和 AI 客户端共享真实的串口或 SSH 终端：读取同一份设备输出、看到 AI 的终端命令，并轮流操作开发板。支持 Windows、Linux 和 macOS，通过 MCP 接入外部 AI 客户端。
 
-也可以让 AI 使用 GDB 设置断点、单步执行 Linux 程序、检查变量。Windows 连串口、WSL2 跑 GDB；或者保留共享串口控制台，让 GDB 走开发板网口。[选择调试方案](#gdb-debugging)。
+也可以让 AI 使用 GDB 设置断点、单步执行 Linux 程序、检查变量。Windows 连串口、WSL2 跑 GDB；或者保留共享串口控制台，让 GDB 走开发板网口。[选择调试方案](#使用-gdb-远程调试)。
 
 > 本文是简体中文入口。行为、参数和兼容性以英文 [README](README.md)、当前源码及
 > `channelterm --help` 为准。
@@ -25,7 +25,7 @@ Serial device ---- Session
                          +---- AI / MCP client
 ```
 
-各客户端独立读取输出，AI 的读取不会消耗你正在看的数据。ChannelTerm 会在已连接终端中显示 AI 的终端写入；外部调试器输出的[显示范围](#gdb-debugging)另有说明。
+各客户端独立读取输出，AI 的读取不会消耗你正在看的数据。ChannelTerm 会在已连接终端中显示 AI 的终端写入；外部调试器输出的[显示范围](#使用-gdb-远程调试)另有说明。
 
 ## 支持的能力
 
@@ -34,6 +34,7 @@ Serial device ---- Session
 - **调试 Linux 程序：**支持托管 GDB、串口桥接或网口 GDB 流程。
 - **传输文件：**通过共享串口 Session 传输并校验 SHA-256，也可使用独立的 SFTP/SCP 连接。
 - **一条命令接入：**`channelterm serial PORT` 可自动创建本地共享 Host。
+- **[并行调试多块开发板](#同时调试两块开发板)**，用不同端口的本地 MCP Host 分开管理各项目的串口和 SSH 会话。
 
 ## 安装
 
@@ -102,11 +103,26 @@ channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
 Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
 ```
 
-所有共享的 SSH 和串口都用 `http://127.0.0.1:37099/mcp`。关掉第一个窗口，其他窗口仍能使用这些板子。如果别的程序占了 `37099`，ChannelTerm 会报错。
+共享 SSH 和串口连接默认使用 `http://127.0.0.1:37099/mcp`。关掉第一个窗口，其他窗口仍能使用这些板子。如果别的程序占了 `37099`，ChannelTerm 会报错。
 
 两个窗口可以共用一个串口。想把 `COM8` 改成自己独占，先用 `channelterm close SER-1` 关闭对应的共享连接，再用 `--private` 打开。
 
 `--label board` 只是可选显示名称，不是标识符。其他客户端应使用 `SER-1` 或完整 Session ID。
+
+首次连接时可以用下面的命令保存别名。把端口和波特率换成实际值。按 `Ctrl+] q` 离开窗口，再运行第二条命令加入原会话，或在原会话关闭后重新连接。
+
+```bash
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
+```
+
+首次保存不自动指定 `default`，已有值保持不变。`--profile NAME` 仍为私有连接。复用会话会保留原名称和实际参数。以下底栏依次显示别名、`--label` 指定的名称和没有别名的端口。
+
+```text
+SER-1 | imx6ull | COM8 | 115200
+SER-1 | board | COM8 | 115200
+SER-1 | COM8 | 115200
+```
 
 ### 常用玩法
 
@@ -145,11 +161,6 @@ HTTP Host 需要 Bearer token，默认只监听回环地址。内置 CLI 会读�
 [监听受信任的局域网](docs/getting-started/mcp-server.md#listen-on-a-lan)，远程客户端必须使用 Host
 可达的局域网地址，并通过 `Authorization` 请求头发送相同的 token。不要把未经 TLS 和额外网络
 访问控制保护的端点直接暴露到不可信网络。
-
-<a id="使用场景"></a>
-<a id="嵌入式-linux-调试"></a>
-<a id="ai-操作人类观察"></a>
-<a id="人类介入"></a>
 
 ## 共享终端实际示例
 
@@ -197,12 +208,48 @@ Agent 可以用 `terminal_list_ssh_targets` 查同一份板子列表。需要你
 ```bash
 # 终端 1：打开 shell，在远端提示符下运行 uname -a。
 channelterm ssh user@192.168.1.50
-
-# 终端 2：查看并使用同一个 shell。
-channelterm attach SSH-1
 ```
 
+在另一个终端复制运行连接后显示的 `Attach:` 命令。编号由当前 Host 分配，非默认 Host 要带地址。私有连接不提供加入命令。
+
 已授权的 MCP 客户端可以用用户名、主机和端口发起 SSH。只想自己用时，运行 `channelterm ssh user@host --private`。两种模式都用 ChannelTerm 自己的 `ssh/known_hosts` 记住板子的身份。 [SSH 使用流程](docs/getting-started/ssh-terminal.md)
+
+## 同时调试两块开发板
+
+板子 A 继续使用默认 Host（`37099`）。为板子 B 启动第二个 Host，再分别连接串口和 SSH。每条命令单独开一个终端运行，保持第一个终端开启。请将 `COM9` 和 `board-b.example` 换成板子 B 的串口和地址。
+
+```bash
+channelterm mcp --transport http --listen 127.0.0.1:37999
+channelterm serial COM9 --baud 1500000 --save rk3588 --endpoint 37999
+channelterm ssh root@board-b.example -p 22 --endpoint 37999
+channelterm list --endpoint 37999
+```
+
+`--listen` 启动 B 的 Host，`--endpoint 37999` 选中 `http://127.0.0.1:37999/mcp`，`-p` 指定板端 SSH 端口。要在同一个 AI 客户端使用两台 Host，分别选择 HTTP 注册，然后重新加载客户端。
+
+```bash
+channelterm init --mcp --name imx6ull --endpoint 37099
+channelterm init --mcp --name rk3588 --endpoint 37999
+```
+
+注册不会启动 Host。Skills 只需安装一套，指引 AI 在目标唯一且核实后自动选择，有歧义时先询问。两个 Host 可能看到同一份保存配置。 [MCP](docs/getting-started/mcp-server.md#register-more-than-one-local-host)
+
+编号以 `list` 为准。两边都有 `SER-1` 时，运行第一条命令查看候选，输入 `q` 取消。第二条只关闭 B 的串口，所有共享该串口的窗口都会断开。
+
+```bash
+channelterm close SER-1
+channelterm close SER-1 --endpoint 37999
+```
+
+```text
+1  http://127.0.0.1:37099/mcp  SER-1  COM8  imx6ull  115200
+2  http://127.0.0.1:37999/mcp  SER-1  COM9  rk3588  1500000
+Select a session to close [1-2, q to cancel]
+```
+
+运行 `channelterm mcp --stop`，选择 `127.0.0.1:37999`，核对剩余会话后确认。也可直接运行 `channelterm mcp --stop --endpoint 37999`，两种方式任选一种。A 保持在线。`Ctrl+] q` 只离开当前共享窗口。
+
+自动发现仅限支持管理的本机 Host。各自的会话、编号和历史独立，同一账号仍可能共用令牌、密钥和配置。端口分开不能限制设备访问权限。 [本机 Host 管理](docs/reference/cli.md#local-host-management)
 
 ## 通过 SSH 传输文件
 
@@ -221,8 +268,6 @@ channelterm scp user@192.168.1.50 put ./release /tmp/release --recursive
 
 通过共享终端 Session 传输文件使用轻量的 Linux-shell 协议。独立 SSH 文件连接使用 SFTP 或传统 SCP。
 
-<a id="ai文件与本地控制"></a>
-
 ## 通过共享 Session 传输文件
 
 同一个共享串口 Session 也可以传输普通文件和目录，无需 AI 客户端，也无需在板端另行安装传输代理。在正在运行的共享 `attach` 中，先按 `Ctrl+]`，再按 `f`，即可打开引导式发送/接收菜单。目录传输使用标准 tar 和带确认、便于取消的数据分块；同样的操作也可通过命令完成：
@@ -236,19 +281,15 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 
 传输需要空闲的 Linux shell，以及[文件传输流程](docs/getting-started/file-transfer.md)列出的工具。传输会校验 SHA-256，并选择新名称以避免覆盖已有目标。传输期间，在共享附件中按 `Ctrl+C` 会询问是否取消；清理完成并释放租约前，其他写入者仍被阻止。
 
-<a id="gdb-debugging"></a>
-
 ## 使用 GDB 远程调试
 
 按调试器到 Linux 程序的连接方式选择方案。各方案均需使用兼容目标的工具和匹配的符号。
 
 | 方案 | GDB 连接路径 | 调试时的控制台／Session |
 | --- | --- | --- |
-| [串口桥接](#gdb-serial-bridge) | 工作站 GDB → ChannelTerm → 板端串口；下方以 Windows + WSL2 为例 | 由 GDB 占用，恢复后继续使用 |
-| [串口控制台 + TCP](#gdb-serial-tcp) | 工作站 GDB → 板端网口；WSL2、Linux、Windows、macOS 均可使用兼容的 GDB | 可继续进行独立的 shell／日志操作 |
+| [串口桥接](#串口-gdb-桥接windows--wsl2) | 工作站 GDB → ChannelTerm → 板端串口；下方以 Windows + WSL2 为例 | 由 GDB 占用，恢复后继续使用 |
+| [串口控制台 + TCP](#共享串口控制台--网口-gdb-调试) | 工作站 GDB → 板端网口；WSL2、Linux、Windows、macOS 均可使用兼容的 GDB | 可继续进行独立的 shell／日志操作 |
 | [托管 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP 工具控制 GDB；Host、shell、工具和 ELF 须在同一原生 Linux 环境 | 所选 Session 在调试期间被占用 |
-
-<a id="gdb-serial-bridge"></a>
 
 ### 串口 GDB 桥接：Windows + WSL2
 
@@ -294,8 +335,6 @@ flowchart LR
 4. 在 Windows 上用 `channelterm gdb-list` 或 `channelterm gdb-list --json` 查看桥接端口与状态。GDB detach 后，确认板端已返回 shell，再携带保存的 TTY 状态调用 `debug_bridge_restore`，恢复共享终端使用。
 
 使用此串口桥接时，AI 可通过 `debug_bridge_report` 将实际执行的命令和观察结果报告到已连接终端，方便你跟随调试。这些内容明确标记为 AI 报告，并非完整的 GDB 自动操作记录。
-
-<a id="gdb-serial-tcp"></a>
 
 ### 共享串口控制台 + 网口 GDB 调试
 
@@ -351,11 +390,11 @@ Session Host 拥有连接并管理 Session 生命周期。Serial 或 SSH Transpo
 
 ```powershell
 # 保存并复用串口 Profile。
-channelterm serial --port COM8 --baud 115200 --save board
-channelterm serial --profile board
+channelterm serial COM8 --baud 115200 --save imx6ull
+channelterm serial imx6ull
 
 # 本次操作使用另一个 config.toml。
-channelterm serial --config ./channelterm.toml --profile board
+channelterm serial --config ./channelterm.toml --profile imx6ull
 ```
 
 常用参数包括 `--profile`、`--save`、`--config`、`--port` 和 `--baud`；MCP Host 还支持
