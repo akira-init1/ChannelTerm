@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -107,6 +106,8 @@ func removeHostRecord(path string, expected hostRecord) {
 	}
 }
 
+func hostConnectionRefused(err error) bool { return errors.Is(err, hostRefusedError) }
+
 // inspectHost never starts a process or uses the legacy destructive stop verb.
 // The TLS operator channel authenticates both peers before exchanging a bearer.
 func inspectHost(ctx context.Context, endpoint string) (hostView, error) {
@@ -121,7 +122,7 @@ func inspectHost(ctx context.Context, endpoint string) (hostView, error) {
 		if ctx.Err() != nil {
 			return hostView{}, ctx.Err()
 		}
-		if !errors.Is(err, syscall.ECONNREFUSED) {
+		if !hostConnectionRefused(err) {
 			if _, probeErr := localHostRequest(ctx, u.Host, sshSetupMessage{Kind: "probe"}); probeErr == nil {
 				return hostView{}, errors.New("wrong MCP path or older Host without instance verification; check the URL or exit from its original window")
 			}
@@ -171,7 +172,7 @@ func discoverHosts(ctx context.Context) ([]hostView, error) {
 		}
 		view, err := inspectHost(ctx, r.endpoint())
 		if err != nil {
-			if errors.Is(err, syscall.ECONNREFUSED) {
+			if hostConnectionRefused(err) {
 				removeHostRecord(path, r)
 				continue
 			}
@@ -191,7 +192,7 @@ func discoverHosts(ctx context.Context) ([]hostView, error) {
 		view, err := inspectHost(ctx, defaultMCPEndpoint)
 		if err == nil {
 			hosts = append(hosts, view)
-		} else if !errors.Is(err, syscall.ECONNREFUSED) {
+		} else if !hostConnectionRefused(err) {
 			problems = append(problems, fmt.Errorf("%s: %w", defaultMCPEndpoint, err))
 		}
 	}

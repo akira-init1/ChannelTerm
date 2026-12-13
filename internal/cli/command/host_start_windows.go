@@ -1,10 +1,15 @@
 package command
 
 import (
-	"golang.org/x/sys/windows"
 	"os/exec"
 	"syscall"
+
+	"golang.org/x/sys/windows"
 )
+
+// Windows TCP dial errors wrap a Winsock code. The generic syscall
+// constant is a different value and would leave stale Hosts in discovery.
+const hostRefusedError = windows.WSAECONNREFUSED
 
 // A persistent Host must survive closing the originating Windows console.
 func detachHostProcess(cmd *exec.Cmd) {

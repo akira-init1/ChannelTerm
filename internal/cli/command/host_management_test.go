@@ -4,13 +4,15 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/akira-init1/ChannelTerm/internal/core/app"
-	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
 func TestHostSelection(t *testing.T) {
@@ -120,6 +122,30 @@ func TestManagementOptions(t *testing.T) {
 	for _, args := range [][]string{{"close"}, {"close", "SSH-1", "--endpoint", "http://192.0.2.1:37999/mcp"}, {"mcp", "--endpoint", "37999"}, {"mcp", "--stop", "--listen", "127.0.0.1:0"}, {"mcp", "--stop", "--endpoint", "37999", "--path", "/lab"}} {
 		if err := runWithIO(context.Background(), args, strings.NewReader(""), io.Discard, nil); err == nil {
 			t.Fatalf("accepted %q", args)
+		}
+	}
+}
+
+func TestHostDiscoveryRecognizesRefusedLoopback(t *testing.T) {
+	dir := t.TempDir()
+	for _, key := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME"} {
+		t.Setenv(key, dir)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint := httpEndpoint(listener.Addr().String(), defaultMCPPath)
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, err = inspectHost(context.Background(), endpoint)
+	if !hostConnectionRefused(err) {
+		t.Fatalf("closed listener must be recognized as absent, got %v", err)
+	}
+	for _, other := range []error{context.DeadlineExceeded, os.ErrPermission, net.ErrClosed, context.Canceled} {
+		if hostConnectionRefused(other) {
+			t.Errorf("unsafe removal after %v", other)
 		}
 	}
 }
