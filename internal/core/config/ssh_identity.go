@@ -27,9 +27,25 @@ func (s SSH) IdentityName(endpoint string) (name string, bound bool) {
 
 var sshIdentityName = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,64}$`)
 
+// ValidSSHIdentityName reports whether name denotes a managed filename.
+func ValidSSHIdentityName(name string) bool {
+	return sshIdentityName.MatchString(name) && filepath.IsLocal(name)
+}
+
+// MissingSSHIdentity identifies a configured key by managed name without exposing its path.
+type MissingSSHIdentity struct{ Name string }
+
+// Error describes the missing managed identity.
+func (e *MissingSSHIdentity) Error() string {
+	return fmt.Sprintf("managed SSH identity %q is missing", e.Name)
+}
+
+// Unwrap lets callers recognize a missing file.
+func (e *MissingSSHIdentity) Unwrap() error { return os.ErrNotExist }
+
 // SSHIdentityPath resolves a single portable identity name under the user data directory.
 func SSHIdentityPath(name string) (string, error) {
-	if !sshIdentityName.MatchString(name) || !filepath.IsLocal(name) {
+	if !ValidSSHIdentityName(name) {
 		return "", errors.New("SSH identity name must be a local name of 1–64 letters, digits, underscores or hyphens")
 	}
 	path, err := DefaultPath()
@@ -56,7 +72,10 @@ func SelectedSSHIdentity(endpoint string) (string, error) {
 		return "", err
 	}
 	info, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) && !bound {
+	if errors.Is(err, os.ErrNotExist) {
+		if bound {
+			return "", &MissingSSHIdentity{Name: name}
+		}
 		return "", nil
 	}
 	if err != nil {

@@ -383,6 +383,16 @@ closes just that Session on the default Host. `channelterm mcp --stop` closes th
 `--listen` creates a dedicated Host for the lifetime of the opening command. `--private` and
 `--listen` are mutually exclusive. See [MCP SSH opening](mcp-tools.md#terminal_open_ssh).
 
+For `ssh`, `--endpoint [PORT]` selects the authenticated local MCP Host. Omitting the flag,
+using it bare, or selecting port 37099 uses the default Host and its normal startup policy.
+`--endpoint 37999` joins an already-running Host at `http://127.0.0.1:37999/mcp`; setup,
+terminal I/O and resize use the same Host. Before requesting a login, the CLI authenticates
+the local control connection and initializes MCP at the selected URL. A failed check leaves
+existing Sessions alone and does not start a board login.
+An explicit loopback HTTP URL with a numeric IP, port and path supports custom MCP mounts
+and IPv6. Combine `--endpoint` with `-p` to set the board's SSH port independently.
+`--endpoint` conflicts with `--private` and `--listen`.
+
 Ctrl+C cancels initial setup; after attachment it is ordinary input to the remote PTY, using
 existing attach controls. Remote shell closure/disconnection follows the existing Session read
 error path and ends the foreground command with a diagnostic. Terminal raw mode is restored.
@@ -778,6 +788,10 @@ to list bindings offline. Add `--long` to see Session references alongside keys.
 JSON, `ssh_key` carries the same name. When a Session also has a binding, the combined row
 retains its Session fields. With a remote `--endpoint`, key names still describe the local
 configuration selected by `--config`.
+
+If individual [SSH bindings](configuration.md#ssh-cli-settings) are invalid, the SSH-only
+view prints the usable rows (including in JSON), reports the configuration error and exits
+unsuccessfully. The configuration file is unchanged.
 
 Examples:
 

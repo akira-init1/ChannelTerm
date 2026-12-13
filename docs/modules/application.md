@@ -84,6 +84,12 @@ opens do not reserve the endpoint. Successful SSH Sessions use opaque random IDs
 references from the existing Manager. There are no changes to Session or generic read/write/close
 ownership. See the [SSH workflow](../getting-started/ssh-terminal.md) for CLI Host lifetime.
 
+`ListSSHTargets` reads the local bindings and takes a shared Session snapshot. Both the CLI and
+MCP use `MergeSSHTargets` for exact destination matching, next-login identity selection and order.
+Each binding must reproduce the same endpoint through the SSH login settings. Invalid entries
+produce an error alongside the valid rows, without rewriting bindings or choosing another key.
+Listing does not establish a connection or read private key material.
+
 ## Dedicated SSH file operations
 
 `RunSSHFiles` validates requests and preflights upload trees before connecting. Only regular files

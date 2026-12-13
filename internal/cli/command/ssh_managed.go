@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strconv"
 
@@ -32,7 +33,7 @@ func (a privateSSHAttachment) WriteContext(ctx context.Context, request session.
 }
 func (a privateSSHAttachment) Close() error { return nil }
 
-func runManagedSSH(parent context.Context, config sshtransport.Config, label string, private, highlight bool, terminal *os.File, size terminalinput.Size, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
+func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpoint *url.URL, label string, private, highlight bool, terminal *os.File, size terminalinput.Size, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	// During setup Ctrl+C cancels the dial or prompt. Once attached, the
@@ -52,7 +53,7 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, label str
 
 	var opened app.OpenSSHResult
 	var resize func(uint16, uint16) error
-	factory := attachSessionFactory(newMCPAttachSession)
+	var factory attachSessionFactory
 	onExit := cancel
 	if private {
 		manager := session.NewManager()
@@ -72,19 +73,20 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, label str
 		onExit = func() { cancel(); _ = manager.Close() }
 		fmt.Fprintf(output, "Private SSH Session (%s). Ctrl+] q closes this connection.\n", opened.Info.Metadata.Endpoint)
 	} else {
-		control, result, err := openSharedSSH(ctx, defaultMCPListen, config, label)
+		shared, result, err := openSharedSSH(ctx, hostEndpoint, config, label)
 		if err != nil {
 			return err
 		}
-		defer control.Close()
-		stopControl := context.AfterFunc(ctx, func() { control.Close() })
+		defer shared.Close()
+		stopControl := context.AfterFunc(ctx, func() { shared.control.Close() })
 		defer stopControl()
 		opened = result
 		if opened.Reused {
 			fmt.Fprintln(output, "Reused existing shared SSH connection; no new login.")
 		}
-		resize = control.resize
-		fmt.Fprintf(output, "SSH Session %s (%s)\nShared Host: %s\nCtrl+] q detaches this window.\n", opened.Info.Metadata.Reference, opened.Info.Metadata.Endpoint, defaultMCPEndpoint)
+		factory = shared.attach
+		resize = shared.control.resize
+		fmt.Fprintf(output, "SSH Session %s (%s)\nShared Host: %s\nCtrl+] q detaches this window.\n", opened.Info.Metadata.Reference, opened.Info.Metadata.Endpoint, hostEndpoint.String())
 	}
 	close(ready)
 	<-stopped
@@ -101,5 +103,5 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, label str
 		}()
 		defer func() { onExit(); err = errors.Join(err, <-done) }()
 	}
-	return runAttachSessionWithInputEnd(ctx, []string{"--highlight=" + strconv.FormatBool(highlight), opened.Info.ID}, input, output, factory, interrupts, onExit)
+	return runAttachSessionWithInputEnd(ctx, []string{"--endpoint", hostEndpoint.String(), "--highlight=" + strconv.FormatBool(highlight), opened.Info.ID}, input, output, factory, interrupts, onExit)
 }

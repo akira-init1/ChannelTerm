@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
+	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
@@ -87,9 +89,6 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	if err := os.WriteFile(trustPath, trust, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = registry.Register(&terminal.SSHOpenTool{Application: application, Configure: func(c *sshtransport.Config) error { return configureSSHAuthentication(c, nil, io.Discard) }}); err != nil {
-		t.Fatal(err)
-	}
 	cert, err := localSSHTLS()
 	if err != nil {
 		t.Fatal(err)
@@ -100,9 +99,19 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	}
 	address := listener.Addr().String()
 	endpoint := httpEndpoint(address, defaultMCPPath)
+	hostURL, err := localSSHHostEndpoint(endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = registry.Register(&terminal.SSHOpenTool{Application: application, HostEndpoint: endpoint, Configure: func(c *sshtransport.Config) error { return configureSSHAuthentication(c, nil, io.Discard) }}); err != nil {
+		t.Fatal(err)
+	}
+	if err = registry.Register(&terminal.SSHListTargetsTool{Application: application}); err != nil {
+		t.Fatal(err)
+	}
 	done := make(chan error, 1)
 	go func() {
-		done <- serveMCPHTTP(ctx, registry, listener, defaultMCPPath, "test-host-token", false, io.Discard, false, sshOperatorHandler(ctx, application, cert, "test-host-token", cancel))
+		done <- serveMCPHTTP(ctx, registry, listener, defaultMCPPath, "test-host-token", false, io.Discard, false, sshOperatorHandler(ctx, application, cert, "test-host-token", defaultMCPPath, cancel))
 	}()
 	defer func() {
 		// The CLI clients in this test share Go's default HTTP connection pool.
@@ -113,7 +122,74 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	ctrl, opened, err := openSharedSSH(ctx, address, first, "first")
+	client, _, err := connectMCPClient(ctx, endpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	firstArgs := map[string]any{"host": first.Host, "user": first.User, "port": first.Port}
+	if err := callMCPTool(ctx, client, "terminal_open_ssh", firstArgs, nil); err == nil || !strings.Contains(err.Error(), "--endpoint "+hostURL.Port()) {
+		t.Fatalf("wrong Host in handoff: %v", err)
+	}
+	var inventory struct {
+		Targets []struct {
+			User, Host string
+			Port       int
+			Key        string `json:"ssh_key"`
+			ID         string `json:"session_id"`
+		}
+	}
+	if err := callMCPTool(ctx, client, "terminal_list_ssh_targets", map[string]any{}, &inventory); err != nil || len(inventory.Targets) != 1 || inventory.Targets[0].Key != "fixture" || inventory.Targets[0].ID != "" || inventory.Targets[0].Port != second.Port {
+		t.Fatalf("saved target: %+v %v", inventory, err)
+	}
+	if err := callMCPTool(ctx, client, "terminal_list_ssh_targets", map[string]any{"config_path": "other"}, nil); err == nil {
+		t.Fatal("inventory accepted a config path")
+	}
+	configPath, err := config.DefaultPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.Update(configPath, func(file *config.File) error {
+		file.SSH.Bindings["user@board:022"] = "wrong"
+		file.SSH.Bindings["user@bad:22"] = "../private"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	partial, err := client.CallTool(ctx, &protocol.CallToolParams{Name: "terminal_list_ssh_targets", Arguments: map[string]any{}})
+	if err != nil || !partial.IsError {
+		t.Fatalf("expected incomplete inventory: %+v %v", partial, err)
+	}
+	data, err := json.Marshal(partial.StructuredContent)
+	if err != nil || bytes.Contains(data, []byte("../private")) || !bytes.Contains(data, []byte("user@board:22")) {
+		t.Fatalf("invalid binding diagnostic: %s %v", data, err)
+	}
+	var failure struct {
+		Result struct {
+			Targets []struct{ Port int }
+		}
+	}
+	if err := json.Unmarshal(data, &failure); err != nil || len(failure.Result.Targets) != 1 || failure.Result.Targets[0].Port != second.Port {
+		t.Fatalf("lost valid target: %s %v", data, err)
+	}
+	if err := config.Update(configPath, func(file *config.File) error {
+		delete(file.SSH.Bindings, "user@board:022")
+		delete(file.SSH.Bindings, "user@bad:22")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// A refused custom endpoint must not start or fall back to the default Host.
+	unused, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unusedPort := strconv.Itoa(unused.Addr().(*net.TCPAddr).Port)
+	unused.Close()
+	if err := runSSH(ctx, []string{"test-user@board.invalid", "--endpoint", unusedPort}, nil, io.Discard, nil); err == nil || !strings.Contains(err.Error(), "127.0.0.1:"+unusedPort) {
+		t.Fatalf("missing Host: %v", err)
+	}
+	ctrl, opened, err := openSharedSSH(ctx, hostURL, first, "first")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,20 +197,44 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	if confirmed != 1 || passwords != 1 || opened.Info.Metadata.Reference != "SSH-1" {
 		t.Fatalf("confirmations=%d passwords=%d ref=%s", confirmed, passwords, opened.Info.Metadata.Reference)
 	}
-	client, _, err := connectMCPClient(ctx, endpoint)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
 	args := map[string]any{"host": second.Host, "user": second.User, "port": second.Port}
 	var result struct {
+		ID     string `json:"session_id"`
 		Ref    string `json:"session_ref"`
 		Reused bool
 	}
 	// This Session was opened by a human with a password; the Host has no default key.
-	firstArgs := map[string]any{"host": first.Host, "user": first.User, "port": first.Port}
-	if err := callMCPTool(ctx, client, "terminal_open_ssh", firstArgs, &result); err != nil || !result.Reused || result.Ref != "SSH-1" {
+	if err := callMCPTool(ctx, client, "terminal_open_ssh", firstArgs, &result); err != nil || !result.Reused || result.Ref != "SSH-1" || result.ID != opened.Info.ID {
 		t.Fatalf("password session reuse: %+v %v", result, err)
+	}
+	// Rejoin through the real CLI and read shell output through this Host's MCP endpoint.
+	inputCLI, writerCLI := io.Pipe()
+	defer writerCLI.Close()
+	var joined lockedBuffer
+	cliDone := make(chan error, 1)
+	go func() {
+		cliDone <- runSSH(ctx, []string{first.User + "@" + first.Host, "-p", strconv.Itoa(first.Port), "--endpoint", hostURL.Port()}, inputCLI, &joined, nil)
+	}()
+	waitSSHOutput(t, &joined, "test-shell$ ")
+	if _, err := writerCLI.Write([]byte("\x1dq")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-cliDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if !strings.Contains(joined.String(), "Shared Host: "+endpoint) || !strings.Contains(joined.String(), "Reused existing") {
+		t.Fatal(joined.String())
+	}
+	wrongPath := *hostURL
+	wrongPath.Path = "/other"
+	if c, _, err := openSharedSSH(ctx, &wrongPath, first, ""); err == nil {
+		c.Close()
+		t.Fatal("accepted wrong Host path")
 	}
 	missing := map[string]any{"host": "board.invalid", "user": "fixture", "port": 2222}
 	if err := callMCPTool(ctx, client, "terminal_open_ssh", missing, nil); err == nil || !strings.Contains(err.Error(), "channelterm ssh fixture@board.invalid -p 2222") {
@@ -161,6 +261,17 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	sessions, err := listMCPSessions(ctx, endpoint)
 	if err != nil || len(sessions) != 4 {
 		t.Fatalf("shared list=%+v err=%v", sessions, err)
+	}
+	if err := callMCPTool(ctx, client, "terminal_list_ssh_targets", map[string]any{}, &inventory); err != nil || len(inventory.Targets) != 2 {
+		t.Fatalf("private or duplicate target: %+v %v", inventory, err)
+	}
+	for _, target := range inventory.Targets {
+		if target.Port == first.Port && (target.Key != config.DefaultSSHIdentity || target.ID != opened.Info.ID) {
+			t.Fatalf("password-created session: %+v", target)
+		}
+		if target.Port == second.Port && (target.Key != "fixture" || target.ID != result.ID) {
+			t.Fatalf("bound shared session: %+v", target)
+		}
 	}
 	if _, err = write.Write([]byte("\x1dq")); err != nil {
 		t.Fatal(err)
@@ -195,16 +306,128 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 		t.Fatalf("plain setup response: %d", resp.StatusCode)
 	}
 	t.Setenv(httpAuthTokenEnvVar, "wrong-token")
-	if c, _, err := openSharedSSH(ctx, address, first, "wrong"); err == nil {
+	if c, _, err := openSharedSSH(ctx, hostURL, first, "wrong"); err == nil {
 		c.Close()
 		t.Fatal("wrong bearer accepted")
 	}
 	for _, name := range []string{"XDG_CONFIG_HOME", "APPDATA", "HOME", "USERPROFILE"} {
 		t.Setenv(name, t.TempDir())
 	}
-	if c, _, err := openSharedSSH(ctx, address, first, "wrong-key"); err == nil {
+	if c, _, err := openSharedSSH(ctx, hostURL, first, "wrong-key"); err == nil {
 		c.Close()
 		t.Fatal("foreign operator credential accepted")
+	}
+}
+
+// An older Host ignores MCPPath. A request to the wrong MCP route must fail
+// before the operator receives an open, even when the board would accept login.
+func TestSharedSSHValidatesMCPBeforeLogin(t *testing.T) {
+	for _, tc := range []struct {
+		name, mount, operatorPath, selected string
+		wantSessions                        int
+	}{
+		{"legacy wrong path", "/lab", "/mcp", "/mcp", 0},
+		{"escaped space", "/lab%20one", "/lab%20one", "/lab%20one", 1},
+		{"encoded slash", "/lab%2Fone", "/lab%2Fone", "/lab/one", 0},
+		{"operator mismatch", "/lab", "/other", "/lab", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			for _, name := range []string{"XDG_CONFIG_HOME", "APPDATA", "HOME", "USERPROFILE"} {
+				t.Setenv(name, home)
+			}
+			t.Setenv(httpAuthTokenEnvVar, "test-host-token")
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			manager := session.NewManager()
+			defer manager.Close()
+			application, err := app.New(app.Dependencies{Manager: manager})
+			if err != nil {
+				t.Fatal(err)
+			}
+			registry, err := newMCPRegistry(manager, newTestDeviceRegistry(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			cert, err := localSSHTLS()
+			if err != nil {
+				t.Fatal(err)
+			}
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The legacy control endpoint accepts the default path even though
+			// the actual MCP handler is mounted elsewhere.
+			operator := sshOperatorHandler(ctx, application, cert, "test-host-token", tc.operatorPath, cancel)
+			done := make(chan error, 1)
+			go func() {
+				done <- serveMCPHTTP(ctx, registry, listener, tc.mount, "test-host-token", false, io.Discard, false, operator)
+			}()
+			defer func() {
+				http.DefaultClient.CloseIdleConnections()
+				cancel()
+				if err := <-done; err != nil {
+					t.Error(err)
+				}
+			}()
+			args, _ := sshCommandServer(t)
+			endpoint := httpEndpoint(listener.Addr().String(), tc.selected)
+			args = append(args[:7], "--endpoint", endpoint)
+			err = runSSH(ctx, args, strings.NewReader("\x1dq"), io.Discard, nil)
+			sessions := application.ListSessions()
+			if (err == nil) != (tc.wantSessions == 1) || len(sessions) != tc.wantSessions {
+				t.Fatalf("want %d sessions, got %d, err=%v", tc.wantSessions, len(sessions), err)
+			}
+		})
+	}
+}
+
+func TestSharedSSHCancelDuringMCPVerification(t *testing.T) {
+	home := t.TempDir()
+	for _, name := range []string{"XDG_CONFIG_HOME", "APPDATA", "HOME", "USERPROFILE"} {
+		t.Setenv(name, home)
+	}
+	t.Setenv(httpAuthTokenEnvVar, "test-host-token")
+	host, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	defer stop()
+	ctx, cancel := context.WithCancel(host)
+	defer cancel()
+	manager := session.NewManager()
+	defer manager.Close()
+	application, err := app.New(app.Dependencies{Manager: manager})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := localSSHTLS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	operatorDone := make(chan struct{})
+	operator := sshOperatorHandler(host, application, cert, "test-host-token", "/mcp", stop)
+	mux.HandleFunc(sshControlPath, func(w http.ResponseWriter, r *http.Request) {
+		defer close(operatorDone)
+		operator(w, r)
+	})
+	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
+		cancel()
+		<-ctx.Done()
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+	args, _ := sshCommandServer(t)
+	args = append(args[:7], "--endpoint", server.URL+"/mcp")
+	if err := runSSH(ctx, args, nil, io.Discard, nil); err == nil || ctx.Err() != context.Canceled {
+		t.Fatalf("expected cancelled login, got %v", err)
+	}
+	select {
+	case <-operatorDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("operator connection remained open after cancellation")
+	}
+	if got := application.ListSessions(); len(got) != 0 {
+		t.Fatal("cancelled verification opened an SSH session")
 	}
 }
 

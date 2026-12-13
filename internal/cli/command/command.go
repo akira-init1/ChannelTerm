@@ -547,14 +547,18 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 			listener.Close()
 			return err
 		}
-		if err := registry.Register(&terminal.SSHOpenTool{Application: application, Configure: func(c *sshtransport.Config) error { return configureSSHAuthentication(c, nil, io.Discard) }}); err != nil {
+		if err := registry.Register(&terminal.SSHListTargetsTool{Application: application}); err != nil {
+			listener.Close()
+			return err
+		}
+		if err := registry.Register(&terminal.SSHOpenTool{Application: application, HostEndpoint: httpEndpoint(listener.Addr().String(), endpointPath), Configure: func(c *sshtransport.Config) error { return configureSSHAuthentication(c, nil, io.Discard) }}); err != nil {
 			listener.Close()
 			return err
 		}
 		var stopHost context.CancelFunc
 		ctx, stopHost = context.WithCancel(ctx)
 		defer stopHost()
-		operator = sshOperatorHandler(ctx, application, tlsConfig, token, stopHost)
+		operator = sshOperatorHandler(ctx, application, tlsConfig, token, endpointPath, stopHost)
 	}
 	return serveMCPHTTP(ctx, registry, listener, endpointPath, token, temporaryHost, os.Stderr, false, operator)
 }

@@ -28,7 +28,7 @@ func terminalToolAnnotations(name string) (*protocol.ToolAnnotations, bool) {
 	case "debug_bridge_renew", "debug_events":
 		// Reading events extends the debug heartbeat.
 
-	case "terminal_list_sessions",
+	case "terminal_list_ssh_targets", "terminal_list_sessions",
 		"terminal_read",
 		"terminal_read_activity",
 		"terminal_session_events",

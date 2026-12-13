@@ -140,11 +140,13 @@ Transport verifies host identity and persists explicitly approved unknown keys; 
 confirmation and hidden password entry through cancellable local-console adapters. A future GUI can
 provide those callbacks without terminal I/O. Channel and Session remain library-neutral.
 
-The default local Host owns the Manager and SSH connection. The CLI authenticates the Host using
+The selected local Host owns the Manager and SSH connection. During operator handoff the CLI uses the same Host for setup, terminal I/O and resize. The CLI authenticates the Host using
 its per-user `ssh/local-control-key` over mutually authenticated TLS on the same loopback listener.
+Before sending the SSH open request, the CLI initializes MCP at the selected route, including
+when an older Host cannot check the route itself. Terminal attachment takes over that MCP client.
 Password, passphrase and fingerprint prompts return to the terminal that requested the connection.
 Detaching that terminal leaves the Session active. `terminal_open_ssh` uses noninteractive Host
-credentials. Private SSH keeps its Manager in the CLI process. An explicit nondefault `--listen`
+credentials. The companion SSH inventory combines Host-local bindings with active shared SSH Sessions. Private SSH keeps its Manager in the CLI process. An explicit nondefault `--listen`
 retains a dedicated foreground Host.
 
 Dedicated file operations follow a separate path:

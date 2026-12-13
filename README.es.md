@@ -200,6 +200,8 @@ root@board.example:22    ChannelTerm_ed25519
 root@board.example:2222  vendor_key
 ```
 
+El agente puede consultar las mismas placas con `terminal_list_ssh_targets`. Si el inicio de sesión requiere tu intervención, ejecuta el comando que te indique. Por ejemplo, `channelterm ssh root@board.example -p 2222 --endpoint 37999` conecta al puerto SSH `2222` de la placa mediante el Host local que ya está en el puerto `37999`. `--endpoint` sin valor usa el puerto `37099`.
+
 Conéctate con una clave privada autorizada (las claves cifradas solicitan una frase de contraseña) o introduce tu contraseña cuando se solicite
 (ninguna se guarda). Para un servidor desconocido, verifica la huella mostrada y escribe `yes` para
 guardar su clave pública en `<directorio de configuración de ChannelTerm>/ssh/known_hosts`. Si cambia la clave del servidor, verifica la nueva huella antes de confirmar el reemplazo.

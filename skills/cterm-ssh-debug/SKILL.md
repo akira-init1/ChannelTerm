@@ -11,18 +11,14 @@ For C/C++ source-level debugging, hand off the selected Session, Host, and targe
 
 ## Reuse or establish the Session
 
-1. If connected to the intended ChannelTerm MCP Host, call `terminal_list_sessions` and reuse the intended open SSH Session. Check its transport and target rather than guessing from its position in the list. Record its opaque ID, short reference such as `SSH-1`, and Host endpoint; references are local to each Host. A username/hostname or label is not a Session ID.
-2. If a new connection is needed, obtain the actual username, reachable host, SSH port, and intended authentication method from the task or existing configuration. Do not substitute a guessed device or credentials. On the loopback HTTP Host, call `terminal_open_ssh` with the username, host and SSH port when the Host has a usable identity and already trusts the server.
-3. Verify local CLI access and that the execution environment can reach the SSH server. Password, encrypted-key passphrase, and first-use host-trust prompts require a real terminal; unattended use requires usable key authentication and established trust. If the agent lacks that environment, give the user the command to run, then use their shared Session through the configured MCP connection.
-4. Use an interactive terminal when a prompt is needed. Closing that window detaches from the shared Host. Check `channelterm ssh --help` for installed-version options. Substitute actual values in these examples:
+- **Session reference given** (for example `SSH-1`): use `terminal_list_sessions` on the intended Host to resolve the reference and verify the SSH target. Use the returned Session ID for I/O.
+- **Account, host and port known**: call `terminal_open_ssh` directly on the authenticated loopback HTTP Host. The default SSH port is 22. The Host reuses an existing shared shell before looking up credentials, including shells opened with a password.
+- **Key name or ambiguous target**: call `terminal_list_ssh_targets` with `{}`. Match the requested account, address, port or managed key name. A unique match supplies the destination for `terminal_open_ssh`; ask the user to choose when several targets match. A saved target without a Session handle has no current shared shell. If an older Host lacks the tool, use `channelterm list --transport ssh --json --endpoint URL` only with CLI access on the same machine and the same configuration. Otherwise use the available Session snapshot or ask for the destination.
+- **Local intervention needed**: read `structuredContent.error.code` and give the operator the reason and the supplied command. The board port follows `-p`; the local Host port follows `--endpoint`. For example, `channelterm ssh user@board.example -p 2222 --endpoint 37999` joins the running Host on 37999. For the default Host, omit `--endpoint` or leave it bare. Ask the operator to use a real terminal for passwords, passphrases and fingerprint confirmation. After they finish, call `terminal_open_ssh` once on the original Host and check `reused` and the Session ID. For missing bindings or network failures, report the corrective action and wait for the condition to change.
+- Keep the Session ID, short reference and owning Host together. A private shell is visible only in its window. An idle shared shell can be silent; silence alone does not call for a probe command.
 
-   ```sh
-   channelterm ssh user@host.example
-   channelterm ssh user@host.example --port 2222 --identity /path/to/private-key --known-hosts /path/to/known_hosts
-   ```
-
-5. The default shared shell joins the local Host at `http://127.0.0.1:37099/mcp`. Additional boards use the same endpoint. An unrelated listener on this port produces an error. A private shell opened with `--private` stays outside MCP.
-6. Confirm readiness from the printed Session/endpoint and a successful Session listing. An idle shell may be silent; do not send probe commands just because no new bytes arrive.
+If the target list reports a binding error, `structuredContent.result.targets` can still contain
+valid rows. Report the issue and do not infer a unique match from an incomplete inventory.
 
 ## Authenticate without weakening trust
 

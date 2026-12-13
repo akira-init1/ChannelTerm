@@ -28,7 +28,7 @@ SFTP/SCP do not reuse the terminal's SSH connection, create a Session, or publis
 
 ## SFTP and legacy SCP
 
-Use the real username, reachable address, port, and credential paths. The examples use placeholders:
+Use the board account, address, SSH port and file paths. Each transfer selects the key bound to that exact destination or the default `ChannelTerm_ed25519`. Supply `-i PATH` only for an explicit override. A shared shell opened with a password can be reused for terminal I/O, but a new SFTP or SCP connection must authenticate independently. The examples use placeholders:
 
 ```sh
 channelterm sftp user@host.example put ./app.bin /tmp/app.bin --verify=sha256

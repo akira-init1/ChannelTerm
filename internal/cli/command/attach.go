@@ -96,7 +96,7 @@ func (s *mcpAttachSession) usesTemporaryHost() bool { return s.temporaryHost }
 // newMCPAttachSession connects to an MCP HTTP host and verifies that id is
 // currently registered there. endpoint must be the complete Streamable HTTP
 // MCP endpoint, such as http://127.0.0.1:37099/mcp.
-func newMCPAttachSession(ctx context.Context, endpoint, id string) (_ attachSession, err error) {
+func newMCPAttachSession(ctx context.Context, endpoint, id string) (attachSession, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil, ErrAttachSessionIDRequired
@@ -109,21 +109,27 @@ func newMCPAttachSession(ctx context.Context, endpoint, id string) (_ attachSess
 	if err != nil {
 		return nil, fmt.Errorf("connect MCP endpoint %q: %w", endpoint, err)
 	}
+	attached := &mcpAttachSession{client: remote, temporaryHost: temporaryHost}
+	return attached.attach(ctx, id)
+}
+
+// attach takes ownership of an initialized MCP client, closing it on failure.
+// Shared SSH initializes the client before requesting a remote login.
+func (s *mcpAttachSession) attach(ctx context.Context, id string) (_ attachSession, err error) {
 	defer func() {
 		if err != nil {
-			_ = remote.Close()
+			_ = s.client.Close()
 		}
 	}()
-
-	attached := &mcpAttachSession{id: id, client: remote, temporaryHost: temporaryHost}
-	if err := attached.verify(ctx); err != nil {
+	s.id = id
+	if err := s.verify(ctx); err != nil {
 		return nil, err
 	}
-	if err := attached.call(ctx, "terminal_session_attach", map[string]any{"session_id": id, "actor": "user"}, nil); err != nil {
+	if err := s.call(ctx, "terminal_session_attach", map[string]any{"session_id": id, "actor": "user"}, nil); err != nil {
 		return nil, err
 	}
-	attached.attached = true
-	return attached, nil
+	s.attached = true
+	return s, nil
 }
 
 // runAttach is the unified user terminal entry point. A Session ID or short
@@ -1190,6 +1196,10 @@ func connectMCPClient(ctx context.Context, endpoint string) (*protocol.ClientSes
 	if err != nil {
 		return nil, false, err
 	}
+	return connectMCPClientWithToken(ctx, endpoint, token)
+}
+
+func connectMCPClientWithToken(ctx context.Context, endpoint, token string) (*protocol.ClientSession, bool, error) {
 	transport, err := newBearerTokenTransport(endpoint, token)
 	if err != nil {
 		return nil, false, err

@@ -41,6 +41,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	keepAliveCount := flags.Int("keepalive-count", 3, "maximum response wait in keepalive intervals")
 	writeTimeout := flags.Duration("write-timeout", 0, "maximum shell write/resize duration before closing SSH (0 disables)")
 	listen := flags.String("listen", defaultMCPListen, "local sharing address; must use a loopback IP")
+	hostEndpoint := flags.String("endpoint", defaultMCPEndpoint, "shared local Host: bare uses 37099; supply a port to join an existing Host")
 	private := flags.Bool("private", false, "open SSH in this window only, without a Host or MCP")
 	label := flags.String("label", "", "display-only Session label")
 	highlight := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
@@ -62,7 +63,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		args = append(append([]string{}, args[1:]...), args[0])
 	}
-	if err := flags.Parse(args); err != nil {
+	if err := flags.Parse(normalizeSSHEndpointArgs(flags, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
@@ -73,6 +74,13 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}
 	if *private && flagWasProvided(flags, "listen") {
 		return errors.New("--private and --listen cannot be combined")
+	}
+	if flagWasProvided(flags, "endpoint") && (*private || flagWasProvided(flags, "listen")) {
+		return errors.New("--endpoint cannot be combined with --private or --listen")
+	}
+	selectedHost, err := localSSHHostEndpoint(*hostEndpoint)
+	if err != nil {
+		return err
 	}
 	user, host, found := strings.Cut(flags.Arg(0), "@")
 	if !found || user == "" || host == "" {
@@ -122,7 +130,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		if err := configureSSHPrompts(&configuration, input, output); err != nil {
 			return err
 		}
-		return runManagedSSH(ctx, configuration, *label, false, *highlight, terminal, initialSize, input, output, interrupts)
+		return runManagedSSH(ctx, configuration, selectedHost, *label, false, *highlight, terminal, initialSize, input, output, interrupts)
 	}
 	if err := configureSSHAuthentication(&configuration, input, output); err != nil {
 		return err
@@ -131,7 +139,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		return err
 	}
 	if *private || *listen == defaultMCPListen {
-		return runManagedSSH(ctx, configuration, *label, *private, *highlight, terminal, initialSize, input, output, interrupts)
+		return runManagedSSH(ctx, configuration, selectedHost, *label, *private, *highlight, terminal, initialSize, input, output, interrupts)
 	}
 	token, err := loadHTTPAuthToken()
 	if err != nil {

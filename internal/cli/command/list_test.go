@@ -303,6 +303,26 @@ func TestSSHListConfiguredAndSharedTargets(t *testing.T) {
 	}
 }
 
+func TestSSHListReportsInvalidBindingsAndPrintsValidRows(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	settings := "[ssh.bindings]\n'root@board:022' = 'wrong'\n'root@board:22' = 'correct'\n'root@bad' = 'bad'\n"
+	if err := os.WriteFile(path, []byte(settings), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	err := runList(context.Background(), []string{"--transport", "ssh", "--config", path, "--no-mcp", "--json"}, &out)
+	if err == nil || !strings.Contains(err.Error(), "root@board:22") || !strings.Contains(err.Error(), "port") {
+		t.Fatalf("missing binding diagnostics: %v", err)
+	}
+	var report listReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Items) != 1 || report.Items[0].SSHKey != "correct" {
+		t.Fatalf("unexpected targets: %+v", report.Items)
+	}
+}
+
 func TestRunListKeepsLocalResultsWhenMCPIsOffline(t *testing.T) {
 	sources := listSources{
 		configPath: func() (string, error) { return "config.toml", nil },

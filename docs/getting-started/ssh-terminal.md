@@ -118,10 +118,21 @@ can start the Host or join the one already running. The Host keeps the SSH conne
 detaches. Use `channelterm close SSH-1` to end one shared shell or `channelterm mcp --stop` to end
 the default Host and its Sessions. A private shell closes when its own window exits.
 
+To join a second Host, first run `channelterm mcp --transport http --listen 127.0.0.1:37999`
+in one terminal. In another terminal, run:
+
+```sh
+channelterm ssh root@board.example -p 2222 --endpoint 37999
+```
+
+Here 2222 belongs to the board and 37999 belongs to ChannelTerm on this computer.
+A bare `--endpoint` selects the default Host on 37099. MCP clients can discover saved and shared
+targets with [`terminal_list_ssh_targets`](../reference/mcp-tools.md#terminal_list_ssh_targets).
+
 On the authenticated loopback HTTP Host, MCP clients can also call [`terminal_open_ssh`](../reference/mcp-tools.md#terminal_open_ssh)
 with a username, host and optional SSH port. The Host needs a usable local key and a trusted server
 fingerprint. If a password, key passphrase or trust decision is needed, open the shared shell in a
-local terminal first. Shared and private shells use the same ChannelTerm `ssh/known_hosts` by default.
+local terminal using the command in the error, then retry on the original Host. Shared and private shells use the same ChannelTerm `ssh/known_hosts` by default.
 
 If a different program occupies `37099`, startup reports an error. To **deliberately** run a separate
 foreground Host on another loopback port, specify its address explicitly:

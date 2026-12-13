@@ -196,6 +196,8 @@ root@board.example:22    ChannelTerm_ed25519
 root@board.example:2222  vendor_key
 ```
 
+에이전트도 `terminal_list_ssh_targets`로 같은 보드 목록을 볼 수 있습니다. 로그인에 사용자 입력이 필요하면 안내된 명령을 실행하세요. 예를 들어 `channelterm ssh root@board.example -p 2222 --endpoint 37999`는 로컬 포트 `37999`에서 실행 중인 Host를 통해 보드의 SSH 포트 `2222`에 연결합니다. `--endpoint`만 쓰면 기본 포트 `37099`를 사용합니다.
+
 인증이 허용된 개인 키를 사용하거나 요청 시 비밀번호를 입력하세요. 암호화된 개인 키는 암호문구를 요청합니다(둘 다 저장되지 않습니다).
 알 수 없는 서버는 표시된 지문을 확인한 뒤 `yes`를 입력하면 공개 키가 `<ChannelTerm 설정 디렉터리>/ssh/known_hosts`에 저장됩니다.
 서버 키가 바뀌면 새 지문을 확인한 뒤 교체를 승인하세요. 이러한 입력에는 대화형 터미널이 필요합니다.

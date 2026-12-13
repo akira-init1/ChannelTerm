@@ -64,7 +64,7 @@ func selectSSHIdentity(config *sshtransport.Config) error {
 	}
 	config.PrivateKeyPath = path
 	if path == "" && config.Password == nil {
-		return &sshtransport.StageError{Stage: "identity", Err: errors.New("no ChannelTerm SSH key; use channelterm setup key, specify -i, or log in from a local terminal with a password")}
+		return &sshtransport.StageError{Stage: "identity", Err: sshtransport.ErrNoLoginIdentity}
 	}
 	return nil
 }

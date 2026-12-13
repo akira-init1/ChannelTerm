@@ -172,7 +172,9 @@ password prompt. To migrate keys from a system SSH installation, explicitly use 
 ```
 
 The binding stores only the managed filename. User, hostname and port match the Session endpoint
-exactly (IPv6 uses brackets). Rebinding takes effect at the next login. Normal uninstall preserves
+exactly (IPv6 uses brackets). Write the port as a decimal integer from 1 to 65535 without a sign
+or leading zeros. For example, `root@board.example:022` will not match a login on port 22.
+Check for an existing `:22` binding before correcting the entry. Rebinding takes effect at the next login. Normal uninstall preserves
 the credentials; purging config removes bindings but preserves the identities directory.
 The CLI verifies servers against
 `ssh/known_hosts` under the ChannelTerm configuration directory. System OpenSSH trust records

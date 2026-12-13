@@ -189,6 +189,8 @@ root@board.example:22    ChannelTerm_ed25519
 root@board.example:2222  vendor_key
 ```
 
+Agent 可以用 `terminal_list_ssh_targets` 查看同一份板子清單。需要輸入密碼或確認指紋時，執行它提供的指令即可。例如 `channelterm ssh root@board.example -p 2222 --endpoint 37999` 會透過本機已在 `37999` 執行的 Host 連到板子的 SSH 連接埠 `2222`。只寫 `--endpoint` 會使用預設的 `37099`。
+
 使用已授權的私鑰（加密私鑰會提示輸入口令），或依提示輸入登入密碼，兩者均不儲存。首次連線至未知伺服器時，核驗顯示的指紋後輸入
 `yes`，將伺服器公鑰儲存至 `<ChannelTerm 設定目錄>/ssh/known_hosts`。已知伺服器更換金鑰時，核對新指紋並輸入 `yes` 即可更新記錄並繼續連線。互動提示需要實際終端機：
 

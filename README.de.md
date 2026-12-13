@@ -200,6 +200,8 @@ root@board.example:22    ChannelTerm_ed25519
 root@board.example:2222  vendor_key
 ```
 
+Ein Agent kann dieselben Boards mit `terminal_list_ssh_targets` finden. Wenn Ihre Eingabe erforderlich ist, führen Sie den angezeigten Befehl aus. Mit `channelterm ssh root@board.example -p 2222 --endpoint 37999` verbinden Sie sich über den bereits auf Port `37999` laufenden lokalen Host mit dem SSH-Port `2222` des Boards. `--endpoint` ohne Wert verwendet Port `37099`.
+
 Verbinden Sie sich mit einem autorisierten privaten Schlüssel (verschlüsselte Schlüssel fragen nach einer Passphrase) oder geben Sie auf
 Nachfrage Ihr Passwort ein (beides wird nicht gespeichert). Prüfen Sie bei einem unbekannten Server den
 angezeigten Fingerabdruck und geben Sie `yes` ein, um seinen öffentlichen Schlüssel in

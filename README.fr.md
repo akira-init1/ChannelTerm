@@ -202,6 +202,8 @@ root@board.example:22    ChannelTerm_ed25519
 root@board.example:2222  vendor_key
 ```
 
+Un agent peut retrouver les mêmes cartes avec `terminal_list_ssh_targets`. Si la connexion nécessite votre intervention, exécutez la commande indiquée. Par exemple, `channelterm ssh root@board.example -p 2222 --endpoint 37999` se connecte au port SSH `2222` de la carte via le Host local déjà lancé sur le port `37999`. `--endpoint` seul utilise le port `37099`.
+
 Connectez-vous avec une clé privée autorisée (une phrase secrète est demandée pour les clés chiffrées) ou saisissez votre mot de passe à la demande
 (aucun des deux n'est enregistré). Pour un serveur inconnu, vérifiez l'empreinte affichée et saisissez `yes`
 pour enregistrer sa clé publique dans `<répertoire de configuration de ChannelTerm>/ssh/known_hosts`. Si la clé du serveur a changé, vérifiez la nouvelle empreinte avant de confirmer le remplacement.

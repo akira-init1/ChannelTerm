@@ -3,7 +3,7 @@
 ChannelTerm exposes terminal tools over MCP stdio and Streamable HTTP. Use the default HTTP
 endpoint `http://127.0.0.1:37099/mcp` to work with the SSH and serial Sessions opened from your
 terminal windows. On the loopback HTTP Host, [`terminal_open_ssh`](../reference/mcp-tools.md#terminal_open_ssh)
-can also open a trusted board directly. See [shared Sessions](shared-session.md) for a mixed SSH
+can open a trusted board directly. Use [`terminal_list_ssh_targets`](../reference/mcp-tools.md#terminal_list_ssh_targets) to find a board by its account, address or configured key name. See [shared Sessions](shared-session.md) for a mixed SSH
 and serial example and the difference between detaching and closing a Session.
 
 For short bootloader windows, use the Host-side U-Boot operation and

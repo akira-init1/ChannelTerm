@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"time"
 
@@ -28,6 +29,7 @@ type sshSetupMessage struct {
 	Timeout, KeepAliveInterval, WriteTimeout  time.Duration         `json:",omitempty"`
 	Interactive                               bool                  `json:",omitempty"`
 	Key                                       *sshtransport.HostKey `json:",omitempty"`
+	MCPPath                                   string                `json:",omitempty"`
 	Path                                      string                `json:",omitempty"`
 	Secret                                    []byte                `json:",omitempty"`
 	Approved                                  bool                  `json:",omitempty"`
@@ -70,31 +72,73 @@ func (c *sshControl) resize(cols, rows uint16) error {
 	return nil
 }
 
-func openSharedSSH(ctx context.Context, address string, config sshtransport.Config, label string) (*sshControl, app.OpenSSHResult, error) {
+// sharedSSHClient owns both connections until attach transfers the MCP client
+// to the terminal. Only the control socket is interrupted by resize cancellation.
+type sharedSSHClient struct {
+	control *sshControl
+	pending *mcpAttachSession
+}
+
+func (s *sharedSSHClient) attach(ctx context.Context, _ string, id string) (attachSession, error) {
+	attached := s.pending
+	s.pending = nil
+	return attached.attach(ctx, id)
+}
+
+// Close releases local resources only. The Host owns the SSH Session.
+func (s *sharedSSHClient) Close() error {
+	err := s.control.Close()
+	if s.pending != nil {
+		err = errors.Join(err, s.pending.Close())
+	}
+	return err
+}
+
+func openSharedSSH(ctx context.Context, endpoint *url.URL, config sshtransport.Config, label string) (_ *sharedSSHClient, _ app.OpenSSHResult, err error) {
 	var empty app.OpenSSHResult
 	cfg, err := localSSHTLS()
 	if err != nil {
 		return nil, empty, err
 	}
-	if err := ensurePersistentHost(ctx, httpEndpoint(address, defaultMCPPath)); err != nil {
+	if err := ensurePersistentHost(ctx, endpoint.String()); err != nil {
 		return nil, empty, err
 	}
-	conn, err := dialOperator(ctx, address, cfg)
+	conn, err := dialOperator(ctx, endpoint.Host, cfg)
 	if err != nil {
-		return nil, empty, err
+		return nil, empty, fmt.Errorf("cannot join shared SSH Host at %s: %w", endpoint, err)
 	}
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	c := newSSHControl(conn)
+	shared := &sharedSSHClient{control: c}
+	defer func() {
+		if err != nil {
+			_ = shared.Close()
+		}
+	}()
 	token, err := loadHTTPAuthToken()
 	if err != nil {
-		conn.Close()
 		return nil, empty, err
 	}
-	req := sshSetupMessage{Kind: "open", Token: token, User: config.User, Host: config.Host, Port: config.Port, Label: label, Term: config.Term, Columns: config.Columns, Rows: config.Rows, Timeout: config.Timeout, KeepAliveInterval: config.KeepAliveInterval, KeepAliveCount: config.KeepAliveCountMax, WriteTimeout: config.WriteTimeout, Interactive: config.Password != nil}
+	// Older Hosts ignore MCPPath. Verify the HTTP route after authenticating
+	// the local operator socket, before any request that could create a shell.
+	// The Host waits up to five seconds for the initial control message.
+	check, cancel := context.WithTimeout(ctx, 5*time.Second)
+	remote, temporary, err := connectMCPClientWithToken(check, endpoint.String(), token)
+	cancel()
+	if err != nil {
+		return nil, empty, fmt.Errorf("verify shared SSH Host: %w", err)
+	}
+	shared.pending = &mcpAttachSession{client: remote, temporaryHost: temporary}
+	req := sshSetupMessage{
+		Kind: "open", MCPPath: endpoint.EscapedPath(), Token: token,
+		User: config.User, Host: config.Host, Port: config.Port, Label: label,
+		Term: config.Term, Columns: config.Columns, Rows: config.Rows, Timeout: config.Timeout,
+		KeepAliveInterval: config.KeepAliveInterval, KeepAliveCount: config.KeepAliveCountMax,
+		WriteTimeout: config.WriteTimeout, Interactive: config.Password != nil,
+	}
 	req.TrustPath, err = filepath.Abs(config.KnownHostsPath)
 	if err != nil {
-		conn.Close()
 		return nil, empty, err
 	}
 	for _, path := range append([]string{config.PrivateKeyPath}, config.PrivateKeyPaths...) {
@@ -103,27 +147,26 @@ func openSharedSSH(ctx context.Context, address string, config sshtransport.Conf
 		}
 		absolute, err := filepath.Abs(path)
 		if err != nil {
-			conn.Close()
 			return nil, empty, err
 		}
 		req.Identities = append(req.Identities, absolute)
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, empty, err
+	}
 	if err := c.output.Encode(req); err != nil {
-		conn.Close()
 		return nil, empty, err
 	}
 	for {
 		prompt, err := c.read()
 		if err != nil {
-			conn.Close()
 			return nil, empty, err
 		}
 		reply := sshSetupMessage{Kind: "answer"}
 		switch {
 		case prompt.Kind == "opened" && prompt.Result != nil:
-			return c, *prompt.Result, nil
+			return shared, *prompt.Result, nil
 		case prompt.Kind == "error":
-			conn.Close()
 			return nil, empty, errors.New(prompt.Error)
 		case prompt.Kind == "password" && config.Password != nil:
 			reply.Secret, err = config.Password(ctx)
@@ -143,13 +186,12 @@ func openSharedSSH(ctx context.Context, address string, config sshtransport.Conf
 		}
 		clear(reply.Secret)
 		if err != nil {
-			conn.Close()
 			return nil, empty, err
 		}
 	}
 }
 
-func sshOperatorHandler(hostCtx context.Context, application *app.Application, cfg *tls.Config, token string, stopHost context.CancelFunc) http.HandlerFunc {
+func sshOperatorHandler(hostCtx context.Context, application *app.Application, cfg *tls.Config, token, mcpPath string, stopHost context.CancelFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" || r.Header.Get("Upgrade") != "channelterm-local-ssh" || !isLoopbackListen(r.RemoteAddr) {
 			http.NotFound(w, r)
@@ -185,6 +227,10 @@ func sshOperatorHandler(hostCtx context.Context, application *app.Application, c
 			}
 			return
 		case "open":
+			if req.MCPPath != "" && !sameMCPPath(req.MCPPath, mcpPath) {
+				_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: "selected MCP path does not match this Host"})
+				return
+			}
 		default:
 			return
 		}

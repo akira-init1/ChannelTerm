@@ -198,6 +198,8 @@ root@board.example:22    ChannelTerm_ed25519
 root@board.example:2222  vendor_key
 ```
 
+An Agent can find the same boards with `terminal_list_ssh_targets`. If a login needs your help, run the command it shows. For example, `channelterm ssh root@board.example -p 2222 --endpoint 37999` opens the board on SSH port `2222` through the local Host already running on `37999`. A bare `--endpoint` uses the default Host on `37099`.
+
 Connect using an authorized private key (encrypted keys prompt for a passphrase) or enter your
 login password when prompted. Passwords and key passphrases are not saved. For an unknown server,
 verify its displayed fingerprint and enter `yes` to save its public

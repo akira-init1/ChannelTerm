@@ -81,8 +81,9 @@ type listMCPStatus struct {
 
 // listReport is the machine-readable result of one list invocation.
 type listReport struct {
-	MCP   listMCPStatus `json:"mcp"`
-	Items []listItem    `json:"items"`
+	MCP        listMCPStatus `json:"mcp"`
+	Items      []listItem    `json:"items"`
+	bindingErr error         // Report incomplete SSH inventory after writing usable rows.
 }
 
 // runSerialPortList enumerates the operating system's serial ports without
@@ -185,9 +186,13 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	if *jsonOutput {
 		encoder := json.NewEncoder(output)
 		encoder.SetIndent("", "  ")
-		return encoder.Encode(report)
+		if err := encoder.Encode(report); err != nil {
+			return err
+		}
+	} else if err := renderList(output, report, *longOutput, sshOnly); err != nil {
+		return err
 	}
-	return renderList(output, report, *longOutput, sshOnly)
+	return report.bindingErr
 }
 
 // readConfig reads the selected configuration once without creating it. A
@@ -213,29 +218,29 @@ func (sources listSources) readConfig(path string) (config.File, error) {
 // sshListTargets combines the requested shared-session snapshot and saved
 // bindings by exact endpoint. The displayed key is always the local choice
 // for a future login, even when the snapshot comes from a remote Host.
-func sshListTargets(sessions []listItem, settings config.SSH, includeSaved bool) []listItem {
-	targets := make(map[string]listItem, len(sessions))
+func sshListTargets(sessions []listItem, settings config.SSH, includeSaved bool) ([]listItem, error) {
+	byEndpoint := make(map[string]listItem, len(sessions))
+	live := make([]app.SSHInventoryTarget, 0, len(sessions))
 	for _, item := range sessions {
-		item.SSHKey, _ = settings.IdentityName(item.Target)
-		targets[item.Target] = item
-	}
-	if includeSaved {
-		for endpoint, key := range settings.Bindings {
-			item, live := targets[endpoint]
-			if live {
-				item.Source = "config+mcp"
-			} else {
-				item = listItem{Target: endpoint, Transport: "ssh", Kind: "profile", Source: "config", State: "configured", Occupancy: "unknown", SSHKey: key}
-			}
-			targets[endpoint] = item
+		if item.State != "" && item.State != session.StateOpen.String() {
+			continue
 		}
+		byEndpoint[item.Target] = item
+		live = append(live, app.SSHInventoryTarget{Endpoint: item.Target})
 	}
+	targets, bindingErr := app.MergeSSHTargets(live, settings, includeSaved)
 	rows := make([]listItem, 0, len(targets))
-	for _, item := range targets {
+	for _, target := range targets {
+		item, active := byEndpoint[target.Endpoint]
+		if !active {
+			item = listItem{Target: target.Endpoint, Transport: "ssh", Kind: "profile", Source: "config", State: "configured", Occupancy: "unknown"}
+		} else if includeSaved && target.Bound {
+			item.Source = "config+mcp"
+		}
+		item.SSHKey = target.Key
 		rows = append(rows, item)
 	}
-	sort.Slice(rows, func(i, j int) bool { return rows[i].Target < rows[j].Target })
-	return rows
+	return rows, bindingErr
 }
 
 // collectList gathers each selected source independently. MCP being offline is
@@ -351,7 +356,7 @@ func collectList(ctx context.Context, endpoint, configuredPath string, noMCP boo
 			if err != nil {
 				return listReport{}, err
 			}
-			report.Items = sshListTargets(report.Items, file.SSH, includeSaved)
+			report.Items, report.bindingErr = sshListTargets(report.Items, file.SSH, includeSaved)
 		}
 		return report, nil
 	}

@@ -36,7 +36,8 @@ func ChangedHostKey(err error) bool {
 	return errors.As(err, &mismatch) && len(mismatch.Want) > 0
 }
 
-func unknownHostKey(err error) bool {
+// UnknownHostKey reports that the server offered a key for an unrecognized destination.
+func UnknownHostKey(err error) bool {
 	var keyError *knownhosts.KeyError
 	return errors.As(err, &keyError) && len(keyError.Want) == 0
 }
@@ -204,7 +205,7 @@ func saveHostKey(ctx context.Context, path, host string, remote net.Addr, key go
 			}
 			return fmt.Errorf("SSH known_hosts changed during confirmation: %w", err)
 		}
-		if !unknownHostKey(err) {
+		if !UnknownHostKey(err) {
 			return fmt.Errorf("SSH known_hosts changed during confirmation: %w", err)
 		}
 	} else if replacement != nil || !errors.Is(err, os.ErrNotExist) {
