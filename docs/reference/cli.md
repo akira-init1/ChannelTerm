@@ -208,7 +208,7 @@ A reused Session keeps its original settings. See [shared Sessions](../getting-s
 | `--highlight` | true | Style plain text; use `--highlight=false` to disable it. |
 | `--profile` | none | Named profile from the selected TOML file. |
 | `--config` | default path | Alternate TOML configuration path. Missing files are created for an opening workflow. |
-| `--save` | none | Saves resolved settings under a non-empty profile name before opening. |
+| `--save` | none | Saves resolved settings under a non-empty profile name before opening without selecting a default. |
 | `--help`, `-h` | false | Print command help without opening a port. |
 
 Private connection lifecycle:

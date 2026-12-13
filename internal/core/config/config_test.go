@@ -310,8 +310,8 @@ func TestSaveSerialProfileDoesNotChangePreferences(t *testing.T) {
 	file := File{Preferences: DefaultPreferences()}
 	profile := SerialProfile{Port: "COM14", BaudRate: 115200}
 	file.SaveSerialProfile("board", profile)
-	if file.Serial.Default != "board" || file.Serial.Profiles["board"] != profile {
-		t.Errorf("SaveSerialProfile() file = %+v, want board profile and default", file)
+	if file.Serial.Default != "" || file.Serial.Profiles["board"] != profile {
+		t.Errorf("SaveSerialProfile() file = %+v, want board profile without a default", file)
 	}
 	if file.Preferences != DefaultPreferences() {
 		t.Errorf("SaveSerialProfile() preferences = %#v, want default %#v", file.Preferences, DefaultPreferences())

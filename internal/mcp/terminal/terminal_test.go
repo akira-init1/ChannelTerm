@@ -180,8 +180,8 @@ func TestOpenSerialSavesResolvedProfileBeforeOpening(t *testing.T) {
 		t.Fatalf("Load() error = %v", err)
 	}
 	profile, ok := file.Serial.Profiles["board"]
-	if !ok || profile.Port != "COM8" || profile.BaudRate != 921600 || file.Serial.Default != "board" {
-		t.Errorf("saved config = %#v, want board profile and default", file)
+	if !ok || profile.Port != "COM8" || profile.BaudRate != 921600 || file.Serial.Default != "" {
+		t.Errorf("saved config = %#v, want board profile without a default", file)
 	}
 }
 

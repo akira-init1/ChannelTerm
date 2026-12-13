@@ -111,8 +111,10 @@ Only explicitly present flags or JSON properties override profile values. The po
 `connect` or `attach` operation is always selected by that native serial target.
 
 `--save NAME` or MCP `save` writes the final resolved profile before opening the transport. It
-creates or replaces `serial.profiles.NAME`. If `serial.default` is empty, the saved name becomes the
-default. Existing configuration is otherwise read-only.
+updates the known settings of `serial.profiles.NAME` while preserving comments, unknown fields
+and other profiles. Saving never selects a default. Existing values of `serial.default` remain
+effective. To restore implicit selection on a new installation, set that field explicitly.
+The serial and SSH editors use the same lock and validate the edited document before replacement.
 
 Writes use a synchronized temporary file in the same directory followed by replacement. Unix targets
 provide atomic rename and directory synchronization. Windows receives a fully synchronized

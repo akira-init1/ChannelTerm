@@ -56,8 +56,7 @@ type SerialService struct {
 	manager      *session.Manager
 	configPath   configPathResolver
 	loadConfig   configLoader
-	saveConfig   configSaver
-	updateConfig configUpdater
+	saveProfile  func(string, string, config.SerialProfile) error
 	newSession   SerialSessionFactory
 	newSessionID sessionIDGenerator
 }
@@ -99,8 +98,7 @@ func NewSerialServiceWithDependencies(manager *session.Manager, dependencies Ser
 		manager:      manager,
 		configPath:   config.DefaultPath,
 		loadConfig:   config.LoadOrCreate,
-		saveConfig:   config.Save,
-		updateConfig: config.Update,
+		saveProfile:  config.StoreSerialProfile,
 		newSession:   newSerialSession,
 		newSessionID: newSessionID,
 	}
@@ -110,21 +108,19 @@ func NewSerialServiceWithDependencies(manager *session.Manager, dependencies Ser
 	if dependencies.LoadConfig != nil {
 		service.loadConfig = dependencies.LoadConfig
 	}
-	if dependencies.SaveConfig != nil {
-		service.saveConfig = dependencies.SaveConfig
-		service.updateConfig = func(path string, update func(*config.File) error) error {
+	if dependencies.UpdateConfig != nil {
+		service.saveProfile = func(path, name string, p config.SerialProfile) error {
+			return dependencies.UpdateConfig(path, func(f *config.File) error { f.SaveSerialProfile(name, p); return nil })
+		}
+	} else if dependencies.SaveConfig != nil {
+		service.saveProfile = func(path, name string, p config.SerialProfile) error {
 			file, err := service.loadConfig(path)
 			if err != nil {
 				return err
 			}
-			if err := update(&file); err != nil {
-				return err
-			}
-			return service.saveConfig(path, file)
+			file.SaveSerialProfile(name, p)
+			return dependencies.SaveConfig(path, file)
 		}
-	}
-	if dependencies.UpdateConfig != nil {
-		service.updateConfig = dependencies.UpdateConfig
 	}
 	if dependencies.NewSession != nil {
 		service.newSession = dependencies.NewSession
@@ -170,10 +166,7 @@ func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialReques
 		return OpenSerialResult{}, err
 	}
 	if strings.TrimSpace(request.Save) != "" {
-		if err := s.updateConfig(path, func(latest *config.File) error {
-			latest.SaveSerialProfile(request.Save, profile)
-			return nil
-		}); err != nil {
+		if err := s.saveProfile(path, request.Save, profile); err != nil {
 			return OpenSerialResult{}, err
 		}
 	}

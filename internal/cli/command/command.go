@@ -841,7 +841,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	highlightEnabled := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
 	profileName := flags.String("profile", "", "named serial profile to use")
 	configPath := flags.String("config", "", "path to a TOML configuration file")
-	saveName := flags.String("save", "", "save the resolved settings as a named serial profile")
+	saveName := flags.String("save", "", "save resolved serial settings without changing the default profile")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
@@ -1270,7 +1270,7 @@ func formatCLISerialOpenError(err error, configuredPath string) error {
 		return fmt.Errorf("resolve serial configuration %q: %w", cliSerialConfigPath(configuredPath), rootCause(err))
 	}
 	if errors.Is(err, config.ErrSerialPortRequired) {
-		return fmt.Errorf("%w; set serial.profiles.<name>.port in %q or pass --port", err, cliSerialConfigPath(configuredPath))
+		return fmt.Errorf("%w; use --profile NAME with a port in %q, pass --port, or run channelterm list", err, cliSerialConfigPath(configuredPath))
 	}
 	return err
 }

@@ -581,8 +581,8 @@ func TestRunSerialSaveWritesNamedProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if file.Serial.Default != "lab" {
-		t.Errorf("default profile = %q, want lab after first save", file.Serial.Default)
+	if file.Serial.Default != "" {
+		t.Errorf("default profile = %q, want no automatic default", file.Serial.Default)
 	}
 	profile, err := file.ResolveSerial("lab")
 	if err != nil {
@@ -594,16 +594,23 @@ func TestRunSerialSaveWritesNamedProfile(t *testing.T) {
 	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()
 	terminal = &fakeCLISession{onFirstOutput: cancel}
+	err = runWithIO(ctx, []string{"serial", "--config", path}, strings.NewReader(""), io.Discard, func(serialtransport.Config) (cliSession, error) {
+		t.Fatal("saved profile opened implicitly")
+		return nil, nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "serial port is required") {
+		t.Fatalf("expected missing port guidance: %v", err)
+	}
 	var got serialtransport.Config
-	err = runWithIO(ctx, []string{"serial", "--config", path}, strings.NewReader(""), io.Discard, func(value serialtransport.Config) (cliSession, error) {
+	err = runWithIO(ctx, []string{"serial", "--config", path, "--profile", "lab"}, strings.NewReader(""), io.Discard, func(value serialtransport.Config) (cliSession, error) {
 		got = value
 		return terminal, nil
 	})
 	if err != nil {
-		t.Fatalf("runWithIO() with saved default error = %v", err)
+		t.Fatalf("runWithIO() with explicit profile error = %v", err)
 	}
 	if got.Port != "COM9" || got.BaudRate != 9600 {
-		t.Errorf("default saved configuration = %+v, want lab profile", got)
+		t.Errorf("saved configuration = %+v, want lab profile", got)
 	}
 }
 

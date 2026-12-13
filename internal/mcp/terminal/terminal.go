@@ -491,7 +491,7 @@ func (*openSerialTool) InputSchema() tool.InputSchema {
 		Properties: map[string]tool.InputProperty{
 			"profile":      {Type: "string", Description: "Optional named serial profile."},
 			"config_path":  {Type: "string", Description: "Optional TOML configuration path."},
-			"save":         {Type: "string", Description: "Optional profile name used to save resolved settings before opening."},
+			"save":         {Type: "string", Description: "Save resolved settings under this name before opening, without changing the default profile."},
 			"port":         {Type: "string", Description: "Serial port name, such as COM3 or /dev/ttyUSB0."},
 			"baud":         {Type: "integer", Description: "Serial baud rate."},
 			"data_bits":    {Type: "integer", Description: "Serial data bits: 5, 6, 7, or 8."},

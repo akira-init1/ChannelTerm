@@ -291,7 +291,7 @@ it with the host Manager.
 Within one Manager, ChannelTerm shares one active Session for an exact transport/endpoint pair. A
 repeated open returns the original Session and metadata with `reused: true`. A new Session sends no
 input unless `wake` resolves to true, in which case one system-attributed carriage return is written
-after connect. `save` persists the resolved profile before the physical open.
+after connect. `save` persists the resolved profile before the physical open and leaves the default selection unchanged.
 
 Important errors: missing port after resolution, unknown profile, invalid serial settings,
 unsupported non-`none` flow control, control characters in `label`, configuration read/write

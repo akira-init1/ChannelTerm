@@ -80,18 +80,43 @@ func (file File) ResolveSerial(name string) (SerialProfile, error) {
 
 // SaveSerialProfile stores a resolved serial profile under name.
 //
-// It initializes the profile map when necessary and selects name as the
-// default only when no default profile is configured. It preserves name exactly
-// so established --save profile-key behavior remains unchanged. It changes only
-// the connection-profile portion of File; callers persist the result with Save.
+// Saving a profile never selects or replaces the user's explicit default.
 func (file *File) SaveSerialProfile(name string, profile SerialProfile) {
 	if file.Serial.Profiles == nil {
 		file.Serial.Profiles = make(map[string]SerialProfile)
 	}
 	file.Serial.Profiles[name] = profile
-	if strings.TrimSpace(file.Serial.Default) == "" {
-		file.Serial.Default = name
-	}
+}
+
+// StoreSerialProfile persists the resolved settings without rewriting other
+// fields in the target profile, including fields unknown to this version.
+func StoreSerialProfile(path, name string, profile SerialProfile) error {
+	return withConfigLock(path, func() error {
+		return editDocument(path, func(file *File, doc *tomlDocument) error {
+			old := file.Serial.Profiles[name]
+			file.SaveSerialProfile(name, profile)
+			fields := []struct {
+				key             string
+				value, previous any
+			}{
+				{"port", profile.Port, old.Port},
+				{"baud", profile.BaudRate, old.BaudRate},
+				{"data_bits", profile.DataBits, old.DataBits},
+				{"parity", profile.Parity, old.Parity},
+				{"stop_bits", profile.StopBits, old.StopBits},
+				{"flow_control", profile.FlowControl, old.FlowControl},
+				{"wake", profile.Wake, old.Wake},
+			}
+			// New fields are inserted at the start of their table.
+			for i := len(fields) - 1; i >= 0; i-- {
+				field := fields[i]
+				if err := doc.set([]string{"serial", "profiles", name, field.key}, field.value, field.value == field.previous); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	})
 }
 
 // ApplySerialOverrides applies explicitly supplied adapter settings to profile.
