@@ -41,7 +41,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	keepAliveCount := flags.Int("keepalive-count", 3, "maximum response wait in keepalive intervals")
 	writeTimeout := flags.Duration("write-timeout", 0, "maximum shell write/resize duration before closing SSH (0 disables)")
 	listen := flags.String("listen", defaultMCPListen, "local sharing address; must use a loopback IP")
-	hostEndpoint := flags.String("endpoint", defaultMCPEndpoint, "shared local Host: bare uses 37099; supply a port to join an existing Host")
+	hostEndpoint := hostEndpointFlag(flags, "shared local Host: bare uses 37099; supply a port to join an existing Host")
 	private := flags.Bool("private", false, "open SSH in this window only, without a Host or MCP")
 	label := flags.String("label", "", "display-only Session label")
 	highlight := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")

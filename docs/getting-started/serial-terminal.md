@@ -54,7 +54,7 @@ request whose response is no longer delivered. A returned
 diagnostic ID can be downloaded on the caller's machine, including WSL:
 
 ```powershell
-channelterm diagnostics --diagnostic-id DIAG-EXAMPLE --output boot-evidence.zip --endpoint http://127.0.0.1:37099/mcp
+channelterm diagnostics --diagnostic-id DIAG-EXAMPLE --output boot-evidence.zip --endpoint 37099
 ```
 
 Replace the example ID with the actual returned value. To create a fresh retained-buffer snapshot:

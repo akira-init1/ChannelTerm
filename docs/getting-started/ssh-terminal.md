@@ -133,6 +133,7 @@ channelterm ssh root@board.example -p 2222 --endpoint 37999
 ```
 
 Here 2222 belongs to the board and 37999 belongs to ChannelTerm on this computer.
+`--endpoint 127.0.0.1:37999` selects the same Host without changing the board port.
 A bare `--endpoint` selects the default Host on 37099. MCP clients can discover saved and shared
 targets with [`terminal_list_ssh_targets`](../reference/mcp-tools.md#terminal_list_ssh_targets).
 

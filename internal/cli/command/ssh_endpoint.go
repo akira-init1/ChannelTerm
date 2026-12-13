@@ -61,12 +61,60 @@ func sameMCPPath(requested, mounted string) bool {
 	return true
 }
 
+// hostEndpointFlag normalizes explicit values only. The command still decides
+// whether a remote URL is permitted and whether to start a Host.
+func hostEndpointFlag(flags *flag.FlagSet, description string) *string {
+	endpoint := defaultMCPEndpoint
+	flags.Func("endpoint", description+" (port, loopback IP:port or HTTP(S) URL, default "+defaultMCPEndpoint+")", func(value string) error {
+		normalized, err := normalizeHostEndpoint(value)
+		if err != nil {
+			return err
+		}
+		endpoint = normalized
+		return nil
+	})
+	return &endpoint
+}
+
+// Only full URLs can opt into an existing remote workflow. An IP shorthand
+// must never route the local bearer credential to another computer.
+func normalizeHostEndpoint(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	invalid := errors.New("endpoint requires a port (1..65535), loopback IP:port or HTTP(S) URL without credentials")
+	if !strings.Contains(value, "://") {
+		host, port := "127.0.0.1", value
+		if strings.Contains(value, ":") {
+			var err error
+			host, port, err = net.SplitHostPort(value)
+			if err != nil || !net.ParseIP(host).IsLoopback() {
+				return "", invalid
+			}
+		}
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || n == 0 {
+			return "", invalid
+		}
+		return httpEndpoint(net.JoinHostPort(host, strconv.Itoa(int(n))), defaultMCPPath), nil
+	}
+	u, err := url.Parse(value)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Hostname() == "" || strings.HasSuffix(u.Host, ":") || strings.Contains(value, "#") {
+		return "", invalid
+	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.ParseUint(p, 10, 16); err != nil || n == 0 {
+			return "", invalid
+		}
+	}
+	return u.String(), nil
+}
+
 // localSSHHostEndpoint accepts a local port shorthand and explicit loopback
 // URLs for Hosts with a custom MCP path or an IPv6 listener.
 func localSSHHostEndpoint(value string) (*url.URL, error) {
 	invalid := errors.New("SSH --endpoint requires a local MCP port (1..65535) or a loopback HTTP URL with a port and path")
-	if port, err := strconv.ParseUint(value, 10, 16); err == nil && port > 0 {
-		value = httpEndpoint(net.JoinHostPort("127.0.0.1", strconv.Itoa(int(port))), defaultMCPPath)
+	value, err := normalizeHostEndpoint(value)
+	if err != nil {
+		return nil, invalid
 	}
 	u, err := url.Parse(value)
 	if err != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(value, "#") || u.Path == "" || u.Path == sshControlPath || u.RawPath != "" {

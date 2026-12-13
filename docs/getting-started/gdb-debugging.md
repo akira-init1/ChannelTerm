@@ -427,7 +427,7 @@ channelterm gdb-list --json
 ```
 
 The table associates each actual TCP port/address with its Session, serial target, state, and
-bridge ID. Use `--endpoint URL` for a different Host; listing one Host cannot discover bridges
+bridge ID. Use `gdb-list --endpoint 37999` or supply a full URL for a different Host; listing one Host cannot discover bridges
 in another process or a stdio-only Host. Disconnected bridges remain listed until finalization,
 so their presence does not mean GDB is still connected. Empty results are successful; a connection,
 authentication, or unsupported-Host error is reported separately. Queries neither renew leases

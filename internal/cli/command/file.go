@@ -637,7 +637,7 @@ func parseFileOptions(name string, args []string, output io.Writer, usage func(i
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(output)
 	identifier := flags.String("session", "", "shared Session ID or short reference; omit when exactly one Session is open")
-	endpoint := flags.String("endpoint", defaultMCPEndpoint, "Session Host endpoint")
+	endpoint := hostEndpointFlag(flags, "Session Host endpoint")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {

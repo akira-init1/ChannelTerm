@@ -18,6 +18,9 @@ You can also use `channelterm serial imx6ull` with a [saved profile](serial-prof
 The Host resolves the name. Joining the same port from another window preserves the first
 connection's name and live speed. The footer is local and never enters the Session history.
 
+For a second running Host, use `cterm serial imx6ull --endpoint 37999` and
+`cterm attach SER-1 --endpoint 37999` with the displayed reference.
+
 For the default endpoint, `serial PORT` starts a background local HTTP host if one is not already
 reachable. It then asks the host to open the serial target. Within that host's Manager, one active
 Session is shared for an exact `transport + endpoint` pair, so another open for `serial + COM8`

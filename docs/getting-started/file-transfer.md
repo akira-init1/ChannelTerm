@@ -80,6 +80,7 @@ channelterm file send firmware.bin --session SER-1
 channelterm file receive /tmp/log.txt ./log.txt --session SER-1
 ```
 
+For example, add `--endpoint 37999` to `file send` or `file receive` to use a second Host.
 `--endpoint` selects a non-default Session Host endpoint. The file command never starts a host or
 opens a Serial Transport itself; it attaches to an already-open Session and leaves that Session open
 afterward.

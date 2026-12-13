@@ -168,7 +168,7 @@ func runAttachSessionWithInterrupts(ctx context.Context, args []string, input io
 func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal, onInputEnd func()) (err error) {
 	flags := flag.NewFlagSet("attach", flag.ContinueOnError)
 	flags.SetOutput(output)
-	endpoint := flags.String("endpoint", defaultMCPEndpoint, "MCP Streamable HTTP endpoint")
+	endpoint := hostEndpointFlag(flags, "MCP Streamable HTTP endpoint")
 	highlightEnabled := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
@@ -436,7 +436,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 func runSerialTarget(ctx context.Context, target string, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
 	flags := flag.NewFlagSet("serial", flag.ContinueOnError)
 	flags.SetOutput(output)
-	endpoint := flags.String("endpoint", defaultMCPEndpoint, "Session Host endpoint")
+	endpoint := hostEndpointFlag(flags, "Session Host endpoint")
 	private := flags.Bool("private", false, "open a private local connection without Session Host or MCP")
 	flags.BoolVar(private, "no-mcp", false, "alias for --private")
 	highlightEnabled := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")

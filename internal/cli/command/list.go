@@ -141,7 +141,7 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	flags.SetOutput(output)
 	transport := flags.String("transport", "", "comma-separated transport names, for example serial")
 	kind := flags.String("kind", "", "comma-separated result kinds: device, profile, or session")
-	endpoint := flags.String("endpoint", defaultMCPEndpoint, "MCP Streamable HTTP endpoint for active sessions")
+	endpoint := hostEndpointFlag(flags, "MCP Streamable HTTP endpoint for active sessions")
 	configPath := flags.String("config", "", "path to an existing TOML configuration file")
 	jsonOutput := flags.Bool("json", false, "write one JSON result object")
 	longOutput := flags.Bool("long", false, "show full session IDs and extended table fields")

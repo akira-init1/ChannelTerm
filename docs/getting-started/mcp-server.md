@@ -1,5 +1,8 @@
 # MCP Server
 
+Check a local HTTP Host with `cterm list --kind session --endpoint 37999`.
+For custom paths, use the [full Host URL](../reference/cli.md#selecting-an-mcp-host).
+
 ChannelTerm exposes terminal tools over MCP stdio and Streamable HTTP. Use the default HTTP
 endpoint `http://127.0.0.1:37099/mcp` to work with the SSH and serial Sessions opened from your
 terminal windows. On the loopback HTTP Host, [`terminal_open_ssh`](../reference/mcp-tools.md#terminal_open_ssh)

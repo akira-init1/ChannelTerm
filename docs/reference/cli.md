@@ -22,6 +22,25 @@ channelterm uninstall --help
 The current parser also implements `channelterm connect --help`, although `connect` is not listed in
 the current top-level help text.
 
+## Selecting an MCP Host
+
+Use `--endpoint` with `serial PORT|NAME`, `ssh`, `attach`, `list`, `events`, `file send`,
+`file receive`, `diagnostics` or `gdb-list`. These three forms select the same local Host:
+
+```powershell
+cterm list --endpoint 37999
+cterm list --endpoint 127.0.0.1:37999
+cterm list --endpoint http://127.0.0.1:37999/mcp
+```
+
+A port uses IPv4 loopback. IP shorthand is loopback-only, including `"[::1]:37999"`.
+For another path supply the full URL, such as `http://127.0.0.1:37999/lab`. Only use
+trusted full HTTP(S) URLs with commands supporting remote access. The client supplies
+its bearer credential. Embedded credentials and fragments are rejected.
+Each occurrence must be valid. The last value wins. Only SSH accepts a bare flag.
+Non-default Hosts must already be running. This option never sets a board port,
+a debugger address or a listening socket.
+
 ## Diagnostic export
 
 `channelterm diagnostics` uses an existing MCP Host and writes a ZIP on the calling machine. It
