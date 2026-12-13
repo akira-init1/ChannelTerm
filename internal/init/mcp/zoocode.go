@@ -54,7 +54,7 @@ func (a *zooCodeAdapter) HasChannelTerm() (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if _, exists := servers[serverName]; exists {
+		if hasRegistration(servers) {
 			return true, nil
 		}
 	}
@@ -66,7 +66,7 @@ func (*zooCodeAdapter) Example(endpoint Endpoint) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return jsonExample(map[string]any{"mcpServers": map[string]any{serverName: entry}})
+	return jsonExample(map[string]any{"mcpServers": map[string]any{endpoint.key(): entry}})
 }
 
 func (a *zooCodeAdapter) Install(endpoint Endpoint) (InstallResult, error) {
@@ -84,14 +84,14 @@ func (a *zooCodeAdapter) Install(endpoint Endpoint) (InstallResult, error) {
 	}
 	// Do not override a project-scoped ChannelTerm definition, which has higher
 	// Zoo Code precedence than a global definition of the same name.
-	if _, exists := servers[serverName]; exists {
-		return InstallResult{Path: path, AlreadyPresent: true}, nil
+	if previous, exists := servers[endpoint.key()]; exists {
+		return existingRegistration(path, previous, endpoint)
 	}
 	entry, err := zooCodeEntry(endpoint)
 	if err != nil {
 		return InstallResult{Path: path}, err
 	}
-	servers[serverName] = entry
+	servers[endpoint.key()] = entry
 	if err := writeJSON(path, root); err != nil {
 		return InstallResult{Path: path}, err
 	}

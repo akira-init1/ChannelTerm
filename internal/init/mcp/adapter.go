@@ -3,6 +3,7 @@
 package mcp
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,14 +11,66 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 )
 
-// serverName is intentionally fixed: the same name lets an Adapter recognize
-// a prior install without replacing a user-customized ChannelTerm endpoint.
 const serverName = "channelterm"
+
+var validSuffix = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
+
+// RegistrationName returns the client key for a user-supplied instance name.
+func RegistrationName(input string) (string, error) {
+	suffix := strings.TrimPrefix(input, serverName+"_")
+	if !validSuffix.MatchString(suffix) || suffix == serverName || strings.HasPrefix(suffix, serverName+"_") {
+		return "", errors.New("invalid --name: use a board name starting with a letter or digit, followed by letters, digits, '-' or '_'")
+	}
+	return serverName + "_" + suffix, nil
+}
+
+func (e Endpoint) key() string {
+	if e.Name == "" {
+		return serverName
+	}
+	return e.Name
+}
+
+func hasRegistration(servers map[string]any) bool {
+	for name := range servers {
+		if name == serverName || strings.HasPrefix(name, serverName+"_") {
+			return true
+		}
+	}
+	return false
+}
+
+// A repeated install preserves credentials, timeouts and disabled states.
+// Never echo an existing entry in a conflict diagnostic.
+func existingRegistration(path string, value any, endpoint Endpoint) (InstallResult, error) {
+	entry, _ := value.(map[string]any)
+	same := false
+	if endpoint.Transport == TransportStreamableHTTP {
+		same = entry["url"] == endpoint.URL && entry["command"] == nil
+	} else if entry["url"] == nil {
+		command, ok := entry["command"].(string)
+		args := entry["args"]
+		if !ok {
+			if list, ok := entry["command"].([]any); ok && len(list) > 0 {
+				command, _ = list[0].(string)
+				args = list[1:]
+			}
+		}
+		got, _ := json.Marshal(args)
+		want, _ := json.Marshal(endpoint.Args)
+		same = command == endpoint.Command && bytes.Equal(got, want)
+	}
+	if !same {
+		return InstallResult{Path: path}, fmt.Errorf("MCP registration %q already uses a different endpoint or transport; choose a different --name", endpoint.key())
+	}
+	return InstallResult{Path: path, AlreadyPresent: true}, nil
+}
 
 // Transport identifies how an MCP client connects to the ChannelTerm server.
 type Transport string
@@ -33,6 +86,8 @@ const (
 // Endpoint is the client-neutral description of a ChannelTerm MCP server.
 // Exactly the fields for its selected Transport must be populated.
 type Endpoint struct {
+	// Name is the full client registration key. Empty preserves the default.
+	Name string
 	// Transport selects stdio or Streamable HTTP rendering.
 	Transport Transport
 	// Command and Args describe a stdio server process.
@@ -51,6 +106,11 @@ func DefaultEndpoint() Endpoint {
 // Validate reports whether Endpoint has the information required by its
 // selected transport before a client-specific Adapter renders it.
 func (e Endpoint) Validate() error {
+	if e.Name != "" {
+		if name, err := RegistrationName(e.Name); err != nil || name != e.Name {
+			return errors.New("invalid MCP registration name")
+		}
+	}
 	switch e.Transport {
 	case TransportStdio:
 		if strings.TrimSpace(e.Command) == "" {
@@ -119,10 +179,19 @@ func NewAdapters(options Options) ([]Adapter, error) {
 	if err != nil {
 		return nil, err
 	}
+	// OpenCode follows XDG on every platform, including Windows. Preserve
+	// explicit test or embedding locations without changing Zoo Code's root.
+	openCode := resolved
+	if options.ConfigDir == "" {
+		openCode.configDir = os.Getenv("XDG_CONFIG_HOME")
+		if !filepath.IsAbs(openCode.configDir) {
+			openCode.configDir = filepath.Join(resolved.home, ".config")
+		}
+	}
 	return []Adapter{
 		newCodexAdapter(resolved),
 		newClaudeAdapter(resolved),
-		newOpenCodeAdapter(resolved),
+		newOpenCodeAdapter(openCode),
 		newZooCodeAdapter(resolved),
 	}, nil
 }
@@ -197,7 +266,12 @@ func readJSON(path string) (map[string]any, error) {
 		return nil, err
 	}
 	var root any
-	if err := json.Unmarshal(data, &root); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if !json.Valid(data) {
+		return nil, errors.New("parse JSON configuration: invalid JSON")
+	}
+	if err := decoder.Decode(&root); err != nil {
 		return nil, fmt.Errorf("parse JSON configuration: %w", err)
 	}
 	object, ok := root.(map[string]any)
@@ -261,16 +335,6 @@ func tomlObject(parent map[string]any, key string) (map[string]any, error) {
 	object := map[string]any{}
 	parent[key] = object
 	return object, nil
-}
-
-// writeTOML serializes the complete preserved document before atomicWrite
-// replaces the original file.
-func writeTOML(path string, root map[string]any) error {
-	data, err := toml.Marshal(root)
-	if err != nil {
-		return fmt.Errorf("encode TOML configuration: %w", err)
-	}
-	return atomicWrite(path, data)
 }
 
 // atomicWrite keeps a parseable original configuration in place until a

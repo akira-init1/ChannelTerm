@@ -35,6 +35,27 @@ shared endpoint `http://127.0.0.1:37099/mcp` with its Bearer credential; stdio i
 that starts `channelterm mcp`. The command preserves other entries, leaves an existing `channelterm`
 entry unchanged, and writes configuration atomically.
 
+### Register more than one local Host
+
+Start the second Host in a separate terminal. In another window run the two registrations,
+choosing HTTP each time. Restart the client or reload its MCP configuration.
+
+```powershell
+cterm init --mcp --name imx6ull --endpoint 37099
+cterm init --mcp --name rk3588 --endpoint 37999
+```
+
+The names are `channelterm_imx6ull` and `channelterm_rk3588`. Registration, starting a Host
+and installing the four Skills are independent. Install the Skills once. Use the
+[init options](../reference/cli.md#init) to review names, address restrictions and conflicts.
+
+For each authorized connection compare live Sessions and real ports or SSH destinations.
+A saved profile, label or registration name alone cannot identify a board. The Skills instruct
+the agent to select a unique verified target or ask when both Hosts show `SER-1`, when only
+shared configuration matches, or when information is incomplete. Keep the connection and
+full Session ID together. Recheck after restart. If the chosen Host goes offline, stop.
+Confirm a reachable URL before handing off to the CLI. Never derive a port from a name.
+
 To print every supported client's configuration without modifying client files, run:
 
 ```powershell

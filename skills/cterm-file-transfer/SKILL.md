@@ -7,6 +7,16 @@ description: Upload or download files and directories with ChannelTerm (cterm), 
 
 Treat `cterm` as an alias for ChannelTerm. Choose an existing supported transfer path; do not implement a new payload protocol with terminal writes. Copying a program does not authorize executing, installing, or flashing it.
 
+## Verify the owning Host
+
+Use the client’s actual MCP connections and exposed tools, including default and named registrations. Never guess a tool prefix or scan ports. Keep any user-selected instance, address or existing Session binding fixed. If it is offline, restarted or inconsistent, stop and revalidate there.
+
+Otherwise compare authorized read-only results per connection. Use `terminal_list_sessions` for live IDs and endpoints, `terminal_list_serial_profiles` for saved names and settings, `terminal_list_serial_ports` for physical presence and `terminal_list_ssh_targets` for SSH bindings. Match the actual port or account, host and port. A label may differ from the profile. Names and short references are clues. Several Hosts can see the same settings and devices.
+
+Choose automatically only for one verified match. For duplicate references, conflicting evidence, shared saved profiles without a unique live match or incomplete discovery, show registration, known URL, reference and actual target and ask. With older Hosts use available read-only evidence. Never test a guess by opening or writing.
+
+Keep the same connection, opaque Session ID and target for reads, waits, writes, transfers, debugging and closure. Never resolve a short reference on another Host. Before a CLI handoff verify a reachable Host URL from that machine and pass `--endpoint` where supported. Ask for an unknown URL instead of inferring it from the registration or assuming port 37099. Matching grants no permission to open, write, take control or close. Preserve discovery policy, trust prompts and operator approval.
+
 ## Select the path
 
 Honor the user's chosen protocol. Otherwise choose from the actual reachable services and target state:
@@ -50,17 +60,17 @@ channelterm scp user@host.example get /tmp/log.txt ./log.txt --verify=sha256
 
 The target must be at an idle POSIX-style Linux shell with an empty input line and `mkdir`, `stty`, `dd`, `wc`, `sha256sum`, and `sleep`. The CLI supports minimal `dd` without `iflag=fullblock` and performs the preflight. If it rejects unsubmitted input, have the user clear the shell line before retrying. Directories also require `tar` and temporary archive/staging space. Do not probe unknown MCU or bootloader input with shell commands.
 
-Reuse the intended Session. Obtain its opaque `session_id` or short reference and its owning HTTP endpoint; a port or label is not a Session ID. If no Session exists, establish it using the actual serial settings, optionally following `cterm-serial-debug` when installed. Never guess communication settings. `file` neither opens the serial port nor starts a Host. Keep the Host running for the transfer.
+Reuse the intended Session. Obtain its opaque `session_id` and its owning HTTP endpoint; a port or label is not a Session ID. If no Session exists, establish it using the actual serial settings, optionally following `cterm-serial-debug` when installed. Never guess communication settings. `file` neither opens the serial port nor starts a Host. Keep the Host running for the transfer.
 
 When observing through MCP, capture `next` from `terminal_session_events` before starting. This is an event cursor, not an output/activity cursor. Run the CLI where the local path and Host are accessible:
 
 ```sh
-channelterm file send ./app.bin /tmp/app.bin --session SER-1
-channelterm file receive /tmp/log.txt ./log.txt --session SER-1
-channelterm file send ./build/release /tmp/release --session SER-1
+channelterm file send ./app.bin /tmp/app.bin --session SESSION_ID --endpoint HOST_URL
+channelterm file receive /tmp/log.txt ./log.txt --session SESSION_ID --endpoint HOST_URL
+channelterm file send ./build/release /tmp/release --session SESSION_ID --endpoint HOST_URL
 ```
 
-Substitute the actual Session and paths; append `--endpoint` for a non-default Host. Directories are detected without a recursive flag. Omitting the send destination uses `/tmp/cterm/mcp-files/<local-basename>`; the human attachment menu uses `/tmp/cterm/user-files/<local-basename>`. Missing remote parent directories are created. Name collisions select free suffixed names instead of silently overwriting.
+Substitute the verified Session ID, Host URL and paths. Recheck the SSH account, host and port separately for SFTP or SCP. Directories are detected without a recursive flag. Omitting the send destination uses `/tmp/cterm/mcp-files/<local-basename>`; the human attachment menu uses `/tmp/cterm/user-files/<local-basename>`. Missing remote parent directories are created. Name collisions select free suffixed names instead of silently overwriting.
 
 The CLI manages the transfer lease, renewal, and cleanup. Do not acquire a competing lease manually. Keep other command input out of the transfer; readers may continue with independent cursors, but ordinary writes are blocked by the lease.
 

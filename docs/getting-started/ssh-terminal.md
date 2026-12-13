@@ -1,5 +1,9 @@
 # SSH Terminal
 
+With [multiple Hosts](mcp-server.md#register-more-than-one-local-host), carry the selected MCP
+connection and opaque Session ID across tools. Confirm the Host URL for CLI commands.
+A saved binding can be visible to several Hosts.
+
 By default, `channelterm ssh` opens or reuses an interactive shell on the shared local Host.
 Use `channelterm ssh user@host.example --private` to keep the shell in this window only.
 For dedicated SFTP or legacy SCP operations,

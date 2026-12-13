@@ -1,5 +1,8 @@
 # Application Module
 
+`ListHostSerialProfiles` uses `ListSerialProfiles` on the default path and validates every
+resolved entry without opening devices. It returns no partial rows or file paths on error.
+
 `BeginShutdown` delegates a conditional admission freeze to the [Session Manager](session.md#manager).
 The caller owns process shutdown and final cleanup.
 

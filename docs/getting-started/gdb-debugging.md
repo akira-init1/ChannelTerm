@@ -1,5 +1,9 @@
 # GDB debugging with ChannelTerm
 
+With [multiple Hosts](mcp-server.md#register-more-than-one-local-host), carry the selected MCP
+connection and opaque Session ID across tools. Confirm the Host URL for CLI commands.
+The debugger address is independent of the MCP Host.
+
 Choose a path by where the debugger and program run. These workflows cover Linux user-space
 programs, including C/C++ applications on servers and boards; bare-metal and KGDB are outside scope.
 The bundled [GDB Skill](../../skills/cterm-gdb-debug/SKILL.md) provides agent preflight, operation,

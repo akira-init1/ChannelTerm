@@ -3,6 +3,9 @@
 ChannelTerm stores named serial profiles in TOML. Unless `--config` or `config_path` selects another
 file, the file is `channelterm/config.toml` below the directory returned by Go's `os.UserConfigDir`.
 
+For AI-assisted discovery, [list saved profiles](../reference/mcp-tools.md#terminal_list_serial_profiles)
+and check the live Session on the same Host. A saved speed can differ from the active speed.
+
 ## Save a profile
 
 `--save` writes the fully resolved settings before ChannelTerm attempts to open the port:

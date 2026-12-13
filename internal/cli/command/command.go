@@ -260,11 +260,13 @@ func runInit(args []string, input io.Reader, output io.Writer) error {
 func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapters []initmcp.Adapter, loadToken func() (string, error)) error {
 	flags := flag.NewFlagSet("init", flag.ContinueOnError)
 	flags.SetOutput(output)
+	name := flags.String("name", "", "local registration suffix, e.g. imx6ull for channelterm_imx6ull")
+	address := hostEndpointFlag(flags, "loopback HTTP Host to register")
 	install := flags.Bool("mcp", false, "detect supported MCP clients and install the selected configuration")
 	transportHelp := flags.Bool("mcp-help", false, "show MCP transport help and exit")
 	show := flags.Bool("mcp-show", false, "print configuration examples for the selected transport")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm init --mcp | --mcp-show [codex|claude|opencode|zoo] | --mcp-help")
+		fmt.Fprintln(output, "Usage: channelterm init --mcp | --mcp-show [codex|claude|opencode|zoo] | --mcp-help [--name NAME] [--endpoint ADDRESS]")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Install or display ChannelTerm MCP client configurations.")
 		fmt.Fprintln(output)
@@ -277,6 +279,9 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "MCP transport specification:")
 		fmt.Fprintf(output, "  %s\n", mcpTransportDocsURL)
+	}
+	if len(args) >= 2 && args[0] == "--mcp-show" && !strings.HasPrefix(args[1], "-") {
+		args = append(append([]string{"--mcp-show"}, args[2:]...), args[1])
 	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -305,9 +310,23 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		}
 		selected = selectedAdapters
 	}
+	var registration string
+	if flagWasProvided(flags, "name") {
+		var err error
+		registration, err = initmcp.RegistrationName(*name)
+		if err != nil {
+			return err
+		}
+	}
+	if _, err := localSSHHostEndpoint(*address); err != nil {
+		return errors.New("init --endpoint requires a loopback HTTP Host with a port and path")
+	}
 	transport, err := promptMCPTransport(input, output)
 	if err != nil {
 		return err
+	}
+	if transport == initmcp.TransportStdio && flagWasProvided(flags, "endpoint") {
+		return errors.New("--endpoint cannot be used with stdio")
 	}
 	endpoint := initmcp.DefaultEndpoint()
 	if transport == initmcp.TransportStreamableHTTP {
@@ -317,10 +336,11 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		}
 		endpoint = initmcp.Endpoint{
 			Transport: initmcp.TransportStreamableHTTP,
-			URL:       httpEndpoint(defaultMCPListen, defaultMCPPath),
+			URL:       *address,
 			Headers:   map[string]string{"Authorization": "Bearer " + token},
 		}
 	}
+	endpoint.Name = registration
 	if *show {
 		type renderedExample struct {
 			name   string
@@ -347,6 +367,9 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		return nil
 	}
 
+	if registration != "" {
+		fmt.Fprintf(output, "MCP registration: %s\n", registration)
+	}
 	detected := 0
 	for _, adapter := range adapters {
 		available, err := adapter.Detect()
@@ -539,6 +562,10 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 
 		tlsConfig, err := localSSHTLS()
 		if err != nil {
+			listener.Close()
+			return err
+		}
+		if err := registry.Register(&terminal.SerialProfilesTool{Application: application}); err != nil {
 			listener.Close()
 			return err
 		}

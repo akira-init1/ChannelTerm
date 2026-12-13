@@ -56,6 +56,10 @@ Discovery can remove a stale record after connection refusal or a verified repla
 Authentication failure and timeout leave records intact and block automatic selection.
 Same-user Hosts can still share configuration, credentials and device visibility.
 
+The authenticated local [serial profile query](mcp-tools.md#terminal_list_serial_profiles)
+reads only the Host's normal configuration. Client registration names live in separate
+[client configurations](cli.md#init) and never partition the Host's credentials.
+
 ## TOML schema
 
 ```toml

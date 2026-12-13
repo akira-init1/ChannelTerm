@@ -69,6 +69,7 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 | `terminal_wait` | Wait for Terminal Output |
 | `terminal_wait_activity` | Wait for Session Activity |
 | `terminal_open_serial` | Open Serial Session |
+| `terminal_list_serial_profiles` | List Serial Profiles (loopback HTTP) |
 | `terminal_list_ssh_targets` | List SSH Targets (loopback HTTP) |
 | `terminal_open_ssh` | Open Shared SSH Session (loopback HTTP) |
 | `terminal_list_serial_ports` | List Serial Ports |
@@ -219,6 +220,21 @@ Important errors: missing/blank fields, cancellation, or unavailable Device Regi
 tool never prompts, opens, closes, or writes. `ask` requires client-obtained user approval;
 `connect` permits a client-controlled open only when connection settings are known. `deny` affects
 discovery-driven behavior, not an explicit user request.
+
+## `terminal_list_serial_profiles`
+
+On authenticated loopback HTTP Hosts only, call with `{}`. No file path is accepted.
+The complete result is sorted by name. Only saved settings are reported, with the resolved
+default of 115200 for an omitted baud rate. This is not a measurement of a live Session.
+
+```json
+{"profiles":[{"name":"imx6ull","port":"COM8","baud":115200}]}
+```
+
+No file yields an empty array. An unreadable file or invalid profile fails the query without
+a partial inventory. No file or Session is created and no port is opened. Compare the result
+with `terminal_list_serial_ports` and `terminal_list_sessions` on the same MCP connection.
+Multiple Hosts can see the same saved settings.
 
 ## `terminal_list_ssh_targets`
 

@@ -67,6 +67,8 @@ func terminalOutputSchema(name string) (jsonSchema, bool) {
 			"session_ref": stringSchema(),
 			"reused":      booleanSchema(),
 		}, "session_id", "session_ref", "reused")
+	case "terminal_list_serial_profiles":
+		schema = objectSchema(map[string]jsonSchema{"profiles": arraySchema(objectSchema(map[string]jsonSchema{"name": stringSchema(), "port": stringSchema(), "baud": integerSchema()}, "name", "port", "baud"))}, "profiles")
 	case "terminal_list_ssh_targets":
 		schema = objectSchema(map[string]jsonSchema{"targets": arraySchema(objectSchema(map[string]jsonSchema{
 			"user": stringSchema(), "host": stringSchema(), "port": integerSchema(), "ssh_key": stringSchema(), "session_ref": stringSchema(), "session_id": stringSchema(),

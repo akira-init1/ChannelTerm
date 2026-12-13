@@ -70,6 +70,8 @@ func terminalToolTitle(name string) (string, bool) {
 		return "Wait for Terminal Output", true
 	case "terminal_wait_activity":
 		return "Wait for Session Activity", true
+	case "terminal_list_serial_profiles":
+		return "List Serial Profiles", true
 	case "terminal_list_ssh_targets":
 		return "List SSH Targets", true
 	case "terminal_open_ssh":

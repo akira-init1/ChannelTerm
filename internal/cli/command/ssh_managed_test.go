@@ -128,6 +128,9 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	if err = registry.Register(&terminal.SSHOpenTool{Application: application, HostEndpoint: endpoint, Configure: func(c *sshtransport.Config) error { return configureSSHAuthentication(c, nil, io.Discard) }}); err != nil {
 		t.Fatal(err)
 	}
+	if err = registry.Register(&terminal.SerialProfilesTool{Application: application}); err != nil {
+		t.Fatal(err)
+	}
 	if err = registry.Register(&terminal.SSHListTargetsTool{Application: application}); err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +152,15 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
+	var profiles struct {
+		Profiles []map[string]any `json:"profiles"`
+	}
+	if err := callMCPTool(ctx, client, "terminal_list_serial_profiles", map[string]any{}, &profiles); err != nil || profiles.Profiles == nil {
+		t.Fatalf("serial inventory: %v", err)
+	}
+	if err := callMCPTool(ctx, client, "terminal_list_serial_profiles", map[string]any{"config_path": "other"}, nil); err == nil {
+		t.Fatal("accepted arbitrary config path")
+	}
 	firstArgs := map[string]any{"host": first.Host, "user": first.User, "port": first.Port}
 	if err := callMCPTool(ctx, client, "terminal_open_ssh", firstArgs, nil); err == nil || !strings.Contains(err.Error(), "--endpoint "+hostURL.Port()) {
 		t.Fatalf("wrong Host in handoff: %v", err)

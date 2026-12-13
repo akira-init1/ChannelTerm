@@ -7,6 +7,16 @@ description: Debug Linux user-space programs with GDB and ChannelTerm (cterm). U
 
 Treat `cterm` as an alias for ChannelTerm. Use available MCP schemas and CLI help for exact arguments. External local GDB also needs persistent process execution; with MCP alone, use remote interactive GDB or provide commands to the operator.
 
+## Verify the owning Host
+
+Use the client’s actual MCP connections and exposed tools, including default and named registrations. Never guess a tool prefix or scan ports. Keep any user-selected instance, address or existing Session binding fixed. If it is offline, restarted or inconsistent, stop and revalidate there.
+
+Otherwise compare authorized read-only results per connection. Use `terminal_list_sessions` for live IDs and endpoints, `terminal_list_serial_profiles` for saved names and settings, `terminal_list_serial_ports` for physical presence and `terminal_list_ssh_targets` for SSH bindings. Match the actual port or account, host and port. A label may differ from the profile. Names and short references are clues. Several Hosts can see the same settings and devices.
+
+Choose automatically only for one verified match. For duplicate references, conflicting evidence, shared saved profiles without a unique live match or incomplete discovery, show registration, known URL, reference and actual target and ask. With older Hosts use available read-only evidence. Never test a guess by opening or writing.
+
+Keep the same connection, opaque Session ID and target for reads, waits, writes, transfers, debugging and closure. Never resolve a short reference on another Host. Before a CLI handoff verify a reachable Host URL from that machine and pass `--endpoint` where supported. Ask for an unknown URL instead of inferring it from the registration or assuming port 37099. Matching grants no permission to open, write, take control or close. Preserve discovery policy, trust prompts and operator approval.
+
 ## Select the debugging path
 
 Locate the Host, GDB, symbols, and target. Preserve the user's selected path when its prerequisites hold.

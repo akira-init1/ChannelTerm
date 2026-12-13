@@ -231,3 +231,31 @@ func (a *fakeInitAdapter) Install(endpoint initmcp.Endpoint) (initmcp.InstallRes
 	}
 	return a.install, nil
 }
+
+func TestInitNamedHost(t *testing.T) {
+	a := &fakeInitAdapter{id: "codex", name: "Codex", detected: true}
+	var out bytes.Buffer
+	run := func(args []string, choice string) error {
+		return runInitWithAdapters(args, strings.NewReader(choice), &out, []initmcp.Adapter{a}, func() (string, error) { return "test-token", nil })
+	}
+	if err := run([]string{"--mcp-show", "codex", "--name", "imx6ull", "--endpoint", "37999"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"--mcp", "--name", "channelterm_imx6ull", "--endpoint", "127.0.0.1:37999"}, "1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, ep := range []initmcp.Endpoint{a.examples[0], a.installedEndpoint} {
+		if ep.Name != "channelterm_imx6ull" || ep.URL != "http://127.0.0.1:37999/mcp" {
+			t.Fatalf("bad name or URL: %s %s", ep.Name, ep.URL)
+		}
+	}
+	if err := run([]string{"--mcp", "--endpoint", "37999"}, "stdio"); err == nil {
+		t.Fatal("accepted stdio endpoint")
+	}
+	for _, args := range [][]string{{"--name", ""}, {"--name", "bad name"}, {"--name", "channelterm_channelterm_board"}, {"--endpoint", "http://0.0.0.0:37099/mcp"}, {"--endpoint", "http://192.0.2.1:37999/mcp"}, {"--endpoint", "https://remote.example/mcp"}} {
+		err := runInitWithAdapters(append([]string{"--mcp"}, args...), strings.NewReader(""), &out, []initmcp.Adapter{a}, func() (string, error) { t.Fatal("loaded credential before validation"); return "", nil })
+		if err == nil {
+			t.Errorf("accepted %q", args)
+		}
+	}
+}

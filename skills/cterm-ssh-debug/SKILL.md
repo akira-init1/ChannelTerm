@@ -9,10 +9,20 @@ Treat `cterm` as an alias for ChannelTerm. This skill handles terminal diagnosis
 
 For C/C++ source-level debugging, hand off the selected Session, Host, and target to `cterm-gdb-debug` when installed, or the [GDB guide](../../docs/getting-started/gdb-debugging.md#debug-a-linux-server-over-ssh-or-tcp). That workflow distinguishes interactive remote GDB from external native-SSH/TCP gdbserver connections. ChannelTerm's serial RSP bridge cannot take over an SSH Session.
 
+## Verify the owning Host
+
+Use the client’s actual MCP connections and exposed tools, including default and named registrations. Never guess a tool prefix or scan ports. Keep any user-selected instance, address or existing Session binding fixed. If it is offline, restarted or inconsistent, stop and revalidate there.
+
+Otherwise compare authorized read-only results per connection. Use `terminal_list_sessions` for live IDs and endpoints, `terminal_list_serial_profiles` for saved names and settings, `terminal_list_serial_ports` for physical presence and `terminal_list_ssh_targets` for SSH bindings. Match the actual port or account, host and port. A label may differ from the profile. Names and short references are clues. Several Hosts can see the same settings and devices.
+
+Choose automatically only for one verified match. For duplicate references, conflicting evidence, shared saved profiles without a unique live match or incomplete discovery, show registration, known URL, reference and actual target and ask. With older Hosts use available read-only evidence. Never test a guess by opening or writing.
+
+Keep the same connection, opaque Session ID and target for reads, waits, writes, transfers, debugging and closure. Never resolve a short reference on another Host. Before a CLI handoff verify a reachable Host URL from that machine and pass `--endpoint` where supported. Ask for an unknown URL instead of inferring it from the registration or assuming port 37099. Matching grants no permission to open, write, take control or close. Preserve discovery policy, trust prompts and operator approval.
+
 ## Reuse or establish the Session
 
 - **Session reference given** (for example `SSH-1`): use `terminal_list_sessions` on the intended Host to resolve the reference and verify the SSH target. Use the returned Session ID for I/O.
-- **Account, host and port known**: call `terminal_open_ssh` directly on the authenticated loopback HTTP Host. The default SSH port is 22. The Host reuses an existing shared shell before looking up credentials, including shells opened with a password.
+- **Account, host and port known**: after verifying the owning Host and permission to connect, call `terminal_open_ssh` on the authenticated loopback HTTP Host. The default SSH port is 22. The Host reuses an existing shared shell before looking up credentials, including shells opened with a password.
 - **Key name or ambiguous target**: call `terminal_list_ssh_targets` with `{}`. Match the requested account, address, port or managed key name. A unique match supplies the destination for `terminal_open_ssh`; ask the user to choose when several targets match. A saved target without a Session handle has no current shared shell. If an older Host lacks the tool, use `channelterm list --transport ssh --json --endpoint URL` only with CLI access on the same machine and the same configuration. Otherwise use the available Session snapshot or ask for the destination.
 - **Local intervention needed**: read `structuredContent.error.code` and give the operator the reason and the supplied command. The board port follows `-p`; the local Host port follows `--endpoint`. For example, `channelterm ssh user@board.example -p 2222 --endpoint 37999` joins the running Host on 37999. For the default Host, omit `--endpoint` or leave it bare. Ask the operator to use a real terminal for passwords, passphrases and fingerprint confirmation. After they finish, call `terminal_open_ssh` once on the original Host and check `reused` and the Session ID. For missing bindings or network failures, report the corrective action and wait for the condition to change.
 - Keep the Session ID, short reference and owning Host together. A private shell is visible only in its window. An idle shared shell can be silent; silence alone does not call for a probe command.
