@@ -4,9 +4,9 @@ package command
 
 import (
 	"context"
-	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 )
 
@@ -124,6 +125,9 @@ func TestSerialConnectionBarPTY(t *testing.T) {
 		done <- serveMCPHTTP(ctx, registry, listener, defaultMCPPath, token, false, io.Discard, false, sshOperatorHandler(ctx, application, cert, token, defaultMCPPath, cancel))
 	}()
 	defer func() {
+		// Release idle and speculative MCP connections before waiting for
+		// graceful shutdown, as in the shared SSH integration tests.
+		http.DefaultClient.CloseIdleConnections()
 		cancel()
 		if err := <-done; err != nil {
 			t.Error(err)
