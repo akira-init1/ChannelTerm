@@ -340,6 +340,24 @@ func (m *Manager) Remove(identifier string) (Session, bool) {
 	return registered.session, ok
 }
 
+// BeginShutdown freezes admission only if the reviewed set is still exact.
+// Openings may become new registrations, so any in-flight attempt forces a
+// fresh review. The owner must call Close after a successful transition.
+func (m *Manager) BeginShutdown(expected map[string]SessionMetadata) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed || len(m.openings) != 0 || len(expected) != len(m.sessions) {
+		return false
+	}
+	for id, entry := range m.sessions {
+		if meta, ok := expected[id]; !ok || meta != entry.metadata {
+			return false
+		}
+	}
+	m.closed = true
+	return true
+}
+
 // Close closes every registered Session and removes it from Manager.
 //
 // Close prevents new registrations, waits for in-progress connection attempts,

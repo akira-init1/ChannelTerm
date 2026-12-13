@@ -26,6 +26,10 @@ prefix. Typical forms are `COM8` on Windows, `/dev/ttyUSB0` on Linux, and `/dev/
 macOS. Windows names are matched case-insensitively; Unix paths retain case-sensitive filesystem
 semantics.
 
+Local management identifies a Host lifetime by a random instance ID and the exact listening
+address and MCP path. A PID, port or short reference alone cannot establish continuity across
+a restart. A separate CLI invocation inherits no selection from an attached window.
+
 For `serial NAME`, a name selects a saved profile. Native ports and the `list` subcommand
 take precedence. Use `attach` for references like `SER-1` or `SSH-2`. The private
 `serial --profile NAME` form also accepts conflicting profile names. A label may be duplicated

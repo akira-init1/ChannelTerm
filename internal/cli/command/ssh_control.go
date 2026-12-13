@@ -23,6 +23,7 @@ import (
 // newly created shell only. No secret is placed in a URL, log or MCP tool.
 type sshSetupMessage struct {
 	Kind                                      string
+	View                                      *hostView             `json:",omitempty"`
 	Token, User, Host, Label, Term, TrustPath string                `json:",omitempty"`
 	Identities                                []string              `json:",omitempty"`
 	Port, Columns, Rows, KeepAliveCount       int                   `json:",omitempty"`
@@ -48,7 +49,10 @@ type sshControl struct {
 }
 
 func newSSHControl(c net.Conn) *sshControl {
-	return &sshControl{Conn: c, input: bufio.NewScanner(c), output: json.NewEncoder(c)}
+	scanner := bufio.NewScanner(c)
+	// A reviewed Host snapshot can contain many Sessions. Keep a hard bound.
+	scanner.Buffer(nil, 1<<20)
+	return &sshControl{Conn: c, input: scanner, output: json.NewEncoder(c)}
 }
 func (c *sshControl) read() (sshSetupMessage, error) {
 	var msg sshSetupMessage
@@ -197,6 +201,10 @@ func openSharedSSH(ctx context.Context, endpoint *url.URL, config sshtransport.C
 }
 
 func sshOperatorHandler(hostCtx context.Context, application *app.Application, cfg *tls.Config, token, mcpPath string, stopHost context.CancelFunc) http.HandlerFunc {
+	return localOperatorHandler(hostCtx, application, cfg, token, mcpPath, stopHost, hostRecord{})
+}
+
+func localOperatorHandler(hostCtx context.Context, application *app.Application, cfg *tls.Config, token, mcpPath string, stopHost context.CancelFunc, record hostRecord) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" || r.Header.Get("Upgrade") != "channelterm-local-ssh" || !isLoopbackListen(r.RemoteAddr) {
 			http.NotFound(w, r)
@@ -226,8 +234,14 @@ func sshOperatorHandler(hostCtx context.Context, application *app.Application, c
 			return
 		}
 		switch req.Kind {
-		case "probe", "stop":
-			if err := c.output.Encode(sshSetupMessage{Kind: "ok"}); err == nil && req.Kind == "stop" {
+		case "probe":
+			_ = c.output.Encode(sshSetupMessage{Kind: "ok"})
+			return
+		case "host-info", "host-close", "host-stop":
+			response := manageHostRequest(application, record, req)
+			_ = c.output.Encode(response)
+			// Once admission is sealed, finish shutdown even if the caller left.
+			if req.Kind == "host-stop" && response.Kind == "ok" {
 				stopHost()
 			}
 			return
@@ -337,8 +351,7 @@ func serveSSHSetup(parent context.Context, c *sshControl, application *app.Appli
 	}
 }
 
-// localHostCommand authenticates a listener before releasing the MCP bearer or
-// requesting a shutdown. It never starts a Host as a side effect.
+// localHostCommand authenticates a listener without starting a Host.
 func localHostCommand(ctx context.Context, kind string) error {
 	_, err := localHostRequest(ctx, defaultMCPListen, sshSetupMessage{Kind: kind})
 	return err
@@ -368,6 +381,9 @@ func localHostRequest(ctx context.Context, address string, request sshSetupMessa
 	response, err := c.read()
 	if err != nil {
 		return sshSetupMessage{}, fmt.Errorf("local Host authentication or command failed: %w", err)
+	}
+	if response.Kind == "error" && response.Error != "" {
+		return sshSetupMessage{}, errors.New(response.Error)
 	}
 	if response.Kind != "ok" {
 		return sshSetupMessage{}, errors.New("unexpected local Host response")

@@ -130,3 +130,10 @@ func localSSHHostEndpoint(value string) (*url.URL, error) {
 	}
 	return u, nil
 }
+
+func endpointArgument(endpoint string) string {
+	if strings.ContainsAny(endpoint, "[]$&;()!*'") {
+		return "'" + strings.ReplaceAll(endpoint, "'", "%27") + "'"
+	}
+	return endpoint
+}

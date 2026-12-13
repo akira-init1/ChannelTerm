@@ -123,7 +123,7 @@ by default. No input is replayed, and reconnection still requires a new command.
 All default shared shells use `http://127.0.0.1:37099/mcp` alongside serial Sessions. A local CLI
 can start the Host or join the one already running. The Host keeps the SSH connection when the CLI
 detaches. Use `channelterm close SSH-1` to end one shared shell or `channelterm mcp --stop` to end
-the default Host and its Sessions. A private shell closes when its own window exits.
+the selected Host and its Sessions. Use `--endpoint 37999` to select a specific Host. A private shell closes when its own window exits.
 
 To join a second Host, first run `channelterm mcp --transport http --listen 127.0.0.1:37999`
 in one terminal. In another terminal, run:

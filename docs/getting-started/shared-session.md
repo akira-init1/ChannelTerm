@@ -18,6 +18,10 @@ You can also use `channelterm serial imx6ull` with a [saved profile](serial-prof
 The Host resolves the name. Joining the same port from another window preserves the first
 connection's name and live speed. The footer is local and never enters the Session history.
 
+For scripts with several Hosts, always specify the address for
+[close and stop](../reference/cli.md#local-host-management). To leave only this shared
+window, use `Ctrl+] q`.
+
 For a second running Host, use `cterm serial imx6ull --endpoint 37999` and
 `cterm attach SER-1 --endpoint 37999` with the displayed reference.
 
@@ -110,7 +114,7 @@ target, not with a Session reference.
 | --- | --- |
 | Close any default shared window, including the first | Only that window detaches. |
 | Run `channelterm close SER-1` or call `terminal_close` | The Host closes that Session and releases its port. |
-| Run `channelterm mcp --stop` | The default Host and all its Sessions close. |
+| Run `channelterm mcp --stop` | The selected Host and all its Sessions close. |
 | Leave a private serial or SSH window | Its private connection closes. |
 | Exit an `ssh` command started with a separate `--listen` address | Its dedicated foreground Host and Sessions close. |
 

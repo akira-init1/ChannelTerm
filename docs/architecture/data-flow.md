@@ -1,5 +1,14 @@
 # Runtime Data Flow
 
+## Local shutdown
+
+The CLI composition root publishes one [runtime record](../reference/configuration.md#local-host-discovery)
+per manageable loopback HTTP Host. The operator CLI checks records and the conventional default
+through mutual TLS and bearer authentication. It never scans ports. A read-only snapshot precedes
+any management request. The receiving Host verifies instance and path, then closes by full Session ID
+or freezes admission against the reviewed membership before cancelling the HTTP server.
+The operator and MCP tools share one Application. Session cleanup remains with the composition root.
+
 ## Serial output
 
 ```text

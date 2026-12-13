@@ -1,5 +1,8 @@
 # Application Module
 
+`BeginShutdown` delegates a conditional admission freeze to the [Session Manager](session.md#manager).
+The caller owns process shutdown and final cleanup.
+
 `internal/core/app` is ChannelTerm's UI- and protocol-neutral use-case layer. Adapters receive
 structured values and do not reproduce Session, configuration, or connection lifecycle rules.
 

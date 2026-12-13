@@ -153,22 +153,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runFile(ctx, args[1:], output, newAttach)
 	}
 	if len(args) > 0 && args[0] == "close" {
-		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
-			fmt.Fprintln(output, "Usage: channelterm close SESSION (closes it for all clients of the default Host)")
-			return nil
-		}
-		if len(args) != 2 || strings.TrimSpace(args[1]) == "" {
-			return errors.New("close requires one shared Session ID or reference")
-		}
-		if err := localHostCommand(ctx, "probe"); err != nil {
-			return err
-		}
-		client, _, err := connectMCPClient(ctx, defaultMCPEndpoint)
-		if err != nil {
-			return err
-		}
-		defer client.Close()
-		return callMCPTool(ctx, client, "terminal_close", map[string]any{"session_id": args[1]}, nil)
+		return runClose(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "events" {
 		return runEvents(ctx, args[1:], output)
@@ -183,7 +168,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runGDBList(ctx, args[1:], output, listMCPBridges)
 	}
 	if len(args) > 0 && args[0] == "mcp" {
-		return runMCP(ctx, args[1:], output)
+		return runMCPWithInput(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "init" {
 		return runInit(args[1:], input, output)
@@ -207,7 +192,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "  attach  Attach to a Session hosted by local MCP HTTP")
 		fmt.Fprintln(output, "  events  Stream structured events from a shared Session")
 		fmt.Fprintln(output, "  file    Send or receive a file through a shared Session")
-		fmt.Fprintln(output, "  close    Close one shared Session on the default Host")
+		fmt.Fprintln(output, "  close    Close one shared Session on a local Host")
 		fmt.Fprintln(output, "  gdb-list List external GDB bridge ports in an existing Host")
 		fmt.Fprintln(output, "  help    Show this help message")
 		fmt.Fprintln(output, "  init    Configure supported MCP clients")
@@ -434,20 +419,23 @@ func selectMCPAdapters(adapters []initmcp.Adapter, identifier string) ([]initmcp
 // own Sessions. Stdio writes no status text because standard MCP clients reserve
 // stdout for newline-delimited JSON-RPC; HTTP startup status is sent to stderr.
 func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
-	if len(args) == 1 && args[0] == "--stop" {
-		return localHostCommand(ctx, "stop")
-	}
+	return runMCPWithInput(ctx, args, nil, output)
+}
+
+func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output io.Writer) (err error) {
 
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(output)
 	transport := flags.String("transport", "stdio", "MCP transport: stdio or http")
-	flags.Bool("stop", false, "stop the local Host and its Sessions (use --stop alone)")
+	stop := flags.Bool("stop", false, "stop one verified local Host and all of its Sessions")
+	endpoint := hostEndpointFlag(flags, "local Host for --stop only")
 	listen := flags.String("listen", defaultMCPListen, "HTTP listen address when --transport=http")
 	path := flags.String("path", defaultMCPPath, "HTTP endpoint path when --transport=http")
 	connectionPolicy := flags.String("connection-policy", "", "Discovery policy: ask, auto, or deny")
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--connection-policy ask|auto|deny]")
 		fmt.Fprintln(output)
+		fmt.Fprintln(output, "       channelterm mcp --stop [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "Start a Model Context Protocol server over standard I/O or Streamable HTTP.")
 		fmt.Fprintln(output, "HTTP defaults to 127.0.0.1:37099/mcp and should only be exposed on a trusted network.")
 		fmt.Fprintln(output)
@@ -460,7 +448,14 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		return err
 	}
 	if flagWasProvided(flags, "stop") {
-		return errors.New("use mcp --stop alone")
+		specified := flagWasProvided(flags, "endpoint")
+		if !*stop || flags.NArg() != 0 || flags.NFlag() > 2 || (!specified && flags.NFlag() != 1) {
+			return errors.New("use mcp --stop alone or with --endpoint ADDRESS")
+		}
+		return manageLocalHost(ctx, "", *endpoint, specified, input, output)
+	}
+	if flagWasProvided(flags, "endpoint") {
+		return errors.New("mcp --endpoint requires --stop")
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected mcp argument %q", flags.Arg(0))
@@ -519,7 +514,11 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	if err := devices.Start(ctx); err != nil {
 		return fmt.Errorf("initialize device registry: %w", err)
 	}
-	registry, err := newMCPRegistryWithPolicy(manager, devices, resolvedPolicy)
+	application, err := newHostApplication(manager, devices, resolvedPolicy)
+	if err != nil {
+		return err
+	}
+	registry, err := registryForApplication(application)
 	if err != nil {
 		return err
 	}
@@ -537,11 +536,7 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	}
 	var operator http.Handler
 	if isLoopbackListen(listener.Addr().String()) {
-		application, err := app.New(app.Dependencies{Manager: manager})
-		if err != nil {
-			listener.Close()
-			return err
-		}
+
 		tlsConfig, err := localSSHTLS()
 		if err != nil {
 			listener.Close()
@@ -558,7 +553,11 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		var stopHost context.CancelFunc
 		ctx, stopHost = context.WithCancel(ctx)
 		defer stopHost()
-		operator = sshOperatorHandler(ctx, application, tlsConfig, token, endpointPath, stopHost)
+		record := hostRecord{}
+		if !temporaryHost {
+			record = newHostRecord(listener.Addr().String(), endpointPath)
+		}
+		operator = &hostOperator{Handler: localOperatorHandler(ctx, application, tlsConfig, token, endpointPath, stopHost, record), record: record}
 	}
 	return serveMCPHTTP(ctx, registry, listener, endpointPath, token, temporaryHost, os.Stderr, false, operator)
 }
@@ -589,6 +588,11 @@ func normalizeMCPPath(path string) (string, error) {
 		return "", fmt.Errorf("MCP HTTP path must start with '/': %q", path)
 	}
 	return path, nil
+}
+
+type hostOperator struct {
+	http.Handler
+	record hostRecord
 }
 
 // runMCPHTTP listens for Streamable HTTP MCP requests until ctx is cancelled.
@@ -627,6 +631,16 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 		mux.Handle(sshControlPath, operator[0])
 	}
 	mux.Handle(path, requireBearerToken(token, advertiseHostLifetime(temporaryHost, handler)))
+	if len(operator) > 0 {
+		if local, ok := operator[0].(*hostOperator); ok && local.record.Instance != "" {
+			cleanup, err := publishHost(local.record)
+			if err != nil {
+				listener.Close()
+				return fmt.Errorf("register local Host: %w", err)
+			}
+			defer cleanup()
+		}
+	}
 	server := &http.Server{Handler: mux}
 	endpoint := httpEndpoint(listener.Addr().String(), path)
 	if !isLoopbackListen(listener.Addr().String()) {
@@ -723,11 +737,19 @@ func newMCPRegistry(manager *session.Manager, devices *device.Registry) (*tool.R
 // for a single MCP process. It wires an already resolved policy into the
 // read-only decision tool without allowing device discovery to create Sessions.
 func newMCPRegistryWithPolicy(manager *session.Manager, devices *device.Registry, policy connectionpolicy.Policy) (*tool.Registry, error) {
-	registry := tool.NewRegistry()
-	application, err := app.New(app.Dependencies{Manager: manager, Devices: devices, Policy: policy, Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime}})
+	application, err := newHostApplication(manager, devices, policy)
 	if err != nil {
-		return nil, fmt.Errorf("create MCP application: %w", err)
+		return nil, err
 	}
+	return registryForApplication(application)
+}
+
+func newHostApplication(manager *session.Manager, devices *device.Registry, policy connectionpolicy.Policy) (*app.Application, error) {
+	return app.New(app.Dependencies{Manager: manager, Devices: devices, Policy: policy, Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime}})
+}
+
+func registryForApplication(application *app.Application) (*tool.Registry, error) {
+	registry := tool.NewRegistry()
 	tools, err := terminal.NewTools(application)
 	if err != nil {
 		return nil, fmt.Errorf("create terminal tools: %w", err)

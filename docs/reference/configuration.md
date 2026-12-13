@@ -47,6 +47,15 @@ unpadded Base64URL. The token is authentication material and must not be committ
 logs. The HTTP selection in `init --mcp-show` intentionally includes it in generated configurations,
 so that output must be handled as a secret.
 
+### Local Host discovery
+
+Beside `config.toml`, `runtime/hosts/<instance>.json` holds the bound loopback IP and port,
+MCP path, diagnostic PID and random instance ID of one managed HTTP Host. These private
+runtime files contain no token or terminal history. Normal shutdown removes the matching file.
+Discovery can remove a stale record after connection refusal or a verified replacement.
+Authentication failure and timeout leave records intact and block automatic selection.
+Same-user Hosts can still share configuration, credentials and device visibility.
+
 ## TOML schema
 
 ```toml

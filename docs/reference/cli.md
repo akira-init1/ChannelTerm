@@ -41,6 +41,28 @@ Each occurrence must be valid. The last value wins. Only SSH accepts a bare flag
 Non-default Hosts must already be running. This option never sets a board port,
 a debugger address or a listening socket.
 
+## Local Host management
+
+```powershell
+cterm close SSH-1 --endpoint 37999
+cterm close SER-1 --endpoint http://127.0.0.1:37999/lab
+cterm mcp --stop --endpoint 37999
+```
+
+`close SESSION` accepts a reference or full ID and affects all clients sharing that Session.
+`mcp --stop` requests shutdown of the selected Host and all its Sessions. It accepts no
+server-start options. Both commands require authenticated loopback HTTP and never launch a Host.
+An explicit [address](#selecting-an-mcp-host) goes directly to that Host without further selection.
+
+With no address, only a sole verified default Host is automatic. Multiple Hosts or a sole
+non-default Host require terminal selection or confirmation. Only matching Sessions are offered.
+A stop shows counts and lists the affected Sessions before confirmation. Enter `q` at selection,
+press Escape or decline the final prompt to cancel. Ambiguous scripts and incomplete discovery
+fail closed. Specify the address explicitly after checking the intended Host. No last-used Host
+is remembered. Older Hosts without instance verification must be exited from their original
+window. After a restart or changed selection, review `list --kind session --endpoint ADDRESS`
+again. A shutdown acknowledgement can precede listener and Session cleanup.
+
 ## Diagnostic export
 
 `channelterm diagnostics` uses an existing MCP Host and writes a ZIP on the calling machine. It
@@ -420,7 +442,7 @@ A server offering only keyboard-interactive requires a different client.
 
 Default SSH and serial windows share the authenticated Host at `127.0.0.1:37099/mcp`. The first
 window can start it. `Ctrl+] q` or input EOF detaches the window. `channelterm close SESSION`
-closes just that Session on the default Host. `channelterm mcp --stop` closes the Host and all of its Sessions.
+closes just that Session on the selected Host. See [local Host management](#local-host-management).
 `ssh --private` opens a window-owned shell with no MCP access. An explicit, nondefault loopback
 `--listen` creates a dedicated Host for the lifetime of the opening command. `--private` and
 `--listen` are mutually exclusive. See [MCP SSH opening](mcp-tools.md#terminal_open_ssh).

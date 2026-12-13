@@ -1,5 +1,11 @@
 # MCP Server
 
+Persistent local HTTP Hosts, including those started automatically, advertise their actual
+bound addresses for [local management](../reference/cli.md#local-host-management).
+`cterm close SSH-1 --endpoint 37999` ends one shared shell. `cterm mcp --stop --endpoint 37999`
+ends the whole Host. A blank final confirmation cancels the request. Temporary attachment-owned
+Hosts and foreground SSH listeners exit with their owner. Stdio exits with its client.
+
 Check a local HTTP Host with `cterm list --kind session --endpoint 37999`.
 For custom paths, use the [full Host URL](../reference/cli.md#selecting-an-mcp-host).
 

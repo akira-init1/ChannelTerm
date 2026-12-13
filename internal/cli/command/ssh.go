@@ -263,11 +263,7 @@ func printSharedSSH(output io.Writer, meta session.SessionMetadata, endpoint str
 	if foreground {
 		notice, action = " (Bearer authentication required)", "closes this Host and its Sessions"
 	}
-	// Quote custom URLs with shell metacharacters for POSIX shells and PowerShell.
-	argument := endpoint
-	if strings.ContainsAny(endpoint, "[]$&;()!*'") {
-		argument = "'" + strings.ReplaceAll(endpoint, "'", "%27") + "'"
-	}
+	argument := endpointArgument(endpoint)
 	_, err := fmt.Fprintf(output, "SSH Session %s (%s)\nShared Host: %s%s\nAttach: channelterm attach %s --endpoint %s\nCtrl+] q %s.\n",
 		meta.Reference, meta.Endpoint, endpoint, notice, meta.Reference, argument, action)
 	return err
