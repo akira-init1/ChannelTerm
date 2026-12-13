@@ -431,7 +431,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	}
 }
 
-// runSerialTarget is shared by serial PORT and the legacy attach PORT spelling.
+// runSerialTarget is shared by serial PORT|NAME and the legacy attach PORT spelling.
 // Only the private path owns the device in this CLI process.
 func runSerialTarget(ctx context.Context, target string, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
 	flags := flag.NewFlagSet("serial", flag.ContinueOnError)
@@ -444,7 +444,7 @@ func runSerialTarget(ctx context.Context, target string, args []string, input io
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	defineAttachSerialFlags(flags)
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm serial PORT [--private] [options]")
+		fmt.Fprintln(output, "Usage: channelterm serial PORT|NAME [--private] [options]")
 		fmt.Fprintln(output)
 		flags.PrintDefaults()
 	}
@@ -462,6 +462,24 @@ func runSerialTarget(ctx context.Context, target string, args []string, input io
 		return fmt.Errorf("unexpected serial argument %q", flags.Arg(0))
 	}
 	var serialArgs []string
+	native := isNativeSerialTarget(target)
+	if !native {
+		target = strings.TrimSpace(target)
+		if target == "" {
+			return errors.New("serial requires a port or profile name")
+		}
+		prefix, num, _ := strings.Cut(strings.ToUpper(target), "-")
+		if _, err := strconv.ParseUint(num, 10, 64); err == nil && (prefix == "SER" || prefix == "SSH") {
+			return fmt.Errorf("use channelterm attach %s to join an existing Session", target)
+		}
+		if flagWasProvided(flags, "profile") {
+			return errors.New("a named serial target cannot be combined with --profile")
+		}
+		serialArgs = append(serialArgs, "--profile="+target)
+	}
+	if flagWasProvided(flags, "save") && strings.TrimSpace(flags.Lookup("save").Value.String()) == "" {
+		return errors.New("serial profile name for --save must not be empty")
+	}
 	flags.Visit(func(option *flag.Flag) {
 		switch option.Name {
 		case "private", "no-mcp", "endpoint", "highlight", "help", "h":
@@ -476,6 +494,9 @@ func runSerialTarget(ctx context.Context, target string, args []string, input io
 			defer cancel()
 		}
 		serialArgs = append(serialArgs, fmt.Sprintf("--highlight=%t", *highlightEnabled))
+		if !native {
+			return runSerial(ctx, serialArgs, input, output, newSession)
+		}
 		return runApplicationConnect(ctx, append([]string{target}, serialArgs...), input, output, newSession)
 	}
 	opened, reused, err := openSharedSerialTarget(ctx, strings.TrimSpace(*endpoint), target, serialArgs)
@@ -523,7 +544,7 @@ func defineAttachSerialFlags(flags *flag.FlagSet) {
 	flags.String("stop-bits", string(serialtransport.StopBitsOne), "serial stop bits: 1, 1.5, or 2")
 	flags.String("flow-control", string(serialtransport.FlowControlNone), "serial flow control: none, software, or hardware")
 	flags.Bool("wake", false, "send one carriage return after creating a session")
-	flags.String("label", "", "display label for a newly created shared session")
+	flags.String("label", "", "display label for a new connection")
 	flags.String("save", "", "save resolved settings as a named serial profile")
 }
 
@@ -577,13 +598,18 @@ func openSharedSerialTarget(ctx context.Context, endpoint, target string, serial
 	if !isLocalMCPEndpoint(endpoint) {
 		return mcpListedSession{}, false, errors.New("opening a serial target requires a local Session Host endpoint")
 	}
-	application, err := app.New(app.Dependencies{Manager: session.NewManager()})
-	if err != nil {
-		return mcpListedSession{}, false, err
-	}
-	port, err := application.ResolveSerialTarget(ctx, target)
-	if err != nil {
-		return mcpListedSession{}, false, err
+	// A named target belongs to the Host's configuration. Never override
+	// its port with the local machine's mapping.
+	var port string
+	if isNativeSerialTarget(target) {
+		application, err := app.New(app.Dependencies{Manager: session.NewManager()})
+		if err != nil {
+			return mcpListedSession{}, false, err
+		}
+		port, err = application.ResolveSerialTarget(ctx, target)
+		if err != nil {
+			return mcpListedSession{}, false, err
+		}
 	}
 	if err := ensurePersistentHost(ctx, endpoint); err != nil {
 		return mcpListedSession{}, false, err
@@ -604,7 +630,7 @@ func openSharedSerialTarget(ctx context.Context, endpoint, target string, serial
 	if err := callMCPTool(ctx, client, "terminal_list_sessions", map[string]any{}, &listed); err != nil {
 		return mcpListedSession{}, false, err
 	}
-	if !attachOptionIsProvided(serialArgs, "save") {
+	if port != "" && !attachOptionIsProvided(serialArgs, "save") {
 		for _, candidate := range listed.Sessions {
 			if candidate.Transport == "serial" && serialtransport.SamePortName(candidate.Endpoint, port) && candidate.State == "open" {
 				return candidate, true, nil
@@ -621,13 +647,16 @@ func openSharedSerialTarget(ctx context.Context, endpoint, target string, serial
 		Reused    bool   `json:"reused"`
 	}
 	if err := callMCPTool(ctx, client, "terminal_open_serial", arguments, &openedResponse); err != nil {
+		if port == "" {
+			return mcpListedSession{}, false, fmt.Errorf("check the selected Host's serial profile with channelterm list --kind profile: %w", err)
+		}
 		return mcpListedSession{}, false, err
 	}
 	return mcpListedSession{ID: openedResponse.ID, Reference: openedResponse.Reference, Transport: "serial", Endpoint: port, State: "open"}, openedResponse.Reused, nil
 }
 
 // attachSerialOpenArguments translates explicitly supplied attach options to
-// the MCP terminal_open_serial schema. Target selection always supplies port.
+// the MCP terminal_open_serial schema. Named targets leave port resolution to the Host.
 func attachSerialOpenArguments(args []string, port string) (map[string]any, error) {
 	flags := flag.NewFlagSet("attach serial options", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -647,7 +676,10 @@ func attachSerialOpenArguments(args []string, port string) (map[string]any, erro
 	if flags.NArg() != 0 {
 		return nil, fmt.Errorf("unexpected serial option %q", flags.Arg(0))
 	}
-	arguments := map[string]any{"port": port}
+	arguments := map[string]any{}
+	if port != "" {
+		arguments["port"] = port
+	}
 	if flagWasProvided(flags, "profile") {
 		arguments["profile"] = *profile
 	}

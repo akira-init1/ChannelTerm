@@ -117,7 +117,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "__uninstall-cleanup" {
 		return runDeferredUninstallCleanup(args[1:])
 	}
-	if len(args) >= 2 && args[0] == "serial" && isNativeSerialTarget(args[1]) {
+	if len(args) >= 2 && args[0] == "serial" && args[1] != "list" && !strings.HasPrefix(args[1], "-") {
 		return runSerialTarget(ctx, args[1], args[2:], input, output, newSession, newAttach, interrupts)
 	}
 	if interrupts != nil && (len(args) == 0 || (args[0] != "attach" && args[0] != "ssh")) {
@@ -839,16 +839,17 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	flowControl := flags.String("flow-control", string(serialtransport.FlowControlNone), "serial flow control: none, software, or hardware")
 	wake := flags.Bool("wake", false, "send one carriage return after connecting to an already-open shell with no prompt")
 	highlightEnabled := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
+	label := flags.String("label", "", "display name for the connection")
 	profileName := flags.String("profile", "", "named serial profile to use")
 	configPath := flags.String("config", "", "path to a TOML configuration file")
 	saveName := flags.String("save", "", "save resolved serial settings without changing the default profile")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm serial PORT [--private] [options]")
+		fmt.Fprintln(output, "Usage: channelterm serial PORT|NAME [--private] [options]")
 		fmt.Fprintln(output, "       channelterm serial list")
 		fmt.Fprintln(output, "       channelterm serial [--profile NAME] [--port PORT] [options]")
-		fmt.Fprintln(output, "serial COM8 opens or reuses a shared Session. Add --private for a local connection.")
+		fmt.Fprintln(output, "serial COM8 or serial imx6ull (saved profile) opens or reuses a shared Session. Add --private for a local connection.")
 		fmt.Fprintln(output, "serial list shows the serial ports detected on this computer.")
 		fmt.Fprintln(output, "The flag-first --port and --profile forms keep their private behavior.")
 		fmt.Fprintln(output, "Use serial PORT --help for target options, including --endpoint and --label.")
@@ -885,6 +886,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		return err
 	}
 	opened, err := application.OpenSerial(sessionCtx, app.OpenSerialRequest{
+		Label:      *label,
 		Profile:    *profileName,
 		ConfigPath: *configPath,
 		Overrides:  serialOverrides(flags, port, baudRate, dataBits, parity, stopBits, flowControl, wake),
@@ -933,7 +935,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		}
 	}
 	output, stopDisplay, err = startConnectionDisplay(sessionCtx, output, func() connectionInfo {
-		return connectionInfo{reference: opened.Info.Metadata.Reference, target: opened.Profile.Port, baud: opened.Profile.BaudRate, private: true}
+		return connectionInfo{reference: opened.Info.Metadata.Reference, target: opened.Profile.Port, serialName: opened.Info.Metadata.Label, baud: opened.Profile.BaudRate, private: true}
 	})
 	if err != nil {
 		return fmt.Errorf("show connection: %w", err)
@@ -1267,7 +1269,7 @@ func (s applicationSession) Write(request session.WriteRequest) (int, error) {
 // port while all profile resolution and Session creation stay in internal/core/app.
 func formatCLISerialOpenError(err error, configuredPath string) error {
 	if errors.Is(err, config.ErrProfileNotFound) {
-		return fmt.Errorf("resolve serial configuration %q: %w", cliSerialConfigPath(configuredPath), rootCause(err))
+		return fmt.Errorf("resolve serial configuration %q: %w; check channelterm list --kind profile", cliSerialConfigPath(configuredPath), err)
 	}
 	if errors.Is(err, config.ErrSerialPortRequired) {
 		return fmt.Errorf("%w; use --profile NAME with a port in %q, pass --port, or run channelterm list", err, cliSerialConfigPath(configuredPath))

@@ -210,8 +210,8 @@ func TestOpenSerialAppliesExplicitProfileOverrides(t *testing.T) {
 		t.Errorf("wake data = %q, want no data after wake=false override", got)
 	}
 	infos := manager.ListInfo()
-	if len(infos) != 1 || infos[0].Metadata != (session.SessionMetadata{Transport: "serial", Endpoint: "COM9", Label: "", Reference: "SER-1"}) {
-		t.Errorf("Session metadata = %#v, want serial COM9 with stable empty label", infos)
+	if len(infos) != 1 || infos[0].Metadata != (session.SessionMetadata{Transport: "serial", Endpoint: "COM9", Label: "board", Reference: "SER-1"}) {
+		t.Errorf("Session metadata = %#v, want serial COM9 with profile name", infos)
 	}
 }
 

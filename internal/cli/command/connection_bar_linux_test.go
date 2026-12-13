@@ -4,9 +4,11 @@ package command
 
 import (
 	"context"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -77,6 +79,21 @@ func TestSerialConnectionBarPTY(t *testing.T) {
 	private.waitExit(true)
 	private.wait(0, "\x1b[r\x1b[36;1H\x1b[2K")
 
+	path := filepath.Join(t.TempDir(), "host.toml")
+	if err := config.StoreSerialProfile(path, "imx6ull", config.SerialProfile{Port: port, BaudRate: 9600}); err != nil {
+		t.Fatal(err)
+	}
+	local, err := config.DefaultPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := config.StoreSerialProfile(local, "imx6ull", config.SerialProfile{Port: "/dev/not-this-port"}); err != nil {
+		t.Fatal(err)
+	}
+	named := startSSHPTYProcess(t, []string{"serial", "imx6ull", "--config", path, "--private"})
+	named.wait(0, "SER-1 | imx6ull | "+port+" | 9600 | private")
+	named.write("\x1dq")
+	named.waitExit(true)
 	// Open the PTY via the normal Host tools. A second open with another
 	// rate must leave both the device and the displayed settings unchanged.
 	const token = "test-local-serial-token"
@@ -117,6 +134,11 @@ func TestSerialConnectionBarPTY(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
+	first := startSSHPTYProcess(t, []string{"serial", "imx6ull", "--config", path, "--endpoint", endpoint, "--label", "Linux Debug"})
+	label = "SER-1 | Linux Debug | " + port + " | 9600"
+	first.wait(0, label)
+	first.write("\x1dq")
+	first.waitExit(true)
 	var opened mcpListedSession
 	for _, rate := range []int{9600, 115200} {
 		if err := callMCPTool(ctx, client, "terminal_open_serial", map[string]any{"port": port, "baud": rate}, &opened); err != nil {

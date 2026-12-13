@@ -185,16 +185,20 @@ Use plain `channelterm list` for the combined device, profile and shared Session
 
 ```text
 channelterm serial list
-channelterm serial PORT [--private] [options]
+channelterm serial PORT|NAME [--private] [options]
 channelterm serial [--profile NAME] [--port PORT] [options]
 ```
 
-With a positional port, the default is to open or reuse a shared Session on the local Host.
+With a positional port or saved profile name, the default is to open or reuse a shared Session on the local Host.
 Another window can join it with `attach SER-1`. Use `--private` for a process-owned connection.
 Existing flag-first forms such as `serial --port COM8` and `serial --profile board`, and the older
-`connect COM8` command, retain their private behavior. Put the positional port before its options.
+`connect COM8` command, retain their private behavior. Put the target before its options.
+The selected Host resolves a shared profile. Use an absolute Host-side `--config` path for a
+nonstandard file. A positional name cannot be combined with `--port` or `--profile`.
+A native port can override the port in `--profile NAME`. Missing names or ports are errors.
 On shared opens, `--endpoint` selects the local Host and `--label` names a newly created Session.
-A reused Session keeps its original settings. See [shared Sessions](../getting-started/shared-session.md).
+New serial connections use the first available name from `--label`, `--save` and the explicitly
+selected profile. Reuse preserves the original name and settings. See [shared Sessions](../getting-started/shared-session.md).
 
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |

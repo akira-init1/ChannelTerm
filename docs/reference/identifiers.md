@@ -26,6 +26,11 @@ prefix. Typical forms are `COM8` on Windows, `/dev/ttyUSB0` on Linux, and `/dev/
 macOS. Windows names are matched case-insensitively; Unix paths retain case-sensitive filesystem
 semantics.
 
+For `serial NAME`, a name selects a saved profile. Native ports and the `list` subcommand
+take precedence. Use `attach` for references like `SER-1` or `SSH-2`. The private
+`serial --profile NAME` form also accepts conflicting profile names. A label may be duplicated
+or overridden and cannot identify a Session.
+
 A native target asks ChannelTerm to discover and open an endpoint. It is not a Session. `serial PORT`, `connect`,
 and the legacy native-target form of `attach` check that the port is currently present before opening it. The former
 generated forms such as `SER-COM8` and `SER-/DEV/TTYUSB0` are not device targets.

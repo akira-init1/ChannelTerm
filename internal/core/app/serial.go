@@ -5,11 +5,13 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
@@ -174,7 +176,7 @@ func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialReques
 	info, created, err := s.manager.GetOrCreate(ctx, session.SessionMetadata{
 		Transport: serialTransportName,
 		Endpoint:  serialConfig.Port,
-		Label:     request.Label,
+		Label:     serialDisplayName(request),
 	}, func() (session.Session, error) {
 		return s.createConnectedSerialSession(ctx, profile, serialConfig)
 	})
@@ -206,6 +208,16 @@ func (s *SerialService) createConnectedSerialSession(ctx context.Context, profil
 		}
 	}
 	return terminal, nil
+}
+
+// Profile names can come from hand-edited TOML. Keep control characters
+// out of display metadata even when the name itself is a valid lookup key.
+func serialDisplayName(request OpenSerialRequest) string {
+	name := cmp.Or(request.Label, request.Save, strings.TrimSpace(request.Profile))
+	if strings.ContainsFunc(name, unicode.IsControl) {
+		return ""
+	}
+	return name
 }
 
 // serialProfileToTransportConfig converts configuration storage values at the

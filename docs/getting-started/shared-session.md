@@ -14,6 +14,10 @@ Endpoint -> Serial or SSH Transport -> Channel -> Session -> Client / Attachment
 channelterm serial COM8 --baud 115200
 ```
 
+You can also use `channelterm serial imx6ull` with a [saved profile](serial-profiles.md).
+The Host resolves the name. Joining the same port from another window preserves the first
+connection's name and live speed. The footer is local and never enters the Session history.
+
 For the default endpoint, `serial PORT` starts a background local HTTP host if one is not already
 reachable. It then asks the host to open the serial target. Within that host's Manager, one active
 Session is shared for an exact `transport + endpoint` pair, so another open for `serial + COM8`

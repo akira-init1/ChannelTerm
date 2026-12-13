@@ -16,7 +16,11 @@ automatically by earlier releases. To keep using `channelterm serial` without a 
 `default = "board"` under `[serial]` or select the profile by name. A failed physical open
 does not roll back the saved profile.
 
-Use the profile later with:
+To share this port, run `channelterm serial board`. Use `channelterm serial board --baud 9600`
+to override the rate for a new connection without editing the profile. Add `--save spare` to save
+the resolved settings under another name. An existing connection keeps its live settings.
+
+For private access use `channelterm serial board --private` or the flag-first spelling:
 
 ```powershell
 channelterm serial --profile board

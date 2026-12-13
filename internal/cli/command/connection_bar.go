@@ -17,12 +17,12 @@ import (
 )
 
 type connectionInfo struct {
-	reference, target string
-	peerIP            string
-	hostname          string
-	lookup            func(context.Context) (peerIP, hostname string)
-	baud              int
-	private           bool
+	reference, target, serialName string
+	peerIP                        string
+	hostname                      string
+	lookup                        func(context.Context) (peerIP, hostname string)
+	baud                          int
+	private                       bool
 }
 
 func (info connectionInfo) label() string {
@@ -36,6 +36,9 @@ func (info connectionInfo) label() string {
 		if ok && err == nil {
 			target = user + "@" + net.JoinHostPort(ip.String(), port)
 		}
+	}
+	if info.serialName != "" {
+		target = info.serialName + " | " + target
 	}
 	text := info.reference + " | " + target
 	if info.hostname != "" {
@@ -73,6 +76,7 @@ func (s *mcpAttachSession) connectionInfo(ctx context.Context, endpoint string) 
 	info := connectionInfo{reference: s.listed.Reference, target: s.listed.Endpoint}
 	switch s.listed.Transport {
 	case "serial":
+		info.serialName = s.listed.Label
 		info.baud = localSerialBaud(ctx, endpoint, s.listed.ID)
 	case "ssh":
 		info.peerIP = s.sshPeerIP
