@@ -47,8 +47,8 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	highlight := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm ssh USER@HOST [options]")
-		fmt.Fprintln(output, "Open a key- or password-authenticated PTY shell and share it as SSH-1.")
-		fmt.Fprintln(output, "In another terminal: channelterm attach SSH-1")
+		fmt.Fprintln(output, "Open or reuse a shared SSH shell. New logins support key or password authentication.")
+		fmt.Fprintln(output, "To join from another terminal, copy the attach command printed after connecting.")
 		fmt.Fprintln(output, "By default SSH joins the persistent local Host. Ctrl+] q detaches this window.")
 		fmt.Fprintln(output, "--private closes its own SSH connection on exit. A separate --listen address starts a foreground Host.")
 		fmt.Fprintln(output, "Verify the fingerprint before confirming a new host key or replacing a changed host key.")
@@ -231,7 +231,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		err = errors.Join(err, closeErr, <-resizeDone)
 	}()
 	endpoint := httpEndpoint(listener.Addr().String(), defaultMCPPath)
-	if _, err := fmt.Fprintf(output, "SSH Session %s (%s)\nShared Host: %s (Bearer authentication required)\nAttach: channelterm attach %s --endpoint %s\nCtrl+] q closes this Host and its Sessions.\n", opened.Info.Metadata.Reference, opened.Info.Metadata.Endpoint, endpoint, opened.Info.Metadata.Reference, endpoint); err != nil {
+	if err := printSharedSSH(output, opened.Info.Metadata, endpoint, true); err != nil {
 		return err
 	}
 	// Keep HTTP available while the owner detaches, even if the process
@@ -254,6 +254,23 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	return runAttachSessionWithInputEnd(hostCtx, []string{
 		"--endpoint", endpoint, "--highlight=" + strconv.FormatBool(*highlight), opened.Info.ID,
 	}, input, output, newSSHOwnerAttachment(application), attachInterrupts, func() { stopHost(); _ = manager.Close() })
+}
+
+// printSharedSSH keeps the Host and its local reference together, including
+// when another Host has assigned the same reference to a different board.
+func printSharedSSH(output io.Writer, meta session.SessionMetadata, endpoint string, foreground bool) error {
+	notice, action := "", "detaches this window"
+	if foreground {
+		notice, action = " (Bearer authentication required)", "closes this Host and its Sessions"
+	}
+	// Quote custom URLs with shell metacharacters for POSIX shells and PowerShell.
+	argument := endpoint
+	if strings.ContainsAny(endpoint, "[]$&;()!*'") {
+		argument = "'" + strings.ReplaceAll(endpoint, "'", "%27") + "'"
+	}
+	_, err := fmt.Fprintf(output, "SSH Session %s (%s)\nShared Host: %s%s\nAttach: channelterm attach %s --endpoint %s\nCtrl+] q %s.\n",
+		meta.Reference, meta.Endpoint, endpoint, notice, meta.Reference, argument, action)
+	return err
 }
 
 // sshOwnerAttachment releases the local MCP client after its owning Manager

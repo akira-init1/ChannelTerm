@@ -24,6 +24,27 @@ import (
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+func TestSSHHelpUsesAssignedReference(t *testing.T) {
+	var out bytes.Buffer
+	if err := runSSH(context.Background(), []string{"--help"}, nil, &out, nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "SSH-1") || !strings.Contains(out.String(), "attach") {
+		t.Fatalf("help should direct users to the actual attach command: %s", out.String())
+	}
+}
+
+func TestSharedSSHAttachCommandQuotesCustomHost(t *testing.T) {
+	var out bytes.Buffer
+	meta := session.SessionMetadata{Reference: "SSH-3", Endpoint: "root@board:22"}
+	if err := printSharedSSH(&out, meta, "http://[::1]:37999/a&b", false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Attach: channelterm attach SSH-3 --endpoint 'http://[::1]:37999/a&b'\n") {
+		t.Fatal(out.String())
+	}
+}
+
 func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	home := t.TempDir()
 	for _, name := range []string{"XDG_CONFIG_HOME", "APPDATA", "HOME", "USERPROFILE"} {
@@ -247,7 +268,8 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	if strings.Contains(joined.String(), "imx6ull") || !strings.Contains(joined.String(), "Shared Host: "+endpoint) || !strings.Contains(joined.String(), "Reused existing") {
+	if strings.Contains(joined.String(), "imx6ull") || !strings.Contains(joined.String(), "Shared Host: "+endpoint) || !strings.Contains(joined.String(), "Reused existing") ||
+		!strings.Contains(joined.String(), "Attach: channelterm attach SSH-1 --endpoint "+endpoint+"\n") {
 		t.Fatal(joined.String())
 	}
 	wrongPath := *hostURL
@@ -265,6 +287,13 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	}
 	if err := callMCPTool(ctx, client, "terminal_open_ssh", args, &result); err != nil || !result.Reused {
 		t.Fatalf("reuse: %+v %v", result, err)
+	}
+	var secondOutput lockedBuffer
+	if err := runSSH(ctx, []string{second.User + "@" + second.Host, "-p", strconv.Itoa(second.Port), "--endpoint", endpoint}, strings.NewReader(""), &secondOutput, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(secondOutput.String(), "Attach: channelterm attach SSH-2 --endpoint "+endpoint+"\n") {
+		t.Fatal(secondOutput.String())
 	}
 	args["password"] = "fixture-forbidden"
 	if err := callMCPTool(ctx, client, "terminal_open_ssh", args, nil); err == nil {
@@ -304,7 +333,7 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	if bytes.Contains([]byte(output.String()), []byte("Shared Host:")) {
+	if strings.Contains(output.String(), "Shared Host:") || strings.Contains(output.String(), "channelterm attach") {
 		t.Fatal("private session advertised for sharing")
 	}
 	if err := callMCPTool(ctx, client, "terminal_close", map[string]any{"session_id": opened.Info.ID}, nil); err != nil {

@@ -339,8 +339,11 @@ Open an interactive SSH shell on the shared local Host, or use `--private` for a
 ```bash
 channelterm ssh USER@HOST [options]
 channelterm ssh user@host.example --identity /path/to/private-key --port 2222
-channelterm attach SSH-1
 ```
+
+For a new or reused shared shell, copy the printed `Attach:` command into another terminal.
+It includes the assigned Session reference and the full Host URL, which keeps the selection
+unambiguous when two Hosts use the same reference. Private shells have no attach command.
 
 New logins select explicit `--identity`/`-i` paths, the destination binding or the managed default,
 in that order. Repeated explicit paths are tried in order and duplicates are skipped. Interactive

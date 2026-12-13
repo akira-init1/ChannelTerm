@@ -105,11 +105,7 @@ func BindSSHIdentity(endpoint, name string) error {
 	if err != nil {
 		return err
 	}
-	return Update(cfg, func(file *File) error {
-		if file.SSH.Bindings == nil {
-			file.SSH.Bindings = make(map[string]string)
-		}
-		file.SSH.Bindings[endpoint] = name
-		return nil
+	return withConfigLock(cfg, func() error {
+		return saveSSHBinding(cfg, endpoint, name)
 	})
 }

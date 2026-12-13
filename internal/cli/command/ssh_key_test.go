@@ -32,7 +32,19 @@ func TestSSHSetupBindingAndFileCommandSelection(t *testing.T) {
 		t.Fatal("unstable default public key")
 	}
 	run("setup", "key", "--name", "vendor_key")
+	path, err := config.DefaultPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const original = "# My development board\r\n[serial.profiles.board]\r\nport = \"COM8\"\r\nbaud = 9600\r\n[custom]\r\nnotes = \"keep\""
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
 	run("ssh", "key", "bind", "vendor_key", "user@[::1]", "-p", "2222")
+	data, err := os.ReadFile(path)
+	if err != nil || !bytes.HasPrefix(data, []byte(original+"\r\n")) || strings.Contains(strings.ReplaceAll(string(data), "\r\n", ""), "\n") {
+		t.Fatalf("binding changed the original configuration or line endings: %q, %v", data, err)
+	}
 	for _, protocol := range []string{"sftp", "scp"} {
 		for _, tc := range []struct{ port, identity string }{{"2222", "vendor_key"}, {"22", config.DefaultSSHIdentity}} {
 			args := []string{"user@[::1]", "put", "local.bin", "remote.bin", "-p", tc.port}

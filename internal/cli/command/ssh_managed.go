@@ -96,7 +96,9 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpo
 		}
 		factory = shared.attach
 		resize = shared.control.resize
-		fmt.Fprintf(output, "SSH Session %s (%s)\nShared Host: %s\nCtrl+] q detaches this window.\n", opened.Info.Metadata.Reference, opened.Info.Metadata.Endpoint, hostEndpoint.String())
+		if err := printSharedSSH(output, opened.Info.Metadata, hostEndpoint.String(), false); err != nil {
+			return err
+		}
 	}
 	close(ready)
 	<-stopped

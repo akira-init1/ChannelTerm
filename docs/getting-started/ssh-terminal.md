@@ -69,10 +69,11 @@ SSH and serial use the same [local prompt presentation](../reference/cli.md#seri
 Custom prompts and received key echo are displayed even without a newline. This does not enable
 local echo: passwords and other input hidden by the remote terminal remain hidden.
 
-The output depends on the remote system. In a second terminal, join the same Session:
+The output depends on the remote system. To join in a second terminal, copy the command after
+`Attach:` from the first window. For example, if the default Host assigned `SSH-2`:
 
 ```bash
-channelterm attach SSH-1
+channelterm attach SSH-2 --endpoint http://127.0.0.1:37099/mcp
 channelterm list --transport ssh
 ```
 
