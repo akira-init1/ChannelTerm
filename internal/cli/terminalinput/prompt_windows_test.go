@@ -55,7 +55,7 @@ func testPromptWindowsConsole(t *testing.T) {
 		input, want string
 		wantErr     error
 	}{
-		{"fake中\b😀\r", "fake😀", nil}, {"fake\x03", "", context.Canceled}, {"", "", context.DeadlineExceeded},
+		{"fake\uFF21\b😀\r", "fake😀", nil}, {"fake\x03", "", context.Canceled}, {"", "", context.DeadlineExceeded},
 	} {
 		for _, value := range utf16.Encode([]rune(tc.input)) {
 			record := windowsInputRecord{eventType: windowsKeyEvent, key: windowsKeyEventRecord{keyDown: 1, repeatCount: 1, unicodeChar: value}}

@@ -581,7 +581,7 @@ func TestRenderAgentActivityBoundsAndEscapesPreview(t *testing.T) {
 	}{
 		{"large upload", strings.Repeat("QUJD", 4096), "16384 bytes; preview truncated"},
 		{"many lines", strings.Repeat("line\n", 100), "500 bytes; preview truncated"},
-		{"unicode boundary", strings.Repeat("板", 300), "900 bytes; preview truncated"},
+		{"unicode boundary", strings.Repeat("€", 300), "900 bytes; preview truncated"},
 		{"terminal controls", "test\x1b[2J\r\x00\xff", `test\x1b[2J\r\x00\xff`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
