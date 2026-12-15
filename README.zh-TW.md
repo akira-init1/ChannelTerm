@@ -6,144 +6,147 @@
 
 ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：讀取相同的裝置輸出、查看 AI 的終端機命令，並輪流操作開發板。支援 Windows、Linux 與 macOS，透過 MCP 接入外部 AI 用戶端。
 
-也可以讓 AI 使用 GDB 設定中斷點、逐步執行 Linux 程式、檢查變數。Windows 連序列埠、WSL2 跑 GDB；或保留共享序列埠主控台，讓 GDB 走開發板網路。[選擇除錯方案](#使用-gdb-遠端除錯)。
-
 > 本文是繁體中文入口。行為、參數與相容性以英文 [README](README.md)、目前原始碼及
 > `channelterm --help` 為準。
 
-對於短暫的啟動視窗，可由 Host 中斷 U-Boot 並確認提示符。排查失敗時可匯出診斷 ZIP，按需包含原始位元組。[U-Boot 與診斷操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
+[安裝與解除安裝](#安裝與解除安裝) · [快速開始](#快速開始) · [連接 AI 用戶端（選用）](#連接-ai-用戶端選用) · [同時為兩塊開發板除錯](#同時為兩塊開發板除錯) · [檔案傳輸](#檔案傳輸) · [使用 GDB 遠端除錯](#使用-gdb-遠端除錯)
 
 ## 為什麼使用 ChannelTerm？
 
-保持終端機連線，讓 AI 使用同一條裝置連線協助操作：
+一個 Host 管理四台裝置的五個獨立工作階段。你可以讓裝置 A 的序列埠主控台（`SER-1`）保持開啟，同時與 AI 共用該裝置的 SSH 工作階段（`SSH-1`）。
 
-```text
-                         +---- Human terminal
-                         |
-Serial device ---- Session
-                         |
-                         +---- AI / MCP client
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
 ```
 
 各用戶端獨立讀取輸出，AI 的讀取不會消耗你正在看的資料。ChannelTerm 會在已連接終端機中顯示 AI 的終端機寫入；外部除錯器輸出的[顯示範圍](#使用-gdb-遠端除錯)另有說明。
 
 ## 支援的能力
 
-- **共享主控台：**人類 CLI 與 AI/MCP 用戶端共用一個序列埠或 SSH Session。
-- **跟隨操作：**在裝置輸出旁看到 AI 執行的終端機命令。
-- **除錯 Linux 程式：**支援託管 GDB、序列埠橋接或網路 GDB 流程。
-- **傳輸檔案：**透過共享序列埠 Session 傳輸並驗證 SHA-256，也可使用獨立的 SFTP/SCP 連線。
-- **一條命令接入：**`channelterm serial PORT` 可自動建立本機共享 Host。
+- **除錯 Linux 程式**：支援託管 GDB、序列埠橋接或網路 GDB 流程。
+- **傳輸檔案**：透過共享序列埠 Session 傳輸並驗證 SHA-256，也可使用獨立的 SFTP/SCP 連線。
 - **[同時為多塊開發板除錯](#同時為兩塊開發板除錯)**，用不同連接埠的本機 MCP Host 分開管理各專案的序列埠和 SSH 工作階段。
+- 透過一套 Skills 在多個 Host 之間[選擇目標裝置](#ai-如何選擇裝置)。
 
-## 安裝
+對於短暫的啟動視窗，可由 Host 中斷 U-Boot 並確認提示符。排查失敗時可匯出診斷 ZIP，按需包含原始位元組。[U-Boot 與診斷操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
 
-從 [Releases](https://github.com/akira-init1/ChannelTerm/releases) 下載符合你的作業系統與架構的
-壓縮檔，並與同一版本的 `SHA256SUMS` 核對。解壓縮後，在解壓縮目錄中執行
-`.\channelterm.exe install`（Windows）或 `./channelterm install`（Linux/macOS）。
-使用預先編譯的程式無需安裝 Go。
+## 共用終端機實際範例（Serial / SSH）
 
-從原始碼建置需要 Go 1.26 或更新版本。請使用目前仍受支援的修補版本，然後在儲存庫根目錄建置：
-
-```bash
-git clone https://github.com/akira-init1/ChannelTerm.git
-cd ChannelTerm
-go build ./cmd/channelterm
-./channelterm install
-```
-
-`install` 會將目前執行的二進位檔複製到目前使用者的標準程式目錄，建立 `channelterm` 與 `cterm`
-命令，只在需要時將該目錄加入使用者 PATH，並在缺少設定時初始化最小設定。若命令提示 PATH 已變更，
-請開啟新的終端機。`channelterm uninstall` 會刪除安裝器管理的命令與 PATH 變更，但保留使用者資料；
-`channelterm uninstall --purge` 必須明確確認後才會刪除設定、裝置狀態與本機 HTTP 驗證資訊。
-
-支援的桌面目標為 Windows、Linux、macOS 的 amd64/arm64。詳見
-[從原始碼建置並安裝](docs/getting-started/build.md)、
-[`install` / `uninstall` 完整契約](docs/reference/cli.md#install-and-uninstall)、
-[設定位置](docs/reference/configuration.md)與[建置及測試](docs/development/building-and-testing.md)。
-
-## 快速開始：一條命令，一個終端機
-
-列出偵測到的序列埠裝置、已儲存的 Profile，以及預設 HTTP Host 可用時其中的 Session：
-
-```bash
-channelterm list
-```
-
-Host 不必處於執行狀態。若無法連線，`list` 會將 MCP 回報為 offline，同時繼續顯示本機裝置與
-Profile。
-
-完整參數契約請參閱 [CLI 參考](docs/reference/cli.md#list)。
-
-若需要 AI 用戶端加入 Session，請在連入前為支援的用戶端執行一次設定：
-
-```bash
-channelterm init --mcp
-```
-
-選擇 HTTP，或直接按 Enter 採用預設的 HTTP。設定包含本機 Bearer 憑證；若 AI 用戶端沒有立即
-讀取新設定，請重新載入或啟動用戶端。
-
-接著只執行目前平台對應的一條命令：
-
-```bash
-# Windows
-channelterm serial COM8 --baud 115200 --label board
-
-# Linux
-channelterm serial /dev/ttyUSB0 --baud 115200 --label board
-
-# macOS
-channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
-```
-
-開啟共用序列埠。第一個視窗會視需要啟動本機服務。
+在這個範例中，AI 在閒置的 Bash 提示字元下執行 `uname -m` 查詢開發板的處理器架構。命令執行完畢、寫入租約釋放後，你可以在同一個終端機輸入 `hostname` 查看主機名稱。
 
 ```text
-Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
+root@board:~#
+
+──────── AI ────────
+[18:52:31] >> uname -m
+────────────────────
+armv7l
+root@board:~# hostname
+board
+root@board:~#
 ```
 
-共用 SSH 和序列埠連線預設使用 `http://127.0.0.1:37099/mcp`。關掉第一個視窗後，其他視窗仍可使用這些開發板。若其他程式佔用 `37099`，ChannelTerm 會顯示錯誤。
+實際輸出取決於裝置。CLI 根據工作階段事件在本機顯示 `AI` 活動區塊。此區塊不會寫入裝置的位元組串流或已儲存的終端機輸出。
 
-兩個視窗可以共用同一個序列埠。若要獨佔 `COM8`，先用 `channelterm close SER-1` 關閉對應的共用連線，再用 `--private` 開啟。
+在閒置的 Bash 提示字元下，`terminal_exec` 不會將 AI 執行的命令寫入目前 shell 的歷程記錄。傳送原始按鍵或操作互動式程式時，`terminal_write` 會保留裝置原有的回顯與歷程記錄行為。
 
-`--label board` 只是選用顯示名稱，不是識別碼。其他用戶端應使用 `SER-1` 或完整 Session ID。
+## 安裝與解除安裝
 
-首次連線時可以用以下指令儲存別名。請替換連接埠和鮑率。按 `Ctrl+] q` 離開視窗，再執行第二行加入原工作階段，或在結束後重新連線。
+從 [Releases](https://github.com/akira-init1/ChannelTerm/releases) 下載對應系統的壓縮檔。檔名中的 `<version>` 是去掉開頭 `v` 的版本號，`<arch>` 為 `amd64` 或 `arm64`。用同一版本的 `SHA256SUMS` 驗證後解壓縮，在解壓縮目錄中直接執行安裝命令，無須重新命名或安裝 Go。
 
-```bash
-channelterm serial COM8 --baud 115200 --save imx6ull
-channelterm serial imx6ull
-```
+| OS | 下載的壓縮檔 | 解壓縮後的程式 | 安裝命令 |
+| --- | --- | --- | --- |
+| Windows | `channelterm_<version>_windows_<arch>.zip` | `channelterm.exe` | `.\channelterm.exe install` |
+| Linux | `channelterm_<version>_linux_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
+| macOS | `channelterm_<version>_macos_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
 
-首次儲存不會自動設定 `default`，既有值維持不變。`--profile NAME` 仍為私人連線。共用原連線會保留名稱和實際設定。底欄範例依序顯示別名、`--label` 指定的名稱及未命名的連接埠。
+開啟新的終端機，執行 `cterm version` 驗證安裝。目前的使用者可以使用 `channelterm` 或其簡寫 `cterm`。
+
+[從原始碼編譯](docs/getting-started/build.md) · [安裝選項](docs/reference/cli.md#install-and-uninstall)
+
+`cterm uninstall` 會移除安裝的命令和安裝程式新增的 PATH 項目，保留使用者資料。`cterm uninstall --purge` 經確認後還會刪除預設設定、裝置狀態及本機 HTTP 權杖。SSH 金鑰檔案和 AI 用戶端中的註冊項目仍會保留。
+
+## 快速開始
+
+序列埠和 SSH 任選一種，首次連線時會視需要啟動本機預設 Host。執行 `cterm list` 查看序列埠、已儲存的設定和目前的工作階段。
+
+### 序列埠
+
+依系統選擇一條命令，換成實際的序列埠及鮑率。首次連線時將這組設定儲存為 `imx6ull`。
+
+| OS | 命令 |
+| --- | --- |
+| Windows | `cterm serial COM8 --baud 115200 --save imx6ull` |
+| Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
+| macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
+
+按 `Ctrl+] q` 離開目前視窗，再用 `cterm serial imx6ull` 加入原工作階段或重新連線。儲存別名不會變更 `default`。僅供本機目前視窗使用時可加上 `--private`。
 
 ```text
 SER-1 | imx6ull | COM8 | 115200
-SER-1 | board | COM8 | 115200
-SER-1 | COM8 | 115200
 ```
 
-### 常用方式
+### SSH
 
-| 目標 | 命令 |
-| --- | --- |
-| 列出本機偵測到的序列埠 | `channelterm serial list` |
-| 開啟共用序列埠 | `channelterm serial COM8 --baud 115200` |
-| 為支援的 AI 用戶端設定共用 HTTP Host | `channelterm init --mcp` |
-| 手動啟動本機服務 | `channelterm mcp --transport http` |
-| 列出或加入既有 Session | `channelterm list --kind session`，接著執行 `channelterm attach SER-1` |
-| 開啟不透過 MCP 共用的私有序列埠 | `channelterm serial COM8 --private --baud 115200` |
-| 觀察結構化 Session 活動 | `channelterm events SER-1` |
-| 在目前共用附件中開啟引導式檔案傳輸選單 | 先按 `Ctrl+]`，再按 `f` |
-| 透過共用 Session 傳送或接收檔案 | `channelterm file send firmware.bin --session SER-1` 或 `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
+換成實際的帳號和位址。SSH 預設連接埠為 `22`，其他連接埠可用 `-p 2222` 指定。首次連線或伺服器金鑰變更時，請核對指紋再確認接受。密碼只在終端機中輸入。
 
-持久 Host 是獨立且長時間執行的程序。它顯示
-`MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp` 後，其他 Shell 與已設定的 AI
-用戶端即可建立或加入 Session。就緒訊息之後沒有輸出是正常現象；需要關閉 Host 及其所有
-Session 時按 `Ctrl+C`。
+```bash
+cterm ssh root@192.0.2.8
+```
 
-一般終端機操作期間（未處於檔案傳輸或除錯接管狀態）：
+在相容的終端機中，輸出會在固定底欄上方捲動。登入後 ChannelTerm 會透過 `hostname` 取得主機名稱，失敗時省略主機名稱。
+
+```text
+SSH-1 | root@192.0.2.8:22 | imx6ull
+```
+
+如需私人連線，請執行 `cterm ssh root@192.0.2.8 --private`，其他用戶端無法加入。
+
+### 從另一個終端機加入
+
+先用 `cterm list` 查看實際編號，也可以直接複製連線後顯示的 `Attach:` 命令。以下兩條命令任選一條。
+
+```bash
+cterm attach SER-1
+cterm attach SSH-1
+```
+
+**終端機快速鍵（傳輸與除錯期間除外）**
 
 ```text
 Ctrl+C      將 0x03 傳送到遠端終端
@@ -151,94 +154,77 @@ Ctrl+] q    離開目前的視窗
 Ctrl+] ?    顯示本機跳脫說明
 ```
 
-完整本機快捷鍵見 [CLI 參考](docs/reference/cli.md#attach)；用戶端設定與由 AI 建立 Session 的流程見 [MCP 使用流程](docs/getting-started/mcp-server.md)。
-
-若要取得可重複使用的工作流程指引，請在支援 Agent Skills 的客戶端中安裝儲存庫內附的
-[`cterm-serial-debug` Agent Skill](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)。
-`channelterm init --mcp` 只會設定 MCP 客戶端，不會安裝 Skill。
-
-HTTP Host 需要 Bearer token，預設僅監聽回環位址。內建 CLI 會讀取本機使用者 token；它也可以
-[監聽受信任的區域網路](docs/getting-started/mcp-server.md#listen-on-a-lan)，遠端用戶端必須使用 Host
-可連線的區域網路位址，並透過 `Authorization` 標頭傳送相同的 token。請勿將沒有 TLS 與額外
-網路存取控制保護的端點直接暴露到不受信任的網路。
-
-## 共用終端機實際範例
-
-已連線的 CLI 會將 Agent 命令顯示為本機 `AI` 活動區塊。`terminal_exec` 不會將該命令寫入閒置 Bash 提示符的歷程記錄；區塊之後的內容仍是裝置的原始終端機輸出，短期命令租約釋放後，人類即可繼續輸入：
+## 連接 AI 用戶端（選用）
 
 ```bash
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> echo agent-check
-────────────────────
-agent-check
-root@board:~# echo human-still-here
-human-still-here
-root@board:~#
+cterm init --mcp
 ```
 
-命令的實際輸出取決於所連線的裝置。`AI` 活動區塊是依據結構化 Session 事件產生的本機顯示，不會插入裝置位元組串流或儲存的終端機輸出。原始按鍵與互動程式仍使用 `terminal_write`，保留裝置原本的歷程記錄行為。
+按 Enter 選擇預設的 HTTP，再重新載入偵測到的用戶端（Codex、Claude Code、OpenCode 或 Zoo Code）。設定中包含憑證，請勿分享。註冊不會啟動 Host，也不會安裝 Skills。
 
-## 共用 SSH shell
+依需求[安裝 Skills](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)。同一個用戶端連接多個 Host 也只需安裝一套。
 
-執行 `channelterm setup key` 產生開發板登入金鑰並顯示公鑰。把公鑰加入板上目標帳號的 `~/.ssh/authorized_keys` 一次，SSH、SFTP、SCP 和 MCP 就能使用這把金鑰。再次執行同一指令可顯示原來的公鑰。
+| Skill | 用途 |
+| --- | --- |
+| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | 診斷共用序列埠主控台 |
+| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | 尋找 SSH 目標，開啟或重用共用終端機 |
+| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | 用 CLI 傳輸並驗證檔案 |
+| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | 選擇 GDB 除錯方式，為 Linux 程式除錯 |
 
-如果某塊板子已經可以用另一把私鑰登入，匯入一次，再將它綁定到登入帳號、板子位址和 SSH 連接埠。請將下方的 Windows 路徑和 `board.example` 換成自己的設定。
-
-```powershell
-channelterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
-channelterm ssh key bind vendor_key root@board.example -p 2222
-channelterm ssh root@board.example -p 2222
-```
-
-執行 `channelterm list --transport ssh` 可查看各個目標下次登入會使用哪把金鑰。清單包含已儲存的綁定及目前共用的 SSH 連線。例如，同一塊板子的兩個連接埠可以使用不同的金鑰。
-
-```text
-SSH TARGET               KEY
-root@board.example:22    ChannelTerm_ed25519
-root@board.example:2222  vendor_key
-```
-
-Agent 可以用 `terminal_list_ssh_targets` 查看同一份板子清單。需要輸入密碼或確認指紋時，執行它提供的指令即可。例如 `channelterm ssh root@board.example -p 2222 --endpoint 37999` 會透過本機已在 `37999` 執行的 Host 連到板子的 SSH 連接埠 `2222`。只寫 `--endpoint` 會使用預設的 `37099`。
-
-使用已授權的私鑰（加密私鑰會提示輸入口令），或依提示輸入登入密碼，兩者均不儲存。首次連線至未知伺服器時，核驗顯示的指紋後輸入
-`yes`，將伺服器公鑰儲存至 `<ChannelTerm 設定目錄>/ssh/known_hosts`。已知伺服器更換金鑰時，核對新指紋並輸入 `yes` 即可更新記錄並繼續連線。互動提示需要實際終端機：
-
-```bash
-# 終端機 1：開啟 shell，在遠端提示符下執行 uname -a。
-channelterm ssh user@192.168.1.50
-```
-
-在另一個終端機複製執行畫面上的 `Attach:` 指令。編號由目前的 Host 分配，非預設 Host 須附位址。私人連線不提供加入指令。
-
-已授權的 MCP 用戶端可以指定使用者名稱、主機和連接埠來開啟 SSH。只想自己使用時，執行 `channelterm ssh user@host --private`。兩種模式都使用 ChannelTerm 自己的 `ssh/known_hosts` 記住開發板的身分。 [SSH 使用流程](docs/getting-started/ssh-terminal.md)
+HTTP Host 預設監聽 `127.0.0.1:37099`，需要權杖驗證。[透過區域網路連線](docs/getting-started/mcp-server.md#listen-on-a-lan)時請使用 TLS 並限制存取。
 
 ## 同時為兩塊開發板除錯
 
-開發板 A 繼續使用預設連接埠 `37099`。開發板 B 使用另一個 Host。請在三個終端機中分別執行下列指令，讓第一個指令持續執行，並將 `COM9` 和 `board-b.example` 換成開發板 B 的序列埠和位址。
-
-```bash
-channelterm mcp --transport http --listen 127.0.0.1:37999
-channelterm serial COM9 --baud 1500000 --save rk3588 --endpoint 37999
-channelterm ssh root@board-b.example -p 22 --endpoint 37999
-channelterm list --endpoint 37999
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    subgraph A["Host A · 127.0.0.1:37099"]
+        AS["SER-1 (COM8)"]
+        AH["SSH-1 (192.0.2.8:22)"]
+    end
+    subgraph B["Host B · 127.0.0.1:37999"]
+        BS["SER-1 (COM9)"]
+        BH["SSH-1 (board-b.example:22)"]
+    end
+    AI["AI / MCP Client"] <--> RA["channelterm"] <--> A
+    AI <--> RB["channelterm_rk3588"] <--> B
 ```
 
-`--listen` 啟動 B 的 Host，`--endpoint 37999` 選取 `http://127.0.0.1:37999/mcp`，`-p` 指定開發板的 SSH 連接埠。要在同一個 AI 用戶端使用兩台 Host，分別選 HTTP 註冊，再重新載入用戶端。
+開發板 A 繼續使用預設連接埠 `37099`。開發板 B 使用另一個 Host。請在不同終端機中分別執行下列指令，讓第一個指令持續執行，並將 `COM9` 和 `board-b.example` 換成開發板 B 的序列埠和位址。
 
 ```bash
-channelterm init --mcp --name imx6ull --endpoint 37099
-channelterm init --mcp --name rk3588 --endpoint 37999
+cterm mcp --transport http --listen 127.0.0.1:37999
+cterm serial COM9 --baud 1500000 --save rk3588 --endpoint 37999
+cterm ssh root@board-b.example -p 22 --endpoint 37999
+cterm list --endpoint 37999
 ```
 
-註冊不會啟動 Host。Skills 只需安裝一套，引導 AI 在確認唯一目標後自動選取，有歧義時先詢問。兩台 Host 可能看見相同的設定檔。 [MCP](docs/getting-started/mcp-server.md#register-more-than-one-local-host)
+`--listen` 啟動 B 的 Host，`--endpoint 37999` 選取 `http://127.0.0.1:37999/mcp`，`-p` 指定開發板的 SSH 連接埠。
+
+如果 A 已依上文註冊為 `channelterm`，只需透過 HTTP 新增 B，再重新載入用戶端。[為多個 Host 分別命名](docs/getting-started/mcp-server.md#register-more-than-one-local-host)
+
+```bash
+cterm init --mcp --name rk3588 --endpoint 37999
+```
+
+### AI 如何選擇裝置
+
+Skills 引導 AI 在讀取輸出前核對裝置與連線方式。僅憑註冊名稱或已儲存的別名無法確定目前的工作階段。
+
+| 要求或事件 | 預期行為 |
+| --- | --- |
+| 讀取 `rk3588` 序列埠 | 核對別名對應的 `COM9`，只讀取 B 上符合的工作階段。 |
+| 讀取 `SER-1` | 先詢問使用哪個 Host，確認前不讀取任何工作階段。 |
+| 只提供序列埠別名，要求透過 SSH 連線 | 詢問 SSH 目標位址，不操作其他終端機。 |
+| Host B 離線 | 停止操作，等 B 恢復後重新核對，不切換到 A。 |
+
+### 關閉工作階段或停止 Host
 
 編號以 `list` 為準。兩邊都有 `SER-1` 時，先執行第一行查看候選，輸入 `q` 取消。第二行只關閉 B 的序列埠，所有共用此連線的視窗都會中斷。
 
 ```bash
-channelterm close SER-1
-channelterm close SER-1 --endpoint 37999
+cterm close SER-1
+cterm close SER-1 --endpoint 37999
 ```
 
 ```text
@@ -247,39 +233,58 @@ channelterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-執行 `channelterm mcp --stop`，選擇 `127.0.0.1:37999`，核對剩餘工作階段後確認。也可直接執行 `channelterm mcp --stop --endpoint 37999`，兩者擇一。A 保持連線。`Ctrl+] q` 只離開目前的共用視窗。
+執行 `cterm mcp --stop`，選擇 `127.0.0.1:37999`，核對剩餘工作階段後確認。也可直接執行 `cterm mcp --stop --endpoint 37999`，兩者擇一。A 保持連線。`Ctrl+] q` 只離開目前的共用視窗。
 
 自動探索僅限可管理的本機 Host。工作階段、編號和歷程各自獨立，同一帳號仍可能共用權杖、金鑰和設定。分開連接埠無法限制裝置存取權。 [本機 Host 管理](docs/reference/cli.md#local-host-management)
 
-## 透過 SSH 傳輸檔案
+## SSH 金鑰管理
 
-使用 SFTP 傳輸及管理遠端檔案，或使用傳統 SCP 連線至相容的 POSIX 伺服器：
+### 預設金鑰
+
+執行 `cterm setup key` 產生開發板登入金鑰並顯示公鑰。把公鑰加入板上目標帳號的 `~/.ssh/authorized_keys` 一次，SSH、SFTP、SCP 和 MCP 就能使用這把金鑰。再次執行同一指令可顯示原來的公鑰。
+
+ChannelTerm 將金鑰檔案儲存在[設定目錄](docs/reference/configuration.md#paths)下的 `ssh/identities/` 中。Windows 上的路徑是 `%APPDATA%\channelterm\ssh\identities\`。
+
+預設私鑰檔案是 `ChannelTerm_ed25519`，公鑰檔案是 `ChannelTerm_ed25519.pub`。使用預設金鑰無須在 `config.toml` 中新增繫結。請只將公鑰複製到開發板上。
+
+### 匯入現有金鑰（選用）
+
+如果開發板已接受另一把金鑰，請替換範例中的 Windows 路徑和 `board.example`。`--import` 會保留來源檔案，將金鑰複製到 `ssh/identities/` 並命名為 `vendor_key`。`cterm ssh key bind` 在 `config.toml` 中為指定的帳號、主機及連接埠記錄金鑰名稱，不寫入私鑰內容。
+
+```powershell
+cterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
+cterm ssh key bind vendor_key root@board.example -p 2222
+```
+
+### 新登入時如何選擇金鑰
+
+命令列指定的 `-i PATH` 優先於目標繫結。兩者都沒有時，ChannelTerm 會使用預設金鑰。如果預設金鑰不存在且伺服器允許密碼登入，本機終端機可以提示輸入密碼。已繫結的金鑰檔案遺失時會直接報錯。
+
+`cterm list --transport ssh` 顯示線上目標、已儲存的繫結及下次登入使用的金鑰。[SSH 登入與主機驗證](docs/getting-started/ssh-terminal.md)
+
+## 檔案傳輸
+
+### 序列埠 · SER-1
+
+在共用序列埠終端機中按 `Ctrl+] f` 開啟傳輸選單，或在另一個視窗執行下列命令。
 
 ```bash
-channelterm sftp user@192.168.1.50 ls /tmp
-channelterm sftp user@192.168.1.50 put ./firmware.bin /tmp/firmware.bin
-channelterm sftp user@192.168.1.50 get /tmp/log.txt ./log.txt
-channelterm scp user@192.168.1.50 put ./release /tmp/release --recursive
+cterm file send firmware.bin --session SER-1
+cterm file receive /tmp/log.txt ./log.txt --session SER-1
+```
+
+傳輸需要閒置的 Linux shell，以及[檔案傳輸流程](docs/getting-started/file-transfer.md)列出的工具。傳輸會驗證 SHA-256，並選擇新名稱以避免覆寫既有目標。傳輸期間，在共用附件中按 `Ctrl+C` 會詢問是否取消；清理完成並釋放租約前，其他寫入者仍被阻擋。
+
+### SFTP / SCP
+
+```bash
+cterm sftp user@192.0.2.8 put ./firmware.bin /tmp/firmware.bin
+cterm scp user@192.0.2.8 get /tmp/log.txt ./log.txt
 ```
 
 這些命令沿用 SSH 的金鑰/密碼驗證與主機核驗，使用獨立連線，不占用終端 Session。
 覆寫現有檔案需要 `--overwrite`。目錄規則、取消行為及協定限制請見
 [檔案傳輸](docs/getting-started/file-transfer.md#sftp-and-scp-over-ssh)。
-
-透過共用終端 Session 傳輸檔案使用輕量的 Linux-shell 協定。獨立 SSH 檔案連線使用 SFTP 或傳統 SCP。
-
-## 透過共用 Session 傳輸檔案
-
-同一個共用序列埠 Session 也能傳輸一般檔案與目錄，無需 AI 用戶端，也無需在板端另行安裝傳輸代理。在執行中的共用 `attach` 中，先按 `Ctrl+]`，再按 `f`，即可開啟引導式傳送/接收選單。目錄傳輸使用標準 tar 與帶確認、便於取消的資料區塊；相同操作也能透過命令完成：
-
-```bash
-channelterm file send firmware.bin --session SER-1
-channelterm file receive /tmp/log.txt ./log.txt --session SER-1
-channelterm file send ./build/release /tmp/release --session SER-1
-channelterm file receive /var/log/myapp ./myapp --session SER-1
-```
-
-傳輸需要閒置的 Linux shell，以及[檔案傳輸流程](docs/getting-started/file-transfer.md)列出的工具。傳輸會驗證 SHA-256，並選擇新名稱以避免覆寫既有目標。傳輸期間，在共用附件中按 `Ctrl+C` 會詢問是否取消；清理完成並釋放租約前，其他寫入者仍被阻擋。
 
 ## 使用 GDB 遠端除錯
 
@@ -292,8 +297,6 @@ channelterm file receive /var/log/myapp ./myapp --session SER-1
 | [託管 GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP 工具控制 GDB；Host、shell、工具與 ELF 須在同一原生 Linux 環境 | 所選 Session 在除錯期間被占用 |
 
 ### 序列埠 GDB 橋接：Windows + WSL2
-
-**Windows 連序列埠，WSL2 跑 GDB，AI 協調遠端除錯。** Windows 上的 ChannelTerm Host 持有 COM 埠與共享 Session；WSL2 中支援目標架構的 GDB，透過 Linux 版 `channelterm rsp-client` 與經驗證的 TLS/TCP 橋接，連接板端 Linux gdbserver。
 
 ```mermaid
 flowchart LR
@@ -317,28 +320,11 @@ flowchart LR
     COM <-->|"序列埠 RSP"| Board
 ```
 
-繼續使用 Windows 序列埠驅動程式與 Linux 工具鏈：序列埠裝置留在 Windows，板端也無需開放網路 GDB 連接埠。
-
-1. 在 Windows 上執行 `channelterm init --mcp` 設定 AI 用戶端（選擇 HTTP），再連接開發板，例如 `channelterm serial COM8 --baud 115200`。序列埠參數以開發板實際設定為準，並保持所屬 Host 執行。
-2. 按照[橋接準備步驟](docs/getting-started/gdb-debugging.md#prepare-and-open)儲存 TTY 狀態，在板端準備相容的 `gdbserver --once stdio`，再透過 MCP 呼叫 `debug_bridge_start`。AI 還需要程序執行工具，才能在 WSL2 中執行 GDB。
-3. 在 WSL2 中使用 Linux 版 ChannelTerm、相容目標的 GDB 與相符的 ELF。將私密連線描述儲存為 WSL 檔案系統中的 `bridge.json`（`chmod 600`）。網路與路徑設定見 [WSL2 指南](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2)。請替換下方檔案路徑：
-
-```text
-(gdb) target remote | channelterm rsp-client --connection /home/EXAMPLE/private/bridge.json
-(gdb) break main
-(gdb) continue
-(gdb) next
-(gdb) backtrace
-(gdb) detach
-```
-
-4. 在 Windows 上用 `channelterm gdb-list` 或 `channelterm gdb-list --json` 查看橋接連接埠與狀態。GDB detach 後，確認板端已返回 shell，再帶入儲存的 TTY 狀態呼叫 `debug_bridge_restore`，恢復共享終端機使用。
+[準備序列埠橋接](docs/getting-started/gdb-debugging.md#prepare-and-open) · [從 WSL2 連接 GDB](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2)
 
 使用此序列埠橋接時，AI 可透過 `debug_bridge_report` 將實際執行的命令與觀察結果回報到已連接終端機，方便你跟隨除錯。這些內容明確標記為 AI 報告，並非完整的 GDB 自動操作紀錄。
 
 ### 共享序列埠主控台 + 網路 GDB 除錯
-
-序列埠供人與 AI 共享日誌與 shell 操作，GDB 除錯資料使用網路傳輸。序列埠 Host 與 GDB 可以在同一台電腦，也可以在不同電腦上，序列埠驅動程式與目標工具鏈可依各自環境選擇。
 
 ```mermaid
 flowchart LR
@@ -357,50 +343,26 @@ flowchart LR
     GDB <-->|"TCP / 網路"| Server
 ```
 
-如果需要繼續在序列埠 shell 中執行命令，請讓 gdbserver 獨立於該互動 shell 執行。在工作站 GDB 中載入相符的 ELF，再透過受限網路依照下列範例連線（替換 `TARGET_IP` 與連接埠）。板端啟動、程式輸入輸出與 SSH 通道設定詳見[序列埠主控台 + TCP 流程](docs/getting-started/gdb-debugging.md#shared-serial-console-with-tcp-gdb)。
-
-```text
-(gdb) target remote TARGET_IP:2345
-```
+[透過 TCP 連線](docs/getting-started/gdb-debugging.md#shared-serial-console-with-tcp-gdb)
 
 這條 TCP 路徑直接連接 gdbserver，不使用 `rsp-client` 或 `debug_bridge_*`。人與 AI 都能看到共享序列埠活動；外部 GDB 的命令與結果保留在除錯器自身輸出中，不會自動同步至序列埠視窗。
 
-CI 使用真實 GDB/gdbserver 驗證 Linux PTY 上的託管 GDB/MI 與外部橋接。設定、相容性、SSH 方案與還原步驟見[完整流程](docs/getting-started/gdb-debugging.md)。
-
 ## 運作原理
-
-```text
-Human CLI -----+
-               +--> Session Host --> Session <--> Channel <--> Serial / SSH endpoint
-AI via MCP ----+                         |
-                                        +-- retained output, activity, events
-                                        `-- serialized writes
-```
-
-Session Host 擁有連線並管理 Session 生命週期。Serial 或 SSH Transport 建立協定無關的 Channel；Session 讀取該 Channel，在記憶體中保留有界的輸出、活動及事件，並序列化寫入。CLI 與 MCP 介面層重用相同的 Core 行為。醒目提示和 `AI` 活動區塊等顯示處理不會改變儲存的終端機原始資料。
-
-讀取者擁有獨立游標。原始寫入會序列化，但不會協調 shell 命令的語意；應用層租約會在命令執行、檔案傳輸及除錯期間暫時阻擋其他寫入者。所有權與並行規則見[共用 Session](docs/getting-started/shared-session.md)。
 
 `SER-1` 這類編號只在目前的服務中有效。停止服務會關閉它管理的所有連線。 [架構概觀](docs/architecture/overview.md)
 
+讀取者擁有獨立游標。原始寫入會序列化，但不會協調 shell 命令的語意；應用層租約會在命令執行、檔案傳輸及除錯期間暫時阻擋其他寫入者。所有權與並行規則見[共用 Session](docs/getting-started/shared-session.md)。
+
 ## 設定
 
-`config.toml` 儲存使用者維護的序列埠 Profile 與連線原則；`state.json` 是 ChannelTerm 自動維護的
-裝置身分狀態；`http-auth-token` 是 MCP HTTP 用戶端的驗證密鑰，請勿分享或提交。
+`config.toml` 儲存序列埠設定、連線原則和 SSH 金鑰繫結。下例依帳號、主機和連接埠選擇受管理的金鑰，繫結中只記錄金鑰名稱。
 
-```powershell
-# 儲存並重複使用序列埠 Profile。
-channelterm serial COM8 --baud 115200 --save imx6ull
-channelterm serial imx6ull
-
-# 本次操作使用另一個 config.toml。
-channelterm serial --config ./channelterm.toml --profile imx6ull
+```toml
+[ssh.bindings]
+"root@board.example:2222" = "vendor_key"
 ```
 
-常用參數包括 `--profile`、`--save`、`--config`、`--port` 與 `--baud`；MCP Host 也支援
-`--connection-policy ask|auto|deny`。`--config` 只會替換所選的 `config.toml`，不會移動預設的
-`state.json` 或 `http-auth-token`。完整欄位、優先順序、驗證與持久化行為請參閱
-[序列埠 Profile](docs/getting-started/serial-profiles.md)與[設定參考](docs/reference/configuration.md)。
+`state.json` 記錄裝置身分。請妥善保管 `http-auth-token`。[序列埠設定](docs/getting-started/serial-profiles.md) · [設定檔與路徑](docs/reference/configuration.md)
 
 ## 文件
 

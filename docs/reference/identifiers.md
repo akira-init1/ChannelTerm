@@ -47,9 +47,14 @@ port is selected separately by `--port`. URLs, embedded passwords, and host:port
 not accepted. No `ssh_config` alias resolution or SSH discovery is performed.
 
 The SSH Session endpoint is `user@host:port`, or `user@[IPv6]:port`, including the default port 22.
-This exact string and transport `ssh` determine reuse within one Manager. `list --transport ssh`
-shows active SSH Sessions from the selected Host; it does not discover remote machines or keys.
+This exact string and transport `ssh` determine reuse within one Manager.
 `SSH-1` is a live Session reference accepted by `attach`, never a destination for `ssh`.
+
+[`cterm list --transport ssh`](cli.md#list) combines the selected Host's live shared SSH Sessions
+with saved destinations from the local `[ssh.bindings]` table. Each account, host and port appears
+once. A saved binding alone does not mean the device is online. `KEY` shows the configured key
+name for the next login. Use `--kind session` for live Sessions only or `--kind profile` for
+saved bindings only. Add `--long` to see live Session references.
 
 Each future Transport must own an unambiguous target grammar and its discovery or resolution rules.
 Transport-specific open commands must preserve the meaning of existing values. In particular, short references of the form `<TRANSPORT>-<N>` remain

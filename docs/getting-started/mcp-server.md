@@ -45,15 +45,18 @@ cterm init --mcp --name imx6ull --endpoint 37099
 cterm init --mcp --name rk3588 --endpoint 37999
 ```
 
-The names are `channelterm_imx6ull` and `channelterm_rk3588`. Registration, starting a Host
-and installing the four Skills are independent. Install the Skills once. Use the
+The names are `channelterm_imx6ull` and `channelterm_rk3588`. If you already registered the
+default HTTP endpoint as `channelterm`, you can keep it and run only the second command.
+Registration does not start a Host. Install the Skills once per client. Use the
 [init options](../reference/cli.md#init) to review names, address restrictions and conflicts.
 
 For each authorized connection compare live Sessions and real ports or SSH destinations.
 A saved profile, label or registration name alone cannot identify a board. The Skills instruct
 the agent to select a unique verified target or ask when both Hosts show `SER-1`, when only
 shared configuration matches, or when information is incomplete. Keep the connection and
-full Session ID together. Recheck after restart. If the chosen Host goes offline, stop.
+full Session ID together. Verify the device and transport before reading terminal output.
+A serial alias alone cannot identify an SSH destination. If the SSH address is missing,
+ask for it without reading another shell. Recheck after restart. If the chosen Host goes offline, stop.
 Confirm a reachable URL before handing off to the CLI. Never derive a port from a name.
 
 To print every supported client's configuration without modifying client files, run:
@@ -76,13 +79,16 @@ The repository includes these independently installable Agent Skills-compatible 
 | --- | --- |
 | [`cterm-serial-debug`](../../skills/cterm-serial-debug/SKILL.md) | Shared MCU and embedded-Linux serial diagnosis through MCP. |
 | [`cterm-file-transfer`](../../skills/cterm-file-transfer/SKILL.md) | Choose shared serial transfer, SFTP, or SCP; copy files and verify results using the CLI, with optional MCP observation for serial transfers. |
-| [`cterm-ssh-debug`](../../skills/cterm-ssh-debug/SKILL.md) | Open an SSH shell with the CLI, then share and diagnose its Session through MCP while preserving Host ownership and trust. |
+| [`cterm-ssh-debug`](../../skills/cterm-ssh-debug/SKILL.md) | Find an SSH target, open or reuse a shared shell on its Host, and diagnose it through MCP. |
 | [`cterm-gdb-debug`](../../skills/cterm-gdb-debug/SKILL.md) | Check Linux targets and symbols, then choose managed GDB, a serial RSP bridge, interactive SSH GDB, or external SSH/TCP gdbserver debugging. |
 
 They recognize `cterm` as an alias for ChannelTerm. File transfer requires CLI access to the local
 files; installing the Skill does not add an MCP upload tool. The serial skill reserves
 `terminal_exec` for a known idle Bash prompt and uses raw writes for bare MCUs.
-The SSH skill opens connections through `channelterm ssh`; no MCP SSH-open tool is added.
+The SSH skill uses [`terminal_open_ssh`](../reference/mcp-tools.md#terminal_open_ssh) on an
+authenticated loopback HTTP Host. For a password, key passphrase, or server fingerprint
+confirmation, run the suggested `channelterm ssh` command in a local terminal. The agent can then
+reuse the shell on the same Host. Keep credentials out of chat.
 The GDB skill requires the tools for its selected path: external local GDB needs process execution
 in addition to MCP, while remote interactive GDB can use an existing shared SSH shell. It does not
 turn the serial-only RSP bridge into an SSH or general TCP backend.
@@ -166,8 +172,15 @@ Customize the listener and endpoint path with:
 channelterm mcp --transport http --listen 127.0.0.1:12345 --path /terminal
 ```
 
-The path must begin with `/`. `attach` automatically starts a host only for the exact default local
-endpoint. For a different endpoint, start the host explicitly.
+The path must begin with `/`. Shared `serial` and `ssh` connections can start a background Host
+automatically at the default local endpoint. To use a different Host, start it first and select
+it with `--endpoint`. A command such as `cterm attach SSH-1` needs a live Session on that Host.
+
+Closing the first shared window or pressing `Ctrl+] q` leaves the background Host and its Sessions
+running. Only temporary Hosts owned by an attachment send `X-ChannelTerm-Host-Lifetime: attachment`
+on authenticated responses. Clients use this header to warn that the Host and its Sessions will
+stop when the owner exits. See [Session and Host lifetimes](shared-session.md#lifecycle-boundary)
+for private connections and dedicated SSH listeners.
 
 ### Listen on a LAN
 
@@ -184,11 +197,6 @@ reachable LAN address. Allow the selected TCP port through the Host firewall onl
 networks, and provide the same Bearer token to remote clients through their secret or header
 configuration. ChannelTerm does not provide TLS, so use TLS termination and separate network access
 controls before traffic crosses an untrusted network.
-
-An automatically started Host includes `X-ChannelTerm-Host-Lifetime: attachment` on every
-authenticated response. Bundled attachments and file commands use that signal to warn every client,
-including clients that join later, that the Host and its Sessions stop with the owning attachment. A
-separately started Host omits the header and persists until its own process is stopped.
 
 ## Execute Bash commands without shell history
 

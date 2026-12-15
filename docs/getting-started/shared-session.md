@@ -100,20 +100,24 @@ reader or Session writers.
 
 ## Use a private connection
 
+Use `--private` when opening a serial port or SSH shell. The current CLI owns the connection
+and closes it on exit. Other CLI and MCP clients cannot join it.
+
 ```powershell
-channelterm serial COM8 --private --baud 115200
+cterm serial COM8 --private --baud 115200
+cterm ssh root@192.0.2.8 --private
 ```
 
-`--no-mcp` is an alias for `--private`. The current CLI process owns this port and closes it when
-the client exits. Other CLI or MCP clients cannot join it. `--private` is valid only with a serial
-target, not with a Session reference.
+For serial targets, `--no-mcp` is an alias for `--private`. You cannot turn an existing shared
+Session into a private connection with `cterm attach SER-1 --private` or `cterm attach SSH-1 --private`.
 
 ## Lifecycle boundary
 
 | Action | Effect |
 | --- | --- |
-| Close any default shared window, including the first | Only that window detaches. |
-| Run `channelterm close SER-1` or call `terminal_close` | The Host closes that Session and releases its port. |
+| Close a default shared window or press `Ctrl+] q`, even in the first window | Only that window detaches. The Host and its Sessions keep running. |
+| Run `exit` in the shared SSH login shell | The shell ends for everyone attached to that Session. The background Host keeps running. |
+| Run `cterm close SER-1`, `cterm close SSH-1` or call `terminal_close` | The Host closes only that Session for all clients and releases the port or SSH connection. |
 | Run `channelterm mcp --stop` | The selected Host and all its Sessions close. |
 | Leave a private serial or SSH window | Its private connection closes. |
 | Exit an `ssh` command started with a separate `--listen` address | Its dedicated foreground Host and Sessions close. |
@@ -145,7 +149,7 @@ reference printed at startup, for example `channelterm attach SSH-1`. For a priv
 ### Check which connections are shared
 
 On a fresh Host, open shared SSH shells on two different boards and two distinct shared serial ports.
-Open a fifth shell with `ssh --private`. An authorized MCP client calling `terminal_list_sessions` at
+Open a fifth connection with `cterm ssh user@host.example --private`. An authorized MCP client calling `terminal_list_sessions` at
 `http://127.0.0.1:37099/mcp` should see two SSH and two serial Sessions. Close the first shared window
 with `Ctrl+] q` and list again. The same four references should remain. Use `channelterm close` with
 each test reference to release the devices afterward.

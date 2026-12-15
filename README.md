@@ -6,146 +6,148 @@
 
 ChannelTerm lets you and your AI client share a live serial or SSH terminal. Read the same device output, follow AI terminal commands, and take turns operating the board. It runs on Windows, Linux, and macOS and connects external AI clients through MCP.
 
-Use GDB to let AI set breakpoints, step through Linux programs, and inspect variables. Connect the serial port on Windows and run GDB in WSL2, or keep the shared console open while GDB uses the board's Ethernet connection. [Choose a debugging setup](#remote-debugging-with-gdb).
-
-For short boot windows, let the Host interrupt U-Boot and verify the prompt. Export a diagnostic ZIP with optional raw bytes when investigating failures. [U-Boot and diagnostic workflow](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
+[Install and uninstall](#install-and-uninstall) · [Quick start](#quick-start) · [Connect an AI client (optional)](#connect-an-ai-client-optional) · [Debug two boards in parallel](#debug-two-boards-in-parallel) · [File transfer](#file-transfer) · [Remote debugging with GDB](#remote-debugging-with-gdb)
 
 ## Why ChannelTerm?
 
-Keep your terminal open while the AI works with the same device connection:
+One Host manages five independent sessions across four devices. You and the AI can share `SSH-1` while keeping Device A’s serial console (`SER-1`) open.
 
-```text
-                         +---- Human terminal
-                         |
-Serial device ---- Session
-                         |
-                         +---- AI / MCP client
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
 ```
 
 Each client reads independently, so an AI reader does not consume the output you are watching. ChannelTerm displays AI terminal writes in your attachment; external debugger output has its own [visibility rules](#remote-debugging-with-gdb).
 
 ## What It Enables
 
-- **Share the console:** human CLI and AI/MCP clients use one serial or SSH Session.
-- **Follow the work:** see AI terminal commands alongside the device's output.
 - **Debug Linux programs:** use managed GDB, a serial bridge, or GDB over the network.
 - **Move files:** transfer over a shared serial Session with SHA-256 checks, or use dedicated SFTP/SCP connections.
-- **Start with one attachment:** `channelterm serial PORT` can create the local shared Host automatically.
 - **[Keep projects separate](#debug-two-boards-in-parallel)** by assigning each board’s serial and SSH sessions to its own local MCP Host.
+- [Select the right device](#how-the-ai-selects-a-device) across multiple Hosts using one set of Skills.
 
-## Installation
+For short boot windows, let the Host interrupt U-Boot and verify the prompt. Export a diagnostic ZIP with optional raw bytes when investigating failures. [U-Boot and diagnostic workflow](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
-Download the archive for your operating system and architecture from
-[Releases](https://github.com/akira-init1/ChannelTerm/releases) and verify it against that release's
-`SHA256SUMS`. Extract it, then run `.\channelterm.exe install` on Windows or `./channelterm install`
-on Linux/macOS from the extracted directory. Prebuilt binaries do not require Go.
+## A Shared Terminal in Practice (Serial / SSH)
 
-Building from source requires Go 1.26 or newer. Use a currently supported patched Go toolchain,
-then build the native executable from the repository root:
-
-```bash
-git clone https://github.com/akira-init1/ChannelTerm.git
-cd ChannelTerm
-go build ./cmd/channelterm
-./channelterm install
-```
-
-`install` copies the running binary into the current user's standard program location, creates the
-`channelterm` and `cterm` commands, adds that location to the user PATH only when necessary, and
-initializes a missing minimal configuration. Open a new terminal when it reports a PATH change.
-`channelterm uninstall` removes the installer-owned commands and PATH change while preserving user
-data; `channelterm uninstall --purge` requires explicit confirmation before deleting configuration,
-device state, and the local HTTP credential.
-
-Supported desktop targets are Windows, Linux, and macOS on amd64/arm64. See [Build and install from source](docs/getting-started/build.md), the exact
-[`install` / `uninstall` contract](docs/reference/cli.md#install-and-uninstall), and
-[configuration locations](docs/reference/configuration.md). Repository checks and cross-build
-scripts are covered by [Building and testing](docs/development/building-and-testing.md).
-
-## Quick Start: One Command, One Terminal
-
-List detected serial devices, saved profiles, and Sessions from the default HTTP Host when it is
-available:
-
-```bash
-channelterm list
-```
-
-A running Host is optional. When it is unavailable, `list` reports MCP as offline and still shows
-local devices and profiles.
-
-See the [CLI reference](docs/reference/cli.md#list) for the complete option contract.
-
-If an AI client should join the Session, configure a supported client once before attaching:
-
-```bash
-channelterm init --mcp
-```
-
-Choose HTTP, or press Enter for the HTTP default. The configuration includes the local Bearer
-credential. Reload the AI client if it does not pick up configuration changes immediately.
-
-Then run the command for the current platform:
-
-```bash
-# Windows
-channelterm serial COM8 --baud 115200 --label board
-
-# Linux
-channelterm serial /dev/ttyUSB0 --baud 115200 --label board
-
-# macOS
-channelterm serial /dev/cu.usbserial-110 --baud 115200 --label board
-```
-
-Open a shared serial port. The first window starts the local Host if needed.
+In this example, the AI runs `uname -m` at an idle Bash prompt to check the board's architecture.
+Once the command releases its write lease, you type `hostname` in the same terminal.
 
 ```text
-Shared Session created: SER-1 (0123456789abcdef0123456789abcdef)
+root@board:~#
+
+──────── AI ────────
+[18:52:31] >> uname -m
+────────────────────
+armv7l
+root@board:~# hostname
+board
+root@board:~#
 ```
 
-By default, shared SSH and serial connections use `http://127.0.0.1:37099/mcp`. You can close the first window and keep using the boards. If another program is using port `37099`, ChannelTerm reports an error.
+The output depends on the device. The CLI builds the local `AI` block from Session events.
+It adds nothing to the device's byte stream or the stored terminal output.
 
-Two windows can share one serial port. To use it privately, close the shared session first. For example, run `channelterm close SER-1` before opening `COM8` with `--private`.
+At an idle Bash prompt, `terminal_exec` keeps the AI command out of that shell's history.
+For raw keystrokes and interactive programs, `terminal_write` preserves the device's usual
+echo and history behavior.
 
-`--label board` is an optional display name, not an identifier. Use `SER-1` or the opaque Session ID
-when another client needs to refer to the Session.
+## Install and uninstall
 
-To save a name, use this form on the first connection. Substitute your port and baud rate. Press `Ctrl+] q` to detach, then run the second command to rejoin or reconnect.
+Download the archive for your system from [Releases](https://github.com/akira-init1/ChannelTerm/releases). In the filename, `<version>` omits the leading `v` and `<arch>` is `amd64` or `arm64`. Verify it against `SHA256SUMS` from the same release, then extract it. Run the install command in that directory. No renaming or Go installation is needed.
 
-```bash
-channelterm serial COM8 --baud 115200 --save imx6ull
-channelterm serial imx6ull
-```
+| OS | Release archive | Executable | Install |
+| --- | --- | --- | --- |
+| Windows | `channelterm_<version>_windows_<arch>.zip` | `channelterm.exe` | `.\channelterm.exe install` |
+| Linux | `channelterm_<version>_linux_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
+| macOS | `channelterm_<version>_macos_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
 
-Saving leaves `default` unchanged, even on first use. `--profile NAME` stays private. Reuse keeps the live settings and original name. Example footers show the profile, a `--label` override or a bare port.
+Open a new terminal and run `cterm version`. The installer adds both `channelterm` and its short form `cterm` for your account.
+
+[Build from source](docs/getting-started/build.md) · [Installation options](docs/reference/cli.md#install-and-uninstall)
+
+`cterm uninstall` removes the commands and any PATH entry the installer added while keeping your data. After confirmation, `cterm uninstall --purge` also deletes the default configuration, device state and local HTTP token. SSH key files and AI client registrations remain.
+
+## Quick start
+
+Choose serial or SSH. Either command starts the default local Host when needed. Run `cterm list` to find your port, saved profiles and active sessions.
+
+### Serial
+
+Use the port for your system and the board’s baud rate. Run one command to save the name `imx6ull`.
+
+| OS | Command |
+| --- | --- |
+| Windows | `cterm serial COM8 --baud 115200 --save imx6ull` |
+| Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
+| macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
+
+Press `Ctrl+] q` to detach. Run `cterm serial imx6ull` to rejoin or reconnect. Saving leaves `default` unchanged. Add `--private` to open a free port without sharing it.
 
 ```text
 SER-1 | imx6ull | COM8 | 115200
-SER-1 | board | COM8 | 115200
-SER-1 | COM8 | 115200
 ```
 
-### Common workflows
+### SSH
 
-| Goal | Command |
-| --- | --- |
-| List serial ports on this computer | `channelterm serial list` |
-| Open a shared serial port | `channelterm serial COM8 --baud 115200` |
-| Configure a supported AI client for the shared HTTP Host | `channelterm init --mcp` |
-| Start the Host manually | `channelterm mcp --transport http` |
-| List or join an existing Session | `channelterm list --kind session` then `channelterm attach SER-1` |
-| Open a private serial connection with no MCP sharing | `channelterm serial COM8 --private --baud 115200` |
-| Watch structured Session activity | `channelterm events SER-1` |
-| Open the guided file-transfer menu in the current shared attachment | Press `Ctrl+]`, then press `f` |
-| Send or receive through a shared Session | `channelterm file send firmware.bin --session SER-1` or `channelterm file receive /tmp/log.txt ./log.txt --session SER-1` |
+Replace the account and address. SSH defaults to port `22`. Use `-p 2222` for a different port. Verify the server fingerprint before accepting a new or changed key. Enter passwords only in the terminal.
 
-A persistent Host is a separate long-running process. After it reports
-`MCP Streamable HTTP listening on http://127.0.0.1:37099/mcp`, other shells and configured AI clients
-can create or join Sessions. Silence after the readiness line is normal; stop the Host with
-`Ctrl+C` when all of its Sessions should close.
+```bash
+cterm ssh root@192.0.2.8
+```
 
-During ordinary terminal use, outside a file transfer or debugger takeover:
+On compatible terminals, output scrolls above a fixed footer. After login, ChannelTerm queries `hostname` and omits the name if the query fails.
+
+```text
+SSH-1 | root@192.0.2.8:22 | imx6ull
+```
+
+For a private shell, run `cterm ssh root@192.0.2.8 --private`. Other clients cannot join it.
+
+### Join from another terminal
+
+Use the references shown by `cterm list` or copy the printed `Attach:` command. The examples below are alternatives.
+
+```bash
+cterm attach SER-1
+cterm attach SSH-1
+```
+
+**Terminal shortcuts outside transfers and debugging**
 
 ```text
 Ctrl+C      Send 0x03 to the remote terminal
@@ -153,103 +155,77 @@ Ctrl+] q    Detach this window
 Ctrl+] ?    Show local escape help
 ```
 
-See the [CLI reference](docs/reference/cli.md#attach) for all local controls and the [MCP workflow](docs/getting-started/mcp-server.md) for client setup and AI-created Sessions.
-
-For reusable workflow guidance, install the bundled
-[`cterm-serial-debug` Agent Skill](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)
-in an Agent Skills-compatible client. `channelterm init --mcp` configures MCP clients but does not
-install the Skill.
-
-The HTTP server requires a per-user Bearer token and defaults to a loopback-only listener. Built-in
-CLI clients use the local token automatically. It can also [listen on a trusted
-LAN](docs/getting-started/mcp-server.md#listen-on-a-lan); remote clients must use the Host's reachable
-address and send the same token through the `Authorization` header. Do not expose the endpoint
-without TLS and separate network access controls.
-
-## A Shared Terminal in Practice
-
-An attached CLI renders an Agent command as a local `AI` activity block. `terminal_exec` keeps that
-command out of an idle Bash prompt's history; the lines after the block are still the device's raw
-terminal output, and the human can type again when the short command lease is released:
+## Connect an AI client (optional)
 
 ```bash
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> echo agent-check
-────────────────────
-agent-check
-root@board:~# echo human-still-here
-human-still-here
-root@board:~#
+cterm init --mcp
 ```
 
-The exact command output depends on the connected device. The `AI` block is local presentation
-derived from structured Session events; it is not inserted into the device byte stream or stored
-terminal output. Raw keys and interactive programs still use `terminal_write` and retain the
-device's normal history behavior.
+Press Enter to select HTTP, then reload the detected clients (Codex, Claude Code, OpenCode or Zoo Code). Keep the generated configuration private. Registration neither starts a Host nor installs Skills.
 
-## Shared SSH shell
+[Install the Skills](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill) you need once per client, even when it connects to several Hosts.
 
-Run `channelterm setup key` to create your board login key and print its public key. Add the public key to the board account’s `~/.ssh/authorized_keys` once. SSH, SFTP, SCP and MCP can then use it. Run the same command to see the public key again.
+| Skill | Task |
+| --- | --- |
+| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | Diagnose a shared serial console |
+| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | Find an SSH target and open or reuse its shell |
+| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | Transfer and verify files with the CLI |
+| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | Choose a GDB setup and debug a Linux program |
 
-If a board already accepts another private key, import it once and bind it to the account, host and SSH port you use. Replace the Windows path and `board.example` with your own values.
-
-```powershell
-channelterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
-channelterm ssh key bind vendor_key root@board.example -p 2222
-channelterm ssh root@board.example -p 2222
-```
-
-Use `channelterm list --transport ssh` to see which key each target will use on its next login. The list includes saved bindings and active shared SSH sessions. For example, the same board can use a different key on port `2222`.
-
-```text
-SSH TARGET               KEY
-root@board.example:22    ChannelTerm_ed25519
-root@board.example:2222  vendor_key
-```
-
-An Agent can find the same boards with `terminal_list_ssh_targets`. If a login needs your help, run the command it shows. For example, `channelterm ssh root@board.example -p 2222 --endpoint 37999` opens the board on SSH port `2222` through the local Host already running on `37999`. A bare `--endpoint` uses the default Host on `37099`.
-
-Connect using an authorized private key (encrypted keys prompt for a passphrase) or enter your
-login password when prompted. Passwords and key passphrases are not saved. For an unknown server,
-verify its displayed fingerprint and enter `yes` to save its public
-key in `<ChannelTerm config directory>/ssh/known_hosts`. For a changed server key, verify the new fingerprint before approving replacement. Prompts require an interactive terminal:
-
-```bash
-# Terminal 1: open the shell; then run uname -a at its prompt.
-channelterm ssh user@192.168.1.50
-```
-
-Copy the printed `Attach:` command in another terminal. The Host assigns the reference and non-default Hosts need their address. Private shells have no join command.
-
-An authorized MCP client can open SSH by username, host and port. Use `channelterm ssh user@host --private` for a shell only you can see. Both modes use ChannelTerm’s own `ssh/known_hosts`. [SSH workflow](docs/getting-started/ssh-terminal.md)
+The default HTTP Host listens on `127.0.0.1:37099` and requires a token. Use TLS and restrict access for [LAN connections](docs/getting-started/mcp-server.md#listen-on-a-lan).
 
 ## Debug two boards in parallel
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    subgraph A["Host A · 127.0.0.1:37099"]
+        AS["SER-1 (COM8)"]
+        AH["SSH-1 (192.0.2.8:22)"]
+    end
+    subgraph B["Host B · 127.0.0.1:37999"]
+        BS["SER-1 (COM9)"]
+        BH["SSH-1 (board-b.example:22)"]
+    end
+    AI["AI / MCP Client"] <--> RA["channelterm"] <--> A
+    AI <--> RB["channelterm_rk3588"] <--> B
+```
 
 Keep board A on the default Host at `37099`. For board B, run each line in a separate terminal. Leave the first command running and replace `COM9` and `board-b.example` with your board’s details.
 
 ```bash
-channelterm mcp --transport http --listen 127.0.0.1:37999
-channelterm serial COM9 --baud 1500000 --save rk3588 --endpoint 37999
-channelterm ssh root@board-b.example -p 22 --endpoint 37999
-channelterm list --endpoint 37999
+cterm mcp --transport http --listen 127.0.0.1:37999
+cterm serial COM9 --baud 1500000 --save rk3588 --endpoint 37999
+cterm ssh root@board-b.example -p 22 --endpoint 37999
+cterm list --endpoint 37999
 ```
 
-`--listen` starts B’s Host. `--endpoint 37999` selects it at `http://127.0.0.1:37999/mcp`. `-p` sets the board’s SSH port. To use both Hosts in one AI client, register both over HTTP and reload the client.
+`--listen` starts B’s Host. `--endpoint 37999` selects it at `http://127.0.0.1:37999/mcp`. `-p` sets the board’s SSH port.
+
+If A is already registered as `channelterm`, add only B over HTTP and reload the client. [Named registrations](docs/getting-started/mcp-server.md#register-more-than-one-local-host)
 
 ```bash
-channelterm init --mcp --name imx6ull --endpoint 37099
-channelterm init --mcp --name rk3588 --endpoint 37999
+cterm init --mcp --name rk3588 --endpoint 37999
 ```
 
-Registration does not start a Host. Install the Skills once. They instruct the agent to choose a unique verified target and ask when matches overlap. Both Hosts may see the same saved profile. [MCP](docs/getting-started/mcp-server.md#register-more-than-one-local-host)
+### How the AI selects a device
+
+The Skills guide the AI to check the device and connection type before reading output. A registration name or a saved alias alone cannot identify a live session.
+
+| Request or event | Expected response |
+| --- | --- |
+| Read the `rk3588` serial console | Match the alias to `COM9` and read only B’s verified session. |
+| Read `SER-1` | Ask which Host to use before reading either session. |
+| Use SSH with only a serial alias | Ask for the SSH destination. Leave other shells untouched. |
+| Host B goes offline | Stop and recheck B when it returns. Keep A untouched. |
+
+### Close a session or stop a Host
 
 Use the actual references from `list`. With two `SER-1` sessions, run the first command and enter `q` to cancel. The second command closes only B’s serial session for everyone.
 
 ```bash
-channelterm close SER-1
-channelterm close SER-1 --endpoint 37999
+cterm close SER-1
+cterm close SER-1 --endpoint 37999
 ```
 
 ```text
@@ -258,41 +234,59 @@ channelterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-In `channelterm mcp --stop`, select `127.0.0.1:37999`, review the remaining sessions and confirm. Alternatively use `channelterm mcp --stop --endpoint 37999` directly. A stays online. `Ctrl+] q` only detaches a shared window.
+In `cterm mcp --stop`, select `127.0.0.1:37999`, review the remaining sessions and confirm. Alternatively use `cterm mcp --stop --endpoint 37999` directly. A stays online. `Ctrl+] q` only detaches a shared window.
 
 Discovery covers manageable local Hosts only. Sessions, references and history are separate. The same account can share tokens, keys and configuration. Ports alone do not enforce device permissions. [Local Host management](docs/reference/cli.md#local-host-management)
 
-## Files over SSH
+## SSH keys
 
-Use SFTP for file transfer and remote file management, or legacy SCP for compatible POSIX servers:
+### Default key
+
+Run `cterm setup key` to create your board login key and print its public key. Add the public key to the board account’s `~/.ssh/authorized_keys` once. SSH, SFTP, SCP and MCP can then use it. Run the same command to see the public key again.
+
+ChannelTerm keeps key files in `ssh/identities/` under its [configuration directory](docs/reference/configuration.md#paths). On Windows this is `%APPDATA%\channelterm\ssh\identities\`.
+
+The default private key is `ChannelTerm_ed25519` and its public key is `ChannelTerm_ed25519.pub`. No `config.toml` entry is required. Copy only the public key to the board.
+
+### Import an existing key (optional)
+
+If the board already accepts another key, replace the example Windows path and `board.example` below. `--import` copies the key into `ssh/identities/` as `vendor_key` and leaves the source file intact. `cterm ssh key bind` records only the key name for that account, host and port in `config.toml`.
+
+```powershell
+cterm setup key --name vendor_key --import "D:\keys\vendor_ed25519"
+cterm ssh key bind vendor_key root@board.example -p 2222
+```
+
+### Key selection for new logins
+
+An explicit `-i PATH` takes precedence over a matching binding. With neither, ChannelTerm uses the default key. If the default key is absent, the local terminal can prompt for a password when the server allows it. A missing bound key causes an error.
+
+`cterm list --transport ssh` shows live targets, saved bindings and the key for the next login. [SSH login and trust](docs/getting-started/ssh-terminal.md)
+
+## File transfer
+
+### Serial · SER-1
+
+In a shared serial terminal, press `Ctrl+] f` for the transfer menu or run these commands in another window.
 
 ```bash
-channelterm sftp user@192.168.1.50 ls /tmp
-channelterm sftp user@192.168.1.50 put ./firmware.bin /tmp/firmware.bin
-channelterm sftp user@192.168.1.50 get /tmp/log.txt ./log.txt
-channelterm scp user@192.168.1.50 put ./release /tmp/release --recursive
+cterm file send firmware.bin --session SER-1
+cterm file receive /tmp/log.txt ./log.txt --session SER-1
+```
+
+Transfers require an idle Linux shell with the utilities listed in the [file-transfer workflow](docs/getting-started/file-transfer.md). They verify SHA-256 and select a new name instead of overwriting an existing destination. During a transfer, `Ctrl+C` in a shared attachment asks for cancellation; other writers remain blocked until cleanup releases the lease.
+
+### SFTP / SCP
+
+```bash
+cterm sftp user@192.0.2.8 put ./firmware.bin /tmp/firmware.bin
+cterm scp user@192.0.2.8 get /tmp/log.txt ./log.txt
 ```
 
 These commands use the same key/password authentication and host verification as SSH, with a
 dedicated connection independent of terminal Sessions. Replacing existing files requires
 `--overwrite`. See [file transfer](docs/getting-started/file-transfer.md#sftp-and-scp-over-ssh)
 for directory semantics, cancellation, and protocol limits.
-
-Transfers over shared terminal Sessions use a small Linux-shell protocol. Dedicated SSH file
-connections use SFTP or legacy SCP.
-
-## Files over a shared Session
-
-That shared serial Session can also transfer regular files and directories without an AI client or a separately installed board-side transfer agent. In an active shared `attach`, press `Ctrl+]` and then `f` to open the guided send/receive menu. Directories use standard tar and acknowledged, cancellation-friendly chunks; the same operations are available as commands:
-
-```bash
-channelterm file send firmware.bin --session SER-1
-channelterm file receive /tmp/log.txt ./log.txt --session SER-1
-channelterm file send ./build/release /tmp/release --session SER-1
-channelterm file receive /var/log/myapp ./myapp --session SER-1
-```
-
-Transfers require an idle Linux shell with the utilities listed in the [file-transfer workflow](docs/getting-started/file-transfer.md). They verify SHA-256 and select a new name instead of overwriting an existing destination. During a transfer, `Ctrl+C` in a shared attachment asks for cancellation; other writers remain blocked until cleanup releases the lease.
 
 ## Remote debugging with GDB
 
@@ -305,8 +299,6 @@ Choose how the debugger reaches your Linux program. Each path needs tools and sy
 | [Managed GDB/MI](docs/getting-started/gdb-debugging.md#managed-native-linux-prerequisites) | MCP tools control GDB; Host, shell, tools, and ELF must share one native Linux environment | The selected Session is reserved during debugging |
 
 ### Serial GDB bridge: Windows + WSL2
-
-**Windows connects the serial port; WSL2 runs GDB; the AI coordinates remote debugging.** The Windows ChannelTerm Host keeps the COM port and shared Session open. A target-compatible GDB in WSL2 connects through the Linux `channelterm rsp-client` helper and the authenticated TLS/TCP bridge to the board's Linux gdbserver.
 
 ```mermaid
 flowchart LR
@@ -330,28 +322,11 @@ flowchart LR
     COM <-->|"Serial RSP"| Board
 ```
 
-Keep your Windows serial driver and Linux toolchain: the serial device stays on Windows, and the board needs no network GDB port.
-
-1. On Windows, configure the AI client with `channelterm init --mcp` (HTTP), then open the board, for example `channelterm serial COM8 --baud 115200`. Use the board's confirmed serial settings and keep the owning Host running.
-2. Following the [bridge preparation steps](docs/getting-started/gdb-debugging.md#prepare-and-open), save the TTY state, prepare a compatible `gdbserver --once stdio` on the board, and call `debug_bridge_start` through MCP. The AI also needs a process execution tool to run GDB in WSL2.
-3. In WSL2, use Linux ChannelTerm and target-compatible GDB with the matching ELF. Save the private connection descriptor as `bridge.json` in WSL's filesystem (`chmod 600`). The [WSL2 guide](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2) covers networking and paths. Replace the descriptor path below:
-
-```text
-(gdb) target remote | channelterm rsp-client --connection /home/EXAMPLE/private/bridge.json
-(gdb) break main
-(gdb) continue
-(gdb) next
-(gdb) backtrace
-(gdb) detach
-```
-
-4. On Windows, use `channelterm gdb-list` or `channelterm gdb-list --json` to see bridge ports and states. After GDB detach, confirm the board has returned to its shell and call `debug_bridge_restore` with the saved TTY state to resume shared terminal use.
+[Prepare the serial bridge](docs/getting-started/gdb-debugging.md#prepare-and-open) · [Connect GDB from WSL2](docs/getting-started/gdb-debugging.md#connect-independent-gdb-from-wsl2)
 
 For this serial bridge, AI can publish actual commands and observations through `debug_bridge_report` so you can follow them in the attached terminal. Entries are labelled AI reports, not a complete automatic GDB transcript.
 
 ### Shared serial console + GDB over Ethernet
-
-Keep the serial console available for shared logs and shell work while GDB uses the network. The serial Host and GDB can be on the same computer or different computers; choose each environment's serial driver and target toolchain independently.
 
 ```mermaid
 flowchart LR
@@ -370,52 +345,26 @@ flowchart LR
     GDB <-->|"TCP / Ethernet"| Server
 ```
 
-Keep gdbserver running independently of the interactive serial shell if you want to continue issuing shell commands. Load the matching ELF in workstation GDB, then connect over a restricted network as below (replace `TARGET_IP` and the port). See the [serial-console + TCP workflow](docs/getting-started/gdb-debugging.md#shared-serial-console-with-tcp-gdb) for target startup, application I/O, and SSH tunnelling.
-
-```text
-(gdb) target remote TARGET_IP:2345
-```
+[Connect over TCP](docs/getting-started/gdb-debugging.md#shared-serial-console-with-tcp-gdb)
 
 This TCP path uses gdbserver directly, without `rsp-client` or `debug_bridge_*`. Human and AI see the shared serial activity; external GDB commands/results remain in the debugger's own output and are not automatically mirrored into the serial attachment.
 
-Managed GDB/MI and the external bridge have real GDB/gdbserver coverage on Linux PTYs in CI. See the [full workflow](docs/getting-started/gdb-debugging.md) for setup, compatibility, SSH alternatives, and recovery.
-
 ## How It Works
-
-```text
-Human CLI -----+
-               +--> Session Host --> Session <--> Channel <--> Serial / SSH endpoint
-AI via MCP ----+                         |
-                                        +-- retained output, activity, events
-                                        `-- serialized writes
-```
-
-The Session Host owns connections and Session lifetimes. A Serial or SSH Transport establishes a protocol-neutral Channel; Session reads that Channel, retains bounded output, activity, and events in memory, and serializes writes. CLI and MCP adapters reuse the same Core behavior. Presentation such as highlighting and the `AI` activity block stays outside stored terminal data.
-
-Readers have independent cursors. Raw writes are serialized but do not coordinate shell commands; application leases temporarily block other writers during command execution, transfers, and debugging. See [shared Sessions](docs/getting-started/shared-session.md) for ownership and concurrency.
 
 Session references such as `SER-1` belong to the Host that issued them. Stopping the Host closes its sessions. [architecture overview](docs/architecture/overview.md)
 
+Readers have independent cursors. Raw writes are serialized but do not coordinate shell commands; application leases temporarily block other writers during command execution, transfers, and debugging. See [shared Sessions](docs/getting-started/shared-session.md) for ownership and concurrency.
+
 ## Configuration
 
-`config.toml` contains user-owned serial profiles and connection policy. `state.json` is
-ChannelTerm-managed device identity state. `http-auth-token` is the secret used to authenticate MCP
-HTTP clients; do not share or commit it.
+`config.toml` stores serial profiles, connection policy and SSH key bindings. The entry below selects a managed key by account, host and port. It contains only the key name.
 
-```powershell
-# Save and reuse a serial profile.
-channelterm serial COM8 --baud 115200 --save imx6ull
-channelterm serial imx6ull
-
-# Select a different config.toml for this operation.
-channelterm serial --config ./channelterm.toml --profile imx6ull
+```toml
+[ssh.bindings]
+"root@board.example:2222" = "vendor_key"
 ```
 
-Common options are `--profile`, `--save`, `--config`, `--port`, and `--baud`; the MCP Host also
-accepts `--connection-policy ask|auto|deny`. `--config` changes only the selected `config.toml`, not
-the default `state.json` or `http-auth-token`. See [Serial profiles](docs/getting-started/serial-profiles.md)
-and the [configuration reference](docs/reference/configuration.md) for complete fields, precedence,
-validation, and persistence behavior.
+`state.json` tracks device identity. Keep `http-auth-token` private. [Serial profiles](docs/getting-started/serial-profiles.md) · [Configuration and paths](docs/reference/configuration.md)
 
 ## Documentation
 
