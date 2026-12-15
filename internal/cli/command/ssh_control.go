@@ -245,15 +245,17 @@ func localOperatorHandler(hostCtx context.Context, application *app.Application,
 				stopHost()
 			}
 			return
-		case "serial-info", "ssh-info":
+		case "serial-info", "ssh-peer", "ssh-info":
 			if req.MCPPath == "" || !sameMCPPath(req.MCPPath, mcpPath) {
 				return
 			}
-			if req.Kind == "ssh-info" {
-				_ = c.output.Encode(sshSetupMessage{
-					Kind: "ok", PeerIP: application.SSHPeerIP(req.SessionID),
-					Hostname: application.SSHHostname(hostCtx, req.SessionID),
-				})
+			if req.Kind != "serial-info" {
+				reply := sshSetupMessage{Kind: "ok", PeerIP: application.SSHPeerIP(req.SessionID)}
+				// Only legacy viewers request a remote hostname lookup.
+				if req.Kind == "ssh-info" {
+					reply.Hostname = application.SSHHostname(hostCtx, req.SessionID)
+				}
+				_ = c.output.Encode(reply)
 			} else if baud, ok := application.SerialBaudRate(req.SessionID); ok {
 				_ = c.output.Encode(sshSetupMessage{Kind: "ok", BaudRate: baud})
 			}

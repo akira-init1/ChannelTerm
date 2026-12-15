@@ -56,7 +56,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		fmt.Fprintln(output, "ssh_config, keyboard-interactive authentication, and arbitrary SSH exec are not supported.")
 		fmt.Fprintln(output, "Use the sftp or scp command for dedicated SSH file operations.")
 		fmt.Fprintln(output, "The owning terminal controls PTY resizing; secondary attachments do not resize it.")
-		fmt.Fprintln(output, "The interactive connection bar runs hostname once on a separate SSH channel when available.")
+		fmt.Fprintln(output, "The connection bar shows the Session reference and address. Use --label to put a name first.")
 		fmt.Fprintln(output, "Use channelterm setup key to prepare an identity, or ssh key bind NAME USER@HOST [-p PORT] to select one for a board.")
 		flags.PrintDefaults()
 	}
@@ -289,7 +289,10 @@ func newSSHOwnerAttachment(application *app.Application) attachSessionFactory {
 			return nil, err
 		}
 		owner := &sshOwnerAttachment{mcpAttachSession: attached.(*mcpAttachSession)}
-		owner.info = localSSHInfo(application, id, owner.listed.Reference, owner.listed.Endpoint)
+		owner.info = connectionInfo{
+			reference: owner.listed.Reference, target: owner.listed.Endpoint,
+			name: owner.listed.Label, peerIP: application.SSHPeerIP(id),
+		}
 		return owner, nil
 	}
 }

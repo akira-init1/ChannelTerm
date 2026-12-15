@@ -12,23 +12,18 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
-	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"golang.org/x/term"
 )
 
 type connectionInfo struct {
-	reference, target, serialName string
-	peerIP                        string
-	hostname                      string
-	lookup                        func(context.Context) (peerIP, hostname string)
-	baud                          int
-	private                       bool
+	reference, target, name string
+	peerIP                  string
+	lookupPeer              func(context.Context) string
+	baud                    int
+	private                 bool
 }
 
-func (info connectionInfo) label() string {
-	if info.reference == "" || info.target == "" {
-		return ""
-	}
+func (info connectionInfo) fields() highlight.StatusFields {
 	target := info.target
 	if ip := net.ParseIP(info.peerIP); ip != nil {
 		user, address, ok := strings.Cut(target, "@")
@@ -37,52 +32,25 @@ func (info connectionInfo) label() string {
 			target = user + "@" + net.JoinHostPort(ip.String(), port)
 		}
 	}
-	if info.serialName != "" {
-		target = info.serialName + " | " + target
-	}
-	text := info.reference + " | " + target
-	if info.hostname != "" {
-		text += " | " + info.hostname
-	}
 	if info.baud > 0 {
-		text += " | " + strconv.Itoa(info.baud)
+		target += " | " + strconv.Itoa(info.baud)
 	}
-	if info.private {
-		text += " | private"
+	return highlight.StatusFields{
+		Label: info.name, Reference: info.reference, Target: target, Private: info.private,
 	}
-	return text
-}
-
-func localSSHInfo(application *app.Application, id, reference, target string) connectionInfo {
-	ip := application.SSHPeerIP(id)
-	return connectionInfo{
-		reference: reference, target: target, peerIP: ip,
-		lookup: func(ctx context.Context) (string, string) {
-			return ip, application.SSHHostname(ctx, id)
-		},
-	}
-}
-
-func (info connectionInfo) updatedLabel(ctx context.Context) string {
-	ip, name := info.lookup(ctx)
-	if ip != "" {
-		info.peerIP = ip
-	}
-	info.hostname = name
-	return info.label()
 }
 
 func (s *mcpAttachSession) connectionInfo(ctx context.Context, endpoint string) connectionInfo {
-	info := connectionInfo{reference: s.listed.Reference, target: s.listed.Endpoint}
+	info := connectionInfo{reference: s.listed.Reference, target: s.listed.Endpoint, name: s.listed.Label}
 	switch s.listed.Transport {
 	case "serial":
-		info.serialName = s.listed.Label
 		info.baud = localSerialBaud(ctx, endpoint, s.listed.ID)
 	case "ssh":
 		info.peerIP = s.sshPeerIP
-		info.lookup = func(ctx context.Context) (string, string) {
-			details := localConnectionDetails(ctx, endpoint, s.listed.ID, "ssh-info")
-			return details.PeerIP, details.Hostname
+		if info.peerIP == "" {
+			info.lookupPeer = func(ctx context.Context) string {
+				return localConnectionDetails(ctx, endpoint, s.listed.ID, "ssh-peer").PeerIP
+			}
 		}
 	}
 	return info
@@ -101,7 +69,7 @@ func localConnectionDetails(ctx context.Context, endpoint, id, kind string) sshS
 	}
 	timeout := 500 * time.Millisecond
 	if kind == "ssh-info" {
-		timeout = 3 * time.Second // includes the Host's two-second hostname lookup
+		timeout = 3 * time.Second // Legacy viewers allow for the Host's two-second lookup.
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -148,11 +116,10 @@ func startConnectionDisplay(ctx context.Context, output io.Writer, describe func
 		return output, noop, nil
 	}
 	info := describe()
-	text := info.label()
-	if text == "" {
+	if info.reference == "" || info.target == "" {
 		return output, noop, nil
 	}
-	bar := highlight.NewStatusLine(file, text)
+	bar := highlight.NewStatusLine(file, info.fields())
 	if err := bar.Resize(size.Columns, size.Rows); err != nil {
 		return output, noop, errors.Join(err, bar.Close())
 	}
@@ -162,14 +129,14 @@ func startConnectionDisplay(ctx context.Context, output io.Writer, describe func
 		done <- terminalinput.WatchSize(watchCtx, file, size, bar.Resize)
 	}()
 	updated := make(chan error, 1)
-	if info.lookup != nil {
+	if info.lookupPeer != nil {
 		go func() {
-			label := info.updatedLabel(watchCtx)
+			info.peerIP = info.lookupPeer(watchCtx)
 			if watchCtx.Err() != nil {
 				updated <- nil
 				return
 			}
-			updated <- bar.SetText(label)
+			updated <- bar.SetFields(info.fields())
 		}()
 	} else {
 		updated <- nil

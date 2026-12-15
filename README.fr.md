@@ -161,7 +161,7 @@ Choisissez une commande selon votre système et adaptez le port et le débit de 
 Appuyez sur `Ctrl+] q` pour détacher la fenêtre. `cterm serial imx6ull` rejoint la session ou rétablit la connexion. L’enregistrement laisse `default` inchangé. Pour une connexion privée, ajoutez `--private`.
 
 ```text
-SER-1 | imx6ull | COM8 | 115200
+imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 ```
 
 ### SSH
@@ -172,10 +172,10 @@ Adaptez le compte et l’adresse. SSH utilise le port `22` par défaut. Pour en 
 cterm ssh root@192.0.2.8
 ```
 
-Sur les terminaux compatibles, le texte défile au-dessus d’une barre fixe. Après connexion, ChannelTerm exécute `hostname` et omet le nom si la commande échoue.
+Sur les terminaux compatibles, le texte défile au-dessus d’une barre fixe. Utilisez `--label imx6ull` pour afficher un nom avant la référence de session.
 
 ```text
-SSH-1 | root@192.0.2.8:22 | imx6ull
+SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
 
 Avec `cterm ssh root@192.0.2.8 --private`, vous ouvrez un shell privé auquel les autres clients ne peuvent pas se joindre.

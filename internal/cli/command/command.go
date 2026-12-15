@@ -984,7 +984,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		}
 	}
 	output, stopDisplay, err = startConnectionDisplay(sessionCtx, output, func() connectionInfo {
-		return connectionInfo{reference: opened.Info.Metadata.Reference, target: opened.Profile.Port, serialName: opened.Info.Metadata.Label, baud: opened.Profile.BaudRate, private: true}
+		return connectionInfo{reference: opened.Info.Metadata.Reference, target: opened.Profile.Port, name: opened.Info.Metadata.Label, baud: opened.Profile.BaudRate, private: true}
 	})
 	if err != nil {
 		return fmt.Errorf("show connection: %w", err)

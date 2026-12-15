@@ -32,6 +32,9 @@ func TestSSHHelpUsesAssignedReference(t *testing.T) {
 	if strings.Contains(out.String(), "SSH-1") || !strings.Contains(out.String(), "attach") {
 		t.Fatalf("help should direct users to the actual attach command: %s", out.String())
 	}
+	if !strings.Contains(out.String(), "--label") || strings.Contains(out.String(), "runs hostname") {
+		t.Fatalf("outdated connection bar help: %s", out.String())
+	}
 }
 
 func TestSharedSSHAttachCommandQuotesCustomHost(t *testing.T) {
@@ -237,15 +240,22 @@ func TestManagedSSHSharesOneHostAndKeepsPrivateShellInvisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	info := attached.(*mcpAttachSession).connectionInfo(ctx, endpoint)
-	label := info.updatedLabel(ctx)
+	info.peerIP = info.lookupPeer(ctx)
+	fields := info.fields()
 	if err := attached.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if want := "SSH-1 | test-user@127.0.0.1:" + strconv.Itoa(first.Port) + " | imx6ull"; label != want {
-		t.Fatalf("attached label = %q, want %q", label, want)
+	if fields.Label != "first" || fields.Reference != "SSH-1" || fields.Target != "test-user@127.0.0.1:"+strconv.Itoa(first.Port) {
+		t.Fatalf("attached fields = %+v", fields)
 	}
-	if application.SSHPeerIP("SSH-1") != "" || localConnectionDetails(ctx, endpoint+"-other", opened.Info.ID, "ssh-info").PeerIP != "" {
+	if application.SSHPeerIP("SSH-1") != "" || localConnectionDetails(ctx, endpoint+"-other", opened.Info.ID, "ssh-peer").PeerIP != "" {
 		t.Fatal("peer lookup accepted a reference or mismatched Host path")
+	}
+	if peer := localConnectionDetails(ctx, endpoint, opened.Info.ID, "ssh-peer"); peer.PeerIP != ownerIP || peer.Hostname != "" {
+		t.Fatalf("peer-only lookup = %q, %q", peer.PeerIP, peer.Hostname)
+	}
+	if legacy := localConnectionDetails(ctx, endpoint, opened.Info.ID, "ssh-info"); legacy.Hostname != "imx6ull" || legacy.PeerIP != ownerIP {
+		t.Fatal("legacy viewer lost connection details")
 	}
 	if confirmed != 1 || passwords != 1 || opened.Info.Metadata.Reference != "SSH-1" {
 		t.Fatalf("confirmations=%d passwords=%d ref=%s", confirmed, passwords, opened.Info.Metadata.Reference)

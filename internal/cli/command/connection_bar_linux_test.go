@@ -38,15 +38,22 @@ func sshHostnameArgs(t *testing.T) []string {
 func TestSSHConnectionBarPTY(t *testing.T) {
 	t.Setenv(httpAuthTokenEnvVar, "test-ssh-process-token")
 	args := sshHostnameArgs(t)
+	args = append(args, "--label", "lab board")
 	owner := startSSHPTYProcess(t, append([]string{"ssh"}, args...))
-	bar := "SSH-1 | test-user@127.0.0.1:" + args[2] + " | imx6ull"
+	bar := "test-user@127.0.0.1:" + args[2]
+	owner.wait(0, " lab board ")
+	owner.wait(0, " SSH-1")
+	owner.wait(0, "Ctrl+] Menu")
 	owner.wait(0, bar)
-	owner.wait(0, "\x1b[1;35r\x1b[36;1H")
+	owner.wait(0, "\x1b[1;34r\x1b[35;1H\x1b[0m\x1b[2K\x1b[36;1H")
 	owner.wait(0, "test-shell$ ")
 	start := len(owner.output.String())
 	owner.resize(132, 43)
-	owner.wait(start, "\x1b[1;42r\x1b[43;1H")
+	owner.wait(start, "\x1b[1;41r\x1b[42;1H\x1b[0m\x1b[2K\x1b[43;1H")
 	owner.wait(start, bar)
+	if strings.Contains(owner.output.String(), "imx6ull") {
+		t.Fatal("SSH footer displayed the server hostname")
+	}
 	owner.write("\x1dq")
 	owner.waitExit(true)
 	owner.wait(start, "\x1b[r\x1b[43;1H\x1b[2K")
@@ -58,7 +65,8 @@ func TestPrivateSSHConnectionBarPTY(t *testing.T) {
 	// Drop the dedicated Host option and keep this connection local.
 	privateArgs := append([]string{"ssh"}, args[:7]...)
 	private := startSSHPTYProcess(t, append(privateArgs, "--private"))
-	private.wait(0, "SSH-1 | test-user@127.0.0.1:"+args[2]+" | imx6ull | private")
+	private.wait(0, " SSH-1 ")
+	private.wait(0, "test-user@127.0.0.1:"+args[2]+" | private")
 	private.wait(0, "test-shell$ ")
 	private.write("\x1dq")
 	private.waitExit(true)
@@ -73,8 +81,9 @@ func TestSerialConnectionBarPTY(t *testing.T) {
 		t.Fatal("dumb terminal reserved a row")
 	}
 	port := slave.Name()
-	label := "SER-1 | " + port + " | 9600"
+	label := port + " | 9600"
 	private := startSSHPTYProcess(t, []string{"serial", "--port", port, "--baud", "9600"})
+	private.wait(0, " SER-1 ")
 	private.wait(0, label+" | private")
 	private.write("\x1dq")
 	private.waitExit(true)
@@ -92,7 +101,9 @@ func TestSerialConnectionBarPTY(t *testing.T) {
 		t.Fatal(err)
 	}
 	named := startSSHPTYProcess(t, []string{"serial", "imx6ull", "--config", path, "--private"})
-	named.wait(0, "SER-1 | imx6ull | "+port+" | 9600 | private")
+	named.wait(0, " imx6ull ")
+	named.wait(0, " SER-1")
+	named.wait(0, label+" | private")
 	named.write("\x1dq")
 	named.waitExit(true)
 	// Open the PTY via the normal Host tools. A second open with another
@@ -139,7 +150,8 @@ func TestSerialConnectionBarPTY(t *testing.T) {
 	}
 	defer client.Close()
 	first := startSSHPTYProcess(t, []string{"serial", "imx6ull", "--config", path, "--endpoint", endpoint, "--label", "Linux Debug"})
-	label = "SER-1 | Linux Debug | " + port + " | 9600"
+	first.wait(0, " Linux Debug ")
+	first.wait(0, " SER-1")
 	first.wait(0, label)
 	first.write("\x1dq")
 	first.waitExit(true)
@@ -156,6 +168,8 @@ func TestSerialConnectionBarPTY(t *testing.T) {
 		t.Fatal("display lookup accepted a short reference or mismatched Host path")
 	}
 	shared := startSSHPTYProcess(t, []string{"attach", opened.Reference, "--endpoint", endpoint})
+	shared.wait(0, " Linux Debug ")
+	shared.wait(0, " SER-1")
 	shared.wait(0, label)
 	if _, err := io.WriteString(master, strings.Repeat("line\r\n", 50)+"last-line\r\n"); err != nil {
 		t.Fatal(err)

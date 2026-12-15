@@ -161,7 +161,7 @@ cterm uninstall --purge
 按 `Ctrl+] q` 离开当前窗口，再用 `cterm serial imx6ull` 加入原会话或重新连接。保存别名不会改变 `default`。独占空闲串口时可加 `--private`。
 
 ```text
-SER-1 | imx6ull | COM8 | 115200
+imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 ```
 
 ### SSH
@@ -172,10 +172,10 @@ SER-1 | imx6ull | COM8 | 115200
 cterm ssh root@192.0.2.8
 ```
 
-在兼容的终端中，输出在固定底栏上方滚动。登录后 ChannelTerm 会通过 `hostname` 获取主机名，获取失败时省略主机名。
+在兼容的终端中，输出在固定底栏上方滚动。使用 `--label imx6ull` 可以在会话编号前显示别名。
 
 ```text
-SSH-1 | root@192.0.2.8:22 | imx6ull
+SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
 
 只想自己使用时，运行 `cterm ssh root@192.0.2.8 --private`，其他客户端无法加入。

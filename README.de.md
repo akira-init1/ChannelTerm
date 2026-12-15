@@ -162,7 +162,7 @@ Wählen Sie den Befehl für Ihr System und passen Sie Port und Baudrate an. Die 
 Mit `Ctrl+] q` lösen Sie das Fenster von der Sitzung. `cterm serial imx6ull` tritt der Sitzung wieder bei oder verbindet das Gerät neu. `default` bleibt beim Speichern unverändert. Für eine private Verbindung verwenden Sie `--private`.
 
 ```text
-SER-1 | imx6ull | COM8 | 115200
+imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 ```
 
 ### SSH
@@ -173,10 +173,10 @@ Ersetzen Sie Benutzer und Adresse. SSH verwendet standardmäßig Port `22`. Mit 
 cterm ssh root@192.0.2.8
 ```
 
-In kompatiblen Terminals scrollt die Ausgabe über einer festen Statuszeile. Nach der Anmeldung fragt ChannelTerm den Namen mit `hostname` ab. Schlägt das fehl, entfällt der Name.
+In kompatiblen Terminals scrollt die Ausgabe über einer festen Statuszeile. Mit `--label imx6ull` erscheint ein Name vor der Sitzungsreferenz.
 
 ```text
-SSH-1 | root@192.0.2.8:22 | imx6ull
+SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
 
 Mit `cterm ssh root@192.0.2.8 --private` öffnen Sie eine private Shell, der andere Clients nicht beitreten können.

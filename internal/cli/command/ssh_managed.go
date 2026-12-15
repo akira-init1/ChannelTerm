@@ -72,8 +72,11 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpo
 			return err
 		}
 		factory = func(context.Context, string, string) (attachSession, error) {
-			info := localSSHInfo(application, opened.Info.ID, opened.Info.Metadata.Reference, opened.Info.Metadata.Endpoint)
-			info.private = true
+			meta := opened.Info.Metadata
+			info := connectionInfo{
+				reference: meta.Reference, target: meta.Endpoint, name: meta.Label,
+				peerIP: application.SSHPeerIP(opened.Info.ID), private: true,
+			}
 			return privateSSHAttachment{
 				applicationSession: applicationSession{application, opened.Info.ID},
 				info:               info,

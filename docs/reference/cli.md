@@ -279,17 +279,19 @@ Private connection lifecycle:
   the local controller; the original console mode is restored when the command exits.
 - It sends no startup input unless `--wake` resolves to true.
 - `Ctrl+C` is remote input. Use `Ctrl+] q` for a local exit.
-- On a VT-capable output terminal, `serial`, `connect`, `ssh` and `attach` reserve the bottom
-  row for the connection, for example `SER-1 | COM8 | 115200` or `SSH-1 | root@192.0.2.8:22 | imx6ull`.
-  SSH uses the connected peer IP when available. The first interactive viewer requests the fixed
-  `hostname` command once per live shell, using a separate non-PTY channel on that connection.
-  The shell stays usable during the query. Failure, invalid output or a two-second timeout leaves
-  the name out. Secondary windows can get these details through the authenticated operator
-  connection of a compatible persistent local Host. Otherwise they keep the original target.
-  Redirected output and MCP tools alone do not trigger the command.
-  Private connections append `| private`. The bar is independent of `--highlight`, clips to the
-  window width and disappears on exit. Redirected output, `TERM=dumb` and windows smaller than
-  two columns or three rows have no bar. The bar never enters Session history or MCP results.
+- On a VT-capable output terminal, `serial`, `connect`, `ssh` and `attach` display a full-width
+  blue bar on the bottom row with a blank row above it. A three-row window omits the gap.
+  The first block shows the Session label followed by its short reference, for example
+  `imx6ull  SER-1 | COM8 | 115200`. Without a label, the reference occupies the block once,
+  for example `SSH-1  root@192.0.2.8:22`. Private connections include `private` when it fits.
+  The right-aligned `Ctrl+] Menu` hint disappears in narrow windows. The bar prioritizes the
+  reference and private marker, omits labels and targets that cannot fit in full, and leaves
+  the last column free to avoid wrapping. It is independent of `--highlight`.
+  SSH uses the connected peer IP when available. Secondary windows can request it from a
+  compatible authenticated local Host. Otherwise they keep the original target. The bar
+  does not query the remote hostname or use it as a label.
+  Redirected output, `TERM=dumb` and windows smaller than two columns or three rows have no
+  bar or gap. Both disappear on exit and stay outside Session history and MCP results.
   A shared serial attachment requests the opening rate by Session ID over the existing authenticated
   local operator connection. If unavailable (including remote or older Hosts), the rate is omitted.
   Terminals that ignore scroll margins or programs that take over the screen can disrupt the bar.
@@ -442,7 +444,8 @@ opening, PTY, and shell requests. Time spent answering trust/password prompts is
 cancellation and deadlines remain active. The PTY defaults to `xterm-256color`. Initial dimensions use
 `--cols`/`--rows` when supplied, otherwise the owner's output terminal (or input terminal when
 output is redirected), with an 80-column by 24-row fallback if size querying is unavailable.
-Automatic measurements exclude the connection bar. An explicit initial `--rows` is used as given.
+Automatic measurements exclude the connection bar and its blank row when present.
+An explicit initial `--rows` is used as given.
 Only the foreground `ssh` terminal controls subsequent PTY resizing; secondary `attach` windows
 do not send size requests. Explicit dimensions apply initially and remain until the owner's
 local size changes, at which point both dimensions follow that terminal. Without a local terminal,

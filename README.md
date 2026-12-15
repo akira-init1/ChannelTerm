@@ -162,7 +162,7 @@ Use the port for your system and the board’s baud rate. Run one command to sav
 Press `Ctrl+] q` to detach. Run `cterm serial imx6ull` to rejoin or reconnect. Saving leaves `default` unchanged. Add `--private` to open a free port without sharing it.
 
 ```text
-SER-1 | imx6ull | COM8 | 115200
+imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 ```
 
 ### SSH
@@ -173,10 +173,10 @@ Replace the account and address. SSH defaults to port `22`. Use `-p 2222` for a 
 cterm ssh root@192.0.2.8
 ```
 
-On compatible terminals, output scrolls above a fixed footer. After login, ChannelTerm queries `hostname` and omits the name if the query fails.
+On compatible terminals, output scrolls above a fixed footer. Use `--label imx6ull` to show a name before the Session reference.
 
 ```text
-SSH-1 | root@192.0.2.8:22 | imx6ull
+SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
 
 For a private shell, run `cterm ssh root@192.0.2.8 --private`. Other clients cannot join it.

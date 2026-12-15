@@ -162,7 +162,7 @@ Elige un comando según tu sistema, ajusta el puerto y la velocidad de la placa 
 Pulsa `Ctrl+] q` para salir de la ventana. Con `cterm serial imx6ull` puedes volver a la sesión o conectar de nuevo. Guardar el alias deja `default` intacto. Añade `--private` para una conexión privada.
 
 ```text
-SER-1 | imx6ull | COM8 | 115200
+imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 ```
 
 ### SSH
@@ -173,10 +173,10 @@ Sustituye la cuenta y la dirección. SSH usa el puerto `22` por defecto. Para el
 cterm ssh root@192.0.2.8
 ```
 
-En terminales compatibles, la salida se desplaza sobre una barra fija. Al iniciar sesión, ChannelTerm consulta `hostname` y omite el nombre si la consulta falla.
+En terminales compatibles, la salida se desplaza sobre una barra fija. Usa `--label imx6ull` para mostrar un nombre antes de la referencia de sesión.
 
 ```text
-SSH-1 | root@192.0.2.8:22 | imx6ull
+SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
 
 Usa `cterm ssh root@192.0.2.8 --private` para abrir una shell privada a la que no puedan unirse otros clientes.

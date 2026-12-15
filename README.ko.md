@@ -161,7 +161,7 @@ cterm uninstall --purge
 `Ctrl+] q`로 현재 창을 분리하세요. `cterm serial imx6ull`을 실행하면 기존 세션에 참여하거나 다시 연결합니다. 저장해도 `default`는 바뀌지 않습니다. 공유하지 않으려면 `--private`를 추가하세요.
 
 ```text
-SER-1 | imx6ull | COM8 | 115200
+imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 ```
 
 ### SSH
@@ -172,10 +172,10 @@ SER-1 | imx6ull | COM8 | 115200
 cterm ssh root@192.0.2.8
 ```
 
-지원되는 터미널에서는 고정된 하단 표시줄 위로 출력이 스크롤됩니다. 로그인 후 `hostname`으로 호스트 이름을 조회하며, 실패하면 이름을 생략합니다.
+지원되는 터미널에서는 고정된 하단 표시줄 위로 출력이 스크롤됩니다. `--label imx6ull`을 지정하면 세션 참조 앞에 이름이 표시됩니다.
 
 ```text
-SSH-1 | root@192.0.2.8:22 | imx6ull
+SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
 
 `cterm ssh root@192.0.2.8 --private`로 연 비공개 셸에는 다른 클라이언트가 참여할 수 없습니다.

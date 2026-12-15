@@ -9,13 +9,20 @@ import (
 	"unicode"
 )
 
-// StatusLine reserves the last visible row of a VT terminal for a local
-// connection description. Writes and window changes may arrive concurrently.
+// StatusFields holds plain, untrusted display text. Only the renderer supplies VT sequences.
+type StatusFields struct {
+	Label, Reference, Target string
+	Private                  bool
+}
+
+// StatusLine reserves a local connection bar and, when space permits, a blank
+// row above it. Writes and window changes may arrive concurrently.
 // It never owns the underlying writer or sends control sequences to the peer.
 type StatusLine struct {
 	mu            sync.Mutex
 	out           io.Writer
-	text          string
+	fields        StatusFields
+	contentRows   uint16
 	cols, rows    uint16
 	drawnRow      uint16
 	vt            vtTracker
@@ -25,29 +32,29 @@ type StatusLine struct {
 	closed        bool
 }
 
-// ContentRows leaves space for a footer only when scrolling still has at
-// least two rows and the last column can be left unused to avoid auto-wrap.
+// ContentRows keeps at least two scrolling rows. Drop the blank separator
+// before dropping the footer, and leave the last column free to avoid wrap.
 func ContentRows(cols, rows uint16) uint16 {
 	if rows < 3 || cols < 2 {
 		return rows
 	}
-	return rows - 1
+	return max(2, rows-2)
 }
 
 // NewStatusLine prepares a local display. Resize installs the initial margins.
-func NewStatusLine(out io.Writer, text string) *StatusLine {
-	return &StatusLine{out: out, text: text}
+func NewStatusLine(out io.Writer, fields StatusFields) *StatusLine {
+	return &StatusLine{out: out, fields: fields}
 }
 
-// SetText refreshes only the footer when additional connection details arrive.
+// SetFields refreshes only the footer when additional connection details arrive.
 // Like Resize it waits for a safe boundary in a fragmented terminal stream.
-func (s *StatusLine) SetText(text string) error {
+func (s *StatusLine) SetFields(fields StatusFields) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.closed || s.text == text {
+	if s.closed || s.fields == fields {
 		return nil
 	}
-	s.text = text
+	s.fields = fields
 	s.dirty = true
 	return s.paint()
 }
@@ -133,14 +140,14 @@ func (s *StatusLine) limitToContent(final byte) string {
 	switch final {
 	case 'H', 'f', 'd':
 		first, _, _ := strings.Cut(string(s.vt.csiParameters), ";")
-		if row, err := strconv.Atoi(first); err == nil && row >= int(s.drawnRow) {
-			return fmt.Sprintf("\x1b[%dd", s.drawnRow-1)
+		if row, err := strconv.Atoi(first); err == nil && row > int(s.contentRows) {
+			return fmt.Sprintf("\x1b[%dd", s.contentRows)
 		}
 	case 'r':
 		first, last, _ := strings.Cut(string(s.vt.csiParameters), ";")
 		if last != "" {
 			bottom, err := strconv.Atoi(last)
-			if err != nil || bottom > 0 && bottom < int(s.drawnRow) {
+			if err != nil || bottom > 0 && bottom <= int(s.contentRows) {
 				return ""
 			}
 		}
@@ -148,10 +155,10 @@ func (s *StatusLine) limitToContent(final byte) string {
 		if first != "" && err != nil {
 			return ""
 		}
-		if top >= int(s.drawnRow)-1 {
+		if top >= int(s.contentRows) {
 			top = 1
 		}
-		return fmt.Sprintf("\x1b[%d;%dr", max(1, top), s.drawnRow-1)
+		return fmt.Sprintf("\x1b[%d;%dr", max(1, top), s.contentRows)
 	}
 	return ""
 }
@@ -163,7 +170,8 @@ func (s *StatusLine) paint() error {
 		return nil
 	}
 	s.dirty = false
-	if ContentRows(s.cols, s.rows) == s.rows {
+	content := ContentRows(s.cols, s.rows)
+	if content == s.rows {
 		if s.drawnRow == 0 {
 			return nil
 		}
@@ -176,37 +184,97 @@ func (s *StatusLine) paint() error {
 	}
 	var buf strings.Builder
 	if s.setMargins {
-		// Reset stale margins before indexing down and moving back up.
-		// At the bottom this scrolls the prompt up one row. Elsewhere it
-		// leaves the cursor unchanged, including its horizontal position.
+		// Index once per reserved row before moving back. This scrolls a
+		// prompt at the bottom just enough to clear both reserved rows.
 		if s.drawnRow != 0 {
 			buf.WriteString("\x1b7\x1b[r\x1b8")
 		}
 		buf.WriteString("\x1bD")
 		if s.drawnRow != 0 && !s.vt.alternateScreen {
-			// Reflow can move the old bar or wrap it across several rows.
-			// Clear below the live prompt, never at an old absolute row
-			// that can now contain scrollback. Full-screen apps own their
-			// own redraws on the alternate screen.
+			// Reflow may move the old bar. Only clear below the live prompt.
 			buf.WriteString("\x1b[2K\x1b[J")
+		}
+		if s.rows-content == 2 {
+			buf.WriteString("\x1bD\x1b[A")
 		}
 		buf.WriteString("\x1b[A")
 	}
 	buf.WriteString("\x1b7")
 	if s.setMargins {
-		fmt.Fprintf(&buf, "\x1b[1;%dr", s.rows-1)
+		fmt.Fprintf(&buf, "\x1b[1;%dr", content)
 		s.setMargins = false
 	}
-	fmt.Fprintf(&buf, "\x1b[%d;1H\x1b[0m\x1b[2K\x1b[7m", s.rows)
-	buf.WriteString(statusText(s.text, int(s.cols)-1))
+	if s.rows-content == 2 {
+		fmt.Fprintf(&buf, "\x1b[%d;1H\x1b[0m\x1b[2K", content+1)
+	}
+	fmt.Fprintf(&buf, "\x1b[%d;1H", s.rows)
+	s.fields.render(&buf, int(s.cols)-1)
 	buf.WriteString("\x1b[0m\x1b8")
+	s.contentRows = content
 	s.drawnRow = s.rows
 	return writeAll(s.out, []byte(buf.String()))
 }
 
+// render fills the row using background erase, without writing the last
+// cell. Reserve the reference and private marker before optional details.
+func (f StatusFields) render(buf *strings.Builder, cols int) {
+	const (
+		base   = "\x1b[0;48;2;30;43;56;38;2;185;202;219m"
+		badge  = "\x1b[1;48;2;143;200;247;38;2;14;33;51m"
+		accent = "\x1b[38;2;158;212;254m"
+		menu   = "Ctrl+] Menu"
+	)
+	buf.WriteString(base + "\x1b[2K" + badge)
+	ref, refWidth := statusText(f.Reference, cols)
+	if refWidth+2 > cols {
+		buf.WriteString(ref)
+		return
+	}
+	remaining := cols - refWidth - 2
+	private := ""
+	if f.Private {
+		private = " | private"
+		if remaining < len(private) {
+			private = " private"
+		}
+		if remaining < len(private) {
+			private = ""
+		}
+		remaining -= len(private)
+	}
+	// Only show a complete label. A clipped name could identify a different board.
+	label := strings.TrimSpace(f.Label)
+	name, width := statusText(label, remaining-1)
+	separator := " "
+	buf.WriteByte(' ')
+	if label != "" && label != ref && name == label {
+		buf.WriteString(name + " " + base + accent + " " + ref + base)
+		remaining -= width + 1
+		separator = " | "
+	} else {
+		buf.WriteString(ref + " " + base)
+	}
+	// Never display a partial IP address, port or baud rate as a real target.
+	target, used := statusText(f.Target, remaining-1)
+	if target == "" || len(target) != len(f.Target) {
+		buf.WriteString(private)
+		return
+	}
+	if remaining < len(separator)+used {
+		separator = " "
+	}
+	buf.WriteString(separator + target)
+	remaining -= len(separator) + used
+	buf.WriteString(private)
+	if remaining >= len(menu)+2 {
+		fmt.Fprintf(buf, "\x1b[%dG%s%s", cols-len(menu)+1, accent, menu)
+	}
+}
+
 // statusText treats metadata as plain text. Budget two cells for non-ASCII
 // characters so a wide glyph cannot wrap the bar onto another row.
-func statusText(text string, cols int) string {
+func statusText(text string, cols int) (string, int) {
+	limit := cols
 	var line strings.Builder
 	for _, r := range text {
 		if !unicode.IsPrint(r) {
@@ -222,7 +290,7 @@ func statusText(text string, cols int) string {
 		line.WriteRune(r)
 		cols -= width
 	}
-	return line.String()
+	return line.String(), limit - cols
 }
 
 // Close restores the full terminal scroll region on detach or connection loss.

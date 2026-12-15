@@ -3,18 +3,20 @@ package highlight
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"testing"
 )
 
 func TestStatusLineKeepsScrollRegionAndRestoresConsole(t *testing.T) {
 	var out bytes.Buffer
-	bar := NewStatusLine(&out, "SSH-1 | test@board:22")
+	bar := NewStatusLine(&out, StatusFields{Reference: "SSH-1", Target: "test@board:22"})
 	if err := bar.Resize(30, 8); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "\x1b[1;7r\x1b[8;1H") || !strings.Contains(out.String(), "SSH-1 | test@board:22") {
+	if !strings.Contains(out.String(), "\x1b[1;6r\x1b[7;1H\x1b[0m\x1b[2K\x1b[8;1H") || !strings.Contains(out.String(), "test@board:22") {
 		t.Fatalf("initial display %q", out.String())
 	}
 	out.Reset()
@@ -26,11 +28,11 @@ func TestStatusLineKeepsScrollRegionAndRestoresConsole(t *testing.T) {
 	if err := bar.Resize(15, 10); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "\x1b[2K\x1b[J\x1b[A\x1b7\x1b[1;9r\x1b[10;1H") {
+	if !strings.Contains(out.String(), "\x1b[2K\x1b[J\x1bD\x1b[A\x1b[A\x1b7\x1b[1;8r\x1b[9;1H") {
 		t.Fatalf("resize %q", out.String())
 	}
 	out.Reset()
-	if err := bar.Resize(15, 6); err != nil || !strings.HasPrefix(out.String(), "\x1b7\x1b[r\x1b8\x1bD\x1b[2K\x1b[J\x1b[A") {
+	if err := bar.Resize(15, 6); err != nil || !strings.HasPrefix(out.String(), "\x1b7\x1b[r\x1b8\x1bD\x1b[2K\x1b[J\x1bD\x1b[A\x1b[A") {
 		t.Fatalf("shrink did not make room for the active prompt: %q, %v", out.String(), err)
 	}
 	out.Reset()
@@ -52,7 +54,7 @@ func TestStatusLineKeepsScrollRegionAndRestoresConsole(t *testing.T) {
 
 func TestStatusLineUpdatesWithoutMovingPrompt(t *testing.T) {
 	var out bytes.Buffer
-	bar := NewStatusLine(&out, "SSH-1")
+	bar := NewStatusLine(&out, StatusFields{Reference: "SSH-1"})
 	defer bar.Close()
 	if err := bar.Resize(60, 8); err != nil {
 		t.Fatal(err)
@@ -61,7 +63,7 @@ func TestStatusLineUpdatesWithoutMovingPrompt(t *testing.T) {
 	if _, err := io.WriteString(bar, "\x1b[3"); err != nil {
 		t.Fatal(err)
 	}
-	if err := bar.SetText("SSH-1 | imx6ull"); err != nil {
+	if err := bar.SetFields(StatusFields{Reference: "SSH-1", Label: "imx6ull"}); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "\x1b[3" {
@@ -70,14 +72,14 @@ func TestStatusLineUpdatesWithoutMovingPrompt(t *testing.T) {
 	if _, err := io.WriteString(bar, "1m"); err != nil {
 		t.Fatal(err)
 	}
-	if got := out.String(); !strings.Contains(got, "SSH-1 | imx6ull") || strings.Contains(got, "\x1b[r") || strings.Contains(got, "\x1bD") {
+	if got := out.String(); !strings.Contains(got, " imx6ull ") || strings.Contains(got, "\x1b[r") || strings.Contains(got, "\x1bD") {
 		t.Fatalf("update: %q", got)
 	}
 }
 
 func TestStatusLineRepaintsAtSafeBoundaries(t *testing.T) {
 	var out bytes.Buffer
-	bar := NewStatusLine(&out, "SER-1")
+	bar := NewStatusLine(&out, StatusFields{Reference: "SER-1"})
 	if err := bar.Resize(24, 10); err != nil {
 		t.Fatal(err)
 	}
@@ -109,24 +111,24 @@ func TestStatusLineRepaintsAtSafeBoundaries(t *testing.T) {
 		}
 	}
 	out.Reset()
-	if _, err := io.WriteString(bar, shellSizeProbe); err != nil || !strings.Contains(out.String(), "\x1b[r\x1b[1;9r") || !strings.Contains(out.String(), "\x1b[9d\x1b[6n") || strings.Count(out.String(), "\x1b7") != 1 {
+	if _, err := io.WriteString(bar, shellSizeProbe); err != nil || !strings.Contains(out.String(), "\x1b[r\x1b[1;8r") || !strings.Contains(out.String(), "\x1b[8d\x1b[6n") || strings.Count(out.String(), "\x1b7") != 1 {
 		t.Fatalf("probe %q, %v", out.String(), err)
 	}
 	out.Reset()
-	if _, err := io.WriteString(bar, "\x1b[2;7r\x1b[10;2Hhi\x1b[2;10r"); err != nil || out.String() != "\x1b[2;7r\x1b[10;2H\x1b[9dhi\x1b[2;10r\x1b[2;9r" {
+	if _, err := io.WriteString(bar, "\x1b[2;7r\x1b[9;2Hhi\x1b[2;10r"); err != nil || out.String() != "\x1b[2;7r\x1b[9;2H\x1b[8dhi\x1b[2;10r\x1b[2;8r" {
 		t.Fatalf("absolute position %q, %v", out.String(), err)
 	}
 }
 
 func TestStatusLineTinyWindowAndUntrustedText(t *testing.T) {
 	var out bytes.Buffer
-	bar := NewStatusLine(&out, "A\n\x1b\u754CBC")
+	bar := NewStatusLine(&out, StatusFields{Reference: "A\n\x1b\u754CBC"})
 	for _, size := range [][2]uint16{{80, 2}, {1, 8}} {
 		if err := bar.Resize(size[0], size[1]); err != nil || out.Len() != 0 {
 			t.Fatalf("tiny window %q, %v", out.String(), err)
 		}
 	}
-	if err := bar.Resize(6, 3); err != nil || !strings.Contains(out.String(), "\x1b[7mA??\u754C\x1b[0m") {
+	if err := bar.Resize(6, 3); err != nil || !strings.Contains(out.String(), "mA??\u754C\x1b[0m") {
 		t.Fatalf("clipped text %q, %v", out.String(), err)
 	}
 	out.Reset()
@@ -135,5 +137,49 @@ func TestStatusLineTinyWindowAndUntrustedText(t *testing.T) {
 	}
 	if err := bar.Close(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestStatusLineLayout(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		fields StatusFields
+		cols   int
+		want   string
+		menu   bool
+	}{
+		{"named", StatusFields{Label: "imx6ull", Reference: "SSH-1", Target: "root@board:22"}, 90, " imx6ull  SSH-1 | root@board:22", true},
+		{"no label", StatusFields{Reference: "SSH-1", Target: "root@board:22"}, 90, " SSH-1  root@board:22", true},
+		{"narrow", StatusFields{Reference: "SSH-1", Target: "root@192.168.123.170:22"}, 32, " SSH-1  root@192.168.123.170:22", false},
+		{"no partial port", StatusFields{Reference: "SSH-1", Target: "root@192.168.123.170:22"}, 31, " SSH-1 ", false},
+		{"private first", StatusFields{Label: "lab", Reference: "SSH-1", Target: "root@board:22", Private: true}, 16, " SSH-1  private", false},
+		{"serial", StatusFields{Label: "ＤＥＶ", Reference: "SER-2", Target: "COM8 | 115200", Private: true}, 80, " ＤＥＶ  SER-2 | COM8 | 115200 | private", true},
+		{"long label", StatusFields{Label: strings.Repeat("Ｗ", 60), Reference: "SER-2", Target: "COM8"}, 22, " SER-2  COM8", false},
+		{"untrusted", StatusFields{Label: "bad\x1b[2J", Reference: "SER-1", Target: "A\nB"}, 24, " SER-1  A?B", false},
+		{"duplicate", StatusFields{Label: "SSH-1", Reference: "SSH-1", Target: "board"}, 23, " SSH-1  board", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf strings.Builder
+			tt.fields.render(&buf, tt.cols-1)
+			got := buf.String()
+			if !strings.Contains(got, "48;2;30;43;56") || !strings.Contains(got, "48;2;143;200;247") {
+				t.Fatalf("missing background or badge: %q", got)
+			}
+			text, hint, found := strings.Cut(got, fmt.Sprintf("\x1b[%dG", tt.cols-len("Ctrl+] Menu")))
+			if found != tt.menu || found && !strings.HasSuffix(hint, "Ctrl+] Menu") {
+				t.Fatalf("menu position: %q", got)
+			}
+			if plain := regexp.MustCompile("\x1b\\[[0-9;]*[mK]").ReplaceAllString(text, ""); plain != tt.want {
+				t.Fatalf("left side = %q, want %q", plain, tt.want)
+			}
+		})
+	}
+}
+
+func TestContentRows(t *testing.T) {
+	for _, tt := range [][3]uint16{{1, 24, 24}, {80, 2, 2}, {80, 3, 2}, {80, 4, 2}, {80, 24, 22}} {
+		if got := ContentRows(tt[0], tt[1]); got != tt[2] {
+			t.Errorf("ContentRows(%d,%d) = %d, want %d", tt[0], tt[1], got, tt[2])
+		}
 	}
 }

@@ -113,12 +113,13 @@ channelterm connect COM8 --baud 115200
 
 ## Interactive input
 
-On a compatible terminal the bottom row stays visible while device output scrolls above it.
-Opening a saved profile with `cterm serial imx6ull` can show `SER-1 | imx6ull | COM8 | 115200`.
+On a compatible terminal a blank row separates scrolling device output from the fixed bar
+when space permits. Opening a saved profile with `cterm serial imx6ull` can show
+`imx6ull  SER-1 | COM8 | 115200`.
 With `--label "Linux Debug"`, the label takes the place of the name on a new connection.
-For example, `SER-1 | COM8 | 9600` identifies the open connection. A second window shows the
+An unnamed connection might show `SER-1  COM8 | 9600`. A second window shows the
 original rate even if it requested a different one. If the Host cannot confirm the rate,
-the row shows only `SER-1 | COM8`.
+the connection details reduce to `SER-1  COM8`.
 
 The CLI puts an interactive terminal into raw mode and restores it when the command exits.
 

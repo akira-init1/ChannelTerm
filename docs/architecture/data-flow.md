@@ -158,10 +158,12 @@ Detaching that terminal leaves the Session active. `terminal_open_ssh` uses noni
 credentials. The companion SSH inventory combines Host-local bindings with active shared SSH Sessions. Private SSH keeps its Manager in the CLI process. An explicit nondefault `--listen`
 retains a dedicated foreground Host.
 
-An interactive SSH footer requests peer details through Application locally or through
-the persistent Host's authenticated operator connection. The shell Channel runs the fixed
-`hostname` query once on a separate SSH channel. Its reply goes only to the local display,
-outside the PTY, Session history and MCP tools.
+The CLI combines the Session label and reference with the connected peer IP from Application
+or the authenticated local Host. A secondary SSH viewer requests only the peer IP and falls
+back to the original endpoint if unavailable. The footer runs no remote command. Older viewers
+can still request the separate [hostname lookup](../modules/transport.md).
+The CLI reserves the footer and its blank separator locally and excludes them from automatic
+SSH PTY dimensions. Neither row enters Session history or MCP results.
 
 Dedicated file operations follow a separate path:
 

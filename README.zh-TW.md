@@ -161,7 +161,7 @@ cterm uninstall --purge
 按 `Ctrl+] q` 離開目前視窗，再用 `cterm serial imx6ull` 加入原工作階段或重新連線。儲存別名不會變更 `default`。僅供本機目前視窗使用時可加上 `--private`。
 
 ```text
-SER-1 | imx6ull | COM8 | 115200
+imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 ```
 
 ### SSH
@@ -172,10 +172,10 @@ SER-1 | imx6ull | COM8 | 115200
 cterm ssh root@192.0.2.8
 ```
 
-在相容的終端機中，輸出會在固定底欄上方捲動。登入後 ChannelTerm 會透過 `hostname` 取得主機名稱，失敗時省略主機名稱。
+在相容的終端機中，輸出會在固定底欄上方捲動。使用 `--label imx6ull` 可以在工作階段編號前顯示別名。
 
 ```text
-SSH-1 | root@192.0.2.8:22 | imx6ull
+SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
 
 如需私人連線，請執行 `cterm ssh root@192.0.2.8 --private`，其他用戶端無法加入。
