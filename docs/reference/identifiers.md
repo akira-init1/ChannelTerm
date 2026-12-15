@@ -41,7 +41,7 @@ generated forms such as `SER-COM8` and `SER-/DEV/TTYUSB0` are not device targets
 
 ## Transport-extension boundary
 
-`TARGET` is a transport-neutral CLI role. `serial PORT` opens native serial targets such as `COM8` or `/dev/ttyUSB0`; SSH connections use the explicit `ssh USER@HOST` command. The SSH host may be a
+`TARGET` is a transport-neutral CLI role. `serial PORT` opens native serial targets such as `COM8` or `/dev/ttyUSB0`; SSH accepts `ssh USER@HOST` or `ssh NAME` for a [saved SSH alias](configuration.md#connection-aliases). The SSH host may be a
 hostname, IPv4 address, or IPv6 address (optionally bracketed). The username is required; the SSH
 port is selected separately by `--port`. URLs, embedded passwords, and host:port shorthand are
 not accepted. No `ssh_config` alias resolution or SSH discovery is performed.
@@ -52,7 +52,7 @@ This exact string and transport `ssh` determine reuse within one Manager.
 
 [`cterm ssh list`](cli.md#ssh) shows references and labels for open Sessions on the default local Host.
 [`cterm list --transport ssh`](cli.md#list) combines the selected Host's live shared SSH Sessions
-with saved destinations from the local `[ssh.bindings]` table. Each account, host and port appears
+with saved destinations from local `[ssh.aliases]` and `[ssh.bindings]` tables. Each account, host and port appears
 once. A saved binding alone does not mean the device is online. `KEY` shows the configured key
 name for the next login. Use `--kind session` for live Sessions only or `--kind profile` for
 saved bindings only. Add `--long` to see live Session references.
@@ -74,7 +74,8 @@ when the Session is removed or the host stops.
 
 MCP tools that accept `session_id` resolve either the opaque ID or the short Session reference. CLI
 `attach` also accepts both. A Session label is display-only: it may be empty or duplicated and
-cannot be used as an identifier.
+cannot be used as an identifier. Renaming it through the [terminal menu](cli.md#terminal-menu)
+leaves the Session ID and reference unchanged. Only saving a profile makes the name reusable for login.
 
 ## Opaque `session_id`
 

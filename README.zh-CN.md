@@ -193,6 +193,9 @@ cterm attach SSH-1
 
 ```text
 Ctrl+C      向远端终端发送 0x03
+Ctrl+]      打开终端菜单
+Ctrl+] n    编辑会话别名
+Ctrl+] s    预览并保存当前连接
 Ctrl+] q    退出当前窗口
 Ctrl+] ?    显示本地转义帮助
 ```

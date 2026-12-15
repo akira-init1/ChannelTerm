@@ -193,6 +193,9 @@ cterm attach SSH-1
 
 ```text
 Ctrl+C      원격 터미널에 0x03 전송
+Ctrl+]      터미널 메뉴 열기
+Ctrl+] n    세션 별칭 편집
+Ctrl+] s    현재 연결 확인 후 저장
 Ctrl+] q    이 창만 닫기
 Ctrl+] ?    로컬 이스케이프 도움말 표시
 ```

@@ -12,15 +12,20 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"golang.org/x/term"
 )
 
 type connectionInfo struct {
-	reference, target, name string
-	peerIP                  string
-	lookupPeer              func(context.Context) string
-	baud                    int
-	private                 bool
+	reference, target, name             string
+	id, endpoint, configPath, transport string
+	serial                              *config.SerialProfile
+	foreground                          bool
+	rename                              func(string) error
+	peerIP                              string
+	lookupPeer                          func(context.Context) string
+	baud                                int
+	private                             bool
 }
 
 func (info connectionInfo) fields() highlight.StatusFields {
@@ -41,10 +46,11 @@ func (info connectionInfo) fields() highlight.StatusFields {
 }
 
 func (s *mcpAttachSession) connectionInfo(ctx context.Context, endpoint string) connectionInfo {
-	info := connectionInfo{reference: s.listed.Reference, target: s.listed.Endpoint, name: s.listed.Label}
+	info := connectionInfo{transport: s.listed.Transport, id: s.listed.ID, endpoint: endpoint, reference: s.listed.Reference, target: s.listed.Endpoint, name: s.listed.Label}
 	switch s.listed.Transport {
 	case "serial":
-		info.baud = localSerialBaud(ctx, endpoint, s.listed.ID)
+		details := localConnectionDetails(ctx, endpoint, s.listed.ID, "serial-info")
+		info.baud, info.serial = details.BaudRate, details.Serial
 	case "ssh":
 		info.peerIP = s.sshPeerIP
 		if info.peerIP == "" {
@@ -100,6 +106,7 @@ func sshContentRows(output io.Writer, cols, rows uint16) uint16 {
 type connectionDisplay struct {
 	*highlight.StatusLine
 	terminal *os.File
+	info     connectionInfo
 }
 
 // startConnectionDisplay installs the last stage after highlighting. Keep
@@ -123,6 +130,7 @@ func startConnectionDisplay(ctx context.Context, output io.Writer, describe func
 	if err := bar.Resize(size.Columns, size.Rows); err != nil {
 		return output, noop, errors.Join(err, bar.Close())
 	}
+	display := &connectionDisplay{bar, file, info}
 	watchCtx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() {
@@ -136,7 +144,7 @@ func startConnectionDisplay(ctx context.Context, output io.Writer, describe func
 				updated <- nil
 				return
 			}
-			updated <- bar.SetFields(info.fields())
+			updated <- bar.SetTarget(info.fields().Target)
 		}()
 	} else {
 		updated <- nil
@@ -145,5 +153,5 @@ func startConnectionDisplay(ctx context.Context, output io.Writer, describe func
 		cancel()
 		return errors.Join(<-done, <-updated, bar.Close())
 	}
-	return &connectionDisplay{bar, file}, stop, nil
+	return display, stop, nil
 }

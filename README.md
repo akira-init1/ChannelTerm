@@ -194,6 +194,9 @@ cterm attach SSH-1
 
 ```text
 Ctrl+C      Send 0x03 to the remote terminal
+Ctrl+]      Open the terminal menu
+Ctrl+] n    Edit the Session alias
+Ctrl+] s    Review and save this connection
 Ctrl+] q    Detach this window
 Ctrl+] ?    Show local escape help
 ```

@@ -120,5 +120,5 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpo
 		}()
 		defer func() { onExit(); err = errors.Join(err, <-done) }()
 	}
-	return runAttachSessionWithInputEnd(ctx, []string{"--endpoint", hostEndpoint.String(), "--highlight=" + strconv.FormatBool(highlight), opened.Info.ID}, input, output, factory, interrupts, onExit)
+	return runAttachSessionWithInputEnd(ctx, []string{"--endpoint", hostEndpoint.String(), "--highlight=" + strconv.FormatBool(highlight), opened.Info.ID}, input, output, factory, interrupts, onExit, "")
 }

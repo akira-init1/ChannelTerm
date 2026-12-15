@@ -70,6 +70,7 @@ type listItem struct {
 	Source       string `json:"source"`
 	Label        string `json:"label,omitempty"`
 	SSHKey       string `json:"ssh_key,omitempty"`
+	sshKeyBound  bool
 }
 
 // listMCPStatus reports whether the optional MCP source contributed live
@@ -232,6 +233,16 @@ func sshListTargets(sessions []listItem, settings config.SSH, includeSaved bool)
 		byEndpoint[item.Target] = item
 		live = append(live, app.SSHInventoryTarget{Endpoint: item.Target})
 	}
+	var aliases map[string][]string
+	var aliasErr error
+	if includeSaved {
+		aliases, aliasErr = sshInventoryAliases(settings)
+		for endpoint := range aliases {
+			if _, active := byEndpoint[endpoint]; !active {
+				live = append(live, app.SSHInventoryTarget{Endpoint: endpoint})
+			}
+		}
+	}
 	targets, bindingErr := app.MergeSSHTargets(live, settings, includeSaved)
 	rows := make([]listItem, 0, len(targets))
 	for _, target := range targets {
@@ -241,10 +252,16 @@ func sshListTargets(sessions []listItem, settings config.SSH, includeSaved bool)
 		} else if includeSaved && target.Bound {
 			item.Source = "config+mcp"
 		}
+		for _, name := range aliases[target.Endpoint] {
+			if name != byEndpoint[target.Endpoint].Label {
+				item.Label = combineListLabel(item.Label, name)
+			}
+		}
 		item.SSHKey = target.Key
+		item.sshKeyBound = target.Bound
 		rows = append(rows, item)
 	}
-	return rows, bindingErr
+	return rows, errors.Join(bindingErr, aliasErr)
 }
 
 // collectList gathers each selected source independently. MCP being offline is

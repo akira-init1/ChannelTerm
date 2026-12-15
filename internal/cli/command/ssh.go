@@ -61,6 +61,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	highlight := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm ssh USER@HOST [options]")
+		fmt.Fprintln(output, "       channelterm ssh ALIAS [options]  (save with Ctrl+] n then s)")
 		fmt.Fprintln(output, "       channelterm ssh [list]")
 		fmt.Fprintln(output, "ssh and ssh list show shared Sessions, saved bindings and next login keys without logging in.")
 		fmt.Fprintln(output, "Open or reuse a shared SSH shell. New logins support key or password authentication.")
@@ -99,9 +100,9 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	if err != nil {
 		return err
 	}
-	user, host, found := strings.Cut(flags.Arg(0), "@")
-	if !found || user == "" || host == "" {
-		return errors.New("SSH destination must be USER@HOST")
+	user, host, err := resolveSSHArgument(flags.Arg(0), port, label, flagWasProvided(flags, "p") || flagWasProvided(flags, "port"))
+	if err != nil {
+		return err
 	}
 	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
 		host = host[1 : len(host)-1]
@@ -269,7 +270,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}()
 	return runAttachSessionWithInputEnd(hostCtx, []string{
 		"--endpoint", endpoint, "--highlight=" + strconv.FormatBool(*highlight), opened.Info.ID,
-	}, input, output, newSSHOwnerAttachment(application), attachInterrupts, func() { stopHost(); _ = manager.Close() })
+	}, input, output, newSSHOwnerAttachment(application), attachInterrupts, func() { stopHost(); _ = manager.Close() }, "")
 }
 
 // printSharedSSH keeps the Host and its local reference together, including
@@ -307,7 +308,8 @@ func newSSHOwnerAttachment(application *app.Application) attachSessionFactory {
 		owner := &sshOwnerAttachment{mcpAttachSession: attached.(*mcpAttachSession)}
 		owner.info = connectionInfo{
 			reference: owner.listed.Reference, target: owner.listed.Endpoint,
-			name: owner.listed.Label, peerIP: application.SSHPeerIP(id),
+			name: owner.listed.Label, peerIP: application.SSHPeerIP(id), foreground: true,
+			rename: func(name string) error { return application.SetSessionLabel(id, owner.listed.Reference, name) },
 		}
 		return owner, nil
 	}

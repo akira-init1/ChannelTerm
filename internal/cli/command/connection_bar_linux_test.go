@@ -175,6 +175,22 @@ func TestSerialConnectionBarPTY(t *testing.T) {
 		t.Fatal(err)
 	}
 	shared.wait(0, "last-line")
+	start := len(shared.output.String())
+	shared.write("\x1dn=console\r")
+	shared.wait(start, "console")
+	shared.write("s")
+	shared.wait(start, "Save this connection?")
+	shared.write("y")
+	shared.wait(start, "Saved")
+	shared.write("\x1b")
+	shared.wait(start, " console ")
+	if got := application.ListSessions(); len(got) != 1 || got[0].Metadata.Label != "console" {
+		t.Fatal("rename did not reach Host")
+	}
+	saved, err := config.Load(local)
+	if err != nil || saved.Serial.Profiles["console"].BaudRate != 9600 || saved.Serial.Profiles["console"].Port != port {
+		t.Fatalf("saved requested instead of live settings: %+v, %v", saved.Serial, err)
+	}
 	shared.write("\x1dq")
 	shared.waitExit(true)
 	shared.wait(0, "\x1b[r\x1b[36;1H\x1b[2K")

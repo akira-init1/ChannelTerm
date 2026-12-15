@@ -86,9 +86,25 @@ func (file *File) SaveSerialProfile(name string, profile SerialProfile) {
 // StoreSerialProfile persists the resolved settings without rewriting other
 // fields in the target profile, including fields unknown to this version.
 func StoreSerialProfile(path, name string, profile SerialProfile) error {
+	return storeSerialProfile(path, name, profile, nil)
+}
+
+// StoreReviewedSerialProfile updates only the profile the caller reviewed.
+// A concurrent edit or creation requires fresh confirmation.
+func StoreReviewedSerialProfile(path, name string, profile SerialProfile, reviewed File) error {
+	return storeSerialProfile(path, name, profile, &reviewed)
+}
+
+func storeSerialProfile(path, name string, profile SerialProfile, reviewed *File) error {
 	return withConfigLock(path, func() error {
 		return editDocument(path, func(file *File, doc *tomlDocument) error {
-			old := file.Serial.Profiles[name]
+			old, exists := file.Serial.Profiles[name]
+			if reviewed != nil {
+				previous, present := reviewed.Serial.Profiles[name]
+				if present != exists || previous != old {
+					return errors.New("serial profile changed, review again")
+				}
+			}
 			file.SaveSerialProfile(name, profile)
 			fields := []struct {
 				key             string

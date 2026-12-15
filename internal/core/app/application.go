@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/connectionpolicy"
@@ -112,6 +114,18 @@ func New(dependencies Dependencies) (*Application, error) {
 	}
 	application.leases.onExpired = application.publishExpiredLease
 	return application, nil
+}
+
+// SetSessionLabel changes display metadata without changing the endpoint,
+// Session reference, credentials or lifecycle of a live registration.
+func (a *Application) SetSessionLabel(id, reference, label string) error {
+	if strings.TrimSpace(label) == "" || len(label) > 128 || !utf8.ValidString(label) || strings.IndexFunc(label, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+		return errors.New("invalid session label")
+	}
+	if !a.manager.SetLabel(id, reference, label) {
+		return errors.New("session is no longer open")
+	}
+	return nil
 }
 
 // OpenSerial resolves a profile and explicit overrides, opens or reuses a

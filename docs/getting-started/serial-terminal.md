@@ -133,8 +133,8 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 `ESC [ F`.
 
 - `Ctrl+C` is sent to the remote terminal as byte `0x03`; it does not stop ChannelTerm.
-- Press `Ctrl+]` to enter local escape mode; ChannelTerm displays the available escape commands
-  locally.
+- Press `Ctrl+]` for the [terminal menu](../reference/cli.md#terminal-menu). Type `n=lab` and press Enter.
+  Press `s`, review the port and settings, then confirm. Use `cterm serial lab` next time.
 - `Ctrl+] q` exits the local terminal client.
 - `Ctrl+] ?` displays local escape help.
 - `Ctrl+] ]` sends a literal `Ctrl+]` byte (`0x1d`) to the remote terminal.
@@ -143,9 +143,7 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 - `Ctrl+] f` is available only in a shared `attach`. Private `serial`, `connect`, and
   `attach --private` connections report that file transfer requires shared attach. See
   [file transfer](file-transfer.md) for the shared workflow.
-- `Ctrl+] Esc` cancels local escape mode without sending a byte to the remote terminal, reports
-  `[ChannelTerm] Escape cancelled` locally, and returns subsequent input to normal remote
-  forwarding.
+- `Esc` goes back one level and closes the main menu without sending input to the board.
 
 Use `--wake` only when a known, already-running shell is idle without a prompt. It sends exactly one
 carriage return after a new connection succeeds. It is not enabled by default.

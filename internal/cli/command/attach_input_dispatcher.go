@@ -1,6 +1,7 @@
 package command
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -65,6 +66,7 @@ type attachInputDispatcher struct {
 	togglePromptTimestamp        func() error
 	stopAttach                   context.CancelFunc
 	controller                   *interactive.Controller
+	menu                         *terminalMenu
 	mode                         attachInputMode
 	line                         []byte
 	skipLineFeed                 bool
@@ -176,6 +178,9 @@ func (d *attachInputDispatcher) dispatchInterrupt(interrupt os.Signal) bool {
 // handleControlC is the single mode-aware Ctrl+C decision for both a raw byte
 // and a process-level Console interruption.
 func (d *attachInputDispatcher) handleControlC() bool {
+	if d.menu != nil && d.menu.active {
+		return d.menuKeys([]byte{3})
+	}
 	if d.terminalCommandInputActive() {
 		return d.ignoreTerminalCommandInput()
 	}
@@ -209,6 +214,9 @@ func (d *attachInputDispatcher) dispatch(data []byte) bool {
 	}
 	if d.mode == attachInputModeFileTransferCancelConfirm && time.Now().Before(d.ignoreControlCUntil) && len(data) > 0 && (data[0] == 'c' || data[0] == 'C') {
 		return true
+	}
+	if d.menu != nil && d.menu.active {
+		return d.menuKeys(data)
 	}
 	if d.terminalCommandInputActive() {
 		return d.ignoreTerminalCommandInput()
@@ -252,22 +260,37 @@ func (d *attachInputDispatcher) dispatch(data []byte) bool {
 	return true
 }
 
-func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
-	remote := make([]byte, 0, len(data))
-	flushRemote := func() bool {
-		if len(remote) == 0 {
-			return true
-		}
-		write := d.writeRemote
-		if write == nil {
-			write = func(data []byte) error { return writeSession(d.terminal, session.ActorUser, data) }
-		}
-		if err := write(remote); err != nil {
-			return d.writeLocal != nil && d.writeLocal(writeFailureText(err)) == nil
-		}
-		remote = remote[:0]
+func (d *attachInputDispatcher) sendInput(data []byte) bool {
+	if len(data) == 0 {
 		return true
 	}
+	write := d.writeRemote
+	if write == nil {
+		write = func(data []byte) error { return writeSession(d.terminal, session.ActorUser, data) }
+	}
+	if err := write(data); err != nil {
+		return d.writeLocal != nil && d.writeLocal(writeFailureText(err)) == nil
+	}
+	return true
+}
+
+func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
+	if d.menu != nil {
+		index := bytes.IndexByte(data, interactive.DefaultEscapeByte)
+		if index < 0 {
+			return d.sendInput(data)
+		}
+		if !d.sendInput(data[:index]) || d.menu.open(d.ctx) != nil {
+			d.cancelAttach()
+			return false
+		}
+		if index+1 == len(data) {
+			return true
+		}
+		return d.menuKeys(data[index+1:])
+	}
+	remote := make([]byte, 0, len(data))
+	flushRemote := func() bool { ok := d.sendInput(remote); remote = remote[:0]; return ok }
 	for index, value := range data {
 		for _, action := range d.controller.Process([]byte{value}) {
 			switch action.Kind {
@@ -338,7 +361,7 @@ func (d *attachInputDispatcher) dispatchFileMenuByte(value byte) {
 	case 0x1b:
 		d.cancelFileShortcut()
 	case 's', 'S':
-		if d.writeLocal == nil || d.writeLocal([]byte{value}) != nil {
+		if d.writeLocal == nil || (d.menu == nil && d.writeLocal([]byte{value}) != nil) {
 			d.cancelAttach()
 			return
 		}
@@ -348,7 +371,7 @@ func (d *attachInputDispatcher) dispatchFileMenuByte(value byte) {
 			d.cancelAttach()
 		}
 	case 'r', 'R':
-		if d.writeLocal == nil || d.writeLocal([]byte{value}) != nil {
+		if d.writeLocal == nil || (d.menu == nil && d.writeLocal([]byte{value}) != nil) {
 			d.cancelAttach()
 			return
 		}

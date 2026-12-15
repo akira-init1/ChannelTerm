@@ -69,9 +69,10 @@ Concurrent callers receive the first successful Session or the same opening erro
 
 A Session candidate is connected before Manager registration. On construction, connection,
 cancellation, or wake failure, the service closes the unregistered candidate. A reused Session keeps
-the original profile, label, and Transport configuration.
+the original profile and Transport configuration, and the current label.
 
-`SerialBaudRate` looks up an open native serial Session by opaque ID. It reports the rate
+`SerialSettings` looks up an open native serial Session by opaque ID and returns a copy of
+its resolved opening profile. `SerialBaudRate` reports the rate
 used to open that instance, even after a profile change or reuse with different overrides.
 This value stays with the application-owned serial wrapper and is absent from generic Session
 metadata and MCP tool results.
@@ -79,11 +80,15 @@ metadata and MCP tool results.
 Generated Session IDs use 16 random bytes encoded as hex. ID generation is retried a bounded number
 of times if it collides with an existing registration.
 
+The authenticated local CLI operator can use `SetSessionLabel` to rename an open Session
+by opaque ID and reference. The Manager stores the new display label. No stream data,
+login details or saved configuration are modified by that operation.
+
 ## SSH open invariants
 
 `OpenSSH` reuses the same Manager and candidate-cleanup helpers as serial opens. Its endpoint key
 is the exact `user@host:port` (IPv6 is bracketed), paired with transport `ssh`. Different users or
-ports create independent Sessions. Reuse preserves the first connection's credentials, label,
+ports create independent Sessions. Reuse preserves the first connection's credentials, the current label,
 and PTY dimensions; it does not authenticate again or resize the shell. No DNS alias or hostname
 case normalization is implied. Metadata contains no key, password, or signer.
 

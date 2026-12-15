@@ -99,7 +99,7 @@ func serialOverview(ports []serialtransport.Port, file config.File, sessions []m
 		if port.VID != "" && port.PID != "" {
 			usb = strings.ToUpper(port.VID + ":" + port.PID)
 		}
-		if len(profiles[key]) == 0 {
+		if len(profiles[key]) == 0 || (s.Label != "" && !slices.ContainsFunc(profiles[key], func(p savedProfile) bool { return p.alias == s.Label })) {
 			table.rows = append(table.rows, []string{port.Name, device, usb, s.Label, "", s.Reference})
 		}
 		for _, p := range profiles[key] {
@@ -151,9 +151,8 @@ func runSSHOverview(ctx context.Context, output io.Writer, sources listSources) 
 				state = "Open"
 				active++
 				table.suggestAttach(item.Reference)
-				if item.Source == "mcp" && key == config.DefaultSSHIdentity {
-					key = "default"
-				}
+			} else if table.connect == "cterm ssh USER@HOST" && item.Label != "" && safeOverviewArgument.MatchString(item.Label) {
+				table.connect = "cterm ssh " + item.Label
 			} else if table.connect == "cterm ssh USER@HOST" && safeOverviewArgument.MatchString(item.Target) {
 				// Saved targets have already passed canonical user@host:port validation.
 				i := strings.LastIndexByte(item.Target, ':')
@@ -161,6 +160,9 @@ func runSSHOverview(ctx context.Context, output io.Writer, sources listSources) 
 				if port := item.Target[i+1:]; port != "22" {
 					table.connect += " -p " + port
 				}
+			}
+			if key == config.DefaultSSHIdentity && !item.sshKeyBound {
+				key = "default"
 			}
 			table.rows = append(table.rows, []string{item.Reference, item.Label, state, item.Target, key})
 		}

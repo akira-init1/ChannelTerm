@@ -193,6 +193,9 @@ cterm attach SSH-1
 
 ```text
 Ctrl+C      將 0x03 傳送到遠端終端
+Ctrl+]      開啟終端機選單
+Ctrl+] n    編輯工作階段別名
+Ctrl+] s    預覽並儲存目前的連線
 Ctrl+] q    離開目前的視窗
 Ctrl+] ?    顯示本機跳脫說明
 ```

@@ -90,7 +90,11 @@ coordinate concurrent commands or remote shell state.
 
 On a compatible terminal the bottom row shows `SSH-1  root@192.0.2.8:22`. Add
 `--label imx6ull` when opening a new Session to show `imx6ull  SSH-1 | root@192.0.2.8:22`.
-Reattaching keeps the original label. The bar does not run `hostname`.
+Reattaching shows the current label. The bar does not run `hostname`.
+Press `Ctrl+]`, type `n=lab` and press Enter to rename the Session. Press `s` in the
+[terminal menu](../reference/cli.md#terminal-menu), review the destination, then confirm.
+Press `Esc` to return. Next time, `cterm ssh lab` uses the saved account, host and port.
+Login still requires the usual host verification and authentication.
 Automatic sizing reserves the bar and a blank row above it when space permits.
 The foreground `ssh` terminal controls the remote PTY size. Initial dimensions come from its
 output terminal, or its input terminal when output is redirected, with an 80-by-24 fallback when

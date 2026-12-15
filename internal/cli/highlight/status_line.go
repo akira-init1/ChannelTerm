@@ -19,17 +19,20 @@ type StatusFields struct {
 // row above it. Writes and window changes may arrive concurrently.
 // It never owns the underlying writer or sends control sequences to the peer.
 type StatusLine struct {
-	mu            sync.Mutex
-	out           io.Writer
-	fields        StatusFields
-	contentRows   uint16
-	cols, rows    uint16
-	drawnRow      uint16
-	vt            vtTracker
-	continuations int
-	dirty         bool
-	setMargins    bool
-	closed        bool
+	mu                                   sync.Mutex
+	out                                  io.Writer
+	fields                               StatusFields
+	contentRows                          uint16
+	cols, rows                           uint16
+	drawnRow                             uint16
+	vt                                   vtTracker
+	continuations                        int
+	dirty                                bool
+	setMargins                           bool
+	closed                               bool
+	overlay                              func(int, int) string
+	overlayVisible, footerOnly, overflow bool
+	deferred                             []byte
 }
 
 // ContentRows keeps at least two scrolling rows. Drop the blank separator
@@ -68,8 +71,12 @@ func (s *StatusLine) Resize(cols, rows uint16) error {
 		return nil
 	}
 	s.cols, s.rows = cols, rows
+
 	s.dirty = true
 	s.setMargins = true
+	if s.overlay != nil {
+		return s.drawOverlay()
+	}
 	return s.paint()
 }
 
@@ -82,6 +89,32 @@ func (s *StatusLine) Write(p []byte) (int, error) {
 	if s.closed {
 		return 0, io.ErrClosedPipe
 	}
+	if s.overlay != nil {
+		// Finish a split UTF-8 character or control sequence before entering
+		// the menu. Its escape codes must never become part of remote output.
+		size := len(p)
+		for len(p) > 0 && !s.overlayVisible {
+			if _, err := s.write(p[:1]); err != nil {
+				return 0, err
+			}
+			p = p[1:]
+			if err := s.drawOverlay(); err != nil {
+				return 0, err
+			}
+		}
+		const limit = 1 << 20
+		if len(s.deferred)+len(p) > limit {
+			s.overflow = true
+		}
+		if !s.overflow {
+			s.deferred = append(s.deferred, p...)
+		}
+		return size, nil
+	}
+	return s.write(p)
+}
+
+func (s *StatusLine) write(p []byte) (int, error) {
 	start := 0
 	for i, b := range p {
 		state, alternate := s.vt.state, s.vt.alternateScreen
@@ -166,7 +199,7 @@ func (s *StatusLine) limitToContent(final byte) string {
 // paint uses DECSC/DECRC to restore both cursor and attributes. After a
 // resize the terminal may have moved a live prompt onto the last row.
 func (s *StatusLine) paint() error {
-	if !s.dirty || s.vt.state != vtGround || s.continuations != 0 {
+	if s.overlay != nil || !s.dirty || s.vt.state != vtGround || s.continuations != 0 {
 		return nil
 	}
 	s.dirty = false
@@ -299,6 +332,9 @@ func (s *StatusLine) Close() error {
 	defer s.mu.Unlock()
 	if s.closed {
 		return nil
+	}
+	if err := s.hideOverlay(); err != nil {
+		return err
 	}
 	s.closed = true
 	if s.drawnRow == 0 {

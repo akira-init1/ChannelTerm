@@ -158,14 +158,14 @@ func runAttachSession(ctx context.Context, args []string, input io.Reader, outpu
 }
 
 func runAttachSessionWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
-	return runAttachSessionWithInputEnd(ctx, args, input, output, newAttach, interrupts, nil)
+	return runAttachSessionWithInputEnd(ctx, args, input, output, newAttach, interrupts, nil, "")
 }
 
 // runAttachSessionWithInputEnd lets a foreground Host owner close its lifetime
 // when local input ends. Ordinary attachments pass nil and retain their existing
 // behavior. Owner shutdown cancels the remote write worker; input EOF does not
 // drain queued input before the Host and its Sessions are closed.
-func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal, onInputEnd func()) (err error) {
+func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal, onInputEnd func(), profilePath string) (err error) {
 	flags := flag.NewFlagSet("attach", flag.ContinueOnError)
 	flags.SetOutput(output)
 	endpoint := hostEndpointFlag(flags, "MCP Streamable HTTP endpoint")
@@ -174,6 +174,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
 		writeAttachTargetUsage(output)
+		fmt.Fprintln(output, "Ctrl+] opens the local menu. Use n for the alias, s to save and Esc to return.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "For compatibility, flags may also precede an existing SESSION reference.")
 		flags.PrintDefaults()
@@ -335,14 +336,15 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	if owner, ok := attached.(localFileTransferPresentation); ok {
 		owner.setFileTransferPresentation(presentation)
 	}
+	menu := newTerminalMenu(output, profilePath, &outputMu, promptTimestamps)
 	if onInputEnd != nil {
 		ownerInputDone = make(chan struct{})
 		go func() {
 			defer close(ownerInputDone)
-			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, onInputEnd)
+			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, onInputEnd, menu)
 		}()
 	} else {
-		go forwardAttachInputWithPresentation(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts)
+		go forwardAttachInputWithPresentation(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, menu)
 	}
 	events, hasEvents := attached.(attachEventSession)
 	if hasEvents {
@@ -510,7 +512,7 @@ func runSerialTarget(ctx context.Context, target string, args []string, input io
 	if _, err := fmt.Fprintf(output, "Shared Session %s: %s (%s)\r\n", state, opened.Reference, opened.ID); err != nil {
 		return err
 	}
-	return runAttachSessionWithInterrupts(ctx, []string{"--endpoint", *endpoint, fmt.Sprintf("--highlight=%t", *highlightEnabled), opened.ID}, input, output, newAttach, interrupts)
+	return runAttachSessionWithInputEnd(ctx, []string{"--endpoint", *endpoint, fmt.Sprintf("--highlight=%t", *highlightEnabled), opened.ID}, input, output, newAttach, interrupts, nil, flags.Lookup("config").Value.String())
 }
 
 // writeAutoStartedHostNotice explains the attachment-owned Host lifecycle.

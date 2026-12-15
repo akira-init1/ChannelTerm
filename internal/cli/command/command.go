@@ -909,6 +909,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		fmt.Fprintln(output, "serial COM8 or serial imx6ull (saved profile) opens or reuses a shared Session. Add --private for a local connection.")
 		fmt.Fprintln(output, "serial lists detected ports and saved profiles without connecting. serial list shows the same table in a terminal.")
 		fmt.Fprintln(output, "Both check the existing local Host for shared Sessions. Piping serial list keeps port names only.")
+		fmt.Fprintln(output, "During a connection, use Ctrl+] then n to name it and s to review and save the profile.")
 		fmt.Fprintln(output, "The flag-first --port and --profile forms keep their private behavior.")
 		fmt.Fprintln(output, "Use serial PORT --help for target options, including --endpoint and --label.")
 		fmt.Fprintln(output)
@@ -993,7 +994,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		}
 	}
 	output, stopDisplay, err = startConnectionDisplay(sessionCtx, output, func() connectionInfo {
-		return connectionInfo{reference: opened.Info.Metadata.Reference, target: opened.Profile.Port, name: opened.Info.Metadata.Label, baud: opened.Profile.BaudRate, private: true}
+		return connectionInfo{reference: opened.Info.Metadata.Reference, target: opened.Profile.Port, name: opened.Info.Metadata.Label, baud: opened.Profile.BaudRate, serial: &opened.Profile, configPath: *configPath, private: true}
 	})
 	if err != nil {
 		return fmt.Errorf("show connection: %w", err)
@@ -1038,6 +1039,14 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	inputDone = inputFinished
 	go func() {
 		defer close(inputFinished)
+		if menu := newTerminalMenu(output, "", &outputMu, promptTimestamps); menu != nil {
+			pump := newAttachInputPumpContext(sessionCtx, input)
+			d := newAttachInputDispatcherWithPump(sessionCtx, &pump, nil, writeLocalOutput, togglePromptTimestamps, cancel, nil)
+			d.menu = menu
+			d.writeRemote = func(data []byte) error { return writeSession(terminal, session.ActorUser, data) }
+			d.run()
+			return
+		}
 		forwardInputWithPromptTimestampContext(sessionCtx, input, terminal, writeLocalOutput, togglePromptTimestamps, cancel)
 	}()
 

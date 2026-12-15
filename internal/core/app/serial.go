@@ -199,6 +199,9 @@ func (s *SerialService) createConnectedSerialSession(ctx context.Context, profil
 	if err != nil {
 		return nil, fmt.Errorf("create serial session: %w", err)
 	}
+	if native, ok := terminal.(*serialSession); ok {
+		native.profile = profile
+	}
 	if err := terminal.Connect(ctx); err != nil {
 		return nil, closeSessionCandidate(fmt.Errorf("connect serial port %q: %w", profile.Port, err), terminal, "serial session")
 	}
@@ -240,21 +243,28 @@ func serialProfileToTransportConfig(profile config.SerialProfile) serialtranspor
 // profile again on reuse may give a different value from the one in use.
 type serialSession struct {
 	*session.Core
-	baudRate int
+	profile config.SerialProfile
 }
 
 // SerialBaudRate returns the configured rate of an open native serial Session
 // by opaque ID. A short reference may have been reassigned since discovery.
 func (a *Application) SerialBaudRate(id string) (int, bool) {
+	profile, ok := a.SerialSettings(id)
+	return profile.BaudRate, ok
+}
+
+// SerialSettings snapshots the actual opening profile of a local serial Session.
+// A second client's requested settings may have been ignored during reuse.
+func (a *Application) SerialSettings(id string) (config.SerialProfile, bool) {
 	current, ok := a.manager.Get(id)
 	if !ok || current.ID() != id {
-		return 0, false
+		return config.SerialProfile{}, false
 	}
 	serial, ok := current.(*serialSession)
 	if !ok || serial.State() != session.StateOpen {
-		return 0, false
+		return config.SerialProfile{}, false
 	}
-	return serial.baudRate, true
+	return serial.profile, true
 }
 
 // newSerialSession constructs the normal Serial Transport and its Session Core.
@@ -267,7 +277,7 @@ func newSerialSession(id string, configuration serialtransport.Config) (Connecte
 	if err != nil {
 		return nil, err
 	}
-	return &serialSession{Core: core, baudRate: configuration.BaudRate}, nil
+	return &serialSession{Core: core}, nil
 }
 
 // writeAll retries short writes so the opt-in wake byte follows Session's

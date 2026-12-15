@@ -172,6 +172,29 @@ malformed records, and unsupported versions are returned as errors without silen
 original file. Version 1 does not implement cross-process file locking; one Core process should own
 a given state file.
 
+## Connection aliases
+
+The [terminal menu](cli.md#terminal-menu) writes a profile only after confirmation.
+Menu names are case-sensitive and at most 128 UTF-8 bytes. Start with a letter, digit
+or underscore. Dots and hyphens are also accepted after the first character. Avoid
+`list`, Session references such as `SER-1` and `SSH-1`, serial port names for serial
+profiles and `key` for SSH. Serial and SSH use separate namespaces.
+
+A serial save writes the resolved opening settings (including wake) under
+`serial.profiles.NAME`. A reused connection keeps its actual settings. Saving requires
+a verified opening profile. The window uses the serial command's `--config` if supplied.
+A separate `attach` uses the local default file, shown before saving.
+
+```toml
+[ssh.aliases]
+lab = "root@board.example:2222"
+```
+
+`cterm ssh lab` uses that exact destination and the normal login rules below.
+Aliases contain no password, key material, identity path or trust override.
+The review shows the configured key for the next login. Saving leaves key bindings
+and other profiles intact. Choosing a different name creates a separate entry.
+
 ## SSH CLI settings
 
 New SSH logins (including SFTP, SCP and MCP) use an explicit CLI `-i` list first, an optional

@@ -231,6 +231,33 @@ Important errors include combining `--mcp` and `--mcp-show`, omitting both, unkn
 invalid transport selection, malformed client configuration, HTTP credential load or creation
 failure, and a filesystem write failure.
 
+## Terminal menu
+
+With a connection bar, press `Ctrl+]` to open the local menu. Shortcuts act immediately.
+`Esc` goes back one level or restores the terminal without printing a cancellation message.
+The Session keeps running. The window queues up to 1 MiB of rendered output while paused,
+then warns if further output was skipped. A full-screen terminal application keeps its
+screen and gets a compact footer. Expand a small window or leave the full-screen application
+to see the complete save review. Redirected output and unsupported terminals keep the
+single-key escape prompt without the editor.
+
+| Key | Action |
+| --- | --- |
+| `n` | Enter a name and press Enter, or type `n=lab` and press Enter. Empty input cancels. |
+| `s` | Review the alias, target, settings and local configuration path. If needed, enter a name first. Enter confirms a new profile. Replacing a different profile requires an explicit `y`. |
+| `f` | Choose send or receive on a shared connection. |
+| `t` | Toggle prompt timestamps for this window. |
+| `?` | Show shortcuts. |
+| `]` | Return and send a literal Ctrl+] byte. |
+| `q` | Detach, close a private connection or stop a dedicated foreground Host as indicated. |
+
+A name change updates the bar and the live label. A shared rename requires a compatible
+authenticated local Host. New attachments and Session lists see the updated name. Other
+open windows keep their existing display until reattached. A label alone cannot reconnect.
+Save explicitly to use `serial NAME` or `ssh NAME`. The [configuration reference](configuration.md#connection-aliases)
+describes name rules and storage. The menu rejects a save if the reviewed entry changed.
+The editor and review consume input locally. Submit each confirmation separately.
+
 ## `serial`
 
 In a terminal, `serial` and `serial list` show detected ports, device descriptions and USB
@@ -271,7 +298,7 @@ nonstandard file. A positional name cannot be combined with `--port` or `--profi
 A native port can override the port in `--profile NAME`. Missing names or ports are errors.
 On shared opens, `--endpoint` selects the local Host and `--label` names a newly created Session.
 New serial connections use the first available name from `--label`, `--save` and the explicitly
-selected profile. Reuse preserves the original name and settings. See [shared Sessions](../getting-started/shared-session.md).
+selected profile. Reuse preserves the current name and opening settings. See [shared Sessions](../getting-started/shared-session.md).
 
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |
@@ -310,12 +337,10 @@ Private connection lifecycle:
   does not query the remote hostname or use it as a label.
   Redirected output, `TERM=dumb` and windows smaller than two columns or three rows have no
   bar or gap. Both disappear on exit and stay outside Session history and MCP results.
-  A shared serial attachment requests the opening rate by Session ID over the existing authenticated
+  A shared serial attachment requests the opening settings by Session ID over the existing authenticated
   local operator connection. If unavailable (including remote or older Hosts), the rate is omitted.
   Terminals that ignore scroll margins or programs that take over the screen can disrupt the bar.
-- Pressing `Ctrl+]` enters local escape mode and displays the available escape commands locally;
-  press `Esc` to cancel that local mode without sending a byte. Cancellation reports
-  `[ChannelTerm] Escape cancelled` locally and returns the next input to normal remote forwarding.
+- Press `Ctrl+]` for the [terminal menu](#terminal-menu). Use `Esc` to return locally.
   `Ctrl+] t` toggles this CLI instance's prompt timestamps, which are off by default. The timestamp
   uses local `[HH:MM:SS]` format and appears only before conservatively recognized shell prompts,
   not ordinary output lines. This feedback is not Session output.
@@ -415,23 +440,28 @@ operator commands. Neither changes a board or creates a Session.
 
 Run `ssh` or `ssh list` to show known targets without logging in or probing boards.
 `Open` rows show shared Sessions on the default local Host, their references and optional
-labels. `Saved` rows come from local key bindings without a confirmed open Session. A binding
+labels. `Saved` rows come from local aliases or key bindings without a confirmed open Session. A binding
 and an open Session for the same account, host and port share one row. If the Host snapshot
-is unavailable, the table shows local bindings and omits the active count. Private shells
+is unavailable, the table shows local entries and omits the active count. Private shells
 and login history are excluded.
 
 `KEY` shows the next login's configured key name. An unbound target shows `default` for
 `ChannelTerm_ed25519`. Listing does not open a key file, provision credentials or start a Host.
 Use [list --transport ssh](#list) for explicit Host selection, filters or JSON.
 
-Supply `USER@HOST` to open an interactive shell on the shared local Host, or add `--private` for
+Supply `USER@HOST` or a saved alias to open an interactive shell on the shared local Host, or add `--private` for
 a window-owned connection.
 
 ```bash
 channelterm ssh [list]
+channelterm ssh ALIAS [options]
 channelterm ssh USER@HOST [options]
 channelterm ssh user@host.example --identity /path/to/private-key --port 2222
 ```
+
+Use the [terminal menu](#terminal-menu) to name and save a connection. A saved SSH alias selects
+the exact stored account, host and port. A conflicting `-p` is rejected. An explicit `--label`
+takes precedence over the alias for a new Session.
 
 For a new or reused shared shell, copy the printed `Attach:` command into another terminal.
 It includes the assigned Session reference and the full Host URL, which keeps the selection
@@ -683,14 +713,11 @@ cancellation confirmation rather than writing to the Session. Entering that tran
 discarded before `terminal_write` and produce
 `[ChannelTerm] Input ignored during file transfer. Ctrl+C to cancel.` at most once per transfer.
 Completion, failure, or cancellation resets that local hint state, so normal input resumes and a
-later transfer can show it again. Pressing `Ctrl+]` enters local escape mode and displays the
-available escape commands locally; press `Esc` to cancel that local mode without sending a byte.
-Cancellation reports `[ChannelTerm] Escape cancelled` locally and returns the next input to normal
-remote forwarding. Local status output resets the prompt presentation boundary, so later prompts
+later transfer can show it again. Press `Ctrl+]` for the [terminal menu](#terminal-menu).
+Local status output resets the prompt presentation boundary, so later prompts
 remain eligible for timestamps and highlighting. `Ctrl+] t` toggles local-only prompt timestamps for
 this attachment, off by default; it does not change the shared Session or MCP output. `Ctrl+] f`
-opens a local file-transfer menu with a `Select:` prompt. Press `s` or `r` once to choose send or
-receive immediately; the key is echoed locally after `Select:` and no Enter is needed. Invalid keys
+opens the Files page. Press `s` or `r` once to choose send or receive without Enter. Invalid keys
 and menu `Esc` remain local. Send defaults to POSIX `/tmp/cterm/user-files/<local-basename>` and
 receive defaults to local `./<remote-basename>`. During an active shortcut transfer, `Ctrl+C` starts
 a new line and prints the untimestamped prompt `[ChannelTerm] Cancel file transfer? [y/N]:`. The
@@ -890,7 +917,7 @@ presentation-oriented.
 
 With SSH as the only transport filter, `channelterm list --transport ssh` shows two columns,
 `SSH TARGET` and `KEY`. Each exact account, host and port appears once, combining shared SSH
-Sessions on the selected Host with destinations in the local configuration's `[ssh.bindings]`.
+Sessions on the selected Host with local `[ssh.aliases]` and `[ssh.bindings]` destinations.
 The key name is the local choice for the next login: the bound name or `ChannelTerm_ed25519`.
 The command reads no key files. A password or explicit `-i` used for a previous login does
 not change that choice. Private Sessions and login history are outside the inventory.

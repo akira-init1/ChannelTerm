@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
 
@@ -31,6 +32,8 @@ type sshSetupMessage struct {
 	Interactive                               bool                  `json:",omitempty"`
 	Key                                       *sshtransport.HostKey `json:",omitempty"`
 	MCPPath                                   string                `json:",omitempty"`
+	Reference                                 string                `json:",omitempty"`
+	Serial                                    *config.SerialProfile `json:",omitempty"`
 	SessionID                                 string                `json:",omitempty"`
 	PeerIP                                    string                `json:",omitempty"`
 	Hostname                                  string                `json:",omitempty"`
@@ -245,6 +248,16 @@ func localOperatorHandler(hostCtx context.Context, application *app.Application,
 				stopHost()
 			}
 			return
+		case "session-label":
+			if req.MCPPath == "" || !sameMCPPath(req.MCPPath, mcpPath) {
+				return
+			}
+			if err := application.SetSessionLabel(req.SessionID, req.Reference, req.Label); err != nil {
+				_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: err.Error()})
+			} else {
+				_ = c.output.Encode(sshSetupMessage{Kind: "ok"})
+			}
+			return
 		case "serial-info", "ssh-peer", "ssh-info":
 			if req.MCPPath == "" || !sameMCPPath(req.MCPPath, mcpPath) {
 				return
@@ -256,8 +269,8 @@ func localOperatorHandler(hostCtx context.Context, application *app.Application,
 					reply.Hostname = application.SSHHostname(hostCtx, req.SessionID)
 				}
 				_ = c.output.Encode(reply)
-			} else if baud, ok := application.SerialBaudRate(req.SessionID); ok {
-				_ = c.output.Encode(sshSetupMessage{Kind: "ok", BaudRate: baud})
+			} else if profile, ok := application.SerialSettings(req.SessionID); ok {
+				_ = c.output.Encode(sshSetupMessage{Kind: "ok", BaudRate: profile.BaudRate, Serial: &profile})
 			}
 			return
 		case "open":

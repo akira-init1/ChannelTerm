@@ -31,11 +31,9 @@ Session is shared for an exact `transport + endpoint` pair, so another open for 
 returns the existing Session instead of opening the port twice.
 
 The command reports whether the shared Session was created or reused, then attaches the current
-terminal. Press `Ctrl+]` to enter local escape mode; ChannelTerm displays the available escape
-commands locally. `Ctrl+] t` toggles prompt timestamps for this CLI attachment only, so other CLI
-attachments and MCP readers continue to receive raw output. `Ctrl+] Esc` reports
-`[ChannelTerm] Escape cancelled` locally, cancels escape mode without sending a byte to the shared
-Session, and returns subsequent input to normal remote forwarding. `Ctrl+] q` leaves this CLI;
+terminal. Press `Ctrl+]` for the [terminal menu](../reference/cli.md#terminal-menu). `Ctrl+] t` toggles prompt timestamps for this CLI attachment only, so other CLI
+attachments and MCP readers continue to receive raw output. `Esc` leaves the main menu
+without forwarding a byte to the Session. `Ctrl+] q` leaves this CLI;
 whether the Host survives depends on ownership, as described in [Lifecycle boundary](#lifecycle-boundary).
 
 Each CLI attachment applies semantic colors to safe plain text by default when its own stdout is a

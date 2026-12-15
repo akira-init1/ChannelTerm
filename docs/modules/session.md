@@ -115,12 +115,15 @@ Channels therefore do not need a meaningless resize method.
 
 ## Manager
 
-`BeginShutdown` compares the reviewed IDs and immutable metadata under the registration lock.
+`BeginShutdown` compares the reviewed IDs and current metadata under the registration lock.
 It rejects changed membership, concurrent openings and repeated shutdown. Success seals admission
 before the owner calls `Close`, preventing a late registration from escaping the review.
 
-`Manager` owns registered Sessions and fixed `SessionMetadata` (`Transport`, `Endpoint`, `Label`,
-`Reference`). Labels may be empty or duplicate. References are allocated from a per-transport
+`Manager` owns registered Sessions and their `SessionMetadata` (`Transport`, `Endpoint`, `Label`,
+`Reference`). Labels may be empty or duplicate. `SetLabel` checks the opaque ID and reference
+under the registration lock and only changes the label of an open Session before shutdown.
+A rename invalidates a stale shutdown review. Earlier snapshots and creation events retain
+their original values. Transport, endpoint and reference stay fixed. References are allocated from a per-transport
 monotonically increasing counter and are not reused during Manager lifetime.
 
 Lookup and removal accept the opaque Session ID or short reference. `Remove` transfers ownership
