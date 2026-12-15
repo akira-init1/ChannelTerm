@@ -89,6 +89,23 @@ version into both CLI output and MCP server metadata:
 CHANNELTERM_VERSION=0.1.0 ./scripts/build.sh
 ```
 
+### Minimum host OS versions
+
+The v0.5.0 release binaries use Go 1.26.0. The following lower bounds apply to the computer
+running ChannelTerm. They come from the [Go runtime requirements](https://go.dev/wiki/MinimumRequirements)
+and CPU architecture support. CI does not test every minimum OS version.
+
+| Host OS | Minimum version |
+| --- | --- |
+| Windows | Windows 10 or Windows Server 2016 on a supported 64-bit architecture |
+| Linux | Kernel 3.2 for `amd64`. [Kernel 3.7](https://kernelnewbies.org/Linux_3.7) introduced `arm64` support. |
+| macOS | macOS 12 Monterey on Intel or Apple silicon |
+
+These limits do not apply to devices connected over serial or SSH.
+[Managed GDB](../getting-started/gdb-debugging.md#managed-native-linux-prerequisites) additionally
+requires native Linux with pidfd support. For source builds, check the Go version reported by
+`channelterm version`. [Go 1.27 raises the macOS minimum to 13 Ventura](https://go.dev/doc/go1.26#darwin).
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes, pull requests, and manual dispatch. It verifies the Go

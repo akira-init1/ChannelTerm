@@ -87,19 +87,62 @@ root@board:~#
 
 ## 安裝與解除安裝
 
-從 [Releases](https://github.com/akira-init1/ChannelTerm/releases) 下載對應系統的壓縮檔。檔名中的 `<version>` 是去掉開頭 `v` 的版本號，`<arch>` 為 `amd64` 或 `arm64`。用同一版本的 `SHA256SUMS` 驗證後解壓縮，在解壓縮目錄中直接執行安裝命令，無須重新命名或安裝 Go。
+### 支援的平台
 
-| OS | 下載的壓縮檔 | 解壓縮後的程式 | 安裝命令 |
-| --- | --- | --- | --- |
-| Windows | `channelterm_<version>_windows_<arch>.zip` | `channelterm.exe` | `.\channelterm.exe install` |
-| Linux | `channelterm_<version>_linux_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
-| macOS | `channelterm_<version>_macos_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
+| 系統 | 最低版本 | 架構 |
+| --- | --- | --- |
+| Windows | 10 / Server 2016 | `amd64` · `arm64` |
+| Linux | 核心 3.2 | `amd64` |
+| Linux | 核心 3.7 | `arm64` |
+| macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
+
+表中的[最低版本](docs/development/building-and-testing.md#minimum-host-os-versions)適用於執行 ChannelTerm v0.5.0 的電腦。透過序列埠或 SSH 連線的開發板可以使用其他系統。
+
+### 下載
+
+從 [Releases](https://github.com/akira-init1/ChannelTerm/releases/latest) 下載對應系統的壓縮檔。檔名中的 `<version>` 是去掉開頭 `v` 的版本號，`<arch>` 為 `amd64` 或 `arm64`。
+
+| 系統 | 壓縮檔 |
+| --- | --- |
+| Windows | `channelterm_<version>_windows_<arch>.zip` |
+| Linux | `channelterm_<version>_linux_<arch>.tar.gz` |
+| macOS | `channelterm_<version>_macos_<arch>.tar.gz` |
+
+使用同一版本的 `SHA256SUMS` 驗證壓縮檔，然後解壓縮。
+
+### 安裝
+
+在解壓縮目錄中執行對應系統的安裝命令，無須重新命名或安裝 Go。
+
+**Windows**
+
+```powershell
+.\channelterm.exe install
+```
+
+**Linux / macOS**
+
+```bash
+./channelterm install
+```
 
 開啟新的終端機，執行 `cterm version` 驗證安裝。目前的使用者可以使用 `channelterm` 或其簡寫 `cterm`。
 
 [從原始碼編譯](docs/getting-started/build.md) · [安裝選項](docs/reference/cli.md#install-and-uninstall)
 
-`cterm uninstall` 會移除安裝的命令和安裝程式新增的 PATH 項目，保留使用者資料。`cterm uninstall --purge` 經確認後還會刪除預設設定、裝置狀態及本機 HTTP 權杖。SSH 金鑰檔案和 AI 用戶端中的註冊項目仍會保留。
+### 解除安裝
+
+解除安裝會移除已安裝的命令和安裝程式新增的 PATH 項目，保留使用者資料。
+
+```bash
+cterm uninstall
+```
+
+如需一併刪除預設設定、裝置狀態和本機 HTTP 權杖，請執行以下命令並確認。SSH 金鑰檔案和 AI 用戶端中的註冊項目仍會保留。
+
+```bash
+cterm uninstall --purge
+```
 
 ## 快速開始
 

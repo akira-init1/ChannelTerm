@@ -87,19 +87,62 @@ root@board:~#
 
 ## 安装与卸载
 
-从 [Releases](https://github.com/akira-init1/ChannelTerm/releases) 下载对应系统的压缩包。文件名中的 `<version>` 是去掉开头 `v` 的版本号，`<arch>` 为 `amd64` 或 `arm64`。用同一版本的 `SHA256SUMS` 校验后解压，在解压目录中直接执行安装命令，无需改名或安装 Go。
+### 支持的平台
 
-| OS | 下载的压缩包 | 解压后的程序 | 安装命令 |
-| --- | --- | --- | --- |
-| Windows | `channelterm_<version>_windows_<arch>.zip` | `channelterm.exe` | `.\channelterm.exe install` |
-| Linux | `channelterm_<version>_linux_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
-| macOS | `channelterm_<version>_macos_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
+| 系统 | 最低版本 | 架构 |
+| --- | --- | --- |
+| Windows | 10 / Server 2016 | `amd64` · `arm64` |
+| Linux | 内核 3.2 | `amd64` |
+| Linux | 内核 3.7 | `arm64` |
+| macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
+
+表中的[最低版本](docs/development/building-and-testing.md#minimum-host-os-versions)适用于运行 ChannelTerm v0.5.0 的电脑。通过串口或 SSH 连接的开发板可以使用其他系统。
+
+### 下载
+
+从 [Releases](https://github.com/akira-init1/ChannelTerm/releases/latest) 下载对应系统的压缩包。文件名中的 `<version>` 是去掉开头 `v` 的版本号，`<arch>` 为 `amd64` 或 `arm64`。
+
+| 系统 | 压缩包 |
+| --- | --- |
+| Windows | `channelterm_<version>_windows_<arch>.zip` |
+| Linux | `channelterm_<version>_linux_<arch>.tar.gz` |
+| macOS | `channelterm_<version>_macos_<arch>.tar.gz` |
+
+用同一版本的 `SHA256SUMS` 校验压缩包，然后解压。
+
+### 安装
+
+在解压目录中执行对应系统的安装命令，无需改名或安装 Go。
+
+**Windows**
+
+```powershell
+.\channelterm.exe install
+```
+
+**Linux / macOS**
+
+```bash
+./channelterm install
+```
 
 打开新终端，运行 `cterm version` 验证安装。当前用户可以使用 `channelterm` 或它的简写 `cterm`。
 
 [从源码编译](docs/getting-started/build.md) · [安装选项](docs/reference/cli.md#install-and-uninstall)
 
-`cterm uninstall` 删除安装的命令和安装器添加的 PATH 项，保留用户数据。`cterm uninstall --purge` 经确认后还会删除默认配置、设备状态和本地 HTTP 令牌。SSH 密钥文件和 AI 客户端中的注册项仍会保留。
+### 卸载
+
+卸载命令会移除已安装的命令和安装器添加的 PATH 项，保留用户数据。
+
+```bash
+cterm uninstall
+```
+
+如需同时删除默认配置、设备状态和本地 HTTP 令牌，请执行以下命令并确认。SSH 密钥文件和 AI 客户端中的注册项仍会保留。
+
+```bash
+cterm uninstall --purge
+```
 
 ## 快速开始
 

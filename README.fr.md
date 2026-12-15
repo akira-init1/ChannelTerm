@@ -87,19 +87,62 @@ Lorsque Bash attend une commande, `terminal_exec` évite d’inscrire la command
 
 ## Installation et désinstallation
 
-Téléchargez l’archive adaptée à votre système depuis [Releases](https://github.com/akira-init1/ChannelTerm/releases). Dans le nom du fichier, `<version>` exclut le `v` initial et `<arch>` vaut `amd64` ou `arm64`. Vérifiez l’archive avec le fichier `SHA256SUMS` de la même version, puis décompressez-la. Lancez la commande d’installation dans le dossier extrait. Inutile de renommer le fichier ou d’installer Go.
+### Plateformes prises en charge
 
-| OS | Archive | Exécutable | Installation |
-| --- | --- | --- | --- |
-| Windows | `channelterm_<version>_windows_<arch>.zip` | `channelterm.exe` | `.\channelterm.exe install` |
-| Linux | `channelterm_<version>_linux_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
-| macOS | `channelterm_<version>_macos_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
+| Système | Version minimale | Architecture |
+| --- | --- | --- |
+| Windows | 10 / Server 2016 | `amd64` · `arm64` |
+| Linux | Noyau 3.2 | `amd64` |
+| Linux | Noyau 3.7 | `arm64` |
+| macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
+
+Les [versions minimales](docs/development/building-and-testing.md#minimum-host-os-versions) concernent l’ordinateur qui exécute ChannelTerm v0.5.0. La carte connectée peut utiliser un autre système d’exploitation.
+
+### Téléchargement
+
+Téléchargez l’archive adaptée à votre système depuis [Releases](https://github.com/akira-init1/ChannelTerm/releases/latest). Dans le nom du fichier, `<version>` exclut le `v` initial et `<arch>` vaut `amd64` ou `arm64`.
+
+| Système | Archive |
+| --- | --- |
+| Windows | `channelterm_<version>_windows_<arch>.zip` |
+| Linux | `channelterm_<version>_linux_<arch>.tar.gz` |
+| macOS | `channelterm_<version>_macos_<arch>.tar.gz` |
+
+Vérifiez l’archive avec le fichier `SHA256SUMS` de la même version, puis décompressez-la.
+
+### Installation
+
+Dans le dossier extrait, exécutez la commande correspondant à votre système. Inutile de renommer le fichier ou d’installer Go.
+
+**Windows**
+
+```powershell
+.\channelterm.exe install
+```
+
+**Linux / macOS**
+
+```bash
+./channelterm install
+```
 
 Ouvrez un nouveau terminal et lancez `cterm version`. Les commandes `channelterm` et `cterm` (forme courte) sont disponibles pour votre compte.
 
 [Compiler à partir des sources](docs/getting-started/build.md) · [Options d’installation](docs/reference/cli.md#install-and-uninstall)
 
-`cterm uninstall` supprime les commandes et l’entrée PATH ajoutées par l’installeur tout en conservant vos données. Après confirmation, `cterm uninstall --purge` efface aussi la configuration par défaut, l’état des appareils et le jeton HTTP local. Les fichiers de clés SSH et les inscriptions dans les clients IA sont conservés.
+### Désinstallation
+
+Supprimez les commandes et l’entrée PATH ajoutées par le programme d’installation. Vos données sont conservées.
+
+```bash
+cterm uninstall
+```
+
+Pour supprimer aussi la configuration par défaut, l’état des appareils et le jeton HTTP local, exécutez la commande suivante et confirmez. Les fichiers de clés SSH et les inscriptions dans les clients IA sont conservés.
+
+```bash
+cterm uninstall --purge
+```
 
 ## Démarrage rapide
 

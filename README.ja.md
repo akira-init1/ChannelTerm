@@ -87,19 +87,62 @@ Bash が入力待ちのときに `terminal_exec` を使うと、AI のコマン�
 
 ## インストールとアンインストール
 
-[Releases](https://github.com/akira-init1/ChannelTerm/releases) から OS に合うアーカイブをダウンロードします。ファイル名の `<version>` は先頭の `v` を除いたバージョン、`<arch>` は `amd64` または `arm64` です。同じリリースの `SHA256SUMS` で検証してから展開し、展開先でインストールコマンドを実行します。ファイル名の変更や Go のインストールは不要です。
+### 対応プラットフォーム
 
-| OS | アーカイブ | 展開後の実行ファイル | インストール |
-| --- | --- | --- | --- |
-| Windows | `channelterm_<version>_windows_<arch>.zip` | `channelterm.exe` | `.\channelterm.exe install` |
-| Linux | `channelterm_<version>_linux_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
-| macOS | `channelterm_<version>_macos_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
+| OS | 最低バージョン | アーキテクチャ |
+| --- | --- | --- |
+| Windows | 10 / Server 2016 | `amd64` · `arm64` |
+| Linux | カーネル 3.2 | `amd64` |
+| Linux | カーネル 3.7 | `arm64` |
+| macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
+
+表の[最低バージョン](docs/development/building-and-testing.md#minimum-host-os-versions)は ChannelTerm v0.5.0 を実行するコンピューターに適用されます。接続先のボードは別の OS でも構いません。
+
+### ダウンロード
+
+[Releases](https://github.com/akira-init1/ChannelTerm/releases/latest) から OS に合うアーカイブをダウンロードします。ファイル名の `<version>` は先頭の `v` を除いたバージョン、`<arch>` は `amd64` または `arm64` です。
+
+| OS | アーカイブ |
+| --- | --- |
+| Windows | `channelterm_<version>_windows_<arch>.zip` |
+| Linux | `channelterm_<version>_linux_<arch>.tar.gz` |
+| macOS | `channelterm_<version>_macos_<arch>.tar.gz` |
+
+同じリリースの `SHA256SUMS` でアーカイブを検証してから展開します。
+
+### インストール
+
+展開先で OS に合うコマンドを実行します。ファイル名の変更や Go のインストールは不要です。
+
+**Windows**
+
+```powershell
+.\channelterm.exe install
+```
+
+**Linux / macOS**
+
+```bash
+./channelterm install
+```
 
 新しい端末で `cterm version` を実行します。現在のユーザーは `channelterm` と短縮名 `cterm` の両方を使用できます。
 
 [ソースからビルド](docs/getting-started/build.md) · [インストールオプション](docs/reference/cli.md#install-and-uninstall)
 
-`cterm uninstall` はインストーラーが追加したコマンドと PATH の項目を削除し、ユーザーデータを残します。`cterm uninstall --purge` は確認後に既定の設定、デバイスの状態、ローカル HTTP トークンも削除します。SSH 鍵ファイルと AI クライアントの登録は残ります。
+### アンインストール
+
+インストーラーが追加したコマンドと PATH の項目を削除します。ユーザーデータは残ります。
+
+```bash
+cterm uninstall
+```
+
+既定の設定、デバイスの状態、ローカル HTTP トークンも削除するには、次のコマンドを実行して確認に応答します。SSH 鍵ファイルと AI クライアントの登録は残ります。
+
+```bash
+cterm uninstall --purge
+```
 
 ## クイックスタート
 

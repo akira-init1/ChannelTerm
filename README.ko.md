@@ -87,19 +87,62 @@ Bash가 입력을 기다릴 때 `terminal_exec`로 실행한 AI 명령은 현재
 
 ## 설치 및 제거
 
-[Releases](https://github.com/akira-init1/ChannelTerm/releases)에서 운영 체제에 맞는 압축 파일을 내려받으세요. 파일 이름에서 `<version>`은 앞의 `v`를 뺀 버전이며 `<arch>`는 `amd64` 또는 `arm64`입니다. 같은 릴리스의 `SHA256SUMS`로 검증한 뒤 압축을 풀고 해당 폴더에서 설치 명령을 실행하세요. 파일 이름을 바꾸거나 Go를 설치할 필요가 없습니다.
+### 지원 플랫폼
 
-| OS | 압축 파일 | 실행 파일 | 설치 명령 |
-| --- | --- | --- | --- |
-| Windows | `channelterm_<version>_windows_<arch>.zip` | `channelterm.exe` | `.\channelterm.exe install` |
-| Linux | `channelterm_<version>_linux_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
-| macOS | `channelterm_<version>_macos_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
+| 운영 체제 | 최소 버전 | 아키텍처 |
+| --- | --- | --- |
+| Windows | 10 / Server 2016 | `amd64` · `arm64` |
+| Linux | 커널 3.2 | `amd64` |
+| Linux | 커널 3.7 | `arm64` |
+| macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
+
+표의 [최소 버전](docs/development/building-and-testing.md#minimum-host-os-versions)은 ChannelTerm v0.5.0을 실행하는 컴퓨터에 적용됩니다. 연결된 보드는 다른 운영 체제를 사용해도 됩니다.
+
+### 다운로드
+
+[Releases](https://github.com/akira-init1/ChannelTerm/releases/latest)에서 운영 체제에 맞는 압축 파일을 내려받으세요. 파일 이름에서 `<version>`은 앞의 `v`를 뺀 버전이며 `<arch>`는 `amd64` 또는 `arm64`입니다.
+
+| 운영 체제 | 압축 파일 |
+| --- | --- |
+| Windows | `channelterm_<version>_windows_<arch>.zip` |
+| Linux | `channelterm_<version>_linux_<arch>.tar.gz` |
+| macOS | `channelterm_<version>_macos_<arch>.tar.gz` |
+
+같은 릴리스의 `SHA256SUMS`로 검증한 뒤 압축을 푸세요.
+
+### 설치
+
+압축을 푼 폴더에서 운영 체제에 맞는 명령을 실행하세요. 파일 이름을 바꾸거나 Go를 설치할 필요가 없습니다.
+
+**Windows**
+
+```powershell
+.\channelterm.exe install
+```
+
+**Linux / macOS**
+
+```bash
+./channelterm install
+```
 
 새 터미널에서 `cterm version`을 실행하세요. 현재 계정에서 `channelterm`과 단축 명령 `cterm`을 모두 사용할 수 있습니다.
 
 [소스에서 빌드](docs/getting-started/build.md) · [설치 옵션](docs/reference/cli.md#install-and-uninstall)
 
-`cterm uninstall`은 설치한 명령과 설치 프로그램이 추가한 PATH 항목을 제거하고 사용자 데이터는 유지합니다. `cterm uninstall --purge`는 확인 후 기본 설정, 장치 상태, 로컬 HTTP 토큰까지 삭제합니다. SSH 키 파일과 AI 클라이언트 등록 정보는 유지됩니다.
+### 제거
+
+설치된 명령과 설치 프로그램이 추가한 PATH 항목을 제거합니다. 사용자 데이터는 유지됩니다.
+
+```bash
+cterm uninstall
+```
+
+기본 설정, 장치 상태 및 로컬 HTTP 토큰까지 삭제하려면 다음 명령을 실행하고 확인하세요. SSH 키 파일과 AI 클라이언트 등록 정보는 유지됩니다.
+
+```bash
+cterm uninstall --purge
+```
 
 ## 빠른 시작
 

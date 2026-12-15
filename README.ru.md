@@ -87,19 +87,62 @@ root@board:~#
 
 ## Установка и удаление
 
-Скачайте архив для своей системы со страницы [Releases](https://github.com/akira-init1/ChannelTerm/releases). В имени файла `<version>` означает версию без начальной `v`, а `<arch>` — `amd64` или `arm64`. Сверьте контрольную сумму с `SHA256SUMS` из того же выпуска, распакуйте архив и выполните команду установки в полученном каталоге. Переименовывать файл и устанавливать Go не нужно.
+### Поддерживаемые платформы
 
-| OS | Архив | Исполняемый файл | Установка |
-| --- | --- | --- | --- |
-| Windows | `channelterm_<version>_windows_<arch>.zip` | `channelterm.exe` | `.\channelterm.exe install` |
-| Linux | `channelterm_<version>_linux_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
-| macOS | `channelterm_<version>_macos_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
+| Система | Минимальная версия | Архитектура |
+| --- | --- | --- |
+| Windows | 10 / Server 2016 | `amd64` · `arm64` |
+| Linux | Ядро 3.2 | `amd64` |
+| Linux | Ядро 3.7 | `arm64` |
+| macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
+
+[Минимальные версии](docs/development/building-and-testing.md#minimum-host-os-versions) указаны для компьютера, на котором работает ChannelTerm v0.5.0. На подключённой плате может быть другая ОС.
+
+### Скачивание
+
+Скачайте архив для своей системы со страницы [Releases](https://github.com/akira-init1/ChannelTerm/releases/latest). В имени файла `<version>` означает версию без начальной `v`, а `<arch>` — `amd64` или `arm64`.
+
+| Система | Архив |
+| --- | --- |
+| Windows | `channelterm_<version>_windows_<arch>.zip` |
+| Linux | `channelterm_<version>_linux_<arch>.tar.gz` |
+| macOS | `channelterm_<version>_macos_<arch>.tar.gz` |
+
+Сверьте контрольную сумму архива с `SHA256SUMS` из того же выпуска и распакуйте архив.
+
+### Установка
+
+В каталоге с распакованными файлами выполните команду для своей системы. Переименовывать файл и устанавливать Go не нужно.
+
+**Windows**
+
+```powershell
+.\channelterm.exe install
+```
+
+**Linux / macOS**
+
+```bash
+./channelterm install
+```
 
 Откройте новый терминал и выполните `cterm version`. Для вашей учётной записи доступна команда `channelterm` и её сокращённая форма `cterm`.
 
 [Сборка из исходного кода](docs/getting-started/build.md) · [Параметры установки](docs/reference/cli.md#install-and-uninstall)
 
-`cterm uninstall` удаляет команды и запись PATH, добавленные установщиком, и сохраняет ваши данные. После подтверждения `cterm uninstall --purge` также удаляет конфигурацию по умолчанию, состояние устройств и локальный токен HTTP. Файлы ключей SSH и регистрации в ИИ-клиентах сохраняются.
+### Удаление
+
+Удалите установленные команды и запись PATH, добавленную установщиком. Ваши данные сохранятся.
+
+```bash
+cterm uninstall
+```
+
+Чтобы также удалить конфигурацию по умолчанию, состояние устройств и локальный токен HTTP, выполните следующую команду и подтвердите удаление. Файлы ключей SSH и регистрации в ИИ-клиентах сохранятся.
+
+```bash
+cterm uninstall --purge
+```
 
 ## Быстрый старт
 

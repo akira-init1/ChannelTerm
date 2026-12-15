@@ -88,19 +88,62 @@ echo and history behavior.
 
 ## Install and uninstall
 
-Download the archive for your system from [Releases](https://github.com/akira-init1/ChannelTerm/releases). In the filename, `<version>` omits the leading `v` and `<arch>` is `amd64` or `arm64`. Verify it against `SHA256SUMS` from the same release, then extract it. Run the install command in that directory. No renaming or Go installation is needed.
+### Supported platforms
 
-| OS | Release archive | Executable | Install |
-| --- | --- | --- | --- |
-| Windows | `channelterm_<version>_windows_<arch>.zip` | `channelterm.exe` | `.\channelterm.exe install` |
-| Linux | `channelterm_<version>_linux_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
-| macOS | `channelterm_<version>_macos_<arch>.tar.gz` | `channelterm` | `./channelterm install` |
+| Platform | Minimum version | Architecture |
+| --- | --- | --- |
+| Windows | 10 / Server 2016 | `amd64` · `arm64` |
+| Linux | Kernel 3.2 | `amd64` |
+| Linux | Kernel 3.7 | `arm64` |
+| macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
+
+These [minimum versions](docs/development/building-and-testing.md#minimum-host-os-versions) apply to the computer running ChannelTerm v0.5.0. The connected board can run a different OS.
+
+### Download
+
+Download the archive for your system from [Releases](https://github.com/akira-init1/ChannelTerm/releases/latest). In the filename, `<version>` omits the leading `v` and `<arch>` is `amd64` or `arm64`.
+
+| Platform | Release archive |
+| --- | --- |
+| Windows | `channelterm_<version>_windows_<arch>.zip` |
+| Linux | `channelterm_<version>_linux_<arch>.tar.gz` |
+| macOS | `channelterm_<version>_macos_<arch>.tar.gz` |
+
+Verify the archive against `SHA256SUMS` from the same release, then extract it.
+
+### Install
+
+Run the command for your system in the extracted directory. You can use the executable as supplied, without installing Go.
+
+**Windows**
+
+```powershell
+.\channelterm.exe install
+```
+
+**Linux / macOS**
+
+```bash
+./channelterm install
+```
 
 Open a new terminal and run `cterm version`. The installer adds both `channelterm` and its short form `cterm` for your account.
 
 [Build from source](docs/getting-started/build.md) · [Installation options](docs/reference/cli.md#install-and-uninstall)
 
-`cterm uninstall` removes the commands and any PATH entry the installer added while keeping your data. After confirmation, `cterm uninstall --purge` also deletes the default configuration, device state and local HTTP token. SSH key files and AI client registrations remain.
+### Uninstall
+
+Remove the installed commands and the PATH entry added by the installer. Your data stays in place.
+
+```bash
+cterm uninstall
+```
+
+To also delete the default configuration, device state and local HTTP token, run the following command and confirm. SSH keys and AI client registrations are preserved.
+
+```bash
+cterm uninstall --purge
+```
 
 ## Quick start
 
