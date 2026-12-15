@@ -304,7 +304,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 An explicit `-i PATH` takes precedence over a matching binding. With neither, ChannelTerm uses the default key. If the default key is absent, the local terminal can prompt for a password when the server allows it. A missing bound key causes an error.
 
-`cterm list --transport ssh` shows live targets, saved bindings and the key for the next login. [SSH login and trust](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` shows live targets, saved bindings and the key for the next login. [SSH login and trust](docs/getting-started/ssh-terminal.md)
 
 ## File transfer
 

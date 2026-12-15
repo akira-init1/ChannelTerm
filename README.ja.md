@@ -303,7 +303,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 `-i PATH` で指定した鍵が接続先の関連付けより優先されます。どちらもなければ既定の鍵を使います。既定の鍵がなく、サーバーがパスワード認証を許可している場合は、ローカル端末でパスワードを入力できます。関連付けた鍵が見つからない場合はエラーになります。
 
-`cterm list --transport ssh` で接続中の宛先、保存した関連付け、次回ログインに使う鍵を確認できます。[SSH ログインとホストの検証](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` で接続中の宛先、保存した関連付け、次回ログインに使う鍵を確認できます。[SSH ログインとホストの検証](docs/getting-started/ssh-terminal.md)
 
 ## ファイル転送
 

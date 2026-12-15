@@ -72,11 +72,15 @@ use hex/base64 for ordinary reads during boot and preserve cursors across timeou
 
 ## Find a port
 
-Run `channelterm serial` to see detected ports and saved profiles without connecting.
-Saved profiles may refer to unplugged devices. For port names alone, use:
+Run `channelterm serial` or `channelterm serial list` in a terminal. Match the device name
+and USB ID to your adapter. The table shows saved aliases and baud rates alongside ports.
+A Session reference lets you use `attach` to join an existing connection.
+`Not detected` means the saved port was missing during the scan.
+
+For a local list of port names in a script, redirect the output:
 
 ```powershell
-channelterm serial list
+channelterm serial list > ports.txt
 ```
 
 Targets use the operating-system name shown by discovery: for example `COM8` on Windows,

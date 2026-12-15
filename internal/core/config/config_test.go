@@ -110,6 +110,29 @@ func TestUpdatePreservesConcurrentChanges(t *testing.T) {
 	}
 }
 
+func TestReadHTTPAuthTokenWithoutProvisioning(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "token")
+	if _, err := ReadHTTPAuthToken(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing token: %v", err)
+	}
+	for _, token := range []string{"invalid", strings.Repeat("A", 43)} {
+		if err := os.WriteFile(path, []byte(token+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ReadHTTPAuthToken(path)
+		if token == "invalid" {
+			if err == nil || got != "" {
+				t.Fatal("accepted malformed token")
+			}
+		} else if err != nil || got != token {
+			t.Fatalf("read token: %v", err)
+		}
+	}
+	if _, err := os.Stat(path + ".lock"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("read-only discovery created a lock: %v", err)
+	}
+}
+
 func TestLoadOrCreateHTTPAuthTokenPersistsOwnerOnlyCredential(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "http-auth-token")
 	first, err := LoadOrCreateHTTPAuthToken(path)

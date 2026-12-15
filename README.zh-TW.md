@@ -303,7 +303,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 命令列指定的 `-i PATH` 優先於目標繫結。兩者都沒有時，ChannelTerm 會使用預設金鑰。如果預設金鑰不存在且伺服器允許密碼登入，本機終端機可以提示輸入密碼。已繫結的金鑰檔案遺失時會直接報錯。
 
-`cterm list --transport ssh` 顯示線上目標、已儲存的繫結及下次登入使用的金鑰。[SSH 登入與主機驗證](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` 顯示線上目標、已儲存的繫結及下次登入使用的金鑰。[SSH 登入與主機驗證](docs/getting-started/ssh-terminal.md)
 
 ## 檔案傳輸
 

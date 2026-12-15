@@ -233,13 +233,27 @@ failure, and a filesystem write failure.
 
 ## `serial`
 
-With no arguments, `serial` lists locally detected port names and saved profiles with their
-configured ports and baud rates. It opens no port, creates no configuration file and never
-contacts a Host, even if there is only one device or profile. An existing `serial.default`
-triggers a migration hint. See [configuration migration](configuration.md#precedence-and-saving).
-`serial list` prints one operating-system port name per line, or a message when none are detected.
-It works without a Host or saved profile. A listed port may already be in use.
-Use plain `channelterm list` for the combined device, profile and shared Session overview.
+In a terminal, `serial` and `serial list` show detected ports, device descriptions and USB
+vendor/product IDs when available. Each saved profile gets its own row with the configured
+alias and baud rate. The rate describes the profile and can differ from a running Session.
+For ports without a profile, the alias comes from an open Session label if available.
+`Not detected` keeps saved profiles visible when their port is missing. A detected port may
+already be in use. A legacy `serial.default` still triggers a
+[migration hint](configuration.md#precedence-and-saving).
+
+The overview checks the existing default local Host for open shared Sessions and suggests
+`attach` when a reference is available. It never opens a port, starts a Host or creates
+configuration or credentials. If the snapshot is unavailable, only local results are shown.
+Use [list](#list) for a different Host, filters or JSON.
+
+The serial and SSH tables group the `Connect` and optional `Attach` hints together,
+with one blank line before and after the group. In compatible terminals at least
+44 columns wide, an indented guide runs from the title to the last hint, leaving the
+left edge clear for the shell prompt. Narrow windows and redirected output omit the guide.
+
+When piped or redirected, `serial list` still prints one operating-system port name per line
+or a message if none are detected. It skips configuration and Host discovery in this mode.
+Redirect bare `serial` to capture the full table without colors.
 
 ```text
 channelterm serial
@@ -399,9 +413,22 @@ operator commands. Neither changes a board or creates a Session.
 
 ## `ssh`
 
-Open an interactive SSH shell on the shared local Host, or use `--private` for a window-owned connection.
+Run `ssh` or `ssh list` to show known targets without logging in or probing boards.
+`Open` rows show shared Sessions on the default local Host, their references and optional
+labels. `Saved` rows come from local key bindings without a confirmed open Session. A binding
+and an open Session for the same account, host and port share one row. If the Host snapshot
+is unavailable, the table shows local bindings and omits the active count. Private shells
+and login history are excluded.
+
+`KEY` shows the next login's configured key name. An unbound target shows `default` for
+`ChannelTerm_ed25519`. Listing does not open a key file, provision credentials or start a Host.
+Use [list --transport ssh](#list) for explicit Host selection, filters or JSON.
+
+Supply `USER@HOST` to open an interactive shell on the shared local Host, or add `--private` for
+a window-owned connection.
 
 ```bash
+channelterm ssh [list]
 channelterm ssh USER@HOST [options]
 channelterm ssh user@host.example --identity /path/to/private-key --port 2222
 ```

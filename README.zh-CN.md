@@ -303,7 +303,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 命令行指定的 `-i PATH` 优先于目标绑定。两者都没有时，ChannelTerm 使用默认密钥。如果默认密钥不存在且服务器允许密码登录，本地终端可以提示输入密码。已绑定的密钥文件缺失时会直接报错。
 
-`cterm list --transport ssh` 显示在线目标、已保存的绑定以及下次登录使用的密钥。[SSH 登录与主机验证](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` 显示在线目标、已保存的绑定以及下次登录使用的密钥。[SSH 登录与主机验证](docs/getting-started/ssh-terminal.md)
 
 ## 文件传输
 

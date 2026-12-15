@@ -205,7 +205,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "  rsp-client Connect external GDB to an authenticated RSP bridge")
 		fmt.Fprintln(output, "  serial  List local ports and saved profiles, or open a shared or private serial port")
 		fmt.Fprintln(output, "  setup   Prepare and display a ChannelTerm SSH login key")
-		fmt.Fprintln(output, "  ssh     Open and share an SSH interactive shell")
+		fmt.Fprintln(output, "  ssh     Open and share an SSH interactive shell, or list known targets")
 		fmt.Fprintln(output, "  sftp    Transfer files and manage remote files over SFTP")
 		fmt.Fprintln(output, "  scp     Transfer files using the legacy SCP protocol")
 		fmt.Fprintln(output, "  uninstall Remove the current-user ChannelTerm installation")
@@ -596,6 +596,10 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 // use. The environment override supports remote Hosts without copying their
 // token into the caller's default local credential file.
 func loadHTTPAuthToken() (string, error) {
+	return resolveHTTPAuthToken(config.LoadOrCreateHTTPAuthToken)
+}
+
+func resolveHTTPAuthToken(load func(string) (string, error)) (string, error) {
 	if token := strings.TrimSpace(os.Getenv(httpAuthTokenEnvVar)); token != "" {
 		if strings.ContainsAny(token, "\r\n \t") {
 			return "", fmt.Errorf("%s must not contain whitespace", httpAuthTokenEnvVar)
@@ -606,7 +610,7 @@ func loadHTTPAuthToken() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return config.LoadOrCreateHTTPAuthToken(path)
+	return load(path)
 }
 
 // normalizeMCPPath validates the endpoint mounted for the HTTP MCP handler.
@@ -903,7 +907,8 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		fmt.Fprintln(output, "       channelterm serial list")
 		fmt.Fprintln(output, "       channelterm serial [--profile NAME] [--port PORT] [options]")
 		fmt.Fprintln(output, "serial COM8 or serial imx6ull (saved profile) opens or reuses a shared Session. Add --private for a local connection.")
-		fmt.Fprintln(output, "serial lists detected ports and saved profiles without connecting. serial list shows port names only.")
+		fmt.Fprintln(output, "serial lists detected ports and saved profiles without connecting. serial list shows the same table in a terminal.")
+		fmt.Fprintln(output, "Both check the existing local Host for shared Sessions. Piping serial list keeps port names only.")
 		fmt.Fprintln(output, "The flag-first --port and --profile forms keep their private behavior.")
 		fmt.Fprintln(output, "Use serial PORT --help for target options, including --endpoint and --label.")
 		fmt.Fprintln(output)

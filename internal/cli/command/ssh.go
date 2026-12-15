@@ -19,10 +19,24 @@ import (
 	"golang.org/x/term"
 )
 
-// runSSH selects the persistent shared Host, a private in-process Session,
-// or an explicitly requested standalone listening address.
+// runSSH handles inventory and key management before parsing login options.
 func runSSH(ctx context.Context, args []string, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
-	if len(args) > 0 && args[0] == "key" {
+	if len(args) == 0 || args[0] == "list" {
+		if len(args) > 1 {
+			if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+				_, err := fmt.Fprintln(output, "Usage: channelterm ssh [list]\nShow shared SSH Sessions and saved key bindings without logging in.")
+				return err
+			}
+			return fmt.Errorf("unexpected ssh list argument %q", args[1])
+		}
+		if interrupts != nil {
+			var stop context.CancelFunc
+			ctx, stop = cancelOnInterrupt(ctx, interrupts)
+			defer stop()
+		}
+		return runSSHOverview(ctx, output, overviewSources())
+	}
+	if args[0] == "key" {
 		return runSSHKeyBinding(args[1:], output)
 	}
 	flags := flag.NewFlagSet("ssh", flag.ContinueOnError)
@@ -47,6 +61,8 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	highlight := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm ssh USER@HOST [options]")
+		fmt.Fprintln(output, "       channelterm ssh [list]")
+		fmt.Fprintln(output, "ssh and ssh list show shared Sessions, saved bindings and next login keys without logging in.")
 		fmt.Fprintln(output, "Open or reuse a shared SSH shell. New logins support key or password authentication.")
 		fmt.Fprintln(output, "To join from another terminal, copy the attach command printed after connecting.")
 		fmt.Fprintln(output, "By default SSH joins the persistent local Host. Ctrl+] q detaches this window.")

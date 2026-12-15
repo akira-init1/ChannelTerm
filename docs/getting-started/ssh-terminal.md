@@ -77,13 +77,14 @@ The output depends on the remote system. To join in a second terminal, copy the 
 `Attach:` from the first window. For example, if the default Host assigned `SSH-2`:
 
 ```bash
+channelterm ssh list
 channelterm attach SSH-2 --endpoint http://127.0.0.1:37099/mcp
-channelterm list --transport ssh
 ```
 
-Run `list` before attaching or from a third terminal. The SSH list shows each known account,
-host and port alongside its configured login key. Saved bindings appear even when the board is
-offline. Add `--long` to find the Session reference for `attach`. Both clients see the same retained terminal
+Run `ssh list` or just `ssh` before attaching. Use the reference on an `Open` row.
+A `Saved` row shows a configured login destination, which may be offline. The key column
+describes the next login. For other Hosts, use `list --transport ssh --long --endpoint URL`.
+Both clients see the same retained terminal
 bytes and future output. Writes are serialized by the existing Session, but this does not
 coordinate concurrent commands or remote shell state.
 

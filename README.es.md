@@ -304,7 +304,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 La opción `-i PATH` tiene prioridad sobre una asociación coincidente. Si no se indica ninguna de las dos, ChannelTerm usa la clave predeterminada. Si falta, el terminal local puede pedir una contraseña cuando el servidor lo permite. Si falta una clave asociada, se produce un error.
 
-`cterm list --transport ssh` muestra destinos activos, asociaciones guardadas y la clave del próximo inicio de sesión. [Acceso SSH y verificación del servidor](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` muestra destinos activos, asociaciones guardadas y la clave del próximo inicio de sesión. [Acceso SSH y verificación del servidor](docs/getting-started/ssh-terminal.md)
 
 ## Transferencia de archivos
 

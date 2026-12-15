@@ -50,6 +50,7 @@ The SSH Session endpoint is `user@host:port`, or `user@[IPv6]:port`, including t
 This exact string and transport `ssh` determine reuse within one Manager.
 `SSH-1` is a live Session reference accepted by `attach`, never a destination for `ssh`.
 
+[`cterm ssh list`](cli.md#ssh) shows references and labels for open Sessions on the default local Host.
 [`cterm list --transport ssh`](cli.md#list) combines the selected Host's live shared SSH Sessions
 with saved destinations from the local `[ssh.bindings]` table. Each account, host and port appears
 once. A saved binding alone does not mean the device is online. `KEY` shows the configured key

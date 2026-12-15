@@ -303,7 +303,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 `-i PATH`로 지정한 키가 대상에 연결된 키보다 우선합니다. 둘 다 없으면 기본 키를 사용합니다. 기본 키가 없고 서버가 암호 인증을 허용하면 로컬 터미널에서 암호를 입력할 수 있습니다. 대상에 연결된 키가 없으면 오류가 발생합니다.
 
-`cterm list --transport ssh`는 활성 대상, 저장된 연결 정보와 다음 로그인에 사용할 키를 표시합니다. [SSH 로그인 및 호스트 확인](docs/getting-started/ssh-terminal.md)
+`cterm ssh list`는 활성 대상, 저장된 연결 정보와 다음 로그인에 사용할 키를 표시합니다. [SSH 로그인 및 호스트 확인](docs/getting-started/ssh-terminal.md)
 
 ## 파일 전송
 

@@ -304,7 +304,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 Ein explizites `-i PATH` hat Vorrang vor einer passenden Zuordnung. Ohne beides verwendet ChannelTerm den Standardschlüssel. Fehlt dieser, kann das lokale Terminal nach einem Passwort fragen, sofern der Server dies zulässt. Fehlt dagegen ein zugeordneter Schlüssel, schlägt die Anmeldung fehl.
 
-`cterm list --transport ssh` zeigt aktive Ziele, gespeicherte Zuordnungen und den Schlüssel für die nächste Anmeldung. [SSH-Anmeldung und Hostprüfung](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` zeigt aktive Ziele, gespeicherte Zuordnungen und den Schlüssel für die nächste Anmeldung. [SSH-Anmeldung und Hostprüfung](docs/getting-started/ssh-terminal.md)
 
 ## Dateiübertragung
 

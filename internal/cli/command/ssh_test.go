@@ -297,7 +297,7 @@ func TestSSHCommandHelpAndValidation(t *testing.T) {
 		args    []string
 		message string
 	}{
-		{nil, "exactly one"},
+		{[]string{"-p", "2222"}, "exactly one"},
 		{[]string{"host"}, "USER@HOST"},
 		{[]string{"user@host", "extra"}, "exactly one"},
 		{[]string{"user@host", "--port", "0"}, "port"},

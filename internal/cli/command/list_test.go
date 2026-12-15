@@ -348,10 +348,7 @@ func TestRunListKeepsLocalResultsWhenMCPIsOffline(t *testing.T) {
 }
 
 func TestSerialOverviewReadOnly(t *testing.T) {
-	home := t.TempDir()
-	for _, key := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME"} {
-		t.Setenv(key, home)
-	}
+	isolateOverview(t)
 	path, err := config.DefaultPath()
 	if err != nil {
 		t.Fatal(err)
@@ -380,7 +377,7 @@ func TestSerialOverviewReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := strings.Join(strings.Fields(out.String()), " ")
-	for _, want := range []string{"Detected ports: COM8, COM10", "PROFILE PORT BAUD backup COM9 115200 lab COM8 9600", "serial.default is ignored", "serial --profile NAME"} {
+	for _, want := range []string{"Serial Ports 2 detected", "PORT DEVICE VID:PID ALIAS BAUD SESSION", "COM8 - - lab 9600 - COM10 - - - - - COM9 Not detected - backup 115200 -", "serial.default is ignored", "serial --profile NAME"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("overview %q missing %q", got, want)
 		}
@@ -388,7 +385,7 @@ func TestSerialOverviewReadOnly(t *testing.T) {
 	if data, err := os.ReadFile(path); err != nil || string(data) != legacy {
 		t.Fatalf("legacy file changed: %q, %v", data, err)
 	}
-	if got := serialDisplayValue("lab\x1b[2J\n"); strings.ContainsAny(got, "\x1b\n") {
+	if got := overviewValue("lab\x1b[2J\n"); strings.ContainsAny(got, "\x1b\n") {
 		t.Errorf("unsafe profile name: %q", got)
 	}
 	out.Reset()
