@@ -159,7 +159,7 @@ Elige un comando según tu sistema, ajusta el puerto y la velocidad de la placa 
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-Pulsa `Ctrl+] q` para salir de la ventana. Con `cterm serial imx6ull` puedes volver a la sesión o conectar de nuevo. Guardar el alias deja `default` intacto. Añade `--private` para una conexión privada.
+Pulsa `Ctrl+] q` para salir de la ventana. Usa `cterm serial` para ver los puertos detectados y los perfiles guardados. Con `cterm serial imx6ull` puedes volver a la sesión o conectar de nuevo. Añade `--private` para abrir un puerto libre sin compartirlo.
 
 ```text
 imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu

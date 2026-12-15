@@ -165,6 +165,9 @@ func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialReques
 	}
 	profile = config.ApplySerialOverrides(profile, request.Overrides)
 	if err := config.RequireSerialPort(profile); err != nil {
+		if strings.TrimSpace(request.Profile) == "" && strings.TrimSpace(file.Serial.Default) != "" {
+			return OpenSerialResult{}, fmt.Errorf("%w: serial.default is ignored, specify a port or profile explicitly", err)
+		}
 		return OpenSerialResult{}, err
 	}
 	if strings.TrimSpace(request.Save) != "" {

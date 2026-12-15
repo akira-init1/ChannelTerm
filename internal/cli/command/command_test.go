@@ -516,6 +516,7 @@ func TestRunSerialHelp(t *testing.T) {
 		t.Errorf("output = %q, want serial usage", output.String())
 	}
 	for _, explanation := range []string{
+		"serial lists detected ports and saved profiles without connecting.",
 		"By default, connecting does not send any characters to the serial device.",
 		"Use --wake when an already-open shell has no output prompt.",
 	} {
@@ -528,7 +529,7 @@ func TestRunSerialHelp(t *testing.T) {
 func TestRunSerialResolvesProfilesAndCLIOverrides(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	file := config.File{Serial: config.Serial{
-		Default: "imx6ull",
+		Default: "zynq",
 		Profiles: map[string]config.SerialProfile{
 			"imx6ull": {Port: "/dev/ttyUSB0", BaudRate: 115200},
 			"zynq":    {Port: "/dev/ttyUSB1", BaudRate: 57600, DataBits: 7, Parity: "even", StopBits: "2"},
@@ -543,7 +544,7 @@ func TestRunSerialResolvesProfilesAndCLIOverrides(t *testing.T) {
 		args []string
 		want serialtransport.Config
 	}{
-		{name: "default profile", args: []string{"serial", "--config", path}, want: serialtransport.Config{Port: "/dev/ttyUSB0", BaudRate: 115200, DataBits: 8, Parity: serialtransport.ParityNone, StopBits: serialtransport.StopBitsOne, FlowControl: serialtransport.FlowControlNone}},
+		{name: "explicit port ignores legacy profile", args: []string{"serial", "--config", path, "--port", "/dev/ttyUSB0"}, want: serialtransport.Config{Port: "/dev/ttyUSB0", BaudRate: 115200, DataBits: 8, Parity: serialtransport.ParityNone, StopBits: serialtransport.StopBitsOne, FlowControl: serialtransport.FlowControlNone}},
 		{name: "selected profile with CLI baud", args: []string{"serial", "--config", path, "--profile", "zynq", "--baud", "9600"}, want: serialtransport.Config{Port: "/dev/ttyUSB1", BaudRate: 9600, DataBits: 7, Parity: serialtransport.ParityEven, StopBits: serialtransport.StopBitsTwo, FlowControl: serialtransport.FlowControlNone}},
 	}
 	for _, tt := range tests {
@@ -563,6 +564,20 @@ func TestRunSerialResolvesProfilesAndCLIOverrides(t *testing.T) {
 				t.Errorf("serial configuration = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRunSerialLegacyDefaultNeedsExplicitTarget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[serial]\ndefault = 'board'\n[serial.profiles.board]\nport = 'COM8'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := runWithIO(context.Background(), []string{"serial", "--config", path}, strings.NewReader(""), io.Discard, func(serialtransport.Config) (cliSession, error) {
+		t.Fatal("opened the legacy default")
+		return nil, nil
+	})
+	if !errors.Is(err, config.ErrSerialPortRequired) || !strings.Contains(err.Error(), "serial.default") || !strings.Contains(err.Error(), "--profile NAME") {
+		t.Fatalf("missing migration guidance: %v", err)
 	}
 }
 

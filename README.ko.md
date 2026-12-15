@@ -158,7 +158,7 @@ cterm uninstall --purge
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-`Ctrl+] q`로 현재 창을 분리하세요. `cterm serial imx6ull`을 실행하면 기존 세션에 참여하거나 다시 연결합니다. 저장해도 `default`는 바뀌지 않습니다. 공유하지 않으려면 `--private`를 추가하세요.
+`Ctrl+] q`로 현재 창을 분리하세요. `cterm serial`로 감지된 포트와 저장된 프로필을 확인한 뒤 `cterm serial imx6ull`로 기존 세션에 참여하거나 다시 연결하세요. 비어 있는 포트를 공유하지 않고 사용하려면 `--private`를 추가하세요.
 
 ```text
 imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu

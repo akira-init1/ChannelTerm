@@ -72,7 +72,8 @@ use hex/base64 for ordinary reads during boot and preserve cursors across timeou
 
 ## Find a port
 
-List currently detected serial targets without querying MCP:
+Run `channelterm serial` to see detected ports and saved profiles without connecting.
+Saved profiles may refer to unplugged devices. For port names alone, use:
 
 ```powershell
 channelterm serial list

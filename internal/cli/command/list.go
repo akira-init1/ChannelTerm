@@ -7,12 +7,16 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
+	"unicode"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -84,6 +88,62 @@ type listReport struct {
 	MCP        listMCPStatus `json:"mcp"`
 	Items      []listItem    `json:"items"`
 	bindingErr error         // Report incomplete SSH inventory after writing usable rows.
+}
+
+// runSerialOverview is local and read-only. A saved port can be unplugged,
+// and a detected port can be busy, so keep the two sources distinct.
+func runSerialOverview(ctx context.Context, output io.Writer, discover func(context.Context) ([]serialtransport.Port, error)) error {
+	ports, err := discover(ctx)
+	if err != nil {
+		return fmt.Errorf("list local serial ports: %w", err)
+	}
+	sources := listSources{configPath: config.DefaultPath, loadConfig: config.Load}
+	file, err := sources.readConfig("")
+	if err != nil {
+		return err
+	}
+	var text strings.Builder
+	names := make([]string, 0, len(ports))
+	for _, port := range ports {
+		names = append(names, serialDisplayValue(port.Name))
+	}
+	if len(names) == 0 {
+		text.WriteString("No serial ports detected.\n")
+	} else {
+		fmt.Fprintln(&text, "Detected ports:", strings.Join(names, ", "))
+	}
+	if len(file.Serial.Profiles) == 0 {
+		text.WriteString("No saved serial profiles.\n")
+	} else {
+		table := tabwriter.NewWriter(&text, 0, 0, 2, ' ', 0)
+		fmt.Fprintln(table, "\nPROFILE\tPORT\tBAUD")
+		for _, name := range slices.Sorted(maps.Keys(file.Serial.Profiles)) {
+			profile, err := file.ResolveSerial(name)
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(table, "%s\t%s\t%d\n", serialDisplayValue(name), serialDisplayValue(profile.Port), profile.BaudRate)
+		}
+		if err := table.Flush(); err != nil {
+			return err
+		}
+	}
+	if strings.TrimSpace(file.Serial.Default) != "" {
+		text.WriteString("\nLegacy serial.default is ignored. For a private connection use channelterm serial --profile NAME.\n")
+	}
+	text.WriteString("\nConnect by port:  channelterm serial PORT\nConnect by name:  channelterm serial NAME\n")
+	return writeAll(output, []byte(text.String()))
+}
+
+// Keep control characters in device or profile names out of the terminal.
+func serialDisplayValue(value string) string {
+	if strings.TrimSpace(value) == "" {
+		return "-"
+	}
+	if strings.IndexFunc(value, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+		return strconv.Quote(value)
+	}
+	return value
 }
 
 // runSerialPortList enumerates the operating system's serial ports without

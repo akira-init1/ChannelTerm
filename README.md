@@ -159,7 +159,7 @@ Use the port for your system and the board’s baud rate. Run one command to sav
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-Press `Ctrl+] q` to detach. Run `cterm serial imx6ull` to rejoin or reconnect. Saving leaves `default` unchanged. Add `--private` to open a free port without sharing it.
+Press `Ctrl+] q` to detach. Run `cterm serial` to see detected ports and saved profiles, then `cterm serial imx6ull` to rejoin or reconnect. Add `--private` to open a free port without sharing it.
 
 ```text
 imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu

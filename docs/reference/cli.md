@@ -233,12 +233,16 @@ failure, and a filesystem write failure.
 
 ## `serial`
 
-List the serial ports detected on this computer or open a terminal on one of them.
+With no arguments, `serial` lists locally detected port names and saved profiles with their
+configured ports and baud rates. It opens no port, creates no configuration file and never
+contacts a Host, even if there is only one device or profile. An existing `serial.default`
+triggers a migration hint. See [configuration migration](configuration.md#precedence-and-saving).
 `serial list` prints one operating-system port name per line, or a message when none are detected.
 It works without a Host or saved profile. A listed port may already be in use.
 Use plain `channelterm list` for the combined device, profile and shared Session overview.
 
 ```text
+channelterm serial
 channelterm serial list
 channelterm serial PORT|NAME [--private] [options]
 channelterm serial [--profile NAME] [--port PORT] [options]
@@ -267,7 +271,7 @@ selected profile. Reuse preserves the original name and settings. See [shared Se
 | `--highlight` | true | Style plain text; use `--highlight=false` to disable it. |
 | `--profile` | none | Named profile from the selected TOML file. |
 | `--config` | default path | Alternate TOML configuration path. Missing files are created for an opening workflow. |
-| `--save` | none | Saves resolved settings under a non-empty profile name before opening without selecting a default. |
+| `--save` | none | Saves resolved settings under a non-empty profile name before opening. |
 | `--help`, `-h` | false | Print command help without opening a port. |
 
 Private connection lifecycle:

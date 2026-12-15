@@ -158,7 +158,7 @@ cterm uninstall --purge
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-Нажмите `Ctrl+] q`, чтобы отсоединить окно. Команда `cterm serial imx6ull` вернёт вас в сеанс или откроет соединение заново. Значение `default` при сохранении не меняется. Для частного подключения добавьте `--private`.
+Нажмите `Ctrl+] q`, чтобы отсоединить окно. Команда `cterm serial` покажет обнаруженные порты и сохранённые профили. Выполните `cterm serial imx6ull`, чтобы вернуться в сеанс или подключиться заново. Добавьте `--private`, чтобы открыть свободный порт без общего доступа.
 
 ```text
 imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu

@@ -21,11 +21,13 @@ var (
 	ErrSerialPortRequired = errors.New("serial port is required")
 )
 
-// Serial contains named serial connection profiles and an optional default.
+// Serial contains named serial connection profiles.
 //
 // It is connection configuration only. It does not contain presentation
 // preferences or own a live serial Transport.
 type Serial struct {
+	// Deprecated: Default is retained for legacy TOML round trips and
+	// migration guidance only. It never selects a profile.
 	Default  string                   `toml:"default,omitempty"`
 	Profiles map[string]SerialProfile `toml:"profiles,omitempty"`
 }
@@ -57,17 +59,12 @@ type SerialOverrides struct {
 	Wake        *bool
 }
 
-// ResolveSerial selects a named profile, or the configured default when name is
-// empty, and applies built-in serial defaults to omitted profile fields.
-//
-// With neither a requested nor configured name, it returns only the built-in
-// serial defaults. It reads only Serial and never consults Preferences.
+// ResolveSerial applies the explicitly named profile over built-in settings.
+// Without a name, even an explicit port must not inherit a different board's
+// settings or send its wake character.
 func (file File) ResolveSerial(name string) (SerialProfile, error) {
 	profile := builtinSerialProfile()
 	name = strings.TrimSpace(name)
-	if name == "" {
-		name = strings.TrimSpace(file.Serial.Default)
-	}
 	if name == "" {
 		return profile, nil
 	}
@@ -79,8 +76,6 @@ func (file File) ResolveSerial(name string) (SerialProfile, error) {
 }
 
 // SaveSerialProfile stores a resolved serial profile under name.
-//
-// Saving a profile never selects or replaces the user's explicit default.
 func (file *File) SaveSerialProfile(name string, profile SerialProfile) {
 	if file.Serial.Profiles == nil {
 		file.Serial.Profiles = make(map[string]SerialProfile)

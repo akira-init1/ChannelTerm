@@ -158,7 +158,7 @@ Choisissez une commande selon votre système et adaptez le port et le débit de 
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-Appuyez sur `Ctrl+] q` pour détacher la fenêtre. `cterm serial imx6ull` rejoint la session ou rétablit la connexion. L’enregistrement laisse `default` inchangé. Pour une connexion privée, ajoutez `--private`.
+Appuyez sur `Ctrl+] q` pour détacher la fenêtre. Utilisez `cterm serial` pour afficher les ports détectés et les profils enregistrés, puis `cterm serial imx6ull` pour rejoindre la session ou vous reconnecter. Ajoutez `--private` pour ouvrir un port libre sans le partager.
 
 ```text
 imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu

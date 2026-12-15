@@ -347,6 +347,59 @@ func TestRunListKeepsLocalResultsWhenMCPIsOffline(t *testing.T) {
 	}
 }
 
+func TestSerialOverviewReadOnly(t *testing.T) {
+	home := t.TempDir()
+	for _, key := range []string{"APPDATA", "XDG_CONFIG_HOME", "HOME"} {
+		t.Setenv(key, home)
+	}
+	path, err := config.DefaultPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	none := func(context.Context) ([]serialtransport.Port, error) { return nil, nil }
+	if err := runSerialOverview(context.Background(), &out, none); err != nil ||
+		!strings.Contains(out.String(), "No serial ports detected.") || !strings.Contains(out.String(), "No saved serial profiles.") {
+		t.Fatalf("empty overview = %q, %v", out.String(), err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("overview created configuration: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const legacy = "[serial]\ndefault = 'lab'\n[serial.profiles.lab]\nport = 'COM8'\nbaud = 9600\n[serial.profiles.backup]\nport = 'COM9'\n"
+	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	err = runSerialOverview(context.Background(), &out, func(context.Context) ([]serialtransport.Port, error) {
+		return []serialtransport.Port{{Name: "COM8"}, {Name: "COM10"}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(strings.Fields(out.String()), " ")
+	for _, want := range []string{"Detected ports: COM8, COM10", "PROFILE PORT BAUD backup COM9 115200 lab COM8 9600", "serial.default is ignored", "serial --profile NAME"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("overview %q missing %q", got, want)
+		}
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != legacy {
+		t.Fatalf("legacy file changed: %q, %v", data, err)
+	}
+	if got := serialDisplayValue("lab\x1b[2J\n"); strings.ContainsAny(got, "\x1b\n") {
+		t.Errorf("unsafe profile name: %q", got)
+	}
+	out.Reset()
+	if err := os.WriteFile(path, []byte("[broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runSerialOverview(context.Background(), &out, none); err == nil || out.Len() != 0 {
+		t.Fatalf("invalid config: %q, %v", out.String(), err)
+	}
+}
+
 func TestSerialListLocalPortNames(t *testing.T) {
 	scanErr := errors.New("enumeration failed")
 	for _, tc := range []struct {

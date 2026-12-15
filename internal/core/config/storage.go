@@ -197,4 +197,4 @@ func writeFileAtomically(path string, data []byte, mode os.FileMode) (err error)
 	return syncDirectory(directory)
 }
 
-const defaultTemplate = "# ChannelTerm configuration.\n# Add named serial profiles before connecting without --port.\n\n[serial]\n# default = \"profile-name\"\n\n[connection]\n# default_policy = \"ask\"\n"
+const defaultTemplate = "# ChannelTerm configuration.\n# Use channelterm serial to list ports and saved profiles.\n\n[serial]\n\n[connection]\n# default_policy = \"ask\"\n"

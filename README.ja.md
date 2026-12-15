@@ -158,7 +158,7 @@ OS に合ったコマンドを 1 つ選び、ポートとボーレートをボ�
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-`Ctrl+] q` で端末を切り離し、`cterm serial imx6ull` で元のセッションに参加するか再接続します。保存しても `default` は変わりません。共有しない場合は `--private` を付けます。
+`Ctrl+] q` で端末を切り離します。`cterm serial` で検出されたポートと保存済みのプロファイルを確認し、`cterm serial imx6ull` で元のセッションに参加するか再接続します。空いているポートを共有せずに使う場合は `--private` を付けます。
 
 ```text
 imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu

@@ -29,7 +29,7 @@ func TestLoadOrCreateCreatesMinimalTemplateOnlyOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
-	if !strings.Contains(string(before), "[serial]") {
+	if !strings.Contains(string(before), "[serial]") || strings.Contains(string(before), "default =") {
 		t.Errorf("template = %q, want serial section", before)
 	}
 	if !strings.Contains(string(before), "[connection]") {
@@ -210,7 +210,7 @@ func TestLoadResolvesConnectionPolicyAndRejectsInvalidValue(t *testing.T) {
 	}
 }
 
-func TestLoadResolvesDefaultAndMultipleProfiles(t *testing.T) {
+func TestLoadIgnoresLegacyDefaultAndResolvesExplicitProfiles(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	content := `[serial]
 default = "imx6ull"
@@ -235,12 +235,15 @@ wake = true
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	defaultProfile, err := file.ResolveSerial("")
-	if err != nil {
-		t.Fatalf("ResolveSerial(default) error = %v", err)
+	for _, legacy := range []string{"imx6ull", "zynq", "missing"} {
+		file.Serial.Default = legacy
+		if got, err := file.ResolveSerial(""); err != nil || got != builtinSerialProfile() {
+			t.Fatalf("implicit profile with legacy default %q = %+v, %v", legacy, got, err)
+		}
 	}
-	if defaultProfile.Port != "/dev/ttyUSB0" || defaultProfile.BaudRate != 115200 || defaultProfile.DataBits != 8 || defaultProfile.Parity != "none" || defaultProfile.StopBits != "1" || defaultProfile.FlowControl != "none" {
-		t.Errorf("default profile = %+v, want imx6ull with 8-N-1 defaults", defaultProfile)
+	imx, err := file.ResolveSerial("imx6ull")
+	if err != nil || imx.Port != "/dev/ttyUSB0" || imx.BaudRate != 115200 || imx.DataBits != 8 || imx.Parity != "none" || imx.StopBits != "1" || imx.FlowControl != "none" {
+		t.Errorf("explicit profile = %+v, %v, want imx6ull with 8-N-1 defaults", imx, err)
 	}
 	zynq, err := file.ResolveSerial("zynq")
 	if err != nil {
@@ -273,7 +276,7 @@ baud = 57600
 	if file.Preferences != DefaultPreferences() {
 		t.Errorf("Preferences = %#v, want default %#v", file.Preferences, DefaultPreferences())
 	}
-	profile, err := file.ResolveSerial("")
+	profile, err := file.ResolveSerial("board")
 	if err != nil {
 		t.Fatalf("ResolveSerial() error = %v", err)
 	}
@@ -291,11 +294,11 @@ func TestResolveSerialDoesNotDependOnPreferences(t *testing.T) {
 			"board": {Port: "COM12", BaudRate: 38400},
 		},
 	}
-	withoutPreferences, err := (File{Serial: serial}).ResolveSerial("")
+	withoutPreferences, err := (File{Serial: serial}).ResolveSerial("board")
 	if err != nil {
 		t.Fatalf("ResolveSerial() without preferences error = %v", err)
 	}
-	withPreferences, err := (File{Serial: serial, Preferences: DefaultPreferences()}).ResolveSerial("")
+	withPreferences, err := (File{Serial: serial, Preferences: DefaultPreferences()}).ResolveSerial("board")
 	if err != nil {
 		t.Fatalf("ResolveSerial() with preferences error = %v", err)
 	}

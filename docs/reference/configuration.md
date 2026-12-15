@@ -63,9 +63,6 @@ reads only the Host's normal configuration. Client registration names live in se
 ## TOML schema
 
 ```toml
-[serial]
-default = "board"
-
 [serial.profiles.board]
 port = "COM8"
 baud = 115200
@@ -85,7 +82,6 @@ files or serial behavior.
 
 | Field | Meaning | Resolution default |
 | --- | --- | --- |
-| `serial.default` | Profile selected when no profile name is supplied. | none |
 | `serial.profiles.<name>.port` | Operating-system serial endpoint. | none; required after resolution |
 | `baud` | Positive baud rate. | 115200 |
 | `data_bits` | `5`, `6`, `7`, or `8`. | 8 |
@@ -106,27 +102,30 @@ Serial settings resolve in three steps:
 flowchart TD
     A{"Explicit profile name supplied?"}
     A -->|Yes| B["Select named profile"]
-    A -->|No| C{"serial.default configured?"}
-    C -->|Yes| D["Select default profile"]
-    C -->|No| E["Use no profile"]
+    A -->|No| E["Use no profile"]
     B --> F["Fill omitted fields from built-in serial defaults"]
-    D --> F
     E --> F
     F --> G["Apply explicitly supplied CLI/MCP overrides"]
 ```
 
-Named and default profiles are alternatives, not inheritance layers. For example, if the default
-profile uses 9600 baud but a different explicitly selected profile omits baud, the selected profile
-uses the built-in 115200 baud. It does not inherit 9600 from the default profile. An unknown selected
-profile is an error rather than a fallback to another profile.
+Only an explicitly selected profile supplies saved settings. An unknown name is an error.
+For example, opening a port without a profile uses the built-in 115200 baud and sends no
+wake character unless explicitly overridden.
+
+**Migration from `serial.default`.** Older files remain readable and profile saves preserve
+this key, but it no longer selects a profile. You can remove it. Replace a bare
+`channelterm serial` in connection scripts with `channelterm serial --profile board` to keep
+the former private behavior, or `channelterm serial board` for a shared Session. Supply
+`--profile board` alongside a port override if you relied on the old profile's other settings.
+For `terminal_open_serial`, pass `profile` explicitly. Restart older Hosts when convenient
+after ending their Sessions so shared opens use the updated resolution rules.
 
 Only explicitly present flags or JSON properties override profile values. The port in a target-first
 `connect` or `attach` operation is always selected by that native serial target.
 
 `--save NAME` or MCP `save` writes the final resolved profile before opening the transport. It
 updates the known settings of `serial.profiles.NAME` while preserving comments, unknown fields
-and other profiles. Saving never selects a default. Existing values of `serial.default` remain
-effective. To restore implicit selection on a new installation, set that field explicitly.
+and other profiles.
 The serial and SSH editors use the same lock and validate the edited document before replacement.
 
 Writes use a synchronized temporary file in the same directory followed by replacement. Unix targets

@@ -159,7 +159,7 @@ Wählen Sie den Befehl für Ihr System und passen Sie Port und Baudrate an. Die 
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-Mit `Ctrl+] q` lösen Sie das Fenster von der Sitzung. `cterm serial imx6ull` tritt der Sitzung wieder bei oder verbindet das Gerät neu. `default` bleibt beim Speichern unverändert. Für eine private Verbindung verwenden Sie `--private`.
+Mit `Ctrl+] q` lösen Sie das Fenster von der Sitzung. `cterm serial` zeigt erkannte Ports und gespeicherte Profile an. Mit `cterm serial imx6ull` treten Sie der Sitzung wieder bei oder verbinden das Gerät neu. Für eine private Verbindung an einem freien Port verwenden Sie `--private`.
 
 ```text
 imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu

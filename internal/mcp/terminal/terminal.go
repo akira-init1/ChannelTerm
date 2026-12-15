@@ -481,7 +481,7 @@ func (*openSerialTool) Name() string { return "terminal_open_serial" }
 
 // Description explains that the Tool opens a configured serial terminal.
 func (*openSerialTool) Description() string {
-	return "Open a serial terminal session from a profile and optional connection overrides. When opening after device discovery, call this only after user approval or a terminal_get_connection_decision action of connect; explicit user-requested connections remain allowed."
+	return "Open a serial terminal session with an explicit port or named profile and optional connection overrides. When opening after device discovery, call this only after user approval or a terminal_get_connection_decision action of connect; explicit user-requested connections remain allowed."
 }
 
 // InputSchema describes the serial profile and optional connection overrides.
@@ -491,7 +491,7 @@ func (*openSerialTool) InputSchema() tool.InputSchema {
 		Properties: map[string]tool.InputProperty{
 			"profile":      {Type: "string", Description: "Optional named serial profile."},
 			"config_path":  {Type: "string", Description: "Optional TOML configuration path."},
-			"save":         {Type: "string", Description: "Save resolved settings under this name before opening, without changing the default profile."},
+			"save":         {Type: "string", Description: "Save resolved serial settings under this profile name before opening."},
 			"port":         {Type: "string", Description: "Serial port name, such as COM3 or /dev/ttyUSB0."},
 			"baud":         {Type: "integer", Description: "Serial baud rate."},
 			"data_bits":    {Type: "integer", Description: "Serial data bits: 5, 6, 7, or 8."},

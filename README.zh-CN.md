@@ -158,7 +158,7 @@ cterm uninstall --purge
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-按 `Ctrl+] q` 离开当前窗口，再用 `cterm serial imx6ull` 加入原会话或重新连接。保存别名不会改变 `default`。独占空闲串口时可加 `--private`。
+按 `Ctrl+] q` 离开当前窗口。运行 `cterm serial` 查看本机检测到的串口和已保存的别名，再用 `cterm serial imx6ull` 加入原会话或重新连接。要单独使用空闲串口，可加上 `--private`。
 
 ```text
 imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu

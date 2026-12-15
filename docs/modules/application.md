@@ -58,6 +58,10 @@ dimensions only, never an OS terminal descriptor, signal, or SSH-library object.
 
 ## Serial open invariants
 
+Only an explicitly named profile supplies saved settings. A port-only open uses built-in
+settings plus explicit overrides. A missing final port fails before saving, opening or reusing
+a Session. See [serial configuration and migration](../reference/configuration.md#precedence-and-saving).
+
 `SerialService` uses the Manager's `GetOrCreate` operation to share one active Session per exact
 `transport + endpoint` within that Manager. A Transport connection opens and transfers one Channel
 to Session. Opening can block, so Manager coordination occurs without holding its registration lock.

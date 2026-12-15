@@ -288,8 +288,8 @@ Other errors, including cancellation, follow the common MCP error contract.
 Purpose: resolve serial configuration, optionally save it, connect or reuse a Session, and register
 it with the host Manager.
 
-- Required input: no schema field is always required, but profile resolution and overrides must
-  produce a non-empty port.
+- Required input: supply a non-empty `port` or explicitly select a `profile` that supplies one.
+  Older [serial.default settings](configuration.md#precedence-and-saving) are ignored.
 - Optional input: `profile`, `config_path`, `save`, `port`, `baud`, `data_bits`, `parity`,
   `stop_bits`, `flow_control`, `wake`, and `label`.
 - Accepted enums: parity `none|odd|even|mark|space`; stop bits `1|1.5|2`; flow control
@@ -307,7 +307,7 @@ it with the host Manager.
 Within one Manager, ChannelTerm shares one active Session for an exact transport/endpoint pair. A
 repeated open returns the original Session and metadata with `reused: true`. A new Session sends no
 input unless `wake` resolves to true, in which case one system-attributed carriage return is written
-after connect. `save` persists the resolved profile before the physical open and leaves the default selection unchanged.
+after connect. `save` persists the resolved profile before the physical open.
 
 Important errors: missing port after resolution, unknown profile, invalid serial settings,
 unsupported non-`none` flow control, control characters in `label`, configuration read/write

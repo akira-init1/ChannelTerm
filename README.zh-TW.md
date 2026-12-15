@@ -158,7 +158,7 @@ cterm uninstall --purge
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-按 `Ctrl+] q` 離開目前視窗，再用 `cterm serial imx6ull` 加入原工作階段或重新連線。儲存別名不會變更 `default`。僅供本機目前視窗使用時可加上 `--private`。
+按 `Ctrl+] q` 離開目前視窗。執行 `cterm serial` 查看本機偵測到的序列埠和已儲存的別名，再用 `cterm serial imx6ull` 加入原工作階段或重新連線。若要單獨使用空閒的序列埠，可加上 `--private`。
 
 ```text
 imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
