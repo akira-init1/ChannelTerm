@@ -9,15 +9,17 @@ Treat `cterm` as an alias for ChannelTerm. This skill handles terminal diagnosis
 
 For C/C++ source-level debugging, hand off the selected Session, Host, and target to `cterm-gdb-debug` when installed, or the [GDB guide](../../docs/getting-started/gdb-debugging.md#debug-a-linux-server-over-ssh-or-tcp). That workflow distinguishes interactive remote GDB from external native-SSH/TCP gdbserver connections. ChannelTerm's serial RSP bridge cannot take over an SSH Session.
 
-## Verify the owning Host
+## Verify the target before reading
 
-Use the client’s actual MCP connections and exposed tools, including default and named registrations. Never guess a tool prefix or scan ports. Keep any user-selected instance, address or existing Session binding fixed. If it is offline, restarted or inconsistent, stop and revalidate there.
+**Never use `terminal_read` to identify a device.** Until you verify the requested target and transport, use only authorized inventory queries. Do not inspect terminal output, history, activity or logs, wait for bytes, attach, open a connection, send input or start a transfer or debugger to resolve uncertainty.
 
-Otherwise compare authorized read-only results per connection. Use `terminal_list_sessions` for live IDs and endpoints, `terminal_list_serial_profiles` for saved names and settings, `terminal_list_serial_ports` for physical presence and `terminal_list_ssh_targets` for SSH bindings. Match the actual port or account, host and port. A label may differ from the profile. Names and short references are clues. Several Hosts can see the same settings and devices.
+1. Respect any selected Host, address or Session. Otherwise compare the client's actual MCP registrations. Never guess tool prefixes or scan ports. Use `terminal_list_sessions` for live IDs, transports and endpoints. Older Hosts may expose fewer queries.
+2. Resolve serial aliases with `terminal_list_serial_profiles` and match the actual port to a live serial Session. Use `terminal_list_serial_ports` for physical presence. For SSH, match the requested account, host and port using `terminal_list_ssh_targets` or the live inventory. A serial alias supplies no SSH address. Even on one Host, serial and SSH may reach different boards.
+3. Proceed only with one verified match. Labels, registration names, shared settings and the mere existence of a single Session do not establish device identity. If references collide or evidence is incomplete or conflicting, list the candidates with registration, known URL, reference and endpoint and ask. If no match exists, report what is missing and stop. An explicit request to open a verified endpoint may proceed without an existing Session.
 
-Choose automatically only for one verified match. For duplicate references, conflicting evidence, shared saved profiles without a unique live match or incomplete discovery, show registration, known URL, reference and actual target and ask. With older Hosts use available read-only evidence. Never test a guess by opening or writing.
+If the user requests SSH by board name and no SSH destination matches, check serial profiles and live ports for that name. Even if another board has the only SSH Session, **read neither terminal**. Ask for the board's SSH destination. If its serial Session is verified, offer that port as an alternative. Never switch transports without permission.
 
-Keep the same connection, opaque Session ID and target for reads, waits, writes, transfers, debugging and closure. Never resolve a short reference on another Host. Before a CLI handoff verify a reachable Host URL from that machine and pass `--endpoint` where supported. Ask for an unknown URL instead of inferring it from the registration or assuming port 37099. Matching grants no permission to open, write, take control or close. Preserve discovery policy, trust prompts and operator approval.
+Keep the owning connection, full `session_id` and endpoint together across reads, waits, writes, transfers, debugging and closure. If the Host goes offline, restarts or the ID changes, stop and revalidate there. Never substitute another Host or reuse a short reference as proof. For CLI handoff verify the reachable URL and pass `--endpoint` where supported. Ask if the URL is unknown. Never infer it from a name or assume port 37099. Preserve discovery policy, trust prompts and operator approval.
 
 ## Reuse or establish the Session
 
