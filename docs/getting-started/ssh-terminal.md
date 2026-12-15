@@ -1,7 +1,12 @@
 # SSH Terminal
 
-SSH opens one interactive PTY shell and shares its ChannelTerm Session through the existing local
-HTTP Host. The foreground `ssh` command owns that Host. For dedicated SFTP or legacy SCP operations,
+With [multiple Hosts](mcp-server.md#register-more-than-one-local-host), carry the selected MCP
+connection and opaque Session ID across tools. Confirm the Host URL for CLI commands.
+A saved binding can be visible to several Hosts.
+
+By default, `channelterm ssh` opens or reuses an interactive shell on the shared local Host.
+Use `channelterm ssh user@host.example --private` to keep the shell in this window only.
+For dedicated SFTP or legacy SCP operations,
 use the [file-transfer workflow](file-transfer.md#sftp-and-scp-over-ssh); those connections do not share
 the terminal Session or insert protocol bytes into its history. Arbitrary SSH exec is not exposed.
 
@@ -14,8 +19,11 @@ only; it does not provide SSH forwarding.
 
 Use a running SSH server on Linux, WSL2, or another SSH-capable host, its actual reachable address
 and SSH port, a valid username, and either a login password or an authorized private
-key. ChannelTerm tries existing `~/.ssh/id_ed25519` and `~/.ssh/id_rsa` keys in that order.
-When neither exists, it can prompt for a password. If a key is rejected and the server offers
+key. Run `channelterm setup key` and copy its public output to the board account's
+`~/.ssh/authorized_keys` (or its SSH server's configured authorized-keys file).
+For a board with its own key, use `channelterm setup key --name vendor_key --import PATH` and
+`channelterm ssh key bind vendor_key user@board.example -p 2222`. Other boards use the default key.
+When no default or binding exists, the local terminal can prompt for a password. If a key is rejected and the server offers
 password authentication, it also prompts. Passwords are not echoed or saved. Existing invalid or
 malformed keys still produce an error. Encrypted keys prompt for a passphrase after host verification;
 it is hidden, never saved, and allows up to three attempts. Repeat `--identity PATH` (or `-i PATH`)
@@ -24,10 +32,11 @@ server rejection of a valid key proceeds to the next candidate. It does not use 
 authentication, or `~/.ssh/config`.
 
 On first connection, verify the displayed server fingerprint through a trusted source, then enter
-`yes` to save its public key in `~/.ssh/known_hosts`. This is server identity, not a saved password
-or generated client private key. Windows uses the user's `.ssh` directory just like Linux/macOS.
-Existing OpenSSH trust records work without another prompt. Changed or revoked keys are rejected;
-they are never automatically replaced. Never trust the result of a network scan alone.
+`yes` to save its public key in `ssh/known_hosts` in the [ChannelTerm configuration directory](../reference/configuration.md#paths).
+A server previously trusted only by OpenSSH needs verification on first use in ChannelTerm.
+After a board is reflashed, the terminal can show the stored and new fingerprints. Verify the new
+fingerprint through the board's serial console or another trusted source. Enter `yes` to replace
+the record for that address and port and continue, or `no` to keep the old record and disconnect. Never trust the result of a network scan alone.
 Use `--known-hosts PATH` for a separate trust database; nondefault ports use OpenSSH's
 `[host]:port` entry form. No host-key verification bypass is provided.
 If a server offers both a raw key and a certificate, first-use confirmation can use its raw key
@@ -41,7 +50,7 @@ subject to the server's own limits. Connection profiles and remembered passwords
 
 ## Open and share a shell
 
-With the default local sharing port free:
+To open a shared shell:
 
 ```bash
 channelterm ssh user@192.168.1.50
@@ -64,17 +73,26 @@ SSH and serial use the same [local prompt presentation](../reference/cli.md#seri
 Custom prompts and received key echo are displayed even without a newline. This does not enable
 local echo: passwords and other input hidden by the remote terminal remain hidden.
 
-The output depends on the remote system. In a second terminal, join the same Session:
+The output depends on the remote system. To join in a second terminal, copy the command after
+`Attach:` from the first window. For example, if the default Host assigned `SSH-2`:
 
 ```bash
-channelterm attach SSH-1
+channelterm attach SSH-2 --endpoint http://127.0.0.1:37099/mcp
 channelterm list --transport ssh
 ```
 
-Run `list` before attaching or from a third terminal. Both clients see the same retained terminal
+Run `list` before attaching or from a third terminal. The SSH list shows each known account,
+host and port alongside its configured login key. Saved bindings appear even when the board is
+offline. Add `--long` to find the Session reference for `attach`. Both clients see the same retained terminal
 bytes and future output. Writes are serialized by the existing Session, but this does not
 coordinate concurrent commands or remote shell state.
 
+On a compatible terminal the bottom row identifies the connection, for example
+`SSH-1 | root@192.0.2.8:22 | imx6ull`. After login, ChannelTerm runs `hostname` in the background
+on a separate SSH channel. The name comes from the server and is for display only. If the
+server rejects the command or does not answer in time, the bar keeps `SSH-1 | root@192.0.2.8:22`.
+Reattaching uses the same result. Reconnect to refresh a changed hostname.
+Output scrolls above the bar. Automatic sizing reserves this row.
 The foreground `ssh` terminal controls the remote PTY size. Initial dimensions come from its
 output terminal, or its input terminal when output is redirected, with an 80-by-24 fallback when
 size querying is unavailable. `--cols` and `--rows` override the initial dimensions; after the
@@ -84,7 +102,7 @@ or smaller. There is no size-control handoff. With no local terminal, dimensions
 
 Linux/macOS detect changes through `SIGWINCH`; Windows queries the visible console window every
 250 ms. Resizing the owner from 36 rows by 100 columns to 43 by 132 should make remote `stty size`
-print `43 132`. Vim and htop can redraw on the same running shell without reconnecting. Adjust
+print `42 132` with the bar visible. Vim and htop can redraw on the same running shell without reconnecting. Adjust
 only the owner's window when checking this behavior; differently sized attachments may wrap or
 clip the shared full-screen output. See the [CLI reference](../reference/cli.md#ssh) for precise
 size validation and shutdown behavior.
@@ -106,12 +124,30 @@ by default. No input is replayed, and reconnection still requires a new command.
 
 ## Host lifetime and other listeners
 
-The default Host listens only on `127.0.0.1:37099/mcp` and requires the existing ChannelTerm Bearer
-token. Clients with the token can control its Sessions through existing tools. Do not share it with
-untrusted clients. SSH private keys stay in the opening process and never enter Session metadata.
+All default shared shells use `http://127.0.0.1:37099/mcp` alongside serial Sessions. A local CLI
+can start the Host or join the one already running. The Host keeps the SSH connection when the CLI
+detaches. Use `channelterm close SSH-1` to end one shared shell or `channelterm mcp --stop` to end
+the selected Host and its Sessions. Use `--endpoint 37999` to select a specific Host. A private shell closes when its own window exits.
 
-If another Host already occupies the default address, SSH fails before opening a remote connection.
-It does not add Sessions to that separate Host. Select another loopback port:
+To join a second Host, first run `channelterm mcp --transport http --listen 127.0.0.1:37999`
+in one terminal. In another terminal, run:
+
+```sh
+channelterm ssh root@board.example -p 2222 --endpoint 37999
+```
+
+Here 2222 belongs to the board and 37999 belongs to ChannelTerm on this computer.
+`--endpoint 127.0.0.1:37999` selects the same Host without changing the board port.
+A bare `--endpoint` selects the default Host on 37099. MCP clients can discover saved and shared
+targets with [`terminal_list_ssh_targets`](../reference/mcp-tools.md#terminal_list_ssh_targets).
+
+On the authenticated loopback HTTP Host, MCP clients can also call [`terminal_open_ssh`](../reference/mcp-tools.md#terminal_open_ssh)
+with a username, host and optional SSH port. The Host needs a usable local key and a trusted server
+fingerprint. If a password, key passphrase or trust decision is needed, open the shared shell in a
+local terminal using the command in the error, then retry on the original Host. Shared and private shells use the same ChannelTerm `ssh/known_hosts` by default.
+
+If a different program occupies `37099`, startup reports an error. To **deliberately** run a separate
+foreground Host on another loopback port, specify its address explicitly:
 
 ```bash
 channelterm ssh user@192.168.1.50 --listen 127.0.0.1:37100
@@ -123,11 +159,9 @@ Run these commands in separate terminals. Session references are local to a Host
 can each have `SSH-1`. A ready, idle Host/shell can remain silent until input or remote output arrives;
 the printed endpoint plus a successful `list` confirms readiness.
 
-Ctrl+C cancels initial connection setup. Once attached, it is sent to the remote PTY. Use `Ctrl+] q`
-to exit locally. Input EOF also closes the owning `ssh` command. In that terminal, exit closes the Host and all its Sessions; in another
-`attach` terminal it detaches only that client. Remote shell exit/disconnection ends the Session,
-causes an existing read-path diagnostic, and restores local terminal mode. Stopping the owner does
-not leave a background SSH connection.
+Ctrl+C cancels initial setup. Once attached, it is sent to the remote PTY. `Ctrl+] q` detaches
+from the default shared Host. With a separate `--listen` address, exiting the creating SSH command
+also closes that dedicated Host. Exiting the shell on the board ends that SSH Session for everyone.
 
 ## Diagnostics and verification
 
@@ -175,18 +209,15 @@ They do not provide visual certification of every terminal emulator or interacti
 ## Current validation limits and recovery
 
 - **Closure is delivered through the read path.** Pending output/event readers terminate when
-  the owner or remote connection ends. There is no dedicated `SESSION_CLOSED` event or guarantee
+  the Host or remote connection ends. There is no dedicated `SESSION_CLOSED` event or guarantee
   of a final structured notification before the Host stops. Secondary attachments report a read
   error and restore local terminal mode; normal remote shell exit currently uses that error path too.
 - **Recovery is explicit.** A closed or reset connection is reaped by the existing Manager.
   Start `channelterm ssh` again to open a new shell and reattach to its printed reference.
   Commands, terminal state, and output cursors are not replayed into the new connection.
 - **Silent network loss needs explicit limits.** `--timeout` bounds setup only. Without keepalive,
-  a shell can wait until TCP reports failure or the owner exits. The owner processes local escapes
-  independently of its ordered remote write worker: `Ctrl+] q` closes the owned connection and joins
-  that worker even when a write is blocked, without requiring `--write-timeout`. Exit discards queued,
-  unsent input; it is never replayed. The queue holds at most 256 input batches (up to 4 KiB each);
-  overflow reports an error and closes the connection. Use SFTP for bulk data rather than huge pastes.
+  a shell can wait until TCP reports failure or the Session closes. A dedicated foreground Host
+  (`--listen` on a separate port) closes its connection on local quit, including during blocked writes.
   Heartbeat replies alone do not mean the remote shell is consuming input. Ordinary secondary
   attachments retain their existing synchronous write behavior and cannot close the owner's Session.
 - **Worker checks have a defined boundary.** Repeated-close tests inspect SSH, Session, Manager,

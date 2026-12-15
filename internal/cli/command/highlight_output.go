@@ -14,7 +14,11 @@ import (
 // never changes Session or MCP output. Remote ANSI remains usable when local
 // semantic highlighting is disabled.
 func resolveHighlightRenderer(enabled bool, output io.Writer) *highlight.Renderer {
-	if file, ok := output.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
+	terminal := output
+	if display, ok := output.(*connectionDisplay); ok {
+		terminal = display.terminal
+	}
+	if file, ok := terminal.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
 		if !enableANSIOutput(file) {
 			return nil
 		}
@@ -22,7 +26,7 @@ func resolveHighlightRenderer(enabled bool, output io.Writer) *highlight.Rendere
 	if !enabled {
 		return nil
 	}
-	profile := termenv.NewOutput(output).EnvColorProfile()
+	profile := termenv.NewOutput(terminal).EnvColorProfile()
 	if profile == termenv.Ascii {
 		return nil
 	}

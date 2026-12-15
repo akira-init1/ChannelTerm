@@ -341,3 +341,33 @@ func TestManagerCloseWaitsForOpeningAndRejectsRegistration(t *testing.T) {
 		t.Errorf("Register() after Close error = %v, want ErrManagerClosed", err)
 	}
 }
+
+func TestShutdownRejectsChangedSnapshot(t *testing.T) {
+	m := NewManager()
+	defer m.Close()
+	terminal, err := New("id", newFakeTransport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = m.RegisterWithMetadata(terminal, SessionMetadata{Transport: "serial", Endpoint: "COM8"}); err != nil {
+		t.Fatal(err)
+	}
+	info := m.ListInfo()[0]
+	if m.BeginShutdown(nil) || m.BeginShutdown(map[string]SessionMetadata{"id": {Endpoint: "COM9"}}) {
+		t.Fatal("accepted changed membership")
+	}
+	if !m.BeginShutdown(map[string]SessionMetadata{info.ID: info.Metadata}) {
+		t.Fatal("rejected exact set")
+	}
+	if m.BeginShutdown(map[string]SessionMetadata{info.ID: info.Metadata}) {
+		t.Fatal("accepted duplicate stop")
+	}
+	next, err := New("other", newFakeTransport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if err = m.Register(next); !errors.Is(err, ErrManagerClosed) {
+		t.Fatalf("late session: %v", err)
+	}
+}

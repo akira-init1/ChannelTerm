@@ -343,9 +343,16 @@ func TestGDBLocalMCPAddition(t *testing.T) {
 			}
 		}
 	}
-	if out := f.command(t, "evaluate", "a + b"); !strings.Contains(fmt.Sprint(out), "7") {
-		t.Fatalf("wrong addition: %v", out)
+	assertValue := func(expression, want string) {
+		t.Helper()
+		out := f.command(t, "evaluate", expression)
+		record, _ := out["record"].(map[string]any)
+		results, _ := record["results"].(map[string]any)
+		if results["value"] != want {
+			t.Fatalf("evaluate %q: want %q, got %v", expression, want, out)
+		}
 	}
+	assertValue("a + b", "7")
 	f.command(t, "step", "")
 	if stop := f.wait(t, "stopped"); !strings.Contains(fmt.Sprint(stop), "plus") {
 		t.Fatalf("step did not enter plus: %v", stop)
@@ -354,11 +361,10 @@ func TestGDBLocalMCPAddition(t *testing.T) {
 	f.wait(t, "stopped")
 	f.command(t, "finish", "")
 	f.wait(t, "stopped")
-	if out := f.command(t, "evaluate", "sum"); !strings.Contains(fmt.Sprint(out), "7") {
-		t.Fatalf("wrong sum: %v", out)
-	}
+	// finish can stop before add stores the return value of plus in sum.
 	f.command(t, "next", "")
 	f.wait(t, "stopped")
+	assertValue("sum", "7")
 	f.command(t, "finish", "")
 	f.wait(t, "stopped")
 	f.command(t, "continue", "")

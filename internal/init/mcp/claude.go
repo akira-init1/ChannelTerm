@@ -31,8 +31,7 @@ func (a *claudeAdapter) HasChannelTerm() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, exists := servers[serverName]
-	return exists, nil
+	return hasRegistration(servers), nil
 }
 
 func (*claudeAdapter) Example(endpoint Endpoint) (string, error) {
@@ -40,7 +39,7 @@ func (*claudeAdapter) Example(endpoint Endpoint) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return jsonExample(map[string]any{"mcpServers": map[string]any{serverName: entry}})
+	return jsonExample(map[string]any{"mcpServers": map[string]any{endpoint.key(): entry}})
 }
 
 func (a *claudeAdapter) Install(endpoint Endpoint) (InstallResult, error) {
@@ -54,14 +53,14 @@ func (a *claudeAdapter) Install(endpoint Endpoint) (InstallResult, error) {
 	}
 	// Preserve an existing entry rather than silently replacing a user's local
 	// scope configuration with ChannelTerm's default.
-	if _, exists := servers[serverName]; exists {
-		return InstallResult{Path: a.path, AlreadyPresent: true}, nil
+	if previous, exists := servers[endpoint.key()]; exists {
+		return existingRegistration(a.path, previous, endpoint)
 	}
 	entry, err := claudeEntry(endpoint)
 	if err != nil {
 		return InstallResult{Path: a.path}, err
 	}
-	servers[serverName] = entry
+	servers[endpoint.key()] = entry
 	if err := writeJSON(a.path, root); err != nil {
 		return InstallResult{Path: a.path}, err
 	}

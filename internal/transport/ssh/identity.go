@@ -72,7 +72,7 @@ func (t *Transport) connectionSigners(ctx context.Context, budget *setupBudget, 
 				}
 			}()
 			if t.config.KeyPassphrase == nil {
-				return nil, stageError("identity", fmt.Errorf("encrypted SSH identity %q requires a passphrase provider or interactive terminal", key.path))
+				return nil, stageError("identity", fmt.Errorf("encrypted SSH identity %q %w", key.path, ErrPassphraseRequired))
 			}
 			budget.pause()
 			defer budget.resume()

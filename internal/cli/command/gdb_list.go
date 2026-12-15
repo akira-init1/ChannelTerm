@@ -22,12 +22,12 @@ import (
 func runGDBList(ctx context.Context, args []string, output io.Writer, list func(context.Context, string) ([]app.BridgeSummary, error)) error {
 	flags := flag.NewFlagSet("gdb-list", flag.ContinueOnError)
 	flags.SetOutput(output)
-	endpoint := flags.String("endpoint", defaultMCPEndpoint, "Session Host MCP HTTP endpoint to query")
+	endpoint := hostEndpointFlag(flags, "Session Host MCP HTTP endpoint to query")
 	jsonOutput := flags.Bool("json", false, "write one JSON result object")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm gdb-list [--endpoint URL] [--json]")
+		fmt.Fprintln(output, "Usage: channelterm gdb-list [--endpoint ADDRESS] [--json]")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "List all unfinished external GDB bridges and their actual TCP ports in one existing Host.")
 		fmt.Fprintln(output, "Includes disconnected bridges until finalization. Does not renew leases, connect to GDB, or scan OS ports.")

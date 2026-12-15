@@ -299,3 +299,75 @@ func assertServers(t *testing.T, servers map[string]any, openCode bool) {
 		t.Errorf("ChannelTerm command = %#v, want channelterm", channelTerm["command"])
 	}
 }
+
+func TestNamedHTTPRegistrations(t *testing.T) {
+	for _, adapter := range testAdapters(t) {
+		t.Run(adapter.ID(), func(t *testing.T) {
+			path := adapterPath(t, adapter)
+			writeAdapterFixture(t, adapter, path)
+			first := Endpoint{Name: "channelterm_left", Transport: TransportStreamableHTTP, URL: "http://127.0.0.1:37999/lab", Headers: map[string]string{"Authorization": "Bearer test-fixture"}}
+			second := first
+			second.Name = "channelterm_right"
+			second.URL = "http://127.0.0.1:38001/mcp"
+			for _, ep := range []Endpoint{first, second} {
+				example, err := adapter.Example(ep)
+				if err != nil || !strings.Contains(example, ep.Name) || !strings.Contains(example, ep.URL) {
+					t.Fatalf("invalid preview: %v", err)
+				}
+				if _, err := adapter.Install(ep); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(before), first.Name) || !strings.Contains(string(before), second.Name) || !strings.Contains(string(before), "existing") {
+				t.Fatal("missing registration")
+			}
+			if r, err := adapter.Install(first); err != nil || !r.AlreadyPresent {
+				t.Fatalf("repeat: %v", err)
+			}
+			first.URL = second.URL
+			if _, err := adapter.Install(first); err == nil || strings.Contains(err.Error(), "test-fixture") {
+				t.Fatal("expected safe conflict")
+			}
+			after, err := os.ReadFile(path)
+			if err != nil || string(before) != string(after) {
+				t.Fatal("repeat or conflict modified configuration")
+			}
+			if ok, err := adapter.HasChannelTerm(); !ok || err != nil {
+				t.Fatal("named entries not detected")
+			}
+		})
+	}
+}
+
+func TestOpenCodeDirectRegistration(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "")
+	home := t.TempDir()
+	adapters, err := NewAdapters(Options{Home: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, adapter := range adapters {
+		if adapter.ID() != "opencode" {
+			continue
+		}
+		result, err := adapter.Install(DefaultEndpoint())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Path != filepath.Join(home, ".config", "opencode", "opencode.json") {
+			t.Fatal(result.Path)
+		}
+		root, err := readJSON(result.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		servers, err := jsonObject(root, "mcp")
+		if err != nil || servers["channelterm"] == nil || servers["servers"] != nil {
+			t.Fatal("invalid mcp server nesting")
+		}
+	}
+}

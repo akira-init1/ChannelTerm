@@ -1,5 +1,14 @@
 # Runtime Data Flow
 
+## Local shutdown
+
+The CLI composition root publishes one [runtime record](../reference/configuration.md#local-host-discovery)
+per manageable loopback HTTP Host. The operator CLI checks records and the conventional default
+through mutual TLS and bearer authentication. It never scans ports. A read-only snapshot precedes
+any management request. The receiving Host verifies instance and path, then closes by full Session ID
+or freezes admission against the reviewed membership before cancelling the HTTP server.
+The operator and MCP tools share one Application. Session cleanup remains with the composition root.
+
 ## Serial output
 
 ```text
@@ -28,7 +37,7 @@ independent absolute cursor. Slow consumers cannot block the Channel reader; the
 
 ## Terminal input
 
-The foreground SSH owner inserts one bounded, ordered CLI write worker between its local input
+For a dedicated SSH Host (`--listen` on a separate port), the foreground CLI inserts one bounded, ordered CLI write worker between its local input
 controller and the existing MCP/Application write path. Local quit cancels the owner and closes
 its Manager to release a blocked Channel write, then joins the worker before restoring terminal
 state. File shortcuts wait for earlier queued input. Ordinary attachments remain synchronous;
@@ -116,12 +125,13 @@ Sessions do not permanently reserve the endpoint.
 ```text
 channelterm ssh USER@HOST
           |
-          +--> CLI resolves key/trust paths, validates config via Transport, reserves loopback listener
+          +--> CLI validates settings and authenticates the default local Host
           v
 Application.OpenSSH -> Manager.GetOrCreate(ssh, user@host:port)
           |
+          +--> existing shared Session: return its ID and reference
           v
-SSH Transport: private key/trust loading -> TCP -> authentication -> PTY -> shell
+New Session: select identity -> SSH Transport loads key and trust -> TCP -> authentication -> PTY -> shell
           |
           v
 private SSH Channel (channel.Stream lifecycle + optional channel.Resizer)
@@ -139,10 +149,19 @@ Transport verifies host identity and persists explicitly approved unknown keys; 
 confirmation and hidden password entry through cancellable local-console adapters. A future GUI can
 provide those callbacks without terminal I/O. Channel and Session remain library-neutral.
 
-The foreground SSH command owns the Manager and Host. Exiting that command closes its Sessions;
-closing a secondary attachment only detaches that client. The default sharing listener is
-`127.0.0.1:37099`; an occupied listener fails before connecting to SSH. `--listen` can select a
-separate loopback Host. SSH does not add discovery, saved profiles, or MCP opening tools.
+The selected local Host owns the Manager and SSH connection. During operator handoff the CLI uses the same Host for setup, terminal I/O and resize. The CLI authenticates the Host using
+its per-user `ssh/local-control-key` over mutually authenticated TLS on the same loopback listener.
+Before sending the SSH open request, the CLI initializes MCP at the selected route, including
+when an older Host cannot check the route itself. Terminal attachment takes over that MCP client.
+Password, passphrase and fingerprint prompts return to the terminal that requested the connection.
+Detaching that terminal leaves the Session active. `terminal_open_ssh` uses noninteractive Host
+credentials. The companion SSH inventory combines Host-local bindings with active shared SSH Sessions. Private SSH keeps its Manager in the CLI process. An explicit nondefault `--listen`
+retains a dedicated foreground Host.
+
+An interactive SSH footer requests peer details through Application locally or through
+the persistent Host's authenticated operator connection. The shell Channel runs the fixed
+`hostname` query once on a separate SSH channel. Its reply goes only to the local display,
+outside the PTY, Session history and MCP tools.
 
 Dedicated file operations follow a separate path:
 

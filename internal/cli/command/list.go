@@ -67,6 +67,7 @@ type listItem struct {
 	Occupancy    string `json:"occupancy"`
 	Source       string `json:"source"`
 	Label        string `json:"label,omitempty"`
+	SSHKey       string `json:"ssh_key,omitempty"`
 }
 
 // listMCPStatus reports whether the optional MCP source contributed live
@@ -80,8 +81,35 @@ type listMCPStatus struct {
 
 // listReport is the machine-readable result of one list invocation.
 type listReport struct {
-	MCP   listMCPStatus `json:"mcp"`
-	Items []listItem    `json:"items"`
+	MCP        listMCPStatus `json:"mcp"`
+	Items      []listItem    `json:"items"`
+	bindingErr error         // Report incomplete SSH inventory after writing usable rows.
+}
+
+// runSerialPortList enumerates the operating system's serial ports without
+// loading profiles, opening a port or contacting the Session Host.
+func runSerialPortList(ctx context.Context, args []string, output io.Writer, discover func(context.Context) ([]serialtransport.Port, error)) error {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		_, err := fmt.Fprintln(output, "Usage: channelterm serial list")
+		return err
+	}
+	if len(args) != 0 {
+		return fmt.Errorf("unexpected serial list argument %q", args[0])
+	}
+	ports, err := discover(ctx)
+	if err != nil {
+		return fmt.Errorf("list local serial ports: %w", err)
+	}
+	if len(ports) == 0 {
+		_, err := fmt.Fprintln(output, "No serial ports detected.")
+		return err
+	}
+	for _, port := range ports {
+		if _, err := fmt.Fprintln(output, port.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // runList executes the production list command with only read-only sources.
@@ -91,6 +119,8 @@ func runList(ctx context.Context, args []string, output io.Writer) error {
 		return err
 	}
 	return runListWithSources(ctx, args, output, listSources{
+		configPath: config.DefaultPath,
+		loadConfig: config.Load,
 		listPorts: func() ([]serialtransport.Port, error) {
 			return application.ListSerialPorts(ctx)
 		},
@@ -104,14 +134,14 @@ func runList(ctx context.Context, args []string, output io.Writer) error {
 // from concrete devices and HTTP so tests never need to open a serial port or
 // start a real server.
 func runListWithSources(ctx context.Context, args []string, output io.Writer, sources listSources) error {
-	if sources.listPorts == nil || sources.listSessions == nil || (sources.listProfiles == nil && (sources.configPath == nil || sources.loadConfig == nil)) {
+	if sources.listPorts == nil || sources.listSessions == nil || sources.configPath == nil || sources.loadConfig == nil {
 		return errors.New("list sources must not be nil")
 	}
 	flags := flag.NewFlagSet("list", flag.ContinueOnError)
 	flags.SetOutput(output)
 	transport := flags.String("transport", "", "comma-separated transport names, for example serial")
 	kind := flags.String("kind", "", "comma-separated result kinds: device, profile, or session")
-	endpoint := flags.String("endpoint", defaultMCPEndpoint, "MCP Streamable HTTP endpoint for active sessions")
+	endpoint := hostEndpointFlag(flags, "MCP Streamable HTTP endpoint for active sessions")
 	configPath := flags.String("config", "", "path to an existing TOML configuration file")
 	jsonOutput := flags.Bool("json", false, "write one JSON result object")
 	longOutput := flags.Bool("long", false, "show full session IDs and extended table fields")
@@ -123,8 +153,9 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 		fmt.Fprintln(output, "Usage: channelterm list [--transport NAME] [--kind KIND] [options]")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "List detected local ports, saved connection profiles, and sessions from an existing MCP HTTP server.")
+		fmt.Fprintln(output, "Use --transport ssh to list shared SSH targets and saved bindings with their next login key.")
 		fmt.Fprintln(output, "The command never opens a serial port, connects to SSH, or writes configuration.")
-		fmt.Fprintln(output, "Native device targets such as COM8 or /dev/ttyUSB0 and Session references such as SER-1 can be passed to channelterm attach.")
+		fmt.Fprintln(output, "Use channelterm serial COM8 to open a device, or channelterm attach SER-1 to join an existing Session.")
 		fmt.Fprintln(output)
 		flags.PrintDefaults()
 	}
@@ -147,6 +178,7 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	if err != nil {
 		return err
 	}
+	sshOnly := len(transports) == 1 && transports["ssh"]
 	report, err := collectList(ctx, *endpoint, *configPath, *noMCP, transports, kinds, sources)
 	if err != nil {
 		return err
@@ -154,9 +186,61 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	if *jsonOutput {
 		encoder := json.NewEncoder(output)
 		encoder.SetIndent("", "  ")
-		return encoder.Encode(report)
+		if err := encoder.Encode(report); err != nil {
+			return err
+		}
+	} else if err := renderList(output, report, *longOutput, sshOnly); err != nil {
+		return err
 	}
-	return renderList(output, report, *longOutput)
+	return report.bindingErr
+}
+
+// readConfig reads the selected configuration once without creating it. A
+// missing file is normal before the user has saved any profiles or bindings.
+func (sources listSources) readConfig(path string) (config.File, error) {
+	if path == "" {
+		var err error
+		path, err = sources.configPath()
+		if err != nil {
+			return config.File{}, fmt.Errorf("resolve list configuration path: %w", err)
+		}
+	}
+	file, err := sources.loadConfig(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return config.File{}, nil
+	}
+	if err != nil {
+		return config.File{}, fmt.Errorf("load list configuration %q: %w", path, err)
+	}
+	return file, nil
+}
+
+// sshListTargets combines the requested shared-session snapshot and saved
+// bindings by exact endpoint. The displayed key is always the local choice
+// for a future login, even when the snapshot comes from a remote Host.
+func sshListTargets(sessions []listItem, settings config.SSH, includeSaved bool) ([]listItem, error) {
+	byEndpoint := make(map[string]listItem, len(sessions))
+	live := make([]app.SSHInventoryTarget, 0, len(sessions))
+	for _, item := range sessions {
+		if item.State != "" && item.State != session.StateOpen.String() {
+			continue
+		}
+		byEndpoint[item.Target] = item
+		live = append(live, app.SSHInventoryTarget{Endpoint: item.Target})
+	}
+	targets, bindingErr := app.MergeSSHTargets(live, settings, includeSaved)
+	rows := make([]listItem, 0, len(targets))
+	for _, target := range targets {
+		item, active := byEndpoint[target.Endpoint]
+		if !active {
+			item = listItem{Target: target.Endpoint, Transport: "ssh", Kind: "profile", Source: "config", State: "configured", Occupancy: "unknown"}
+		} else if includeSaved && target.Bound {
+			item.Source = "config+mcp"
+		}
+		item.SSHKey = target.Key
+		rows = append(rows, item)
+	}
+	return rows, bindingErr
 }
 
 // collectList gathers each selected source independently. MCP being offline is
@@ -201,44 +285,34 @@ func collectList(ctx context.Context, endpoint, configuredPath string, noMCP boo
 				report.Items = append(report.Items, listItem{Reference: strings.TrimSpace(listed.Profile.Port), Kind: "profile", Transport: "serial", Target: listed.Profile.Port, State: state, Occupancy: "not connected", Source: "config", Label: listed.Name})
 			}
 		} else {
-			path := configuredPath
-			if path == "" {
-				var err error
-				path, err = sources.configPath()
-				if err != nil {
-					return listReport{}, fmt.Errorf("resolve list configuration path: %w", err)
-				}
+			file, err := sources.readConfig(configuredPath)
+			if err != nil {
+				return listReport{}, err
 			}
-			file, err := sources.loadConfig(path)
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return listReport{}, fmt.Errorf("load list configuration %q: %w", path, err)
+			profileNames := make([]string, 0, len(file.Serial.Profiles))
+			for name := range file.Serial.Profiles {
+				profileNames = append(profileNames, name)
 			}
-			if err == nil {
-				profileNames := make([]string, 0, len(file.Serial.Profiles))
-				for name := range file.Serial.Profiles {
-					profileNames = append(profileNames, name)
+			sort.Strings(profileNames)
+			for _, name := range profileNames {
+				profile, resolveErr := file.ResolveSerial(name)
+				if resolveErr != nil {
+					return listReport{}, fmt.Errorf("resolve serial profile %q: %w", name, resolveErr)
 				}
-				sort.Strings(profileNames)
-				for _, name := range profileNames {
-					profile, resolveErr := file.ResolveSerial(name)
-					if resolveErr != nil {
-						return listReport{}, fmt.Errorf("resolve serial profile %q: %w", name, resolveErr)
-					}
-					state := "configured"
-					if strings.TrimSpace(profile.Port) == "" {
-						state = "incomplete"
-					}
-					report.Items = append(report.Items, listItem{
-						Reference: strings.TrimSpace(profile.Port),
-						Kind:      "profile",
-						Transport: "serial",
-						Target:    profile.Port,
-						State:     state,
-						Occupancy: "not connected",
-						Source:    "config",
-						Label:     name,
-					})
+				state := "configured"
+				if strings.TrimSpace(profile.Port) == "" {
+					state = "incomplete"
 				}
+				report.Items = append(report.Items, listItem{
+					Reference: strings.TrimSpace(profile.Port),
+					Kind:      "profile",
+					Transport: "serial",
+					Target:    profile.Port,
+					State:     state,
+					Occupancy: "not connected",
+					Source:    "config",
+					Label:     name,
+				})
 			}
 		}
 	}
@@ -274,6 +348,17 @@ func collectList(ctx context.Context, endpoint, configuredPath string, noMCP boo
 	}
 	if noMCP {
 		report.MCP.State = "disabled"
+	}
+	if len(transports) == 1 && transports["ssh"] {
+		includeSaved := allowsListKind(kinds, "profile")
+		if includeSaved || len(report.Items) > 0 {
+			file, err := sources.readConfig(configuredPath)
+			if err != nil {
+				return listReport{}, err
+			}
+			report.Items, report.bindingErr = sshListTargets(report.Items, file.SSH, includeSaved)
+		}
+		return report, nil
 	}
 	report.Items = mergeListItems(report.Items, includeDevices && includeProfiles, includeDevices || includeProfiles, isLocalMCPEndpoint(endpoint))
 	sort.Slice(report.Items, func(i, j int) bool {
@@ -458,7 +543,7 @@ func allowsListTransport(filter map[string]bool, transport string) bool {
 // renderList writes a compact, copy-friendly table by default. longOutput
 // includes opaque Session IDs and extended metadata; JSON always retains every
 // available field for scripts regardless of this presentation choice.
-func renderList(output io.Writer, report listReport, longOutput bool) error {
+func renderList(output io.Writer, report listReport, longOutput, sshOnly bool) error {
 	if report.MCP.Detail == "" {
 		if _, err := fmt.Fprintf(output, "MCP: %s (%s)\n", report.MCP.State, report.MCP.Endpoint); err != nil {
 			return err
@@ -471,9 +556,23 @@ func renderList(output io.Writer, report listReport, longOutput bool) error {
 		return err
 	}
 	table := tabwriter.NewWriter(output, 0, 0, 2, ' ', 0)
+	if sshOnly && !longOutput {
+		if _, err := fmt.Fprintln(table, "SSH TARGET\tKEY"); err != nil {
+			return err
+		}
+		for _, item := range report.Items {
+			if _, err := fmt.Fprintf(table, "%s\t%s\n", item.Target, item.SSHKey); err != nil {
+				return err
+			}
+		}
+		return table.Flush()
+	}
 	header := "TARGET\tKIND\tSTATE\tOCCUPANCY\tSESSION\tLABEL"
 	if longOutput {
 		header = "TARGET\tKIND\tTRANSPORT\tSTATE\tOCCUPANCY\tSESSION\tSESSION ID\tSOURCE\tLABEL"
+		if sshOnly {
+			header += "\tKEY"
+		}
 	}
 	if _, err := fmt.Fprintln(table, header); err != nil {
 		return err
@@ -494,7 +593,11 @@ func renderList(output io.Writer, report listReport, longOutput bool) error {
 			if sessionID == "" {
 				sessionID = "-"
 			}
-			if _, err := fmt.Fprintf(table, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", target, item.Kind, item.Transport, item.State, item.Occupancy, sessionReference, sessionID, item.Source, item.Label); err != nil {
+			fields := []string{target, item.Kind, item.Transport, item.State, item.Occupancy, sessionReference, sessionID, item.Source, item.Label}
+			if sshOnly {
+				fields = append(fields, item.SSHKey)
+			}
+			if _, err := fmt.Fprintln(table, strings.Join(fields, "\t")); err != nil {
 				return err
 			}
 			continue

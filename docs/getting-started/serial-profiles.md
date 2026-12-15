@@ -3,6 +3,9 @@
 ChannelTerm stores named serial profiles in TOML. Unless `--config` or `config_path` selects another
 file, the file is `channelterm/config.toml` below the directory returned by Go's `os.UserConfigDir`.
 
+For AI-assisted discovery, [list saved profiles](../reference/mcp-tools.md#terminal_list_serial_profiles)
+and check the live Session on the same Host. A saved speed can differ from the active speed.
+
 ## Save a profile
 
 `--save` writes the fully resolved settings before ChannelTerm attempts to open the port:
@@ -11,10 +14,16 @@ file, the file is `channelterm/config.toml` below the directory returned by Go's
 channelterm serial --port COM8 --baud 115200 --save board
 ```
 
-If this is the first saved profile, it also becomes `[serial].default`. A failed physical open does
-not roll back the saved profile.
+Saving does not choose a default. Existing defaults are preserved, including those selected
+automatically by earlier releases. To keep using `channelterm serial` without a port, explicitly set
+`default = "board"` under `[serial]` or select the profile by name. A failed physical open
+does not roll back the saved profile.
 
-Use the profile later with:
+To share this port, run `channelterm serial board`. Use `channelterm serial board --baud 9600`
+to override the rate for a new connection without editing the profile. Add `--save spare` to save
+the resolved settings under another name. An existing connection keeps its live settings.
+
+For private access use `channelterm serial board --private` or the flag-first spelling:
 
 ```powershell
 channelterm serial --profile board
@@ -24,7 +33,7 @@ For a target-first shared connection, the target still selects the port while th
 other settings:
 
 ```powershell
-channelterm attach COM8 --profile board
+channelterm serial COM8 --profile board
 ```
 
 ## TOML example

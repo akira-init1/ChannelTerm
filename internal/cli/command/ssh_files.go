@@ -31,9 +31,9 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 	port := flags.Int("port", 22, "SSH server port")
 	flags.IntVar(port, "p", 22, "alias for --port")
 	var identities identityFlags
-	flags.Var(&identities, "identity", "private key; repeat for ordered candidates; defaults try id_ed25519 then id_rsa")
+	flags.Var(&identities, "identity", "private key; repeat for ordered candidates; default: bound identity or ChannelTerm_ed25519")
 	flags.Var(&identities, "i", "alias for --identity; repeatable")
-	trusted := flags.String("known-hosts", "", "OpenSSH trust file (default ~/.ssh/known_hosts)")
+	trusted := flags.String("known-hosts", "", "trusted host keys (default ssh/known_hosts in the ChannelTerm configuration directory)")
 	setupTimeout := flags.Duration("timeout", 10*time.Second, "network setup budget excluding interactive prompts")
 	operationTimeout := flags.Duration("operation-timeout", 0, "overall operation deadline including prompts (0 disables)")
 	keepAlive := flags.Duration("keepalive-interval", 0, "SSH liveness probe interval after setup (0 disables)")
@@ -60,7 +60,7 @@ func runSSHFilesWithProgress(ctx context.Context, protocol string, args []string
 		fmt.Fprintln(output, "Dedicated SSH connection: no PTY, shared Session, or MCP listener. Ctrl+C cancels.")
 		fmt.Fprintln(output, "Terminal output shows per-file progress, speed and ETA; redirected output omits the progress bar.")
 		fmt.Fprintln(output, "Paths are literal; no glob or ~ expansion. Existing destination directories receive the source basename.")
-		fmt.Fprintln(output, "Passwords are not saved. Unknown host keys require confirmation; changed keys are rejected.")
+		fmt.Fprintln(output, "Passwords are not saved. New and changed host keys require fingerprint verification and confirmation.")
 		flags.PrintDefaults()
 	}
 	if len(args) == 0 {

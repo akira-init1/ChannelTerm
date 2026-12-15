@@ -102,34 +102,6 @@ func TestMCPAttachRecoveryAbortClosesHostSession(t *testing.T) {
 	}
 }
 
-func TestAutoStartedMCPHostStopsOnlyOnce(t *testing.T) {
-	done := make(chan struct{})
-	signals := 0
-	kills := 0
-	host := &autoStartedMCPHost{
-		done: done,
-		signal: func() error {
-			signals++
-			close(done)
-			return nil
-		},
-		kill: func() error {
-			kills++
-			return nil
-		},
-	}
-
-	host.stop()
-	host.stop()
-
-	if signals != 1 {
-		t.Errorf("shutdown signals = %d, want 1", signals)
-	}
-	if kills != 0 {
-		t.Errorf("forced kills = %d, want 0", kills)
-	}
-}
-
 func TestAutoStartedHostNoticeExplainsLifecycle(t *testing.T) {
 	var output bytes.Buffer
 	attached := &fakeTemporaryAttachSession{fakeAttachSession: &fakeAttachSession{}}
@@ -194,26 +166,6 @@ func TestBearerTokenTransportDetectsTemporaryHost(t *testing.T) {
 	_ = response.Body.Close()
 	if !transport.temporaryHost.Load() {
 		t.Error("temporary Host response was not detected")
-	}
-}
-
-func TestAutoStartedMCPHostKillsWhenGracefulShutdownCannotStart(t *testing.T) {
-	done := make(chan struct{})
-	kills := 0
-	host := &autoStartedMCPHost{
-		done:   done,
-		signal: func() error { return errors.New("interrupt unavailable") },
-		kill: func() error {
-			kills++
-			close(done)
-			return nil
-		},
-	}
-
-	host.stop()
-
-	if kills != 1 {
-		t.Errorf("forced kills = %d, want 1", kills)
 	}
 }
 
@@ -629,7 +581,7 @@ func TestRenderAgentActivityBoundsAndEscapesPreview(t *testing.T) {
 	}{
 		{"large upload", strings.Repeat("QUJD", 4096), "16384 bytes; preview truncated"},
 		{"many lines", strings.Repeat("line\n", 100), "500 bytes; preview truncated"},
-		{"unicode boundary", strings.Repeat("板", 300), "900 bytes; preview truncated"},
+		{"unicode boundary", strings.Repeat("€", 300), "900 bytes; preview truncated"},
 		{"terminal controls", "test\x1b[2J\r\x00\xff", `test\x1b[2J\r\x00\xff`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -814,24 +766,6 @@ func TestRunAttachHighlightFalsePreservesManagedSessionOutput(t *testing.T) {
 	}
 	if !strings.Contains(output.String(), "driver is not open\n") || strings.Contains(output.String(), "\x1b[") {
 		t.Errorf("output = %q, want unchanged managed output", output.String())
-	}
-}
-
-func TestStripAttachControlFlagsHandlesBooleanHighlight(t *testing.T) {
-	tests := []struct {
-		name string
-		args []string
-		want []string
-	}{
-		{name: "implicit true", args: []string{"--highlight", "--baud", "921600"}, want: []string{"--baud", "921600"}},
-		{name: "explicit false", args: []string{"--highlight=false", "--wake"}, want: []string{"--wake"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := stripAttachControlFlags(tt.args); !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("stripAttachControlFlags(%q) = %q, want %q", tt.args, got, tt.want)
-			}
-		})
 	}
 }
 

@@ -17,15 +17,18 @@ import (
 func runEvents(ctx context.Context, args []string, output io.Writer) error {
 	flags := flag.NewFlagSet("events", flag.ContinueOnError)
 	flags.SetOutput(output)
-	endpoint := flags.String("endpoint", defaultMCPEndpoint, "Session Host MCP endpoint")
+	endpoint := hostEndpointFlag(flags, "Session Host MCP endpoint")
 	maxEvents := flags.Int("max-events", 128, "maximum events returned per host read")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm events SESSION [--endpoint URL] [--max-events N]")
+		fmt.Fprintln(output, "Usage: channelterm events SESSION [--endpoint ADDRESS] [--max-events N]")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Stream structured Session events as JSON Lines. Terminal output bytes are never included.")
 		flags.PrintDefaults()
+	}
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		args = append(append([]string{}, args[1:]...), args[0])
 	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

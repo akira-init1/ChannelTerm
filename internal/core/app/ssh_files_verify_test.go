@@ -30,7 +30,7 @@ func TestSFTPVerifiedTransfers(t *testing.T) {
 			if err := os.Mkdir(tree, 0700); err != nil {
 				t.Fatal(err)
 			}
-			contents := map[string][]byte{"empty": {}, "二进制 'file.bin": bytes.Repeat([]byte{0, 255, 42}, 30000)}
+			contents := map[string][]byte{"empty": {}, "binary-✓ 'file.bin": bytes.Repeat([]byte{0, 255, 42}, 30000)}
 			for name, data := range contents {
 				if err := os.WriteFile(filepath.Join(tree, name), data, 0600); err != nil {
 					t.Fatal(err)
@@ -200,7 +200,7 @@ func TestSCPVerifiedTransfers(t *testing.T) {
 				if behavior == "empty" {
 					data = nil
 				}
-				name := "空 'file.bin"
+				name := "café 'file.bin"
 				remote := "/link/../dir's"
 				if operation == "get" {
 					remote += "/" + name
@@ -230,7 +230,7 @@ func TestSCPVerifiedTransfers(t *testing.T) {
 						exit(0)
 					case strings.HasPrefix(exec.Command, "sha256sum < "):
 						hashed.Store(true)
-						if exec.Command != "sha256sum < '/link/../dir'\"'\"'s/空 '\"'\"'file.bin'" {
+						if exec.Command != "sha256sum < '/link/../dir'\"'\"'s/café '\"'\"'file.bin'" {
 							t.Errorf("hash command: %q", exec.Command)
 						}
 						if behavior == "cancel" {

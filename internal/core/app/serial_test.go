@@ -398,3 +398,20 @@ func (s *fakeConnectedSession) writtenData() []byte {
 }
 
 var _ ConnectedSession = (*fakeConnectedSession)(nil)
+
+func TestSerialDisplayName(t *testing.T) {
+	for _, tc := range []struct {
+		req  OpenSerialRequest
+		want string
+	}{
+		{OpenSerialRequest{Profile: "A", Save: "B", Label: "Linux Debug"}, "Linux Debug"},
+		{OpenSerialRequest{Profile: "A", Save: "B"}, "B"},
+		{OpenSerialRequest{Profile: "Debug café"}, "Debug café"},
+		{OpenSerialRequest{Profile: "bad\x1b"}, ""},
+		{OpenSerialRequest{}, ""},
+	} {
+		if got := serialDisplayName(tc.req); got != tc.want {
+			t.Errorf("got %q want %q", got, tc.want)
+		}
+	}
+}

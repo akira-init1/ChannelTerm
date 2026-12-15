@@ -73,10 +73,7 @@ type sshPTYProcess struct {
 	result   error
 }
 
-// startSSHPTYProcess gives the real CLI dispatcher a controlling terminal.
-// Keeping the slave open in the parent lets the test verify termios restoration
-// even after the child process exits; all owned descriptors are closed at cleanup.
-func startSSHPTYProcess(t *testing.T, args []string) *sshPTYProcess {
+func newTestPTYPair(t *testing.T) (*os.File, *os.File) {
 	t.Helper()
 	fd, err := unix.Open("/dev/ptmx", unix.O_RDWR|unix.O_NOCTTY|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
@@ -99,6 +96,15 @@ func startSSHPTYProcess(t *testing.T, args []string) *sshPTYProcess {
 	if err := unix.IoctlSetWinsize(fd, unix.TIOCSWINSZ, &unix.Winsize{Col: 100, Row: 36}); err != nil {
 		t.Fatal(err)
 	}
+	return master, slave
+}
+
+// startSSHPTYProcess gives the real CLI dispatcher a controlling terminal.
+// Keeping the slave open in the parent lets the test verify termios restoration
+// even after the child process exits; all owned descriptors are closed at cleanup.
+func startSSHPTYProcess(t *testing.T, args []string) *sshPTYProcess {
+	t.Helper()
+	master, slave := newTestPTYPair(t)
 	original, err := term.GetState(int(slave.Fd()))
 	if err != nil {
 		t.Fatal(err)
@@ -110,7 +116,7 @@ func startSSHPTYProcess(t *testing.T, args []string) *sshPTYProcess {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	t.Cleanup(cancel)
 	command := exec.CommandContext(ctx, executable, append([]string{"-test.run=^TestSSHCLIHelperProcess$", "--"}, args...)...)
-	command.Env = append(os.Environ(), "CHANNELTERM_TEST_SSH_CLI_HELPER=1")
+	command.Env = append(os.Environ(), "CHANNELTERM_TEST_SSH_CLI_HELPER=1", "TERM=xterm-256color")
 	command.Stdin, command.Stdout, command.Stderr = slave, slave, slave
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	p := &sshPTYProcess{t: t, master: master, slave: slave, original: original, command: command, done: make(chan struct{}), copied: make(chan struct{})}
@@ -190,24 +196,24 @@ func TestOpenSSHPTYInteractivePrograms(t *testing.T) {
 	owner := startSSHPTYProcess(t, config.args())
 	owner.ready()
 	owner.write("stty size\r")
-	owner.wait(0, "\r\n36 100\r\n")
+	owner.wait(0, "\r\n35 100\r\n")
 	file := filepath.Join(t.TempDir(), "vim.txt")
 	start := len(owner.output.String())
 	owner.write("vim -Nu NONE -i NONE -n " + sshTestQuote(file) + "\r")
 	owner.wait(start, "\x1b[?1049h")
 	startResize := len(owner.output.String())
 	owner.resize(132, 43)
-	owner.waitCursorRow(startResize, 42)
+	owner.waitCursorRow(startResize, 41)
 	vimSize := filepath.Join(t.TempDir(), "vim-size.txt")
 	owner.write(":call writefile([printf('%d %d', &lines, &columns)], '" + vimSize + "')\r")
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		data, err := os.ReadFile(vimSize)
-		if err == nil && string(data) == "43 132\n" {
+		if err == nil && string(data) == "42 132\n" {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("Vim dimensions = %q, %v; want 43 132", data, err)
+			t.Fatalf("Vim dimensions = %q, %v; want 42 132", data, err)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -226,10 +232,10 @@ func TestOpenSSHPTYInteractivePrograms(t *testing.T) {
 	owner.wait(start, "Help")
 	startResize = len(owner.output.String())
 	owner.resize(119, 51)
-	owner.waitCursorRow(startResize, 51)
+	owner.waitCursorRow(startResize, 50)
 	owner.write("q")
 	owner.wait(start, "\x1b[?1049l")
-	owner.expectSize(119, 51)
+	owner.expectSize(119, 50)
 	owner.write("printf '\\n__CT_SLEEP__\\n'; sleep 30\r")
 	owner.wait(0, "\r\n__CT_SLEEP__\r\n")
 	owner.write("\x03")
@@ -270,7 +276,7 @@ func TestOpenSSHRemoteExitRestoresTerminal(t *testing.T) {
 	owner := startSSHPTYProcess(t, config.args())
 	owner.ready()
 	owner.resize(132, 43)
-	owner.expectSize(132, 43)
+	owner.expectSize(132, 42)
 	owner.write("exit\r")
 	owner.resize(120, 40)
 	owner.waitExit(false)
@@ -284,27 +290,27 @@ func TestOpenSSHPTYResize(t *testing.T) {
 	t.Setenv(httpAuthTokenEnvVar, "local-openssh-integration-token")
 	owner := startSSHPTYProcess(t, config.args())
 	endpoint := owner.ready()
-	owner.expectSize(100, 36)
+	owner.expectSize(100, 35)
 	observer := startSSHPTYProcess(t, []string{"attach", "SSH-1", "--endpoint", endpoint, "--highlight=false"})
 	observer.wait(0, "__CT_READY__")
 	for _, size := range [][2]uint16{{132, 43}, {80, 24}, {155, 50}, {100, 36}} {
 		owner.resize(size[0], size[1])
-		owner.expectSize(size[0], size[1])
+		owner.expectSize(size[0], size[1]-1)
 		observer.resize(size[0]+10, size[1]+5)
 		// Give an incorrectly installed secondary watcher time to contend.
 		time.Sleep(300 * time.Millisecond)
-		owner.expectSize(size[0], size[1])
+		owner.expectSize(size[0], size[1]-1)
 	}
 	// Rapid notifications may coalesce, but the final size must arrive.
 	for cols := uint16(110); cols <= 140; cols++ {
 		owner.resize(cols, 44)
 	}
-	owner.expectSize(140, 44)
+	owner.expectSize(140, 43)
 	owner.resize(0, 0)
 	time.Sleep(100 * time.Millisecond)
-	owner.expectSize(140, 44)
+	owner.expectSize(140, 43)
 	owner.resize(132, 43)
-	owner.expectSize(132, 43)
+	owner.expectSize(132, 42)
 	owner.write("\x1dq")
 	owner.waitExit(true)
 	observer.waitExit(false)
@@ -319,7 +325,7 @@ func TestOpenSSHExplicitInitialSize(t *testing.T) {
 	owner.ready()
 	owner.expectSize(83, 25)
 	owner.resize(132, 43)
-	owner.expectSize(132, 43)
+	owner.expectSize(132, 42)
 	owner.write("\x1dq")
 	owner.waitExit(true)
 }
@@ -371,7 +377,7 @@ func TestOpenSSHServerDisconnectEndsAttachments(t *testing.T) {
 	observer := startSSHPTYProcess(t, []string{"attach", "SSH-1", "--endpoint", endpoint, "--highlight=false"})
 	observer.wait(0, "__CT_READY__")
 	owner.resize(132, 43)
-	owner.expectSize(132, 43)
+	owner.expectSize(132, 42)
 	owner.write("kill -TERM \"$PPID\"\r")
 	owner.resize(120, 40)
 	owner.waitExit(false)

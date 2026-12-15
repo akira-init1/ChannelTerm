@@ -86,11 +86,11 @@ The main ownership distinctions are deliberate:
 - **Core services:** `internal/core/channel`, `session`, `config`, `connectionpolicy`, `device`, and
   `tool` own their protocol-neutral responsibilities. Channel owns established stream I/O and
   lifecycle; Session owns sharing, retained bytes, activity, and write serialization above it.
-  `config` keeps connection profiles, discovery policy, and user preferences separate despite
+  `config` keeps connection profiles, SSH destination-to-identity bindings, discovery policy, and user preferences separate despite
   sharing one TOML file.
 - **Transport:** `internal/core/transport` defines protocol-specific Channel establishment.
   `internal/core/transport/serial` owns serial connection setup and discovery; its opened port is
-  transferred to a Channel. `internal/transport/ssh` owns credential-file parsing, host-key
+  transferred to a Channel. `internal/transport/ssh` owns managed key generation and import, credential-file parsing, host-key
   verification/persistence, authentication, and PTY/shell setup, then transfers the stream to a Channel with
   optional resizing on the same shell. Dedicated file clients use the same authenticated setup but
   own independent SSH connections and SFTP subsystem/SCP exec channels. They do not become terminal

@@ -7,6 +7,12 @@ import (
 	"net"
 )
 
+// ErrNoLoginIdentity means no default key or interactive password provider is available.
+var ErrNoLoginIdentity = errors.New("no ChannelTerm SSH key; use channelterm setup key, specify -i, or log in from a local terminal with a password")
+
+// ErrPassphraseRequired means the chosen encrypted identity needs a local unlock.
+var ErrPassphraseRequired = errors.New("requires a passphrase provider or interactive terminal")
+
 // StageError identifies the failed SSH operation without exposing credentials.
 // Stage is identity, dns, connect, host-key, authentication, handshake, shell,
 // subsystem, transfer, or liveness. Unwrap preserves cancellation and underlying errors.

@@ -127,6 +127,12 @@ func (a *Application) OpenSerial(ctx context.Context, request OpenSerialRequest)
 	return a.serial.OpenSerial(ctx, request)
 }
 
+// BeginShutdown blocks new registrations if the reviewed membership is
+// unchanged. The composition root remains responsible for closing Manager.
+func (a *Application) BeginShutdown(expected map[string]session.SessionMetadata) bool {
+	return a.manager.BeginShutdown(expected)
+}
+
 // ListSessions returns a point-in-time snapshot of Application-managed
 // Sessions without exposing their Transport implementations.
 func (a *Application) ListSessions() []session.SessionInfo {

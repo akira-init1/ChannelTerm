@@ -5,11 +5,13 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
+	"unicode"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
@@ -56,8 +58,7 @@ type SerialService struct {
 	manager      *session.Manager
 	configPath   configPathResolver
 	loadConfig   configLoader
-	saveConfig   configSaver
-	updateConfig configUpdater
+	saveProfile  func(string, string, config.SerialProfile) error
 	newSession   SerialSessionFactory
 	newSessionID sessionIDGenerator
 }
@@ -99,8 +100,7 @@ func NewSerialServiceWithDependencies(manager *session.Manager, dependencies Ser
 		manager:      manager,
 		configPath:   config.DefaultPath,
 		loadConfig:   config.LoadOrCreate,
-		saveConfig:   config.Save,
-		updateConfig: config.Update,
+		saveProfile:  config.StoreSerialProfile,
 		newSession:   newSerialSession,
 		newSessionID: newSessionID,
 	}
@@ -110,21 +110,19 @@ func NewSerialServiceWithDependencies(manager *session.Manager, dependencies Ser
 	if dependencies.LoadConfig != nil {
 		service.loadConfig = dependencies.LoadConfig
 	}
-	if dependencies.SaveConfig != nil {
-		service.saveConfig = dependencies.SaveConfig
-		service.updateConfig = func(path string, update func(*config.File) error) error {
+	if dependencies.UpdateConfig != nil {
+		service.saveProfile = func(path, name string, p config.SerialProfile) error {
+			return dependencies.UpdateConfig(path, func(f *config.File) error { f.SaveSerialProfile(name, p); return nil })
+		}
+	} else if dependencies.SaveConfig != nil {
+		service.saveProfile = func(path, name string, p config.SerialProfile) error {
 			file, err := service.loadConfig(path)
 			if err != nil {
 				return err
 			}
-			if err := update(&file); err != nil {
-				return err
-			}
-			return service.saveConfig(path, file)
+			file.SaveSerialProfile(name, p)
+			return dependencies.SaveConfig(path, file)
 		}
-	}
-	if dependencies.UpdateConfig != nil {
-		service.updateConfig = dependencies.UpdateConfig
 	}
 	if dependencies.NewSession != nil {
 		service.newSession = dependencies.NewSession
@@ -170,10 +168,7 @@ func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialReques
 		return OpenSerialResult{}, err
 	}
 	if strings.TrimSpace(request.Save) != "" {
-		if err := s.updateConfig(path, func(latest *config.File) error {
-			latest.SaveSerialProfile(request.Save, profile)
-			return nil
-		}); err != nil {
+		if err := s.saveProfile(path, request.Save, profile); err != nil {
 			return OpenSerialResult{}, err
 		}
 	}
@@ -181,7 +176,7 @@ func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialReques
 	info, created, err := s.manager.GetOrCreate(ctx, session.SessionMetadata{
 		Transport: serialTransportName,
 		Endpoint:  serialConfig.Port,
-		Label:     request.Label,
+		Label:     serialDisplayName(request),
 	}, func() (session.Session, error) {
 		return s.createConnectedSerialSession(ctx, profile, serialConfig)
 	})
@@ -215,6 +210,16 @@ func (s *SerialService) createConnectedSerialSession(ctx context.Context, profil
 	return terminal, nil
 }
 
+// Profile names can come from hand-edited TOML. Keep control characters
+// out of display metadata even when the name itself is a valid lookup key.
+func serialDisplayName(request OpenSerialRequest) string {
+	name := cmp.Or(request.Label, request.Save, strings.TrimSpace(request.Profile))
+	if strings.ContainsFunc(name, unicode.IsControl) {
+		return ""
+	}
+	return name
+}
+
 // serialProfileToTransportConfig converts configuration storage values at the
 // application boundary, leaving Transport independent from configuration files.
 func serialProfileToTransportConfig(profile config.SerialProfile) serialtransport.Config {
@@ -228,13 +233,38 @@ func serialProfileToTransportConfig(profile config.SerialProfile) serialtranspor
 	}
 }
 
+// Keep the opening configuration with the owning instance. Resolving a
+// profile again on reuse may give a different value from the one in use.
+type serialSession struct {
+	*session.Core
+	baudRate int
+}
+
+// SerialBaudRate returns the configured rate of an open native serial Session
+// by opaque ID. A short reference may have been reassigned since discovery.
+func (a *Application) SerialBaudRate(id string) (int, bool) {
+	current, ok := a.manager.Get(id)
+	if !ok || current.ID() != id {
+		return 0, false
+	}
+	serial, ok := current.(*serialSession)
+	if !ok || serial.State() != session.StateOpen {
+		return 0, false
+	}
+	return serial.baudRate, true
+}
+
 // newSerialSession constructs the normal Serial Transport and its Session Core.
 func newSerialSession(id string, configuration serialtransport.Config) (ConnectedSession, error) {
 	transport, err := serialtransport.New(configuration)
 	if err != nil {
 		return nil, err
 	}
-	return session.New(id, transport)
+	core, err := session.New(id, transport)
+	if err != nil {
+		return nil, err
+	}
+	return &serialSession{Core: core, baudRate: configuration.BaudRate}, nil
 }
 
 // writeAll retries short writes so the opt-in wake byte follows Session's

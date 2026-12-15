@@ -1,5 +1,11 @@
 # Application Module
 
+`ListHostSerialProfiles` uses `ListSerialProfiles` on the default path and validates every
+resolved entry without opening devices. It returns no partial rows or file paths on error.
+
+`BeginShutdown` delegates a conditional admission freeze to the [Session Manager](session.md#manager).
+The caller owns process shutdown and final cleanup.
+
 `internal/core/app` is ChannelTerm's UI- and protocol-neutral use-case layer. Adapters receive
 structured values and do not reproduce Session, configuration, or connection lifecycle rules.
 
@@ -61,6 +67,11 @@ A Session candidate is connected before Manager registration. On construction, c
 cancellation, or wake failure, the service closes the unregistered candidate. A reused Session keeps
 the original profile, label, and Transport configuration.
 
+`SerialBaudRate` looks up an open native serial Session by opaque ID. It reports the rate
+used to open that instance, even after a profile change or reuse with different overrides.
+This value stays with the application-owned serial wrapper and is absent from generic Session
+metadata and MCP tool results.
+
 Generated Session IDs use 16 random bytes encoded as hex. ID generation is retried a bounded number
 of times if it collides with an existing registration.
 
@@ -72,9 +83,16 @@ ports create independent Sessions. Reuse preserves the first connection's creden
 and PTY dimensions; it does not authenticate again or resize the shell. No DNS alias or hostname
 case normalization is implied. Metadata contains no key, password, or signer.
 
+`SSHPeerIP` looks up an open shell by opaque Session ID. The application captures the
+connected peer once before registration. Reuse preserves that address independently of
+later DNS changes. `SSHHostname` requests the optional, shell-owned hostname lookup using the
+same ID check. Cancelling a viewer stops only its wait. Both values stay outside the generic
+Session metadata, reuse keys and MCP tool results.
+
 `OpenSSHRequest.Config` carries library-independent settings, credential file paths, and optional
 context-aware password/unknown-host confirmation callbacks supplied by the adapter. Application
-asks the SSH Transport constructor to validate and load them; it does not construct or receive
+allocates or reuses the exact endpoint through the Manager first. Only the winning new opener runs
+its optional identity preparation callback and constructs the SSH Transport; it does not construct or receive
 third-party SSH signers, clients, sessions, or callbacks. Generic Session I/O still sees only the
 existing Channel contract.
 
@@ -82,6 +100,12 @@ A candidate connects before registration. Failed or cancelled candidates are clo
 opens do not reserve the endpoint. Successful SSH Sessions use opaque random IDs and `SSH-N`
 references from the existing Manager. There are no changes to Session or generic read/write/close
 ownership. See the [SSH workflow](../getting-started/ssh-terminal.md) for CLI Host lifetime.
+
+`ListSSHTargets` reads the local bindings and takes a shared Session snapshot. Both the CLI and
+MCP use `MergeSSHTargets` for exact destination matching, next-login identity selection and order.
+Each binding must reproduce the same endpoint through the SSH login settings. Invalid entries
+produce an error alongside the valid rows, without rewriting bindings or choosing another key.
+Listing does not establish a connection or read private key material.
 
 ## Dedicated SSH file operations
 

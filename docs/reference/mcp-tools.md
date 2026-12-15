@@ -69,6 +69,9 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 | `terminal_wait` | Wait for Terminal Output |
 | `terminal_wait_activity` | Wait for Session Activity |
 | `terminal_open_serial` | Open Serial Session |
+| `terminal_list_serial_profiles` | List Serial Profiles (loopback HTTP) |
+| `terminal_list_ssh_targets` | List SSH Targets (loopback HTTP) |
+| `terminal_open_ssh` | Open Shared SSH Session (loopback HTTP) |
 | `terminal_list_serial_ports` | List Serial Ports |
 | `terminal_list_devices` | List Discovered Devices |
 | `terminal_read_device_events` | Read Device Events |
@@ -87,10 +90,7 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 | `debug_bridge_restore` | Verify Terminal Restoration after RSP |
 | `debug_bridge_report` | Report External GDB Activity from Codex |
 
-Streamable HTTP requests require `Authorization: Bearer <token>`. An automatically started,
-attachment-owned Host returns `X-ChannelTerm-Host-Lifetime: attachment` on every authenticated MCP
-response so clients can distinguish it from a separately started persistent Host. The header does
-not change tool schemas or result objects.
+Streamable HTTP requests require `Authorization: Bearer <token>`. The default background Host survives CLI detachment.
 
 ## Common cursor rules
 
@@ -109,10 +109,8 @@ not change tool schemas or result objects.
 Session-addressed tools accept either an opaque `session_id` or a current short Session reference
 such as `SER-1` in the property named `session_id`. Their schemas describe this transport-neutral
 input as an active Session ID or short reference. These tools are transport-neutral once a Session
-is active; `terminal_open_serial` is currently the only MCP tool that creates a Session.
-The CLI `ssh` command can host SSH Sessions accessible through the existing generic Session
-tools, including `SSH-N` references. There is no MCP tool for opening SSH connections. Labels and
-`device_id` values are not Session addresses.
+is active. `terminal_open_serial` opens serial Sessions. The local HTTP Host also provides
+`terminal_open_ssh`. Labels and `device_id` values are not Session addresses.
 
 Dedicated `sftp`/`scp` CLI operations do not create terminal Sessions and are not new MCP tools.
 They use independent authenticated file connections rather than `terminal_write` protocol bytes.
@@ -223,6 +221,68 @@ tool never prompts, opens, closes, or writes. `ask` requires client-obtained use
 `connect` permits a client-controlled open only when connection settings are known. `deny` affects
 discovery-driven behavior, not an explicit user request.
 
+## `terminal_list_serial_profiles`
+
+On authenticated loopback HTTP Hosts only, call with `{}`. No file path is accepted.
+The complete result is sorted by name. Only saved settings are reported, with the resolved
+default of 115200 for an omitted baud rate. This is not a measurement of a live Session.
+
+```json
+{"profiles":[{"name":"imx6ull","port":"COM8","baud":115200}]}
+```
+
+No file yields an empty array. An unreadable file or invalid profile fails the query without
+a partial inventory. No file or Session is created and no port is opened. Compare the result
+with `terminal_list_serial_ports` and `terminal_list_sessions` on the same MCP connection.
+Multiple Hosts can see the same saved settings.
+
+## `terminal_list_ssh_targets`
+
+Available on the authenticated loopback HTTP Host that supports SSH opening. Call with `{}`.
+It returns `targets` sorted by exact destination, combining the Host's saved bindings and active
+shared SSH Sessions. Each entry has `user`, `host` (unbracketed), `port`, and `ssh_key` for the
+next login. An active Session also has `session_id` and `session_ref`. Example:
+
+```json
+{"targets":[{"user":"root","host":"board.example","port":2222,"ssh_key":"vendor_key"}]}
+```
+
+This snapshot reads Host configuration without creating files, opening keys or probing boards.
+A saved-only target can be offline. Private Sessions are outside the shared Manager.
+The tool accepts no client-selected config or credential paths.
+
+If individual [bindings](configuration.md#ssh-cli-settings) have an invalid destination or
+managed key name, the tool returns `isError: true` with valid rows in
+`structuredContent.result.targets`. Check the error before choosing a target from an incomplete
+list. An unreadable or malformed TOML file prevents listing altogether.
+
+## `terminal_open_ssh`
+
+On a loopback HTTP Host, an authenticated MCP client can open or reuse a shared SSH shell. Supply
+`user` and `host`, with optional `port` (default `22`) and `label`. The result contains `session_id`,
+`session_ref`, and `reused`. Use the returned reference with the usual Session tools.
+
+The Host first looks for a live shared Session matching the account, host and port. A match
+returns `reused: true` without reading any identity or trust file, including for password-created
+Sessions. A new connection uses the exact destination binding or the managed default key and
+ChannelTerm `ssh/known_hosts`. Interactive login and trust failures include local handoff guidance. Passwords, key paths and
+trust decisions are not tool arguments. If the server key is unknown or changed, or login needs
+a password or passphrase, use the [local SSH workflow](../getting-started/ssh-terminal.md).
+
+Read `structuredContent.error.code` on failure:
+
+| Code | Next action |
+| --- | --- |
+| `ssh_host_key_unknown` / `ssh_host_key_changed` | Ask the operator to verify the initial or replacement fingerprint locally. |
+| `ssh_login_required` / `ssh_passphrase_required` / `ssh_authentication_failed` | Check the account and follow the local login guidance. |
+| `ssh_identity_missing` | Restore the named managed key or correct the binding for that exact destination. |
+| `ssh_identity_invalid` / `ssh_host_key_invalid` | Inspect the Host's identity or trust configuration. |
+| `ssh_dns_failed` / `ssh_connect_failed` / `timeout` | Check the board address, SSH port and reachability. |
+
+Interactive errors include a local command for the originating Host when its arguments can be
+rendered safely. After the operator logs in, retry once on that Host to reuse the shared Session.
+Other errors, including cancellation, follow the common MCP error contract.
+
 ## `terminal_open_serial`
 
 Purpose: resolve serial configuration, optionally save it, connect or reuse a Session, and register
@@ -247,7 +307,7 @@ it with the host Manager.
 Within one Manager, ChannelTerm shares one active Session for an exact transport/endpoint pair. A
 repeated open returns the original Session and metadata with `reused: true`. A new Session sends no
 input unless `wake` resolves to true, in which case one system-attributed carriage return is written
-after connect. `save` persists the resolved profile before the physical open.
+after connect. `save` persists the resolved profile before the physical open and leaves the default selection unchanged.
 
 Important errors: missing port after resolution, unknown profile, invalid serial settings,
 unsupported non-`none` flow control, control characters in `label`, configuration read/write

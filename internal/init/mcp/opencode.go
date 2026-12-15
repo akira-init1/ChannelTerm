@@ -34,8 +34,7 @@ func (a *openCodeAdapter) HasChannelTerm() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, exists := servers[serverName]
-	return exists, nil
+	return hasRegistration(servers), nil
 }
 
 func (*openCodeAdapter) Example(endpoint Endpoint) (string, error) {
@@ -43,7 +42,7 @@ func (*openCodeAdapter) Example(endpoint Endpoint) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return jsonExample(map[string]any{"mcp": map[string]any{"servers": map[string]any{serverName: entry}}})
+	return jsonExample(map[string]any{"mcp": map[string]any{endpoint.key(): entry}})
 }
 
 func (a *openCodeAdapter) Install(endpoint Endpoint) (InstallResult, error) {
@@ -57,28 +56,32 @@ func (a *openCodeAdapter) Install(endpoint Endpoint) (InstallResult, error) {
 	}
 	// Existing ChannelTerm configuration wins over the default to avoid
 	// overwriting a user-selected endpoint, timeout, or disabled state.
-	if _, exists := servers[serverName]; exists {
-		return InstallResult{Path: a.path, AlreadyPresent: true}, nil
+	if previous, exists := servers[endpoint.key()]; exists {
+		return existingRegistration(a.path, previous, endpoint)
 	}
 	entry, err := openCodeEntry(endpoint)
 	if err != nil {
 		return InstallResult{Path: a.path}, err
 	}
-	servers[serverName] = entry
+	servers[endpoint.key()] = entry
 	if err := writeJSON(a.path, root); err != nil {
 		return InstallResult{Path: a.path}, err
 	}
 	return InstallResult{Path: a.path}, nil
 }
 
-// openCodeServers validates OpenCode's nested MCP container before mutating
-// it, preserving an incompatible existing value for the user to repair.
+// Preserve legacy nested configurations. New files use direct mcp.<name> entries.
 func openCodeServers(root map[string]any) (map[string]any, error) {
 	mcp, err := jsonObject(root, "mcp")
 	if err != nil {
 		return nil, err
 	}
-	return jsonObject(mcp, "servers")
+	if nested, exists := mcp["servers"]; exists {
+		if table, ok := nested.(map[string]any); ok && table["type"] == nil {
+			return table, nil
+		}
+	}
+	return mcp, nil
 }
 
 // openCodeEntry converts Endpoint's split command and arguments into

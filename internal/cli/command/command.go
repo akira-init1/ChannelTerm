@@ -29,6 +29,7 @@ import (
 	initmcp "github.com/akira-init1/ChannelTerm/internal/init/mcp"
 	"github.com/akira-init1/ChannelTerm/internal/mcp"
 	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
+	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -37,15 +38,16 @@ import (
 // ctx carries process cancellation from the Composition Root. stdin, stdout,
 // and stderr remain adapter concerns; Core packages never receive them.
 func Run(ctx context.Context, args []string, input io.Reader, stdout, stderr io.Writer) error {
-	_ = stderr
-	return runWithIOWithInterrupts(ctx, args, input, stdout, nil, nil)
+	return RunWithInterrupts(ctx, args, input, stdout, stderr, nil)
 }
 
 // RunWithInterrupts routes one CLI invocation while treating process-level
-// Console interruptions as local interactive input when attach or ssh is active.
+// Console interruptions as local interactive input in shared serial, attach, and SSH windows.
 // Other commands retain normal process-cancellation semantics for interrupts.
 func RunWithInterrupts(ctx context.Context, args []string, input io.Reader, stdout, stderr io.Writer, interrupts <-chan os.Signal) error {
-	_ = stderr
+	if len(args) >= 2 && args[0] == "attach" && isNativeSerialTarget(args[1]) && stderr != nil {
+		fmt.Fprintf(stderr, "channelterm attach %s is deprecated; use channelterm serial %s with the same options.\n", args[1], args[1])
+	}
 	return runWithIOWithInterrupts(ctx, args, input, stdout, nil, interrupts)
 }
 
@@ -115,22 +117,24 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "__uninstall-cleanup" {
 		return runDeferredUninstallCleanup(args[1:])
 	}
+	if len(args) >= 2 && args[0] == "serial" && args[1] != "list" && !strings.HasPrefix(args[1], "-") {
+		return runSerialTarget(ctx, args[1], args[2:], input, output, newSession, newAttach, interrupts)
+	}
 	if interrupts != nil && (len(args) == 0 || (args[0] != "attach" && args[0] != "ssh")) {
 		var stop context.CancelFunc
-		ctx, stop = context.WithCancel(ctx)
+		ctx, stop = cancelOnInterrupt(ctx, interrupts)
 		defer stop()
-		go func() {
-			select {
-			case <-ctx.Done():
-			case <-interrupts:
-				stop()
-			}
-		}()
+	}
+	if len(args) > 0 && args[0] == "setup" {
+		return runSetupKey(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "rsp-client" {
 		return runRSPClient(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "serial" {
+		if len(args) >= 2 && args[1] == "list" {
+			return runSerialPortList(ctx, args[2:], output, listSerialPorts)
+		}
 		return runSerial(ctx, args[1:], input, output, newSession)
 	}
 	if len(args) > 0 && args[0] == "ssh" {
@@ -148,6 +152,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "file" {
 		return runFile(ctx, args[1:], output, newAttach)
 	}
+	if len(args) > 0 && args[0] == "close" {
+		return runClose(ctx, args[1:], input, output)
+	}
 	if len(args) > 0 && args[0] == "events" {
 		return runEvents(ctx, args[1:], output)
 	}
@@ -161,7 +168,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runGDBList(ctx, args[1:], output, listMCPBridges)
 	}
 	if len(args) > 0 && args[0] == "mcp" {
-		return runMCP(ctx, args[1:], output)
+		return runMCPWithInput(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "init" {
 		return runInit(args[1:], input, output)
@@ -185,6 +192,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "  attach  Attach to a Session hosted by local MCP HTTP")
 		fmt.Fprintln(output, "  events  Stream structured events from a shared Session")
 		fmt.Fprintln(output, "  file    Send or receive a file through a shared Session")
+		fmt.Fprintln(output, "  close    Close one shared Session on a local Host")
 		fmt.Fprintln(output, "  gdb-list List external GDB bridge ports in an existing Host")
 		fmt.Fprintln(output, "  help    Show this help message")
 		fmt.Fprintln(output, "  init    Configure supported MCP clients")
@@ -192,7 +200,8 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "  list    List local devices, saved profiles, and MCP sessions")
 		fmt.Fprintln(output, "  mcp     Start the Session Host MCP server")
 		fmt.Fprintln(output, "  rsp-client Connect external GDB to an authenticated RSP bridge")
-		fmt.Fprintln(output, "  serial  Connect to a serial port")
+		fmt.Fprintln(output, "  serial  Open a shared or private serial port, or list local ports")
+		fmt.Fprintln(output, "  setup   Prepare and display a ChannelTerm SSH login key")
 		fmt.Fprintln(output, "  ssh     Open and share an SSH interactive shell")
 		fmt.Fprintln(output, "  sftp    Transfer files and manage remote files over SFTP")
 		fmt.Fprintln(output, "  scp     Transfer files using the legacy SCP protocol")
@@ -251,11 +260,13 @@ func runInit(args []string, input io.Reader, output io.Writer) error {
 func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapters []initmcp.Adapter, loadToken func() (string, error)) error {
 	flags := flag.NewFlagSet("init", flag.ContinueOnError)
 	flags.SetOutput(output)
+	name := flags.String("name", "", "local registration suffix, e.g. imx6ull for channelterm_imx6ull")
+	address := hostEndpointFlag(flags, "loopback HTTP Host to register")
 	install := flags.Bool("mcp", false, "detect supported MCP clients and install the selected configuration")
 	transportHelp := flags.Bool("mcp-help", false, "show MCP transport help and exit")
 	show := flags.Bool("mcp-show", false, "print configuration examples for the selected transport")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm init --mcp | --mcp-show [codex|claude|opencode|zoo] | --mcp-help")
+		fmt.Fprintln(output, "Usage: channelterm init --mcp | --mcp-show [codex|claude|opencode|zoo] | --mcp-help [--name NAME] [--endpoint ADDRESS]")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Install or display ChannelTerm MCP client configurations.")
 		fmt.Fprintln(output)
@@ -268,6 +279,9 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "MCP transport specification:")
 		fmt.Fprintf(output, "  %s\n", mcpTransportDocsURL)
+	}
+	if len(args) >= 2 && args[0] == "--mcp-show" && !strings.HasPrefix(args[1], "-") {
+		args = append(append([]string{"--mcp-show"}, args[2:]...), args[1])
 	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -296,9 +310,23 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		}
 		selected = selectedAdapters
 	}
+	var registration string
+	if flagWasProvided(flags, "name") {
+		var err error
+		registration, err = initmcp.RegistrationName(*name)
+		if err != nil {
+			return err
+		}
+	}
+	if _, err := localSSHHostEndpoint(*address); err != nil {
+		return errors.New("init --endpoint requires a loopback HTTP Host with a port and path")
+	}
 	transport, err := promptMCPTransport(input, output)
 	if err != nil {
 		return err
+	}
+	if transport == initmcp.TransportStdio && flagWasProvided(flags, "endpoint") {
+		return errors.New("--endpoint cannot be used with stdio")
 	}
 	endpoint := initmcp.DefaultEndpoint()
 	if transport == initmcp.TransportStreamableHTTP {
@@ -308,10 +336,11 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		}
 		endpoint = initmcp.Endpoint{
 			Transport: initmcp.TransportStreamableHTTP,
-			URL:       httpEndpoint(defaultMCPListen, defaultMCPPath),
+			URL:       *address,
 			Headers:   map[string]string{"Authorization": "Bearer " + token},
 		}
 	}
+	endpoint.Name = registration
 	if *show {
 		type renderedExample struct {
 			name   string
@@ -338,6 +367,9 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		return nil
 	}
 
+	if registration != "" {
+		fmt.Fprintf(output, "MCP registration: %s\n", registration)
+	}
 	detected := 0
 	for _, adapter := range adapters {
 		available, err := adapter.Detect()
@@ -410,15 +442,23 @@ func selectMCPAdapters(adapters []initmcp.Adapter, identifier string) ([]initmcp
 // own Sessions. Stdio writes no status text because standard MCP clients reserve
 // stdout for newline-delimited JSON-RPC; HTTP startup status is sent to stderr.
 func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
+	return runMCPWithInput(ctx, args, nil, output)
+}
+
+func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output io.Writer) (err error) {
+
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(output)
 	transport := flags.String("transport", "stdio", "MCP transport: stdio or http")
+	stop := flags.Bool("stop", false, "stop one verified local Host and all of its Sessions")
+	endpoint := hostEndpointFlag(flags, "local Host for --stop only")
 	listen := flags.String("listen", defaultMCPListen, "HTTP listen address when --transport=http")
 	path := flags.String("path", defaultMCPPath, "HTTP endpoint path when --transport=http")
 	connectionPolicy := flags.String("connection-policy", "", "Discovery policy: ask, auto, or deny")
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--connection-policy ask|auto|deny]")
 		fmt.Fprintln(output)
+		fmt.Fprintln(output, "       channelterm mcp --stop [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "Start a Model Context Protocol server over standard I/O or Streamable HTTP.")
 		fmt.Fprintln(output, "HTTP defaults to 127.0.0.1:37099/mcp and should only be exposed on a trusted network.")
 		fmt.Fprintln(output)
@@ -429,6 +469,16 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 			return nil
 		}
 		return err
+	}
+	if flagWasProvided(flags, "stop") {
+		specified := flagWasProvided(flags, "endpoint")
+		if !*stop || flags.NArg() != 0 || flags.NFlag() > 2 || (!specified && flags.NFlag() != 1) {
+			return errors.New("use mcp --stop alone or with --endpoint ADDRESS")
+		}
+		return manageLocalHost(ctx, "", *endpoint, specified, input, output)
+	}
+	if flagWasProvided(flags, "endpoint") {
+		return errors.New("mcp --endpoint requires --stop")
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected mcp argument %q", flags.Arg(0))
@@ -487,7 +537,11 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 	if err := devices.Start(ctx); err != nil {
 		return fmt.Errorf("initialize device registry: %w", err)
 	}
-	registry, err := newMCPRegistryWithPolicy(manager, devices, resolvedPolicy)
+	application, err := newHostApplication(manager, devices, resolvedPolicy)
+	if err != nil {
+		return err
+	}
+	registry, err := registryForApplication(application)
 	if err != nil {
 		return err
 	}
@@ -499,7 +553,40 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 		return err
 	}
 	temporaryHost := os.Getenv(internalTemporaryHostEnvVar) == "1"
-	return runMCPHTTP(ctx, registry, *listen, endpointPath, token, temporaryHost, os.Stderr)
+	listener, err := net.Listen("tcp", *listen)
+	if err != nil {
+		return fmt.Errorf("listen for MCP Streamable HTTP on %q: %w", *listen, err)
+	}
+	var operator http.Handler
+	if isLoopbackListen(listener.Addr().String()) {
+
+		tlsConfig, err := localSSHTLS()
+		if err != nil {
+			listener.Close()
+			return err
+		}
+		if err := registry.Register(&terminal.SerialProfilesTool{Application: application}); err != nil {
+			listener.Close()
+			return err
+		}
+		if err := registry.Register(&terminal.SSHListTargetsTool{Application: application}); err != nil {
+			listener.Close()
+			return err
+		}
+		if err := registry.Register(&terminal.SSHOpenTool{Application: application, HostEndpoint: httpEndpoint(listener.Addr().String(), endpointPath), Configure: func(c *sshtransport.Config) error { return configureSSHAuthentication(c, nil, io.Discard) }}); err != nil {
+			listener.Close()
+			return err
+		}
+		var stopHost context.CancelFunc
+		ctx, stopHost = context.WithCancel(ctx)
+		defer stopHost()
+		record := hostRecord{}
+		if !temporaryHost {
+			record = newHostRecord(listener.Addr().String(), endpointPath)
+		}
+		operator = &hostOperator{Handler: localOperatorHandler(ctx, application, tlsConfig, token, endpointPath, stopHost, record), record: record}
+	}
+	return serveMCPHTTP(ctx, registry, listener, endpointPath, token, temporaryHost, os.Stderr, false, operator)
 }
 
 // loadHTTPAuthToken resolves one credential for both Host and built-in client
@@ -530,6 +617,11 @@ func normalizeMCPPath(path string) (string, error) {
 	return path, nil
 }
 
+type hostOperator struct {
+	http.Handler
+	record hostRecord
+}
+
 // runMCPHTTP listens for Streamable HTTP MCP requests until ctx is cancelled.
 //
 // The HTTP server is stopped with a bounded graceful shutdown. The handler owns
@@ -548,7 +640,7 @@ func runMCPHTTP(ctx context.Context, registry *tool.Registry, listen, path, toke
 // closeOnCancel is used by a foreground SSH owner after closing its Sessions:
 // remaining client connections have no live Session to finish and are closed
 // immediately. Standalone MCP Hosts retain their graceful shutdown behavior.
-func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Listener, path, token string, temporaryHost bool, stderr io.Writer, closeOnCancel bool) error {
+func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Listener, path, token string, temporaryHost bool, stderr io.Writer, closeOnCancel bool, operator ...http.Handler) error {
 	handler, err := mcp.NewStreamableHTTPHandler(registry, version)
 	if err != nil {
 		closeErr := listener.Close()
@@ -558,7 +650,24 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 		return fmt.Errorf("create MCP Streamable HTTP handler: %w", err)
 	}
 	mux := http.NewServeMux()
+	if len(operator) > 0 && operator[0] != nil {
+		if path == sshControlPath {
+			listener.Close()
+			return errors.New("MCP path conflicts with local SSH setup path")
+		}
+		mux.Handle(sshControlPath, operator[0])
+	}
 	mux.Handle(path, requireBearerToken(token, advertiseHostLifetime(temporaryHost, handler)))
+	if len(operator) > 0 {
+		if local, ok := operator[0].(*hostOperator); ok && local.record.Instance != "" {
+			cleanup, err := publishHost(local.record)
+			if err != nil {
+				listener.Close()
+				return fmt.Errorf("register local Host: %w", err)
+			}
+			defer cleanup()
+		}
+	}
 	server := &http.Server{Handler: mux}
 	endpoint := httpEndpoint(listener.Addr().String(), path)
 	if !isLoopbackListen(listener.Addr().String()) {
@@ -655,11 +764,19 @@ func newMCPRegistry(manager *session.Manager, devices *device.Registry) (*tool.R
 // for a single MCP process. It wires an already resolved policy into the
 // read-only decision tool without allowing device discovery to create Sessions.
 func newMCPRegistryWithPolicy(manager *session.Manager, devices *device.Registry, policy connectionpolicy.Policy) (*tool.Registry, error) {
-	registry := tool.NewRegistry()
-	application, err := app.New(app.Dependencies{Manager: manager, Devices: devices, Policy: policy, Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime}})
+	application, err := newHostApplication(manager, devices, policy)
 	if err != nil {
-		return nil, fmt.Errorf("create MCP application: %w", err)
+		return nil, err
 	}
+	return registryForApplication(application)
+}
+
+func newHostApplication(manager *session.Manager, devices *device.Registry, policy connectionpolicy.Policy) (*app.Application, error) {
+	return app.New(app.Dependencies{Manager: manager, Devices: devices, Policy: policy, Build: app.BuildProvenance{Version: version, Commit: buildCommit, Time: buildTime}})
+}
+
+func registryForApplication(application *app.Application) (*tool.Registry, error) {
+	registry := tool.NewRegistry()
 	tools, err := terminal.NewTools(application)
 	if err != nil {
 		return nil, fmt.Errorf("create terminal tools: %w", err)
@@ -736,6 +853,20 @@ func newSerialDeviceRegistryWithStore(listPorts func() ([]serialtransport.Port, 
 	return device.NewRegistryWithStateStore(scanner, store)
 }
 
+// cancelOnInterrupt maps a console interrupt to process cancellation for direct
+// connections. Shared terminals instead forward interrupts to the remote Session.
+func cancelOnInterrupt(parent context.Context, interrupts <-chan os.Signal) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-interrupts:
+			cancel()
+		}
+	}()
+	return ctx, cancel
+}
+
 // runSerial resolves a serial profile, establishes its Session, and bridges
 // terminal input and output. It owns local console setup and cleanup but leaves
 // byte transport and receive buffering to Session and Serial Transport.
@@ -757,13 +888,20 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	flowControl := flags.String("flow-control", string(serialtransport.FlowControlNone), "serial flow control: none, software, or hardware")
 	wake := flags.Bool("wake", false, "send one carriage return after connecting to an already-open shell with no prompt")
 	highlightEnabled := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
+	label := flags.String("label", "", "display name for the connection")
 	profileName := flags.String("profile", "", "named serial profile to use")
 	configPath := flags.String("config", "", "path to a TOML configuration file")
-	saveName := flags.String("save", "", "save the resolved settings as a named serial profile")
+	saveName := flags.String("save", "", "save resolved serial settings without changing the default profile")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm serial [--profile NAME] [--port PORT] [options]")
+		fmt.Fprintln(output, "Usage: channelterm serial PORT|NAME [--private] [options]")
+		fmt.Fprintln(output, "       channelterm serial list")
+		fmt.Fprintln(output, "       channelterm serial [--profile NAME] [--port PORT] [options]")
+		fmt.Fprintln(output, "serial COM8 or serial imx6ull (saved profile) opens or reuses a shared Session. Add --private for a local connection.")
+		fmt.Fprintln(output, "serial list shows the serial ports detected on this computer.")
+		fmt.Fprintln(output, "The flag-first --port and --profile forms keep their private behavior.")
+		fmt.Fprintln(output, "Use serial PORT --help for target options, including --endpoint and --label.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "By default, connecting does not send any characters to the serial device.")
 		fmt.Fprintln(output, "Use --wake when an already-open shell has no output prompt.")
@@ -783,6 +921,73 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected serial argument %q", flags.Arg(0))
+	}
+	if flagWasProvided(flags, "save") {
+		if strings.TrimSpace(*saveName) == "" {
+			return errors.New("serial profile name for --save must not be empty")
+		}
+	}
+	sessionCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	application, err := newCLISerialApplication(newSession)
+	if err != nil {
+		return err
+	}
+	opened, err := application.OpenSerial(sessionCtx, app.OpenSerialRequest{
+		Label:      *label,
+		Profile:    *profileName,
+		ConfigPath: *configPath,
+		Overrides:  serialOverrides(flags, port, baudRate, dataBits, parity, stopBits, flowControl, wake),
+		Save:       strings.TrimSpace(*saveName),
+	})
+	if err != nil {
+		return formatCLISerialOpenError(err, *configPath)
+	}
+	terminal := applicationSession{application: application, identifier: opened.Info.ID}
+	rawInput, stopInputEcho, err := terminalinput.MakeRaw(input)
+	if err != nil {
+		_, _ = application.CloseSession(opened.Info.ID)
+		return fmt.Errorf("configure console input: %w", err)
+	}
+	input = rawInput
+	var inputDone <-chan struct{}
+	var stopDisplay func() error
+	defer func() {
+		// Stop new input dispatch first, then close the Session so an active
+		// transport Write is interrupted. Waiting for the dispatcher before
+		// restoring the console guarantees no command-owned goroutine can write
+		// terminal output after runSerialWithTarget returns.
+		cancel()
+		_, closeErr := application.CloseSession(opened.Info.ID)
+		if inputDone != nil {
+			<-inputDone
+		}
+		if stopDisplay != nil {
+			if displayErr := stopDisplay(); displayErr != nil {
+				err = errors.Join(err, displayErr)
+			}
+		}
+		restoreErr := stopInputEcho()
+		if restoreErr != nil && err == nil {
+			err = fmt.Errorf("restore console input: %w", restoreErr)
+		} else if closeErr != nil && err == nil {
+			err = fmt.Errorf("close serial port %q: %w", opened.Profile.Port, closeErr)
+		}
+	}()
+	if err := writeConnectionStatus(output, opened.Profile.Port, opened.Profile.BaudRate); err != nil {
+		return fmt.Errorf("write connection status: %w", err)
+	}
+	if target != "" {
+		if err := writeTargetStatus(output, target); err != nil {
+			return fmt.Errorf("write target status: %w", err)
+		}
+	}
+	output, stopDisplay, err = startConnectionDisplay(sessionCtx, output, func() connectionInfo {
+		return connectionInfo{reference: opened.Info.Metadata.Reference, target: opened.Profile.Port, serialName: opened.Info.Metadata.Label, baud: opened.Profile.BaudRate, private: true}
+	})
+	if err != nil {
+		return fmt.Errorf("show connection: %w", err)
 	}
 	renderer := resolveHighlightRenderer(*highlightEnabled, output)
 	var outputMu sync.Mutex
@@ -813,60 +1018,6 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 			return err
 		}
 		return writeAll(output, promptTimestampStatusText(enabled))
-	}
-	if flagWasProvided(flags, "save") {
-		if strings.TrimSpace(*saveName) == "" {
-			return errors.New("serial profile name for --save must not be empty")
-		}
-	}
-	sessionCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	application, err := newCLISerialApplication(newSession)
-	if err != nil {
-		return err
-	}
-	opened, err := application.OpenSerial(sessionCtx, app.OpenSerialRequest{
-		Profile:    *profileName,
-		ConfigPath: *configPath,
-		Overrides:  serialOverrides(flags, port, baudRate, dataBits, parity, stopBits, flowControl, wake),
-		Save:       strings.TrimSpace(*saveName),
-	})
-	if err != nil {
-		return formatCLISerialOpenError(err, *configPath)
-	}
-	terminal := applicationSession{application: application, identifier: opened.Info.ID}
-	rawInput, stopInputEcho, err := terminalinput.MakeRaw(input)
-	if err != nil {
-		_, _ = application.CloseSession(opened.Info.ID)
-		return fmt.Errorf("configure console input: %w", err)
-	}
-	input = rawInput
-	var inputDone <-chan struct{}
-	defer func() {
-		// Stop new input dispatch first, then close the Session so an active
-		// transport Write is interrupted. Waiting for the dispatcher before
-		// restoring the console guarantees no command-owned goroutine can write
-		// terminal output after runSerialWithTarget returns.
-		cancel()
-		_, closeErr := application.CloseSession(opened.Info.ID)
-		if inputDone != nil {
-			<-inputDone
-		}
-		restoreErr := stopInputEcho()
-		if restoreErr != nil && err == nil {
-			err = fmt.Errorf("restore console input: %w", restoreErr)
-		} else if closeErr != nil && err == nil {
-			err = fmt.Errorf("close serial port %q: %w", opened.Profile.Port, closeErr)
-		}
-	}()
-	if err := writeConnectionStatus(output, opened.Profile.Port, opened.Profile.BaudRate); err != nil {
-		return fmt.Errorf("write connection status: %w", err)
-	}
-	if target != "" {
-		if err := writeTargetStatus(output, target); err != nil {
-			return fmt.Errorf("write target status: %w", err)
-		}
 	}
 	// Input has an independent goroutine because a blocked serial Write must not
 	// delay output forwarding. Session's dedicated reader and bounded buffer keep
@@ -1167,10 +1318,10 @@ func (s applicationSession) Write(request session.WriteRequest) (int, error) {
 // port while all profile resolution and Session creation stay in internal/core/app.
 func formatCLISerialOpenError(err error, configuredPath string) error {
 	if errors.Is(err, config.ErrProfileNotFound) {
-		return fmt.Errorf("resolve serial configuration %q: %w", cliSerialConfigPath(configuredPath), rootCause(err))
+		return fmt.Errorf("resolve serial configuration %q: %w; check channelterm list --kind profile", cliSerialConfigPath(configuredPath), err)
 	}
 	if errors.Is(err, config.ErrSerialPortRequired) {
-		return fmt.Errorf("%w; set serial.profiles.<name>.port in %q or pass --port", err, cliSerialConfigPath(configuredPath))
+		return fmt.Errorf("%w; use --profile NAME with a port in %q, pass --port, or run channelterm list", err, cliSerialConfigPath(configuredPath))
 	}
 	return err
 }

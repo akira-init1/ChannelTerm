@@ -166,7 +166,7 @@ func TestFinalExitACKTracksFragmentsAndRejectsPayloadACK(t *testing.T) {
 }
 
 func TestMIQuotePreservesUTF8AndBinaryBytes(t *testing.T) {
-	for _, s := range []string{"path with spaces", "调试/加法", "\xff\x00\n\"\\"} {
+	for _, s := range []string{"path with spaces", "debug/café-✓", "\xff\x00\n\"\\"} {
 		r, e := Parse("^done,value=" + Quote(s))
 		if e != nil || r.Results["value"] != s {
 			t.Fatalf("quote %q: %v %v", s, r, e)

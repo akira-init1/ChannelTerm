@@ -1,5 +1,9 @@
 # GDB debugging with ChannelTerm
 
+With [multiple Hosts](mcp-server.md#register-more-than-one-local-host), carry the selected MCP
+connection and opaque Session ID across tools. Confirm the Host URL for CLI commands.
+The debugger address is independent of the MCP Host.
+
 Choose a path by where the debugger and program run. These workflows cover Linux user-space
 programs, including C/C++ applications on servers and boards; bare-metal and KGDB are outside scope.
 The bundled [GDB Skill](../../skills/cterm-gdb-debug/SKILL.md) provides agent preflight, operation,
@@ -158,8 +162,7 @@ External local GDB requires a persistent process execution tool in addition to a
 
 ### Check the target and build
 
-Open or reuse the intended [SSH Session](ssh-terminal.md), record its owning endpoint, and keep its
-foreground owner alive. At an idle target shell, check `uname -s`, `uname -m`, and the debugger needed
+Open or reuse the intended [SSH Session](ssh-terminal.md) and keep its Host running. At an idle target shell, check `uname -s`, `uname -m`, and the debugger needed
 for the selected path. For gdbserver:
 
 ```sh
@@ -428,7 +431,7 @@ channelterm gdb-list --json
 ```
 
 The table associates each actual TCP port/address with its Session, serial target, state, and
-bridge ID. Use `--endpoint URL` for a different Host; listing one Host cannot discover bridges
+bridge ID. Use `gdb-list --endpoint 37999` or supply a full URL for a different Host; listing one Host cannot discover bridges
 in another process or a stdio-only Host. Disconnected bridges remain listed until finalization,
 so their presence does not mean GDB is still connected. Empty results are successful; a connection,
 authentication, or unsupported-Host error is reported separately. Queries neither renew leases

@@ -9,11 +9,15 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/gofrs/flock"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -75,6 +79,8 @@ type attachSessionFactory func(context.Context, string, string) (attachSession, 
 // Session and its single Transport reader.
 type mcpAttachSession struct {
 	id            string
+	listed        mcpListedSession
+	sshPeerIP     string
 	client        *protocol.ClientSession
 	leaseOwner    string
 	transferID    string
@@ -92,7 +98,7 @@ func (s *mcpAttachSession) usesTemporaryHost() bool { return s.temporaryHost }
 // newMCPAttachSession connects to an MCP HTTP host and verifies that id is
 // currently registered there. endpoint must be the complete Streamable HTTP
 // MCP endpoint, such as http://127.0.0.1:37099/mcp.
-func newMCPAttachSession(ctx context.Context, endpoint, id string) (_ attachSession, err error) {
+func newMCPAttachSession(ctx context.Context, endpoint, id string) (attachSession, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
 		return nil, ErrAttachSessionIDRequired
@@ -105,21 +111,27 @@ func newMCPAttachSession(ctx context.Context, endpoint, id string) (_ attachSess
 	if err != nil {
 		return nil, fmt.Errorf("connect MCP endpoint %q: %w", endpoint, err)
 	}
+	attached := &mcpAttachSession{client: remote, temporaryHost: temporaryHost}
+	return attached.attach(ctx, id)
+}
+
+// attach takes ownership of an initialized MCP client, closing it on failure.
+// Shared SSH initializes the client before requesting a remote login.
+func (s *mcpAttachSession) attach(ctx context.Context, id string) (_ attachSession, err error) {
 	defer func() {
 		if err != nil {
-			_ = remote.Close()
+			_ = s.client.Close()
 		}
 	}()
-
-	attached := &mcpAttachSession{id: id, client: remote, temporaryHost: temporaryHost}
-	if err := attached.verify(ctx); err != nil {
+	s.id = id
+	if err := s.verify(ctx); err != nil {
 		return nil, err
 	}
-	if err := attached.call(ctx, "terminal_session_attach", map[string]any{"session_id": id, "actor": "user"}, nil); err != nil {
+	if err := s.call(ctx, "terminal_session_attach", map[string]any{"session_id": id, "actor": "user"}, nil); err != nil {
 		return nil, err
 	}
-	attached.attached = true
-	return attached, nil
+	s.attached = true
+	return s, nil
 }
 
 // runAttach is the unified user terminal entry point. A Session ID or short
@@ -132,11 +144,8 @@ func runAttach(ctx context.Context, args []string, input io.Reader, output io.Wr
 // runAttachWithInterrupts uses optional process-level Console interruptions as
 // another input source for the one attach input dispatcher.
 func runAttachWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
-	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		return runAttachTargetFirstWithInterrupts(ctx, "COM8", args, input, output, newAttach, interrupts)
-	}
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		return runAttachTargetFirstWithInterrupts(ctx, args[0], args[1:], input, output, newAttach, interrupts)
+	if len(args) > 0 && classifyAttachDestination(args[0]) == attachSerialDestination {
+		return runSerialTarget(ctx, args[0], args[1:], input, output, nil, newAttach, interrupts)
 	}
 	return runAttachSessionWithInterrupts(ctx, args, input, output, newAttach, interrupts)
 }
@@ -159,7 +168,7 @@ func runAttachSessionWithInterrupts(ctx context.Context, args []string, input io
 func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal, onInputEnd func()) (err error) {
 	flags := flag.NewFlagSet("attach", flag.ContinueOnError)
 	flags.SetOutput(output)
-	endpoint := flags.String("endpoint", defaultMCPEndpoint, "MCP Streamable HTTP endpoint")
+	endpoint := hostEndpointFlag(flags, "MCP Streamable HTTP endpoint")
 	highlightEnabled := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
@@ -168,6 +177,11 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "For compatibility, flags may also precede an existing SESSION reference.")
 		flags.PrintDefaults()
+	}
+	// Keep flag-first scripts and the documented SESSION-first form equivalent.
+	var sessionID string
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		sessionID, args = args[0], args[1:]
 	}
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -179,24 +193,27 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 		flags.Usage()
 		return nil
 	}
-	if flags.NArg() == 0 {
+	remaining := flags.Args()
+	if sessionID == "" && len(remaining) > 0 {
+		sessionID, remaining = remaining[0], remaining[1:]
+	}
+	if sessionID == "" {
 		return ErrAttachSessionIDRequired
 	}
-	if flags.NArg() > 1 {
-		return fmt.Errorf("unexpected attach argument %q", flags.Arg(1))
+	if len(remaining) > 0 {
+		return fmt.Errorf("unexpected attach argument %q", remaining[0])
 	}
-	renderer := resolveHighlightRenderer(*highlightEnabled, output)
 	if newAttach == nil {
 		return errors.New("attach session factory must not be nil")
 	}
 
-	attached, err := newAttach(ctx, *endpoint, flags.Arg(0))
+	attached, err := newAttach(ctx, *endpoint, sessionID)
 	if err != nil {
 		return err
 	}
 	defer func() {
 		if closeErr := attached.Close(); closeErr != nil && err == nil {
-			err = fmt.Errorf("detach session %q: %w", flags.Arg(0), closeErr)
+			err = fmt.Errorf("detach session %q: %w", sessionID, closeErr)
 		}
 	}()
 	if err := writeTemporaryHostNotice(output, attached); err != nil {
@@ -213,6 +230,23 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 		}
 	}()
 
+	output, stopDisplay, err := startConnectionDisplay(ctx, output, func() connectionInfo {
+		if source, ok := attached.(interface {
+			connectionInfo(context.Context, string) connectionInfo
+		}); ok {
+			return source.connectionInfo(ctx, *endpoint)
+		}
+		return connectionInfo{}
+	})
+	if err != nil {
+		return fmt.Errorf("show connection: %w", err)
+	}
+	defer func() {
+		if displayErr := stopDisplay(); displayErr != nil {
+			err = errors.Join(err, displayErr)
+		}
+	}()
+	renderer := resolveHighlightRenderer(*highlightEnabled, output)
 	attachCtx, cancel := context.WithCancel(ctx)
 	var activityWait sync.WaitGroup
 	var eventWait sync.WaitGroup
@@ -397,17 +431,12 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	}
 }
 
-// runAttachTargetFirst supports the normal human-oriented order of target
-// first and options afterwards. It keeps the older flag-first Session form
-// available through runAttachSession for scripts that already use it.
-func runAttachTargetFirst(ctx context.Context, target string, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory) error {
-	return runAttachTargetFirstWithInterrupts(ctx, target, args, input, output, newAttach, nil)
-}
-
-func runAttachTargetFirstWithInterrupts(ctx context.Context, target string, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
-	flags := flag.NewFlagSet("attach", flag.ContinueOnError)
+// runSerialTarget is shared by serial PORT|NAME and the legacy attach PORT spelling.
+// Only the private path owns the device in this CLI process.
+func runSerialTarget(ctx context.Context, target string, args []string, input io.Reader, output io.Writer, newSession serialSessionFactory, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
+	flags := flag.NewFlagSet("serial", flag.ContinueOnError)
 	flags.SetOutput(output)
-	endpoint := flags.String("endpoint", defaultMCPEndpoint, "Session Host endpoint")
+	endpoint := hostEndpointFlag(flags, "Session Host endpoint")
 	private := flags.Bool("private", false, "open a private local connection without Session Host or MCP")
 	flags.BoolVar(private, "no-mcp", false, "alias for --private")
 	highlightEnabled := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
@@ -415,7 +444,7 @@ func runAttachTargetFirstWithInterrupts(ctx context.Context, target string, args
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	defineAttachSerialFlags(flags)
 	flags.Usage = func() {
-		writeAttachTargetUsage(output)
+		fmt.Fprintln(output, "Usage: channelterm serial PORT|NAME [--private] [options]")
 		fmt.Fprintln(output)
 		flags.PrintDefaults()
 	}
@@ -430,37 +459,58 @@ func runAttachTargetFirstWithInterrupts(ctx context.Context, target string, args
 		return nil
 	}
 	if flags.NArg() != 0 {
-		return fmt.Errorf("unexpected attach argument %q", flags.Arg(0))
+		return fmt.Errorf("unexpected serial argument %q", flags.Arg(0))
 	}
-	if classifyAttachDestination(target) == attachSerialDestination {
-		serialArgs := stripAttachControlFlags(args)
-		if *private {
-			serialArgs = append(serialArgs, fmt.Sprintf("--highlight=%t", *highlightEnabled))
-			return runApplicationConnect(ctx, append([]string{target}, serialArgs...), input, output, nil)
+	var serialArgs []string
+	native := isNativeSerialTarget(target)
+	if !native {
+		target = strings.TrimSpace(target)
+		if target == "" {
+			return errors.New("serial requires a port or profile name")
 		}
-		opened, reused, startedHost, err := openSharedSerialTarget(ctx, strings.TrimSpace(*endpoint), target, serialArgs)
-		if err != nil {
-			return err
+		prefix, num, _ := strings.Cut(strings.ToUpper(target), "-")
+		if _, err := strconv.ParseUint(num, 10, 64); err == nil && (prefix == "SER" || prefix == "SSH") {
+			return fmt.Errorf("use channelterm attach %s to join an existing Session", target)
 		}
-		if startedHost != nil {
-			defer startedHost.stop()
+		if flagWasProvided(flags, "profile") {
+			return errors.New("a named serial target cannot be combined with --profile")
 		}
-		state := "created"
-		if reused {
-			state = "reused"
-		}
-		if _, err := fmt.Fprintf(output, "Shared Session %s: %s (%s)\r\n", state, opened.Reference, opened.ID); err != nil {
-			return err
-		}
-		return runAttachSessionWithInterrupts(ctx, []string{"--endpoint", *endpoint, fmt.Sprintf("--highlight=%t", *highlightEnabled), opened.ID}, input, output, newAttach, interrupts)
+		serialArgs = append(serialArgs, "--profile="+target)
 	}
+	if flagWasProvided(flags, "save") && strings.TrimSpace(flags.Lookup("save").Value.String()) == "" {
+		return errors.New("serial profile name for --save must not be empty")
+	}
+	flags.Visit(func(option *flag.Flag) {
+		switch option.Name {
+		case "private", "no-mcp", "endpoint", "highlight", "help", "h":
+		default:
+			serialArgs = append(serialArgs, "--"+option.Name+"="+option.Value.String())
+		}
+	})
 	if *private {
-		return errors.New("--private requires a serial target such as COM8 or /dev/ttyUSB0")
+		if interrupts != nil {
+			var cancel context.CancelFunc
+			ctx, cancel = cancelOnInterrupt(ctx, interrupts)
+			defer cancel()
+		}
+		serialArgs = append(serialArgs, fmt.Sprintf("--highlight=%t", *highlightEnabled))
+		if !native {
+			return runSerial(ctx, serialArgs, input, output, newSession)
+		}
+		return runApplicationConnect(ctx, append([]string{target}, serialArgs...), input, output, newSession)
 	}
-	if hasAttachSerialOption(flags) {
-		return errors.New("serial options require a serial target such as COM8 or /dev/ttyUSB0")
+	opened, reused, err := openSharedSerialTarget(ctx, strings.TrimSpace(*endpoint), target, serialArgs)
+	if err != nil {
+		return err
 	}
-	return runAttachSessionWithInterrupts(ctx, []string{"--endpoint", *endpoint, fmt.Sprintf("--highlight=%t", *highlightEnabled), target}, input, output, newAttach, interrupts)
+	state := "created"
+	if reused {
+		state = "reused"
+	}
+	if _, err := fmt.Fprintf(output, "Shared Session %s: %s (%s)\r\n", state, opened.Reference, opened.ID); err != nil {
+		return err
+	}
+	return runAttachSessionWithInterrupts(ctx, []string{"--endpoint", *endpoint, fmt.Sprintf("--highlight=%t", *highlightEnabled), opened.ID}, input, output, newAttach, interrupts)
 }
 
 // writeAutoStartedHostNotice explains the attachment-owned Host lifecycle.
@@ -494,54 +544,17 @@ func defineAttachSerialFlags(flags *flag.FlagSet) {
 	flags.String("stop-bits", string(serialtransport.StopBitsOne), "serial stop bits: 1, 1.5, or 2")
 	flags.String("flow-control", string(serialtransport.FlowControlNone), "serial flow control: none, software, or hardware")
 	flags.Bool("wake", false, "send one carriage return after creating a session")
-	flags.String("label", "", "display label for a newly created shared session")
+	flags.String("label", "", "display label for a new connection")
 	flags.String("save", "", "save resolved settings as a named serial profile")
 }
 
 // writeAttachTargetUsage describes the target-first form without exposing the
 // internal MCP protocol as a separate action users must learn.
 func writeAttachTargetUsage(output io.Writer) {
-	fmt.Fprintln(output, "Usage: channelterm attach TARGET_OR_SESSION [options]")
-	fmt.Fprintln(output)
-	fmt.Fprintln(output, "attach COM8 or attach /dev/ttyUSB0 creates or joins a shared local Session Host connection.")
-	fmt.Fprintln(output, "attach SER-1 or a full session_id joins an existing shared Session.")
-	fmt.Fprintln(output, "--private (or --no-mcp) opens a local connection that MCP and other users cannot join.")
+	fmt.Fprintln(output, "Usage: channelterm attach SESSION [options]")
+	fmt.Fprintln(output, "Join an existing shared serial or SSH Session by reference (SER-1, SSH-1) or full session_id.")
+	fmt.Fprintln(output, "Use channelterm list --kind session to see available Sessions, or channelterm serial PORT to open a port.")
 	fmt.Fprintln(output, "Ctrl+C is sent to the remote session. Use Ctrl+] q to leave this CLI window; Ctrl+] f opens file transfer; Ctrl+] t toggles local prompt timestamps.")
-}
-
-// hasAttachSerialOption detects settings that cannot apply when target names a
-// Session rather than a physical serial endpoint.
-func hasAttachSerialOption(flags *flag.FlagSet) bool {
-	for _, name := range []string{"profile", "config", "baud", "data-bits", "parity", "stop-bits", "flow-control", "wake", "label", "save"} {
-		if flagWasProvided(flags, name) {
-			return true
-		}
-	}
-	return false
-}
-
-// stripAttachControlFlags leaves only serial options for connect or the MCP
-// open tool. endpoint and privacy select the attachment mode, not the serial
-// transport configuration.
-func stripAttachControlFlags(args []string) []string {
-	serialArgs := make([]string, 0, len(args))
-	for index := 0; index < len(args); index++ {
-		arg := args[index]
-		switch arg {
-		case "--private", "--no-mcp":
-			continue
-		case "--endpoint":
-			index++
-			continue
-		case "--highlight":
-			continue
-		}
-		if strings.HasPrefix(arg, "--endpoint=") || strings.HasPrefix(arg, "--highlight=") {
-			continue
-		}
-		serialArgs = append(serialArgs, arg)
-	}
-	return serialArgs
 }
 
 type attachDestinationKind uint8
@@ -581,50 +594,52 @@ func isNativeSerialTarget(value string) bool {
 // openSharedSerialTarget ensures the local Session Host exists, then uses its
 // normal MCP tools to atomically create or reuse a serial Session. The Host is
 // the sole physical-port owner; this CLI only attaches afterwards.
-func openSharedSerialTarget(ctx context.Context, endpoint, target string, serialArgs []string) (opened mcpListedSession, reused bool, startedHost *autoStartedMCPHost, err error) {
+func openSharedSerialTarget(ctx context.Context, endpoint, target string, serialArgs []string) (opened mcpListedSession, reused bool, err error) {
 	if !isLocalMCPEndpoint(endpoint) {
-		return mcpListedSession{}, false, nil, errors.New("opening a serial target requires a local Session Host endpoint")
+		return mcpListedSession{}, false, errors.New("opening a serial target requires a local Session Host endpoint")
 	}
-	application, err := app.New(app.Dependencies{Manager: session.NewManager()})
-	if err != nil {
-		return mcpListedSession{}, false, nil, err
-	}
-	port, err := application.ResolveSerialTarget(ctx, target)
-	if err != nil {
-		return mcpListedSession{}, false, nil, err
-	}
-	startedHost, err = ensureMCPHost(ctx, endpoint)
-	if err != nil {
-		return mcpListedSession{}, false, nil, err
-	}
-	// Do not leave an automatically started Host behind if opening the target
-	// fails before ownership is returned to the attach command.
-	defer func() {
-		if err != nil && startedHost != nil {
-			startedHost.stop()
+	// A named target belongs to the Host's configuration. Never override
+	// its port with the local machine's mapping.
+	var port string
+	if isNativeSerialTarget(target) {
+		application, err := app.New(app.Dependencies{Manager: session.NewManager()})
+		if err != nil {
+			return mcpListedSession{}, false, err
 		}
-	}()
+		port, err = application.ResolveSerialTarget(ctx, target)
+		if err != nil {
+			return mcpListedSession{}, false, err
+		}
+	}
+	if err := ensurePersistentHost(ctx, endpoint); err != nil {
+		return mcpListedSession{}, false, err
+	}
+	if endpoint == defaultMCPEndpoint {
+		if err := localHostCommand(ctx, "probe"); err != nil {
+			return mcpListedSession{}, false, err
+		}
+	}
 	client, _, err := connectMCPClient(ctx, endpoint)
 	if err != nil {
-		return mcpListedSession{}, false, nil, fmt.Errorf("connect Session Host %q: %w", endpoint, err)
+		return mcpListedSession{}, false, fmt.Errorf("connect Session Host %q: %w", endpoint, err)
 	}
 	defer func() { _ = client.Close() }()
 	var listed struct {
 		Sessions []mcpListedSession `json:"sessions"`
 	}
 	if err := callMCPTool(ctx, client, "terminal_list_sessions", map[string]any{}, &listed); err != nil {
-		return mcpListedSession{}, false, nil, err
+		return mcpListedSession{}, false, err
 	}
-	if !attachOptionIsProvided(serialArgs, "save") {
+	if port != "" && !attachOptionIsProvided(serialArgs, "save") {
 		for _, candidate := range listed.Sessions {
 			if candidate.Transport == "serial" && serialtransport.SamePortName(candidate.Endpoint, port) && candidate.State == "open" {
-				return candidate, true, startedHost, nil
+				return candidate, true, nil
 			}
 		}
 	}
 	arguments, err := attachSerialOpenArguments(serialArgs, port)
 	if err != nil {
-		return mcpListedSession{}, false, nil, err
+		return mcpListedSession{}, false, err
 	}
 	var openedResponse struct {
 		ID        string `json:"session_id"`
@@ -632,13 +647,16 @@ func openSharedSerialTarget(ctx context.Context, endpoint, target string, serial
 		Reused    bool   `json:"reused"`
 	}
 	if err := callMCPTool(ctx, client, "terminal_open_serial", arguments, &openedResponse); err != nil {
-		return mcpListedSession{}, false, nil, err
+		if port == "" {
+			return mcpListedSession{}, false, fmt.Errorf("check the selected Host's serial profile with channelterm list --kind profile: %w", err)
+		}
+		return mcpListedSession{}, false, err
 	}
-	return mcpListedSession{ID: openedResponse.ID, Reference: openedResponse.Reference, Transport: "serial", Endpoint: port, State: "open"}, openedResponse.Reused, startedHost, nil
+	return mcpListedSession{ID: openedResponse.ID, Reference: openedResponse.Reference, Transport: "serial", Endpoint: port, State: "open"}, openedResponse.Reused, nil
 }
 
 // attachSerialOpenArguments translates explicitly supplied attach options to
-// the MCP terminal_open_serial schema. Target selection always supplies port.
+// the MCP terminal_open_serial schema. Named targets leave port resolution to the Host.
 func attachSerialOpenArguments(args []string, port string) (map[string]any, error) {
 	flags := flag.NewFlagSet("attach serial options", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
@@ -658,7 +676,10 @@ func attachSerialOpenArguments(args []string, port string) (map[string]any, erro
 	if flags.NArg() != 0 {
 		return nil, fmt.Errorf("unexpected serial option %q", flags.Arg(0))
 	}
-	arguments := map[string]any{"port": port}
+	arguments := map[string]any{}
+	if port != "" {
+		arguments["port"] = port
+	}
 	if flagWasProvided(flags, "profile") {
 		arguments["profile"] = *profile
 	}
@@ -704,97 +725,63 @@ func attachOptionIsProvided(args []string, option string) bool {
 	return false
 }
 
-// autoStartedMCPHost is a default Host process started by one attach command.
-// It is deliberately distinct from a pre-existing or manually started Host:
-// only the command that created it stops it when that attachment ends.
-type autoStartedMCPHost struct {
-	done     <-chan struct{}
-	signal   func() error
-	kill     func() error
-	stopOnce sync.Once
-}
-
-// stop requests graceful process shutdown before forcibly ending a Host that
-// did not respond. It is safe to call more than once.
-func (h *autoStartedMCPHost) stop() {
-	if h == nil {
-		return
-	}
-	h.stopOnce.Do(func() {
-		select {
-		case <-h.done:
-			return
-		default:
-		}
-		if h.signal() != nil {
-			_ = h.kill()
-		}
-		timer := time.NewTimer(5 * time.Second)
-		defer timer.Stop()
-		select {
-		case <-h.done:
-		case <-timer.C:
-			_ = h.kill()
-			// Do not keep the attaching process alive forever if the operating
-			// system rejects a final kill request. The normal path above still
-			// waits for the child so it can be reaped.
-			select {
-			case <-h.done:
-			case <-time.After(time.Second):
-			}
-		}
-	})
-}
-
-// newAutoStartedMCPHost starts command's waiter immediately so the child is
-// reaped even when the parent exits after a failed readiness check.
-func newAutoStartedMCPHost(command *exec.Cmd) *autoStartedMCPHost {
-	done := make(chan struct{})
-	go func() {
-		_ = command.Wait()
-		close(done)
-	}()
-	return &autoStartedMCPHost{
-		done:   done,
-		signal: func() error { return command.Process.Signal(os.Interrupt) },
-		kill:   func() error { return command.Process.Kill() },
-	}
-}
-
-// ensureMCPHost starts the default loopback Host when it is absent. A returned
-// Host is owned by the caller and must be stopped when that attach command
-// exits; an already-running Host returns nil and is never stopped here.
-func ensureMCPHost(ctx context.Context, endpoint string) (*autoStartedMCPHost, error) {
-	if _, err := listMCPSessions(ctx, endpoint); err == nil {
-		return nil, nil
-	}
+// ensurePersistentHost serializes default Host startup across CLI processes.
+// Custom endpoints must already be running. A busy port never selects another.
+func ensurePersistentHost(ctx context.Context, endpoint string) error {
 	if endpoint != defaultMCPEndpoint {
-		return nil, fmt.Errorf("Session Host %q is offline; start it explicitly before attach", endpoint)
+		return nil
+	}
+	cfgPath, err := config.DefaultPath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(cfgPath), 0700); err != nil {
+		return err
+	}
+	lock := flock.New(filepath.Join(filepath.Dir(cfgPath), "host-start.lock"))
+	wait, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	ok, err := lock.TryLockContext(wait, 50*time.Millisecond)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("timed out waiting for Host startup")
+	}
+	defer lock.Close()
+	listening := func() bool {
+		conn, err := net.DialTimeout("tcp", defaultMCPListen, 150*time.Millisecond)
+		if err != nil {
+			return false
+		}
+		conn.Close()
+		return true
+	}
+	if listening() {
+		return nil
 	}
 	command := exec.Command(os.Args[0], "mcp", "--transport", "http")
-	command.Env = append(os.Environ(), internalTemporaryHostEnvVar+"=1")
-	command.Stdin = nil
-	command.Stdout = io.Discard
-	command.Stderr = io.Discard
+	command.Env = append(os.Environ(), internalTemporaryHostEnvVar+"=0")
+	detachHostProcess(command)
 	if err := command.Start(); err != nil {
-		return nil, fmt.Errorf("start Session Host: %w", err)
+		return fmt.Errorf("start shared Host: %w", err)
 	}
-	host := newAutoStartedMCPHost(command)
-	deadline := time.NewTimer(5 * time.Second)
-	defer deadline.Stop()
-	tick := time.NewTicker(100 * time.Millisecond)
-	defer tick.Stop()
+	exited := make(chan error, 1)
+	go func() { exited <- command.Wait() }()
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
 	for {
 		select {
-		case <-ctx.Done():
-			host.stop()
-			return nil, ctx.Err()
-		case <-deadline.C:
-			host.stop()
-			return nil, errors.New("Session Host did not become ready within 5 seconds")
-		case <-tick.C:
-			if _, err := listMCPSessions(ctx, endpoint); err == nil {
-				return host, nil
+		case <-wait.Done():
+			return fmt.Errorf("shared Host readiness: %w", wait.Err())
+		case err := <-exited:
+			if listening() {
+				return nil
+			}
+			return fmt.Errorf("shared Host exited before listening: %v", err)
+		case <-ticker.C:
+			if listening() {
+				return nil
 			}
 		}
 	}
@@ -805,16 +792,14 @@ func ensureMCPHost(ctx context.Context, endpoint string) (*autoStartedMCPHost, e
 // authoritative Session map.
 func (s *mcpAttachSession) verify(ctx context.Context) error {
 	var listed struct {
-		Sessions []struct {
-			ID        string `json:"session_id"`
-			Reference string `json:"session_ref"`
-		} `json:"sessions"`
+		Sessions []mcpListedSession `json:"sessions"`
 	}
 	if err := s.call(ctx, "terminal_list_sessions", map[string]any{}, &listed); err != nil {
 		return err
 	}
 	for _, candidate := range listed.Sessions {
 		if candidate.ID == s.id || candidate.Reference == s.id {
+			s.listed = candidate
 			return nil
 		}
 	}
@@ -1259,6 +1244,10 @@ func connectMCPClient(ctx context.Context, endpoint string) (*protocol.ClientSes
 	if err != nil {
 		return nil, false, err
 	}
+	return connectMCPClientWithToken(ctx, endpoint, token)
+}
+
+func connectMCPClientWithToken(ctx context.Context, endpoint, token string) (*protocol.ClientSession, bool, error) {
 	transport, err := newBearerTokenTransport(endpoint, token)
 	if err != nil {
 		return nil, false, err

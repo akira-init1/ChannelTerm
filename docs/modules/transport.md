@@ -97,8 +97,9 @@ authentication. Server rejection still permits the next candidate or password fa
 bounds the total authentication-method attempts to 64; the server may impose a smaller limit.
 
 Transport always verifies the server before password authentication. It asks the adapter to confirm
-only an unknown key, passing a plain `HostKey` value containing address, algorithm, and SHA256
-fingerprint. Changed/revoked keys never reach confirmation. An approved unknown key is rechecked
+an unknown key or, with a separate callback, replacement of a single host-specific raw key.
+The replacement prompt includes both fingerprints. Before publishing the verified replacement file,
+Transport locks and rechecks the reviewed snapshot. An approved unknown key is rechecked
 under a cancellable interprocess file lock and appended to the OpenSSH trust database before
 authentication continues. Persistence errors abort setup. Verified identity is pinned to the live
 connection for rekeying without prompts after setup. Adapters cannot replace key material or bypass
@@ -113,8 +114,7 @@ offering both can reach explicit first-use confirmation of its raw key. Authorit
 at construction, and a trusted CA's key type does not restrict the certified host's key type.
 Certificate-only servers still require a trusted matching CA and valid certificate; they do not
 enter raw-key confirmation. This ordering only guides negotiation: the selected key or certificate
-still passes the original verifier, and changed or revoked keys cannot trigger a replacement prompt
-or password authentication.
+still passes the original verifier. Revocation and certificate failures cannot authorize a replacement.
 
 Authentication tries a configured key before an optional password provider. Password authentication
 has at most three attempts. Callback-owned byte buffers transfer to Transport and are cleared after
@@ -137,6 +137,16 @@ the setup context does not close the established Channel.
 
 The returned private SSH Channel embeds `channel.Stream`, which delegates `Read`, `Write`, and
 `Close` to a private SSH stream. It also implements the existing optional `channel.Resizer`.
+Its optional `PeerIP` method reads the authenticated TCP peer address without another lookup.
+The optional `Hostname` method lazily opens one independent non-PTY session on the same client
+and runs the literal command `hostname`. Only a successful single machine name or dotted name
+is retained. Stdout capture is bounded to 4096 bytes and stderr is discarded. No command or
+reply passes through the PTY. The result, including failure, is shared for the shell lifetime.
+The two-second deadline releases viewers and closes only the query channel. An unresponsive
+channel-open request cannot be cancelled independently by the SSH library. At most one
+such worker remains until the server responds or the connection closes. Close interrupts
+the underlying connection before joining that worker. The generic Channel interface is unchanged.
+
 Reads merge stdout and stderr through an unbuffered pipe; there is no cross-stream ordering
 promise, though ordinary PTY output uses stdout. Writes go to SSH stdin. Session still owns the
 only continuous Channel reader and retained terminal history. Concurrent readers use Session

@@ -1,5 +1,7 @@
 # Tool Registry Module
 
+The CLI registers `terminal_list_serial_profiles` alongside `terminal_list_ssh_targets` only for authenticated loopback HTTP Hosts. The common registry excludes both. See [MCP tools](../reference/mcp-tools.md#terminal_list_serial_profiles).
+
 `internal/core/tool` defines a small protocol-neutral callable Tool boundary. It allows Core
 operations to be registered without importing MCP or another model/protocol SDK.
 

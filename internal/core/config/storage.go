@@ -28,6 +28,16 @@ func DefaultPath() (string, error) {
 	return filepath.Join(directory, applicationDirectory, configurationFile), nil
 }
 
+// DefaultSSHKnownHostsPath locates the per-user SSH trust file beside the
+// application configuration, without creating it or importing OpenSSH records.
+func DefaultSSHKnownHostsPath() (string, error) {
+	path, err := DefaultPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(path), "ssh", "known_hosts"), nil
+}
+
 // DefaultStatePath returns the platform's normal location for state.json.
 //
 // State is kept beside the user configuration but has a separate lifecycle:
@@ -52,6 +62,10 @@ func Load(path string) (File, error) {
 	if err != nil {
 		return File{}, fmt.Errorf("read configuration %q: %w", path, err)
 	}
+	return decodeConfig(path, data)
+}
+
+func decodeConfig(path string, data []byte) (File, error) {
 	file := File{Preferences: DefaultPreferences()}
 	if err := toml.Unmarshal(data, &file); err != nil {
 		return File{}, fmt.Errorf("decode configuration %q: %w", path, err)
@@ -125,6 +139,20 @@ func Update(path string, update func(*File) error) error {
 	if update == nil {
 		return errors.New("configuration update function must not be nil")
 	}
+	return withConfigLock(path, func() error {
+		file, err := LoadOrCreate(path)
+		if err != nil {
+			return err
+		}
+		if err := update(&file); err != nil {
+			return err
+		}
+		return Save(path, file)
+	})
+}
+
+// Targeted edits and whole-file updates must read and write under the same lock.
+func withConfigLock(path string, edit func() error) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create configuration directory for %q: %w", path, err)
 	}
@@ -133,14 +161,7 @@ func Update(path string, update func(*File) error) error {
 		return fmt.Errorf("lock configuration %q: %w", path, err)
 	}
 	defer func() { _ = lock.Unlock() }()
-	file, err := LoadOrCreate(path)
-	if err != nil {
-		return err
-	}
-	if err := update(&file); err != nil {
-		return err
-	}
-	return Save(path, file)
+	return edit()
 }
 
 // writeFileAtomically replaces path only after a complete same-directory

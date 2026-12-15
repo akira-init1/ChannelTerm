@@ -14,7 +14,7 @@ import (
 // and preservation of input belonging to subsequent operations.
 func TestPromptLineSecretAndEditing(t *testing.T) {
 	for _, secret := range []bool{false, true} {
-		input := strings.NewReader("ab中\x7fc\rnext")
+		input := strings.NewReader("ab\uFF21\x7fc\rnext")
 		var output bytes.Buffer
 		value, err := readPromptLine(context.Background(), input.ReadByte, &output, secret)
 		if err != nil || string(value) != "abc" {

@@ -2,7 +2,14 @@
 
 Building ChannelTerm from source requires Go 1.26 or newer. Prebuilt release binaries do not require
 a local Go installation. Use a currently supported patched Go toolchain for production
-and release builds. Run commands from the repository root.
+and release builds. If you need a local checkout, clone the repository first.
+
+```bash
+git clone https://github.com/akira-init1/ChannelTerm.git
+cd ChannelTerm
+```
+
+Run the following commands from the repository root.
 
 ```powershell
 go version

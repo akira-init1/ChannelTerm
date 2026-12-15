@@ -68,6 +68,10 @@ type Config struct {
 	// The callback must honor ctx; adapters own presentation. Network setup time
 	// excludes callbacks, but the caller's cancellation/deadline still applies.
 	ConfirmHostKey func(ctx context.Context, key HostKey) (bool, error)
+
+	// ConfirmChangedHostKey explicitly approves replacing one host-specific
+	// record before authentication. Nil keeps strict mismatch rejection.
+	ConfirmChangedHostKey func(ctx context.Context, key HostKey) (bool, error)
 }
 
 // Transport retains validated connection settings, never a live stream.
@@ -90,53 +94,14 @@ var _ transport.Transport = (*Transport)(nil)
 // Changes to either file require constructing a new Transport. A missing trust
 // file is allowed only with an explicit unknown-host confirmation provider.
 func New(config Config) (*Transport, error) {
-	if config.User == "" || strings.ContainsAny(config.User, "@ \t\r\n\x00") {
-		return nil, errors.New("SSH username must be nonempty and contain no whitespace or @")
-	}
-	if config.Host == "" || strings.ContainsAny(config.Host, "@/[] \t\r\n\x00") {
-		return nil, errors.New("SSH host must be a hostname or an unbracketed IP address")
-	}
-	if strings.Contains(config.Host, ":") && net.ParseIP(config.Host) == nil {
-		return nil, errors.New("SSH host must not include a port; set Port separately")
-	}
-	if config.Port == 0 {
-		config.Port = 22
-	}
-	if config.Port < 1 || config.Port > 65535 {
-		return nil, errors.New("SSH port must be between 1 and 65535")
+	if _, err := config.prepareSettings(); err != nil {
+		return nil, err
 	}
 	if config.PrivateKeyPath == "" && len(config.PrivateKeyPaths) == 0 && config.Password == nil {
 		return nil, errors.New("SSH requires a private key or an interactive password provider")
 	}
 	if config.KnownHostsPath == "" {
 		return nil, errors.New("SSH requires a known_hosts path")
-	}
-	if config.Timeout == 0 {
-		config.Timeout = 10 * time.Second
-	}
-	if config.Timeout < 0 {
-		return nil, errors.New("SSH connection timeout must be positive")
-	}
-	if config.KeepAliveCountMax == 0 {
-		config.KeepAliveCountMax = 3
-	}
-	if config.KeepAliveInterval < 0 || config.WriteTimeout < 0 || config.KeepAliveCountMax < 1 || config.KeepAliveInterval > time.Duration(1<<63-1)/time.Duration(config.KeepAliveCountMax) {
-		return nil, errors.New("invalid SSH keepalive interval, count, or write timeout")
-	}
-	if config.Term == "" {
-		config.Term = "xterm-256color"
-	}
-	if strings.ContainsAny(config.Term, "\x00\r\n") {
-		return nil, errors.New("SSH terminal type must not contain control characters")
-	}
-	if config.Columns == 0 {
-		config.Columns = 80
-	}
-	if config.Rows == 0 {
-		config.Rows = 24
-	}
-	if config.Columns < 1 || config.Columns > 65535 || config.Rows < 1 || config.Rows > 65535 {
-		return nil, errors.New("SSH PTY dimensions must be between 1 and 65535")
 	}
 	identities, err := loadIdentities(config)
 	if err != nil {
@@ -158,10 +123,67 @@ func New(config Config) (*Transport, error) {
 	}, nil
 }
 
+// Endpoint validates connection settings and returns the Session and key-binding
+// address without loading identities or contacting the server.
+func (config Config) Endpoint() (string, error) {
+	return config.prepareSettings()
+}
+
+// Apply defaults to a private copy before credential loading or Session lookup.
+func (config *Config) prepareSettings() (string, error) {
+	if config.User == "" || strings.ContainsAny(config.User, "@ \t\r\n\x00") {
+		return "", errors.New("SSH username must be nonempty and contain no whitespace or @")
+	}
+	if config.Host == "" || strings.ContainsAny(config.Host, "@/[] \t\r\n\x00") {
+		return "", errors.New("SSH host must be a hostname or an unbracketed IP address")
+	}
+	if strings.Contains(config.Host, ":") && net.ParseIP(config.Host) == nil {
+		return "", errors.New("SSH host must not include a port; set Port separately")
+	}
+	if config.Port == 0 {
+		config.Port = 22
+	}
+	if config.Port < 1 || config.Port > 65535 {
+		return "", errors.New("SSH port must be between 1 and 65535")
+	}
+	if config.Timeout == 0 {
+		config.Timeout = 10 * time.Second
+	}
+	if config.Timeout < 0 {
+		return "", errors.New("SSH connection timeout must be positive")
+	}
+	if config.KeepAliveCountMax == 0 {
+		config.KeepAliveCountMax = 3
+	}
+	if config.KeepAliveInterval < 0 || config.WriteTimeout < 0 || config.KeepAliveCountMax < 1 || config.KeepAliveInterval > time.Duration(1<<63-1)/time.Duration(config.KeepAliveCountMax) {
+		return "", errors.New("invalid SSH keepalive interval, count, or write timeout")
+	}
+	if config.Term == "" {
+		config.Term = "xterm-256color"
+	}
+	if strings.ContainsAny(config.Term, "\x00\r\n") {
+		return "", errors.New("SSH terminal type must not contain control characters")
+	}
+	if config.Columns == 0 {
+		config.Columns = 80
+	}
+	if config.Rows == 0 {
+		config.Rows = 24
+	}
+	if config.Columns < 1 || config.Columns > 65535 || config.Rows < 1 || config.Rows > 65535 {
+		return "", errors.New("SSH PTY dimensions must be between 1 and 65535")
+	}
+	return config.endpointAddress(), nil
+}
+
+func (config Config) endpointAddress() string {
+	return config.User + "@" + net.JoinHostPort(config.Host, strconv.Itoa(config.Port))
+}
+
 // Endpoint returns the validated user@host:port Session-reuse key. IPv6 hosts
 // are bracketed, and credentials are never included.
 func (t *Transport) Endpoint() string {
-	return t.config.User + "@" + net.JoinHostPort(t.config.Host, strconv.Itoa(t.config.Port))
+	return t.config.endpointAddress()
 }
 
 // Connect authenticates, requests a PTY, and starts an interactive shell.
@@ -400,12 +422,23 @@ func (s *shellStream) Close() error {
 // wrapper. The live backend session remains private to this Transport package.
 type shellChannel struct {
 	*channel.Stream
+	hostname     hostnameLookup
 	shell        *gossh.Session
 	client       *liveClient
 	writeTimeout time.Duration
 }
 
 var _ channel.Resizer = (*shellChannel)(nil)
+
+// PeerIP returns the address of this authenticated shell's TCP connection.
+// It never resolves the configured hostname again or exposes the SSH client.
+func (s *shellChannel) PeerIP() string {
+	peer, ok := s.client.RemoteAddr().(*net.TCPAddr)
+	if !ok || peer.IP == nil {
+		return ""
+	}
+	return peer.IP.String()
+}
 
 // Resize sends a window-change request on the existing interactive shell.
 // Dimensions are character columns then rows; the backend takes rows first.

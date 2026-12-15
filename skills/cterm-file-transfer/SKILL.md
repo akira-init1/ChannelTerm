@@ -7,6 +7,18 @@ description: Upload or download files and directories with ChannelTerm (cterm), 
 
 Treat `cterm` as an alias for ChannelTerm. Choose an existing supported transfer path; do not implement a new payload protocol with terminal writes. Copying a program does not authorize executing, installing, or flashing it.
 
+## Verify the target before reading
+
+**Never use `terminal_read` to identify a device.** Until you verify the requested target and transport, use only authorized inventory queries. Do not inspect terminal output, history, activity or logs, wait for bytes, attach, open a connection, send input or start a transfer or debugger to resolve uncertainty.
+
+1. Respect any selected Host, address or Session. Otherwise compare the client's actual MCP registrations. Never guess tool prefixes or scan ports. Use `terminal_list_sessions` for live IDs, transports and endpoints. Older Hosts may expose fewer queries.
+2. Resolve serial aliases with `terminal_list_serial_profiles` and match the actual port to a live serial Session. Use `terminal_list_serial_ports` for physical presence. For SSH, match the requested account, host and port using `terminal_list_ssh_targets` or the live inventory. A serial alias supplies no SSH address. Even on one Host, serial and SSH may reach different boards.
+3. Proceed only with one verified match. Labels, registration names, shared settings and the mere existence of a single Session do not establish device identity. If references collide or evidence is incomplete or conflicting, list the candidates with registration, known URL, reference and endpoint and ask. If no match exists, report what is missing and stop. An explicit request to open a verified endpoint may proceed without an existing Session.
+
+If the user requests SSH by board name and no SSH destination matches, check serial profiles and live ports for that name. Even if another board has the only SSH Session, **read neither terminal**. Ask for the board's SSH destination. If its serial Session is verified, offer that port as an alternative. Never switch transports without permission.
+
+Keep the owning connection, full `session_id` and endpoint together across reads, waits, writes, transfers, debugging and closure. If the Host goes offline, restarts or the ID changes, stop and revalidate there. Never substitute another Host or reuse a short reference as proof. For CLI handoff verify the reachable URL and pass `--endpoint` where supported. Ask if the URL is unknown. Never infer it from a name or assume port 37099. Preserve discovery policy, trust prompts and operator approval.
+
 ## Select the path
 
 Honor the user's chosen protocol. Otherwise choose from the actual reachable services and target state:
@@ -28,7 +40,7 @@ SFTP/SCP do not reuse the terminal's SSH connection, create a Session, or publis
 
 ## SFTP and legacy SCP
 
-Use the real username, reachable address, port, and credential paths. The examples use placeholders:
+Use the board account, address, SSH port and file paths. Each transfer selects the key bound to that exact destination or the default `ChannelTerm_ed25519`. Supply `-i PATH` only for an explicit override. A shared shell opened with a password can be reused for terminal I/O, but a new SFTP or SCP connection must authenticate independently. The examples use placeholders:
 
 ```sh
 channelterm sftp user@host.example put ./app.bin /tmp/app.bin --verify=sha256
@@ -37,7 +49,7 @@ channelterm sftp user@host.example put ./release /tmp/release --recursive --veri
 channelterm scp user@host.example get /tmp/log.txt ./log.txt --verify=sha256
 ```
 
-- Authentication follows ChannelTerm SSH rules: verify a first-use fingerprint through a trusted source; a changed/revoked key is an error, not permission to delete trust entries. Use `--port`, `--identity`, and `--known-hosts` for explicit settings. Password/passphrase/trust prompts require a real terminal; unattended use needs usable key authentication and established host trust. `ssh-agent`, `~/.ssh/config`, and keyboard-interactive authentication are not supported.
+- Authentication follows ChannelTerm SSH rules: verify a first-use fingerprint through a trusted source; a changed key requires independent fingerprint verification and explicit operator approval in the terminal. Revoked keys remain blocked. Use `--port`, `--identity`, and `--known-hosts` for explicit settings. Password/passphrase/trust prompts require a real terminal; unattended use needs usable key authentication and established host trust. `ssh-agent`, `~/.ssh/config`, and keyboard-interactive authentication are not supported.
 - Directories require `--recursive`. Parent directories must already exist; create missing directories only within the requested destination scope. SFTP `mkdir` creates one level. Remote paths have no glob or tilde expansion. An existing destination directory receives the source basename.
 - Existing files fail by default, unlike serial transfers' suffix-based collision handling. Use `--overwrite` only when replacement is intended. For SFTP replacement, consider `--overwrite --safe-replace --verify=sha256`: it stages each file, verifies it, and then replaces it. Upload requires the server's POSIX rename extension. It is not whole-directory rollback and does not preserve previous file metadata. SCP does not support safe replacement.
 - SHA-256 verification is opt-in; the default is `none`. SFTP verification needs no remote shell/hash utility, but uploads require reading the destination back. Verified SCP requires remote `sha256sum` and checks for it before copying. Do not claim content verification from the progress bar or SSH encryption alone.
@@ -50,17 +62,17 @@ channelterm scp user@host.example get /tmp/log.txt ./log.txt --verify=sha256
 
 The target must be at an idle POSIX-style Linux shell with an empty input line and `mkdir`, `stty`, `dd`, `wc`, `sha256sum`, and `sleep`. The CLI supports minimal `dd` without `iflag=fullblock` and performs the preflight. If it rejects unsubmitted input, have the user clear the shell line before retrying. Directories also require `tar` and temporary archive/staging space. Do not probe unknown MCU or bootloader input with shell commands.
 
-Reuse the intended Session. Obtain its opaque `session_id` or short reference and its owning HTTP endpoint; a port or label is not a Session ID. If no Session exists, establish it using the actual serial settings, optionally following `cterm-serial-debug` when installed. Never guess communication settings. `file` neither opens the serial port nor starts a Host. Keep the attachment that owns a temporary Host running.
+Reuse the intended Session. Obtain its opaque `session_id` and its owning HTTP endpoint; a port or label is not a Session ID. If no Session exists, establish it using the actual serial settings, optionally following `cterm-serial-debug` when installed. Never guess communication settings. `file` neither opens the serial port nor starts a Host. Keep the Host running for the transfer.
 
 When observing through MCP, capture `next` from `terminal_session_events` before starting. This is an event cursor, not an output/activity cursor. Run the CLI where the local path and Host are accessible:
 
 ```sh
-channelterm file send ./app.bin /tmp/app.bin --session SER-1
-channelterm file receive /tmp/log.txt ./log.txt --session SER-1
-channelterm file send ./build/release /tmp/release --session SER-1
+channelterm file send ./app.bin /tmp/app.bin --session SESSION_ID --endpoint HOST_URL
+channelterm file receive /tmp/log.txt ./log.txt --session SESSION_ID --endpoint HOST_URL
+channelterm file send ./build/release /tmp/release --session SESSION_ID --endpoint HOST_URL
 ```
 
-Substitute the actual Session and paths; append `--endpoint` for a non-default Host. Directories are detected without a recursive flag. Omitting the send destination uses `/tmp/cterm/mcp-files/<local-basename>`; the human attachment menu uses `/tmp/cterm/user-files/<local-basename>`. Missing remote parent directories are created. Name collisions select free suffixed names instead of silently overwriting.
+Substitute the verified Session ID, Host URL and paths. Recheck the SSH account, host and port separately for SFTP or SCP. Directories are detected without a recursive flag. Omitting the send destination uses `/tmp/cterm/mcp-files/<local-basename>`; the human attachment menu uses `/tmp/cterm/user-files/<local-basename>`. Missing remote parent directories are created. Name collisions select free suffixed names instead of silently overwriting.
 
 The CLI manages the transfer lease, renewal, and cleanup. Do not acquire a competing lease manually. Keep other command input out of the transfer; readers may continue with independent cursors, but ordinary writes are blocked by the lease.
 

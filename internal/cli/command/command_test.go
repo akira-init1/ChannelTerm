@@ -581,8 +581,8 @@ func TestRunSerialSaveWritesNamedProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if file.Serial.Default != "lab" {
-		t.Errorf("default profile = %q, want lab after first save", file.Serial.Default)
+	if file.Serial.Default != "" {
+		t.Errorf("default profile = %q, want no automatic default", file.Serial.Default)
 	}
 	profile, err := file.ResolveSerial("lab")
 	if err != nil {
@@ -594,16 +594,23 @@ func TestRunSerialSaveWritesNamedProfile(t *testing.T) {
 	ctx, cancel = context.WithCancel(context.Background())
 	defer cancel()
 	terminal = &fakeCLISession{onFirstOutput: cancel}
+	err = runWithIO(ctx, []string{"serial", "--config", path}, strings.NewReader(""), io.Discard, func(serialtransport.Config) (cliSession, error) {
+		t.Fatal("saved profile opened implicitly")
+		return nil, nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "serial port is required") {
+		t.Fatalf("expected missing port guidance: %v", err)
+	}
 	var got serialtransport.Config
-	err = runWithIO(ctx, []string{"serial", "--config", path}, strings.NewReader(""), io.Discard, func(value serialtransport.Config) (cliSession, error) {
+	err = runWithIO(ctx, []string{"serial", "--config", path, "--profile", "lab"}, strings.NewReader(""), io.Discard, func(value serialtransport.Config) (cliSession, error) {
 		got = value
 		return terminal, nil
 	})
 	if err != nil {
-		t.Fatalf("runWithIO() with saved default error = %v", err)
+		t.Fatalf("runWithIO() with explicit profile error = %v", err)
 	}
 	if got.Port != "COM9" || got.BaudRate != 9600 {
-		t.Errorf("default saved configuration = %+v, want lab profile", got)
+		t.Errorf("saved configuration = %+v, want lab profile", got)
 	}
 }
 
@@ -1078,4 +1085,78 @@ func (s *fakeCLISession) writtenData() []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]byte(nil), s.written...)
+}
+
+func TestSerialCommandRoutingAndAttachMigration(t *testing.T) {
+	for _, tc := range []struct {
+		name                            string
+		args                            []string
+		wantOutput, wantError, wantHint string
+	}{
+		{"inventory", []string{"serial", "list", "--help"}, "Usage: channelterm serial list", "", ""},
+		{"inventory rejects targets", []string{"serial", "list", "COM8"}, "", "unexpected serial list argument", ""},
+		{"shared port", []string{"serial", "COM8", "--endpoint", "https://example.invalid/mcp"}, "", "local Session Host endpoint", ""},
+		{"port options", []string{"serial", "/dev/ttyUSB0", "--help"}, "--private", "", ""},
+		{"conflicting selectors", []string{"serial", "COM8", "--port", "COM9"}, "", "port", ""},
+		{"legacy shared", []string{"attach", "COM8", "--endpoint", "https://example.invalid/mcp"}, "", "local Session Host endpoint", "channelterm serial COM8"},
+		{"legacy private", []string{"attach", "/dev/ttyUSB0", "--private", "--help"}, "--private", "", "channelterm serial /dev/ttyUSB0"},
+		{"session", []string{"attach", "SSH-1", "--help"}, "attach SESSION", "", ""},
+		{"session argument error", []string{"attach", "SER-1", "extra"}, "", "unexpected attach argument", ""},
+		{"missing endpoint value", []string{"attach", "SSH-1", "--endpoint"}, "", "needs an argument", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out, stderr bytes.Buffer
+			err := Run(context.Background(), tc.args, strings.NewReader(""), &out, &stderr)
+			if (err == nil) != (tc.wantError == "") || err != nil && !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("error=%v, want %q", err, tc.wantError)
+			}
+			if !strings.Contains(out.String(), tc.wantOutput) || strings.Contains(out.String(), "deprecated") {
+				t.Fatalf("stdout=%q", out.String())
+			}
+			if tc.wantHint == "" && stderr.Len() != 0 || !strings.Contains(stderr.String(), tc.wantHint) {
+				t.Fatalf("stderr=%q, want hint %q", stderr.String(), tc.wantHint)
+			}
+		})
+	}
+}
+
+func TestSerialNamedTarget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := config.Save(path, config.File{Serial: config.Serial{Default: "list", Profiles: map[string]config.SerialProfile{"Lab café": {Port: "COM8", BaudRate: 57600}, "list": {Port: "COM9"}, "empty": {}}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"SER-1"}, "attach"}, {[]string{"ssh-2"}, "attach"}, {[]string{" "}, "profile name"},
+		{[]string{"board", "--port", "COM8"}, "port"}, {[]string{"board", "--profile", "other"}, "--profile"},
+		{[]string{"missing", "--private"}, "missing"}, {[]string{"empty", "--private"}, "port"},
+	} {
+		err := runWithIO(context.Background(), append(append([]string{"serial"}, tc.args...), "--config", path), strings.NewReader(""), io.Discard, nil)
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%q: got %v", tc.args, err)
+		}
+	}
+	for _, tc := range []struct {
+		args []string
+		port string
+	}{
+		{[]string{"Lab café", "--private"}, "COM8"}, {[]string{"--profile", "list"}, "COM9"},
+	} {
+		ctx, cancel := context.WithCancel(context.Background())
+		var got serialtransport.Config
+		err := runWithIO(ctx, append(append([]string{"serial"}, tc.args...), "--baud", "9600", "--config", path), strings.NewReader(""), io.Discard, func(v serialtransport.Config) (cliSession, error) {
+			got = v
+			return &fakeCLISession{onFirstOutput: cancel}, nil
+		})
+		cancel()
+		if err != nil || got.Port != tc.port || got.BaudRate != 9600 {
+			t.Fatalf("got %+v: %v", got, err)
+		}
+	}
+	args, err := attachSerialOpenArguments([]string{"--profile=Lab café"}, "")
+	if _, ok := args["port"]; err != nil || ok || args["profile"] != "Lab café" {
+		t.Fatalf("unexpected port override: %+v %v", args, err)
+	}
 }

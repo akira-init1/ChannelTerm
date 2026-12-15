@@ -19,14 +19,14 @@ import (
 func runDiagnostics(ctx context.Context, args []string, output io.Writer) error {
 	flags := flag.NewFlagSet("diagnostics", flag.ContinueOnError)
 	flags.SetOutput(output)
-	endpoint := flags.String("endpoint", defaultMCPEndpoint, "Session Host MCP endpoint")
+	endpoint := hostEndpointFlag(flags, "Session Host MCP endpoint")
 	id := flags.String("session", "", "Session ID or short reference for a new snapshot")
 	diagnosticID := flags.String("diagnostic-id", "", "download an existing archive instead of creating a snapshot")
 	destination := flags.String("output", "", "new local ZIP path (never overwritten)")
 	includeRaw := flags.Bool("include-raw", false, "explicitly include sensitive terminal contents in a new snapshot")
 	flags.Usage = func() {
-		fmt.Fprintln(output, "Usage: channelterm diagnostics --session SESSION --output FILE.zip [--include-raw] [--endpoint URL]")
-		fmt.Fprintln(output, "       channelterm diagnostics --diagnostic-id ID --output FILE.zip [--endpoint URL]")
+		fmt.Fprintln(output, "Usage: channelterm diagnostics --session SESSION --output FILE.zip [--include-raw] [--endpoint ADDRESS]")
+		fmt.Fprintln(output, "       channelterm diagnostics --diagnostic-id ID --output FILE.zip [--endpoint ADDRESS]")
 		flags.PrintDefaults()
 	}
 	if err := flags.Parse(args); err != nil {

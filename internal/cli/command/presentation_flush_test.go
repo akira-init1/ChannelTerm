@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
@@ -69,7 +70,7 @@ func TestPresentationFlushUnknownPromptKeepsEchoStreaming(t *testing.T) {
 }
 
 func TestPresentationFlushPreservesSplitRemoteBytes(t *testing.T) {
-	for _, input := range []string{"\x1b[32mcustom ? \x1b[0m", "\x1b]0;title\a请输入: ", "请选择: ", "\x1b[?1049hmenu\x1b[?1049l"} {
+	for _, input := range []string{"\x1b[32mcustom ? \x1b[0m", "\x1b]0;title\aEnter amount (€): ", "Choose ✓ or ✗: ", "\x1b[?1049hmenu\x1b[?1049l"} {
 		var output bytes.Buffer
 		highlighter := highlight.New(&output)
 		renderer := newPromptTimestampRenderer(terminalOutputWriter(&output, highlighter), terminalOutputFlusher(highlighter), fixedPromptTimestampClock)
@@ -175,30 +176,41 @@ func (w *pendingFailureOutput) Write(data []byte) (int, error) {
 }
 
 func TestPendingOutputFailureReachesCLI(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("CLICOLOR_FORCE", "1")
 	for _, mode := range []string{"serial", "attach"} {
 		t.Run(mode, func(t *testing.T) {
-			t.Setenv("NO_COLOR", "")
-			t.Setenv("CLICOLOR_FORCE", "1")
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			defer cancel()
-			input, writer := io.Pipe()
-			defer input.Close()
-			defer writer.Close()
-			var output pendingFailureOutput
-			var err error
+			var serialArgs []string
 			if mode == "serial" {
-				terminal := &fakeCLISession{outputData: []byte("Choose action? ")}
-				err = runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM8"), input, &output, func(serialtransport.Config) (cliSession, error) { return terminal, nil })
-				if terminal.closeCount() != 1 {
-					t.Fatal("serial owner did not close")
+				serialArgs = serialArgsWithConfig(t, "serial", "--port", "COM8")
+			}
+			// Drive the flush ticker and deadline with the same virtual clock
+			// so slow setup on a busy runner cannot expire the test early.
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				defer cancel()
+				input, writer := io.Pipe()
+				defer input.Close()
+				defer writer.Close()
+				var output pendingFailureOutput
+				var err error
+				if mode == "serial" {
+					terminal := &fakeCLISession{outputData: []byte("Choose action? ")}
+					err = runWithIO(ctx, serialArgs, input, &output, func(serialtransport.Config) (cliSession, error) { return terminal, nil })
+					if closes := terminal.closeCount(); closes != 1 {
+						t.Fatalf("serial closes = %d, want 1 (connects = %d, CLI error = %v)", closes, terminal.connectCount(), err)
+					}
+				} else {
+					attached := &fakeAttachSession{recentData: []byte("Choose action? ")}
+					err = runAttachSession(ctx, []string{"SER-1"}, input, &output, func(context.Context, string, string) (attachSession, error) { return attached, nil })
 				}
-			} else {
-				attached := &fakeAttachSession{recentData: []byte("Choose action? ")}
-				err = runAttachSession(ctx, []string{"SER-1"}, input, &output, func(context.Context, string, string) (attachSession, error) { return attached, nil })
-			}
-			if !errors.Is(err, io.ErrClosedPipe) {
-				t.Fatalf("CLI error = %v, want output failure", err)
-			}
+				if ctx.Err() != nil {
+					t.Fatalf("CLI reached the deadline before reporting the output failure: %v", err)
+				}
+				if !errors.Is(err, io.ErrClosedPipe) {
+					t.Fatalf("CLI error = %v, want output failure", err)
+				}
+			})
 		})
 	}
 }

@@ -16,6 +16,15 @@ import (
 // background input reader and does not consume bytes beyond the response.
 // The caller owns and should clear the returned bytes when they are secret.
 func ReadLine(ctx context.Context, input *os.File, output io.Writer, prompt string, secret bool) (value []byte, err error) {
+	return readTerminalLine(ctx, input, output, prompt, secret, false)
+}
+
+// ReadChoice reads one local menu response and treats Escape as cancellation.
+func ReadChoice(ctx context.Context, input *os.File, output io.Writer, prompt string) ([]byte, error) {
+	return readTerminalLine(ctx, input, output, prompt, false, true)
+}
+
+func readTerminalLine(ctx context.Context, input *os.File, output io.Writer, prompt string, secret, choice bool) (value []byte, err error) {
 	if input == nil || !term.IsTerminal(int(input.Fd())) {
 		return nil, errors.New("interactive input requires a terminal on stdin")
 	}
@@ -34,7 +43,14 @@ func ReadLine(ctx context.Context, input *os.File, output io.Writer, prompt stri
 		_, newlineErr := io.WriteString(output, "\r\n")
 		err = errors.Join(err, newlineErr)
 	}()
-	return readPromptLine(ctx, promptByteReader(ctx, input), output, secret)
+	next := promptByteReader(ctx, input)
+	return readPromptLine(ctx, func() (byte, error) {
+		b, err := next()
+		if choice && b == 27 {
+			return 0, context.Canceled
+		}
+		return b, err
+	}, output, secret)
 }
 
 func readPromptLine(ctx context.Context, readByte func() (byte, error), output io.Writer, secret bool) ([]byte, error) {

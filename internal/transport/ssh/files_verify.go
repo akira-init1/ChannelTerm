@@ -84,7 +84,7 @@ func (f *Files) runFileCheck(command string) (output string, err error) {
 		return "", err
 	}
 	defer session.Close()
-	stdout := &fileCheckOutput{}
+	stdout := &boundedCommandOutput{}
 	stderr := &scpDiagnostic{}
 	session.Stdout, session.Stderr = stdout, stderr
 	if err := session.Run(command); err != nil {
@@ -96,13 +96,13 @@ func (f *Files) runFileCheck(command string) (output string, err error) {
 	return string(stdout.data), nil
 }
 
-type fileCheckOutput struct {
+type boundedCommandOutput struct {
 	scpDiagnostic
 	overflow bool
 }
 
 // Write detects oversized stdout without retaining it or blocking the peer.
-func (w *fileCheckOutput) Write(data []byte) (int, error) {
+func (w *boundedCommandOutput) Write(data []byte) (int, error) {
 	if len(data) > 4096-len(w.data) {
 		w.overflow = true
 	}

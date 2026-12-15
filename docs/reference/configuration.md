@@ -16,6 +16,9 @@ The default directory is the platform directory returned by Go's `os.UserConfigD
 
 - User configuration: `config.toml`
 - Managed device identity state: `state.json`
+- SSH login identities: `ssh/identities/ChannelTerm_ed25519` and its `.pub` file by default
+- SSH server trust for `ssh`, `sftp`, and `scp`: `ssh/known_hosts` (created on first approval)
+- Local CLI control credential for the shared loopback Host: `ssh/local-control-key` (created on first use)
 - Streamable HTTP bearer credential: `http-auth-token`
 
 CLI and MCP serial opens use `LoadOrCreate`, which creates a minimal `config.toml` with owner-only
@@ -27,7 +30,7 @@ and reports malformed configuration without resetting it.
 `--config` and MCP `config_path` select an alternate TOML path for that operation. They do not move
 the default `state.json` or `http-auth-token`.
 
-`channelterm uninstall` preserves all three files. `channelterm uninstall --purge` explicitly
+`channelterm uninstall` preserves the files listed above. `channelterm uninstall --purge` explicitly
 removes the default `config.toml`, `state.json`, `http-auth-token`, and their known adjacent lock
 files after confirmation. It never recursively removes unknown files from the configuration
 directory and does not edit third-party MCP client configurations. The separate `install.json`
@@ -43,6 +46,19 @@ first use cannot expose a partial credential. The stored value must decode to ex
 unpadded Base64URL. The token is authentication material and must not be committed or copied into
 logs. The HTTP selection in `init --mcp-show` intentionally includes it in generated configurations,
 so that output must be handled as a secret.
+
+### Local Host discovery
+
+Beside `config.toml`, `runtime/hosts/<instance>.json` holds the bound loopback IP and port,
+MCP path, diagnostic PID and random instance ID of one managed HTTP Host. These private
+runtime files contain no token or terminal history. Normal shutdown removes the matching file.
+Discovery can remove a stale record after connection refusal or a verified replacement.
+Authentication failure and timeout leave records intact and block automatic selection.
+Same-user Hosts can still share configuration, credentials and device visibility.
+
+The authenticated local [serial profile query](mcp-tools.md#terminal_list_serial_profiles)
+reads only the Host's normal configuration. Client registration names live in separate
+[client configurations](cli.md#init) and never partition the Host's credentials.
 
 ## TOML schema
 
@@ -108,8 +124,10 @@ Only explicitly present flags or JSON properties override profile values. The po
 `connect` or `attach` operation is always selected by that native serial target.
 
 `--save NAME` or MCP `save` writes the final resolved profile before opening the transport. It
-creates or replaces `serial.profiles.NAME`. If `serial.default` is empty, the saved name becomes the
-default. Existing configuration is otherwise read-only.
+updates the known settings of `serial.profiles.NAME` while preserving comments, unknown fields
+and other profiles. Saving never selects a default. Existing values of `serial.default` remain
+effective. To restore implicit selection on a new installation, set that field explicitly.
+The serial and SSH editors use the same lock and validate the edited document before replacement.
 
 Writes use a synchronized temporary file in the same directory followed by replacement. Unix targets
 provide atomic rename and directory synchronization. Windows receives a fully synchronized
@@ -157,11 +175,34 @@ a given state file.
 
 ## SSH CLI settings
 
-SSH connections use explicit CLI options and do not add TOML fields or saved profiles. The CLI
-reads an optional private key and `known_hosts` from the user's `.ssh` directory unless paths are
-supplied. Interactive confirmation of an unknown server appends its public key to that trust file,
+New SSH logins (including SFTP, SCP and MCP) use an explicit CLI `-i` list first, an optional
+exact destination binding second, and the managed `ChannelTerm_ed25519` identity otherwise.
+An existing binding must point to a usable regular file. A missing default still allows a local
+password prompt. To migrate keys from a system SSH installation, explicitly use `-i PATH` or
+`channelterm setup key --import PATH`. Automatic login never searches the system SSH directory.
+
+```toml
+[ssh.bindings]
+"root@board.example:2222" = "vendor_key"
+```
+
+The binding stores only the managed filename. `channelterm ssh key bind` edits just the selected
+binding, preserving comments, unrelated settings, and unknown TOML fields. It validates the result
+before replacing the file. Repeating the same binding leaves the file untouched.
+User, hostname and port match the Session endpoint
+exactly (IPv6 uses brackets). Write the port as a decimal integer from 1 to 65535 without a sign
+or leading zeros. For example, `root@board.example:022` will not match a login on port 22.
+Check for an existing `:22` binding before correcting the entry. Rebinding takes effect at the next login. Normal uninstall preserves
+the credentials; purging config removes bindings but preserves the identities directory.
+The CLI verifies servers against
+`ssh/known_hosts` under the ChannelTerm configuration directory. System OpenSSH trust records
+are never imported automatically. After upgrading, verify each server on first use or supply a
+previously verified file with `--known-hosts PATH`. Uninstall, including `--purge`, preserves the
+SSH trust directory. Interactive confirmation of an unknown server appends its public key to the selected file,
 creating the parent directory/file if needed (0700/0600 creation modes on Unix; Windows uses inherited
-ACLs). Existing records, permissions, comments, and hashed entries are preserved. Writers coordinate
+ACLs). For a confirmed key change, ChannelTerm replaces only the reviewed host record in a writable
+regular file. The replacement retains comments and other records, uses a private file on Unix, and
+retains the destination access controls on Windows. Writers coordinate
 through a sibling `.lock` file and recheck trust after confirmation. This lock coordinates ChannelTerm
 writers; unrelated SSH clients do not necessarily honor it. Trust files use the OpenSSH format and
 are separate from ChannelTerm TOML. No client key pair is generated or copied automatically.
@@ -169,6 +210,6 @@ are separate from ChannelTerm TOML. No client key pair is generated or copied au
 The sharing Host reuses the existing `http-auth-token` and environment override. Login passwords
 are entered without echo and used only for authentication; they are never written to config,
 trust records, or Session metadata. No password CLI argument or environment variable is supported.
-Connection settings are not persisted. The `sftp` and `scp` commands use the same credential paths
-and interactive callbacks without adding TOML fields. Their dedicated connections do not need the
+Per-login secrets are not persisted. The `sftp` and `scp` commands use the same identity bindings
+and interactive callbacks. Their dedicated connections do not need the
 HTTP Host's token or listener. See the [CLI reference](cli.md#ssh).

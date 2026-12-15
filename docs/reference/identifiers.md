@@ -26,26 +26,38 @@ prefix. Typical forms are `COM8` on Windows, `/dev/ttyUSB0` on Linux, and `/dev/
 macOS. Windows names are matched case-insensitively; Unix paths retain case-sensitive filesystem
 semantics.
 
-A native target asks ChannelTerm to discover and open an endpoint. It is not a Session. `connect`
-and target-based `attach` check that the port is currently present before opening it. The former
+Local management identifies a Host lifetime by a random instance ID and the exact listening
+address and MCP path. A PID, port or short reference alone cannot establish continuity across
+a restart. A separate CLI invocation inherits no selection from an attached window.
+
+For `serial NAME`, a name selects a saved profile. Native ports and the `list` subcommand
+take precedence. Use `attach` for references like `SER-1` or `SSH-2`. The private
+`serial --profile NAME` form also accepts conflicting profile names. A label may be duplicated
+or overridden and cannot identify a Session.
+
+A native target asks ChannelTerm to discover and open an endpoint. It is not a Session. `serial PORT`, `connect`,
+and the legacy native-target form of `attach` check that the port is currently present before opening it. The former
 generated forms such as `SER-COM8` and `SER-/DEV/TTYUSB0` are not device targets.
 
 ## Transport-extension boundary
 
-`TARGET` is a transport-neutral CLI role. `attach` and `connect` currently open only native
-serial targets; SSH connections use the explicit `ssh USER@HOST` command. The SSH host may be a
+`TARGET` is a transport-neutral CLI role. `serial PORT` opens native serial targets such as `COM8` or `/dev/ttyUSB0`; SSH connections use the explicit `ssh USER@HOST` command. The SSH host may be a
 hostname, IPv4 address, or IPv6 address (optionally bracketed). The username is required; the SSH
 port is selected separately by `--port`. URLs, embedded passwords, and host:port shorthand are
 not accepted. No `ssh_config` alias resolution or SSH discovery is performed.
 
 The SSH Session endpoint is `user@host:port`, or `user@[IPv6]:port`, including the default port 22.
-This exact string and transport `ssh` determine reuse within one Manager. `list --transport ssh`
-shows active SSH Sessions from the selected Host; it does not discover remote machines or keys.
+This exact string and transport `ssh` determine reuse within one Manager.
 `SSH-1` is a live Session reference accepted by `attach`, never a destination for `ssh`.
 
+[`cterm list --transport ssh`](cli.md#list) combines the selected Host's live shared SSH Sessions
+with saved destinations from the local `[ssh.bindings]` table. Each account, host and port appears
+once. A saved binding alone does not mean the device is online. `KEY` shows the configured key
+name for the next login. Use `--kind session` for live Sessions only or `--kind profile` for
+saved bindings only. Add `--long` to see live Session references.
+
 Each future Transport must own an unambiguous target grammar and its discovery or resolution rules.
-The CLI attach dispatcher can add another transport-specific target kind without changing the
-meaning of existing values. In particular, short references of the form `<TRANSPORT>-<N>` remain
+Transport-specific open commands must preserve the meaning of existing values. In particular, short references of the form `<TRANSPORT>-<N>` remain
 live Session references: `SER-1` is not a serial target, and `SSH-1` identifies a
 Session rather than an SSH host. A new Transport must update `list`, command help, this document,
 and focused classification tests in the same change; it must not silently reinterpret an existing

@@ -54,7 +54,7 @@ request whose response is no longer delivered. A returned
 diagnostic ID can be downloaded on the caller's machine, including WSL:
 
 ```powershell
-channelterm diagnostics --diagnostic-id DIAG-EXAMPLE --output boot-evidence.zip --endpoint http://127.0.0.1:37099/mcp
+channelterm diagnostics --diagnostic-id DIAG-EXAMPLE --output boot-evidence.zip --endpoint 37099
 ```
 
 Replace the example ID with the actual returned value. To create a fresh retained-buffer snapshot:
@@ -75,15 +75,24 @@ use hex/base64 for ordinary reads during boot and preserve cursors across timeou
 List currently detected serial targets without querying MCP:
 
 ```powershell
-channelterm list --kind device --transport serial --no-mcp
+channelterm serial list
 ```
 
 Targets use the operating-system name shown by discovery: for example `COM8` on Windows,
 `/dev/ttyUSB0` on Linux, or `/dev/cu.usbserial-110` on macOS.
 
-## Open a direct terminal
+## Open a terminal
 
-The `serial` command opens a private connection owned by the current process:
+Use the port name from `channelterm serial list`. Open or reuse a shared Session, then join it
+from another window using the printed reference:
+
+```powershell
+channelterm serial COM8 --baud 115200
+channelterm attach SER-1
+```
+
+For a private terminal, run `channelterm serial COM8 --private`. The earlier flag-first syntax
+also opens a private connection:
 
 ```powershell
 channelterm serial --port COM8 --baud 115200
@@ -103,6 +112,13 @@ channelterm connect COM8 --baud 115200
 `TARGET` must be the first argument to `connect`, and `--port` cannot be combined with it.
 
 ## Interactive input
+
+On a compatible terminal the bottom row stays visible while device output scrolls above it.
+Opening a saved profile with `cterm serial imx6ull` can show `SER-1 | imx6ull | COM8 | 115200`.
+With `--label "Linux Debug"`, the label takes the place of the name on a new connection.
+For example, `SER-1 | COM8 | 9600` identifies the open connection. A second window shows the
+original rate even if it requested a different one. If the Host cannot confirm the rate,
+the row shows only `SER-1 | COM8`.
 
 The CLI puts an interactive terminal into raw mode and restores it when the command exits.
 

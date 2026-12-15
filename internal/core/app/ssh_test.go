@@ -16,6 +16,27 @@ import (
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 )
 
+func TestSSHInventoryDestinationMatchesLogin(t *testing.T) {
+	for _, endpoint := range []string{"user@board:22", "user@[::1]:2222", "user@board:65535"} {
+		user, host, port, err := (SSHInventoryTarget{Endpoint: endpoint}).Destination()
+		if err != nil {
+			t.Fatal(err)
+		}
+		login, err := (sshtransport.Config{User: user, Host: host, Port: port}).Endpoint()
+		if err != nil || login != endpoint {
+			t.Fatalf("inventory %q resolves to %q: %v", endpoint, login, err)
+		}
+	}
+	for _, endpoint := range []string{
+		"user@board:022", "user@board:+22", "user@board", "user@board:0", "user@board:65536",
+		"user@board:-1", "user@[board]:22", "user@bad/host:22", "user@other@board:22", "user name@board:22",
+	} {
+		if _, _, _, err := (SSHInventoryTarget{Endpoint: endpoint}).Destination(); err == nil {
+			t.Errorf("accepted %q", endpoint)
+		}
+	}
+}
+
 func sshTestConfig(t *testing.T) sshtransport.Config {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)

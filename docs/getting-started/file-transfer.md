@@ -1,5 +1,9 @@
 # File Transfer
 
+With [multiple Hosts](mcp-server.md#register-more-than-one-local-host), carry the selected MCP
+connection and opaque Session ID across tools. Confirm the Host URL for CLI commands.
+Check dedicated SFTP/SCP destinations separately.
+
 This guide covers the existing shared-terminal transfer workflow below and
 [dedicated SFTP/SCP connections](#sftp-and-scp-over-ssh).
 
@@ -32,10 +36,10 @@ interop, local paths and the HTTP credential belong to the OS running the chosen
 First create or join a shared serial Session in one terminal:
 
 ```powershell
-channelterm attach COM8 --baud 115200
+channelterm serial COM8 --baud 115200
 ```
 
-The default `attach` workflow starts the local loopback Session Host automatically when necessary.
+The default `serial PORT` workflow starts the local loopback Session Host automatically when necessary.
 There is no need to start `channelterm mcp` manually or configure an AI client.
 
 In another terminal, send a file to the board:
@@ -80,6 +84,7 @@ channelterm file send firmware.bin --session SER-1
 channelterm file receive /tmp/log.txt ./log.txt --session SER-1
 ```
 
+For example, add `--endpoint 37999` to `file send` or `file receive` to use a second Host.
 `--endpoint` selects a non-default Session Host endpoint. The file command never starts a host or
 opens a Serial Transport itself; it attaches to an already-open Session and leaves that Session open
 afterward.

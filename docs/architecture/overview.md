@@ -94,8 +94,8 @@ operations such as terminal command execution and file transfer.
 
 ## Current implementation boundaries
 
-Serial and SSH PTY shells are concrete Transports. SSH is opened by the CLI and shared through
-the existing authenticated HTTP Host and Session tools; no SSH-specific MCP tool is added.
+Serial and SSH PTY shells are concrete Transports. The CLI and the loopback HTTP Host can open shared SSH shells.
+The Host owns shared Sessions, while the opening window owns a private shell.
 Stream Channel categories such as file and debug/JTAG are representable but not implemented. The
 repository has no public Go SDK, GUI/TUI adapter, or persistent terminal log. Session lifecycle and
 file-transfer state are available through the bounded Session Event Stream; it is not a Channel

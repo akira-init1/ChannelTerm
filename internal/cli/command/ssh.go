@@ -19,45 +19,52 @@ import (
 	"golang.org/x/term"
 )
 
-// runSSH owns one foreground SSH Session Host and uses the existing attachment
-// UI. Other clients join through the unchanged authenticated MCP tools. The
-// foreground command's exit closes its Manager and all owned SSH resources.
+// runSSH selects the persistent shared Host, a private in-process Session,
+// or an explicitly requested standalone listening address.
 func runSSH(ctx context.Context, args []string, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
+	if len(args) > 0 && args[0] == "key" {
+		return runSSHKeyBinding(args[1:], output)
+	}
 	flags := flag.NewFlagSet("ssh", flag.ContinueOnError)
 	flags.SetOutput(output)
 	port := flags.Int("port", 22, "SSH server port")
 	flags.IntVar(port, "p", 22, "alias for --port")
 	var identities identityFlags
-	flags.Var(&identities, "identity", "private key; repeat to try in order (default ~/.ssh/id_ed25519, then id_rsa)")
+	flags.Var(&identities, "identity", "private key; repeat to try in order (default: bound identity or ChannelTerm_ed25519)")
 	flags.Var(&identities, "i", "alias for --identity; repeatable")
-	hosts := flags.String("known-hosts", "", "trusted host keys (default ~/.ssh/known_hosts)")
+	hosts := flags.String("known-hosts", "", "trusted host keys (default ssh/known_hosts in the ChannelTerm configuration directory)")
 	terminalType := flags.String("term", "xterm-256color", "remote PTY terminal type")
 	columns := flags.Int("cols", 0, "initial PTY columns (default local terminal size, or 80)")
-	rows := flags.Int("rows", 0, "initial PTY rows (default local terminal size, or 24)")
+	rows := flags.Int("rows", 0, "initial PTY rows (default local content height, or 24)")
 	timeout := flags.Duration("timeout", 10*time.Second, "network setup timeout, excluding time spent answering prompts")
 	keepAlive := flags.Duration("keepalive-interval", 0, "SSH liveness probe interval after setup (0 disables)")
 	keepAliveCount := flags.Int("keepalive-count", 3, "maximum response wait in keepalive intervals")
 	writeTimeout := flags.Duration("write-timeout", 0, "maximum shell write/resize duration before closing SSH (0 disables)")
 	listen := flags.String("listen", defaultMCPListen, "local sharing address; must use a loopback IP")
+	hostEndpoint := hostEndpointFlag(flags, "shared local Host: bare uses 37099; supply a port to join an existing Host")
+	private := flags.Bool("private", false, "open SSH in this window only, without a Host or MCP")
 	label := flags.String("label", "", "display-only Session label")
 	highlight := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm ssh USER@HOST [options]")
-		fmt.Fprintln(output, "Open a key- or password-authenticated PTY shell and share it as SSH-1.")
-		fmt.Fprintln(output, "In another terminal: channelterm attach SSH-1")
-		fmt.Fprintln(output, "The foreground SSH command owns the Host; Ctrl+] q closes it and its Sessions.")
-		fmt.Fprintln(output, "Unknown host keys require confirmation before saving to known_hosts; changed keys are rejected.")
+		fmt.Fprintln(output, "Open or reuse a shared SSH shell. New logins support key or password authentication.")
+		fmt.Fprintln(output, "To join from another terminal, copy the attach command printed after connecting.")
+		fmt.Fprintln(output, "By default SSH joins the persistent local Host. Ctrl+] q detaches this window.")
+		fmt.Fprintln(output, "--private closes its own SSH connection on exit. A separate --listen address starts a foreground Host.")
+		fmt.Fprintln(output, "Verify the fingerprint before confirming a new host key or replacing a changed host key.")
 		fmt.Fprintln(output, "Interactive terminals can enter passwords and private-key passphrases (not saved). ssh-agent,")
 		fmt.Fprintln(output, "ssh_config, keyboard-interactive authentication, and arbitrary SSH exec are not supported.")
 		fmt.Fprintln(output, "Use the sftp or scp command for dedicated SSH file operations.")
 		fmt.Fprintln(output, "The owning terminal controls PTY resizing; secondary attachments do not resize it.")
+		fmt.Fprintln(output, "The interactive connection bar runs hostname once on a separate SSH channel when available.")
+		fmt.Fprintln(output, "Use channelterm setup key to prepare an identity, or ssh key bind NAME USER@HOST [-p PORT] to select one for a board.")
 		flags.PrintDefaults()
 	}
 	// Match target-first attach syntax while retaining standard flag-first use.
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		args = append(append([]string{}, args[1:]...), args[0])
 	}
-	if err := flags.Parse(args); err != nil {
+	if err := flags.Parse(normalizeSSHEndpointArgs(flags, args)); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
@@ -65,6 +72,16 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}
 	if flags.NArg() != 1 {
 		return errors.New("ssh requires exactly one USER@HOST destination")
+	}
+	if *private && flagWasProvided(flags, "listen") {
+		return errors.New("--private and --listen cannot be combined")
+	}
+	if flagWasProvided(flags, "endpoint") && (*private || flagWasProvided(flags, "listen")) {
+		return errors.New("--endpoint cannot be combined with --private or --listen")
+	}
+	selectedHost, err := localSSHHostEndpoint(*hostEndpoint)
+	if err != nil {
+		return err
 	}
 	user, host, found := strings.Cut(flags.Arg(0), "@")
 	if !found || user == "" || host == "" {
@@ -98,7 +115,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		*columns = int(initialSize.Columns)
 	}
 	if *rows == 0 {
-		*rows = int(initialSize.Rows)
+		*rows = int(sshContentRows(output, initialSize.Columns, initialSize.Rows))
 	}
 	configuration := sshtransport.Config{
 		User: user, Host: host, Port: *port, KnownHostsPath: *hosts,
@@ -106,11 +123,24 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		KeepAliveInterval: *keepAlive, KeepAliveCountMax: *keepAliveCount, WriteTimeout: *writeTimeout,
 	}
 	identities.configure(&configuration)
+	// A shared Host can reuse a live Session without opening identity or trust files.
+	if !*private && *listen == defaultMCPListen && len(identities) == 0 {
+		if _, err := configuration.Endpoint(); err != nil {
+			return err
+		}
+		if err := configureSSHPrompts(&configuration, input, output); err != nil {
+			return err
+		}
+		return runManagedSSH(ctx, configuration, selectedHost, *label, false, *highlight, terminal, initialSize, input, output, interrupts)
+	}
 	if err := configureSSHAuthentication(&configuration, input, output); err != nil {
 		return err
 	}
 	if _, err := sshtransport.New(configuration); err != nil {
 		return err
+	}
+	if *private || *listen == defaultMCPListen {
+		return runManagedSSH(ctx, configuration, selectedHost, *label, *private, *highlight, terminal, initialSize, input, output, interrupts)
 	}
 	token, err := loadHTTPAuthToken()
 	if err != nil {
@@ -182,7 +212,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	} else {
 		go func() {
 			resizeErr := terminalinput.WatchSize(resizeCtx, terminal, initialSize, func(cols, rows uint16) error {
-				return application.ResizeSession(opened.Info.ID, cols, rows)
+				return application.ResizeSession(opened.Info.ID, cols, sshContentRows(output, cols, rows))
 			})
 			if resizeCtx.Err() != nil {
 				resizeErr = nil
@@ -201,7 +231,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		err = errors.Join(err, closeErr, <-resizeDone)
 	}()
 	endpoint := httpEndpoint(listener.Addr().String(), defaultMCPPath)
-	if _, err := fmt.Fprintf(output, "SSH Session %s (%s)\nShared Host: %s (Bearer authentication required)\nAttach: channelterm attach %s --endpoint %s\nCtrl+] q closes this Host and its Sessions.\n", opened.Info.Metadata.Reference, opened.Info.Metadata.Endpoint, endpoint, opened.Info.Metadata.Reference, endpoint); err != nil {
+	if err := printSharedSSH(output, opened.Info.Metadata, endpoint, true); err != nil {
 		return err
 	}
 	// Keep HTTP available while the owner detaches, even if the process
@@ -223,20 +253,43 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}()
 	return runAttachSessionWithInputEnd(hostCtx, []string{
 		"--endpoint", endpoint, "--highlight=" + strconv.FormatBool(*highlight), opened.Info.ID,
-	}, input, output, newSSHOwnerAttachment, attachInterrupts, func() { stopHost(); _ = manager.Close() })
+	}, input, output, newSSHOwnerAttachment(application), attachInterrupts, func() { stopHost(); _ = manager.Close() })
+}
+
+// printSharedSSH keeps the Host and its local reference together, including
+// when another Host has assigned the same reference to a different board.
+func printSharedSSH(output io.Writer, meta session.SessionMetadata, endpoint string, foreground bool) error {
+	notice, action := "", "detaches this window"
+	if foreground {
+		notice, action = " (Bearer authentication required)", "closes this Host and its Sessions"
+	}
+	argument := endpointArgument(endpoint)
+	_, err := fmt.Fprintf(output, "SSH Session %s (%s)\nShared Host: %s%s\nAttach: channelterm attach %s --endpoint %s\nCtrl+] q %s.\n",
+		meta.Reference, meta.Endpoint, endpoint, notice, meta.Reference, argument, action)
+	return err
 }
 
 // sshOwnerAttachment releases the local MCP client after its owning Manager
 // closes all Sessions. A detach RPC at that point would address a removed Session.
 // Embedding the concrete adapter preserves its optional event/transfer interfaces.
-type sshOwnerAttachment struct{ *mcpAttachSession }
+type sshOwnerAttachment struct {
+	*mcpAttachSession
+	info connectionInfo
+}
+
+func (s *sshOwnerAttachment) connectionInfo(context.Context, string) connectionInfo { return s.info }
 
 // Close releases only the client; the foreground command owns Session shutdown.
 func (s *sshOwnerAttachment) Close() error { return s.client.Close() }
-func newSSHOwnerAttachment(ctx context.Context, endpoint, id string) (attachSession, error) {
-	attached, err := newMCPAttachSession(ctx, endpoint, id)
-	if err != nil {
-		return nil, err
+
+func newSSHOwnerAttachment(application *app.Application) attachSessionFactory {
+	return func(ctx context.Context, endpoint, id string) (attachSession, error) {
+		attached, err := newMCPAttachSession(ctx, endpoint, id)
+		if err != nil {
+			return nil, err
+		}
+		owner := &sshOwnerAttachment{mcpAttachSession: attached.(*mcpAttachSession)}
+		owner.info = localSSHInfo(application, id, owner.listed.Reference, owner.listed.Endpoint)
+		return owner, nil
 	}
-	return &sshOwnerAttachment{attached.(*mcpAttachSession)}, nil
 }

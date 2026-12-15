@@ -1,7 +1,10 @@
 package mcp
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/pelletier/go-toml/v2"
@@ -36,8 +39,7 @@ func (a *codexAdapter) HasChannelTerm() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	_, exists := servers[serverName]
-	return exists, nil
+	return hasRegistration(servers), nil
 }
 
 func (*codexAdapter) Example(endpoint Endpoint) (string, error) {
@@ -45,7 +47,7 @@ func (*codexAdapter) Example(endpoint Endpoint) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := writeTOMLExample(map[string]any{"mcp_servers": map[string]any{serverName: entry}})
+	data, err := writeTOMLExample(map[string]any{"mcp_servers": map[string]any{endpoint.key(): entry}})
 	if err != nil {
 		return "", err
 	}
@@ -63,15 +65,29 @@ func (a *codexAdapter) Install(endpoint Endpoint) (InstallResult, error) {
 	}
 	// A pre-existing entry may carry a deliberate command or transport choice.
 	// Leave it intact so a repeat install is safe and idempotent.
-	if _, exists := servers[serverName]; exists {
-		return InstallResult{Path: a.path, AlreadyPresent: true}, nil
+	if previous, exists := servers[endpoint.key()]; exists {
+		return existingRegistration(a.path, previous, endpoint)
 	}
 	entry, err := codexEntry(endpoint)
 	if err != nil {
 		return InstallResult{Path: a.path}, err
 	}
-	servers[serverName] = entry
-	if err := writeTOML(a.path, root); err != nil {
+	// Append only the new table so user comments and formatting survive.
+	original, err := os.ReadFile(a.path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return InstallResult{Path: a.path}, err
+	}
+	body, err := toml.Marshal(map[string]any{"mcp_servers": map[string]any{endpoint.key(): entry}})
+	if err != nil {
+		return InstallResult{Path: a.path}, err
+	}
+	body = bytes.TrimPrefix(body, []byte("[mcp_servers]\n"))
+	updated := append(append(original, '\n'), body...)
+	var check map[string]any
+	if err := toml.Unmarshal(updated, &check); err != nil {
+		return InstallResult{Path: a.path}, fmt.Errorf("cannot append Codex registration safely: %w", err)
+	}
+	if err := atomicWrite(a.path, updated); err != nil {
 		return InstallResult{Path: a.path}, err
 	}
 	return InstallResult{Path: a.path}, nil
