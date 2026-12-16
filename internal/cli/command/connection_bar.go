@@ -25,6 +25,8 @@ type connectionInfo struct {
 	peerIP                              string
 	lookupPeer                          func(context.Context) string
 	baud                                int
+	readBaud                            func(context.Context) (config.SerialProfile, error)
+	setBaud                             func(context.Context, int, int) (config.SerialProfile, error)
 	encoding                            string
 	private                             bool
 }
@@ -59,6 +61,10 @@ func (s *mcpAttachSession) connectionInfo(ctx context.Context, endpoint string) 
 	case "serial":
 		details := localConnectionDetails(ctx, endpoint, s.listed.ID, "serial-info")
 		info.baud, info.serial = details.BaudRate, details.Serial
+		if details.CanSetBaud && info.serial != nil && info.serial.Port == info.target {
+			info.readBaud = info.readSharedBaud
+			info.setBaud = info.changeSharedBaud
+		}
 	case "ssh":
 		info.peerIP = s.sshPeerIP
 		if info.peerIP == "" {

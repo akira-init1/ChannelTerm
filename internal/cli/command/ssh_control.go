@@ -38,6 +38,8 @@ type sshSetupMessage struct {
 	PeerIP                                    string                `json:",omitempty"`
 	Hostname                                  string                `json:",omitempty"`
 	BaudRate                                  int                   `json:",omitempty"`
+	ExpectedBaud                              int                   `json:",omitempty"`
+	CanSetBaud                                bool                  `json:",omitempty"`
 	Path                                      string                `json:",omitempty"`
 	Secret                                    []byte                `json:",omitempty"`
 	Approved                                  bool                  `json:",omitempty"`
@@ -258,6 +260,20 @@ func localOperatorHandler(hostCtx context.Context, application *app.Application,
 				_ = c.output.Encode(sshSetupMessage{Kind: "ok"})
 			}
 			return
+		case "serial-baud":
+			if !req.Approved || req.MCPPath == "" || !sameMCPPath(req.MCPPath, mcpPath) {
+				return
+			}
+			// Do not apply a queued change after the operator request times out.
+			ctx, cancel := context.WithTimeout(hostCtx, 2*time.Second)
+			defer cancel()
+			profile, err := application.SetSerialBaudRate(ctx, req.SessionID, req.Reference, req.ExpectedBaud, req.BaudRate)
+			if err != nil {
+				_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: err.Error()})
+			} else {
+				_ = c.output.Encode(sshSetupMessage{Kind: "ok", Serial: &profile})
+			}
+			return
 		case "serial-info", "ssh-peer", "ssh-info":
 			if req.MCPPath == "" || !sameMCPPath(req.MCPPath, mcpPath) {
 				return
@@ -270,7 +286,7 @@ func localOperatorHandler(hostCtx context.Context, application *app.Application,
 				}
 				_ = c.output.Encode(reply)
 			} else if profile, ok := application.SerialSettings(req.SessionID); ok {
-				_ = c.output.Encode(sshSetupMessage{Kind: "ok", BaudRate: profile.BaudRate, Serial: &profile})
+				_ = c.output.Encode(sshSetupMessage{Kind: "ok", BaudRate: profile.BaudRate, Serial: &profile, CanSetBaud: true})
 			}
 			return
 		case "open":

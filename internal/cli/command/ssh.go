@@ -14,6 +14,7 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/connectionpolicy"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 	"golang.org/x/term"
@@ -177,11 +178,12 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	defer listener.Close()
 	manager := session.NewManager()
 	defer func() { err = errors.Join(err, manager.Close()) }()
-	application, err := app.New(app.Dependencies{Manager: manager})
+	// Operator controls and MCP tools must observe the same Session leases.
+	application, err := newHostApplication(manager, nil, connectionpolicy.Default)
 	if err != nil {
 		return err
 	}
-	registry, err := newMCPRegistry(manager, nil)
+	registry, err := registryForApplication(application)
 	if err != nil {
 		return err
 	}

@@ -243,6 +243,7 @@ single-key escape prompt without the editor.
 
 | Key | Action |
 | --- | --- |
+| `b` | Serial only. Choose a preset number or press `c` for a custom baud rate, then press Enter. |
 | `e` | Pick the window's text encoding. Use Left/Right to turn pages and Enter to apply a number or name. |
 | `n` | Enter a name and press Enter, or type `n=lab` and press Enter. Empty input cancels. |
 | `s` | Review the alias, target, settings and local configuration path. If needed, enter a name first. Enter confirms a new profile. Replacing a different profile requires an explicit `y`. |
@@ -258,6 +259,29 @@ open windows keep their existing display until reattached. A label alone cannot 
 Save explicitly to use `serial NAME` or `ssh NAME`. The [configuration reference](configuration.md#connection-aliases)
 describes name rules and storage. The menu rejects a save if the reviewed entry changed.
 The editor and review consume input locally. Submit each confirmation separately.
+
+### Serial baud rate
+
+With the serial connection bar visible, press `Ctrl+] b` to see the current rate
+and twelve numbered presets. For example, enter `11` for 921600. Press `c` to
+enter a custom decimal rate. The main menu shortcut `b=921600` takes a literal
+rate. Press Enter to submit or Esc to go back. The device and adapter must both
+support the selected rate. Custom input accepts 1 to 4294967295. The driver
+may reject or approximate a rate. ChannelTerm changes the local port only.
+
+A private connection applies the selection immediately. On a compatible local
+Host, check the port and old and new rates, then press `y` separately. Enter
+or Esc cancels. Expand a small terminal to see the review. This changes the
+live port for all windows and AI clients. An active transfer, debugger or
+terminal lease blocks changes. The menu checks the live speed on opening,
+before comparing a selection, and when reviewing and saving. Other windows
+refresh their footers when they reopen the menu. An older Host may show
+the rate as `(Read only)`. Press `b` for an explanation.
+
+Use `s` and confirm to save the new rate. Reusing a port with `--baud` still
+leaves its live rate unchanged. If output is garbled, switch back to the
+board's rate. A driver error can close the port, particularly on Windows.
+In that case reopen it with a known supported rate.
 
 ### Window encoding
 
@@ -316,7 +340,7 @@ nonstandard file. A positional name cannot be combined with `--port` or `--profi
 A native port can override the port in `--profile NAME`. Missing names or ports are errors.
 On shared opens, `--endpoint` selects the local Host and `--label` names a newly created Session.
 New serial connections use the first available name from `--label`, `--save` and the explicitly
-selected profile. Reuse preserves the current name and opening settings. See [shared Sessions](../getting-started/shared-session.md).
+selected profile. Reuse preserves the current name and live settings. See [shared Sessions](../getting-started/shared-session.md).
 
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |
@@ -355,7 +379,7 @@ Private connection lifecycle:
   does not query the remote hostname or use it as a label.
   Redirected output, `TERM=dumb` and windows smaller than two columns or three rows have no
   bar or gap. Both disappear on exit and stay outside Session history and MCP results.
-  A shared serial attachment requests the opening settings by Session ID over the existing authenticated
+  A shared serial attachment requests the current settings by Session ID over the existing authenticated
   local operator connection. If unavailable (including remote or older Hosts), the rate is omitted.
   Terminals that ignore scroll margins or programs that take over the screen can disrupt the bar.
 - Press `Ctrl+]` for the [terminal menu](#terminal-menu). Use `Esc` to return locally.

@@ -123,7 +123,7 @@ when space permits. Opening a saved profile with `cterm serial imx6ull` can show
 `imx6ull  SER-1 | COM8 | 115200`.
 With `--label "Linux Debug"`, the label takes the place of the name on a new connection.
 An unnamed connection might show `SER-1  COM8 | 9600`. A second window shows the
-original rate even if it requested a different one. If the Host cannot confirm the rate,
+current rate even if it requested a different one. If the Host cannot confirm the rate,
 the connection details reduce to `SER-1  COM8`.
 
 The CLI puts an interactive terminal into raw mode and restores it when the command exits.
@@ -135,6 +135,9 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 - `Ctrl+C` is sent to the remote terminal as byte `0x03`; it does not stop ChannelTerm.
 - Press `Ctrl+]` for the [terminal menu](../reference/cli.md#terminal-menu). Type `n=lab` and press Enter.
   Press `s`, review the port and settings, then confirm. Use `cterm serial lab` next time.
+- To match a board running at 921600, press `Ctrl+] b`, type `11` and press Enter.
+  Use `c` for a custom rate. Shared ports require a separate `y` and private ports
+  change immediately. Use `s` to review and save. See [serial baud rate](../reference/cli.md#serial-baud-rate).
 - For a board sending GBK, press `Ctrl+] e`, type `5` and press Enter. Check
   the new output, then use `s` to save with the alias or `Esc` to resume.
   Choose `1` to return to UTF-8. The baud rate stays unchanged.

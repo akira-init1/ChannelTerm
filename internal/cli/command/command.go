@@ -910,6 +910,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		fmt.Fprintln(output, "serial lists detected ports and saved profiles without connecting. serial list shows the same table in a terminal.")
 		fmt.Fprintln(output, "Both check the existing local Host for shared Sessions. Piping serial list keeps port names only.")
 		fmt.Fprintln(output, "During a connection, use Ctrl+] then n to name it and s to review and save the profile.")
+		fmt.Fprintln(output, "Ctrl+] b selects a serial baud rate. Use c for a custom rate or type b=921600 in the main menu.")
 		fmt.Fprintln(output, "With the terminal menu, Ctrl+] e selects this window's text encoding (default UTF-8).")
 		fmt.Fprintln(output, "The flag-first --port and --profile forms keep their private behavior.")
 		fmt.Fprintln(output, "Use serial PORT --help for target options, including --endpoint and --label.")
@@ -996,6 +997,9 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	}
 	output, stopDisplay, err = startConnectionDisplay(sessionCtx, output, func() connectionInfo {
 		info := connectionInfo{reference: opened.Info.Metadata.Reference, target: opened.Profile.Port, name: opened.Info.Metadata.Label, baud: opened.Profile.BaudRate, serial: &opened.Profile, configPath: *configPath, private: true}
+		info.setBaud = func(ctx context.Context, expected, rate int) (config.SerialProfile, error) {
+			return application.SetSerialBaudRate(ctx, opened.Info.ID, opened.Info.Metadata.Reference, expected, rate)
+		}
 		return info.withEncoding(strings.TrimSpace(*profileName))
 	})
 	if err != nil {

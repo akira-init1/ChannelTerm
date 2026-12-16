@@ -18,6 +18,10 @@ You can also use `channelterm serial imx6ull` with a [saved profile](serial-prof
 The Host resolves the name. Joining the same port from another window preserves the first
 connection's name and live speed. The footer is local and never enters the Session history.
 
+Coordinate a [live baud change](../reference/cli.md#serial-baud-rate) with everyone
+using the port. All clients share the new speed immediately. Open `Ctrl+]` in another
+window to refresh its displayed rate. The Session reference stays the same.
+
 For scripts with several Hosts, always specify the address for
 [close and stop](../reference/cli.md#local-host-management). To leave only this shared
 window, use `Ctrl+] q`.

@@ -194,6 +194,7 @@ cterm attach SSH-1
 ```text
 Ctrl+C      원격 터미널에 0x03 전송
 Ctrl+]      터미널 메뉴 열기
+Ctrl+] b    직렬 포트의 보드 레이트 선택
 Ctrl+] e    현재 창의 문자 인코딩 선택
 Ctrl+] n    세션 별칭 편집
 Ctrl+] s    현재 연결 확인 후 저장

@@ -114,11 +114,11 @@ func TestSerialConnectionBarPTY(t *testing.T) {
 	defer cancel()
 	manager := session.NewManager()
 	defer manager.Close()
-	application, err := app.New(app.Dependencies{Manager: manager})
+	application, err := app.New(app.Dependencies{Manager: manager, Devices: newTestDeviceRegistry(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	registry, err := newMCPRegistry(manager, newTestDeviceRegistry(t))
+	registry, err := registryForApplication(application)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,6 +191,7 @@ func TestSerialConnectionBarPTY(t *testing.T) {
 	if err != nil || saved.Serial.Profiles["console"].BaudRate != 9600 || saved.Serial.Profiles["console"].Port != port {
 		t.Fatalf("saved requested instead of live settings: %+v, %v", saved.Serial, err)
 	}
+	checkSharedBaudMenu(t, ctx, application, endpoint, opened, slave, shared, local)
 	shared.write("\x1dq")
 	shared.waitExit(true)
 	shared.wait(0, "\x1b[r\x1b[36;1H\x1b[2K")

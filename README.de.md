@@ -195,6 +195,7 @@ cterm attach SSH-1
 ```text
 Ctrl+C      0x03 an das entfernte Terminal senden
 Ctrl+]      Terminalmenü öffnen
+Ctrl+] b    Baudrate der seriellen Schnittstelle auswählen
 Ctrl+] e    Zeichenkodierung für dieses Fenster auswählen
 Ctrl+] n    Sitzungsalias bearbeiten
 Ctrl+] s    Verbindung prüfen und speichern

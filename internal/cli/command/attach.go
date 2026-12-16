@@ -175,6 +175,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	flags.Usage = func() {
 		writeAttachTargetUsage(output)
 		fmt.Fprintln(output, "Ctrl+] opens the local menu. Use e for text encoding, n for the alias, s to save and Esc to return.")
+		fmt.Fprintln(output, "For serial connections, use b to choose a preset or custom baud rate.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "For compatibility, flags may also precede an existing SESSION reference.")
 		flags.PrintDefaults()

@@ -56,6 +56,13 @@ exactly once, causes later operations to fail immediately, and unblocks an activ
 driver. A Serial Transport can open another independent Channel after the first closes, although
 normal ChannelTerm Session workflows create a new Transport for a new lifecycle.
 
+The serial Channel also exposes an optional `SetBaudRate` operation. It uses
+the existing port, preserves framing and excludes concurrent close. It sends no
+wake byte. After a failed mode change on Unix the Channel attempts to restore
+the previous mode. If restoration fails, the Channel closes. On Windows the
+library may close the handle on failure, so the Channel closes too. The driver may round a
+requested rate. Success does not verify the board's clock.
+
 Serial Channels do not implement `channel.Resizer` because physical serial ports have no terminal
 dimensions. Transport connection itself never sends wake or line-ending bytes; Application sends an
 explicitly enabled wake byte through Session after connection.

@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"unicode"
 
+	"github.com/akira-init1/ChannelTerm/internal/core/channel"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
@@ -138,8 +140,7 @@ func NewSerialServiceWithDependencies(manager *session.Manager, dependencies Ser
 //
 // ctx cancels profile opening, connection, and duplicate-open waiting. A wake
 // carriage return is sent only when the final resolved profile explicitly
-// enables it. A reused Session keeps the metadata and connection settings from
-// its original open operation.
+// enables it. Reuse leaves the Session's current settings and metadata intact.
 func (s *SerialService) OpenSerial(ctx context.Context, request OpenSerialRequest) (OpenSerialResult, error) {
 	if err := ctx.Err(); err != nil {
 		return OpenSerialResult{}, err
@@ -239,11 +240,33 @@ func serialProfileToTransportConfig(profile config.SerialProfile) serialtranspor
 	}
 }
 
-// Keep the opening configuration with the owning instance. Resolving a
+// Keep the current configuration with the owning instance. Resolving a
 // profile again on reuse may give a different value from the one in use.
 type serialSession struct {
 	*session.Core
-	profile config.SerialProfile
+	mu        sync.Mutex
+	profile   config.SerialProfile
+	connector serialConnector
+}
+
+type serialBaudControl interface {
+	SetBaudRate(int) error
+}
+
+// serialConnector captures only the optional rate operation during Connect.
+// The Session remains the sole owner of the returned Channel and its lifetime.
+type serialConnector struct {
+	transport *serialtransport.Transport
+	control   serialBaudControl
+}
+
+// Connect hands the live stream to the Session after recording its capability.
+func (c *serialConnector) Connect(ctx context.Context) (channel.Channel, error) {
+	stream, err := c.transport.Connect(ctx)
+	if err == nil {
+		c.control, _ = stream.(serialBaudControl)
+	}
+	return stream, err
 }
 
 // SerialBaudRate returns the configured rate of an open native serial Session
@@ -253,7 +276,7 @@ func (a *Application) SerialBaudRate(id string) (int, bool) {
 	return profile.BaudRate, ok
 }
 
-// SerialSettings snapshots the actual opening profile of a local serial Session.
+// SerialSettings snapshots the current settings of a local serial Session.
 // A second client's requested settings may have been ignored during reuse.
 func (a *Application) SerialSettings(id string) (config.SerialProfile, bool) {
 	current, ok := a.manager.Get(id)
@@ -261,10 +284,54 @@ func (a *Application) SerialSettings(id string) (config.SerialProfile, bool) {
 		return config.SerialProfile{}, false
 	}
 	serial, ok := current.(*serialSession)
-	if !ok || serial.State() != session.StateOpen {
+	if !ok {
+		return config.SerialProfile{}, false
+	}
+	serial.mu.Lock()
+	defer serial.mu.Unlock()
+	if serial.State() != session.StateOpen {
 		return config.SerialProfile{}, false
 	}
 	return serial.profile, true
+}
+
+// SetSerialBaudRate applies a rate to the reviewed open serial Session.
+// The same gate as an ordinary write excludes competing writes and leases.
+// Once the driver is entered, its synchronous mode change cannot be cancelled.
+func (a *Application) SetSerialBaudRate(ctx context.Context, id, reference string, expected, rate int) (config.SerialProfile, error) {
+	if err := ctx.Err(); err != nil {
+		return config.SerialProfile{}, err
+	}
+	current, ok := a.manager.Get(id)
+	serial, native := current.(*serialSession)
+	if !ok || !native || serial.ID() != id || reference == "" {
+		return config.SerialProfile{}, ErrSessionNotFound
+	}
+	var result config.SerialProfile
+	_, err := a.leases.write(id, "", reference, func() (int, error) {
+		serial.mu.Lock()
+		defer serial.mu.Unlock()
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		ref, ok := a.manager.Reference(id)
+		if !ok || ref != reference || serial.State() != session.StateOpen {
+			return 0, ErrSessionNotFound
+		}
+		if serial.profile.BaudRate != expected {
+			return 0, errors.New("baud rate changed, review the current rate again")
+		}
+		if serial.connector.control == nil {
+			return 0, errors.New("serial rate changes unavailable")
+		}
+		if err := serial.connector.control.SetBaudRate(rate); err != nil {
+			return 0, err
+		}
+		serial.profile.BaudRate = rate
+		result = serial.profile
+		return 0, nil
+	})
+	return result, err
 }
 
 // newSerialSession constructs the normal Serial Transport and its Session Core.
@@ -273,11 +340,13 @@ func newSerialSession(id string, configuration serialtransport.Config) (Connecte
 	if err != nil {
 		return nil, err
 	}
-	core, err := session.New(id, transport)
+	native := &serialSession{connector: serialConnector{transport: transport}}
+	core, err := session.New(id, &native.connector)
 	if err != nil {
 		return nil, err
 	}
-	return &serialSession{Core: core}, nil
+	native.Core = core
+	return native, nil
 }
 
 // writeAll retries short writes so the opt-in wake byte follows Session's

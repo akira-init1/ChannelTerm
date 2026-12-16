@@ -194,6 +194,7 @@ cterm attach SSH-1
 ```text
 Ctrl+C      Envoyer 0x03 au terminal distant
 Ctrl+]      Ouvrir le menu du terminal
+Ctrl+] b    Choisir la vitesse du port série en bauds
 Ctrl+] e    Choisir l’encodage du texte de cette fenêtre
 Ctrl+] n    Modifier l’alias de la session
 Ctrl+] s    Vérifier et enregistrer la connexion

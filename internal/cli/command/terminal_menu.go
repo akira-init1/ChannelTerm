@@ -82,7 +82,11 @@ func (m *terminalMenu) setEncoding(item *terminalEncoding) error {
 
 func (m *terminalMenu) open(ctx context.Context) error {
 	m.active = true
-	m.home("")
+	if err := m.refreshBaud(ctx); err != nil {
+		m.home(err.Error())
+	} else {
+		m.home("")
+	}
 	if m.info.serial != nil && m.device == "" {
 		ports, _ := listSerialPorts(ctx)
 		for _, port := range ports {
@@ -111,7 +115,11 @@ func (m *terminalMenu) close() error {
 	return m.display.Overlay(nil)
 }
 
-func (m *terminalMenu) beginSave() {
+func (m *terminalMenu) beginSave(ctx context.Context) {
+	if err := m.refreshBaud(ctx); err != nil {
+		m.home(err.Error())
+		return
+	}
 	if err := validateConnectionAlias(m.info.name, m.info.isSerial()); err != nil {
 		m.input = interactive.MenuInput{Page: interactive.MenuName}
 		m.notice = "Choose an alias to save"
@@ -136,9 +144,21 @@ func (m *terminalMenu) beginSave() {
 // overwrite or leak a trailing newline to the shell.
 func (d *attachInputDispatcher) menuKeys(data []byte) bool {
 	m := d.menu
-	for _, key := range data {
+	for i, key := range data {
 		page := m.input.Page
 		action := m.input.Key(key)
+		if page == interactive.MenuHome && m.input.Page == interactive.MenuBaud {
+			if m.info.setBaud == nil || m.info.serial == nil {
+				m.home(m.info.baudUnavailable())
+				break
+			}
+			if i+1 == len(data) {
+				if err := m.refreshBaud(d.ctx); err != nil {
+					m.home(err.Error())
+					break
+				}
+			}
+		}
 		if page == interactive.MenuHome && m.input.Page == interactive.MenuEncoding {
 			m.input.EncodingPage = encodingPage(m.info.encoding)
 		}
@@ -147,6 +167,10 @@ func (d *attachInputDispatcher) menuKeys(data []byte) bool {
 		case 0:
 			continue
 		case 0x1b:
+			if page == interactive.MenuCustomBaud {
+				m.input = interactive.MenuInput{Page: interactive.MenuBaud}
+				break
+			}
 			if page == interactive.MenuHome {
 				if m.close() != nil {
 					d.cancelAttach()
@@ -193,6 +217,11 @@ func (d *attachInputDispatcher) menuKeys(data []byte) bool {
 				return false
 			}
 			m.timestamps = enabled
+		case 'b':
+			if err := m.selectBaud(d.ctx); err != nil {
+				d.cancelAttach()
+				return false
+			}
 		case 'e':
 			if m.input.Choice == "" {
 				m.home("")
@@ -227,14 +256,23 @@ func (d *attachInputDispatcher) menuKeys(data []byte) bool {
 			save := m.saveAfterName
 			m.home("")
 			if save {
-				m.beginSave()
+				m.beginSave(d.ctx)
 			}
 		case 's':
 			if page != interactive.MenuSave {
-				m.beginSave()
+				m.beginSave(d.ctx)
 				break
 			}
 			if !m.reviewShown.Load() {
+				break
+			}
+			reviewed := m.info.baud
+			if err := m.refreshBaud(d.ctx); err != nil {
+				m.home(err.Error())
+				break
+			}
+			if reviewed != m.info.baud {
+				m.home("Baud rate changed, press s to review again")
 				break
 			}
 			if err := m.review.save(m.info); err != nil {
@@ -262,7 +300,7 @@ func (m *terminalMenu) draw() error {
 	m.reviewShown.Store(false)
 	return m.display.Overlay(func(cols, rows int) string {
 		text, full := view.render(cols, rows)
-		m.reviewShown.Store(full && view.input.Page == interactive.MenuSave)
+		m.reviewShown.Store(full && (view.input.Page == interactive.MenuSave || view.input.Page == interactive.MenuConfirmBaud))
 		return text
 	})
 }
@@ -313,11 +351,31 @@ func (v menuView) render(cols, rows int) (string, bool) {
 	target := value(v.info.target)
 	serial := v.info.isSerial()
 	compact := " e Encoding  n Alias  s Save  t Time  ? Help  q " + quit + "  Esc Back"
+	if v.info.setBaud != nil {
+		compact = " b Baud " + compact
+	}
 	if !v.info.private {
 		compact += "  f Files"
 	}
 	var body []string
 	switch v.input.Page {
+	case interactive.MenuBaud:
+		title = "Baud Rate"
+		body = v.baudList(cols)
+		body = append(body, "", dim(" Enter  Select    Esc  Back"))
+		prompt = hot(" Baud> ") + v.paint("93", v.input.Choice)
+		compact = prompt + "  c Custom  Esc Back"
+	case interactive.MenuCustomBaud:
+		title = "Custom Baud Rate"
+		body = []string{field("", "Current", fmt.Sprint(v.info.baud)), "", dim(" Enter  Select    Esc  Back")}
+		prompt = hot(" New baud> ") + v.paint("93", v.input.Choice)
+		compact = prompt
+	case interactive.MenuConfirmBaud:
+		title = "Change Shared Baud Rate"
+		body = []string{field("", "Port", target), field("", "Baud", fmt.Sprintf("%d -> %d", v.info.baud, v.input.PendingBaud)),
+			"", v.paint("93", " Affects all windows and AI using this port.")}
+		prompt = hot(" Apply to shared port? [y/N] ")
+		compact = " Expand to review or Esc"
 	case interactive.MenuEncoding:
 		return v.encodingList(cols, rows)
 	case interactive.MenuFiles:
@@ -346,6 +404,9 @@ func (v menuView) render(cols, rows int) (string, bool) {
 	case interactive.MenuHelp:
 		title = "Shortcuts"
 		body = []string{field("e", "Encoding", "←/→ pages, number or name, e=gbk"), field("n", "Alias", "Edit name or type n=NAME"), field("s", "Save", "Review before saving"), field("t", "Time", "Toggle prompt timestamps"), field("", "]", "Send Ctrl+]"), field("q", quit, "Leave this window")}
+		if v.info.setBaud != nil {
+			body = append([]string{field("b", "Baud", "Preset, c for custom or b=921600")}, body...)
+		}
 		if !v.info.private {
 			body = append(body, field("f", "Files", "Send or receive"))
 		}
@@ -357,8 +418,12 @@ func (v menuView) render(cols, rows int) (string, bool) {
 			if v.device != "" {
 				body = append(body, field("", "Device", value(v.device)))
 			}
-			if v.info.baud != 0 {
-				body = append(body, field("", "Baud", fmt.Sprint(v.info.baud)))
+			if v.info.setBaud != nil {
+				body = append(body, field("b", "Baud", fmt.Sprint(v.info.baud)))
+			} else if v.info.baud > 0 {
+				body = append(body, field("", "Baud", fmt.Sprint(v.info.baud)+dim("  (Read only)")))
+			} else {
+				body = append(body, field("", "Baud", dim("Unavailable")))
 			}
 		} else {
 			body = append(body, field("", "Target", target))

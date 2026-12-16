@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"runtime"
 	"strings"
+	"sync"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/channel"
 	goserial "go.bug.st/serial"
@@ -200,7 +201,55 @@ func (t *Transport) Connect(ctx context.Context) (channel.Channel, error) {
 	if err != nil {
 		return nil, errors.Join(err, port.Close())
 	}
-	return stream, nil
+	return &serialChannel{Stream: stream, port: port, mode: *toMode(t.config)}, nil
+}
+
+// serialChannel keeps the mutable wire mode with the opened port. The Session
+// owns the Channel. Mode updates cannot overlap Close, but the blocking reader
+// does not take this lock and Close can still interrupt ordinary I/O.
+type serialChannel struct {
+	*channel.Stream
+	mu   sync.Mutex
+	port goserial.Port
+	mode goserial.Mode
+}
+
+// SetBaudRate changes only the rate, preserving the other driver settings.
+// The application serializes changes with writes to this Session.
+func (c *serialChannel) SetBaudRate(rate int) error {
+	if rate <= 0 {
+		return ErrInvalidBaudRate
+	}
+	if uint64(rate) > 1<<32-1 {
+		return errors.New("baud rate exceeds 4294967295")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.State() != channel.StateOpen {
+		return channel.ErrNotOpen
+	}
+	if c.mode.BaudRate == rate {
+		return nil
+	}
+	next := c.mode
+	next.BaudRate = rate
+	if err := c.port.SetMode(&next); err != nil {
+		// Windows may already have closed the port. A failed custom speed
+		// on Unix can leave a partially applied mode. Restore it if possible.
+		if runtime.GOOS != "windows" && c.port.SetMode(&c.mode) == nil {
+			return fmt.Errorf("cannot set %d baud, restored %d: %w", rate, c.mode.BaudRate, err)
+		}
+		return errors.Join(fmt.Errorf("cannot set %d baud, reopen the port: %w", rate, err), c.Stream.Close())
+	}
+	c.mode = next
+	return nil
+}
+
+// Close waits for an in-flight mode change and closes the port exactly once.
+func (c *serialChannel) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.Stream.Close()
 }
 
 // openFailure is the internal remediation category selected without discarding

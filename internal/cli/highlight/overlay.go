@@ -5,7 +5,7 @@ import (
 	"io"
 )
 
-// SetTarget updates a resolved peer address without undoing a concurrent rename.
+// SetTarget updates the peer address or serial rate without undoing a rename.
 func (s *StatusLine) SetTarget(target string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

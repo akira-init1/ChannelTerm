@@ -69,13 +69,19 @@ Concurrent callers receive the first successful Session or the same opening erro
 
 A Session candidate is connected before Manager registration. On construction, connection,
 cancellation, or wake failure, the service closes the unregistered candidate. A reused Session keeps
-the original profile and Transport configuration, and the current label.
+its current settings and label.
 
 `SerialSettings` looks up an open native serial Session by opaque ID and returns a copy of
-its resolved opening profile. `SerialBaudRate` reports the rate
-used to open that instance, even after a profile change or reuse with different overrides.
+its current settings. `SerialBaudRate` reports the latest successfully configured rate,
+even after a profile change or reuse with different overrides.
 This value stays with the application-owned serial wrapper and is absent from generic Session
 metadata and MCP tool results.
+
+`SetSerialBaudRate` checks the opaque ID, reference, open state and reviewed rate
+under the same write gate used by ordinary application writes. An active lease
+blocks it. Cancellation is checked before entering the synchronous driver call.
+The application updates its snapshot only on success. The Session keeps ownership
+of its Channel, reader and raw history throughout a successful change.
 
 Generated Session IDs use 16 random bytes encoded as hex. ID generation is retried a bounded number
 of times if it collides with an existing registration.

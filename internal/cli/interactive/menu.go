@@ -18,6 +18,12 @@ const (
 	MenuHelp
 	// MenuEncoding selects a local text encoding by number or name.
 	MenuEncoding
+	// MenuBaud selects a numbered serial baud rate.
+	MenuBaud
+	// MenuCustomBaud accepts a literal rate, including b=RATE.
+	MenuCustomBaud
+	// MenuConfirmBaud requires an explicit yes for a shared port.
+	MenuConfirmBaud
 )
 
 // MenuInput belongs to the single input dispatcher. No bytes typed in
@@ -28,6 +34,7 @@ type MenuInput struct {
 	Overwrite    bool
 	EncodingPage int
 	Choice       string
+	PendingBaud  int
 	arrow        string
 }
 
@@ -89,6 +96,41 @@ func (m *MenuInput) Key(key byte) byte {
 	if key == 0x1b || key == DefaultEscapeByte {
 		return 0x1b
 	}
+	if m.Page == MenuBaud || m.Page == MenuCustomBaud {
+		switch key {
+		case 3:
+			return 0x1b
+		case '\r', '\n':
+			return 'b'
+		case 8, 127:
+			if m.Choice != "" {
+				m.Choice = m.Choice[:len(m.Choice)-1]
+			}
+		case 'c', 'C', '=':
+			if m.Page != MenuBaud || m.Choice != "" {
+				m.Choice = ""
+				return '!'
+			}
+			m.Page = MenuCustomBaud
+		default:
+			if key < '0' || key > '9' || len(m.Choice) >= 10 {
+				m.Choice = ""
+				return '!'
+			}
+			m.Choice += string(key)
+		}
+		return 0
+	}
+	if m.Page == MenuConfirmBaud {
+		switch key {
+		case 'Y', 'y':
+			return 'b'
+		case '\r', '\n', 3, 'n', 'N':
+			return 0x1b
+		default:
+			return '!'
+		}
+	}
 	if m.Page == MenuName {
 		switch key {
 		case 3:
@@ -139,6 +181,9 @@ func (m *MenuInput) Key(key byte) byte {
 		return 0x1b
 	}
 	switch key {
+	case 'b':
+		m.Page = MenuBaud
+		return 0
 	case 'e':
 		m.Page = MenuEncoding
 		return 0

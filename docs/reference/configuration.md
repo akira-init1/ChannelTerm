@@ -179,9 +179,10 @@ or underscore. Dots and hyphens are also accepted after the first character. Avo
 `list`, Session references such as `SER-1` and `SSH-1`, serial port names for serial
 profiles and `key` for SSH. Serial and SSH use separate namespaces.
 
-A serial save writes the resolved opening settings (including wake) under
-`serial.profiles.NAME`. A reused connection keeps its actual settings. Saving requires
-a verified opening profile. The window uses the serial command's `--config` if supplied.
+A serial menu save writes the verified current settings (including wake) under
+`serial.profiles.NAME`. A [live baud change](cli.md#serial-baud-rate) alone leaves
+the file untouched. If the shared rate changes during review, press `s` again to
+review the new value. The window uses the serial command's `--config` if supplied.
 A separate `attach` uses the local default file, shown before saving.
 
 The same review saves the [window encoding](cli.md#window-encoding) under the alias

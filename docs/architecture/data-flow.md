@@ -120,6 +120,13 @@ Session Manager.GetOrCreate(transport, endpoint)
 Concurrent opens for the same exact endpoint wait on one in-progress open. Failed and closed
 Sessions do not permanently reserve the endpoint.
 
+The [baud menu](../reference/cli.md#serial-baud-rate) calls the owning Application
+directly for private ports. For shared ports the CLI sends the confirmed change
+over the existing authenticated local operator connection. The Host checks the
+selected MCP path and routes the request through the same Application as the
+MCP tools. Only the serial Channel changes the driver mode. No new MCP tool or
+terminal input is involved.
+
 ## SSH open and sharing
 
 ```text
