@@ -202,6 +202,10 @@ Ctrl+] q    このウィンドウから切り離す
 Ctrl+] ?    ローカルのエスケープヘルプを表示
 ```
 
+接続に別名がない場合は `Ctrl+] s` を押し、`Alias>` に `imx6ull` と入力して Enter で内容を確認します。もう一度 Enter を押すと保存、Esc を押すとキャンセルできます。`Modified` は現在の設定が保存済みのプロファイルと異なることを示します。差分を確認し、`y` で更新します。[シリアルメニューの操作例](docs/getting-started/serial-terminal.md#save-a-connection-from-the-menu)
+
+プロファイルの上書きや共有ポートのボーレート変更は `y` で確定、Esc でキャンセルします。Enter を押しても確認画面は開いたままです。`Unavailable` はプロファイルを確認できなかったことを示します。
+
 ## AI クライアントの設定（任意）
 
 ```bash

@@ -146,10 +146,10 @@ func (d *attachInputDispatcher) run() {
 			}
 			continue
 		}
-		// VT arrows can span reads. Only the encoding picker needs to wait
-		// for their suffix. A standalone Esc still cancels locally.
+		// Wait for a possible VT sequence on every menu page. A standalone
+		// Esc still cancels locally without leaking a split arrow suffix.
 		var escape <-chan time.Time
-		if d.menu != nil && d.menu.active && d.menu.input.PendingArrow() {
+		if d.menu != nil && d.menu.active && d.menu.input.PendingEscape() {
 			escape = time.After(60 * time.Millisecond)
 		}
 		select {
@@ -164,11 +164,22 @@ func (d *attachInputDispatcher) run() {
 		case <-d.ctx.Done():
 			return
 		case result, ok := <-d.pump.results:
-			if !ok || result.err != nil || !d.dispatch(result.data) {
+			if !ok || result.err != nil || !d.dispatchRead(result) {
 				return
 			}
 		}
 	}
+}
+
+// The input pump can finish another read while the Host is responding or
+// the menu is drawing. That read cannot be approval for a yet unseen review.
+func (d *attachInputDispatcher) dispatchRead(result attachInputResult) bool {
+	if m := d.menu; m != nil && m.active && m.confirming() && !result.readAt.After(m.reviewReady) {
+		// Keep parsing split VT sequences, but never accept an earlier or
+		// same-tick keystroke as confirmation.
+		return d.handleMenuInput(result.data, false)
+	}
+	return d.dispatch(result.data)
 }
 
 // dispatchInterrupt routes a process-level Console interruption through the

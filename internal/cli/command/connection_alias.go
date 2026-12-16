@@ -109,10 +109,49 @@ func (info connectionInfo) changeName(ctx context.Context, name string) error {
 }
 
 type profileReview struct {
+	profileSummary
+	file config.File
+}
+
+// Only display values go to the resize callback. The original file stays
+// with the dispatcher for the stale-review check when writing.
+type profileSummary struct {
 	path          string
-	file          config.File
 	saved, exists bool
-	previous, key string
+	rows          []profileRow
+	changes       int
+}
+
+type profileRow struct {
+	label, previous, current string
+}
+
+func (s *profileSummary) add(label, previous, current string) {
+	if !s.exists {
+		previous = current
+	}
+	if previous != current {
+		s.changes++
+	}
+	s.rows = append(s.rows, profileRow{label, previous, current})
+}
+
+func serialFormat(p config.SerialProfile) string {
+	parity := p.Parity
+	switch parity {
+	case "none", "odd", "even", "mark", "space":
+		parity = strings.ToUpper(parity[:1])
+	default:
+		return fmt.Sprintf("%d data bits, %s parity, %s stop", p.DataBits, parity, p.StopBits)
+	}
+	return fmt.Sprintf("%d%s%s", p.DataBits, parity, p.StopBits)
+}
+
+func onOff(enabled bool) string {
+	if enabled {
+		return "On"
+	}
+	return "Off"
 }
 
 func (info connectionInfo) savedEncoding(file config.File, name string) string {
@@ -179,38 +218,41 @@ func reviewProfile(info connectionInfo) (profileReview, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return profileReview{}, err
 	}
-	review := profileReview{path: path, file: file}
+	review := profileReview{file: file}
+	review.path = path
 	if info.isSerial() {
 		if info.serial == nil || info.serial.Port != info.target {
 			return profileReview{}, errors.New("serial settings unavailable, check the local Host version")
 		}
-		if _, ok := file.Serial.Profiles[info.name]; ok {
-			old, err := file.ResolveSerial(info.name)
+		var old config.SerialProfile
+		if _, review.exists = file.Serial.Profiles[info.name]; review.exists {
+			old, err = file.ResolveSerial(info.name)
 			if err != nil {
 				return profileReview{}, err
 			}
-			review.exists = true
-			review.saved = old == *info.serial
-			review.previous = fmt.Sprintf("%s  %d", old.Port, old.BaudRate)
 		}
+		current := *info.serial
+		review.add("Port", old.Port, current.Port)
+		review.add("Baud", fmt.Sprint(old.BaudRate), fmt.Sprint(current.BaudRate))
+		review.add("Format", serialFormat(old), serialFormat(current))
+		review.add("Flow", old.FlowControl, current.FlowControl)
+		review.add("Wake", onOff(old.Wake), onOff(current.Wake))
 	} else {
 		if _, _, _, err := (app.SSHInventoryTarget{Endpoint: info.target}).Destination(); err != nil {
 			return profileReview{}, err
 		}
-		review.previous, review.exists = file.SSH.Aliases[info.name]
-		review.saved = review.exists && review.previous == info.target
-		review.key = "default"
-		if key, bound := file.SSH.IdentityName(info.target); bound {
-			review.key = key
+		old, exists := file.SSH.Aliases[info.name]
+		review.exists = exists
+		review.add("SSH", old, info.target)
+		key, bound := file.SSH.IdentityName(info.target)
+		if !bound {
+			key = "default"
 		}
+		// The key binding is informational and never written by this menu.
+		review.add("Login key", key, key)
 	}
-	if review.exists {
-		previous := info.savedEncoding(file, info.name)
-		review.saved = review.saved && previous == info.encoding
-		if previous != info.encoding {
-			review.previous += "  " + previous
-		}
-	}
+	review.add("Encoding", info.savedEncoding(file, info.name), info.encoding)
+	review.saved = review.exists && review.changes == 0
 	return review, nil
 }
 

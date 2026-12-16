@@ -151,6 +151,7 @@ func TestEncodingMenuLocalAndSaved(t *testing.T) {
 		t.Fatal("encoding persisted before save", err)
 	}
 	send("\x1b")
+	expireMenuEscape(t, d)
 	send("Ａ")
 	send("😀")
 	if remote.String() != "\xa3\xc1" || !strings.Contains(output.String(), " | GBK") {
@@ -185,7 +186,9 @@ func TestEncodingMenuLocalAndSaved(t *testing.T) {
 	if info.withEncoding("").encoding != "GBK" {
 		t.Fatal("overwrite without confirmation")
 	}
-	send("s")
+	if menu.input.Page != interactive.MenuSave {
+		t.Fatal("Enter left the overwrite review")
+	}
 	send("y")
 	if info.withEncoding("").encoding != "CP866" {
 		t.Fatal("overwrite failed", menu.notice)

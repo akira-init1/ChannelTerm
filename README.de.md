@@ -203,6 +203,10 @@ Ctrl+] q    Dieses Fenster trennen
 Ctrl+] ?    Lokale Hilfe zu Escape-Befehlen anzeigen
 ```
 
+Bei einer Verbindung ohne Alias drücken Sie `Ctrl+] s`, geben bei `Alias>` den Namen `imx6ull` ein und drücken die Eingabetaste zur Vorschau. Drücken Sie erneut die Eingabetaste zum Speichern oder Esc zum Abbrechen. `Modified` zeigt an, dass die aktuellen Einstellungen vom gespeicherten Profil abweichen. Prüfen Sie die Änderungen und drücken Sie `y` zum Aktualisieren. [Beispiel für das serielle Menü](docs/getting-started/serial-terminal.md#save-a-connection-from-the-menu)
+
+Beim Überschreiben eines Profils oder Ändern der gemeinsamen Baudrate bestätigt `y` die Änderung, Esc bricht ab. Die Eingabetaste lässt die Vorschau geöffnet. `Unavailable` bedeutet, dass das Profil nicht geprüft werden konnte.
+
 ## KI-Client einrichten (optional)
 
 ```bash

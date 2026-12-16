@@ -154,6 +154,95 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 Use `--wake` only when a known, already-running shell is idle without a prompt. It sends exactly one
 carriage return after a new connection succeeds. It is not enabled by default.
 
+## Save a connection from the menu
+
+Press `Ctrl+]` in a connected terminal. This example uses a shared serial port.
+The device name, Session reference and configuration path vary by system.
+
+```text
+ ChannelTerm   SER-1
+ ──────────────────────────────────────────────────────
+     Port        COM4
+     Device      USB-SERIAL CH340
+ [b] Baud        115200
+ [e] Encoding    UTF-8
+ [n] Alias       -
+ [s] Profile     Not saved
+
+ [f] Files       Send / Receive
+ [t] Prompt time Off
+ ──────────────────────────────────────────────────────
+ [?] Help    [q] Detach    [Esc] Back
+
+ ChannelTerm>
+```
+
+Press `s`. If there is no usable alias, type a name such as `imx6ull`
+at the prompt. Press Enter to review it.
+
+```text
+ Save Connection   SER-1
+ ──────────────────────────────────────────────────────
+     Port        COM4
+     Baud        115200
+     Encoding    UTF-8
+
+ Enter a name for this connection.
+ Examples: imx6ull, rk3588, esp32
+
+ [Enter] Continue    [Esc] Cancel
+
+ Alias> imx6ull
+```
+
+Check the port and file path. The example abbreviates the path. Press Enter
+again to save, or Esc to discard the draft without changing the Session name.
+
+```text
+ Save Connection   SER-1
+ ──────────────────────────────────────────────────────
+     Alias       imx6ull
+     Port        COM4
+     Baud        115200
+     Format      8N1
+     Flow        none
+     Wake        Off
+     Encoding    UTF-8
+
+     Config      .../channelterm/config.toml
+ ──────────────────────────────────────────────────────
+
+ Save this connection?  [Enter] Save    [Esc] Cancel
+```
+
+The menu shows `Saved`. Use `cterm serial imx6ull` next time. If the board
+later runs at 921600 and sends GBK, select `b=921600` and confirm the shared
+change, then use `e=gbk`. Press Enter after each choice. The menu shows
+`Modified`. Press `s` to review the differences.
+
+```text
+ Update Profile   SER-1
+ ──────────────────────────────────────────────────────
+     Alias       imx6ull
+     Port        COM4
+     Baud        115200 → 921600
+     Format      8N1
+     Flow        none
+     Wake        Off
+     Encoding    UTF-8 → GBK
+
+     Config      .../channelterm/config.toml
+ ──────────────────────────────────────────────────────
+ 2 settings changed
+
+ Overwrite this alias?  [y] Update    [Esc] Cancel
+```
+
+Press `y` to update the file. Enter leaves the review open. Esc keeps the
+previous file and leaves the live changes in effect. If the menu shows
+`Unavailable`, check the profile error before saving. A check mark still
+reports a successful live change. See [reviewing a connection](../reference/cli.md#reviewing-a-connection).
+
 ## Local highlighting
 
 `serial`, `connect`, and `attach` enable semantic highlighting by default when stdout is a

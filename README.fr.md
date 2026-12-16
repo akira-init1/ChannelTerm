@@ -202,6 +202,10 @@ Ctrl+] q    Détacher cette fenêtre
 Ctrl+] ?    Afficher l’aide locale des séquences d’échappement
 ```
 
+Si la connexion n’a pas d’alias, appuyez sur `Ctrl+] s`, saisissez `imx6ull` à l’invite `Alias>` et appuyez sur Entrée pour vérifier les paramètres. Appuyez à nouveau sur Entrée pour enregistrer ou sur Échap pour annuler. `Modified` indique que les paramètres actuels diffèrent du profil enregistré. Vérifiez les changements et appuyez sur `y` pour mettre à jour le profil. [Exemple du menu série](docs/getting-started/serial-terminal.md#save-a-connection-from-the-menu)
+
+Pour mettre à jour un profil ou changer la vitesse d’un port partagé, appuyez sur `y` pour confirmer ou sur Échap pour annuler. Entrée laisse l’aperçu ouvert. `Unavailable` indique que le profil n’a pas pu être vérifié.
+
 ## Configurer un client IA (facultatif)
 
 ```bash

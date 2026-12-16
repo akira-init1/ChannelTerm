@@ -202,6 +202,10 @@ Ctrl+] q    이 창만 닫기
 Ctrl+] ?    로컬 이스케이프 도움말 표시
 ```
 
+연결에 별칭이 없으면 `Ctrl+] s`를 누르고 `Alias>`에 `imx6ull`을 입력한 뒤 Enter를 눌러 설정을 확인합니다. Enter를 다시 누르면 저장되고 Esc를 누르면 취소됩니다. `Modified`는 현재 설정이 저장된 프로필과 다르다는 뜻입니다. 변경 사항을 확인하고 `y`를 눌러 업데이트합니다. [시리얼 메뉴 사용 예시](docs/getting-started/serial-terminal.md#save-a-connection-from-the-menu)
+
+프로필을 덮어쓰거나 공유 포트의 보드 레이트를 변경할 때 `y`로 확인하고 Esc로 취소합니다. Enter를 누르면 확인 화면이 유지됩니다. `Unavailable`은 프로필을 확인할 수 없다는 뜻입니다.
+
 ## AI 클라이언트 연결(선택 사항)
 
 ```bash

@@ -6,9 +6,11 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/muesli/termenv"
 
@@ -18,17 +20,19 @@ import (
 // terminalMenu lives on the existing input dispatcher. The display owns
 // screen restoration, including when output ends before the next keystroke.
 type terminalMenu struct {
-	display               *connectionDisplay
-	reviewShown           atomic.Bool
-	info                  connectionInfo
-	input                 interactive.MenuInput
-	active, saveAfterName bool
-	review                profileReview
-	notice, device        string
-	timestamps            bool
-	outputMu              *sync.Mutex
-	prompts               *promptTimestampRenderer
-	codec                 terminalCodec
+	display                      *connectionDisplay
+	reviewShown                  atomic.Bool
+	reviewReady                  time.Time
+	skipLineFeed                 bool
+	info                         connectionInfo
+	input                        interactive.MenuInput
+	active, success              bool
+	review                       profileReview
+	notice, device, profileError string
+	timestamps                   bool
+	outputMu                     *sync.Mutex
+	prompts                      *promptTimestampRenderer
+	codec                        terminalCodec
 }
 
 func newTerminalMenu(out io.Writer, mu *sync.Mutex, timestamps *promptTimestampRenderer) *terminalMenu {
@@ -101,13 +105,23 @@ func (m *terminalMenu) open(ctx context.Context) error {
 
 func (m *terminalMenu) home(message string) {
 	m.input = interactive.MenuInput{}
-	m.saveAfterName = false
+	m.success = false
 	m.notice = message
+	m.profileError = ""
 	var err error
 	m.review, err = reviewProfile(m.info)
 	if err != nil {
-		m.notice = err.Error()
+		m.profileError = err.Error()
 	}
+}
+
+func (m *terminalMenu) done(message string) {
+	m.home(message)
+	m.success = true
+}
+
+func (m *terminalMenu) confirming() bool {
+	return m.input.Page == interactive.MenuSave || m.input.Page == interactive.MenuConfirmBaud
 }
 
 func (m *terminalMenu) close() error {
@@ -115,38 +129,109 @@ func (m *terminalMenu) close() error {
 	return m.display.Overlay(nil)
 }
 
-func (m *terminalMenu) beginSave(ctx context.Context) {
+func (m *terminalMenu) beginSave(ctx context.Context, name string) {
+	if m.profileError != "" {
+		m.home("")
+		if m.profileError != "" {
+			return
+		}
+	}
+	if err := validateConnectionAlias(name, m.info.isSerial()); err != nil {
+		if m.input.Page == interactive.MenuSaveName {
+			m.notice = err.Error()
+		} else {
+			m.input = interactive.MenuInput{Page: interactive.MenuSaveName}
+		}
+		return
+	}
 	if err := m.refreshBaud(ctx); err != nil {
 		m.home(err.Error())
 		return
 	}
-	if err := validateConnectionAlias(m.info.name, m.info.isSerial()); err != nil {
-		m.input = interactive.MenuInput{Page: interactive.MenuName}
-		m.notice = "Choose an alias to save"
-		m.saveAfterName = true
-		return
-	}
-	review, err := reviewProfile(m.info)
+	draft := m.info
+	draft.name = name
+	review, err := reviewProfile(draft)
 	if err != nil {
 		m.home(err.Error())
 		return
 	}
-	m.review = review
-	if review.saved {
+	if review.saved && name == m.info.name {
 		m.home("Already saved")
 		return
 	}
-	m.input = interactive.MenuInput{Page: interactive.MenuSave, Overwrite: review.exists}
+	m.review = review
+	m.input = interactive.MenuInput{Page: interactive.MenuSave, Name: name, Overwrite: review.exists && !review.saved}
 }
 
-// A transition that commits a name, requests a review, or leaves the menu
-// consumes the rest of that read. A pasted command cannot approve its own
-// overwrite or leak a trailing newline to the shell.
+// Keep the draft local until the file is confirmed. Saving and renaming a
+// shared Session are separate operations, so report a partial success.
+func (m *terminalMenu) confirmSave(ctx context.Context) error {
+	if !m.reviewShown.Load() {
+		return nil
+	}
+	reviewed := m.info.baud
+	if err := m.refreshBaud(ctx); err != nil {
+		m.home(err.Error())
+		return nil
+	}
+	if reviewed != m.info.baud {
+		m.home("Baud rate changed, press s to review again")
+		return nil
+	}
+	draft := m.info
+	draft.name = m.input.Name
+	if m.review.saved {
+		// An existing, identical profile only needs its live label applied.
+		current, err := reviewProfile(draft)
+		if err != nil || !current.saved {
+			m.home("Profile changed, press s to review again")
+			return nil
+		}
+	} else if err := m.review.save(draft); err != nil {
+		m.home(err.Error())
+		return nil
+	}
+	if draft.name != m.info.name {
+		if err := m.info.changeName(ctx, draft.name); err != nil {
+			m.home(fmt.Sprintf("Profile %s saved. Session rename failed: %v", draft.name, err))
+			return nil
+		}
+		m.info.name = draft.name
+		if err := m.display.SetLabel(draft.name); err != nil {
+			return err
+		}
+	}
+	if m.review.saved {
+		m.done("Alias changed: " + draft.name)
+	} else {
+		m.done("Profile saved: " + draft.name)
+	}
+	return nil
+}
+
 func (d *attachInputDispatcher) menuKeys(data []byte) bool {
+	return d.handleMenuInput(data, true)
+}
+
+// A transition consumes its read's remaining bytes. A split CRLF is one
+// Enter, even when the first byte changed pages. Queued input can complete
+// a VT sequence but may not approve a new review.
+func (d *attachInputDispatcher) handleMenuInput(data []byte, allowConfirmation bool) bool {
 	m := d.menu
+	if m.skipLineFeed && len(data) > 0 {
+		m.skipLineFeed = false
+		if data[0] == '\n' {
+			return true
+		}
+	}
+	wasConfirming := m.confirming()
+	m.notice, m.success = "", false
 	for i, key := range data {
 		page := m.input.Page
 		action := m.input.Key(key)
+		if !allowConfirmation && wasConfirming && (action == 's' || action == 'b') {
+			break
+		}
 		if page == interactive.MenuHome && m.input.Page == interactive.MenuBaud {
 			if m.info.setBaud == nil || m.info.serial == nil {
 				m.home(m.info.baudUnavailable())
@@ -162,7 +247,9 @@ func (d *attachInputDispatcher) menuKeys(data []byte) bool {
 		if page == interactive.MenuHome && m.input.Page == interactive.MenuEncoding {
 			m.input.EncodingPage = encodingPage(m.info.encoding)
 		}
-		m.notice = ""
+		if action != 0 && key == '\r' && i+1 == len(data) {
+			m.skipLineFeed = true
+		}
 		switch action {
 		case 0:
 			continue
@@ -217,6 +304,7 @@ func (d *attachInputDispatcher) menuKeys(data []byte) bool {
 				return false
 			}
 			m.timestamps = enabled
+			m.done("Prompt time: " + onOff(enabled))
 		case 'b':
 			if err := m.selectBaud(d.ctx); err != nil {
 				d.cancelAttach()
@@ -233,15 +321,24 @@ func (d *attachInputDispatcher) menuKeys(data []byte) bool {
 				m.notice = "Enter 1-37 or an encoding name"
 				break
 			}
+			previous := m.info.encoding
+			if previous == item.name {
+				m.home("Encoding unchanged")
+				break
+			}
 			if err := m.setEncoding(item); err != nil {
 				d.cancelAttach()
 				return false
 			}
-			m.home("")
+			m.done("Encoding changed: " + previous + " → " + item.name)
 		case 'n':
 			name := strings.TrimSpace(m.input.Name)
 			if name == "" {
 				m.home("")
+				break
+			}
+			if page == interactive.MenuSaveName {
+				m.beginSave(d.ctx, name)
 				break
 			}
 			if err := m.info.changeName(d.ctx, name); err != nil {
@@ -253,41 +350,40 @@ func (d *attachInputDispatcher) menuKeys(data []byte) bool {
 				return false
 			}
 			m.info.name = name
-			save := m.saveAfterName
-			m.home("")
-			if save {
-				m.beginSave(d.ctx)
-			}
+			m.done("Alias changed: " + name)
 		case 's':
 			if page != interactive.MenuSave {
-				m.beginSave(d.ctx)
+				m.beginSave(d.ctx, m.info.name)
 				break
 			}
-			if !m.reviewShown.Load() {
-				break
+			if err := m.confirmSave(d.ctx); err != nil {
+				d.cancelAttach()
+				return false
 			}
-			reviewed := m.info.baud
-			if err := m.refreshBaud(d.ctx); err != nil {
-				m.home(err.Error())
-				break
-			}
-			if reviewed != m.info.baud {
-				m.home("Baud rate changed, press s to review again")
-				break
-			}
-			if err := m.review.save(m.info); err != nil {
-				m.home(err.Error())
-				break
-			}
-			m.home("")
+		case 'L':
+			m.notice = "Alias exceeds 128 bytes. Backspace to edit or Esc to cancel."
 		case '!':
 			m.notice = "Invalid input"
+			if page == interactive.MenuConfirmBaud {
+				m.notice = "Press y to apply or Esc to cancel."
+			} else if page == interactive.MenuSave && m.input.Overwrite {
+				m.notice = "Press y to update or Esc to cancel."
+			}
+		}
+		if m.input.Pasting() {
+			continue
 		}
 		break
+	}
+	if m.input.PendingEscape() {
+		return true
 	}
 	if err := m.draw(); err != nil {
 		d.cancelAttach()
 		return false
+	}
+	if !wasConfirming && m.confirming() {
+		m.reviewReady = time.Now()
 	}
 	return true
 }
@@ -295,7 +391,7 @@ func (d *attachInputDispatcher) menuKeys(data []byte) bool {
 func (m *terminalMenu) draw() error {
 	// Capture values, never dispatcher-owned mutable state, for resize.
 	view := menuView{info: m.info, input: m.input, device: m.device, notice: m.notice,
-		saved: m.review.saved, key: m.review.key, previous: m.review.previous, path: m.review.path,
+		profileSummary: m.review.profileSummary, success: m.success, profileError: m.profileError,
 		timestamps: m.timestamps, color: os.Getenv("NO_COLOR") == ""}
 	m.reviewShown.Store(false)
 	return m.display.Overlay(func(cols, rows int) string {
@@ -306,10 +402,11 @@ func (m *terminalMenu) draw() error {
 }
 
 type menuView struct {
-	info                                connectionInfo
-	input                               interactive.MenuInput
-	device, notice, key, previous, path string
-	timestamps, saved, color            bool
+	profileSummary
+	info                         connectionInfo
+	input                        interactive.MenuInput
+	device, notice, profileError string
+	timestamps, success, color   bool
 }
 
 func (v menuView) paint(code, value string) string {
@@ -347,6 +444,15 @@ func (v menuView) render(cols, rows int) (string, bool) {
 	}
 	title := "ChannelTerm"
 	prompt := hot(" ChannelTerm> ")
+	cols = max(1, cols)
+	rule := dim(" " + strings.Repeat("─", min(54, cols-1)))
+	aliasPrompt := func() string {
+		name := strings.ToValidUTF8(v.input.Name, "")
+		if name != "" {
+			name = value(name)
+		}
+		return hot(" Alias> ") + v.paint("93", name)
+	}
 	alias := value(v.info.name)
 	target := value(v.info.target)
 	serial := v.info.isSerial()
@@ -362,19 +468,19 @@ func (v menuView) render(cols, rows int) (string, bool) {
 	case interactive.MenuBaud:
 		title = "Baud Rate"
 		body = v.baudList(cols)
-		body = append(body, "", dim(" Enter  Select    Esc  Back"))
+		body = append(body, "", hot(" [Enter] ")+"Select    "+hot("[Esc] ")+"Back")
 		prompt = hot(" Baud> ") + v.paint("93", v.input.Choice)
 		compact = prompt + "  c Custom  Esc Back"
 	case interactive.MenuCustomBaud:
 		title = "Custom Baud Rate"
-		body = []string{field("", "Current", fmt.Sprint(v.info.baud)), "", dim(" Enter  Select    Esc  Back")}
+		body = []string{field("", "Current", fmt.Sprint(v.info.baud)), "", hot(" [Enter] ") + "Select    " + hot("[Esc] ") + "Back"}
 		prompt = hot(" New baud> ") + v.paint("93", v.input.Choice)
 		compact = prompt
 	case interactive.MenuConfirmBaud:
 		title = "Change Shared Baud Rate"
 		body = []string{field("", "Port", target), field("", "Baud", fmt.Sprintf("%d -> %d", v.info.baud, v.input.PendingBaud)),
 			"", v.paint("93", " Affects all windows and AI using this port.")}
-		prompt = hot(" Apply to shared port? [y/N] ")
+		prompt = " Apply to shared port?  " + hot("[y] ") + "Apply    " + hot("[Esc] ") + "Cancel"
 		compact = " Expand to review or Esc"
 	case interactive.MenuEncoding:
 		return v.encodingList(cols, rows)
@@ -382,25 +488,47 @@ func (v menuView) render(cols, rows int) (string, bool) {
 		title = "Files"
 		body = []string{field("s", "Send", "Local to remote"), field("r", "Receive", "Remote to local")}
 		compact = " s Send  r Receive  Esc Back"
-		prompt = dim(" Esc  Back")
-	case interactive.MenuSave:
-		title = "Save connection"
-		body = append(body, field("", "Alias", v.paint("93", alias)))
+		prompt = hot(" [Esc] ") + "Back"
+	case interactive.MenuSaveName:
+		title = "Save Connection"
 		if serial {
-			p := v.info.serial
-			body = append(body, field("", "Port", target), field("", "Baud", fmt.Sprint(p.BaudRate)),
-				field("", "Format", fmt.Sprintf("%d data bits, %s parity, %s stop", p.DataBits, value(p.Parity), value(p.StopBits))),
-				field("", "Flow", value(p.FlowControl)), field("", "Wake", fmt.Sprint(p.Wake)))
+			body = append(body, field("", "Port", target))
+			if v.info.baud > 0 {
+				body = append(body, field("", "Baud", fmt.Sprint(v.info.baud)))
+			}
 		} else {
-			body = append(body, field("", "SSH", target), field("", "Login key", value(v.key)))
+			body = append(body, field("", "SSH", target))
 		}
-		body = append(body, field("", "Encoding", v.info.encoding), field("", "Config", value(v.path)))
-		prompt = hot(" Save this connection? [Y/n] ")
-		if v.input.Overwrite {
-			body = append(body, field("", "Replaces", v.paint("93", value(v.previous))))
-			prompt = hot(" Overwrite this alias? [y/N] ")
+		body = append(body, field("", "Encoding", v.info.encoding), "",
+			" Enter a name for this connection.", dim(" Examples: imx6ull, rk3588, esp32"),
+			"", hot(" [Enter] ")+"Continue    "+hot("[Esc] ")+"Cancel")
+		prompt = aliasPrompt()
+		compact = prompt + dim("  e.g. imx6ull  [Enter] Continue")
+	case interactive.MenuSave:
+		title = "Save Connection"
+		body = append(body, field("", "Alias", v.paint("93", value(v.input.Name))))
+		for _, row := range v.rows {
+			current := value(row.current)
+			if row.previous != row.current {
+				current = dim(value(row.previous)) + " → " + v.paint("93", current)
+			}
+			body = append(body, field("", row.label, current))
 		}
-		compact = " Expand terminal or exit full screen to review. Esc Back"
+		body = append(body, "", field("", "Config", value(v.path)), rule)
+		prompt = " Save this connection?  " + hot("[Enter] ") + "Save    " + hot("[Esc] ") + "Cancel"
+		if v.saved {
+			title = "Use Saved Profile"
+			prompt = hot(" [Enter] ") + "Use alias    " + hot("[Esc] ") + "Cancel"
+		} else if v.input.Overwrite {
+			title = "Update Profile"
+			count := fmt.Sprintf(" %d settings changed", v.changes)
+			if v.changes == 1 {
+				count = " 1 setting changed"
+			}
+			body = append(body, v.paint("93", count))
+			prompt = " Overwrite this alias?  " + hot("[y] ") + "Update    " + hot("[Esc] ") + "Cancel"
+		}
+		compact = " Expand to review or [Esc]"
 	case interactive.MenuHelp:
 		title = "Shortcuts"
 		body = []string{field("e", "Encoding", "←/→ pages, number or name, e=gbk"), field("n", "Alias", "Edit name or type n=NAME"), field("s", "Save", "Review before saving"), field("t", "Time", "Toggle prompt timestamps"), field("", "]", "Send Ctrl+]"), field("q", quit, "Leave this window")}
@@ -410,7 +538,7 @@ func (v menuView) render(cols, rows int) (string, bool) {
 		if !v.info.private {
 			body = append(body, field("f", "Files", "Send or receive"))
 		}
-		prompt = dim(" Esc  Back")
+		prompt = hot(" [Esc] ") + "Back"
 		compact = " ] Send Ctrl+]   e=gbk   n=NAME   Esc Back"
 	default:
 		if serial {
@@ -428,37 +556,56 @@ func (v menuView) render(cols, rows int) (string, bool) {
 		} else {
 			body = append(body, field("", "Target", target))
 		}
-		body = append(body, field("e", "Encoding", v.info.encoding), field("n", "Alias", v.paint("93", alias)), field("s", "Profile", status(v.saved, "Saved", "Not saved")))
+		profile := status(v.saved, "Saved", "Not saved")
+		if v.profileError != "" {
+			profile = v.paint("91", "Unavailable")
+		} else if v.exists && !v.saved {
+			profile = v.paint("93", "Modified")
+		}
+		body = append(body, field("e", "Encoding", v.info.encoding), field("n", "Alias", v.paint("93", alias)), field("s", "Profile", profile))
 		if v.input.Page == interactive.MenuName {
-			name := strings.ToValidUTF8(v.input.Name, "")
-			if name != "" {
-				name = overviewValue(name)
-			}
-			prompt = hot(" Alias> ") + v.paint("93", name)
+			prompt = aliasPrompt()
 			compact = prompt
-			body = append(body, "", dim(" Enter  Apply     Esc  Cancel"))
+			body = append(body, "", hot(" [Enter] ")+"Apply    "+hot("[Esc] ")+"Cancel")
 		} else {
 			body = append(body, "")
 			if !v.info.private {
 				body = append(body, field("f", "Files", "Send / Receive"))
 			}
 			body = append(body, field("t", "Prompt time", status(v.timestamps, "On", "Off")))
-			body = append(body, "", hot(" [?] ")+"Help    "+hot("[q] ")+quit+"    "+dim("Esc  Back"))
+			body = append(body, rule, hot(" [?] ")+"Help    "+hot("[q] ")+quit+"    "+hot("[Esc] ")+"Back")
 		}
 	}
-	if v.notice != "" {
-		body = append(body, " "+v.paint("93", value(v.notice)))
-		compact = " " + value(v.notice)
+	if v.notice != "" && v.notice != v.profileError {
+		compact = " " + v.paint("93", value(v.notice))
+		if v.success {
+			compact = " " + v.paint("92", "✓ "+value(v.notice))
+		}
+		body = append(body, compact)
 	}
-	cols = max(1, cols)
+	if v.input.Page == interactive.MenuHome && v.profileError != "" {
+		warning := " " + v.paint("91", "Profile unavailable: "+value(v.profileError))
+		body = append(body, warning)
+		if v.success {
+			compact += v.paint("91", "  (Profile unavailable)")
+		} else {
+			compact = warning
+		}
+	}
 	top := " " + v.paint("1;96", title) + "   " + v.paint("94", value(v.info.reference))
-	rule := dim(" " + strings.Repeat("─", min(54, cols-1)))
 	lines := append([]string{top, rule}, body...)
 	lines = append(lines, "", prompt)
 	height := 0
 	for _, line := range lines {
 		width := termenv.String(menuColors.ReplaceAllString(line, "")).Width()
 		height += max(1, (width+cols-1)/cols)
+	}
+	// Short windows can drop blank lines but must still show every value
+	// before accepting a save or shared baud confirmation.
+	if rows < height {
+		before := len(lines)
+		lines = slices.DeleteFunc(lines, func(line string) bool { return line == "" })
+		height -= before - len(lines)
 	}
 	if rows >= height && cols >= 30 {
 		return strings.Join(lines, "\r\n"), true

@@ -32,8 +32,9 @@ type attachInputPump struct {
 }
 
 type attachInputResult struct {
-	data []byte
-	err  error
+	data   []byte
+	err    error
+	readAt time.Time
 }
 
 func newAttachInputPump(input io.Reader) attachInputPump {
@@ -50,8 +51,9 @@ func newAttachInputPumpContext(ctx context.Context, input io.Reader) attachInput
 		for {
 			n, err := input.Read(buffer)
 			if n > 0 {
+				readAt := time.Now()
 				data := append([]byte(nil), buffer[:n]...)
-				if !sendAttachInputResult(ctx, results, attachInputResult{data: data}) {
+				if !sendAttachInputResult(ctx, results, attachInputResult{data: data, readAt: readAt}) {
 					return
 				}
 			}

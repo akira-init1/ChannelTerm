@@ -174,8 +174,9 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
 		writeAttachTargetUsage(output)
-		fmt.Fprintln(output, "Ctrl+] opens the local menu. Use e for text encoding, n for the alias, s to save and Esc to return.")
+		fmt.Fprintln(output, "Ctrl+] opens the local menu. Use e for text encoding, n to rename, s to review and save, and Esc to return.")
 		fmt.Fprintln(output, "For serial connections, use b to choose a preset or custom baud rate.")
+		fmt.Fprintln(output, "Press y to apply a shared baud change or overwrite a profile. Esc cancels.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "For compatibility, flags may also precede an existing SESSION reference.")
 		flags.PrintDefaults()

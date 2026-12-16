@@ -178,6 +178,8 @@ Menu names are case-sensitive and at most 128 UTF-8 bytes. Start with a letter, 
 or underscore. Dots and hyphens are also accepted after the first character. Avoid
 `list`, Session references such as `SER-1` and `SSH-1`, serial port names for serial
 profiles and `key` for SSH. Serial and SSH use separate namespaces.
+After exceeding the 128-byte limit, use Backspace to shorten the draft or Esc to
+cancel. Enter cannot apply a truncated name.
 
 A serial menu save writes the verified current settings (including wake) under
 `serial.profiles.NAME`. A [live baud change](cli.md#serial-baud-rate) alone leaves

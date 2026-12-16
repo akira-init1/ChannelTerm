@@ -113,7 +113,8 @@ func checkSharedBaudMenu(t *testing.T, ctx context.Context, application *app.App
 		p.wait(start, want)
 	}
 	step("\x1db11\r", "Apply to shared port?")
-	step("\r", "ChannelTerm>")
+	step("\r", "Press y to apply")
+	step("\x1b", "ChannelTerm>")
 	checkPTYBaud(t, slave, 9600)
 	// Another window changed the port after this menu opened. Selecting
 	// the old value must now ask to change back, even if it was cached.

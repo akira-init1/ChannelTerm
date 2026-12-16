@@ -10,6 +10,8 @@ const (
 	MenuHome MenuPage = iota
 	// MenuName edits one UTF-8 alias.
 	MenuName
+	// MenuSaveName edits a draft alias without changing the live label.
+	MenuSaveName
 	// MenuSave waits for a separate confirmation.
 	MenuSave
 	// MenuFiles selects a transfer direction before entering a path.
@@ -29,45 +31,72 @@ const (
 // MenuInput belongs to the single input dispatcher. No bytes typed in
 // the editor or confirmation are interpreted as terminal shortcuts.
 type MenuInput struct {
-	Page         MenuPage
-	Name         string
-	Overwrite    bool
-	EncodingPage int
-	Choice       string
-	PendingBaud  int
-	arrow        string
+	Page          MenuPage
+	Name          string
+	Overwrite     bool
+	EncodingPage  int
+	Choice        string
+	PendingBaud   int
+	escape        string
+	pasting       bool
+	pasteLineDone bool
+	nameTooLong   bool
 }
 
-// PendingArrow distinguishes an isolated Esc from a split VT arrow sequence.
-func (m *MenuInput) PendingArrow() bool { return m.arrow != "" }
+// PendingEscape reports a possible standalone Esc awaiting a VT suffix.
+func (m *MenuInput) PendingEscape() bool { return m.escape == "\x1b" }
 
-func (m *MenuInput) encodingKey(key byte) byte {
-	if key == DefaultEscapeByte || key == 3 {
-		return 0x1b
+// Pasting reports whether a bracketed paste is in progress.
+func (m *MenuInput) Pasting() bool { return m.pasting }
+
+// Consume CSI and SS3 sequences on every page, including across reads.
+// Only the encoding picker binds arrows. Retain a bounded prefix for paste
+// markers and swallow longer sequences through their final byte.
+func (m *MenuInput) escapeKey(key byte) byte {
+	if key == 0x1b {
+		m.escape = "\x1b"
+		return 0
 	}
-	if m.arrow != "" {
-		if m.arrow == "\x1b" && (key == '[' || key == 'O') {
-			m.arrow += string(key)
+	if m.PendingEscape() {
+		if key == '[' || key == 'O' {
+			m.escape += string(key)
 			return 0
 		}
-		prefix := m.arrow
-		m.arrow = ""
-		if prefix == "\x1b" {
-			return 0x1b
+		m.escape = ""
+		if m.pasting && key != DefaultEscapeByte {
+			return 0
 		}
+		m.pasting = false
+		return 0x1b
+	}
+	if key >= 0x20 && key < 0x40 {
+		if len(m.escape) < 8 {
+			m.escape += string(key)
+		}
+		return 0
+	}
+	prefix := m.escape
+	m.escape = ""
+	if prefix == "\x1b[200" && key == '~' {
+		m.pasting = true
+		m.pasteLineDone = false
+	} else if prefix == "\x1b[201" && key == '~' {
+		m.pasting = false
+	} else if !m.pasting && m.Page == MenuEncoding {
 		switch key {
 		case 'C':
 			m.EncodingPage = min(2, m.EncodingPage+1)
 		case 'D':
 			m.EncodingPage = max(0, m.EncodingPage-1)
-		default:
-			return '!'
 		}
-		return 0
 	}
+	return 0
+}
+
+func (m *MenuInput) encodingKey(key byte) byte {
 	switch key {
-	case 0x1b:
-		m.arrow = "\x1b"
+	case 3:
+		return 0x1b
 	case '\r', '\n':
 		return 'e'
 	case 8, 127:
@@ -90,11 +119,29 @@ func (m *MenuInput) encodingKey(key byte) byte {
 // Key returns an action byte or zero for a local edit. The caller owns
 // page changes after validation and discards pasted tails on transitions.
 func (m *MenuInput) Key(key byte) byte {
+	if key == 0x1b || m.escape != "" {
+		return m.escapeKey(key)
+	}
+	if m.pasting {
+		// Only the first line may fill an editor. Pasted control keys and
+		// confirmation letters must never act as menu shortcuts.
+		if key < 32 || key == 127 {
+			m.pasteLineDone = true
+		}
+		if m.pasteLineDone {
+			return 0
+		}
+		switch m.Page {
+		case MenuName, MenuSaveName, MenuCustomBaud, MenuEncoding:
+		default:
+			return 0
+		}
+	}
+	if key == DefaultEscapeByte {
+		return 0x1b
+	}
 	if m.Page == MenuEncoding {
 		return m.encodingKey(key)
-	}
-	if key == 0x1b || key == DefaultEscapeByte {
-		return 0x1b
 	}
 	if m.Page == MenuBaud || m.Page == MenuCustomBaud {
 		switch key {
@@ -125,19 +172,23 @@ func (m *MenuInput) Key(key byte) byte {
 		switch key {
 		case 'Y', 'y':
 			return 'b'
-		case '\r', '\n', 3, 'n', 'N':
+		case 3, 'n', 'N':
 			return 0x1b
 		default:
 			return '!'
 		}
 	}
-	if m.Page == MenuName {
+	if m.Page == MenuName || m.Page == MenuSaveName {
+		if m.nameTooLong && key != 8 && key != 127 && key != 3 {
+			return 'L'
+		}
 		switch key {
 		case 3:
 			return 0x1b
 		case '\r', '\n':
 			return 'n'
 		case 8, 127:
+			m.nameTooLong = false
 			_, size := utf8.DecodeLastRuneInString(m.Name)
 			m.Name = m.Name[:len(m.Name)-size]
 		case '=':
@@ -145,8 +196,15 @@ func (m *MenuInput) Key(key byte) byte {
 				return '!'
 			}
 		default:
-			if key < 32 || len(m.Name) >= 128 {
+			if key < 32 {
 				return '!'
+			}
+			if len(m.Name) >= 128 {
+				for !utf8.ValidString(m.Name) {
+					m.Name = m.Name[:len(m.Name)-1]
+				}
+				m.nameTooLong = true
+				return 'L'
 			}
 			m.Name += string([]byte{key})
 		}
@@ -160,7 +218,7 @@ func (m *MenuInput) Key(key byte) byte {
 			if !m.Overwrite {
 				return 's'
 			}
-			return 0x1b
+			return '!'
 		case 3, 'n', 'N':
 			return 0x1b
 		default:

@@ -107,9 +107,12 @@ func (m *terminalMenu) applyBaud(ctx context.Context, rate int) error {
 		m.home(errors.Join(err, m.refreshBaud(ctx)).Error())
 		return nil
 	}
-	err = m.showBaud(profile)
-	m.home("")
-	return err
+	previous := m.info.baud
+	if err := m.showBaud(profile); err != nil {
+		return err
+	}
+	m.done(fmt.Sprintf("Baud changed: %d → %d", previous, profile.BaudRate))
+	return nil
 }
 
 func (m *terminalMenu) showBaud(profile config.SerialProfile) error {

@@ -101,11 +101,15 @@ func TestSharedBaudRequiresVisibleSeparateConfirmation(t *testing.T) {
 	send("y")
 	resize(80, 24)
 	send("\x1b")
+	expireMenuEscape(t, d)
 	if calls != 0 || menu.input.Page != interactive.MenuHome {
 		t.Fatal("hidden or cancelled change applied")
 	}
 	send("b=250000\r")
 	send("y")
+	if !strings.Contains(output.String(), "✓ Baud changed: 115200 → 250000") {
+		t.Fatal(output.String())
+	}
 	if calls != 1 || menu.info.baud != 250000 || profile.BaudRate != 115200 {
 		t.Fatal("invalid baud snapshot")
 	}

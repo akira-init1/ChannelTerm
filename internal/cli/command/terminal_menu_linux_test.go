@@ -29,6 +29,11 @@ func TestTerminalMenuSSHPTY(t *testing.T) {
 		p.wait(start, want)
 	}
 	step("\x1d", "ChannelTerm>")
+	step("s", "Alias>")
+	step("draft\r", "Save this connection?")
+	step("\x1b", "ChannelTerm>")
+	step("\x1b", " SSH-1 ")
+	step("\x1d", "ChannelTerm>")
 	step("n=imx6ull\r", "imx6ull")
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("rename persisted: %v", err)

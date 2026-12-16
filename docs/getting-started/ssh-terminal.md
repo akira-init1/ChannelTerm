@@ -91,8 +91,10 @@ coordinate concurrent commands or remote shell state.
 On a compatible terminal the bottom row shows `SSH-1  root@192.0.2.8:22`. Add
 `--label imx6ull` when opening a new Session to show `imx6ull  SSH-1 | root@192.0.2.8:22`.
 Reattaching shows the current label. The bar does not run `hostname`.
-Press `Ctrl+]`, type `n=lab` and press Enter to rename the Session. Press `s` in the
-[terminal menu](../reference/cli.md#terminal-menu), review the destination, then confirm.
+Press `Ctrl+] s` to [review the connection](../reference/cli.md#reviewing-a-connection).
+If prompted at `Alias>`, type `lab` and press Enter. Check the destination and
+encoding, then press Enter to save a new alias or `y` to replace a different profile.
+To change only the live name, use `Ctrl+]`, type `n=lab` and press Enter.
 Press `Esc` to return. Next time, `cterm ssh lab` uses the saved account, host and port.
 Login still requires the usual host verification and authentication.
 For a shell using a different character set, press `Ctrl+] e` to choose a

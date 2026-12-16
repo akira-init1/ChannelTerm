@@ -47,9 +47,9 @@ func (v menuView) encodingList(cols, rows int) (string, bool) {
 	if page == 2 {
 		next = "         "
 	}
-	footer := hot(prev+"   "+next) + "    " + counter + dim("    Esc  Back")
+	footer := hot(prev+"   "+next) + "    " + counter + hot("    [Esc] ") + "Back"
 	if cols < 44 {
-		footer = hot(" ←/→  ") + counter + dim("    Esc Back")
+		footer = hot(" ←/→  ") + counter + hot("    [Esc] ") + "Back"
 	}
 	if v.notice != "" {
 		footer = v.paint("93", " "+v.notice)

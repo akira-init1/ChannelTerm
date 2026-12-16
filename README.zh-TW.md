@@ -202,6 +202,10 @@ Ctrl+] q    離開目前的視窗
 Ctrl+] ?    顯示本機跳脫說明
 ```
 
+連線還沒有別名時，按 `Ctrl+] s`，在 `Alias>` 後輸入 `imx6ull`，按 Enter 預覽。再按 Enter 儲存，或按 Esc 取消。`Modified` 表示目前的設定與已儲存的設定不同，確認差異後按 `y` 更新。[序列埠選單操作範例](docs/getting-started/serial-terminal.md#save-a-connection-from-the-menu)
+
+覆寫設定或變更共用序列埠的鮑率時，按 `y` 確認，按 Esc 取消，按 Enter 會停留在確認頁。`Unavailable` 表示目前無法核對設定。
+
 ## 連接 AI 用戶端（選用）
 
 ```bash

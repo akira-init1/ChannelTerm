@@ -246,7 +246,7 @@ single-key escape prompt without the editor.
 | `b` | Serial only. Choose a preset number or press `c` for a custom baud rate, then press Enter. |
 | `e` | Pick the window's text encoding. Use Left/Right to turn pages and Enter to apply a number or name. |
 | `n` | Enter a name and press Enter, or type `n=lab` and press Enter. Empty input cancels. |
-| `s` | Review the alias, target, settings and local configuration path. If needed, enter a name first. Enter confirms a new profile. Replacing a different profile requires an explicit `y`. |
+| `s` | Review the alias, target, settings and local configuration path. If prompted at `Alias>`, enter a name and press Enter to continue. A separate Enter saves a new profile. Replacing a different profile requires an explicit `y`. |
 | `f` | Choose send or receive on a shared connection. |
 | `t` | Toggle prompt timestamps for this window. |
 | `?` | Show shortcuts. |
@@ -259,6 +259,31 @@ open windows keep their existing display until reattached. A label alone cannot 
 Save explicitly to use `serial NAME` or `ssh NAME`. The [configuration reference](configuration.md#connection-aliases)
 describes name rules and storage. The menu rejects a save if the reviewed entry changed.
 The editor and review consume input locally. Submit each confirmation separately.
+Arrow keys stay in the menu. Only Left and Right in the encoding picker change
+pages. A standalone Esc waits briefly for a possible arrow sequence. When the
+terminal marks a bracketed paste, only the first line can fill an alias,
+encoding or custom baud editor. Pasted commands and confirmations are ignored
+inside those markers. A CRLF pair counts as one Enter even across reads.
+The menu discards approvals read before the review was shown. A terminal
+without paste markers can deliver later text as ordinary keystrokes.
+
+### Reviewing a connection
+
+The menu compares the current settings, including this window's encoding, with the
+local profile under the displayed alias. `Not saved` means there is no matching
+entry. `Saved` means the settings match. `Modified` means the alias exists with
+different settings. `Unavailable` means the CLI could not read or verify the
+profile. Check the error and retry with `s`. A successful live change shows
+a check mark until the next key, even if the profile cannot be read.
+
+When `s` asks for a name, it stays in the editor until confirmation. Esc cancels
+without renaming the Session. An existing profile shows each changed row as
+`old → new`. The count includes the serial format as one row. Press `y` to
+overwrite or Esc to cancel. Enter keeps the review open and shows a reminder.
+If the entered alias already matches, Enter applies the name without
+rewriting the file. After a new save, the CLI also applies the name to the Session.
+If a shared rename fails, the saved profile remains available. Use `n` to retry
+the rename. See the [serial example](../getting-started/serial-terminal.md#save-a-connection-from-the-menu).
 
 ### Serial baud rate
 
@@ -270,8 +295,8 @@ support the selected rate. Custom input accepts 1 to 4294967295. The driver
 may reject or approximate a rate. ChannelTerm changes the local port only.
 
 A private connection applies the selection immediately. On a compatible local
-Host, check the port and old and new rates, then press `y` separately. Enter
-or Esc cancels. Expand a small terminal to see the review. This changes the
+Host, check the port and old and new rates, then press `y` separately. Esc
+cancels. Enter keeps the review open. Expand a small terminal to see the review. This changes the
 live port for all windows and AI clients. An active transfer, debugger or
 terminal lease blocks changes. The menu checks the live speed on opening,
 before comparing a selection, and when reviewing and saving. Other windows

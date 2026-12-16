@@ -203,6 +203,10 @@ Ctrl+] q    Detach this window
 Ctrl+] ?    Show local escape help
 ```
 
+To save an unnamed connection, press `Ctrl+] s`, type `imx6ull` at `Alias>` and press Enter to review. Press Enter again to save or Esc to cancel. `Modified` means the current settings differ from the saved profile. Review the changes and press `y` to update it. [Serial menu example](docs/getting-started/serial-terminal.md#save-a-connection-from-the-menu)
+
+For profile updates and shared baud changes, `y` confirms and Esc cancels. Enter keeps the review open. `Unavailable` means the profile could not be verified.
+
 ## Connect an AI client (optional)
 
 ```bash

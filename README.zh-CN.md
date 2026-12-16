@@ -202,6 +202,10 @@ Ctrl+] q    退出当前窗口
 Ctrl+] ?    显示本地转义帮助
 ```
 
+连接还没有别名时，按 `Ctrl+] s`，在 `Alias>` 后输入 `imx6ull`，按回车预览。再按回车保存，或按 Esc 取消。`Modified` 表示当前参数与已保存的配置不同，核对差异后按 `y` 更新。[串口菜单操作示例](docs/getting-started/serial-terminal.md#save-a-connection-from-the-menu)
+
+覆盖配置或修改共享串口波特率时，按 `y` 确认，按 Esc 取消，回车会停留在确认页。`Unavailable` 表示当前无法核对配置。
+
 ## 接入 AI 客户端（可选）
 
 ```bash

@@ -203,6 +203,10 @@ Ctrl+] q    Salir de esta ventana
 Ctrl+] ?    Mostrar la ayuda local de secuencias de escape
 ```
 
+Si la conexión no tiene alias, pulsa `Ctrl+] s`, escribe `imx6ull` en `Alias>` y pulsa Intro para revisar los datos. Pulsa Intro de nuevo para guardar o Esc para cancelar. `Modified` indica que los ajustes actuales difieren del perfil guardado. Revisa los cambios y pulsa `y` para actualizarlo. [Ejemplo del menú serie](docs/getting-started/serial-terminal.md#save-a-connection-from-the-menu)
+
+Al actualizar un perfil o cambiar la velocidad de un puerto compartido, `y` confirma y Esc cancela. Intro mantiene abierta la vista previa. `Unavailable` indica que no se pudo verificar el perfil.
+
 ## Configurar un cliente de IA (opcional)
 
 ```bash
