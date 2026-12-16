@@ -95,6 +95,9 @@ Press `Ctrl+]`, type `n=lab` and press Enter to rename the Session. Press `s` in
 [terminal menu](../reference/cli.md#terminal-menu), review the destination, then confirm.
 Press `Esc` to return. Next time, `cterm ssh lab` uses the saved account, host and port.
 Login still requires the usual host verification and authentication.
+For a shell using a different character set, press `Ctrl+] e` to choose a
+[window encoding](../reference/cli.md#window-encoding). Use `s` to save it
+with the alias. This leaves the remote shell's locale unchanged.
 Automatic sizing reserves the bar and a blank row above it when space permits.
 The foreground `ssh` terminal controls the remote PTY size. Initial dimensions come from its
 output terminal, or its input terminal when output is redirected, with an 80-by-24 fallback when

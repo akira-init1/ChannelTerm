@@ -4,9 +4,11 @@ package command
 
 import (
 	"errors"
+	"io"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 )
@@ -58,12 +60,47 @@ func TestTerminalMenuConnectSSHByAliasPTY(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := sshHostnameArgs(t)
-	if err := config.StoreSSHAlias(path, "lab", "test-user@localhost:"+args[2], config.File{}); err != nil {
+	if err := config.StoreSSHAlias(path, "lab", "test-user@localhost:"+args[2], "GBK", config.File{}); err != nil {
 		t.Fatal(err)
 	}
 	p := startSSHPTYProcess(t, append(append([]string{"ssh", "lab"}, args[3:7]...), "--private"))
 	p.wait(0, " lab ")
+	p.wait(0, " | GBK")
 	p.wait(0, "test-shell$ ")
+	p.write("\x1dq")
+	p.waitExit(true)
+}
+
+func TestTerminalEncodingSerialPTY(t *testing.T) {
+	isolateOverview(t)
+	master, slave := newTestPTYPair(t)
+	p := startSSHPTYProcess(t, []string{"serial", "--port", slave.Name(), "--highlight=false"})
+	p.wait(0, " | private")
+	step := func(keys, want string) {
+		t.Helper()
+		start := len(p.output.String())
+		p.write(keys)
+		p.wait(start, want)
+	}
+	step("\x1de", "1/3")
+	step("\x1b[C", "2/3")
+	step("\x1b[C", "3/3")
+	step("\x1b[D", "2/3")
+	step("\x1b", "ChannelTerm>")
+	step("e=gbk\r", "ChannelTerm>")
+	step("\x1b", " | GBK")
+	p.write("ＯＫ")
+	if err := master.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	wire := make([]byte, 4)
+	if _, err := io.ReadFull(master, wire); err != nil || string(wire) != "\xa3\xcf\xa3\xcb" {
+		t.Fatalf("wire %x, %v", wire, err)
+	}
+	if _, err := master.Write(wire); err != nil {
+		t.Fatal(err)
+	}
+	p.wait(0, "ＯＫ")
 	p.write("\x1dq")
 	p.waitExit(true)
 }

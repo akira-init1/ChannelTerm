@@ -86,16 +86,16 @@ func (file *File) SaveSerialProfile(name string, profile SerialProfile) {
 // StoreSerialProfile persists the resolved settings without rewriting other
 // fields in the target profile, including fields unknown to this version.
 func StoreSerialProfile(path, name string, profile SerialProfile) error {
-	return storeSerialProfile(path, name, profile, nil)
+	return storeSerialProfile(path, name, profile, "", nil)
 }
 
-// StoreReviewedSerialProfile updates only the profile the caller reviewed.
+// StoreReviewedSerialProfile updates the reviewed profile and its local encoding.
 // A concurrent edit or creation requires fresh confirmation.
-func StoreReviewedSerialProfile(path, name string, profile SerialProfile, reviewed File) error {
-	return storeSerialProfile(path, name, profile, &reviewed)
+func StoreReviewedSerialProfile(path, name string, profile SerialProfile, encoding string, reviewed File) error {
+	return storeSerialProfile(path, name, profile, encoding, &reviewed)
 }
 
-func storeSerialProfile(path, name string, profile SerialProfile, reviewed *File) error {
+func storeSerialProfile(path, name string, profile SerialProfile, encoding string, reviewed *File) error {
 	return withConfigLock(path, func() error {
 		return editDocument(path, func(file *File, doc *tomlDocument) error {
 			old, exists := file.Serial.Profiles[name]
@@ -103,6 +103,9 @@ func storeSerialProfile(path, name string, profile SerialProfile, reviewed *File
 				previous, present := reviewed.Serial.Profiles[name]
 				if present != exists || previous != old {
 					return errors.New("serial profile changed, review again")
+				}
+				if err := doc.setEncoding("serial_encoding", name, encoding, &file.Preferences.SerialEncoding, reviewed.Preferences.SerialEncoding); err != nil {
+					return err
 				}
 			}
 			file.SaveSerialProfile(name, profile)

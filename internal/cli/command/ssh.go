@@ -67,6 +67,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		fmt.Fprintln(output, "Open or reuse a shared SSH shell. New logins support key or password authentication.")
 		fmt.Fprintln(output, "To join from another terminal, copy the attach command printed after connecting.")
 		fmt.Fprintln(output, "By default SSH joins the persistent local Host. Ctrl+] q detaches this window.")
+		fmt.Fprintln(output, "With the terminal menu, Ctrl+] e selects this window's text encoding (default UTF-8).")
 		fmt.Fprintln(output, "--private closes its own SSH connection on exit. A separate --listen address starts a foreground Host.")
 		fmt.Fprintln(output, "Verify the fingerprint before confirming a new host key or replacing a changed host key.")
 		fmt.Fprintln(output, "Interactive terminals can enter passwords and private-key passphrases (not saved). ssh-agent,")
@@ -103,6 +104,10 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	user, host, err := resolveSSHArgument(flags.Arg(0), port, label, flagWasProvided(flags, "p") || flagWasProvided(flags, "port"))
 	if err != nil {
 		return err
+	}
+	profile := ""
+	if !strings.Contains(flags.Arg(0), "@") {
+		profile = flags.Arg(0)
 	}
 	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
 		host = host[1 : len(host)-1]
@@ -148,7 +153,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		if err := configureSSHPrompts(&configuration, input, output); err != nil {
 			return err
 		}
-		return runManagedSSH(ctx, configuration, selectedHost, *label, false, *highlight, terminal, initialSize, input, output, interrupts)
+		return runManagedSSH(ctx, configuration, selectedHost, *label, profile, false, *highlight, terminal, initialSize, input, output, interrupts)
 	}
 	if err := configureSSHAuthentication(&configuration, input, output); err != nil {
 		return err
@@ -157,7 +162,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		return err
 	}
 	if *private || *listen == defaultMCPListen {
-		return runManagedSSH(ctx, configuration, selectedHost, *label, *private, *highlight, terminal, initialSize, input, output, interrupts)
+		return runManagedSSH(ctx, configuration, selectedHost, *label, profile, *private, *highlight, terminal, initialSize, input, output, interrupts)
 	}
 	token, err := loadHTTPAuthToken()
 	if err != nil {
@@ -270,7 +275,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}()
 	return runAttachSessionWithInputEnd(hostCtx, []string{
 		"--endpoint", endpoint, "--highlight=" + strconv.FormatBool(*highlight), opened.Info.ID,
-	}, input, output, newSSHOwnerAttachment(application), attachInterrupts, func() { stopHost(); _ = manager.Close() }, "")
+	}, input, output, newSSHOwnerAttachment(application), attachInterrupts, func() { stopHost(); _ = manager.Close() }, "", profile)
 }
 
 // printSharedSSH keeps the Host and its local reference together, including

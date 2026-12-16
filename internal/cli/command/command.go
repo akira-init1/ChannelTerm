@@ -910,6 +910,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		fmt.Fprintln(output, "serial lists detected ports and saved profiles without connecting. serial list shows the same table in a terminal.")
 		fmt.Fprintln(output, "Both check the existing local Host for shared Sessions. Piping serial list keeps port names only.")
 		fmt.Fprintln(output, "During a connection, use Ctrl+] then n to name it and s to review and save the profile.")
+		fmt.Fprintln(output, "With the terminal menu, Ctrl+] e selects this window's text encoding (default UTF-8).")
 		fmt.Fprintln(output, "The flag-first --port and --profile forms keep their private behavior.")
 		fmt.Fprintln(output, "Use serial PORT --help for target options, including --endpoint and --label.")
 		fmt.Fprintln(output)
@@ -994,7 +995,8 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		}
 	}
 	output, stopDisplay, err = startConnectionDisplay(sessionCtx, output, func() connectionInfo {
-		return connectionInfo{reference: opened.Info.Metadata.Reference, target: opened.Profile.Port, name: opened.Info.Metadata.Label, baud: opened.Profile.BaudRate, serial: &opened.Profile, configPath: *configPath, private: true}
+		info := connectionInfo{reference: opened.Info.Metadata.Reference, target: opened.Profile.Port, name: opened.Info.Metadata.Label, baud: opened.Profile.BaudRate, serial: &opened.Profile, configPath: *configPath, private: true}
+		return info.withEncoding(strings.TrimSpace(*profileName))
 	})
 	if err != nil {
 		return fmt.Errorf("show connection: %w", err)
@@ -1002,6 +1004,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	renderer := resolveHighlightRenderer(*highlightEnabled, output)
 	var outputMu sync.Mutex
 	promptTimestamps := newPromptTimestampRenderer(terminalOutputWriter(output, renderer), terminalOutputFlusher(renderer), time.Now)
+	menu := newTerminalMenu(output, &outputMu, promptTimestamps)
 	writeLocalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
@@ -1013,12 +1016,12 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	writeTerminalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		return promptTimestamps.Write(data)
+		return menu.writeTerminal(promptTimestamps, data, false)
 	}
 	flushTerminalOutput := func() error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		return promptTimestamps.Flush()
+		return menu.writeTerminal(promptTimestamps, nil, true)
 	}
 	togglePromptTimestamps := func() error {
 		outputMu.Lock()
@@ -1039,7 +1042,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	inputDone = inputFinished
 	go func() {
 		defer close(inputFinished)
-		if menu := newTerminalMenu(output, "", &outputMu, promptTimestamps); menu != nil {
+		if menu != nil {
 			pump := newAttachInputPumpContext(sessionCtx, input)
 			d := newAttachInputDispatcherWithPump(sessionCtx, &pump, nil, writeLocalOutput, togglePromptTimestamps, cancel, nil)
 			d.menu = menu

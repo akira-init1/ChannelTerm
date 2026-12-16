@@ -115,6 +115,57 @@ type profileReview struct {
 	previous, key string
 }
 
+func (info connectionInfo) savedEncoding(file config.File, name string) string {
+	var value string
+	if info.isSerial() {
+		value = file.Preferences.SerialEncoding[name]
+	} else {
+		value = file.Preferences.SSHEncoding[name]
+	}
+	if value == "" {
+		return "UTF-8"
+	}
+	if item := findEncoding(value); item != nil {
+		return item.name
+	}
+	return value
+}
+
+// An explicit alias can differ from the live label when the Host reuses an
+// existing Session. Never infer a local codec from a label alone.
+func (info connectionInfo) withEncoding(profile string) connectionInfo {
+	info.encoding = "UTF-8"
+	if profile == "" {
+		profile = info.name
+	}
+	if profile == "" {
+		return info
+	}
+	path := info.configPath
+	if path == "" {
+		var err error
+		path, err = config.DefaultPath()
+		if err != nil {
+			return info
+		}
+	}
+	file, err := config.Load(path)
+	if err != nil {
+		return info
+	}
+	if info.isSerial() {
+		if file.Serial.Profiles[profile].Port != info.target {
+			return info
+		}
+	} else if file.SSH.Aliases[profile] != info.target {
+		return info
+	}
+	if item := findEncoding(info.savedEncoding(file, profile)); item != nil {
+		info.encoding = item.name
+	}
+	return info
+}
+
 func reviewProfile(info connectionInfo) (profileReview, error) {
 	path := info.configPath
 	if path == "" {
@@ -153,6 +204,13 @@ func reviewProfile(info connectionInfo) (profileReview, error) {
 			review.key = key
 		}
 	}
+	if review.exists {
+		previous := info.savedEncoding(file, info.name)
+		review.saved = review.saved && previous == info.encoding
+		if previous != info.encoding {
+			review.previous += "  " + previous
+		}
+	}
 	return review, nil
 }
 
@@ -164,7 +222,7 @@ func (r profileReview) save(info connectionInfo) error {
 		if info.serial == nil {
 			return errors.New("serial settings unavailable")
 		}
-		return config.StoreReviewedSerialProfile(r.path, info.name, *info.serial, r.file)
+		return config.StoreReviewedSerialProfile(r.path, info.name, *info.serial, info.encoding, r.file)
 	}
-	return config.StoreSSHAlias(r.path, info.name, info.target, r.file)
+	return config.StoreSSHAlias(r.path, info.name, info.target, info.encoding, r.file)
 }

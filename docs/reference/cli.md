@@ -243,6 +243,7 @@ single-key escape prompt without the editor.
 
 | Key | Action |
 | --- | --- |
+| `e` | Pick the window's text encoding. Use Left/Right to turn pages and Enter to apply a number or name. |
 | `n` | Enter a name and press Enter, or type `n=lab` and press Enter. Empty input cancels. |
 | `s` | Review the alias, target, settings and local configuration path. If needed, enter a name first. Enter confirms a new profile. Replacing a different profile requires an explicit `y`. |
 | `f` | Choose send or receive on a shared connection. |
@@ -257,6 +258,23 @@ open windows keep their existing display until reattached. A label alone cannot 
 Save explicitly to use `serial NAME` or `ssh NAME`. The [configuration reference](configuration.md#connection-aliases)
 describes name rules and storage. The menu rejects a save if the reviewed entry changed.
 The editor and review consume input locally. Submit each confirmation separately.
+
+### Window encoding
+
+Press `Ctrl+] e` to open the page containing the active encoding (marked with `●`).
+Common (1–12), ISO (13–25) and Windows / Other (26–37) use fixed numbers across
+window sizes. Enter a number from any page or a case-insensitive name or alias.
+For example, `5`, `GBK` and `cp936` select GBK. From the main menu type `e=gbk` and
+press Enter for the same result. Empty input or Esc cancels. Invalid choices leave
+the picker open. Small windows omit descriptions or show a compact prompt.
+
+UTF-8 passes bytes through by default. A different encoding appears in the bar
+when space permits. It decodes subsequent terminal output before highlighting
+and converts this window's typed UTF-8 text before sending it. Unrepresentable
+input rejects that input batch with a local error. Previously rendered output
+stays unchanged. Switching does not change the device, other windows, raw Session
+history, MCP reads or file transfers. Redirected output retains the raw path.
+Use `s` to [save an alias and its encoding](configuration.md#connection-aliases).
 
 ## `serial`
 

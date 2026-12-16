@@ -29,7 +29,7 @@ func TestTerminalMenuInputAndConfirmation(t *testing.T) {
 	}
 	defer display.Close()
 	var mu sync.Mutex
-	menu := newTerminalMenu(display, "", &mu, newPromptTimestampRenderer(nil, nil, nil))
+	menu := newTerminalMenu(display, &mu, newPromptTimestampRenderer(nil, nil, nil))
 	d := &attachInputDispatcher{ctx: context.Background(), menu: menu, writeRemote: func(data []byte) error { _, err := remote.Write(data); return err }}
 	send := func(keys string) {
 		t.Helper()
@@ -118,7 +118,7 @@ func TestSSHAliasInventoryAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := config.StoreSSHAlias(path, "lab", "root@[::1]:2222", config.File{}); err != nil {
+	if err := config.StoreSSHAlias(path, "lab", "root@[::1]:2222", "UTF-8", config.File{}); err != nil {
 		t.Fatal(err)
 	}
 	port, label := 22, ""

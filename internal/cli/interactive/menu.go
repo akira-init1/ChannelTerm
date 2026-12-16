@@ -16,19 +16,76 @@ const (
 	MenuFiles
 	// MenuHelp lists less common shortcuts.
 	MenuHelp
+	// MenuEncoding selects a local text encoding by number or name.
+	MenuEncoding
 )
 
 // MenuInput belongs to the single input dispatcher. No bytes typed in
 // the editor or confirmation are interpreted as terminal shortcuts.
 type MenuInput struct {
-	Page      MenuPage
-	Name      string
-	Overwrite bool
+	Page         MenuPage
+	Name         string
+	Overwrite    bool
+	EncodingPage int
+	Choice       string
+	arrow        string
+}
+
+// PendingArrow distinguishes an isolated Esc from a split VT arrow sequence.
+func (m *MenuInput) PendingArrow() bool { return m.arrow != "" }
+
+func (m *MenuInput) encodingKey(key byte) byte {
+	if key == DefaultEscapeByte || key == 3 {
+		return 0x1b
+	}
+	if m.arrow != "" {
+		if m.arrow == "\x1b" && (key == '[' || key == 'O') {
+			m.arrow += string(key)
+			return 0
+		}
+		prefix := m.arrow
+		m.arrow = ""
+		if prefix == "\x1b" {
+			return 0x1b
+		}
+		switch key {
+		case 'C':
+			m.EncodingPage = min(2, m.EncodingPage+1)
+		case 'D':
+			m.EncodingPage = max(0, m.EncodingPage-1)
+		default:
+			return '!'
+		}
+		return 0
+	}
+	switch key {
+	case 0x1b:
+		m.arrow = "\x1b"
+	case '\r', '\n':
+		return 'e'
+	case 8, 127:
+		if m.Choice != "" {
+			m.Choice = m.Choice[:len(m.Choice)-1]
+		}
+	case '=':
+		if m.Choice != "" {
+			return '!'
+		}
+	default:
+		if key < 32 || key > 126 || len(m.Choice) >= 32 {
+			return '!'
+		}
+		m.Choice += string(key)
+	}
+	return 0
 }
 
 // Key returns an action byte or zero for a local edit. The caller owns
 // page changes after validation and discards pasted tails on transitions.
 func (m *MenuInput) Key(key byte) byte {
+	if m.Page == MenuEncoding {
+		return m.encodingKey(key)
+	}
 	if key == 0x1b || key == DefaultEscapeByte {
 		return 0x1b
 	}
@@ -82,6 +139,9 @@ func (m *MenuInput) Key(key byte) byte {
 		return 0x1b
 	}
 	switch key {
+	case 'e':
+		m.Page = MenuEncoding
+		return 0
 	case 'n':
 		m.Page = MenuName
 		m.Name = ""

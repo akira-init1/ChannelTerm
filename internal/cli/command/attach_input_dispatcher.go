@@ -146,7 +146,17 @@ func (d *attachInputDispatcher) run() {
 			}
 			continue
 		}
+		// VT arrows can span reads. Only the encoding picker needs to wait
+		// for their suffix. A standalone Esc still cancels locally.
+		var escape <-chan time.Time
+		if d.menu != nil && d.menu.active && d.menu.input.PendingArrow() {
+			escape = time.After(60 * time.Millisecond)
+		}
 		select {
+		case <-escape:
+			if !d.menuKeys([]byte{interactive.DefaultEscapeByte}) {
+				return
+			}
 		case interrupt := <-d.interrupts:
 			if !d.dispatchInterrupt(interrupt) {
 				return
@@ -263,6 +273,16 @@ func (d *attachInputDispatcher) dispatch(data []byte) bool {
 func (d *attachInputDispatcher) sendInput(data []byte) bool {
 	if len(data) == 0 {
 		return true
+	}
+	if d.menu != nil {
+		var err error
+		data, err = d.menu.codec.encode(data)
+		if err != nil {
+			return d.writeLocal != nil && d.writeLocal(writeFailureText(err)) == nil
+		}
+		if len(data) == 0 {
+			return true
+		}
 	}
 	write := d.writeRemote
 	if write == nil {

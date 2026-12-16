@@ -79,8 +79,7 @@ func decodeConfig(path string, data []byte) (File, error) {
 // LoadOrCreate loads a TOML configuration file, creating the minimal template
 // when it does not exist. Existing configuration files are read only.
 //
-// The template intentionally contains no preferences section because the
-// current Preferences model has no persisted fields.
+// The template omits preferences until the user saves a non-default encoding.
 func LoadOrCreate(path string) (File, error) {
 	file, err := Load(path)
 	if err == nil {

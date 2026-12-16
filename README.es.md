@@ -195,6 +195,7 @@ cterm attach SSH-1
 ```text
 Ctrl+C      Enviar 0x03 al terminal remoto
 Ctrl+]      Abrir el menú del terminal
+Ctrl+] e    Elegir la codificación de texto de esta ventana
 Ctrl+] n    Editar el alias de la sesión
 Ctrl+] s    Revisar y guardar la conexión
 Ctrl+] q    Salir de esta ventana

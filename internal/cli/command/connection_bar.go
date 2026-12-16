@@ -25,7 +25,15 @@ type connectionInfo struct {
 	peerIP                              string
 	lookupPeer                          func(context.Context) string
 	baud                                int
+	encoding                            string
 	private                             bool
+}
+
+func (info connectionInfo) encodingHint() string {
+	if info.encoding == "UTF-8" {
+		return ""
+	}
+	return info.encoding
 }
 
 func (info connectionInfo) fields() highlight.StatusFields {
@@ -41,7 +49,7 @@ func (info connectionInfo) fields() highlight.StatusFields {
 		target += " | " + strconv.Itoa(info.baud)
 	}
 	return highlight.StatusFields{
-		Label: info.name, Reference: info.reference, Target: target, Private: info.private,
+		Label: info.name, Reference: info.reference, Target: target, Private: info.private, Encoding: info.encodingHint(),
 	}
 }
 

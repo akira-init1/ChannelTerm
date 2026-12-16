@@ -38,7 +38,7 @@ func (a privateSSHAttachment) WriteContext(ctx context.Context, request session.
 }
 func (a privateSSHAttachment) Close() error { return nil }
 
-func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpoint *url.URL, label string, private, highlight bool, terminal *os.File, size terminalinput.Size, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
+func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpoint *url.URL, label, profile string, private, highlight bool, terminal *os.File, size terminalinput.Size, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	// During setup Ctrl+C cancels the dial or prompt. Once attached, the
@@ -120,5 +120,5 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpo
 		}()
 		defer func() { onExit(); err = errors.Join(err, <-done) }()
 	}
-	return runAttachSessionWithInputEnd(ctx, []string{"--endpoint", hostEndpoint.String(), "--highlight=" + strconv.FormatBool(highlight), opened.Info.ID}, input, output, factory, interrupts, onExit, "")
+	return runAttachSessionWithInputEnd(ctx, []string{"--endpoint", hostEndpoint.String(), "--highlight=" + strconv.FormatBool(highlight), opened.Info.ID}, input, output, factory, interrupts, onExit, "", profile)
 }

@@ -12,6 +12,7 @@ import (
 // StatusFields holds plain, untrusted display text. Only the renderer supplies VT sequences.
 type StatusFields struct {
 	Label, Reference, Target string
+	Encoding                 string
 	Private                  bool
 }
 
@@ -299,6 +300,12 @@ func (f StatusFields) render(buf *strings.Builder, cols int) {
 	buf.WriteString(separator + target)
 	remaining -= len(separator) + used
 	buf.WriteString(private)
+	if f.Encoding != "" {
+		if name, width := statusText(f.Encoding, remaining-3); name == f.Encoding {
+			buf.WriteString(" | " + name)
+			remaining -= width + 3
+		}
+	}
 	if remaining >= len(menu)+2 {
 		fmt.Fprintf(buf, "\x1b[%dG%s%s", cols-len(menu)+1, accent, menu)
 	}

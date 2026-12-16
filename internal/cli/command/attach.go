@@ -158,14 +158,14 @@ func runAttachSession(ctx context.Context, args []string, input io.Reader, outpu
 }
 
 func runAttachSessionWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
-	return runAttachSessionWithInputEnd(ctx, args, input, output, newAttach, interrupts, nil, "")
+	return runAttachSessionWithInputEnd(ctx, args, input, output, newAttach, interrupts, nil, "", "")
 }
 
 // runAttachSessionWithInputEnd lets a foreground Host owner close its lifetime
 // when local input ends. Ordinary attachments pass nil and retain their existing
 // behavior. Owner shutdown cancels the remote write worker; input EOF does not
 // drain queued input before the Host and its Sessions are closed.
-func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal, onInputEnd func(), profilePath string) (err error) {
+func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal, onInputEnd func(), profilePath, profileName string) (err error) {
 	flags := flag.NewFlagSet("attach", flag.ContinueOnError)
 	flags.SetOutput(output)
 	endpoint := hostEndpointFlag(flags, "MCP Streamable HTTP endpoint")
@@ -174,7 +174,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
 		writeAttachTargetUsage(output)
-		fmt.Fprintln(output, "Ctrl+] opens the local menu. Use n for the alias, s to save and Esc to return.")
+		fmt.Fprintln(output, "Ctrl+] opens the local menu. Use e for text encoding, n for the alias, s to save and Esc to return.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "For compatibility, flags may also precede an existing SESSION reference.")
 		flags.PrintDefaults()
@@ -235,7 +235,9 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 		if source, ok := attached.(interface {
 			connectionInfo(context.Context, string) connectionInfo
 		}); ok {
-			return source.connectionInfo(ctx, *endpoint)
+			info := source.connectionInfo(ctx, *endpoint)
+			info.configPath = profilePath
+			return info.withEncoding(profileName)
 		}
 		return connectionInfo{}
 	})
@@ -271,6 +273,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 		return nil
 	}
 	promptTimestamps := newPromptTimestampRenderer(writeRenderedTerminal, terminalOutputFlusher(renderer), time.Now)
+	menu := newTerminalMenu(output, &outputMu, promptTimestamps)
 	writeLocalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
@@ -310,12 +313,12 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	writeTerminalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		return promptTimestamps.Write(data)
+		return menu.writeTerminal(promptTimestamps, data, false)
 	}
 	flushTerminalOutput := func() error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		return promptTimestamps.Flush()
+		return menu.writeTerminal(promptTimestamps, nil, true)
 	}
 	togglePromptTimestamps := func() error {
 		outputMu.Lock()
@@ -336,7 +339,6 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	if owner, ok := attached.(localFileTransferPresentation); ok {
 		owner.setFileTransferPresentation(presentation)
 	}
-	menu := newTerminalMenu(output, profilePath, &outputMu, promptTimestamps)
 	if onInputEnd != nil {
 		ownerInputDone = make(chan struct{})
 		go func() {
@@ -512,7 +514,11 @@ func runSerialTarget(ctx context.Context, target string, args []string, input io
 	if _, err := fmt.Fprintf(output, "Shared Session %s: %s (%s)\r\n", state, opened.Reference, opened.ID); err != nil {
 		return err
 	}
-	return runAttachSessionWithInputEnd(ctx, []string{"--endpoint", *endpoint, fmt.Sprintf("--highlight=%t", *highlightEnabled), opened.ID}, input, output, newAttach, interrupts, nil, flags.Lookup("config").Value.String())
+	profile := flags.Lookup("profile").Value.String()
+	if !native {
+		profile = target
+	}
+	return runAttachSessionWithInputEnd(ctx, []string{"--endpoint", *endpoint, fmt.Sprintf("--highlight=%t", *highlightEnabled), opened.ID}, input, output, newAttach, interrupts, nil, flags.Lookup("config").Value.String(), profile)
 }
 
 // writeAutoStartedHostNotice explains the attachment-owned Host lifecycle.

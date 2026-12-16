@@ -17,6 +17,18 @@ func (s *StatusLine) SetTarget(target string) error {
 	return s.paint()
 }
 
+// SetEncoding changes the local encoding hint independently of SSH peer lookup.
+func (s *StatusLine) SetEncoding(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.fields.Encoding == name {
+		return nil
+	}
+	s.fields.Encoding = name
+	s.dirty = true
+	return s.paint()
+}
+
 // SetLabel updates only the name, retaining any newly resolved peer address.
 func (s *StatusLine) SetLabel(name string) error {
 	s.mu.Lock()

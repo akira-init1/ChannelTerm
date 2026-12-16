@@ -76,9 +76,8 @@ wake = false
 default_policy = "ask"
 ```
 
-`[serial]` and `[connection]` are the current persisted sections. The internal config model also
-contains an empty `Preferences` value, but it has no fields or TOML section and does not change
-files or serial behavior.
+The serial fields below describe connection settings. Optional [window encoding
+preferences](#connection-aliases) are independent of serial settings and SSH login.
 
 | Field | Meaning | Resolution default |
 | --- | --- | --- |
@@ -184,6 +183,25 @@ A serial save writes the resolved opening settings (including wake) under
 `serial.profiles.NAME`. A reused connection keeps its actual settings. Saving requires
 a verified opening profile. The window uses the serial command's `--config` if supplied.
 A separate `attach` uses the local default file, shown before saving.
+
+The same review saves the [window encoding](cli.md#window-encoding) under the alias
+in the local file. Serial and SSH preferences are separate even for identical names.
+The entries below assume matching profiles or aliases.
+
+```toml
+[preferences.serial_encoding]
+lab = "GBK"
+
+[preferences.ssh_encoding]
+lab = "Windows-1252"
+```
+
+An interactive window looks up the explicitly selected profile or alias, falling
+back to the Session label when no name was selected. The stored port or SSH
+destination must match the actual target. Unknown or missing encoding names
+use UTF-8. A new UTF-8 profile needs no preference entry. Saving a change back
+to UTF-8 replaces the old preference. Changes to the reviewed encoding also
+require a fresh review. The Host never applies these preferences to the wire.
 
 ```toml
 [ssh.aliases]

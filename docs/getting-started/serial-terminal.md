@@ -135,6 +135,9 @@ On Windows Console hosts, navigation keys are sent as standard VT sequences: for
 - `Ctrl+C` is sent to the remote terminal as byte `0x03`; it does not stop ChannelTerm.
 - Press `Ctrl+]` for the [terminal menu](../reference/cli.md#terminal-menu). Type `n=lab` and press Enter.
   Press `s`, review the port and settings, then confirm. Use `cterm serial lab` next time.
+- For a board sending GBK, press `Ctrl+] e`, type `5` and press Enter. Check
+  the new output, then use `s` to save with the alias or `Esc` to resume.
+  Choose `1` to return to UTF-8. The baud rate stays unchanged.
 - `Ctrl+] q` exits the local terminal client.
 - `Ctrl+] ?` displays local escape help.
 - `Ctrl+] ]` sends a literal `Ctrl+]` byte (`0x1d`) to the remote terminal.

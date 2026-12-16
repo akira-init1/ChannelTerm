@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -296,7 +297,7 @@ baud = 57600
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if file.Preferences != DefaultPreferences() {
+	if !reflect.DeepEqual(file.Preferences, DefaultPreferences()) {
 		t.Errorf("Preferences = %#v, want default %#v", file.Preferences, DefaultPreferences())
 	}
 	profile, err := file.ResolveSerial("board")
@@ -339,7 +340,7 @@ func TestSaveSerialProfileDoesNotChangePreferences(t *testing.T) {
 	if file.Serial.Default != "" || file.Serial.Profiles["board"] != profile {
 		t.Errorf("SaveSerialProfile() file = %+v, want board profile without a default", file)
 	}
-	if file.Preferences != DefaultPreferences() {
+	if !reflect.DeepEqual(file.Preferences, DefaultPreferences()) {
 		t.Errorf("SaveSerialProfile() preferences = %#v, want default %#v", file.Preferences, DefaultPreferences())
 	}
 }
