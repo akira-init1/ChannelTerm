@@ -146,7 +146,13 @@ cterm uninstall --purge
 
 ## 빠른 시작
 
-시리얼 또는 SSH를 선택하세요. 두 명령 모두 필요할 때 기본 로컬 Host를 시작합니다. `cterm list`로 포트, 저장된 프로필, 활성 세션을 확인할 수 있습니다.
+시리얼 또는 SSH를 선택하세요. 연결할 때 필요에 따라 기본 로컬 Host가 시작됩니다.
+
+| 명령 | 터미널에 표시되는 내용 |
+| --- | --- |
+| `cterm serial list` | 감지된 시리얼 포트와 저장된 프로필 |
+| `cterm ssh list` | 활성 SSH 세션과 저장된 대상 |
+| `cterm list` | 로컬 장치, 저장된 프로필 및 활성 세션 |
 
 ### 시리얼
 
@@ -172,11 +178,13 @@ imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 cterm ssh root@192.0.2.8
 ```
 
-지원되는 터미널에서는 고정된 하단 표시줄 위로 출력이 스크롤됩니다. `--label imx6ull`을 지정하면 세션 참조 앞에 이름이 표시됩니다.
+지원되는 터미널에서는 고정된 하단 표시줄 위로 출력이 스크롤됩니다.
 
 ```text
 SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
+
+`--label imx6ull`을 지정하면 세션 참조 앞에 이름이 표시됩니다. 별칭으로 다시 연결하려면 `Ctrl+] s`를 눌러 이 SSH 연결을 `imx6ull`로 저장하세요. 다음에는 `cterm ssh imx6ull`을 실행하세요.
 
 `cterm ssh root@192.0.2.8 --private`로 연 비공개 셸에는 다른 클라이언트가 참여할 수 없습니다.
 
@@ -194,10 +202,10 @@ cterm attach SSH-1
 ```text
 Ctrl+C      원격 터미널에 0x03 전송
 Ctrl+]      터미널 메뉴 열기
-Ctrl+] b    직렬 포트의 보드 레이트 선택
+Ctrl+] b    시리얼 포트 속도 변경 (확인 즉시 적용, 자동 저장 안 함)
 Ctrl+] e    현재 창의 문자 인코딩 선택
-Ctrl+] n    세션 별칭 편집
-Ctrl+] s    현재 연결 확인 후 저장
+Ctrl+] n    현재 세션의 별칭만 변경
+Ctrl+] s    현재 연결을 확인하고 config.toml에 저장
 Ctrl+] q    이 창만 닫기
 Ctrl+] ?    로컬 이스케이프 도움말 표시
 ```
@@ -312,7 +320,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 `-i PATH`로 지정한 키가 대상에 연결된 키보다 우선합니다. 둘 다 없으면 기본 키를 사용합니다. 기본 키가 없고 서버가 암호 인증을 허용하면 로컬 터미널에서 암호를 입력할 수 있습니다. 대상에 연결된 키가 없으면 오류가 발생합니다.
 
-`cterm ssh list`는 활성 대상, 저장된 연결 정보와 다음 로그인에 사용할 키를 표시합니다. [SSH 로그인 및 호스트 확인](docs/getting-started/ssh-terminal.md)
+`cterm ssh list`는 활성 대상, 저장된 별칭, 키 매핑 및 다음 로그인에 사용할 키를 표시합니다. [SSH 로그인 및 호스트 확인](docs/getting-started/ssh-terminal.md)
 
 ## 파일 전송
 
@@ -407,7 +415,9 @@ flowchart LR
 
 ## 설정
 
-`config.toml`에는 시리얼 프로필, 연결 정책, SSH 키 매핑이 저장됩니다. 다음 예에서는 계정, 호스트, 포트에 따라 관리되는 키를 선택합니다. 매핑에는 키 이름만 기록됩니다.
+`config.toml`에는 시리얼 프로필, 연결 정책, SSH 별칭 및 키 매핑이 저장됩니다. 연결을 저장하면 [현재 창의 문자 인코딩](docs/reference/configuration.md#connection-aliases)도 별칭별로 저장됩니다. 별칭이 같아도 시리얼과 SSH의 인코딩은 별도로 저장됩니다. SSH 비밀번호는 설정 파일에 기록되지 않습니다.
+
+다음 예에서는 계정, 호스트, 포트에 따라 관리되는 키를 선택합니다. 매핑에는 키 이름만 기록됩니다.
 
 ```toml
 [ssh.bindings]

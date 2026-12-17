@@ -147,7 +147,13 @@ cterm uninstall --purge
 
 ## Quick start
 
-Choose serial or SSH. Either command starts the default local Host when needed. Run `cterm list` to find your port, saved profiles and active sessions.
+Choose a serial or SSH connection. Connecting starts the default local Host if needed.
+
+| Command | What you’ll see in the terminal |
+| --- | --- |
+| `cterm serial list` | Detected serial ports and saved profiles |
+| `cterm ssh list` | Active SSH sessions and saved targets |
+| `cterm list` | Local devices, saved profiles and active sessions |
 
 ### Serial
 
@@ -173,11 +179,13 @@ Replace the account and address. SSH defaults to port `22`. Use `-p 2222` for a 
 cterm ssh root@192.0.2.8
 ```
 
-On compatible terminals, output scrolls above a fixed footer. Use `--label imx6ull` to show a name before the Session reference.
+On compatible terminals, output scrolls above a fixed footer.
 
 ```text
 SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
+
+Use `--label imx6ull` to display a name before the Session reference. To reuse the SSH destination, press `Ctrl+] s` and save it as `imx6ull`. Next time, run `cterm ssh imx6ull`.
 
 For a private shell, run `cterm ssh root@192.0.2.8 --private`. Other clients cannot join it.
 
@@ -195,10 +203,10 @@ cterm attach SSH-1
 ```text
 Ctrl+C      Send 0x03 to the remote terminal
 Ctrl+]      Open the terminal menu
-Ctrl+] b    Choose a serial baud rate
+Ctrl+] b    Apply the baud rate on confirmation without saving it
 Ctrl+] e    Choose this window's text encoding
-Ctrl+] n    Edit the Session alias
-Ctrl+] s    Review and save this connection
+Ctrl+] n    Rename the live Session only
+Ctrl+] s    Review and save this connection to config.toml
 Ctrl+] q    Detach this window
 Ctrl+] ?    Show local escape help
 ```
@@ -313,7 +321,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 An explicit `-i PATH` takes precedence over a matching binding. With neither, ChannelTerm uses the default key. If the default key is absent, the local terminal can prompt for a password when the server allows it. A missing bound key causes an error.
 
-`cterm ssh list` shows live targets, saved bindings and the key for the next login. [SSH login and trust](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` shows active targets, saved aliases, key bindings and the key for the next login. [SSH login and trust](docs/getting-started/ssh-terminal.md)
 
 ## File transfer
 
@@ -409,7 +417,9 @@ Readers have independent cursors. Raw writes are serialized but do not coordinat
 
 ## Configuration
 
-`config.toml` stores serial profiles, connection policy and SSH key bindings. The entry below selects a managed key by account, host and port. It contains only the key name.
+`config.toml` stores serial profiles, connection policy, SSH aliases and key bindings. When you save a connection, ChannelTerm remembers [this window’s encoding](docs/reference/configuration.md#connection-aliases) separately for each serial or SSH alias. The configuration file does not store SSH passwords.
+
+The example below selects a managed key by account, host and port. The binding stores only the key name.
 
 ```toml
 [ssh.bindings]

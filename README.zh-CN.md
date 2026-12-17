@@ -146,7 +146,13 @@ cterm uninstall --purge
 
 ## 快速开始
 
-串口和 SSH 任选一种，首次连接时会按需启动本机默认 Host。运行 `cterm list` 查看串口、已保存的配置和当前会话。
+选择串口或 SSH。连接时会按需启动本机默认 Host。
+
+| 命令 | 在终端中查看 |
+| --- | --- |
+| `cterm serial list` | 检测到的串口和已保存的串口配置 |
+| `cterm ssh list` | 在线 SSH 会话和已保存的目标 |
+| `cterm list` | 本机设备、已保存的配置和当前会话 |
 
 ### 串口
 
@@ -172,11 +178,13 @@ imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 cterm ssh root@192.0.2.8
 ```
 
-在兼容的终端中，输出在固定底栏上方滚动。使用 `--label imx6ull` 可以在会话编号前显示别名。
+在兼容的终端中，输出在固定底栏上方滚动。
 
 ```text
 SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
+
+使用 `--label imx6ull` 可以在会话编号前显示别名。要用别名重连，按 `Ctrl+] s` 将这个 SSH 连接保存为 `imx6ull`，下次运行 `cterm ssh imx6ull` 即可。
 
 只想自己使用时，运行 `cterm ssh root@192.0.2.8 --private`，其他客户端无法加入。
 
@@ -194,10 +202,10 @@ cterm attach SSH-1
 ```text
 Ctrl+C      向远端终端发送 0x03
 Ctrl+]      打开终端菜单
-Ctrl+] b    选择串口波特率
+Ctrl+] b    更改串口波特率，确认后立即生效，不自动保存
 Ctrl+] e    选择当前窗口的字符编码
-Ctrl+] n    编辑会话别名
-Ctrl+] s    预览并保存当前连接
+Ctrl+] n    仅修改当前会话的别名
+Ctrl+] s    预览并将当前连接保存到 config.toml
 Ctrl+] q    退出当前窗口
 Ctrl+] ?    显示本地转义帮助
 ```
@@ -312,7 +320,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 命令行指定的 `-i PATH` 优先于目标绑定。两者都没有时，ChannelTerm 使用默认密钥。如果默认密钥不存在且服务器允许密码登录，本地终端可以提示输入密码。已绑定的密钥文件缺失时会直接报错。
 
-`cterm ssh list` 显示在线目标、已保存的绑定以及下次登录使用的密钥。[SSH 登录与主机验证](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` 显示在线目标、已保存的别名、密钥绑定和下次登录使用的密钥。[SSH 登录与主机验证](docs/getting-started/ssh-terminal.md)
 
 ## 文件传输
 
@@ -407,7 +415,9 @@ flowchart LR
 
 ## 配置
 
-`config.toml` 保存串口配置、连接策略和 SSH 密钥绑定。下例按账号、主机和端口选择托管密钥，绑定中只记录密钥名称。
+`config.toml` 保存串口配置、连接策略、SSH 别名和密钥绑定。保存连接时，ChannelTerm 会按别名记住[当前窗口的字符编码](docs/reference/configuration.md#connection-aliases)。串口和 SSH 即使同名，编码也分别保存。SSH 密码不会写入配置文件。
+
+下例按账号、主机和端口选择托管密钥，绑定中只记录密钥名称。
 
 ```toml
 [ssh.bindings]

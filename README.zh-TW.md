@@ -146,7 +146,13 @@ cterm uninstall --purge
 
 ## 快速開始
 
-序列埠和 SSH 任選一種，首次連線時會視需要啟動本機預設 Host。執行 `cterm list` 查看序列埠、已儲存的設定和目前的工作階段。
+選擇序列埠或 SSH。連線時會視需要啟動本機預設 Host。
+
+| 命令 | 在終端機中查看 |
+| --- | --- |
+| `cterm serial list` | 偵測到的序列埠和已儲存的序列埠設定 |
+| `cterm ssh list` | 連線中的 SSH 工作階段和已儲存的目標 |
+| `cterm list` | 本機裝置、已儲存的設定和目前的工作階段 |
 
 ### 序列埠
 
@@ -172,11 +178,13 @@ imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 cterm ssh root@192.0.2.8
 ```
 
-在相容的終端機中，輸出會在固定底欄上方捲動。使用 `--label imx6ull` 可以在工作階段編號前顯示別名。
+在相容的終端機中，輸出會在固定底欄上方捲動。
 
 ```text
 SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
+
+使用 `--label imx6ull` 可以在工作階段編號前顯示別名。若要用別名重新連線，按 `Ctrl+] s` 將這個 SSH 連線儲存為 `imx6ull`，下次執行 `cterm ssh imx6ull` 即可。
 
 如需私人連線，請執行 `cterm ssh root@192.0.2.8 --private`，其他用戶端無法加入。
 
@@ -194,10 +202,10 @@ cterm attach SSH-1
 ```text
 Ctrl+C      將 0x03 傳送到遠端終端
 Ctrl+]      開啟終端機選單
-Ctrl+] b    選擇序列埠鮑率
+Ctrl+] b    變更序列埠鮑率，確認後立即生效，不自動儲存
 Ctrl+] e    選擇目前視窗的字元編碼
-Ctrl+] n    編輯工作階段別名
-Ctrl+] s    預覽並儲存目前的連線
+Ctrl+] n    只變更目前工作階段的別名
+Ctrl+] s    預覽並將目前的連線儲存至 config.toml
 Ctrl+] q    離開目前的視窗
 Ctrl+] ?    顯示本機跳脫說明
 ```
@@ -312,7 +320,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 命令列指定的 `-i PATH` 優先於目標繫結。兩者都沒有時，ChannelTerm 會使用預設金鑰。如果預設金鑰不存在且伺服器允許密碼登入，本機終端機可以提示輸入密碼。已繫結的金鑰檔案遺失時會直接報錯。
 
-`cterm ssh list` 顯示線上目標、已儲存的繫結及下次登入使用的金鑰。[SSH 登入與主機驗證](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` 顯示線上目標、已儲存的別名、金鑰繫結和下次登入使用的金鑰。[SSH 登入與主機驗證](docs/getting-started/ssh-terminal.md)
 
 ## 檔案傳輸
 
@@ -407,7 +415,9 @@ flowchart LR
 
 ## 設定
 
-`config.toml` 儲存序列埠設定、連線原則和 SSH 金鑰繫結。下例依帳號、主機和連接埠選擇受管理的金鑰，繫結中只記錄金鑰名稱。
+`config.toml` 儲存序列埠設定、連線原則、SSH 別名和金鑰繫結。儲存連線時，ChannelTerm 會依別名記住[目前視窗的字元編碼](docs/reference/configuration.md#connection-aliases)。序列埠和 SSH 即使同名，編碼也會分開儲存。SSH 密碼不會寫入設定檔。
+
+下例依帳號、主機和連接埠選擇受管理的金鑰，繫結中只記錄金鑰名稱。
 
 ```toml
 [ssh.bindings]

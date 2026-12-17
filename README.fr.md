@@ -146,7 +146,13 @@ cterm uninstall --purge
 
 ## Démarrage rapide
 
-Choisissez le port série ou SSH. Chaque commande démarre le Host local par défaut si nécessaire. `cterm list` affiche les ports, les profils enregistrés et les sessions actives.
+Choisissez le port série ou SSH. Le Host local par défaut démarre si nécessaire lors de la connexion.
+
+| Commande | Affichage dans le terminal |
+| --- | --- |
+| `cterm serial list` | Ports série détectés et profils enregistrés |
+| `cterm ssh list` | Sessions SSH actives et cibles enregistrées |
+| `cterm list` | Périphériques locaux, profils enregistrés et sessions actives |
 
 ### Port série
 
@@ -172,11 +178,13 @@ Adaptez le compte et l’adresse. SSH utilise le port `22` par défaut. Pour en 
 cterm ssh root@192.0.2.8
 ```
 
-Sur les terminaux compatibles, le texte défile au-dessus d’une barre fixe. Utilisez `--label imx6ull` pour afficher un nom avant la référence de session.
+Sur les terminaux compatibles, le texte défile au-dessus d’une barre fixe.
 
 ```text
 SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
+
+Utilisez `--label imx6ull` pour afficher un nom avant la référence de session. Pour vous reconnecter avec un alias, appuyez sur `Ctrl+] s` et enregistrez la connexion SSH sous le nom `imx6ull`. La fois suivante, exécutez `cterm ssh imx6ull`.
 
 Avec `cterm ssh root@192.0.2.8 --private`, vous ouvrez un shell privé auquel les autres clients ne peuvent pas se joindre.
 
@@ -194,10 +202,10 @@ cterm attach SSH-1
 ```text
 Ctrl+C      Envoyer 0x03 au terminal distant
 Ctrl+]      Ouvrir le menu du terminal
-Ctrl+] b    Choisir la vitesse du port série en bauds
+Ctrl+] b    Appliquer le débit série dès confirmation sans l’enregistrer
 Ctrl+] e    Choisir l’encodage du texte de cette fenêtre
-Ctrl+] n    Modifier l’alias de la session
-Ctrl+] s    Vérifier et enregistrer la connexion
+Ctrl+] n    Modifier uniquement l’alias de la session en cours
+Ctrl+] s    Vérifier et enregistrer la connexion dans config.toml
 Ctrl+] q    Détacher cette fenêtre
 Ctrl+] ?    Afficher l’aide locale des séquences d’échappement
 ```
@@ -312,7 +320,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 L’option `-i PATH` est prioritaire sur une association correspondante. En l’absence des deux, ChannelTerm utilise la clé par défaut. Si elle est absente, le terminal local peut demander un mot de passe si le serveur le permet. Si une clé associée est introuvable, la connexion échoue.
 
-`cterm ssh list` affiche les cibles actives, les associations enregistrées et la clé de la prochaine connexion. [Connexion SSH et vérification du serveur](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` affiche les cibles actives, les alias enregistrés, les associations de clés et la clé de la prochaine connexion. [Connexion SSH et vérification du serveur](docs/getting-started/ssh-terminal.md)
 
 ## Transfert de fichiers
 
@@ -408,7 +416,9 @@ Les lecteurs disposent de curseurs indépendants. Les écritures brutes sont sé
 
 ## Configuration
 
-`config.toml` contient les profils série, la politique de connexion et les associations de clés SSH. Cet exemple sélectionne une clé gérée selon le compte, l’hôte et le port. Seul le nom de la clé est enregistré.
+`config.toml` contient les profils série, la politique de connexion, les alias SSH et les associations de clés. Lorsque vous enregistrez une connexion, ChannelTerm mémorise [l’encodage de la fenêtre](docs/reference/configuration.md#connection-aliases) par alias, séparément pour le port série et SSH. Les mots de passe SSH ne sont pas écrits dans le fichier de configuration.
+
+Cet exemple sélectionne une clé gérée selon le compte, l’hôte et le port. L’association contient uniquement le nom de la clé.
 
 ```toml
 [ssh.bindings]

@@ -147,7 +147,13 @@ cterm uninstall --purge
 
 ## Schnellstart
 
-Wählen Sie die serielle Verbindung oder SSH. Beide starten bei Bedarf den lokalen Standard-Host. `cterm list` zeigt Anschlüsse, gespeicherte Profile und aktive Sitzungen.
+Wählen Sie die serielle Verbindung oder SSH. Beim Verbinden startet bei Bedarf der lokale Standard-Host.
+
+| Befehl | Anzeige im Terminal |
+| --- | --- |
+| `cterm serial list` | Erkannte serielle Anschlüsse und gespeicherte Profile |
+| `cterm ssh list` | Aktive SSH-Sitzungen und gespeicherte Ziele |
+| `cterm list` | Lokale Geräte, gespeicherte Profile und aktive Sitzungen |
 
 ### Serielle Verbindung
 
@@ -173,11 +179,13 @@ Ersetzen Sie Benutzer und Adresse. SSH verwendet standardmäßig Port `22`. Mit 
 cterm ssh root@192.0.2.8
 ```
 
-In kompatiblen Terminals scrollt die Ausgabe über einer festen Statuszeile. Mit `--label imx6ull` erscheint ein Name vor der Sitzungsreferenz.
+In kompatiblen Terminals scrollt die Ausgabe über einer festen Statuszeile.
 
 ```text
 SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
+
+Mit `--label imx6ull` erscheint ein Name vor der Sitzungsreferenz. Um das SSH-Ziel erneut zu verwenden, speichern Sie die Verbindung mit `Ctrl+] s` als `imx6ull`. Beim nächsten Mal genügt `cterm ssh imx6ull`.
 
 Mit `cterm ssh root@192.0.2.8 --private` öffnen Sie eine private Shell, der andere Clients nicht beitreten können.
 
@@ -195,10 +203,10 @@ cterm attach SSH-1
 ```text
 Ctrl+C      0x03 an das entfernte Terminal senden
 Ctrl+]      Terminalmenü öffnen
-Ctrl+] b    Baudrate der seriellen Schnittstelle auswählen
+Ctrl+] b    Baudrate nach Bestätigung sofort ändern, ohne zu speichern
 Ctrl+] e    Zeichenkodierung für dieses Fenster auswählen
-Ctrl+] n    Sitzungsalias bearbeiten
-Ctrl+] s    Verbindung prüfen und speichern
+Ctrl+] n    Nur den Alias der laufenden Sitzung ändern
+Ctrl+] s    Verbindung prüfen und in config.toml speichern
 Ctrl+] q    Dieses Fenster trennen
 Ctrl+] ?    Lokale Hilfe zu Escape-Befehlen anzeigen
 ```
@@ -313,7 +321,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 Ein explizites `-i PATH` hat Vorrang vor einer passenden Zuordnung. Ohne beides verwendet ChannelTerm den Standardschlüssel. Fehlt dieser, kann das lokale Terminal nach einem Passwort fragen, sofern der Server dies zulässt. Fehlt dagegen ein zugeordneter Schlüssel, schlägt die Anmeldung fehl.
 
-`cterm ssh list` zeigt aktive Ziele, gespeicherte Zuordnungen und den Schlüssel für die nächste Anmeldung. [SSH-Anmeldung und Hostprüfung](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` zeigt aktive Ziele, gespeicherte Aliase, Schlüsselzuordnungen und den Schlüssel für die nächste Anmeldung. [SSH-Anmeldung und Hostprüfung](docs/getting-started/ssh-terminal.md)
 
 ## Dateiübertragung
 
@@ -409,7 +417,9 @@ Leser haben unabhängige Cursor. Rohe Schreibzugriffe werden serialisiert, koord
 
 ## Konfiguration
 
-`config.toml` enthält serielle Profile, Verbindungsrichtlinien und SSH-Schlüsselzuordnungen. Das Beispiel wählt einen verwalteten Schlüssel nach Benutzer, Host und Port. Gespeichert wird nur der Schlüsselname.
+`config.toml` enthält serielle Profile, Verbindungsrichtlinien, SSH-Aliase und Schlüsselzuordnungen. Beim Speichern einer Verbindung merkt sich ChannelTerm die [Zeichenkodierung des Fensters](docs/reference/configuration.md#connection-aliases) pro Alias, getrennt für serielle Verbindungen und SSH. SSH-Passwörter werden nicht in die Konfigurationsdatei geschrieben.
+
+Das Beispiel wählt einen verwalteten Schlüssel nach Benutzer, Host und Port. Die Zuordnung enthält nur den Schlüsselnamen.
 
 ```toml
 [ssh.bindings]
