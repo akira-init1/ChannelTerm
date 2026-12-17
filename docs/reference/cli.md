@@ -201,11 +201,12 @@ Both commands prompt for a transport:
 Select MCP transport:
   1) HTTP (default) - shared Host for multiple clients
   2) stdio - local child process for each MCP client
+  3) shared - stdio proxy to a shared local HTTP Host (default Host starts on first tool call)
 Choice [1]:
 ```
 
 Pressing Enter, entering `1`, or entering `http` selects HTTP. Entering `2` or `stdio` selects
-stdio. A closed empty standard input also uses HTTP, allowing a non-interactive invocation to use
+stdio. Enter `3` or `shared` for [shared stdio](../getting-started/mcp-server.md#shared-stdio). A closed empty standard input also uses HTTP, allowing a non-interactive invocation to use
 the documented default.
 
 `--mcp-help`, `--help`, and `-h` display short descriptions of both transports and link to the
@@ -218,10 +219,10 @@ server named `channelterm` using the selected transport. HTTP uses the authentic
 retained unchanged, so rerunning the command is idempotent. No supported client detected is an
 error.
 
-For either mode, `--name imx6ull` selects `channelterm_imx6ull`. A single existing
+For all three choices, `--name imx6ull` selects `channelterm_imx6ull`. A single existing
 `channelterm_` prefix is accepted. Use ASCII letters, digits, underscores or hyphens,
 starting the suffix with a letter or digit. Empty names, repeated prefixes and the reserved
-suffix `channelterm` are invalid. `--endpoint` requires HTTP and an explicit loopback IP
+suffix `channelterm` are invalid. `--endpoint` accepts HTTP or shared mode and an explicit loopback IP
 URL with port and path or a local [shorthand](#selecting-an-mcp-host). It never starts a Host.
 The same key and destination preserve the existing entry, including any local credential
 customizations. A conflicting destination or transport fails without replacing that entry.
@@ -1041,17 +1042,19 @@ Purpose: start a long-running MCP server and own its Session Manager and Device 
 process lifetime.
 
 ```text
+channelterm mcp --transport stdio --shared [--endpoint ADDRESS]
 channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--connection-policy ask|auto|deny]
 ```
 
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |
+| `--shared` | off | Forward stdio calls to a managed local HTTP Host. Only `--endpoint` and `--transport stdio` can accompany it. |
 | `--transport` | `stdio` | `stdio` or `http`. |
 | `--listen` | `127.0.0.1:37099` | TCP listen address used only in HTTP mode. |
 | `--path` | `/mcp` | HTTP handler path; must start with `/`. |
 | `--connection-policy` | configuration, then `ask` | Explicit `ask`, `auto`, or `deny` override. |
 
-Startup loads or creates `config.toml` and `state.json`, starts serial discovery, registers tools,
+Outside shared proxy mode, startup loads or creates `config.toml` and `state.json`, starts serial discovery, registers tools,
 and serves until shutdown, automatic idle exit or client/process termination. Stdio writes no status text to
 stdout. HTTP writes its effective endpoint to stderr and warns when the bound address is not
 loopback. HTTP requires the configured Bearer token. The default background Host survives CLI detachment.

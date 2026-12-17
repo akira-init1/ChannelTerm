@@ -223,6 +223,8 @@ cterm init --mcp
 
 Wählen Sie HTTP mit der Eingabetaste und laden Sie die erkannten Clients neu (Codex, Claude Code, OpenCode oder Zoo Code). Behandeln Sie die erzeugte Konfiguration vertraulich. Die Registrierung startet keinen Host und installiert keine Skills.
 
+Wählen Sie `3` für gemeinsames stdio. Der erste Werkzeugaufruf startet den lokalen Standard-HTTP-Host oder verwendet ihn erneut.
+
 [Installieren Sie die benötigten Skills](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill) einmal pro Client, auch wenn er mehrere Hosts nutzt.
 
 | Skill | Aufgabe |

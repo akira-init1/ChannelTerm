@@ -34,6 +34,26 @@ const serverInstructions = `cterm means ChannelTerm. terminal_list_sessions find
 // through it. In particular, disconnecting an MCP client only closes the MCP
 // connection; the embedding application decides when shared Sessions close.
 func NewServer(registry *tool.Registry, version string) (*protocol.Server, error) {
+	return newServer(registry, version, nil)
+}
+
+// RunProxy publishes the same catalog locally without calling its implementations.
+// The caller owns upstream discovery, credentials and forwarding.
+func RunProxy(ctx context.Context, catalog *tool.Registry, version string, transport protocol.Transport, forward protocol.ToolHandler) error {
+	if forward == nil {
+		return errors.New("missing MCP forwarding handler")
+	}
+	server, err := newServer(catalog, version, forward)
+	if err != nil {
+		return err
+	}
+	if err := server.Run(ctx, transport); err != nil && !isNormalDisconnect(err) {
+		return fmt.Errorf("run shared MCP proxy: %w", err)
+	}
+	return nil
+}
+
+func newServer(registry *tool.Registry, version string, forward protocol.ToolHandler) (*protocol.Server, error) {
 	adapter, err := newAdapter(registry)
 	if err != nil {
 		return nil, err
@@ -52,7 +72,10 @@ func NewServer(registry *tool.Registry, version string) (*protocol.Server, error
 		Instructions: serverInstructions,
 	})
 	for _, exposed := range adapter.exposed {
-		exposed := exposed
+		handler := forward
+		if handler == nil {
+			handler = adapter.handler(exposed)
+		}
 		server.AddTool(&protocol.Tool{
 			Name:         exposed.name,
 			Title:        exposed.title,
@@ -60,7 +83,7 @@ func NewServer(registry *tool.Registry, version string) (*protocol.Server, error
 			InputSchema:  exposed.schema,
 			OutputSchema: exposed.outputSchema,
 			Annotations:  exposed.annotations,
-		}, adapter.handler(exposed))
+		}, handler)
 	}
 	return server, nil
 }

@@ -1275,10 +1275,15 @@ func connectMCPClient(ctx context.Context, endpoint string) (*protocol.ClientSes
 }
 
 func connectMCPClientWithToken(ctx context.Context, endpoint, token string) (*protocol.ClientSession, bool, error) {
+	return connectPinnedMCP(ctx, endpoint, token, "")
+}
+
+func connectPinnedMCP(ctx context.Context, endpoint, token, instance string) (*protocol.ClientSession, bool, error) {
 	transport, err := newBearerTokenTransport(endpoint, token)
 	if err != nil {
 		return nil, false, err
 	}
+	transport.instance = instance
 	client := protocol.NewClient(&protocol.Implementation{Name: "channelterm-cli", Version: version}, nil)
 	remote, err := client.Connect(ctx, &protocol.StreamableClientTransport{
 		Endpoint:             endpoint,
@@ -1298,6 +1303,7 @@ func mcpEndpointForError(endpoint string) string {
 }
 
 type bearerTokenTransport struct {
+	instance      string
 	token         string
 	base          http.RoundTripper
 	origin        *url.URL
@@ -1339,7 +1345,14 @@ func (t *bearerTokenTransport) RoundTrip(request *http.Request) (*http.Response,
 	}
 	request = request.Clone(request.Context())
 	request.Header.Set("Authorization", "Bearer "+t.token)
+	if t.instance != "" {
+		request.Header.Set(instanceHeader, t.instance)
+	}
 	response, err := t.base.RoundTrip(request)
+	if err == nil && t.instance != "" && response.StatusCode != http.StatusUnauthorized && response.Header.Get(instanceHeader) != t.instance {
+		response.Body.Close()
+		return nil, errors.New("Host changed or lacks instance verification; check mcp status and update the Host")
+	}
 	if err == nil && request.Method == http.MethodPost && response.StatusCode == http.StatusUnauthorized {
 		t.unauthorized.Store(true)
 	}

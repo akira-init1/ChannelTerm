@@ -238,6 +238,14 @@ The first successful scan is a baseline and emits no appearance events. A transi
 failure preserves the last known presence state. Discovery and policy evaluation never open a
 Transport; a client remains responsible for an approved explicit open.
 
+## Shared stdio proxy
+
+The CLI constructs the local tool catalog without opening devices or creating a Session
+Manager. MCP forwards calls with their cancellation context, preserving structured errors.
+Each call verifies the local control endpoint, then uses a separate HTTP client session
+pinned to that Host instance. An instance change requires renewed Session discovery.
+The selected HTTP process owns all terminal operations and credentials.
+
 ## Shared HTTP attachment
 
 ```text

@@ -98,6 +98,11 @@ Bearer token receives a short plain-text hint. Clients should use the status and
 challenge for detection, since the response is not a tool result and its wording
 can change. See [HTTP 401 troubleshooting](../getting-started/mcp-server.md#troubleshoot-http-401).
 
+[Shared stdio](../getting-started/mcp-server.md#shared-stdio) exposes the loopback HTTP
+catalog locally. A verified Host handles calls. An upstream failure may leave the result
+unknown. No automatic replay occurs. After instance replacement, only
+`terminal_list_sessions` can resume routing until it succeeds.
+
 ## Common cursor rules
 
 - Output, activity, Session-event, and device-event cursors are independent monotonically increasing

@@ -222,6 +222,8 @@ cterm init --mcp
 
 Appuyez sur Entrée pour choisir HTTP, puis rechargez les clients détectés (Codex, Claude Code, OpenCode ou Zoo Code). Gardez la configuration générée confidentielle. L’inscription ne démarre aucun Host et n’installe aucun Skill.
 
+Choisissez `3` pour utiliser stdio partagé. Le premier appel d’outil démarre ou réutilise le Host HTTP local par défaut.
+
 [Installez les Skills nécessaires](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill) une seule fois par client, même pour plusieurs Hosts.
 
 | Skill | Tâche |

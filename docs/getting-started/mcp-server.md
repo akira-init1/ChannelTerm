@@ -33,10 +33,24 @@ clients, run:
 channelterm init --mcp
 ```
 
-The command prompts for HTTP or stdio and defaults to HTTP when you press Enter. HTTP installs the
+The command offers HTTP, independent stdio or shared stdio and defaults to HTTP when you press Enter. HTTP installs the
 shared endpoint `http://127.0.0.1:37099/mcp` with its Bearer credential; stdio installs an entry
 that starts `channelterm mcp`. The command preserves other entries, leaves an existing `channelterm`
 entry unchanged, and writes configuration atomically.
+
+### Shared stdio
+
+Select `3` during `cterm init --mcp` and reload the client. If the existing registration uses
+another mode, use a different name or deliberately replace it in the client. The entry runs
+`channelterm mcp --transport stdio --shared`. No token is copied into this entry.
+Discovery stays local. The first tool call starts or joins the default authenticated HTTP
+Host. A custom loopback `--endpoint` must already be running. Use the same version on both
+sides. Independent stdio remains available via choice `2`.
+
+Closing the proxy leaves shared Sessions intact. After an automatic idle exit or restart,
+call `terminal_list_sessions` and verify the target again. Calls are never replayed.
+If the result of a write is uncertain, inspect the target before deciding whether to retry.
+Use `cterm mcp doctor` to check a running Host without starting one.
 
 ### Register more than one local Host
 
@@ -83,7 +97,7 @@ To print every supported client's configuration without modifying client files, 
 channelterm init --mcp-show
 ```
 
-This command presents the same HTTP-or-stdio prompt and also defaults to HTTP. The HTTP examples
+This command presents the same transport prompt and also defaults to HTTP. The HTTP examples
 contain the actual per-user Bearer credential, so they can be pasted directly into Codex, Claude
 Code, OpenCode, or Zoo Code. Do not share, log, or commit HTTP output. Selecting HTTP creates
 `http-auth-token` on first use when necessary. Append `codex`, `claude`, `opencode`, or `zoo` to

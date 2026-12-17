@@ -29,7 +29,6 @@ import (
 	initmcp "github.com/akira-init1/ChannelTerm/internal/init/mcp"
 	"github.com/akira-init1/ChannelTerm/internal/mcp"
 	"github.com/akira-init1/ChannelTerm/internal/mcp/terminal"
-	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -280,6 +279,7 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		fmt.Fprintln(output, "                  Uses Streamable HTTP at http://127.0.0.1:37099/mcp and requires a Bearer token.")
 		fmt.Fprintln(output, "  stdio           Each MCP client launches a local channelterm mcp child process over stdin/stdout.")
 		fmt.Fprintln(output)
+		fmt.Fprintln(output, "  shared          stdio proxy to one local HTTP Host. First tool use can start the default Host.")
 		fmt.Fprintln(output, "MCP transport specification:")
 		fmt.Fprintf(output, "  %s\n", mcpTransportDocsURL)
 	}
@@ -332,6 +332,12 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		return errors.New("--endpoint cannot be used with stdio")
 	}
 	endpoint := initmcp.DefaultEndpoint()
+	if transport == "shared" {
+		endpoint.Args = append(endpoint.Args, "--transport", "stdio", "--shared")
+		if flagWasProvided(flags, "endpoint") {
+			endpoint.Args = append(endpoint.Args, "--endpoint", *address)
+		}
+	}
 	if transport == initmcp.TransportStreamableHTTP {
 		token, err := loadToken()
 		if err != nil {
@@ -406,6 +412,7 @@ func promptMCPTransport(input io.Reader, output io.Writer) (initmcp.Transport, e
 	fmt.Fprintln(output, "Select MCP transport:")
 	fmt.Fprintln(output, "  1) HTTP (default) - shared Host for multiple clients")
 	fmt.Fprintln(output, "  2) stdio - local child process for each MCP client")
+	fmt.Fprintln(output, "  3) shared - stdio proxy to a shared local HTTP Host (default Host starts on first tool call)")
 	fmt.Fprint(output, "Choice [1]: ")
 
 	line, err := bufio.NewReader(input).ReadString('\n')
@@ -416,10 +423,12 @@ func promptMCPTransport(input io.Reader, output io.Writer) (initmcp.Transport, e
 	switch choice {
 	case "", "1", "http":
 		return initmcp.TransportStreamableHTTP, nil
+	case "3", "shared":
+		return "shared", nil
 	case "2", "stdio":
 		return initmcp.TransportStdio, nil
 	default:
-		return "", fmt.Errorf("invalid MCP transport %q; choose 1/http or 2/stdio", choice)
+		return "", fmt.Errorf("invalid MCP transport %q; choose 1/http, 2/stdio or 3/shared", choice)
 	}
 }
 
@@ -456,14 +465,16 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(output)
 	transport := flags.String("transport", "stdio", "MCP transport: stdio or http")
+	shared := flags.Bool("shared", false, "forward stdio tools to a verified shared local HTTP Host")
 	stop := flags.Bool("stop", false, "stop one verified local Host and all of its Sessions")
-	endpoint := hostEndpointFlag(flags, "local Host for --stop only")
+	endpoint := hostEndpointFlag(flags, "local Host for --stop or --shared")
 	listen := flags.String("listen", defaultMCPListen, "HTTP listen address when --transport=http")
 	path := flags.String("path", defaultMCPPath, "HTTP endpoint path when --transport=http")
 	connectionPolicy := flags.String("connection-policy", "", "Discovery policy: ask, auto, or deny")
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--connection-policy ask|auto|deny]")
 		fmt.Fprintln(output)
+		fmt.Fprintln(output, "       channelterm mcp --transport stdio --shared [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "       channelterm mcp --stop [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "       channelterm mcp start|stop|restart|status|doctor [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "       channelterm mcp list   (list, status and doctor accept --json)")
@@ -487,8 +498,17 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 		}
 		return manageLocalHost(ctx, "", *endpoint, specified, input, output)
 	}
+	if *shared {
+		if flags.NArg() != 0 || !strings.EqualFold(strings.TrimSpace(*transport), "stdio") || flagWasProvided(flags, "listen") || flagWasProvided(flags, "path") || flagWasProvided(flags, "connection-policy") {
+			return errors.New("--shared requires stdio and accepts only --endpoint")
+		}
+		if _, err := localSSHHostEndpoint(*endpoint); err != nil {
+			return errors.New("--shared requires a loopback HTTP endpoint")
+		}
+		return runSharedProxy(ctx, *endpoint, &protocol.StdioTransport{})
+	}
 	if flagWasProvided(flags, "endpoint") {
-		return errors.New("mcp --endpoint requires --stop")
+		return errors.New("mcp --endpoint requires --stop or --shared")
 	}
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected mcp argument %q", flags.Arg(0))
@@ -575,15 +595,7 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 			listener.Close()
 			return err
 		}
-		if err := registry.Register(&terminal.SerialProfilesTool{Application: application}); err != nil {
-			listener.Close()
-			return err
-		}
-		if err := registry.Register(&terminal.SSHListTargetsTool{Application: application}); err != nil {
-			listener.Close()
-			return err
-		}
-		if err := registry.Register(&terminal.SSHOpenTool{Application: application, HostEndpoint: httpEndpoint(listener.Addr().String(), endpointPath), Configure: func(c *sshtransport.Config) error { return configureSSHAuthentication(c, nil, io.Discard) }}); err != nil {
+		if err := registerLocalTools(registry, application, httpEndpoint(listener.Addr().String(), endpointPath)); err != nil {
 			listener.Close()
 			return err
 		}
@@ -679,6 +691,11 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 			return errors.New("MCP path conflicts with local SSH setup path")
 		}
 		mux.Handle(sshControlPath, operator[0])
+	}
+	if len(operator) > 0 {
+		if local, ok := operator[0].(*hostOperator); ok && local.record.Instance != "" {
+			handler = pinHostInstance(local.record.Instance, handler)
+		}
 	}
 	mux.Handle(path, requireBearerToken(token, advertiseHostLifetime(temporaryHost, handler)))
 	if len(operator) > 0 {
