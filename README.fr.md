@@ -233,6 +233,8 @@ Appuyez sur Entrée pour choisir HTTP, puis rechargez les clients détectés (Co
 
 Le Host HTTP écoute par défaut sur `127.0.0.1:37099` et exige un jeton. Protégez les [connexions réseau](docs/getting-started/mcp-server.md#listen-on-a-lan) avec TLS et des restrictions d’accès.
 
+Si le client affiche [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401), vérifiez l’adresse MCP sélectionnée et le jeton Bearer.
+
 ## Isoler les sessions avec plusieurs Hosts
 
 Un seul Host suffit pour déboguer plusieurs cartes à la fois. Pour séparer les sessions par projet, démarrez un Host MCP local sur un port différent pour chaque projet. Les Hosts peuvent partager la configuration et les identifiants. Utiliser des ports différents ne suffit pas à limiter les accès.

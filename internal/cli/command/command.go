@@ -464,6 +464,7 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 		fmt.Fprintln(output, "       channelterm mcp --stop [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "Start a Model Context Protocol server over standard I/O or Streamable HTTP.")
 		fmt.Fprintln(output, "HTTP defaults to 127.0.0.1:37099/mcp and should only be exposed on a trusted network.")
+		fmt.Fprintln(output, "HTTP 401 Unauthorized: check the selected Host and its Bearer token in the MCP client.")
 		fmt.Fprintln(output)
 		flags.PrintDefaults()
 	}
@@ -737,7 +738,12 @@ func requireBearerToken(token string, next http.Handler) http.Handler {
 		got := request.Header.Get("Authorization")
 		if len(got) != len(want) || subtle.ConstantTimeCompare([]byte(got), []byte(want)) != 1 {
 			response.Header().Set("WWW-Authenticate", "Bearer")
-			http.Error(response, "unauthorized", http.StatusUnauthorized)
+			// Keep the initial challenge minimal. Never echo a rejected credential.
+			message := "unauthorized"
+			if value, ok := strings.CutPrefix(got, "Bearer "); ok && strings.TrimSpace(value) != "" {
+				message = "ChannelTerm: MCP authentication failed. Check the Bearer token for this endpoint and reload the client after updating it."
+			}
+			http.Error(response, message, http.StatusUnauthorized)
 			return
 		}
 		next.ServeHTTP(response, request)

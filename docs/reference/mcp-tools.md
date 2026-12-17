@@ -92,6 +92,12 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 
 Streamable HTTP requests require `Authorization: Bearer <token>`. The default background Host survives CLI detachment.
 
+The Host rejects missing or invalid credentials with HTTP `401 Unauthorized` and
+`WWW-Authenticate: Bearer` before dispatching an MCP request. A rejected nonempty
+Bearer token receives a short plain-text hint. Clients should use the status and
+challenge for detection, since the response is not a tool result and its wording
+can change. See [HTTP 401 troubleshooting](../getting-started/mcp-server.md#troubleshoot-http-401).
+
 ## Common cursor rules
 
 - Output, activity, Session-event, and device-event cursors are independent monotonically increasing

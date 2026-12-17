@@ -197,6 +197,27 @@ on authenticated responses. Clients use this header to warn that the Host and it
 stop when the owner exits. See [Session and Host lifetimes](shared-session.md#lifecycle-boundary)
 for private connections and dedicated SSH listeners.
 
+### Troubleshoot HTTP 401
+
+An HTTP `401 Unauthorized` during MCP initialization means the HTTP request was
+rejected before any terminal tool ran. Check the MCP connection first, even if
+you were trying to reach a board over SSH.
+
+1. Verify the selected Host, port and path. With multiple Hosts, check the URL
+   for the affected registration. A proxy can also return a 401.
+2. Check that the client sends `Authorization: Bearer <token>` for that endpoint.
+   ChannelTerm uses a nonempty `CHANNELTERM_HTTP_AUTH_TOKEN` in preference to
+   the per-user `http-auth-token` file. The running Host and client may have
+   started with different environments or user accounts.
+3. Correct the client credential for the intended Host, reload the client's MCP
+   configuration and reconnect. Keep tokens, headers and `cterm init --mcp-show`
+   output out of logs and chat.
+
+Some clients hide the response body. If the agent sees only an unavailable tool,
+check the client's connection diagnostics for the actual HTTP status. A connection
+refusal or timeout alone does not establish a token problem. An SSH login error
+after connecting to MCP is a [separate authentication step](ssh-terminal.md).
+
 ### Listen on a LAN
 
 The HTTP Host can accept clients from a trusted LAN. Prefer binding the Host's specific LAN address

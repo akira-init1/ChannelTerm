@@ -234,6 +234,8 @@ Wählen Sie HTTP mit der Eingabetaste und laden Sie die erkannten Clients neu (C
 
 Der Standard-Host lauscht auf `127.0.0.1:37099` und erfordert ein Token. Sichern Sie [LAN-Verbindungen](docs/getting-started/mcp-server.md#listen-on-a-lan) mit TLS und Zugriffsbeschränkungen.
 
+Zeigt der Client [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401) an, prüfen Sie den gewählten MCP-Endpunkt und das Bearer-Token.
+
 ## Sitzungen mit getrennten Hosts isolieren
 
 Ein Host genügt, um mehrere Boards gleichzeitig zu debuggen. Um die Sitzungen pro Projekt zu trennen, starten Sie für jedes Projekt einen lokalen MCP-Host auf einem eigenen Port. Die Hosts können weiterhin Konfiguration und Zugangsdaten gemeinsam nutzen. Verschiedene Ports allein beschränken den Zugriff nicht.

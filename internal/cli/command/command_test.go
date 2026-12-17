@@ -108,7 +108,7 @@ func TestRunMCPHelpAndRejectsInvalidHTTPOptions(t *testing.T) {
 	if !strings.Contains(output.String(), "HTTP defaults to 127.0.0.1:37099/mcp") {
 		t.Errorf("mcp help = %q, want default HTTP endpoint", output.String())
 	}
-	for _, option := range []string{"-transport", "-listen", "-path", "-connection-policy"} {
+	for _, option := range []string{"-transport", "-listen", "-path", "-connection-policy", "401 Unauthorized", "Bearer token"} {
 		if !strings.Contains(output.String(), option) {
 			t.Errorf("mcp help = %q, want %s", output.String(), option)
 		}
@@ -227,6 +227,7 @@ func (l *networkWarningListener) Addr() net.Addr {
 }
 
 func TestMCPHTTPBearerAuthentication(t *testing.T) {
+	const hint = "ChannelTerm: MCP authentication failed. Check the Bearer token for this endpoint and reload the client after updating it.\n"
 	called := false
 	handler := requireBearerToken("secret", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		called = true
@@ -235,9 +236,13 @@ func TestMCPHTTPBearerAuthentication(t *testing.T) {
 		name   string
 		header string
 		status int
+		body   string
 	}{
-		{name: "missing", status: http.StatusUnauthorized},
-		{name: "wrong", header: "Bearer wrong", status: http.StatusUnauthorized},
+		{name: "missing", status: http.StatusUnauthorized, body: "unauthorized\n"},
+		{name: "unsupported", header: "Basic example", status: http.StatusUnauthorized, body: "unauthorized\n"},
+		{name: "empty bearer", header: "Bearer", status: http.StatusUnauthorized, body: "unauthorized\n"},
+		{name: "wrong", header: "Bearer wrong", status: http.StatusUnauthorized, body: hint},
+		{name: "same length", header: "Bearer differ", status: http.StatusUnauthorized, body: hint},
 		{name: "valid", header: "Bearer secret", status: http.StatusOK},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -251,6 +256,17 @@ func TestMCPHTTPBearerAuthentication(t *testing.T) {
 			}
 			if called != (tt.status == http.StatusOK) {
 				t.Errorf("handler called = %t for status %d", called, tt.status)
+			}
+			if got := response.Body.String(); got != tt.body {
+				t.Errorf("body = %q, want %q", got, tt.body)
+			}
+			challenge := response.Header().Get("WWW-Authenticate")
+			if tt.status == http.StatusUnauthorized {
+				if challenge != "Bearer" || response.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+					t.Errorf("unexpected 401 headers: %v", response.Header())
+				}
+			} else if challenge != "" {
+				t.Errorf("successful request received challenge %q", challenge)
 			}
 		})
 	}

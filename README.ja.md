@@ -233,6 +233,8 @@ Enter で HTTP を選び、検出されたクライアント（Codex、Claude Co
 
 既定の HTTP Host は `127.0.0.1:37099` で待ち受け、トークンを要求します。[LAN 接続](docs/getting-started/mcp-server.md#listen-on-a-lan)には TLS とアクセス制限を使ってください。
 
+クライアントに [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401) が表示されたら、選択した MCP 接続先と Bearer トークンを確認してください。
+
 ## 複数の Host でセッションを分離する
 
 複数のボードを同時にデバッグするには、Host は 1 つで十分です。プロジェクトごとにセッションを分けるには、それぞれ異なるポートでローカル MCP Host を起動します。複数の Host が設定や認証情報を共有する場合があるため、ポートを分けるだけではアクセス権限を分離できません。

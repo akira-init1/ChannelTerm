@@ -233,6 +233,8 @@ cterm init --mcp
 
 HTTP Host 預設監聽 `127.0.0.1:37099`，需要權杖驗證。[透過區域網路連線](docs/getting-started/mcp-server.md#listen-on-a-lan)時請使用 TLS 並限制存取。
 
+若用戶端顯示 [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401)，請確認所選的 MCP 位址和 Bearer 權杖。
+
 ## 多板隔離除錯（多個 Host）
 
 一個 Host 就能同時為多塊開發板除錯。若要依專案分開管理工作階段，可以為每個專案啟動一個本機 MCP Host，分別監聽不同的連接埠。多個 Host 仍可能共用設定和認證資訊，僅靠不同的連接埠無法隔離存取權限。

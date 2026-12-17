@@ -1269,9 +1269,15 @@ func connectMCPClientWithToken(ctx context.Context, endpoint, token string) (*pr
 		DisableStandaloneSSE: true,
 	}, nil)
 	if err != nil {
-		return nil, false, fmt.Errorf("connect MCP endpoint %q: %w", endpoint, err)
+		return nil, false, fmt.Errorf("connect MCP endpoint %q: %w", mcpEndpointForError(endpoint), transport.connectError(err))
 	}
 	return remote, transport.temporaryHost.Load(), nil
+}
+
+// Query parameters in a user-supplied MCP URL can contain credentials.
+func mcpEndpointForError(endpoint string) string {
+	address, _, _ := strings.Cut(endpoint, "?")
+	return address
 }
 
 type bearerTokenTransport struct {
@@ -1279,6 +1285,17 @@ type bearerTokenTransport struct {
 	base          http.RoundTripper
 	origin        *url.URL
 	temporaryHost atomic.Bool
+	unauthorized  atomic.Bool
+}
+
+// connectError is used only when this client's initial connection fails.
+// The SDK can discard HTTP status codes and plain-text error bodies. Use the
+// observed 401 status and a local hint rather than quoting a peer's response.
+func (t *bearerTokenTransport) connectError(err error) error {
+	if t.unauthorized.Load() && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		return errors.New("HTTP 401 Unauthorized: check the MCP endpoint and Bearer token (CHANNELTERM_HTTP_AUTH_TOKEN or http-auth-token)")
+	}
+	return err
 }
 
 // newBearerTokenTransport binds one credential to the configured endpoint
@@ -1298,7 +1315,7 @@ func newBearerTokenTransport(endpoint, token string) (*bearerTokenTransport, err
 }
 
 // RoundTrip adds authentication only after enforcing the origin boundary and
-// records the Host lifetime signal from authenticated responses.
+// records the Host lifetime signal and HTTP 401 responses to MCP requests.
 func (t *bearerTokenTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	if !sameHTTPOrigin(t.origin, request.URL) {
 		return nil, fmt.Errorf("refuse to send ChannelTerm bearer token from %s to redirected origin %s", httpOrigin(t.origin), httpOrigin(request.URL))
@@ -1306,6 +1323,9 @@ func (t *bearerTokenTransport) RoundTrip(request *http.Request) (*http.Response,
 	request = request.Clone(request.Context())
 	request.Header.Set("Authorization", "Bearer "+t.token)
 	response, err := t.base.RoundTrip(request)
+	if err == nil && request.Method == http.MethodPost && response.StatusCode == http.StatusUnauthorized {
+		t.unauthorized.Store(true)
+	}
 	if err == nil && response.Header.Get(httpHostLifetimeHeader) == httpHostLifetimeAttachment {
 		t.temporaryHost.Store(true)
 	}

@@ -234,6 +234,8 @@ Press Enter to select HTTP, then reload the detected clients (Codex, Claude Code
 
 The default HTTP Host listens on `127.0.0.1:37099` and requires a token. Use TLS and restrict access for [LAN connections](docs/getting-started/mcp-server.md#listen-on-a-lan).
 
+If the client reports [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401), check the selected MCP endpoint and Bearer token.
+
 ## Isolate sessions with separate Hosts
 
 One Host is enough to debug several boards at once. To keep each project’s sessions separate, run a local MCP Host on a different port for each project. These Hosts can still share configuration and credentials. Separate ports alone do not restrict access.

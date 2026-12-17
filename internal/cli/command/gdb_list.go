@@ -52,7 +52,7 @@ func runGDBList(ctx context.Context, args []string, output io.Writer, list func(
 	defer cancel()
 	items, err := list(ctx, address)
 	if err != nil {
-		return fmt.Errorf("list GDB bridges from %q: %w", address, err)
+		return fmt.Errorf("list GDB bridges from %q: %w", mcpEndpointForError(address), err)
 	}
 	if items == nil {
 		items = []app.BridgeSummary{}
@@ -113,7 +113,7 @@ func listMCPBridges(ctx context.Context, endpoint string) ([]app.BridgeSummary, 
 		HTTPClient: &http.Client{Transport: &queryHTTPTransport{ctx: ctx, base: transport}},
 	}, nil)
 	if err != nil {
-		return nil, err
+		return nil, transport.connectError(err)
 	}
 	defer client.Close()
 	var result struct {

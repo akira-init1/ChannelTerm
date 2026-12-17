@@ -233,6 +233,8 @@ Enter를 눌러 HTTP를 선택하고 감지된 클라이언트(Codex, Claude Cod
 
 기본 HTTP Host는 `127.0.0.1:37099`에서 연결을 기다리며 토큰이 필요합니다. [LAN 연결](docs/getting-started/mcp-server.md#listen-on-a-lan)에는 TLS와 접근 제한을 적용하세요.
 
+클라이언트에 [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401)가 표시되면 선택한 MCP 엔드포인트와 Bearer 토큰을 확인하세요.
+
 ## 여러 Host로 세션 분리
 
 Host 하나로 여러 보드를 동시에 디버깅할 수 있습니다. 프로젝트별로 세션을 분리하려면 각 프로젝트의 로컬 MCP Host를 서로 다른 포트에서 시작하세요. 여러 Host가 설정과 인증 정보를 공유할 수 있으므로 포트를 나누는 것만으로는 접근 권한을 분리할 수 없습니다.

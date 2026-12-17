@@ -828,6 +828,9 @@ per-user token automatically. Set `CHANNELTERM_HTTP_AUTH_TOKEN` for a Host or bu
 that must use an explicitly supplied token, including a remote endpoint. The value must not contain
 whitespace. External clients must send `Authorization: Bearer <token>` themselves. Built-in clients
 refuse cross-origin redirects rather than forwarding the credential to another origin.
+When a built-in client reports an HTTP `401` during MCP connection setup, it
+identifies the endpoint and suggests checking the Bearer token. See
+[HTTP 401 troubleshooting](../getting-started/mcp-server.md#troubleshoot-http-401).
 
 ## `events`
 

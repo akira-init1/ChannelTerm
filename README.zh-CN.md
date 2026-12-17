@@ -233,6 +233,8 @@ cterm init --mcp
 
 HTTP Host 默认监听 `127.0.0.1:37099`，需要令牌认证。[局域网接入](docs/getting-started/mcp-server.md#listen-on-a-lan)时请使用 TLS 并限制访问。
 
+如果客户端提示 [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401)，请核对所选 MCP 地址和 Bearer 令牌。
+
 ## 多板隔离调试（多 Host）
 
 一个 Host 就能同时调试多块开发板。如果想按项目分开管理会话，可以为每个项目启动一个本地 MCP Host，分别监听不同端口。多个 Host 仍可能共用配置和凭据，仅靠不同端口无法隔离访问权限。

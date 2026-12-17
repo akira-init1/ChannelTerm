@@ -234,6 +234,8 @@ Pulsa Intro para elegir HTTP y recarga los clientes detectados (Codex, Claude Co
 
 El Host HTTP escucha en `127.0.0.1:37099` por defecto y requiere un token. Protege las [conexiones de red](docs/getting-started/mcp-server.md#listen-on-a-lan) con TLS y controles de acceso.
 
+Si el cliente muestra [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401), comprueba la dirección MCP seleccionada y el token Bearer.
+
 ## Aislar sesiones con varios Hosts
 
 Un solo Host permite depurar varias placas a la vez. Para separar las sesiones por proyecto, inicia un Host MCP local en un puerto distinto para cada proyecto. Los Hosts pueden compartir configuración y credenciales. Usar puertos distintos por sí solo no restringe el acceso.
