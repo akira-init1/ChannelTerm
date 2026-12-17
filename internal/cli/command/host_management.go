@@ -26,6 +26,7 @@ type hostSession struct {
 }
 
 type hostView struct {
+	Runtime  *hostRuntimeInfo
 	Record   hostRecord
 	Sessions []hostSession
 }

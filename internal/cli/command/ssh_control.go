@@ -244,6 +244,9 @@ func localOperatorHandler(hostCtx context.Context, application *app.Application,
 			return
 		case "host-info", "host-close", "host-stop":
 			response := manageHostRequest(application, record, req)
+			if response.View != nil && lifetime != nil {
+				response.View.Runtime = lifetime.info()
+			}
 			_ = c.output.Encode(response)
 			// Once admission is sealed, finish shutdown even if the caller left.
 			if req.Kind == "host-stop" && response.Kind == "ok" {

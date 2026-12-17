@@ -54,6 +54,21 @@ cterm close SER-1 --endpoint http://127.0.0.1:37999/lab
 cterm mcp --stop --endpoint 37999
 ```
 
+Use `cterm mcp start` for a detached local HTTP Host. It reuses a verified listener without
+changing its idle policy. `cterm mcp restart` requires an empty Host and starts a manual
+replacement on the same address and path with current configuration. Supply the original
+policy in configuration if it was previously overridden. `cterm mcp stop` aliases `mcp --stop`.
+Start, restart, status and doctor target the default local Host unless given `--endpoint ADDRESS`.
+
+- `cterm mcp list` discovers all verified local managed Hosts.
+- `cterm mcp status` reports instance, PID, Sessions, source, uptime and idle countdown.
+- `cterm mcp doctor` also verifies the authenticated HTTP connection and tool discovery.
+
+The three inspections never start a Host. Add `--json` for an array of reports with
+`endpoint`, `instance`, `pid`, `sessions` and `runtime`. Runtime is null for older Hosts.
+Idle time remaining is null during activity or when automatic exit is disabled.
+A failed check exits nonzero. Verify address, path and credentials before retrying.
+
 `close SESSION` accepts a reference or full ID and affects all clients sharing that Session.
 `mcp --stop` requests shutdown of the selected Host and all its Sessions. It accepts no
 server-start options. Both commands require authenticated loopback HTTP and never launch a Host.

@@ -741,6 +741,16 @@ func ensurePersistentHost(ctx context.Context, endpoint string) error {
 	if endpoint != defaultMCPEndpoint {
 		return nil
 	}
+	return startLocalHost(ctx, endpoint, "cli")
+}
+
+// startLocalHost serializes launches across processes. An occupied address
+// never causes a fallback to a different port or another process.
+func startLocalHost(ctx context.Context, endpoint, source string) error {
+	u, err := localSSHHostEndpoint(endpoint)
+	if err != nil {
+		return err
+	}
 	cfgPath, err := config.DefaultPath()
 	if err != nil {
 		return err
@@ -760,7 +770,7 @@ func ensurePersistentHost(ctx context.Context, endpoint string) error {
 	}
 	defer lock.Close()
 	listening := func() bool {
-		conn, err := net.DialTimeout("tcp", defaultMCPListen, 150*time.Millisecond)
+		conn, err := net.DialTimeout("tcp", u.Host, 150*time.Millisecond)
 		if err != nil {
 			return false
 		}
@@ -770,8 +780,15 @@ func ensurePersistentHost(ctx context.Context, endpoint string) error {
 	if listening() {
 		return nil
 	}
-	command := exec.Command(os.Args[0], "mcp", "--transport", "http")
-	command.Env = append(os.Environ(), internalTemporaryHostEnvVar+"=0", hostSourceEnv+"=cli")
+	if err := wait.Err(); err != nil {
+		return err
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	command := exec.Command(executable, "mcp", "--transport", "http", "--listen", u.Host, "--path", u.EscapedPath())
+	command.Env = append(os.Environ(), internalTemporaryHostEnvVar+"=0", hostSourceEnv+"="+source)
 	detachHostProcess(command)
 	if err := command.Start(); err != nil {
 		return fmt.Errorf("start shared Host: %w", err)

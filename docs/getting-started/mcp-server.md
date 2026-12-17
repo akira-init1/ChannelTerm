@@ -6,6 +6,9 @@ bound addresses for [local management](../reference/cli.md#local-host-management
 ends the whole Host. A blank final confirmation cancels the request. Temporary attachment-owned
 Hosts and foreground SSH listeners exit with their owner. Stdio exits with its client.
 
+Use `cterm mcp start` to run a detached Host. Inspect it with `cterm mcp status` or
+`cterm mcp doctor`. For other addresses and shutdown see [local Host management](../reference/cli.md#local-host-management).
+
 Check a local HTTP Host with `cterm list --kind session --endpoint 37999`.
 For custom paths, use the [full Host URL](../reference/cli.md#selecting-an-mcp-host).
 

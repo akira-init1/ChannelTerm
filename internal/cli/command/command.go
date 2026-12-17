@@ -450,6 +450,9 @@ func runMCP(ctx context.Context, args []string, output io.Writer) (err error) {
 
 func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output io.Writer) (err error) {
 
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		return runHostCommand(ctx, args, input, output)
+	}
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(output)
 	transport := flags.String("transport", "stdio", "MCP transport: stdio or http")
@@ -462,6 +465,9 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 		fmt.Fprintln(output, "Usage: channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--connection-policy ask|auto|deny]")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "       channelterm mcp --stop [--endpoint ADDRESS]")
+		fmt.Fprintln(output, "       channelterm mcp start|stop|restart|status|doctor [--endpoint ADDRESS]")
+		fmt.Fprintln(output, "       channelterm mcp list   (list, status and doctor accept --json)")
+		fmt.Fprintln(output, "Start a local background Host, restart an empty Host, or inspect verified local Hosts.")
 		fmt.Fprintln(output, "Start a Model Context Protocol server over standard I/O or Streamable HTTP.")
 		fmt.Fprintln(output, "HTTP defaults to 127.0.0.1:37099/mcp and should only be exposed on a trusted network.")
 		fmt.Fprintln(output, "HTTP 401 Unauthorized: check the selected Host and its Bearer token in the MCP client.")

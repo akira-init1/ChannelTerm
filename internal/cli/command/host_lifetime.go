@@ -129,3 +129,23 @@ func (h *hostLifetime) track(registry *tool.Registry) (*tool.Registry, error) {
 	}
 	return tracked, nil
 }
+
+// The live Host supplies these fields through the verified control channel.
+// Older Hosts have no runtime information and remain manageable.
+type hostRuntimeInfo struct {
+	Source      string `json:"source"`
+	Uptime      int64  `json:"uptime_seconds"`
+	IdleTimeout int64  `json:"idle_timeout_seconds"`
+	Remaining   *int64 `json:"idle_remaining_seconds"`
+}
+
+func (h *hostLifetime) info() *hostRuntimeInfo {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	info := &hostRuntimeInfo{Source: h.source, Uptime: int64(time.Since(h.started) / time.Second), IdleTimeout: int64(h.timeout / time.Second)}
+	if h.timeout > 0 && h.active == 0 && len(h.app.ListSessions()) == 0 && !h.app.HasPendingWork() {
+		seconds := int64(max(0, h.timeout-time.Since(h.lastBusy)+time.Second-1) / time.Second)
+		info.Remaining = &seconds
+	}
+	return info
+}
