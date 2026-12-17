@@ -435,3 +435,23 @@ func TestDefaultStatePathUsesUserConfigDirectory(t *testing.T) {
 		t.Errorf("DefaultStatePath() = %q, want %q", path, want)
 	}
 }
+
+func TestHostIdleTimeout(t *testing.T) {
+	for _, n := range []int{0, 1, 300, -1, 2147483648} {
+		p := filepath.Join(t.TempDir(), "config.toml")
+		err := Save(p, File{Host: Host{IdleTimeout: &n}})
+		if n < 0 || n > 2147483647 {
+			if err == nil {
+				t.Fatal("invalid timeout saved")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := Load(p)
+		if err != nil || f.Host.IdleSeconds() != n {
+			t.Fatalf("timeout %d: %+v %v", n, f.Host, err)
+		}
+	}
+}

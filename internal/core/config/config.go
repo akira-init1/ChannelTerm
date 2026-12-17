@@ -8,6 +8,8 @@
 package config
 
 import (
+	"errors"
+
 	"github.com/akira-init1/ChannelTerm/internal/core/connectionpolicy"
 )
 
@@ -21,6 +23,7 @@ import (
 // adding this boundary does not rewrite existing configuration into a new
 // schema section.
 type File struct {
+	Host        Host        `toml:"host,omitempty"`
 	SSH         SSH         `toml:"ssh,omitempty"`
 	Serial      Serial      `toml:"serial"`
 	Connection  Connection  `toml:"connection"`
@@ -43,4 +46,26 @@ type Connection struct {
 // different discovery behavior.
 func (file File) ConnectionPolicy() (connectionpolicy.Policy, error) {
 	return connectionpolicy.FromConfig(file.Connection.DefaultPolicy)
+}
+
+// Host stores process settings for the shared local HTTP server.
+type Host struct {
+	// IdleTimeout is in seconds. Omission uses five minutes. Zero disables expiry.
+	IdleTimeout *int `toml:"idle_timeout,omitempty"`
+}
+
+// IdleSeconds returns the configured grace period for an automatically started Host.
+func (h Host) IdleSeconds() int {
+	if h.IdleTimeout != nil {
+		return *h.IdleTimeout
+	}
+	return 300
+}
+
+// Validate checks settings before a Host can start or persist them.
+func (h Host) Validate() error {
+	if n := h.IdleSeconds(); n < 0 || n > 2147483647 {
+		return errors.New("host.idle_timeout must be 0..2147483647 seconds")
+	}
+	return nil
 }

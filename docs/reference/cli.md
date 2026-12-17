@@ -43,6 +43,11 @@ a debugger address or a listening socket.
 
 ## Local Host management
 
+An automatically started local Host exits after [five idle minutes](configuration.md#automatic-host-lifetime)
+by default, including after a failed first open. Open Sessions, pending opens, running tools,
+transfers and debugging keep it alive. Tool discovery and management probes do not reset the timer.
+Detaching leaves a shared Session open. Explicitly started HTTP Hosts stay running until stopped.
+
 ```powershell
 cterm close SSH-1 --endpoint 37999
 cterm close SER-1 --endpoint http://127.0.0.1:37999/lab
@@ -1032,7 +1037,7 @@ channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--con
 | `--connection-policy` | configuration, then `ask` | Explicit `ask`, `auto`, or `deny` override. |
 
 Startup loads or creates `config.toml` and `state.json`, starts serial discovery, registers tools,
-and then serves until cancellation or client/process termination. Stdio writes no status text to
+and serves until shutdown, automatic idle exit or client/process termination. Stdio writes no status text to
 stdout. HTTP writes its effective endpoint to stderr and warns when the bound address is not
 loopback. HTTP requires the configured Bearer token. The default background Host survives CLI detachment.
 Use `channelterm mcp --stop` to stop it.

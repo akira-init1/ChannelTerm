@@ -810,3 +810,34 @@ func activeSessionState(state session.SessionState) bool {
 		return false
 	}
 }
+
+// HasPendingWork checks work that can outlive a removed Session. This is
+// a snapshot. The caller must exclude new operations while deciding to stop.
+func (a *Application) HasPendingWork() bool {
+	a.leases.mu.Lock()
+	leased := len(a.leases.leases) > 0 || len(a.leases.fileTransfers) > 0
+	a.leases.mu.Unlock()
+	if leased {
+		return true
+	}
+	a.debug.mu.Lock()
+	for _, run := range a.debug.runs {
+		select {
+		case <-run.finished:
+		default:
+			a.debug.mu.Unlock()
+			return true
+		}
+	}
+	a.debug.mu.Unlock()
+	a.bridges.mu.Lock()
+	defer a.bridges.mu.Unlock()
+	for _, run := range a.bridges.runs {
+		select {
+		case <-run.finished:
+		default:
+			return true
+		}
+	}
+	return false
+}

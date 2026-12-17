@@ -206,10 +206,10 @@ func openSharedSSH(ctx context.Context, endpoint *url.URL, config sshtransport.C
 }
 
 func sshOperatorHandler(hostCtx context.Context, application *app.Application, cfg *tls.Config, token, mcpPath string, stopHost context.CancelFunc) http.HandlerFunc {
-	return localOperatorHandler(hostCtx, application, cfg, token, mcpPath, stopHost, hostRecord{})
+	return localOperatorHandler(hostCtx, application, cfg, token, mcpPath, stopHost, hostRecord{}, nil)
 }
 
-func localOperatorHandler(hostCtx context.Context, application *app.Application, cfg *tls.Config, token, mcpPath string, stopHost context.CancelFunc, record hostRecord) http.HandlerFunc {
+func localOperatorHandler(hostCtx context.Context, application *app.Application, cfg *tls.Config, token, mcpPath string, stopHost context.CancelFunc, record hostRecord, lifetime *hostLifetime) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" || r.Header.Get("Upgrade") != "channelterm-local-ssh" || !isLoopbackListen(r.RemoteAddr) {
 			http.NotFound(w, r)
@@ -290,6 +290,13 @@ func localOperatorHandler(hostCtx context.Context, application *app.Application,
 			}
 			return
 		case "open":
+			if lifetime != nil {
+				if !lifetime.enter() {
+					_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: "Host is shutting down"})
+					return
+				}
+				defer lifetime.leave()
+			}
 			if req.MCPPath != "" && !sameMCPPath(req.MCPPath, mcpPath) {
 				_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: "selected MCP path does not match this Host"})
 				return

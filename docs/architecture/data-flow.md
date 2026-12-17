@@ -9,6 +9,11 @@ any management request. The receiving Host verifies instance and path, then clos
 or freezes admission against the reviewed membership before cancelling the HTTP server.
 The operator and MCP tools share one Application. Session cleanup remains with the composition root.
 
+Automatic Hosts track MCP tool calls and local SSH setup in the CLI. The idle check
+excludes new calls while it verifies pending work and freezes admission with
+`BeginShutdown`. Any pending open or change in membership aborts that attempt.
+The timer never closes a live Session.
+
 ## Serial output
 
 ```text

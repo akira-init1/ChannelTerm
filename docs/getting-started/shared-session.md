@@ -125,7 +125,7 @@ Session into a private connection with `cterm attach SER-1 --private` or `cterm 
 | Action | Effect |
 | --- | --- |
 | Close a default shared window or press `Ctrl+] q`, even in the first window | Only that window detaches. The Host and its Sessions keep running. |
-| Run `exit` in the shared SSH login shell | The shell ends for everyone attached to that Session. The background Host keeps running. |
+| Run `exit` in the shared SSH login shell | The shell ends for everyone attached to that Session. An automatic Host can [exit when idle](../reference/cli.md#local-host-management). |
 | Run `cterm close SER-1`, `cterm close SSH-1` or call `terminal_close` | The Host closes only that Session for all clients and releases the port or SSH connection. |
 | Run `channelterm mcp --stop` | The selected Host and all its Sessions close. |
 | Leave a private serial or SSH window | Its private connection closes. |

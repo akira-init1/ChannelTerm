@@ -588,7 +588,16 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 		if !temporaryHost {
 			record = newHostRecord(listener.Addr().String(), endpointPath)
 		}
-		operator = &hostOperator{Handler: localOperatorHandler(ctx, application, tlsConfig, token, endpointPath, stopHost, record), record: record}
+		lifetime := newHostLifetime(application, file.Host)
+		if !temporaryHost && lifetime.timeout > 0 {
+			registry, err = lifetime.track(registry)
+			if err != nil {
+				listener.Close()
+				return err
+			}
+			go lifetime.watch(ctx, stopHost)
+		}
+		operator = &hostOperator{Handler: localOperatorHandler(ctx, application, tlsConfig, token, endpointPath, stopHost, record, lifetime), record: record}
 	}
 	return serveMCPHTTP(ctx, registry, listener, endpointPath, token, temporaryHost, os.Stderr, false, operator)
 }

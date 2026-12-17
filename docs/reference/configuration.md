@@ -60,6 +60,12 @@ The authenticated local [serial profile query](mcp-tools.md#terminal_list_serial
 reads only the Host's normal configuration. Client registration names live in separate
 [client configurations](cli.md#init) and never partition the Host's credentials.
 
+### Automatic Host lifetime
+
+An optional `[host]` table accepts `idle_timeout` in whole seconds (0..2147483647).
+The default is 300. Zero disables automatic exit. Changes apply to the next Host.
+Only automatically started shared Hosts use this timer. See [Host management](cli.md#local-host-management).
+
 ## TOML schema
 
 ```toml

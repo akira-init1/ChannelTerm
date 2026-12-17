@@ -771,7 +771,7 @@ func ensurePersistentHost(ctx context.Context, endpoint string) error {
 		return nil
 	}
 	command := exec.Command(os.Args[0], "mcp", "--transport", "http")
-	command.Env = append(os.Environ(), internalTemporaryHostEnvVar+"=0")
+	command.Env = append(os.Environ(), internalTemporaryHostEnvVar+"=0", hostSourceEnv+"=cli")
 	detachHostProcess(command)
 	if err := command.Start(); err != nil {
 		return fmt.Errorf("start shared Host: %w", err)

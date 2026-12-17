@@ -73,7 +73,7 @@ func decodeConfig(path string, data []byte) (File, error) {
 	if _, err := file.ConnectionPolicy(); err != nil {
 		return File{}, err
 	}
-	return file, nil
+	return file, file.Host.Validate()
 }
 
 // LoadOrCreate loads a TOML configuration file, creating the minimal template
@@ -118,6 +118,9 @@ func LoadOrCreate(path string) (File, error) {
 // lifecycle. An empty Preferences value is omitted, so saving a serial profile
 // does not add an empty preferences table.
 func Save(path string, file File) error {
+	if err := file.Host.Validate(); err != nil {
+		return err
+	}
 	data, err := toml.Marshal(file)
 	if err != nil {
 		return fmt.Errorf("encode configuration %q: %w", path, err)
