@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
 	"sync"
 	"time"
 
@@ -29,9 +28,9 @@ type hostLifetime struct {
 	stopping bool
 }
 
-func newHostLifetime(a *app.Application, settings config.Host) *hostLifetime {
+func newHostLifetime(a *app.Application, settings config.Host, source string) *hostLifetime {
 	now := time.Now()
-	h := &hostLifetime{app: a, started: now, lastBusy: now, source: os.Getenv(hostSourceEnv)}
+	h := &hostLifetime{app: a, started: now, lastBusy: now, source: source}
 	switch h.source {
 	case "cli", "agent":
 		h.timeout = time.Duration(settings.IdleSeconds()) * time.Second
@@ -67,26 +66,34 @@ func (h *hostLifetime) expire(now time.Time) bool {
 	if h.stopping || h.timeout == 0 || h.active != 0 {
 		return false
 	}
-	if h.app.HasPendingWork() {
+	retained, idle := h.idleSnapshot()
+	if !idle {
 		h.lastBusy = now
 		return false
-	}
-	var retained map[string]session.SessionMetadata
-	for _, s := range h.app.ListSessions() {
-		if s.State != session.StateClosed && s.State != session.StateFailed {
-			h.lastBusy = now
-			return false
-		}
-		if retained == nil {
-			retained = make(map[string]session.SessionMetadata)
-		}
-		retained[s.ID] = s.Metadata
 	}
 	if now.Sub(h.lastBusy) < h.timeout || !h.app.BeginShutdown(retained) {
 		return false
 	}
 	h.stopping = true
 	return true
+}
+
+// Count retained output consistently for status and expiry. The caller holds h.mu.
+func (h *hostLifetime) idleSnapshot() (map[string]session.SessionMetadata, bool) {
+	if h.app.HasPendingWork() {
+		return nil, false
+	}
+	var retained map[string]session.SessionMetadata
+	for _, s := range h.app.ListSessions() {
+		if s.State != session.StateClosed && s.State != session.StateFailed {
+			return nil, false
+		}
+		if retained == nil {
+			retained = make(map[string]session.SessionMetadata)
+		}
+		retained[s.ID] = s.Metadata
+	}
+	return retained, true
 }
 
 func (h *hostLifetime) watch(ctx context.Context, stop context.CancelFunc) {
@@ -143,7 +150,10 @@ func (h *hostLifetime) info() *hostRuntimeInfo {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	info := &hostRuntimeInfo{Source: h.source, Uptime: int64(time.Since(h.started) / time.Second), IdleTimeout: int64(h.timeout / time.Second)}
-	if h.timeout > 0 && h.active == 0 && len(h.app.ListSessions()) == 0 && !h.app.HasPendingWork() {
+	if h.timeout > 0 && h.active == 0 {
+		if _, idle := h.idleSnapshot(); !idle {
+			return info
+		}
 		seconds := int64(max(0, h.timeout-time.Since(h.lastBusy)+time.Second-1) / time.Second)
 		info.Remaining = &seconds
 	}

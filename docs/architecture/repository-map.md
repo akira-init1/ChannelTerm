@@ -22,7 +22,7 @@ ChannelTerm/
 |   |   `-- terminalinput/          Raw console setup, cancellable prompts, restoration, and terminal-size observation
 |   |-- init/
 |   |   `-- mcp/                    MCP client discovery, rendering, and safe config installation
-|   |-- install/                    Per-user executable install/uninstall, aliases, PATH, manifest
+|   |-- install/                    Executable install/uninstall, aliases, PATH, manifest, Host autostart
 |   |-- core/
 |   |   |-- app/                    Adapter-neutral application use cases
 |   |   |-- channel/                Established stream contract and lifecycle
@@ -75,7 +75,7 @@ The main ownership distinctions are deliberate:
 - **Adapter:** `cmd/channelterm`, `internal/cli`, and `internal/mcp` own process composition and
   external protocol or presentation concerns. `internal/init/mcp` owns local MCP-client
   configuration discovery and installation. `internal/install` owns per-user executable placement,
-  short-command aliases, PATH changes, and the installation ownership manifest. These packages may
+  short-command aliases, PATH changes, the ownership manifest and OS startup jobs. These packages may
   depend inward; Core may not depend on them.
 - **Application:** `internal/core/app` orchestrates adapter-neutral use cases and managed debug
   operations; it does not own the Host process lifetime or presentation.

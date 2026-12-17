@@ -56,7 +56,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	keepAliveCount := flags.Int("keepalive-count", 3, "maximum response wait in keepalive intervals")
 	writeTimeout := flags.Duration("write-timeout", 0, "maximum shell write/resize duration before closing SSH (0 disables)")
 	listen := flags.String("listen", defaultMCPListen, "local sharing address; must use a loopback IP")
-	hostEndpoint := hostEndpointFlag(flags, "shared local Host: bare uses 37099; supply a port to join an existing Host")
+	hostEndpoint := hostEndpointFlag(flags, "shared local Host: bare uses the configured default; supply a port to join an existing Host")
 	private := flags.Bool("private", false, "open SSH in this window only, without a Host or MCP")
 	label := flags.String("label", "", "display-only Session label")
 	highlight := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
@@ -147,7 +147,8 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}
 	identities.configure(&configuration)
 	// A shared Host can reuse a live Session without opening identity or trust files.
-	if !*private && *listen == defaultMCPListen && len(identities) == 0 {
+	useSharedHost := !flagWasProvided(flags, "listen") || *listen == selectedHost.Host
+	if !*private && useSharedHost && len(identities) == 0 {
 		if _, err := configuration.Endpoint(); err != nil {
 			return err
 		}
@@ -162,7 +163,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	if _, err := sshtransport.New(configuration); err != nil {
 		return err
 	}
-	if *private || *listen == defaultMCPListen {
+	if *private || useSharedHost {
 		return runManagedSSH(ctx, configuration, selectedHost, *label, profile, *private, *highlight, terminal, initialSize, input, output, interrupts)
 	}
 	token, err := loadHTTPAuthToken()

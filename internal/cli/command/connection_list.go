@@ -49,7 +49,7 @@ func runSerialOverview(ctx context.Context, output io.Writer, discover func(cont
 	if err != nil {
 		return err
 	}
-	sessions, hostErr := sources.listSessions(ctx, defaultMCPEndpoint)
+	sessions, hostErr := sources.listSessions(ctx, configuredHostEndpoint())
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -128,7 +128,7 @@ func serialOverview(ports []serialtransport.Port, file config.File, sessions []m
 }
 
 func runSSHOverview(ctx context.Context, output io.Writer, sources listSources) error {
-	report, err := collectList(ctx, defaultMCPEndpoint, "", false, map[string]bool{"ssh": true}, nil, sources)
+	report, err := collectList(ctx, configuredHostEndpoint(), "", false, map[string]bool{"ssh": true}, nil, sources)
 	if err != nil {
 		return err
 	}

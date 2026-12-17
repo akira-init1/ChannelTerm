@@ -224,6 +224,8 @@ cterm init --mcp
 
 選擇 `3` 使用共用 stdio。首次呼叫工具時會啟動或重用本機預設的 HTTP Host。
 
+如需登入後或開機時自動啟動，請參閱 [Host 自動啟動](docs/reference/cli.md#host-autostart)。
+
 依需求[安裝 Skills](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)。同一個用戶端連接多個 Host 也只需安裝一套。
 
 | Skill | 用途 |

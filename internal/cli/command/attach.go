@@ -624,8 +624,12 @@ func openSharedSerialTarget(ctx context.Context, endpoint, target string, serial
 	if err := ensurePersistentHost(ctx, endpoint); err != nil {
 		return mcpListedSession{}, false, err
 	}
-	if endpoint == defaultMCPEndpoint {
-		if err := localHostCommand(ctx, "probe"); err != nil {
+	if endpoint == configuredHostEndpoint() {
+		u, err := localSSHHostEndpoint(endpoint)
+		if err != nil {
+			return mcpListedSession{}, false, err
+		}
+		if _, err := localHostRequest(ctx, u.Host, sshSetupMessage{Kind: "probe"}); err != nil {
 			return mcpListedSession{}, false, err
 		}
 	}
@@ -738,7 +742,7 @@ func attachOptionIsProvided(args []string, option string) bool {
 // ensurePersistentHost serializes default Host startup across CLI processes.
 // Custom endpoints must already be running. A busy port never selects another.
 func ensurePersistentHost(ctx context.Context, endpoint string) error {
-	if endpoint != defaultMCPEndpoint {
+	if endpoint != configuredHostEndpoint() {
 		return nil
 	}
 	return startLocalHost(ctx, endpoint, "cli")

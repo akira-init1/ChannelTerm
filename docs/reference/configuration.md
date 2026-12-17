@@ -64,7 +64,29 @@ reads only the Host's normal configuration. Client registration names live in se
 
 An optional `[host]` table accepts `idle_timeout` in whole seconds (0..2147483647).
 The default is 300. Zero disables automatic exit. Changes apply to the next Host.
-Only automatically started shared Hosts use this timer. See [Host management](cli.md#local-host-management).
+Only Hosts started on demand by the CLI or shared proxy use this timer. Manual
+and operating-system startup Hosts remain running until stopped.
+
+```toml
+[host]
+listen = "127.0.0.1:37099"
+path = "/mcp"
+idle_timeout = 300
+```
+
+These values are the built-in defaults. Saved addresses require a numeric loopback IP
+and a nonzero port. Use canonical IPv4 or bracketed IPv6. A saved path starts with
+`/`, uses ASCII letters, digits or `/-_.~`, and must be a clean non-root path of at
+most 256 bytes. The local control path is reserved. A non-loopback listener still
+requires explicit HTTP launch options. Explicit command flags take precedence.
+A port shorthand always uses `/mcp`, so use full URLs for custom paths.
+
+`cterm mcp config show [--json]` reports effective Host settings without credentials.
+`cterm mcp config set idle-timeout 300`, `cterm mcp config set listen 127.0.0.1:37999`
+and `cterm mcp config set path /lab` update one setting under the configuration lock.
+Existing Hosts and installed HTTP URLs do not change. Stop the old endpoint explicitly
+if needed and update client registrations. The OS owns [autostart registration](cli.md#host-autostart).
+See [Host management](cli.md#local-host-management).
 
 ## TOML schema
 

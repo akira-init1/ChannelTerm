@@ -276,7 +276,7 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "Transport choices:")
 		fmt.Fprintln(output, "  HTTP (default)  Connect clients to the shared ChannelTerm Host; multiple clients can share Sessions.")
-		fmt.Fprintln(output, "                  Uses Streamable HTTP at http://127.0.0.1:37099/mcp and requires a Bearer token.")
+		fmt.Fprintln(output, "                  Uses Streamable HTTP at http://127.0.0.1:37099/mcp by default and requires a Bearer token.")
 		fmt.Fprintln(output, "  stdio           Each MCP client launches a local channelterm mcp child process over stdin/stdout.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "  shared          stdio proxy to one local HTTP Host. First tool use can start the default Host.")
@@ -462,6 +462,10 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		return runHostCommand(ctx, args, input, output)
 	}
+	return serveMCPCommand(ctx, args, input, output, os.Getenv(hostSourceEnv))
+}
+
+func serveMCPCommand(ctx context.Context, args []string, input io.Reader, output io.Writer, source string) (err error) {
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(output)
 	transport := flags.String("transport", "stdio", "MCP transport: stdio or http")
@@ -478,6 +482,8 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 		fmt.Fprintln(output, "       channelterm mcp --stop [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "       channelterm mcp start|stop|restart|status|doctor [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "       channelterm mcp list   (list, status and doctor accept --json)")
+		fmt.Fprintln(output, "       channelterm mcp config show [--json] | config set idle-timeout|listen|path VALUE")
+		fmt.Fprintln(output, "       channelterm mcp autostart enable|disable|status [--boot] [--json]")
 		fmt.Fprintln(output, "Start a local background Host, restart an empty Host, or inspect verified local Hosts.")
 		fmt.Fprintln(output, "Start a Model Context Protocol server over standard I/O or Streamable HTTP.")
 		fmt.Fprintln(output, "HTTP defaults to 127.0.0.1:37099/mcp and should only be exposed on a trusted network.")
@@ -539,6 +545,12 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 	file, err := config.LoadOrCreate(configPath)
 	if err != nil {
 		return fmt.Errorf("load MCP configuration: %w", err)
+	}
+	if !flagWasProvided(flags, "listen") && file.Host.Listen != "" {
+		*listen = file.Host.Listen
+	}
+	if !flagWasProvided(flags, "path") && file.Host.Path != "" {
+		endpointPath = file.Host.Path
 	}
 	resolvedPolicy, err := resolveMCPConnectionPolicy(file, *connectionPolicy, connectionPolicySet)
 	if err != nil {
@@ -606,7 +618,7 @@ func runMCPWithInput(ctx context.Context, args []string, input io.Reader, output
 		if !temporaryHost {
 			record = newHostRecord(listener.Addr().String(), endpointPath)
 		}
-		lifetime := newHostLifetime(application, file.Host)
+		lifetime := newHostLifetime(application, file.Host, source)
 		if !temporaryHost && lifetime.timeout > 0 {
 			registry, err = lifetime.track(registry)
 			if err != nil {

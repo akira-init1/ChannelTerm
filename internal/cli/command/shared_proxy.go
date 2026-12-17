@@ -65,7 +65,7 @@ type sharedProxy struct {
 // A new upstream session per tool keeps cancellation independent of other
 // calls and reconnects after idle exit. Never retry an uncertain tool result.
 func (p *sharedProxy) forward(ctx context.Context, req *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
-	if p.endpoint == defaultMCPEndpoint {
+	if p.endpoint == configuredHostEndpoint() {
 		if err := startLocalHost(ctx, p.endpoint, "agent"); err != nil {
 			return nil, err
 		}

@@ -38,7 +38,9 @@ For another path supply the full URL, such as `http://127.0.0.1:37999/lab`. Only
 trusted full HTTP(S) URLs with commands supporting remote access. The client supplies
 its bearer credential. Embedded credentials and fragments are rejected.
 Each occurrence must be valid. The last value wins. Only SSH accepts a bare flag.
-Non-default Hosts must already be running. This option never sets a board port,
+The [configured local endpoint](configuration.md#automatic-host-lifetime) is used when
+omitted. Non-default Hosts must already be running except for explicit `mcp start`.
+This option never sets a board port,
 a debugger address or a listening socket.
 
 ## Local Host management
@@ -82,6 +84,40 @@ fail closed. Specify the address explicitly after checking the intended Host. No
 is remembered. Older Hosts without instance verification must be exited from their original
 window. After a restart or changed selection, review `list --kind session --endpoint ADDRESS`
 again. A shutdown acknowledgement can precede listener and Session cleanup.
+
+### Host autostart
+
+Install the current version with `cterm install` first. Autostart is opt-in. Choose either
+login startup (the default scope) or unattended startup (`--boot`). Changes apply on
+the next login or boot and leave currently running Hosts alone.
+
+```text
+cterm mcp autostart status [--boot] [--json]
+cterm mcp autostart enable [--boot] [--json]
+cterm mcp autostart disable [--boot] [--json]
+```
+
+Each command reports the selected registration, separate from the running process.
+JSON contains `mode` (`login` or `boot`) and `enabled`. Check both scopes separately.
+Use `mcp status` to verify a running instance. The job starts the installed executable
+as the installing user with the [saved local settings](configuration.md#automatic-host-lifetime).
+It stores no bearer token. Interactive environment overrides may differ at startup.
+
+| OS | Login | Boot |
+| --- | --- | --- |
+| Windows | Task Scheduler logon trigger | Elevated registration for the same account with a boot trigger. [S4U](https://learn.microsoft.com/en-us/windows/win32/taskschd/taskschedulerschema-logontype-principaltype-element) stores no password and restricts network and encrypted-file access. Check account and resource access before relying on unattended operation. |
+| Linux | systemd user unit under `systemd/user` in the user configuration directory | System unit under `/etc/systemd/system`, running with the installing UID. Both use [target dependency links](https://man7.org/linux/man-pages/man5/systemd.unit.5.html). User lingering may start the user manager before login. |
+| macOS | [LaunchAgent](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) under `~/Library/LaunchAgents` | LaunchDaemon under `/Library/LaunchDaemons` with the installing account as `UserName`. |
+
+On Linux and macOS, use `sudo ~/.local/bin/channelterm mcp autostart enable --boot`
+or `disable --boot` from the installing non-root account with a trusted executable.
+The home directory must be available at boot. Unix status checks the installed job
+files and links. Runtime service-manager overrides and successful startup require a
+separate check. A disabled or unavailable OS service manager can prevent startup.
+
+Uninstall attempts to remove owned registrations first. If boot permissions are
+needed, disable that registration with the required privileges before uninstalling.
+Inspect a reported conflicting job manually. Registration does not close an existing Host.
 
 ## Diagnostic export
 
@@ -606,15 +642,15 @@ ssh-agent, ssh_config, keyboard-interactive authentication, and arbitrary
 SSH exec are not supported. Dedicated file operations use `sftp` or `scp`, described below.
 A server offering only keyboard-interactive requires a different client.
 
-Default SSH and serial windows share the authenticated Host at `127.0.0.1:37099/mcp`. The first
+SSH and serial windows share the configured Host (initially `127.0.0.1:37099/mcp`). The first
 window can start it. `Ctrl+] q` or input EOF detaches the window. `channelterm close SESSION`
 closes just that Session on the selected Host. See [local Host management](#local-host-management).
 `ssh --private` opens a window-owned shell with no MCP access. An explicit, nondefault loopback
 `--listen` creates a dedicated Host for the lifetime of the opening command. `--private` and
 `--listen` are mutually exclusive. See [MCP SSH opening](mcp-tools.md#terminal_open_ssh).
 
-For `ssh`, `--endpoint [PORT]` selects the authenticated local MCP Host. Omitting the flag,
-using it bare, or selecting port 37099 uses the default Host and its normal startup policy.
+For `ssh`, `--endpoint [PORT]` selects the authenticated local MCP Host. An omitted or bare
+flag selects the configured Host. Only that endpoint supports on-demand startup.
 `--endpoint 37999` joins an already-running Host at `http://127.0.0.1:37999/mcp`; setup,
 terminal I/O and resize use the same Host. Before requesting a login, the CLI authenticates
 the local control connection and initializes MCP at the selected URL. A failed check leaves
@@ -863,8 +899,8 @@ channelterm events SESSION [--endpoint URL] [--max-events N]
 ```
 
 The command writes one JSON event per line to standard output. It first returns retained events,
-then waits for later events with a private event cursor until interrupted. `--endpoint` defaults to
-`http://127.0.0.1:37099/mcp`; `--max-events` defaults to 128 and must be positive. An overflow
+then waits for later events with a private event cursor until interrupted. `--endpoint` uses the configured Host
+(initially `http://127.0.0.1:37099/mcp`). `--max-events` defaults to 128 and must be positive. An overflow
 marker line with `dropped: true` means the observer fell behind the bounded event retention window;
 continue from its `next` cursor.
 
@@ -887,7 +923,7 @@ channelterm file receive REMOTE_PATH LOCAL_PATH [--session SESSION] [--endpoint 
 
 `--session` accepts a short reference such as `SER-1` or an opaque Session ID. It may be omitted
 only when the selected Host has exactly one open Session. No open Session is an error; multiple open
-Sessions require an explicit selection. `--endpoint` defaults to `http://127.0.0.1:37099/mcp`. When
+Sessions require an explicit selection. `--endpoint` uses the configured Host (initially `http://127.0.0.1:37099/mcp`). When
 `file send` omits `REMOTE_PATH`, its command-oriented default is
 `/tmp/cterm/mcp-files/<local-basename>`. An explicit remote path remains authoritative.
 
@@ -983,7 +1019,7 @@ channelterm list [--transport NAME] [--kind KIND] [options]
 | --- | --- | --- |
 | `--transport` | all | Comma-separated names; unsupported names match no local source. |
 | `--kind` | all | Comma-separated `device`, `profile`, or `session`; unknown kinds are errors. |
-| `--endpoint` | `http://127.0.0.1:37099/mcp` | MCP HTTP source for active Sessions. |
+| `--endpoint` | Configured Host (initially `http://127.0.0.1:37099/mcp`) | MCP HTTP source for active Sessions. |
 | `--config` | default path | Existing TOML file used for profile rows. It is never created by `list`. |
 | `--json` | false | Emit one indented JSON result object with all available fields. |
 | `--long`, `-l` | false | Add opaque Session IDs to the text table. It does not change JSON. |

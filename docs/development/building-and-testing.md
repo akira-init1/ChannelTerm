@@ -106,6 +106,17 @@ These limits do not apply to devices connected over serial or SSH.
 requires native Linux with pidfd support. For source builds, check the Go version reported by
 `channelterm version`. [Go 1.27 raises the macOS minimum to 13 Ventura](https://go.dev/doc/go1.26#darwin).
 
+## Host lifecycle checks
+
+Use a disposable OS account or isolated user directories and a free loopback port.
+Verify that proxy discovery leaves the port free, simultaneous calls start only one
+Host, and replacement requires fresh Session discovery. Check that an open Session
+survives the configured timeout. Check `mcp doctor`, `mcp status --json` and explicit shutdown.
+Test registration and uninstall against disposable jobs only. On each native OS,
+verify login and boot separately, inspect the task identity, confirm readiness with
+`mcp doctor`, then disable the registration and confirm it stays disabled after restart.
+Cross-builds do not exercise the service manager.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes, pull requests, and manual dispatch. It verifies the Go

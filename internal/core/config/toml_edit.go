@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 	"github.com/pelletier/go-toml/v2/unstable"
 )
 
-// editDocument runs under the same file lock for profiles and SSH bindings.
+// editDocument runs under the same file lock for profiles, SSH bindings and Host settings.
 // The typed copy verifies the intended change; only the original TOML bytes
 // are edited so unmodelled fields and comments survive.
 func editDocument(path string, change func(*File, *tomlDocument) error) error {
@@ -55,7 +56,7 @@ type tomlDocument struct {
 }
 
 // set edits one scalar. Reparse after each edit to keep byte offsets valid.
-// Both schemas have fixed section names followed by a case-sensitive map key.
+// Map keys, when present, are case sensitive.
 func (d *tomlDocument) set(path []string, value any, unchanged bool) error {
 	parts := make([]string, len(path))
 	for i, key := range path {
@@ -179,4 +180,36 @@ func matchingChild(table *unstable.Node, parent, path []string) *unstable.Node {
 		}
 	}
 	return nil
+}
+
+// StoreHostSetting changes one validated field under the same lock used by
+// serial and SSH edits. Unknown sections and comments remain intact.
+func StoreHostSetting(path, key, value string) error {
+	return withConfigLock(path, func() error {
+		return editDocument(path, func(f *File, d *tomlDocument) error {
+			var scalar any = value
+			if value == "" {
+				return errors.New("empty Host setting")
+			}
+			switch key {
+			case "idle_timeout":
+				n, err := strconv.Atoi(value)
+				if err != nil {
+					return errors.New("idle-timeout requires whole seconds")
+				}
+				f.Host.IdleTimeout = &n
+				scalar = n
+			case "listen":
+				f.Host.Listen = value
+			case "path":
+				f.Host.Path = value
+			default:
+				return errors.New("unknown Host setting")
+			}
+			if err := f.Host.Validate(); err != nil {
+				return err
+			}
+			return d.set([]string{"host", key}, scalar, false)
+		})
+	})
 }

@@ -392,12 +392,6 @@ func serveSSHSetup(parent context.Context, c *sshControl, application *app.Appli
 	}
 }
 
-// localHostCommand authenticates a listener without starting a Host.
-func localHostCommand(ctx context.Context, kind string) error {
-	_, err := localHostRequest(ctx, defaultMCPListen, sshSetupMessage{Kind: kind})
-	return err
-}
-
 func localHostRequest(ctx context.Context, address string, request sshSetupMessage) (sshSetupMessage, error) {
 	cfg, err := localSSHTLS()
 	if err != nil {

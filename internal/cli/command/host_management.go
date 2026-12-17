@@ -182,7 +182,7 @@ func selectHost(hosts []hostView, target string, explicit bool, discoveryErr err
 	if len(choices) == 0 {
 		return empty, fmt.Errorf("shared Session %q not found on the selected Host(s); check channelterm list --kind session", target)
 	}
-	confirm := !explicit && (len(hosts) > 1 || hosts[0].Record.endpoint() != defaultMCPEndpoint)
+	confirm := !explicit && (len(hosts) > 1 || hosts[0].Record.endpoint() != configuredHostEndpoint())
 	if confirm && ask == nil {
 		return empty, errors.New(retry)
 	}

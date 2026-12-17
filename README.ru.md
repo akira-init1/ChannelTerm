@@ -224,6 +224,8 @@ cterm init --mcp
 
 Выберите `3` для общего stdio. Первый вызов инструмента запускает локальный HTTP Host по умолчанию или использует уже запущенный.
 
+Для запуска при входе или загрузке системы см. [Автозапуск Host](docs/reference/cli.md#host-autostart).
+
 [Установите нужные Skills](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill) один раз для каждого клиента, даже если он работает с несколькими Host.
 
 | Skill | Задача |

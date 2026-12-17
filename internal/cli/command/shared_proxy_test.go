@@ -96,7 +96,7 @@ func TestSharedProxyLazyDiscoveryAndForwarding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := newHostLifetime(a, config.Host{})
+	h := newHostLifetime(a, config.Host{}, "manual")
 	op := &hostOperator{Handler: localOperatorHandler(ctx, a, cert, token, record.Path, cancel, record, h), record: record}
 	stopped := make(chan error, 1)
 	go func() {

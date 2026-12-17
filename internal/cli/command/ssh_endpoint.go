@@ -33,7 +33,7 @@ func normalizeSSHEndpointArgs(flags *flag.FlagSet, args []string) []string {
 			}
 			isDestination := strings.Contains(next, "@") && !strings.Contains(next, "://")
 			if i+1 == len(result) || strings.HasPrefix(next, "-") || isDestination {
-				result[i] = "--endpoint=" + defaultMCPEndpoint
+				result[i] = "--endpoint=" + configuredHostEndpoint()
 				continue
 			}
 		}
@@ -64,8 +64,8 @@ func sameMCPPath(requested, mounted string) bool {
 // hostEndpointFlag normalizes explicit values only. The command still decides
 // whether a remote URL is permitted and whether to start a Host.
 func hostEndpointFlag(flags *flag.FlagSet, description string) *string {
-	endpoint := defaultMCPEndpoint
-	flags.Func("endpoint", description+" (port, loopback IP:port or HTTP(S) URL, default "+defaultMCPEndpoint+")", func(value string) error {
+	endpoint := configuredHostEndpoint()
+	flags.Func("endpoint", description+" (port, loopback IP:port or HTTP(S) URL, default "+endpoint+")", func(value string) error {
 		normalized, err := normalizeHostEndpoint(value)
 		if err != nil {
 			return err

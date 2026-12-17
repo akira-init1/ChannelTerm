@@ -19,14 +19,13 @@ func (idleTestSession) Close() error                { return nil }
 func TestAutoHostExpiry(t *testing.T) {
 	for _, source := range []string{"cli", "agent", "manual", "autostart"} {
 		t.Run(source, func(t *testing.T) {
-			t.Setenv(hostSourceEnv, source)
 			manager := session.NewManager()
 			defer manager.Close()
 			a, err := app.New(app.Dependencies{Manager: manager})
 			if err != nil {
 				t.Fatal(err)
 			}
-			h := newHostLifetime(a, config.Host{})
+			h := newHostLifetime(a, config.Host{}, source)
 			if h.expire(h.started.Add(299 * time.Second)) {
 				t.Fatal("expired early")
 			}
@@ -54,11 +53,31 @@ func TestAutoHostExpiry(t *testing.T) {
 		})
 	}
 }
+
 func TestAutoHostTimeoutDisabled(t *testing.T) {
-	t.Setenv(hostSourceEnv, "cli")
 	n := 0
-	h := newHostLifetime(nil, config.Host{IdleTimeout: &n})
+	h := newHostLifetime(nil, config.Host{IdleTimeout: &n}, "cli")
 	if h.expire(h.started.Add(time.Hour)) {
 		t.Fatal("zero should disable idle shutdown")
+	}
+}
+
+type retainedTestSession struct{ idleTestSession }
+
+func (retainedTestSession) State() session.SessionState { return session.StateClosed }
+
+func TestRetainedOutputDoesNotHideIdleCountdown(t *testing.T) {
+	manager := session.NewManager()
+	defer manager.Close()
+	a, err := app.New(app.Dependencies{Manager: manager})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.Register(retainedTestSession{}); err != nil {
+		t.Fatal(err)
+	}
+	h := newHostLifetime(a, config.Host{}, "agent")
+	if h.info().Remaining == nil || !h.expire(h.started.Add(300*time.Second)) {
+		t.Fatal("retained output should allow idle countdown and expiry")
 	}
 }

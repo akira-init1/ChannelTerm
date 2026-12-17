@@ -224,6 +224,8 @@ Appuyez sur Entrée pour choisir HTTP, puis rechargez les clients détectés (Co
 
 Choisissez `3` pour utiliser stdio partagé. Le premier appel d’outil démarre ou réutilise le Host HTTP local par défaut.
 
+Pour démarrer à la connexion ou au démarrage du système, voir [Démarrage automatique du Host](docs/reference/cli.md#host-autostart).
+
 [Installez les Skills nécessaires](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill) une seule fois par client, même pour plusieurs Hosts.
 
 | Skill | Tâche |

@@ -64,6 +64,12 @@ func printHostReports(out io.Writer, views []hostView, asJSON bool) error {
 
 func runHostCommand(ctx context.Context, args []string, in io.Reader, out io.Writer) error {
 	action := args[0]
+	switch action {
+	case "config":
+		return runHostConfig(args[1:], out)
+	case "autostart":
+		return runAutostart(ctx, args[1:], out)
+	}
 	fs := flag.NewFlagSet("mcp "+action, flag.ContinueOnError)
 	fs.SetOutput(out)
 	endpoint := new(string)
@@ -93,6 +99,11 @@ func runHostCommand(ctx context.Context, args []string, in io.Reader, out io.Wri
 			return fmt.Errorf("Host discovery incomplete: %w", err)
 		}
 		return printHostReports(out, views, asJSON)
+	}
+	if *endpoint == "" {
+		if _, err := hostSettings(); err != nil {
+			return err
+		}
 	}
 	u, err := localSSHHostEndpoint(*endpoint)
 	if err != nil {

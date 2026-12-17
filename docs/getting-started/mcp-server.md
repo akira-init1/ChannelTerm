@@ -34,7 +34,7 @@ channelterm init --mcp
 ```
 
 The command offers HTTP, independent stdio or shared stdio and defaults to HTTP when you press Enter. HTTP installs the
-shared endpoint `http://127.0.0.1:37099/mcp` with its Bearer credential; stdio installs an entry
+configured endpoint (initially `http://127.0.0.1:37099/mcp`) with its Bearer credential. Independent stdio installs an entry
 that starts `channelterm mcp`. The command preserves other entries, leaves an existing `channelterm`
 entry unchanged, and writes configuration atomically.
 
@@ -173,13 +173,21 @@ channelterm mcp
 startup text is normal. An MCP client should start the process and communicate over its standard
 streams. When the process ends, its Manager closes remaining Sessions.
 
+## Automatic startup
+
+On a workstation, shared stdio can start a Host on demand. To start an installed Host
+at login, run `cterm mcp autostart enable` and check `cterm mcp autostart status`.
+At the next login, verify it with `cterm mcp doctor`. Use `cterm mcp autostart disable`
+to undo registration. Review [boot permissions and platform limits](../reference/cli.md#host-autostart)
+for unattended use.
+
 ## Streamable HTTP
 
 ```powershell
 channelterm mcp --transport http
 ```
 
-The default endpoint is `http://127.0.0.1:37099/mcp`. Readiness is confirmed by the startup line
+The [configured endpoint](../reference/configuration.md#automatic-host-lifetime) initially defaults to `http://127.0.0.1:37099/mcp`. Readiness is confirmed by the startup line
 written to standard error:
 
 ```text

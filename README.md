@@ -225,6 +225,8 @@ Press Enter to select HTTP, then reload the detected clients (Codex, Claude Code
 
 Choose `3` for shared stdio. The first tool call starts or reuses the default local HTTP Host.
 
+For optional login or boot startup, see [Host autostart](docs/reference/cli.md#host-autostart).
+
 [Install the Skills](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill) you need once per client, even when it connects to several Hosts.
 
 | Skill | Task |
