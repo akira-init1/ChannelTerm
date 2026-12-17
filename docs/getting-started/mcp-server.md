@@ -37,8 +37,20 @@ entry unchanged, and writes configuration atomically.
 
 ### Register more than one local Host
 
-Start the second Host in a separate terminal. In another window run the two registrations,
-choosing HTTP each time. Restart the client or reload its MCP configuration.
+One Host supports [concurrent work on multiple boards](shared-session.md). Use separate
+Hosts to keep project Sessions in different lists and stop them independently. Hosts
+running under the same account can share configuration and credentials. Different
+listening ports alone do not restrict which boards a client may access.
+
+With the default Host on `37099`, start a second Host in a separate terminal and leave it running:
+
+```powershell
+cterm mcp --transport http --listen 127.0.0.1:37999
+```
+
+Use `--endpoint 37999` when [opening a connection](../reference/cli.md#selecting-an-mcp-host) on the second Host.
+In another window run the two registrations, choosing HTTP each time. Restart the client
+or reload its MCP configuration.
 
 ```powershell
 cterm init --mcp --name imx6ull --endpoint 37099
@@ -50,11 +62,14 @@ default HTTP endpoint as `channelterm`, you can keep it and run only the second 
 Registration does not start a Host. Install the Skills once per client. Use the
 [init options](../reference/cli.md#init) to review names, address restrictions and conflicts.
 
-For each authorized connection compare live Sessions and real ports or SSH destinations.
-A saved profile, label or registration name alone cannot identify a board. The Skills instruct
-the agent to select a unique verified target or ask when both Hosts show `SER-1`, when only
-shared configuration matches, or when information is incomplete. Keep the connection and
-full Session ID together. Verify the device and transport before reading terminal output.
+For each board, use authorized inventory queries to match the requested serial port or
+SSH destination to one live Session. If the user specifies a Host, check only that Host
+for the board. For isolated debugging, verify that each project uses a distinct Host.
+A saved profile, label or registration name alone cannot identify a board. Ask if the
+match is ambiguous or incomplete. For example, if both Hosts show `SER-1` and the request
+gives only that reference, ask which Host to use before reading either terminal.
+Keep each connection and full Session ID together. Verify the device and transport before
+reading output, then label each board's logs with its Host and Session.
 A serial alias alone cannot identify an SSH destination. If the SSH address is missing,
 ask for it without reading another shell. Recheck after restart. If the chosen Host goes offline, stop.
 Confirm a reachable URL before handing off to the CLI. Never derive a port from a name.

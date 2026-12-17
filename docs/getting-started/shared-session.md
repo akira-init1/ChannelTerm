@@ -4,6 +4,12 @@ By default, shared SSH and serial connections belong to one background Host at `
 The first shared window starts it if needed. Concurrent windows reuse the same Host. If another
 program occupies the port, the command reports an error. Detaching a window leaves the boards connected.
 
+One Host can manage several boards at once. For example, `SER-1` on `COM8` and `SER-2` on
+`COM9` can stay open together. To manage each project's Sessions separately, use
+[distinct local Hosts](mcp-server.md#register-more-than-one-local-host). Each Host assigns
+its own references, so both can have a `SER-1`. Check the Host and physical port before
+attaching. A second Host does not let you open an occupied serial port twice.
+
 ```text
 Endpoint -> Serial or SSH Transport -> Channel -> Session -> Client / Attachment
 ```

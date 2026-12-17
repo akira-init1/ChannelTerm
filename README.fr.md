@@ -9,9 +9,9 @@ ChannelTerm vous permet de partager un vrai terminal série ou SSH avec votre cl
 > Ce document est la page d’entrée en français. Le [README anglais](README.md), le code source
 > actuel et `channelterm --help` font autorité pour le comportement, les options et la compatibilité.
 
-[Installation et désinstallation](#installation-et-désinstallation) · [Démarrage rapide](#démarrage-rapide) · [Configurer un client IA (facultatif)](#configurer-un-client-ia-facultatif) · [Déboguer deux cartes en parallèle](#déboguer-deux-cartes-en-parallèle) · [Transfert de fichiers](#transfert-de-fichiers) · [Débogage distant avec GDB](#débogage-distant-avec-gdb)
+[Déboguer plusieurs cartes sur un seul Host](#déboguer-plusieurs-cartes-sur-un-seul-host) · [Installation et désinstallation](#installation-et-désinstallation) · [Démarrage rapide](#démarrage-rapide) · [Configurer un client IA (facultatif)](#configurer-un-client-ia-facultatif) · [Isoler les sessions avec plusieurs Hosts](#isoler-les-sessions-avec-plusieurs-hosts) · [Transfert de fichiers](#transfert-de-fichiers) · [Débogage distant avec GDB](#débogage-distant-avec-gdb)
 
-## Pourquoi ChannelTerm ?
+## Déboguer plusieurs cartes sur un seul Host
 
 Un seul Host gère cinq sessions indépendantes sur quatre appareils. Vous pouvez partager `SSH-1` avec l’IA tout en gardant ouverte la console série (`SER-1`) de l’appareil A.
 
@@ -60,7 +60,7 @@ Chaque client lit indépendamment : l’IA ne consomme pas la sortie que vous ob
 
 - **Déboguer Linux :** avec GDB géré, un pont série ou GDB par le réseau.
 - **Transférer des fichiers :** sur la Session série partagée avec SHA-256, ou par des connexions SFTP/SCP dédiées.
-- **[Séparer les projets](#déboguer-deux-cartes-en-parallèle)** en attribuant à chaque carte son propre Host MCP local pour les sessions série et SSH.
+- **[Séparer les projets](#isoler-les-sessions-avec-plusieurs-hosts)** en attribuant à chaque carte son propre Host MCP local pour les sessions série et SSH.
 - [Choisir le bon appareil](#comment-lia-choisit-un-appareil) sur plusieurs Hosts avec un seul jeu de Skills.
 
 Pour les courtes fenêtres de démarrage, le Host peut interrompre U-Boot et vérifier l’invite. Exportez un ZIP de diagnostic, avec les octets bruts en option, pour analyser les échecs. [Procédure U-Boot et diagnostic](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
@@ -233,7 +233,9 @@ Appuyez sur Entrée pour choisir HTTP, puis rechargez les clients détectés (Co
 
 Le Host HTTP écoute par défaut sur `127.0.0.1:37099` et exige un jeton. Protégez les [connexions réseau](docs/getting-started/mcp-server.md#listen-on-a-lan) avec TLS et des restrictions d’accès.
 
-## Déboguer deux cartes en parallèle
+## Isoler les sessions avec plusieurs Hosts
+
+Un seul Host suffit pour déboguer plusieurs cartes à la fois. Pour séparer les sessions par projet, démarrez un Host MCP local sur un port différent pour chaque projet. Les Hosts peuvent partager la configuration et les identifiants. Utiliser des ports différents ne suffit pas à limiter les accès.
 
 ```mermaid
 %%{init: {'flowchart': {'wrappingWidth': 320}}}%%

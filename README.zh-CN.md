@@ -9,9 +9,9 @@ ChannelTerm 让你和 AI 客户端共享真实的串口或 SSH 终端：读取�
 > 本文是简体中文入口。行为、参数和兼容性以英文 [README](README.md)、当前源码及
 > `channelterm --help` 为准。
 
-[安装与卸载](#安装与卸载) · [快速开始](#快速开始) · [接入 AI 客户端（可选）](#接入-ai-客户端可选) · [同时调试两块开发板](#同时调试两块开发板) · [文件传输](#文件传输) · [使用 GDB 远程调试](#使用-gdb-远程调试)
+[多板同时调试（单 Host）](#多板同时调试单-host) · [安装与卸载](#安装与卸载) · [快速开始](#快速开始) · [接入 AI 客户端（可选）](#接入-ai-客户端可选) · [多板隔离调试（多 Host）](#多板隔离调试多-host) · [文件传输](#文件传输) · [使用 GDB 远程调试](#使用-gdb-远程调试)
 
-## 为什么使用 ChannelTerm？
+## 多板同时调试（单 Host）
 
 一个 Host 管理四台设备的五个独立会话。你可以保持设备 A 的串口控制台（`SER-1`）开启，同时与 AI 共享它的 SSH 会话（`SSH-1`）。
 
@@ -60,7 +60,7 @@ flowchart LR
 
 - **调试 Linux 程序**：支持托管 GDB、串口桥接或网口 GDB 流程。
 - **传输文件**：通过共享串口 Session 传输并校验 SHA-256，也可使用独立的 SFTP/SCP 连接。
-- **[并行调试多块开发板](#同时调试两块开发板)**，用不同端口的本地 MCP Host 分开管理各项目的串口和 SSH 会话。
+- **[多板隔离调试](#多板隔离调试多-host)**，每块开发板使用独立的本地 MCP Host，分别管理各自的串口和 SSH 会话。
 - 通过一套 Skills 在多个 Host 之间[选择目标设备](#ai-如何选择设备)。
 
 对于短暂的启动窗口，可由 Host 打断 U-Boot 并确认提示符。排查失败时可导出诊断 ZIP，按需包含原始字节。[U-Boot 与诊断操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
@@ -233,7 +233,9 @@ cterm init --mcp
 
 HTTP Host 默认监听 `127.0.0.1:37099`，需要令牌认证。[局域网接入](docs/getting-started/mcp-server.md#listen-on-a-lan)时请使用 TLS 并限制访问。
 
-## 同时调试两块开发板
+## 多板隔离调试（多 Host）
+
+一个 Host 就能同时调试多块开发板。如果想按项目分开管理会话，可以为每个项目启动一个本地 MCP Host，分别监听不同端口。多个 Host 仍可能共用配置和凭据，仅靠不同端口无法隔离访问权限。
 
 ```mermaid
 %%{init: {'flowchart': {'wrappingWidth': 320}}}%%

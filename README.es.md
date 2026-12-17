@@ -10,9 +10,9 @@ ChannelTerm permite compartir un terminal serie o SSH real con su cliente de IA.
 > fuente actual y `channelterm --help` son la referencia para el comportamiento, las opciones y la
 > compatibilidad.
 
-[Instalación y desinstalación](#instalación-y-desinstalación) · [Inicio rápido](#inicio-rápido) · [Configurar un cliente de IA (opcional)](#configurar-un-cliente-de-ia-opcional) · [Depurar dos placas en paralelo](#depurar-dos-placas-en-paralelo) · [Transferencia de archivos](#transferencia-de-archivos) · [Depuración remota con GDB](#depuración-remota-con-gdb)
+[Depurar varias placas en un solo Host](#depurar-varias-placas-en-un-solo-host) · [Instalación y desinstalación](#instalación-y-desinstalación) · [Inicio rápido](#inicio-rápido) · [Configurar un cliente de IA (opcional)](#configurar-un-cliente-de-ia-opcional) · [Aislar sesiones con varios Hosts](#aislar-sesiones-con-varios-hosts) · [Transferencia de archivos](#transferencia-de-archivos) · [Depuración remota con GDB](#depuración-remota-con-gdb)
 
-## ¿Por qué ChannelTerm?
+## Depurar varias placas en un solo Host
 
 Un Host gestiona cinco sesiones independientes en cuatro dispositivos. Puedes compartir `SSH-1` con la IA mientras mantienes abierta la consola serie (`SER-1`) del dispositivo A.
 
@@ -61,7 +61,7 @@ Cada cliente lee de forma independiente, por lo que la IA no consume la salida q
 
 - **Depure programas Linux:** con GDB administrado, puente serie o GDB por red.
 - **Transfiera archivos:** por la Session serie compartida con SHA-256 o mediante conexiones SFTP/SCP dedicadas.
-- **[Separa los proyectos](#depurar-dos-placas-en-paralelo)** asignando las sesiones serie y SSH de cada placa a su propio Host MCP local.
+- **[Separa los proyectos](#aislar-sesiones-con-varios-hosts)** asignando las sesiones serie y SSH de cada placa a su propio Host MCP local.
 - [Elegir el dispositivo adecuado](#cómo-elige-la-ia-el-dispositivo) entre varios Hosts con un solo conjunto de Skills.
 
 Para ventanas de arranque cortas, el Host puede interrumpir U-Boot y verificar el prompt. Exporte un ZIP de diagnóstico con bytes sin procesar opcionales para investigar fallos. [Flujo de U-Boot y diagnóstico](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
@@ -234,7 +234,9 @@ Pulsa Intro para elegir HTTP y recarga los clientes detectados (Codex, Claude Co
 
 El Host HTTP escucha en `127.0.0.1:37099` por defecto y requiere un token. Protege las [conexiones de red](docs/getting-started/mcp-server.md#listen-on-a-lan) con TLS y controles de acceso.
 
-## Depurar dos placas en paralelo
+## Aislar sesiones con varios Hosts
+
+Un solo Host permite depurar varias placas a la vez. Para separar las sesiones por proyecto, inicia un Host MCP local en un puerto distinto para cada proyecto. Los Hosts pueden compartir configuración y credenciales. Usar puertos distintos por sí solo no restringe el acceso.
 
 ```mermaid
 %%{init: {'flowchart': {'wrappingWidth': 320}}}%%

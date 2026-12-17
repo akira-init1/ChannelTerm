@@ -6,9 +6,9 @@
 
 ChannelTerm lets you and your AI client share a live serial or SSH terminal. Read the same device output, follow AI terminal commands, and take turns operating the board. It runs on Windows, Linux, and macOS and connects external AI clients through MCP.
 
-[Install and uninstall](#install-and-uninstall) · [Quick start](#quick-start) · [Connect an AI client (optional)](#connect-an-ai-client-optional) · [Debug two boards in parallel](#debug-two-boards-in-parallel) · [File transfer](#file-transfer) · [Remote debugging with GDB](#remote-debugging-with-gdb)
+[Debug multiple boards on one Host](#debug-multiple-boards-on-one-host) · [Install and uninstall](#install-and-uninstall) · [Quick start](#quick-start) · [Connect an AI client (optional)](#connect-an-ai-client-optional) · [Isolate sessions with separate Hosts](#isolate-sessions-with-separate-hosts) · [File transfer](#file-transfer) · [Remote debugging with GDB](#remote-debugging-with-gdb)
 
-## Why ChannelTerm?
+## Debug multiple boards on one Host
 
 One Host manages five independent sessions across four devices. You and the AI can share `SSH-1` while keeping Device A’s serial console (`SER-1`) open.
 
@@ -57,7 +57,7 @@ Each client reads independently, so an AI reader does not consume the output you
 
 - **Debug Linux programs:** use managed GDB, a serial bridge, or GDB over the network.
 - **Move files:** transfer over a shared serial Session with SHA-256 checks, or use dedicated SFTP/SCP connections.
-- **[Keep projects separate](#debug-two-boards-in-parallel)** by assigning each board’s serial and SSH sessions to its own local MCP Host.
+- **[Keep projects separate](#isolate-sessions-with-separate-hosts)** by assigning each board’s serial and SSH sessions to its own local MCP Host.
 - [Select the right device](#how-the-ai-selects-a-device) across multiple Hosts using one set of Skills.
 
 For short boot windows, let the Host interrupt U-Boot and verify the prompt. Export a diagnostic ZIP with optional raw bytes when investigating failures. [U-Boot and diagnostic workflow](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
@@ -234,7 +234,9 @@ Press Enter to select HTTP, then reload the detected clients (Codex, Claude Code
 
 The default HTTP Host listens on `127.0.0.1:37099` and requires a token. Use TLS and restrict access for [LAN connections](docs/getting-started/mcp-server.md#listen-on-a-lan).
 
-## Debug two boards in parallel
+## Isolate sessions with separate Hosts
+
+One Host is enough to debug several boards at once. To keep each project’s sessions separate, run a local MCP Host on a different port for each project. These Hosts can still share configuration and credentials. Separate ports alone do not restrict access.
 
 ```mermaid
 %%{init: {'flowchart': {'wrappingWidth': 320}}}%%

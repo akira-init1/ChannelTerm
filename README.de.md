@@ -10,9 +10,9 @@ ChannelTerm lässt Sie und Ihren KI-Client ein echtes serielles oder SSH-Termina
 > sind das englische [README](README.md), der aktuelle Quellcode und `channelterm --help`
 > maßgeblich.
 
-[Installation und Deinstallation](#installation-und-deinstallation) · [Schnellstart](#schnellstart) · [KI-Client einrichten (optional)](#ki-client-einrichten-optional) · [Zwei Boards parallel debuggen](#zwei-boards-parallel-debuggen) · [Dateiübertragung](#dateiübertragung) · [Remote-Debugging mit GDB](#remote-debugging-mit-gdb)
+[Mehrere Boards auf einem Host debuggen](#mehrere-boards-auf-einem-host-debuggen) · [Installation und Deinstallation](#installation-und-deinstallation) · [Schnellstart](#schnellstart) · [KI-Client einrichten (optional)](#ki-client-einrichten-optional) · [Sitzungen mit getrennten Hosts isolieren](#sitzungen-mit-getrennten-hosts-isolieren) · [Dateiübertragung](#dateiübertragung) · [Remote-Debugging mit GDB](#remote-debugging-mit-gdb)
 
-## Warum ChannelTerm?
+## Mehrere Boards auf einem Host debuggen
 
 Ein Host verwaltet fünf unabhängige Sitzungen für vier Geräte. Sie und die KI können `SSH-1` gemeinsam nutzen, während die serielle Konsole (`SER-1`) von Gerät A geöffnet bleibt.
 
@@ -61,7 +61,7 @@ Jeder Client liest unabhängig; die KI verbraucht keine Ausgabe, die Sie beobach
 
 - **Linux-Programme debuggen:** mit verwaltetem GDB, serieller Brücke oder Netzwerk-GDB.
 - **Dateien übertragen:** über die gemeinsame serielle Session mit SHA-256-Prüfung oder über eigene SFTP/SCP-Verbindungen.
-- **[Projekte trennen](#zwei-boards-parallel-debuggen)** – Verwalten Sie die seriellen und SSH-Sitzungen jedes Boards auf einem eigenen lokalen MCP-Host.
+- **[Projekte trennen](#sitzungen-mit-getrennten-hosts-isolieren)** – Verwalten Sie die seriellen und SSH-Sitzungen jedes Boards auf einem eigenen lokalen MCP-Host.
 - Mit denselben Skills auf mehreren Hosts [das richtige Gerät auswählen](#wie-die-ki-ein-gerät-auswählt).
 
 Bei kurzen Boot-Zeitfenstern kann der Host U-Boot unterbrechen und die Eingabeaufforderung prüfen. Exportieren Sie zur Fehleranalyse ein Diagnose-ZIP, optional mit Rohbytes. [U-Boot und Diagnose](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
@@ -234,7 +234,9 @@ Wählen Sie HTTP mit der Eingabetaste und laden Sie die erkannten Clients neu (C
 
 Der Standard-Host lauscht auf `127.0.0.1:37099` und erfordert ein Token. Sichern Sie [LAN-Verbindungen](docs/getting-started/mcp-server.md#listen-on-a-lan) mit TLS und Zugriffsbeschränkungen.
 
-## Zwei Boards parallel debuggen
+## Sitzungen mit getrennten Hosts isolieren
+
+Ein Host genügt, um mehrere Boards gleichzeitig zu debuggen. Um die Sitzungen pro Projekt zu trennen, starten Sie für jedes Projekt einen lokalen MCP-Host auf einem eigenen Port. Die Hosts können weiterhin Konfiguration und Zugangsdaten gemeinsam nutzen. Verschiedene Ports allein beschränken den Zugriff nicht.
 
 ```mermaid
 %%{init: {'flowchart': {'wrappingWidth': 320}}}%%
