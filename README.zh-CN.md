@@ -9,7 +9,7 @@ ChannelTerm 让你和 AI 客户端共享真实的串口或 SSH 终端：读取�
 > 本文是简体中文入口。行为、参数和兼容性以英文 [README](README.md)、当前源码及
 > `channelterm --help` 为准。
 
-[多板同时调试（单 Host）](#多板同时调试单-host) · [安装与卸载](#安装与卸载) · [快速开始](#快速开始) · [接入 AI 客户端（可选）](#接入-ai-客户端可选) · [多板隔离调试（多 Host）](#多板隔离调试多-host) · [文件传输](#文件传输) · [使用 GDB 远程调试](#使用-gdb-远程调试)
+[多板同时调试（单 Host）](#多板同时调试单-host) · [安装与卸载](#安装与卸载) · [快速开始](#快速开始) · [⭐ 接入 AI 客户端](#ai-client) · [多板隔离调试（多 Host）](#多板隔离调试多-host) · [文件传输](#文件传输) · [使用 GDB 远程调试](#使用-gdb-远程调试)
 
 ## 多板同时调试（单 Host）
 
@@ -188,6 +188,30 @@ SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 
 只想自己使用时，运行 `cterm ssh root@192.0.2.8 --private`，其他客户端无法加入。
 
+### 退出、保留和重新接入
+
+按 `Ctrl+]` 打开菜单，再按 `q` 离开。
+
+**想把连接留给 Agent？** 按 `Ctrl+]` 打开菜单，用 `k` 切换到 `Keep: On`，再按 `q`。回来后运行 `cterm list -i`，用 ↑↓ 选中会话，按 Enter 接入。列表里按 `k` 切换保留，按 `x` 再按 `y` 为所有人关闭会话，按 `q` 退出列表。
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 查看当前 Host 为什么还在运行 | `cterm mcp status` 或 `cterm mcp status --watch` |
+| 查看下次启动的设置 | `cterm mcp config show` |
+| 只保留当前会话，或取消保留 | `cterm keep SER-1` 或 `cterm unkeep SER-1` |
+| 给自己留 30 秒重新接入 | `cterm mcp config set idle-timeout 30` |
+| 按需启动的 Host 上，Agent 新开的会话在终端接入前默认空闲 300 秒回收 | `cterm mcp config set agent-idle-timeout 300` |
+| 以后退出窗口时都保留连接 | `cterm mcp config set keep-detached true` |
+| 恢复自动回收（默认） | `cterm mcp config set keep-detached false` |
+| 空闲后立即回收（默认 0 秒） | `cterm mcp config set idle-timeout 0` |
+
+- **v0.5.0** 最后一个窗口退出后，Host 和会话继续运行。串口仍被占用，SSH 保持连接。
+- **v0.6.0** 按需启动的 Host 默认在最后一个窗口退出时立即释放串口或断开 SSH，空了就自动退出。有任务时，按 `Ctrl+] q` 会提示你再按 `q` 断开、按 `k` 保留并离开，或按 `Esc` 取消。直接关窗口不会提示，未保留的任务可能中断。
+
+`idle-timeout` 指会话空闲后再等多少秒。`0`（默认）表示立即回收，`30` 表示等 30 秒，期间可重新接入。配置在下次启动 Host 时生效。手动启动和系统自启的 Host 会常驻。
+
+[会话管理 (`cterm list --interactive`)](docs/reference/cli.md#list) · [回收设置](docs/reference/configuration.md#automatic-host-lifetime)
+
 ### 从另一个终端加入
 
 先用 `cterm list` 查看实际编号，也可以直接复制连接后显示的 `Attach:` 命令。下面两条命令任选一条。
@@ -206,6 +230,8 @@ Ctrl+] b    更改串口波特率，确认后立即生效，不自动保存
 Ctrl+] e    选择当前窗口的字符编码
 Ctrl+] n    仅修改当前会话的别名
 Ctrl+] s    预览并将当前连接保存到 config.toml
+Ctrl+] k    切换临时保留
+Ctrl+] x    确认后为所有人关闭当前会话
 Ctrl+] q    退出当前窗口
 Ctrl+] ?    显示本地转义帮助
 ```
@@ -214,7 +240,22 @@ Ctrl+] ?    显示本地转义帮助
 
 覆盖配置或修改共享串口波特率时，按 `y` 确认，按 Esc 取消，回车会停留在确认页。`Unavailable` 表示当前无法核对配置。
 
-## 接入 AI 客户端（可选）
+### 后台常驻与开机自启
+
+| 模式 | 适用场景 | 怎么启动 |
+| --- | --- | --- |
+| 按需启动（默认） | 偶尔调试，空闲后自动退出 | 直接连接串口或 SSH |
+| 后台常驻 | 现在启动，关掉终端后 Agent 也能接入 | Host 未运行时，执行 `cterm mcp start` |
+| 登录自启 | 每次登录电脑后自动启动 | `cterm mcp autostart enable` |
+| 开机自启 | 无人值守，开机后无需登录 | `cterm mcp autostart enable --boot` |
+
+用 `cterm mcp status` 查看运行状态，用 `cterm mcp stop` 停止 Host 及其所有会话。
+
+先运行 `cterm install`，再选一种自启方式。把 `enable` 换成 `status` 可查看设置，换成 `disable` 可取消自启。[开机自启需要管理员权限](docs/reference/cli.md#host-autostart)。
+
+<a id="ai-client"></a>
+
+## ⭐ 接入 AI 客户端
 
 ```bash
 cterm init --mcp
@@ -301,7 +342,7 @@ cterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-运行 `cterm mcp --stop`，选择 `127.0.0.1:37999`，核对剩余会话后确认。也可直接运行 `cterm mcp --stop --endpoint 37999`，两种方式任选一种。A 保持在线。`Ctrl+] q` 只离开当前共享窗口。
+运行 `cterm mcp --stop`，选择 `127.0.0.1:37999`，核对剩余会话后确认。也可直接运行 `cterm mcp --stop --endpoint 37999`，两种方式任选一种。A 保持在线。
 
 自动发现仅限支持管理的本机 Host。各自的会话、编号和历史独立，同一账号仍可能共用令牌、密钥和配置。端口分开不能限制设备访问权限。 [本机 Host 管理](docs/reference/cli.md#local-host-management)
 

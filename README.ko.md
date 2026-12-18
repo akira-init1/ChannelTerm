@@ -9,7 +9,7 @@ ChannelTerm은 사용자와 AI 클라이언트가 실제 직렬 또는 SSH 터�
 > 이 문서는 한국어 안내 문서입니다. 동작, 옵션, 호환성에 관한 기준은 영문
 > [README](README.md), 현재 소스 코드와 `channelterm --help`입니다.
 
-[하나의 Host에서 여러 보드 동시 디버깅](#하나의-host에서-여러-보드-동시-디버깅) · [설치 및 제거](#설치-및-제거) · [빠른 시작](#빠른-시작) · [AI 클라이언트 연결(선택 사항)](#ai-클라이언트-연결선택-사항) · [여러 Host로 세션 분리](#여러-host로-세션-분리) · [파일 전송](#파일-전송) · [GDB 원격 디버깅](#gdb-원격-디버깅)
+[하나의 Host에서 여러 보드 동시 디버깅](#하나의-host에서-여러-보드-동시-디버깅) · [설치 및 제거](#설치-및-제거) · [빠른 시작](#빠른-시작) · [⭐ AI 클라이언트 연결](#ai-client) · [여러 Host로 세션 분리](#여러-host로-세션-분리) · [파일 전송](#파일-전송) · [GDB 원격 디버깅](#gdb-원격-디버깅)
 
 ## 하나의 Host에서 여러 보드 동시 디버깅
 
@@ -188,6 +188,30 @@ SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 
 `cterm ssh root@192.0.2.8 --private`로 연 비공개 셸에는 다른 클라이언트가 참여할 수 없습니다.
 
+### 세션 나가기, 유지 및 다시 연결
+
+`Ctrl+]`로 메뉴를 열고 `q`를 눌러 나갑니다.
+
+**Agent에게 연결을 넘기려면** `Ctrl+]`를 누르고 `k`로 `Keep: On`을 확인한 뒤 `q`를 누릅니다. 돌아올 때는 `cterm list -i`를 실행하고 ↑↓로 세션을 선택한 뒤 Enter를 누릅니다. 목록에서 `k`는 유지 전환, `x`는 확인 후 모든 사용자의 연결 종료, `q`는 목록 종료입니다.
+
+| 목적 | 명령 |
+| --- | --- |
+| 현재 Host가 계속 실행되는 이유 확인 | `cterm mcp status` 또는 `cterm mcp status --watch` |
+| 다음 시작 시 적용할 설정 확인 | `cterm mcp config show` |
+| 한 세션만 유지하거나 해제 | `cterm keep SER-1` 또는 `cterm unkeep SER-1` |
+| 다시 연결할 시간 30초 확보 | `cterm mcp config set idle-timeout 30` |
+| 필요할 때 시작된 모든 Host에서 Agent가 연 세션에 터미널이 처음 접속하기 전까지의 유휴 시간 (기본 300초) | `cterm mcp config set agent-idle-timeout 300` |
+| 분리한 세션 항상 유지 | `cterm mcp config set keep-detached true` |
+| 분리 후 자동 정리 복원(기본값) | `cterm mcp config set keep-detached false` |
+| 대기 시간을 0초로 복원(기본값) | `cterm mcp config set idle-timeout 0` |
+
+- **v0.5.0** 마지막 창이 나가도 Host와 세션은 계속 실행됩니다. 직렬 포트는 사용 중인 상태로 남고 SSH 연결도 유지됩니다.
+- **v0.6.0** 기본적으로 마지막 창을 나가면 즉시 포트가 해제되거나 SSH 연결이 끊깁니다. 필요할 때 시작한 Host는 남은 세션과 작업이 없으면 종료됩니다. 작업 중에는 `Ctrl+] q`를 누른 뒤 `q`로 연결을 끊거나, `k`로 연결을 유지하고 나가거나, `Esc`로 취소할 수 있습니다. 창을 바로 닫으면 확인 없이 Keep이 꺼진 작업이 중단될 수 있습니다.
+
+`idle-timeout`은 세션이 유휴 상태가 된 뒤 기다릴 시간(초)입니다. `0`(기본값)이면 즉시 종료하고 `30`이면 30초 동안 다시 연결할 수 있습니다. 설정은 다음 Host 시작 시 적용됩니다. 수동으로 시작하거나 로그인 또는 부팅 시 시작한 Host는 계속 실행됩니다.
+
+[세션 관리 (`cterm list --interactive`)](docs/reference/cli.md#list) · [정리 설정](docs/reference/configuration.md#automatic-host-lifetime)
+
 ### 다른 터미널에서 참여
 
 `cterm list`의 실제 세션 번호를 사용하거나 화면에 표시된 `Attach:` 명령을 복사하세요. 아래 두 명령 중 하나를 선택하세요.
@@ -206,6 +230,8 @@ Ctrl+] b    시리얼 포트 속도 변경 (확인 즉시 적용, 자동 저장 
 Ctrl+] e    현재 창의 문자 인코딩 선택
 Ctrl+] n    현재 세션의 별칭만 변경
 Ctrl+] s    현재 연결을 확인하고 config.toml에 저장
+Ctrl+] k    임시 유지 전환
+Ctrl+] x    모든 사용자의 세션 종료 확인
 Ctrl+] q    이 창만 닫기
 Ctrl+] ?    로컬 이스케이프 도움말 표시
 ```
@@ -214,7 +240,22 @@ Ctrl+] ?    로컬 이스케이프 도움말 표시
 
 프로필을 덮어쓰거나 공유 포트의 보드 레이트를 변경할 때 `y`로 확인하고 Esc로 취소합니다. Enter를 누르면 확인 화면이 유지됩니다. `Unavailable`은 프로필을 확인할 수 없다는 뜻입니다.
 
-## AI 클라이언트 연결(선택 사항)
+### Host 백그라운드 실행 및 자동 시작
+
+| 모드 | 사용 상황 | 시작 방법 |
+| --- | --- | --- |
+| 필요할 때 시작(기본값) | 가끔 디버깅하고 사용하지 않을 때 자동 종료 | 직렬 포트 또는 SSH로 연결 |
+| 백그라운드 실행 | 터미널을 닫아도 Agent가 접속할 수 있게 유지 | Host가 꺼져 있을 때 `cterm mcp start` |
+| 로그인 시 시작 | 로그인할 때마다 자동 시작 | `cterm mcp autostart enable` |
+| 부팅 시 시작 | 로그인 없이 무인으로 운영 | `cterm mcp autostart enable --boot` |
+
+`cterm mcp status`로 실행 상태를 확인하고 `cterm mcp stop`으로 Host와 모든 세션을 종료합니다.
+
+먼저 `cterm install`을 실행한 뒤 자동 시작 방식 하나를 선택하세요. `enable`을 `status`로 바꾸면 설정을 확인하고 `disable`로 바꾸면 자동 시작을 해제합니다. [부팅 시 자동 시작에는 관리자 권한이 필요합니다](docs/reference/cli.md#host-autostart).
+
+<a id="ai-client"></a>
+
+## ⭐ AI 클라이언트 연결
 
 ```bash
 cterm init --mcp
@@ -301,7 +342,7 @@ cterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-`cterm mcp --stop`에서 `127.0.0.1:37999`를 선택한 뒤 남은 세션을 확인하고 중지합니다. 대신 `cterm mcp --stop --endpoint 37999`를 실행해도 됩니다. A는 계속 작동합니다. `Ctrl+] q`는 현재 공유 창에서만 나갑니다.
+`cterm mcp --stop`에서 `127.0.0.1:37999`를 선택한 뒤 남은 세션을 확인하고 중지합니다. 대신 `cterm mcp --stop --endpoint 37999`를 실행해도 됩니다. A는 계속 작동합니다.
 
 관리 가능한 로컬 Host만 검색합니다. 세션, 번호, 기록은 분리되지만 같은 계정은 토큰, 키, 설정을 공유할 수 있습니다. 포트를 나눠도 장치 접근 권한은 분리되지 않습니다. [로컬 Host 관리](docs/reference/cli.md#local-host-management)
 

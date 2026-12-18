@@ -167,7 +167,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		return runDiagnostics(ctx, args[1:], output)
 	}
 	if len(args) > 0 && args[0] == "list" {
-		return runList(ctx, args[1:], output)
+		return runListWithInput(ctx, args[1:], input, output)
 	}
 	if len(args) > 0 && args[0] == "gdb-list" {
 		return runGDBList(ctx, args[1:], output, listMCPBridges)
@@ -203,7 +203,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "  help    Show this help message")
 		fmt.Fprintln(output, "  init    Configure supported MCP clients")
 		fmt.Fprintln(output, "  install Install ChannelTerm for the current user")
-		fmt.Fprintln(output, "  list    List local devices, saved profiles, and MCP sessions")
+		fmt.Fprintln(output, "  list    List devices, profiles and sessions (-i manages shared Sessions)")
 		fmt.Fprintln(output, "  mcp     Start the Session Host MCP server")
 		fmt.Fprintln(output, "  rsp-client Connect external GDB to an authenticated RSP bridge")
 		fmt.Fprintln(output, "  serial  List local ports and saved profiles, or open a shared or private serial port")
@@ -485,6 +485,7 @@ func serveMCPCommand(ctx context.Context, args []string, input io.Reader, output
 		fmt.Fprintln(output, "       channelterm mcp --transport stdio --shared [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "       channelterm mcp --stop [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "       channelterm mcp start|stop|restart|status|doctor [--endpoint ADDRESS]")
+		fmt.Fprintln(output, "       channelterm mcp status --watch")
 		fmt.Fprintln(output, "       channelterm mcp list   (list, status and doctor accept --json)")
 		fmt.Fprintln(output, "       channelterm mcp config show [--json] | config set idle-timeout|agent-idle-timeout|keep-detached|listen|path VALUE")
 		fmt.Fprintln(output, "       channelterm mcp autostart enable|disable|status [--boot] [--json]")
@@ -492,7 +493,7 @@ func serveMCPCommand(ctx context.Context, args []string, input io.Reader, output
 		fmt.Fprintln(output, "On-demand Hosts disconnect on last window exit by default (idle-timeout 0), even during work.")
 		fmt.Fprintln(output, "Removing Keep after the last window exits follows the same policy.")
 		fmt.Fprintln(output, "On any on-demand Host, Agent-opened Sessions use agent-idle-timeout (default 300 seconds) until a terminal joins.")
-		fmt.Fprintln(output, "Use keep before detaching to keep one Session. Config changes apply to the next Host.")
+		fmt.Fprintln(output, "Use Ctrl+] k before detaching to keep one Session. Ctrl+] q warns about active work. Config changes apply to the next Host.")
 		fmt.Fprintln(output, "Start a Model Context Protocol server over standard I/O or Streamable HTTP.")
 		fmt.Fprintln(output, "HTTP defaults to 127.0.0.1:37099/mcp and should only be exposed on a trusted network.")
 		fmt.Fprintln(output, "HTTP 401 Unauthorized: check the selected Host and its Bearer token in the MCP client.")

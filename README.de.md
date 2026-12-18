@@ -10,7 +10,7 @@ ChannelTerm lässt Sie und Ihren KI-Client ein echtes serielles oder SSH-Termina
 > sind das englische [README](README.md), der aktuelle Quellcode und `channelterm --help`
 > maßgeblich.
 
-[Mehrere Boards auf einem Host debuggen](#mehrere-boards-auf-einem-host-debuggen) · [Installation und Deinstallation](#installation-und-deinstallation) · [Schnellstart](#schnellstart) · [KI-Client einrichten (optional)](#ki-client-einrichten-optional) · [Sitzungen mit getrennten Hosts isolieren](#sitzungen-mit-getrennten-hosts-isolieren) · [Dateiübertragung](#dateiübertragung) · [Remote-Debugging mit GDB](#remote-debugging-mit-gdb)
+[Mehrere Boards auf einem Host debuggen](#mehrere-boards-auf-einem-host-debuggen) · [Installation und Deinstallation](#installation-und-deinstallation) · [Schnellstart](#schnellstart) · [⭐ KI-Client einrichten](#ai-client) · [Sitzungen mit getrennten Hosts isolieren](#sitzungen-mit-getrennten-hosts-isolieren) · [Dateiübertragung](#dateiübertragung) · [Remote-Debugging mit GDB](#remote-debugging-mit-gdb)
 
 ## Mehrere Boards auf einem Host debuggen
 
@@ -189,6 +189,30 @@ Mit `--label imx6ull` erscheint ein Name vor der Sitzungsreferenz. Um das SSH-Zi
 
 Mit `cterm ssh root@192.0.2.8 --private` öffnen Sie eine private Shell, der andere Clients nicht beitreten können.
 
+### Sitzung verlassen, behalten und wieder öffnen
+
+Öffnen Sie das Menü mit `Ctrl+]` und trennen Sie das Fenster mit `q`.
+
+**Soll ein Agent die Verbindung übernehmen?** Drücken Sie `Ctrl+]`, schalten Sie mit `k` auf `Keep: On` und drücken Sie `q`. Mit `cterm list -i` wählen Sie die Sitzung über ↑↓ aus und treten mit Enter wieder bei. In der Liste schaltet `k` die Aufbewahrung um, `x` schließt nach Bestätigung für alle und `q` verlässt die Liste.
+
+| Ziel | Befehl |
+| --- | --- |
+| Grund für den Weiterbetrieb des Hosts prüfen | `cterm mcp status` oder `cterm mcp status --watch` |
+| Einstellungen für den nächsten Start anzeigen | `cterm mcp config show` |
+| Eine Sitzung behalten oder freigeben | `cterm keep SER-1` oder `cterm unkeep SER-1` |
+| 30 Sekunden zum erneuten Beitritt lassen | `cterm mcp config set idle-timeout 30` |
+| Leerlauf für vom Agenten geöffnete Sitzungen auf jedem bei Bedarf gestarteten Host bis zum ersten Terminalzugriff (Standard 300 Sekunden) | `cterm mcp config set agent-idle-timeout 300` |
+| Getrennte Sitzungen immer behalten | `cterm mcp config set keep-detached true` |
+| Sitzungen nach dem Trennen wieder automatisch schließen (Standard) | `cterm mcp config set keep-detached false` |
+| Wartezeit auf 0 Sekunden zurücksetzen (Standard) | `cterm mcp config set idle-timeout 0` |
+
+- **v0.5.0** Nach dem Trennen des letzten Fensters laufen Host und Sitzung weiter. Der serielle Port bleibt belegt oder die SSH-Verbindung bleibt offen.
+- **v0.6.0** Standardmäßig gibt der bei Bedarf gestartete Host beim Schließen des letzten Fensters sofort den Port frei oder trennt SSH und beendet sich, wenn nichts mehr läuft. Bei laufenden Aufgaben bietet `Ctrl+] q` drei Optionen. `q` trennt die Verbindung, `k` behält sie beim Verlassen bei und `Esc` bricht ab. Direktes Schließen überspringt die Warnung und kann ohne Keep Aufgaben unterbrechen.
+
+`idle-timeout` legt die Wartezeit ab Beginn der Inaktivität fest. Bei `0` (Standard) wird die Sitzung sofort geschlossen. Bei `30` bleiben 30 Sekunden zum erneuten Beitritt. Änderungen gelten ab dem nächsten Host-Start. Manuell oder bei Anmeldung oder Systemstart gestartete Hosts bleiben aktiv.
+
+[Sitzungen verwalten (`cterm list --interactive`)](docs/reference/cli.md#list) · [Einstellungen](docs/reference/configuration.md#automatic-host-lifetime)
+
 ### In einem weiteren Terminal beitreten
 
 Verwenden Sie die Kennungen aus `cterm list` oder kopieren Sie den angezeigten Befehl unter `Attach:`. Wählen Sie eine der beiden Varianten.
@@ -207,6 +231,8 @@ Ctrl+] b    Baudrate nach Bestätigung sofort ändern, ohne zu speichern
 Ctrl+] e    Zeichenkodierung für dieses Fenster auswählen
 Ctrl+] n    Nur den Alias der laufenden Sitzung ändern
 Ctrl+] s    Verbindung prüfen und in config.toml speichern
+Ctrl+] k    Sitzung vorübergehend behalten
+Ctrl+] x    Schließen für alle bestätigen
 Ctrl+] q    Dieses Fenster trennen
 Ctrl+] ?    Lokale Hilfe zu Escape-Befehlen anzeigen
 ```
@@ -215,7 +241,22 @@ Bei einer Verbindung ohne Alias drücken Sie `Ctrl+] s`, geben bei `Alias>` den 
 
 Beim Überschreiben eines Profils oder Ändern der gemeinsamen Baudrate bestätigt `y` die Änderung, Esc bricht ab. Die Eingabetaste lässt die Vorschau geöffnet. `Unavailable` bedeutet, dass das Profil nicht geprüft werden konnte.
 
-## KI-Client einrichten (optional)
+### Host im Hintergrund und Autostart
+
+| Modus | Einsatz | Start |
+| --- | --- | --- |
+| Bei Bedarf (Standard) | Gelegentliches Debuggen mit automatischem Beenden bei Inaktivität | Seriell oder per SSH verbinden |
+| Im Hintergrund | Ein Agent soll sich auch nach dem Schließen des Terminals verbinden können | Bei gestopptem Host `cterm mcp start` |
+| Bei Anmeldung | Automatisch bei jeder Anmeldung starten | `cterm mcp autostart enable` |
+| Beim Systemstart | Unbeaufsichtigt ohne Anmeldung starten | `cterm mcp autostart enable --boot` |
+
+Mit `cterm mcp status` prüfen Sie den laufenden Host. Mit `cterm mcp stop` beenden Sie ihn und alle Sitzungen.
+
+Führen Sie zuerst `cterm install` aus und wählen Sie einen Autostartmodus. Ersetzen Sie `enable` durch `status` zum Prüfen oder `disable` zum Deaktivieren. [Der Start beim Hochfahren erfordert Administratorrechte](docs/reference/cli.md#host-autostart).
+
+<a id="ai-client"></a>
+
+## ⭐ KI-Client einrichten
 
 ```bash
 cterm init --mcp
@@ -302,7 +343,7 @@ cterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-Wählen Sie in `cterm mcp --stop` die Adresse `127.0.0.1:37999`, prüfen Sie die übrigen Sitzungen und bestätigen Sie. Alternativ verwenden Sie `cterm mcp --stop --endpoint 37999`. A bleibt aktiv. `Ctrl+] q` verlässt nur das aktuelle gemeinsame Fenster.
+Wählen Sie in `cterm mcp --stop` die Adresse `127.0.0.1:37999`, prüfen Sie die übrigen Sitzungen und bestätigen Sie. Alternativ verwenden Sie `cterm mcp --stop --endpoint 37999`. A bleibt aktiv.
 
 Nur verwaltbare lokale Hosts werden erkannt. Sitzungen, Nummern und Verlauf sind getrennt. Dasselbe Konto kann Token, Schlüssel und Einstellungen teilen. Getrennte Ports beschränken keine Geräteberechtigungen. [Lokale Hosts verwalten](docs/reference/cli.md#local-host-management)
 

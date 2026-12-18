@@ -171,11 +171,16 @@ The device name, Session reference and configuration path vary by system.
 
  [f] Files       Send / Receive
  [t] Prompt time Off
+ [k] Keep        OFF
+ [x] Close       For all clients
  ──────────────────────────────────────────────────────
  [?] Help    [q] Detach    [Esc] Back
 
  ChannelTerm>
 ```
+
+On the last window, `Ctrl+] q` can prompt before interrupting an active task.
+See [detach and Keep](../reference/cli.md#local-host-management).
 
 Press `s`. If there is no usable alias, type a name such as `imx6ull`
 at the prompt. Press Enter to review it.

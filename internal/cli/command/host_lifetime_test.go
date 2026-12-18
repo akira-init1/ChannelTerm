@@ -562,6 +562,41 @@ func TestLastTerminalCancelsOnlyItsSession(t *testing.T) {
 	}
 }
 
+func TestBusyCommandMenuStaysLocal(t *testing.T) {
+	ctx, _, h, record, _ := testLocalHost(t, config.Host{}, "alpha")
+	leave, ok := h.terminal("alpha")
+	if !ok {
+		t.Fatal("no terminal")
+	}
+	defer leave()
+	if _, err := h.app.AcquireLease("alpha", "command", app.LeaseTypeTerminal); err != nil {
+		t.Fatal(err)
+	}
+	view, err := inspectHost(ctx, record.endpoint())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, out, remote := menuFixture(t)
+	d.menu.info.private = false
+	d.menu.info.management = &view
+	d.menu.info.endpoint = record.endpoint()
+	d.menu.info.id = "alpha"
+	d.terminal = &activeTerminalCommandAttachSession{active: true}
+	d.stopAttach = func() {}
+	if !d.dispatch([]byte("discard\x1d]")) || !d.menu.active || remote.Len() != 0 {
+		t.Fatal("sent input while busy")
+	}
+	if !d.dispatch([]byte("q")) || !strings.Contains(out.String(), "Active task") {
+		t.Fatal("no warning")
+	}
+	if !d.handleMenuInput([]byte("q"), false) || !d.handleMenuInput([]byte("k"), false) || h.info().Usage["alpha"].Kept {
+		t.Fatal("queued input approved a decision")
+	}
+	if d.dispatch([]byte("k")) || !h.info().Usage["alpha"].Kept || remote.Len() != 0 {
+		t.Fatal("keep failed")
+	}
+}
+
 func TestAgentIdleLimit(t *testing.T) {
 	custom, human := 12, 15
 	for _, test := range []struct {

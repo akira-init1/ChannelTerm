@@ -213,7 +213,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	flags.Usage = func() {
 		writeAttachTargetUsage(output)
 		fmt.Fprintln(output, "Ctrl+] opens the local menu. Use e for text encoding, n to rename, s to review and save, and Esc to return.")
-		fmt.Fprintln(output, "For serial connections, use b to choose a preset or custom baud rate.")
+		fmt.Fprintln(output, "For serial connections, use b to choose a preset or custom baud rate. On a managed Host, k toggles Keep and x reviews a shared close.")
 		fmt.Fprintln(output, "Press y to apply a shared baud change or overwrite a profile. Esc cancels.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "For compatibility, flags may also precede an existing SESSION reference.")
@@ -260,9 +260,21 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 			_ = terminalConn.Close()
 		}
 	}()
+	var menu *terminalMenu
+	terminalOutput := output
 	defer func() {
 		if closeErr := attached.Close(); closeErr != nil && err == nil {
 			err = fmt.Errorf("detach session %q: %w", sessionID, closeErr)
+		}
+		// Cancel the local read loops before closing the shared channel.
+		if menu != nil && menu.closeRequested.Load() {
+			opCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer stop()
+			if closeErr := changeSession(opCtx, *menu.info.management, menu.info.id, "close"); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			} else {
+				fmt.Fprintln(terminalOutput, "Closed "+menu.info.reference)
+			}
 		}
 	}()
 	// Only interactive attachments hold a terminal registration. File clients
@@ -329,7 +341,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 		return nil
 	}
 	promptTimestamps := newPromptTimestampRenderer(writeRenderedTerminal, terminalOutputFlusher(renderer), time.Now)
-	menu := newTerminalMenu(output, &outputMu, promptTimestamps)
+	menu = newTerminalMenu(output, &outputMu, promptTimestamps)
 	writeLocalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()

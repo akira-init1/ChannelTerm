@@ -240,6 +240,11 @@ func (d *attachInputDispatcher) dispatch(data []byte) bool {
 		return d.menuKeys(data)
 	}
 	if d.terminalCommandInputActive() {
+		if d.mode == attachInputModeAttach && d.menu != nil && d.menu.info.management != nil {
+			if i := bytes.IndexByte(data, interactive.DefaultEscapeByte); i >= 0 {
+				return d.dispatchAttach(data[i:])
+			}
+		}
 		return d.ignoreTerminalCommandInput()
 	}
 	d.commandInputIgnoredAnnounced = false

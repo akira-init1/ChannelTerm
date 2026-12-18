@@ -22,6 +22,7 @@ import (
 type terminalMenu struct {
 	display                      *connectionDisplay
 	reviewShown                  atomic.Bool
+	closeRequested               atomic.Bool
 	reviewReady                  time.Time
 	skipLineFeed                 bool
 	info                         connectionInfo
@@ -86,6 +87,18 @@ func (m *terminalMenu) setEncoding(item *terminalEncoding) error {
 
 func (m *terminalMenu) open(ctx context.Context) error {
 	m.active = true
+	if m.info.management != nil {
+		view, err := inspectHost(ctx, m.info.endpoint)
+		if err != nil || view.Record != m.info.management.Record || view.Runtime == nil {
+			m.home("Cannot verify this Host. Reattach before managing the Session.")
+			return m.draw()
+		}
+		m.info.management = &view
+		m.info.kept = view.Runtime.Usage[m.info.id].Kept
+		if err := m.display.SetTarget(m.info.fields().Target); err != nil {
+			return err
+		}
+	}
 	if err := m.refreshBaud(ctx); err != nil {
 		m.home(err.Error())
 	} else {
@@ -121,7 +134,7 @@ func (m *terminalMenu) done(message string) {
 }
 
 func (m *terminalMenu) confirming() bool {
-	return m.input.Page == interactive.MenuSave || m.input.Page == interactive.MenuConfirmBaud
+	return m.input.Page == interactive.MenuConfirmClose || m.input.Page == interactive.MenuConfirmDetach || m.input.Page == interactive.MenuSave || m.input.Page == interactive.MenuConfirmBaud
 }
 
 func (m *terminalMenu) close() error {
@@ -229,7 +242,14 @@ func (d *attachInputDispatcher) handleMenuInput(data []byte, allowConfirmation b
 	for i, key := range data {
 		page := m.input.Page
 		action := m.input.Key(key)
-		if !allowConfirmation && wasConfirming && (action == 's' || action == 'b') {
+		if !allowConfirmation && wasConfirming && (action == 's' || action == 'b' || action == 'X' || action == 'Q' || action == 'K') {
+			break
+		}
+		// Local exit controls remain available during an Agent command. Never
+		// forward a literal escape, Ctrl+C or a settings change into that command.
+		if d.terminalCommandInputActive() && (action != 0 || page != m.input.Page) && action != 0x1b &&
+			action != 'q' && action != 'Q' && action != 'k' && action != 'K' && action != 'x' && action != 'X' {
+			m.home("Command running. Use q to detach or k to keep.")
 			break
 		}
 		if page == interactive.MenuHome && m.input.Page == interactive.MenuBaud {
@@ -266,7 +286,65 @@ func (d *attachInputDispatcher) handleMenuInput(data []byte, allowConfirmation b
 				return true
 			}
 			m.home("")
-		case 'q':
+		case 'k', 'x', 'X':
+			if m.info.management == nil {
+				m.notice = "Requires a managed local Host"
+				break
+			}
+			if action == 'x' {
+				m.input.Page = interactive.MenuConfirmClose
+				break
+			}
+			if action == 'X' {
+				if !m.reviewShown.Load() {
+					m.home("Expand window to review before closing")
+					break
+				}
+				m.closeRequested.Store(true)
+				_ = m.close()
+				d.cancelAttach()
+				return false
+			}
+			verb := "keep"
+			if m.info.kept {
+				verb = "unkeep"
+			}
+			if err := changeSession(d.ctx, *m.info.management, m.info.id, verb); err != nil {
+				m.home(err.Error())
+				break
+			}
+			m.info.kept = !m.info.kept
+			if err := m.display.SetTarget(m.info.fields().Target); err != nil {
+				d.cancelAttach()
+				return false
+			}
+			m.done("Keep: " + onOff(m.info.kept))
+		case 'q', 'Q', 'K':
+			if action == 'q' && m.info.management != nil {
+				// Work or the number of windows may have changed since menu open.
+				v, err := inspectHost(d.ctx, m.info.endpoint)
+				if err != nil || v.Record != m.info.management.Record || v.Runtime == nil {
+					m.home("Cannot verify Host. Retry before detaching.")
+					break
+				}
+				u := v.Runtime.Usage[m.info.id]
+				if v.Runtime.immediate() && !v.Runtime.KeepDetached && !u.Kept && u.Terminals == 1 && u.Busy {
+					m.input.Page = interactive.MenuConfirmDetach
+					break
+				}
+			}
+			if action != 'q' {
+				if !m.reviewShown.Load() || m.info.management == nil {
+					m.home("Expand window to review before detaching")
+					break
+				}
+				if action == 'K' {
+					if err := changeSession(d.ctx, *m.info.management, m.info.id, "keep"); err != nil {
+						m.home(err.Error())
+						break
+					}
+				}
+			}
 			_ = m.close()
 			d.cancelAttach()
 			return false
@@ -396,7 +474,7 @@ func (m *terminalMenu) draw() error {
 	m.reviewShown.Store(false)
 	return m.display.Overlay(func(cols, rows int) string {
 		text, full := view.render(cols, rows)
-		m.reviewShown.Store(full && (view.input.Page == interactive.MenuSave || view.input.Page == interactive.MenuConfirmBaud))
+		m.reviewShown.Store(full && (view.input.Page == interactive.MenuConfirmClose || view.input.Page == interactive.MenuConfirmDetach || view.input.Page == interactive.MenuSave || view.input.Page == interactive.MenuConfirmBaud))
 		return text
 	})
 }
@@ -476,6 +554,16 @@ func (v menuView) render(cols, rows int) (string, bool) {
 		body = []string{field("", "Current", fmt.Sprint(v.info.baud)), "", hot(" [Enter] ") + "Select    " + hot("[Esc] ") + "Back"}
 		prompt = hot(" New baud> ") + v.paint("93", v.input.Choice)
 		compact = prompt
+	case interactive.MenuConfirmDetach:
+		title = "Active task"
+		body = []string{field("", "Session", value(v.info.reference)), field("", "Target", target), "", " Disconnecting may interrupt work."}
+		prompt = " " + hot("[q] ") + "Disconnect   " + hot("[k] ") + "Keep and detach   " + hot("[Esc] ") + "Cancel"
+		compact = " Expand to review or Esc"
+	case interactive.MenuConfirmClose:
+		title = "Close shared Session"
+		body = []string{field("", "Session", value(v.info.reference)), field("", "Target", target), "", " All clients will be disconnected."}
+		prompt = " Close for everyone?  " + hot("[y] ") + "Close    " + hot("[Esc] ") + "Cancel"
+		compact = " Expand to review close. Esc Back"
 	case interactive.MenuConfirmBaud:
 		title = "Change Shared Baud Rate"
 		body = []string{field("", "Port", target), field("", "Baud", fmt.Sprintf("%d -> %d", v.info.baud, v.input.PendingBaud)),
@@ -532,6 +620,9 @@ func (v menuView) render(cols, rows int) (string, bool) {
 	case interactive.MenuHelp:
 		title = "Shortcuts"
 		body = []string{field("e", "Encoding", "←/→ pages, number or name, e=gbk"), field("n", "Alias", "Edit name or type n=NAME"), field("s", "Save", "Review before saving"), field("t", "Time", "Toggle prompt timestamps"), field("", "]", "Send Ctrl+]"), field("q", quit, "Leave this window")}
+		if v.info.management != nil {
+			body = append(body, field("k", "Keep", "Toggle until closed"), field("x", "Close", "Close for all clients"))
+		}
 		if v.info.setBaud != nil {
 			body = append([]string{field("b", "Baud", "Preset, c for custom or b=921600")}, body...)
 		}
@@ -573,6 +664,10 @@ func (v menuView) render(cols, rows int) (string, bool) {
 				body = append(body, field("f", "Files", "Send / Receive"))
 			}
 			body = append(body, field("t", "Prompt time", status(v.timestamps, "On", "Off")))
+			if v.info.management != nil {
+				body = append(body, field("k", "Keep", status(v.info.kept, "ON", "OFF")), field("x", "Close", "For all clients"))
+				compact = " k Keep  x Close " + compact
+			}
 			body = append(body, rule, hot(" [?] ")+"Help    "+hot("[q] ")+quit+"    "+hot("[Esc] ")+"Back")
 		}
 	}

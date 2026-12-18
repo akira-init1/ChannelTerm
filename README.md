@@ -6,7 +6,7 @@
 
 ChannelTerm lets you and your AI client share a live serial or SSH terminal. Read the same device output, follow AI terminal commands, and take turns operating the board. It runs on Windows, Linux, and macOS and connects external AI clients through MCP.
 
-[Debug multiple boards on one Host](#debug-multiple-boards-on-one-host) · [Install and uninstall](#install-and-uninstall) · [Quick start](#quick-start) · [Connect an AI client (optional)](#connect-an-ai-client-optional) · [Isolate sessions with separate Hosts](#isolate-sessions-with-separate-hosts) · [File transfer](#file-transfer) · [Remote debugging with GDB](#remote-debugging-with-gdb)
+[Debug multiple boards on one Host](#debug-multiple-boards-on-one-host) · [Install and uninstall](#install-and-uninstall) · [Quick start](#quick-start) · [⭐ Connect an AI client](#ai-client) · [Isolate sessions with separate Hosts](#isolate-sessions-with-separate-hosts) · [File transfer](#file-transfer) · [Remote debugging with GDB](#remote-debugging-with-gdb)
 
 ## Debug multiple boards on one Host
 
@@ -189,6 +189,30 @@ Use `--label imx6ull` to display a name before the Session reference. To reuse t
 
 For a private shell, run `cterm ssh root@192.0.2.8 --private`. Other clients cannot join it.
 
+### Leave a Session open or release it
+
+Press `Ctrl+]` to open the menu, then `q` to detach.
+
+**Handing the connection to an Agent?** Press `Ctrl+]`, use `k` to turn `Keep: On`, then press `q`. To return, run `cterm list -i`, select the Session with ↑↓ and press Enter. In the list, `k` toggles Keep, `x` asks before closing for everyone and `q` quits the list.
+
+| Goal | Command |
+| --- | --- |
+| See what is keeping the current Host running | `cterm mcp status` or `cterm mcp status --watch` |
+| Check settings for the next Host | `cterm mcp config show` |
+| Keep one Session or remove its protection | `cterm keep SER-1` or `cterm unkeep SER-1` |
+| Allow 30 seconds to reattach | `cterm mcp config set idle-timeout 30` |
+| Agent-opened Sessions on any on-demand Host before a terminal joins (default 300 seconds) | `cterm mcp config set agent-idle-timeout 300` |
+| Always keep detached Sessions | `cterm mcp config set keep-detached true` |
+| Restore automatic cleanup after detach (default) | `cterm mcp config set keep-detached false` |
+| Reset the idle delay to 0 seconds (default) | `cterm mcp config set idle-timeout 0` |
+
+- **v0.5.0** After the last window detaches, the Host and Session keep running. The serial port stays in use or the SSH connection stays open.
+- **v0.6.0** By default, leaving the last window releases the port or disconnects SSH immediately. An empty on-demand Host exits. During active work, `Ctrl+] q` offers `q` to disconnect, `k` to keep and detach, or `Esc` to cancel. Closing the window directly skips the warning and can interrupt work unless Keep is on.
+
+`idle-timeout` sets the delay in seconds after a Session becomes idle. `0` (default) closes it immediately. `30` gives you 30 seconds to reattach. Settings apply to the next Host. Hosts started manually or at login or boot stay running.
+
+[Session controls (`cterm list --interactive`)](docs/reference/cli.md#list) · [Cleanup settings](docs/reference/configuration.md#automatic-host-lifetime)
+
 ### Join from another terminal
 
 Use the references shown by `cterm list` or copy the printed `Attach:` command. The examples below are alternatives.
@@ -207,6 +231,8 @@ Ctrl+] b    Apply the baud rate on confirmation without saving it
 Ctrl+] e    Choose this window's text encoding
 Ctrl+] n    Rename the live Session only
 Ctrl+] s    Review and save this connection to config.toml
+Ctrl+] k    Toggle temporary Keep
+Ctrl+] x    Review close for everyone
 Ctrl+] q    Detach this window
 Ctrl+] ?    Show local escape help
 ```
@@ -215,7 +241,22 @@ To save an unnamed connection, press `Ctrl+] s`, type `imx6ull` at `Alias>` and 
 
 For profile updates and shared baud changes, `y` confirms and Esc cancels. Enter keeps the review open. `Unavailable` means the profile could not be verified.
 
-## Connect an AI client (optional)
+### Running the Host in the background or at startup
+
+| Mode | When to use it | How to start |
+| --- | --- | --- |
+| On demand (default) | Occasional debugging with automatic idle exit | Connect over serial or SSH |
+| Background | Let an Agent connect even after you close the terminal | If the Host is offline, run `cterm mcp start` |
+| At login | Start automatically whenever you sign in | `cterm mcp autostart enable` |
+| At boot | Run unattended before anyone signs in | `cterm mcp autostart enable --boot` |
+
+Use `cterm mcp status` to check the running Host and `cterm mcp stop` to stop it and all its Sessions.
+
+Run `cterm install` first, then choose one startup mode. Replace `enable` with `status` to check the setting or `disable` to turn it off. [Boot startup requires administrator privileges](docs/reference/cli.md#host-autostart).
+
+<a id="ai-client"></a>
+
+## ⭐ Connect an AI client
 
 ```bash
 cterm init --mcp
@@ -302,7 +343,7 @@ cterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-In `cterm mcp --stop`, select `127.0.0.1:37999`, review the remaining sessions and confirm. Alternatively use `cterm mcp --stop --endpoint 37999` directly. A stays online. `Ctrl+] q` only detaches a shared window.
+In `cterm mcp --stop`, select `127.0.0.1:37999`, review the remaining sessions and confirm. Alternatively use `cterm mcp --stop --endpoint 37999` directly. A stays online.
 
 Discovery covers manageable local Hosts only. Sessions, references and history are separate. The same account can share tokens, keys and configuration. Ports alone do not enforce device permissions. [Local Host management](docs/reference/cli.md#local-host-management)
 

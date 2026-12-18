@@ -37,20 +37,54 @@ func printHostReports(out io.Writer, views []hostView, asJSON bool) error {
 		if asJSON {
 			continue
 		}
-		fmt.Fprintf(out, "Running  %s  PID %d  Sessions %d\n", r.Endpoint, r.PID, len(v.Sessions))
-		if info := r.Runtime; info != nil {
-			idle := "disabled"
-			if info.Remaining != nil {
-				idle = fmt.Sprintf("%ds remaining of %ds", *info.Remaining, info.IdleTimeout)
-			} else if info.IdleTimeout > 0 {
-				idle = fmt.Sprintf("active (timeout %ds)", info.IdleTimeout)
+		fmt.Fprintf(out, "Running  %s  PID %d  Sessions %d\n", v.Record.endpoint(), v.Record.PID, len(v.Sessions))
+		info := r.Runtime
+		if info != nil {
+			terminals, kept := 0, 0
+			for _, row := range info.Usage {
+				terminals += row.Terminals
+				if row.Kept {
+					kept++
+				}
 			}
-			fmt.Fprintf(out, "  Started by %s  Uptime %ds  Idle exit %s\n", info.Source, info.Uptime, idle)
+			idle := "Disabled (" + info.Source + ")"
+			if info.Source == "cli" || info.Source == "agent" {
+				switch {
+				case info.Reason == "disabled" || (info.IdleTimeout == 0 && info.Usage == nil):
+					idle = "Disabled (legacy Host)"
+				case info.Remaining != nil && info.AgentIdleTimeout > 0:
+					idle = fmt.Sprintf("Countdown %ds", *info.Remaining)
+				case info.Remaining != nil && info.IdleTimeout > 0:
+					idle = fmt.Sprintf("Countdown %ds / %ds", *info.Remaining, info.IdleTimeout)
+				case info.IdleTimeout == 0:
+					idle = "Immediate when idle"
+				default:
+					idle = "Paused"
+				}
+				if info.Reason != "" && info.Reason != "disabled" && info.Remaining == nil {
+					idle += " (" + info.Reason + ")"
+				}
+			}
+			fmt.Fprintf(out, "  Started by %s  Uptime %ds\n", info.Source, info.Uptime)
+			if info.Usage != nil {
+				fmt.Fprintf(out, "  Terminals %d  Active calls %d  Kept %d  Keep detached %s\n", terminals, info.ActiveCalls, kept, onOff(info.KeepDetached))
+			}
+			if info.AgentIdleTimeout > 0 {
+				fmt.Fprintf(out, "  Agent idle timeout %ds  After last terminal %ds\n  Auto exit %s\n", info.AgentIdleTimeout, info.IdleTimeout, idle)
+			} else {
+				fmt.Fprintf(out, "  Idle timeout %ds  Auto exit %s\n", info.IdleTimeout, idle)
+			}
 		} else {
 			fmt.Fprintln(out, "  Runtime details unavailable on this Host")
 		}
 		for _, s := range v.Sessions {
-			fmt.Fprintln(out, "  "+s.description())
+			detail := ""
+			if info != nil {
+				if row, ok := info.Usage[s.ID]; ok {
+					detail = "  " + row.summary()
+				}
+			}
+			fmt.Fprintln(out, "  "+s.description()+detail)
 		}
 	}
 	if asJSON {
@@ -76,7 +110,10 @@ func runHostCommand(ctx context.Context, args []string, in io.Reader, out io.Wri
 	if action != "list" {
 		endpoint = hostEndpointFlag(fs, "local Host")
 	}
-	var asJSON bool
+	var asJSON, watch bool
+	if action == "status" {
+		fs.BoolVar(&watch, "watch", false, "refresh in the current terminal once per second")
+	}
 	switch action {
 	case "status", "list", "doctor":
 		fs.BoolVar(&asJSON, "json", false, "print verified Hosts as a JSON array")
@@ -108,6 +145,12 @@ func runHostCommand(ctx context.Context, args []string, in io.Reader, out io.Wri
 	u, err := localSSHHostEndpoint(*endpoint)
 	if err != nil {
 		return errors.New("management requires a local loopback HTTP endpoint with port and path")
+	}
+	if watch {
+		if asJSON {
+			return errors.New("--watch cannot be combined with --json")
+		}
+		return watchHost(ctx, *endpoint, out)
 	}
 	if action == "stop" {
 		return manageLocalHost(ctx, "", *endpoint, flagWasProvided(fs, "endpoint"), in, out)
@@ -183,4 +226,15 @@ func stopEmptyHost(ctx context.Context, endpoint string) error {
 			}
 		}
 	}
+}
+
+func (r sessionRuntime) summary() string {
+	state := r.Reason
+	if r.Busy && r.Terminals > 0 {
+		state += " (active work)"
+	}
+	if r.Remaining != nil {
+		state = fmt.Sprintf("idle %ds left", *r.Remaining)
+	}
+	return fmt.Sprintf("terminals %d  Keep %s  %s", r.Terminals, onOff(r.Kept), state)
 }

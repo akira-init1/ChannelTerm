@@ -26,6 +26,12 @@ const (
 	MenuCustomBaud
 	// MenuConfirmBaud requires an explicit yes for a shared port.
 	MenuConfirmBaud
+	// MenuConfirmDetach reviews interruption of a busy Session on last detach.
+	MenuConfirmDetach
+	// MenuConfirmClose waits for explicit approval to close a shared Session.
+	MenuConfirmClose
+	// MenuSessions accepts navigation and session manager actions.
+	MenuSessions
 )
 
 // MenuInput belongs to the single input dispatcher. No bytes typed in
@@ -82,6 +88,8 @@ func (m *MenuInput) escapeKey(key byte) byte {
 		m.pasteLineDone = false
 	} else if prefix == "\x1b[201" && key == '~' {
 		m.pasting = false
+	} else if !m.pasting && m.Page == MenuSessions && (prefix == "\x1b[" || prefix == "\x1bO") && (key == 'A' || key == 'B') {
+		return key
 	} else if !m.pasting && m.Page == MenuEncoding {
 		switch key {
 		case 'C':
@@ -140,6 +148,13 @@ func (m *MenuInput) Key(key byte) byte {
 	if key == DefaultEscapeByte {
 		return 0x1b
 	}
+	if m.Page == MenuSessions {
+		switch key {
+		case 'q', 3, 'k', 'r', 'x', 'y', 'n', '\r', '\n':
+			return key
+		}
+		return 0
+	}
 	if m.Page == MenuEncoding {
 		return m.encodingKey(key)
 	}
@@ -167,6 +182,23 @@ func (m *MenuInput) Key(key byte) byte {
 			m.Choice += string(key)
 		}
 		return 0
+	}
+	if m.Page == MenuConfirmDetach {
+		switch key {
+		case 'q', 'Q':
+			return 'Q'
+		case 'k', 'K':
+			return 'K'
+		case 3:
+			return 0x1b
+		}
+		return 0
+	}
+	if m.Page == MenuConfirmClose {
+		if key == 'y' || key == 'Y' {
+			return 'X'
+		}
+		return 0x1b
 	}
 	if m.Page == MenuConfirmBaud {
 		switch key {
@@ -252,7 +284,7 @@ func (m *MenuInput) Key(key byte) byte {
 	case '?':
 		m.Page = MenuHelp
 		return 0
-	case 'q', 'f', 's', 't', ']', 3:
+	case 'q', 'k', 'x', 'f', 's', 't', ']', 3:
 		return key
 	case '\r', '\n':
 		return 0

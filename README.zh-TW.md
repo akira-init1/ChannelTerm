@@ -9,7 +9,7 @@ ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：�
 > 本文是繁體中文入口。行為、參數與相容性以英文 [README](README.md)、目前原始碼及
 > `channelterm --help` 為準。
 
-[多板同時除錯（單一 Host）](#多板同時除錯單一-host) · [安裝與解除安裝](#安裝與解除安裝) · [快速開始](#快速開始) · [連接 AI 用戶端（選用）](#連接-ai-用戶端選用) · [多板隔離除錯（多個 Host）](#多板隔離除錯多個-host) · [檔案傳輸](#檔案傳輸) · [使用 GDB 遠端除錯](#使用-gdb-遠端除錯)
+[多板同時除錯（單一 Host）](#多板同時除錯單一-host) · [安裝與解除安裝](#安裝與解除安裝) · [快速開始](#快速開始) · [⭐ 連接 AI 用戶端](#ai-client) · [多板隔離除錯（多個 Host）](#多板隔離除錯多個-host) · [檔案傳輸](#檔案傳輸) · [使用 GDB 遠端除錯](#使用-gdb-遠端除錯)
 
 ## 多板同時除錯（單一 Host）
 
@@ -188,6 +188,30 @@ SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 
 如需私人連線，請執行 `cterm ssh root@192.0.2.8 --private`，其他用戶端無法加入。
 
+### 離開、保留和重新連線
+
+按 `Ctrl+]` 開啟選單，再按 `q` 離開。
+
+**想把連線留給 Agent？** 先按 `Ctrl+]`，按 `k` 確認顯示 `Keep: On`，再按 `q`。回來後執行 `cterm list -i`，用 ↑↓ 選取工作階段，按 Enter 加入。在清單中按 `k` 切換保留，按 `x` 確認後為所有人關閉，按 `q` 離開清單。
+
+| 目的 | 操作 |
+| --- | --- |
+| 查看目前 Host 仍在執行的原因 | `cterm mcp status` 或 `cterm mcp status --watch` |
+| 查看下次啟動的設定 | `cterm mcp config show` |
+| 只保留目前工作階段，或取消保留 | `cterm keep SER-1` 或 `cterm unkeep SER-1` |
+| 保留 30 秒供重新連線 | `cterm mcp config set idle-timeout 30` |
+| 按需啟動的 Host 上，Agent 新開的工作階段在終端接入前預設閒置 300 秒後回收 | `cterm mcp config set agent-idle-timeout 300` |
+| 一律保留已離開的工作階段 | `cterm mcp config set keep-detached true` |
+| 恢復自動回收（預設） | `cterm mcp config set keep-detached false` |
+| 閒置後立即回收（預設 0 秒） | `cterm mcp config set idle-timeout 0` |
+
+- **v0.5.0** 最後一個視窗離開後，Host 和工作階段仍繼續執行。序列埠仍被占用，SSH 保持連線。
+- **v0.6.0** 隨需啟動的 Host 預設在最後一個視窗離開時立即釋放序列埠或中斷 SSH，沒有其他工作階段或工作時就會結束。有工作時，按 `Ctrl+] q` 會提示你再按 `q` 中斷、按 `k` 保留並離開，或按 `Esc` 取消。直接關閉視窗不會提示，未保留的工作可能中斷。
+
+`idle-timeout` 指工作階段閒置後再等幾秒。`0`（預設）表示立即回收，`30` 表示等 30 秒，期間可重新連線。設定在下次啟動 Host 時生效。手動啟動和系統自動啟動的 Host 會常駐。
+
+[工作階段管理 (`cterm list --interactive`)](docs/reference/cli.md#list) · [回收設定](docs/reference/configuration.md#automatic-host-lifetime)
+
 ### 從另一個終端機加入
 
 先用 `cterm list` 查看實際編號，也可以直接複製連線後顯示的 `Attach:` 命令。以下兩條命令任選一條。
@@ -206,6 +230,8 @@ Ctrl+] b    變更序列埠鮑率，確認後立即生效，不自動儲存
 Ctrl+] e    選擇目前視窗的字元編碼
 Ctrl+] n    只變更目前工作階段的別名
 Ctrl+] s    預覽並將目前的連線儲存至 config.toml
+Ctrl+] k    切換暫時保留
+Ctrl+] x    確認後為所有人關閉工作階段
 Ctrl+] q    離開目前的視窗
 Ctrl+] ?    顯示本機跳脫說明
 ```
@@ -214,7 +240,22 @@ Ctrl+] ?    顯示本機跳脫說明
 
 覆寫設定或變更共用序列埠的鮑率時，按 `y` 確認，按 Esc 取消，按 Enter 會停留在確認頁。`Unavailable` 表示目前無法核對設定。
 
-## 連接 AI 用戶端（選用）
+### 背景常駐與開機自動啟動
+
+| 模式 | 適用情境 | 啟動方式 |
+| --- | --- | --- |
+| 隨需啟動（預設） | 偶爾偵錯，閒置後自動結束 | 直接連接序列埠或 SSH |
+| 背景常駐 | 現在啟動，關閉終端機後 Agent 仍可連線 | Host 未執行時，執行 `cterm mcp start` |
+| 登入時啟動 | 每次登入電腦後自動啟動 | `cterm mcp autostart enable` |
+| 開機時啟動 | 無人值守，開機後無須登入 | `cterm mcp autostart enable --boot` |
+
+用 `cterm mcp status` 查看執行狀態，用 `cterm mcp stop` 停止 Host 及其所有工作階段。
+
+先執行 `cterm install`，再選一種自動啟動方式。將 `enable` 改為 `status` 可查看設定，改為 `disable` 可取消自動啟動。[開機自動啟動需要管理員權限](docs/reference/cli.md#host-autostart)。
+
+<a id="ai-client"></a>
+
+## ⭐ 連接 AI 用戶端
 
 ```bash
 cterm init --mcp
@@ -301,7 +342,7 @@ cterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-執行 `cterm mcp --stop`，選擇 `127.0.0.1:37999`，核對剩餘工作階段後確認。也可直接執行 `cterm mcp --stop --endpoint 37999`，兩者擇一。A 保持連線。`Ctrl+] q` 只離開目前的共用視窗。
+執行 `cterm mcp --stop`，選擇 `127.0.0.1:37999`，核對剩餘工作階段後確認。也可直接執行 `cterm mcp --stop --endpoint 37999`，兩者擇一。A 保持連線。
 
 自動探索僅限可管理的本機 Host。工作階段、編號和歷程各自獨立，同一帳號仍可能共用權杖、金鑰和設定。分開連接埠無法限制裝置存取權。 [本機 Host 管理](docs/reference/cli.md#local-host-management)
 

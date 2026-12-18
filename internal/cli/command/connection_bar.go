@@ -17,6 +17,8 @@ import (
 )
 
 type connectionInfo struct {
+	management                          *hostView
+	kept                                bool
 	reference, target, name             string
 	id, endpoint, configPath, transport string
 	serial                              *config.SerialProfile
@@ -50,6 +52,9 @@ func (info connectionInfo) fields() highlight.StatusFields {
 	if info.baud > 0 {
 		target += " | " + strconv.Itoa(info.baud)
 	}
+	if info.kept {
+		target += " | KEEP"
+	}
 	return highlight.StatusFields{
 		Label: info.name, Reference: info.reference, Target: target, Private: info.private, Encoding: info.encodingHint(),
 	}
@@ -57,6 +62,10 @@ func (info connectionInfo) fields() highlight.StatusFields {
 
 func (s *mcpAttachSession) connectionInfo(ctx context.Context, endpoint string) connectionInfo {
 	info := connectionInfo{transport: s.listed.Transport, id: s.listed.ID, endpoint: endpoint, reference: s.listed.Reference, target: s.listed.Endpoint, name: s.listed.Label}
+	if s.management != nil && s.management.Runtime != nil {
+		info.management = s.management
+		info.kept = s.management.Runtime.Usage[info.id].Kept
+	}
 	switch s.listed.Transport {
 	case "serial":
 		details := localConnectionDetails(ctx, endpoint, s.listed.ID, "serial-info")

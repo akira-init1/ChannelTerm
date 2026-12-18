@@ -112,12 +112,15 @@ Use a disposable OS account or isolated user directories and a free loopback por
 Check that attached, kept and busy Sessions
 survive the timeout while an unrelated detached Session expires. With the default
 zero delay, verify first attachment succeeds, the last terminal leaving releases the
-connection and the empty Host exits. Confirm that a failed SSH setup returns its cause, and an unrelated Session stays connected.
+connection and the empty Host exits. Check the busy detach prompt, cancel,
+Keep and direct window loss. Confirm the final list action exits successfully,
+a failed SSH setup returns its cause, and an unrelated Session stays connected.
 Leave a spare TCP connection open without sending a request and check it does
 not consume the HTTP shutdown grace period. Repeat with a saved positive timeout
 and verify the countdown. Test the Agent-only timer separately on an empty Host
 and on an unattached Session. Verify that joining a terminal switches only that
-Session to the human detach policy. Check `mcp doctor`, `mcp status --json` and explicit shutdown.
+Session to the human detach policy. Test terminal
+restoration after entering and leaving `list -i`, including a close cancellation. Check `mcp doctor`, `mcp status --json` and explicit shutdown.
 Test registration and uninstall against disposable jobs only. On each native OS,
 verify login and boot separately, inspect the task identity, confirm readiness with
 `mcp doctor`, then disable the registration and confirm it stays disabled after restart.

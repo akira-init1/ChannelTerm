@@ -9,7 +9,7 @@ ChannelTerm vous permet de partager un vrai terminal série ou SSH avec votre cl
 > Ce document est la page d’entrée en français. Le [README anglais](README.md), le code source
 > actuel et `channelterm --help` font autorité pour le comportement, les options et la compatibilité.
 
-[Déboguer plusieurs cartes sur un seul Host](#déboguer-plusieurs-cartes-sur-un-seul-host) · [Installation et désinstallation](#installation-et-désinstallation) · [Démarrage rapide](#démarrage-rapide) · [Configurer un client IA (facultatif)](#configurer-un-client-ia-facultatif) · [Isoler les sessions avec plusieurs Hosts](#isoler-les-sessions-avec-plusieurs-hosts) · [Transfert de fichiers](#transfert-de-fichiers) · [Débogage distant avec GDB](#débogage-distant-avec-gdb)
+[Déboguer plusieurs cartes sur un seul Host](#déboguer-plusieurs-cartes-sur-un-seul-host) · [Installation et désinstallation](#installation-et-désinstallation) · [Démarrage rapide](#démarrage-rapide) · [⭐ Configurer un client IA](#ai-client) · [Isoler les sessions avec plusieurs Hosts](#isoler-les-sessions-avec-plusieurs-hosts) · [Transfert de fichiers](#transfert-de-fichiers) · [Débogage distant avec GDB](#débogage-distant-avec-gdb)
 
 ## Déboguer plusieurs cartes sur un seul Host
 
@@ -188,6 +188,30 @@ Utilisez `--label imx6ull` pour afficher un nom avant la référence de session.
 
 Avec `cterm ssh root@192.0.2.8 --private`, vous ouvrez un shell privé auquel les autres clients ne peuvent pas se joindre.
 
+### Quitter, conserver et rejoindre une session
+
+Ouvrez le menu avec `Ctrl+]`, puis appuyez sur `q` pour quitter la session.
+
+**Pour passer la main à un agent**, appuyez sur `Ctrl+]`, activez `Keep: On` avec `k`, puis appuyez sur `q`. Pour revenir, lancez `cterm list -i`, choisissez la session avec ↑↓ et appuyez sur Entrée. Dans la liste, `k` active ou désactive la conservation, `x` demande confirmation avant de fermer pour tous et `q` quitte la liste.
+
+| Objectif | Commande |
+| --- | --- |
+| Voir pourquoi le Host reste actif | `cterm mcp status` ou `cterm mcp status --watch` |
+| Vérifier les paramètres du prochain démarrage | `cterm mcp config show` |
+| Conserver une session ou lever la protection | `cterm keep SER-1` ou `cterm unkeep SER-1` |
+| Accorder 30 secondes pour revenir | `cterm mcp config set idle-timeout 30` |
+| Délai d’inactivité des sessions ouvertes par l’agent sur tout Host lancé à la demande avant la connexion d’un terminal (300 secondes par défaut) | `cterm mcp config set agent-idle-timeout 300` |
+| Toujours conserver les sessions détachées | `cterm mcp config set keep-detached true` |
+| Rétablir la fermeture automatique après détachement (par défaut) | `cterm mcp config set keep-detached false` |
+| Ramener le délai à 0 seconde (par défaut) | `cterm mcp config set idle-timeout 0` |
+
+- **v0.5.0** Après le départ de la dernière fenêtre, le Host et la session restent actifs. Le port série reste occupé ou la connexion SSH reste ouverte.
+- **v0.6.0** Par défaut, quitter la dernière fenêtre libère immédiatement le port ou coupe SSH. Le Host lancé à la demande s’arrête une fois vide. Si une tâche est en cours, `Ctrl+] q` propose de déconnecter avec `q`, de garder la session et quitter avec `k` ou d’annuler avec `Esc`. Fermer directement la fenêtre ignore cet avertissement et peut interrompre la tâche si Keep est désactivé.
+
+`idle-timeout` fixe le délai en secondes dès que la session devient inactive. Avec `0` (par défaut), elle se ferme immédiatement. Avec `30`, vous avez 30 secondes pour la rejoindre. Les réglages s’appliquent au prochain Host. Les Hosts lancés manuellement, à la connexion ou au démarrage restent actifs.
+
+[Gestion des sessions (`cterm list --interactive`)](docs/reference/cli.md#list) · [Réglages de fermeture](docs/reference/configuration.md#automatic-host-lifetime)
+
 ### Rejoindre une session depuis un autre terminal
 
 Utilisez les références de `cterm list` ou copiez la commande affichée sous `Attach:`. Choisissez l’une des deux commandes ci-dessous.
@@ -206,6 +230,8 @@ Ctrl+] b    Appliquer le débit série dès confirmation sans l’enregistrer
 Ctrl+] e    Choisir l’encodage du texte de cette fenêtre
 Ctrl+] n    Modifier uniquement l’alias de la session en cours
 Ctrl+] s    Vérifier et enregistrer la connexion dans config.toml
+Ctrl+] k    Basculer la conservation temporaire
+Ctrl+] x    Confirmer la fermeture pour tous
 Ctrl+] q    Détacher cette fenêtre
 Ctrl+] ?    Afficher l’aide locale des séquences d’échappement
 ```
@@ -214,7 +240,22 @@ Si la connexion n’a pas d’alias, appuyez sur `Ctrl+] s`, saisissez `imx6ull`
 
 Pour mettre à jour un profil ou changer la vitesse d’un port partagé, appuyez sur `y` pour confirmer ou sur Échap pour annuler. Entrée laisse l’aperçu ouvert. `Unavailable` indique que le profil n’a pas pu être vérifié.
 
-## Configurer un client IA (facultatif)
+### Host en arrière-plan et démarrage automatique
+
+| Mode | Quand le choisir | Lancement |
+| --- | --- | --- |
+| À la demande (par défaut) | Débogage occasionnel avec arrêt automatique en cas d’inactivité | Connexion série ou SSH |
+| En arrière-plan | Un agent peut se connecter même après la fermeture du terminal | Si le Host est arrêté, lancez `cterm mcp start` |
+| À la connexion | Démarrage à chaque ouverture de session | `cterm mcp autostart enable` |
+| Au démarrage du système | Fonctionnement autonome sans ouvrir de session | `cterm mcp autostart enable --boot` |
+
+Utilisez `cterm mcp status` pour vérifier l’état du Host et `cterm mcp stop` pour l’arrêter avec toutes ses sessions.
+
+Exécutez `cterm install` puis choisissez un mode de démarrage automatique. Remplacez `enable` par `status` pour vérifier le réglage ou par `disable` pour le désactiver. [Le démarrage avec le système nécessite des droits d’administration](docs/reference/cli.md#host-autostart).
+
+<a id="ai-client"></a>
+
+## ⭐ Configurer un client IA
 
 ```bash
 cterm init --mcp
@@ -301,7 +342,7 @@ cterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-Dans `cterm mcp --stop`, choisissez `127.0.0.1:37999`, vérifiez les sessions restantes et confirmez. Vous pouvez aussi utiliser directement `cterm mcp --stop --endpoint 37999`. A reste actif. `Ctrl+] q` quitte seulement la fenêtre partagée actuelle.
+Dans `cterm mcp --stop`, choisissez `127.0.0.1:37999`, vérifiez les sessions restantes et confirmez. Vous pouvez aussi utiliser directement `cterm mcp --stop --endpoint 37999`. A reste actif.
 
 Seuls les Hosts locaux administrables sont détectés. Les sessions, numéros et historiques sont distincts. Un même compte peut partager jetons, clés et configuration. Des ports différents ne limitent pas les droits d’accès au matériel. [Gestion des Hosts locaux](docs/reference/cli.md#local-host-management)
 

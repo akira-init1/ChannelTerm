@@ -55,9 +55,19 @@ it can forward input. If registration fails, that window exits with an error.
 Check `cterm mcp status` and retry using the Host's loopback address and MCP path.
 Older Hosts without runtime tracking still allow attachments.
 
+With zero delay and Keep off, `Ctrl+] q` checks for a running command,
+transfer, lease or debug operation on the last window. Press `q` again to
+disconnect and interrupt work, `k` to keep the Session and detach, or Esc to
+cancel. Passive output waits do not trigger the prompt. Closing the window
+directly or reaching the end of standard input skips confirmation. The Host
+cancels calls for that Session and closes
+the connection. A remote process may survive. Verify its state before retrying.
+A transfer started in this window's file menu has its own Ctrl+C cancellation prompt.
+
 With a positive timeout, work protects its Session and the delay starts once
 work finishes. Background work is checked once per second. Device output alone
 cannot prevent closure. The Host exits once all Sessions and work are gone.
+`list -i` exits successfully when its final action retires the automatic Host.
 
 A CLI-started Host at zero delay allows eight seconds for the initial open.
 An empty Host started through `mcp --shared` initially uses
@@ -104,7 +114,13 @@ policy in configuration if it was previously overridden. `cterm mcp stop` aliase
 Start, restart, status and doctor target the default local Host unless given `--endpoint ADDRESS`.
 
 - `cterm mcp list` discovers all verified local managed Hosts.
-- `cterm mcp status` reports instance, PID, Sessions, source, uptime and idle countdown.
+- `cterm mcp status` reports PID, source, uptime, terminal counts, Keep and idle state.
+  `Immediate when idle` means zero delay. `Paused` gives the reason a positive
+  timer is waiting. `Countdown` shows seconds left. The Agent and terminal
+  timeouts are listed separately on current on-demand Hosts.
+  Use `--watch` for one-second refresh in a terminal. Ctrl+C exits the watch.
+  Watching and interactive list refreshes never renew idle timers. A Host can exit
+  during inspection. The watcher reports loss of the endpoint and exits.
 - `cterm mcp doctor` also verifies the authenticated HTTP connection and tool discovery.
 
 The three inspections never start a Host. Add `--json` for an array of reports with
@@ -354,6 +370,8 @@ single-key escape prompt without the editor.
 | `t` | Toggle prompt timestamps for this window. |
 | `?` | Show shortcuts. |
 | `]` | Return and send a literal Ctrl+] byte. |
+| `k` | Toggle temporary Keep on a managed local Session. The bar shows KEEP when enabled. |
+| `x` | Review closing the shared Session for everyone. Confirm separately with `y` or cancel with Esc. |
 | `q` | Detach, close a private connection or stop a dedicated foreground Host as indicated. |
 
 A name change updates the bar and the live label. A shared rename requires a compatible
@@ -1054,7 +1072,15 @@ mismatch, and cancellation. See the focused
 
 ## `list`
 
-Purpose: combine local serial discovery, saved profiles, and an optional MCP Session snapshot
+Use `cterm list -i` or `cterm list --interactive` to manage live Sessions on the
+configured local Host. Supply `--endpoint ADDRESS` for another managed local Host.
+The alternate screen refreshes every second. Up/Down selects, Enter attaches,
+`Ctrl+] q` returns to the list, `k` toggles Keep, `x` reviews close for everyone,
+`y` confirms, `n` cancels, `r` refreshes and `q` exits. The list itself never starts
+a Host. Use a terminal of at least 48 columns and 8 rows. Interactive mode accepts
+`--transport` and `--kind session` but cannot be combined with static output options.
+
+The default listing combines local serial discovery, saved profiles, and an optional MCP Session snapshot
 without opening a port or changing configuration.
 
 ```text

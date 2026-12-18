@@ -26,6 +26,7 @@ import (
 // opens a terminal transport; these dependencies enumerate local ports, read
 // existing configuration, and query an already-running MCP HTTP service.
 type listSources struct {
+	input        io.Reader
 	configPath   func() (string, error)
 	loadConfig   func(string) (config.File, error)
 	listPorts    func() ([]serialtransport.Port, error)
@@ -119,11 +120,15 @@ func runSerialPortList(ctx context.Context, args []string, output io.Writer, dis
 
 // runList executes the production list command with only read-only sources.
 func runList(ctx context.Context, args []string, output io.Writer) error {
+	return runListWithInput(ctx, args, nil, output)
+}
+
+func runListWithInput(ctx context.Context, args []string, input io.Reader, output io.Writer) error {
 	application, err := app.New(app.Dependencies{Manager: session.NewManager()})
 	if err != nil {
 		return err
 	}
-	return runListWithSources(ctx, args, output, listSources{
+	return runListWithSources(ctx, args, output, listSources{input: input,
 		configPath: config.DefaultPath,
 		loadConfig: config.Load,
 		listPorts: func() ([]serialtransport.Port, error) {
@@ -151,6 +156,8 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	jsonOutput := flags.Bool("json", false, "write one JSON result object")
 	longOutput := flags.Bool("long", false, "show full session IDs and extended table fields")
 	flags.BoolVar(longOutput, "l", false, "alias for --long")
+	interactive := flags.Bool("interactive", false, "manage live Sessions on a local Host (arrows, Enter, k, x, r, q)")
+	flags.BoolVar(interactive, "i", false, "alias for --interactive")
 	noMCP := flags.Bool("no-mcp", false, "skip the MCP session query")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
@@ -159,7 +166,7 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "List detected local ports, saved connection profiles, and sessions from an existing MCP HTTP server.")
 		fmt.Fprintln(output, "Use --transport ssh to list shared SSH targets and saved bindings with their next login key.")
-		fmt.Fprintln(output, "The command never opens a serial port, connects to SSH, or writes configuration.")
+		fmt.Fprintln(output, "The default listing is read-only. Use -i to attach, keep or close existing local Sessions.")
 		fmt.Fprintln(output, "Use channelterm serial COM8 to open a device, or channelterm attach SER-1 to join an existing Session.")
 		fmt.Fprintln(output)
 		flags.PrintDefaults()
@@ -179,6 +186,12 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	}
 
 	transports := parseListFilter(*transport)
+	if *interactive {
+		if *jsonOutput || *noMCP || *longOutput || *configPath != "" || (*kind != "" && *kind != "session") {
+			return errors.New("list -i accepts --transport, --kind session and --endpoint only")
+		}
+		return runSessionList(ctx, *endpoint, transports, sources.input, output)
+	}
 	kinds, err := parseListKinds(*kind)
 	if err != nil {
 		return err

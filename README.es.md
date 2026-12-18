@@ -10,7 +10,7 @@ ChannelTerm permite compartir un terminal serie o SSH real con su cliente de IA.
 > fuente actual y `channelterm --help` son la referencia para el comportamiento, las opciones y la
 > compatibilidad.
 
-[Depurar varias placas en un solo Host](#depurar-varias-placas-en-un-solo-host) · [Instalación y desinstalación](#instalación-y-desinstalación) · [Inicio rápido](#inicio-rápido) · [Configurar un cliente de IA (opcional)](#configurar-un-cliente-de-ia-opcional) · [Aislar sesiones con varios Hosts](#aislar-sesiones-con-varios-hosts) · [Transferencia de archivos](#transferencia-de-archivos) · [Depuración remota con GDB](#depuración-remota-con-gdb)
+[Depurar varias placas en un solo Host](#depurar-varias-placas-en-un-solo-host) · [Instalación y desinstalación](#instalación-y-desinstalación) · [Inicio rápido](#inicio-rápido) · [⭐ Configurar un cliente de IA](#ai-client) · [Aislar sesiones con varios Hosts](#aislar-sesiones-con-varios-hosts) · [Transferencia de archivos](#transferencia-de-archivos) · [Depuración remota con GDB](#depuración-remota-con-gdb)
 
 ## Depurar varias placas en un solo Host
 
@@ -189,6 +189,30 @@ Usa `--label imx6ull` para mostrar un nombre antes de la referencia de sesión. 
 
 Usa `cterm ssh root@192.0.2.8 --private` para abrir una shell privada a la que no puedan unirse otros clientes.
 
+### Salir, conservar la sesión y volver
+
+Abre el menú con `Ctrl+]` y pulsa `q` para salir.
+
+**¿Quieres dejar la conexión a un agente?** Pulsa `Ctrl+]`, activa `Keep: On` con `k` y pulsa `q`. Para volver, ejecuta `cterm list -i`, elige la sesión con ↑↓ y pulsa Enter. En la lista, `k` alterna la retención, `x` pide confirmación para cerrar la sesión para todos y `q` sale de la lista.
+
+| Objetivo | Comando |
+| --- | --- |
+| Ver por qué sigue activo el Host | `cterm mcp status` o `cterm mcp status --watch` |
+| Consultar la configuración del próximo inicio | `cterm mcp config show` |
+| Conservar una sesión o quitar la protección | `cterm keep SER-1` o `cterm unkeep SER-1` |
+| Dar 30 segundos para volver | `cterm mcp config set idle-timeout 30` |
+| Inactividad de sesiones abiertas por el agente en cualquier Host bajo demanda hasta que se conecte un terminal (300 segundos por defecto) | `cterm mcp config set agent-idle-timeout 300` |
+| Conservar siempre las sesiones al salir | `cterm mcp config set keep-detached true` |
+| Restaurar el cierre automático al salir (predeterminado) | `cterm mcp config set keep-detached false` |
+| Restablecer la espera a 0 segundos (predeterminado) | `cterm mcp config set idle-timeout 0` |
+
+- **v0.5.0** Al salir de la última ventana, el Host y la sesión siguen activos. El puerto serie sigue ocupado o la conexión SSH queda abierta.
+- **v0.6.0** Por defecto, al salir de la última ventana se libera el puerto o se desconecta SSH de inmediato. El Host bajo demanda se cierra cuando queda vacío. Si hay tareas activas, `Ctrl+] q` permite desconectar con `q`, conservar la sesión y salir con `k` o cancelar con `Esc`. Cerrar la ventana directamente omite el aviso y puede interrumpir tareas si Keep está desactivado.
+
+`idle-timeout` indica cuántos segundos esperar desde que la sesión queda inactiva. Con `0` (valor predeterminado) se cierra de inmediato. Con `30` tienes 30 segundos para volver. Los ajustes se aplican al próximo Host. Los Hosts iniciados manualmente, al iniciar sesión o al arrancar el sistema siguen activos.
+
+[Gestión de sesiones (`cterm list --interactive`)](docs/reference/cli.md#list) · [Ajustes de cierre](docs/reference/configuration.md#automatic-host-lifetime)
+
 ### Unirse desde otro terminal
 
 Usa las referencias de `cterm list` o copia el comando que aparece junto a `Attach:`. Elige uno de estos dos ejemplos.
@@ -207,6 +231,8 @@ Ctrl+] b    Cambiar la velocidad del puerto serie al confirmar, sin guardarla
 Ctrl+] e    Elegir la codificación de texto de esta ventana
 Ctrl+] n    Cambiar solo el alias de la sesión actual
 Ctrl+] s    Revisar y guardar la conexión en config.toml
+Ctrl+] k    Alternar la retención temporal
+Ctrl+] x    Confirmar el cierre para todos
 Ctrl+] q    Salir de esta ventana
 Ctrl+] ?    Mostrar la ayuda local de secuencias de escape
 ```
@@ -215,7 +241,22 @@ Si la conexión no tiene alias, pulsa `Ctrl+] s`, escribe `imx6ull` en `Alias>` 
 
 Al actualizar un perfil o cambiar la velocidad de un puerto compartido, `y` confirma y Esc cancela. Intro mantiene abierta la vista previa. `Unavailable` indica que no se pudo verificar el perfil.
 
-## Configurar un cliente de IA (opcional)
+### Host en segundo plano e inicio automático
+
+| Modo | Cuándo usarlo | Cómo iniciarlo |
+| --- | --- | --- |
+| Bajo demanda (predeterminado) | Depuración ocasional con cierre automático por inactividad | Conéctate por puerto serie o SSH |
+| En segundo plano | Permite que un agente se conecte tras cerrar el terminal | Si el Host está detenido, ejecuta `cterm mcp start` |
+| Al iniciar sesión | Arranca cada vez que inicias sesión | `cterm mcp autostart enable` |
+| Al arrancar el sistema | Funciona sin que nadie inicie sesión | `cterm mcp autostart enable --boot` |
+
+Usa `cterm mcp status` para consultar el estado y `cterm mcp stop` para detener el Host y todas sus sesiones.
+
+Ejecuta `cterm install` y elige un modo de inicio automático. Sustituye `enable` por `status` para comprobar el ajuste o por `disable` para desactivarlo. [El arranque con el sistema requiere permisos de administrador](docs/reference/cli.md#host-autostart).
+
+<a id="ai-client"></a>
+
+## ⭐ Configurar un cliente de IA
 
 ```bash
 cterm init --mcp
@@ -302,7 +343,7 @@ cterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-En `cterm mcp --stop`, elige `127.0.0.1:37999`, revisa las sesiones restantes y confirma. Como alternativa usa `cterm mcp --stop --endpoint 37999`. A sigue activo. `Ctrl+] q` solo desconecta la ventana compartida actual.
+En `cterm mcp --stop`, elige `127.0.0.1:37999`, revisa las sesiones restantes y confirma. Como alternativa usa `cterm mcp --stop --endpoint 37999`. A sigue activo.
 
 Solo se descubren Hosts locales administrables. Las sesiones, los números y el historial son independientes. Una cuenta puede compartir tokens, claves y configuración. Separar puertos no limita los permisos de acceso al dispositivo. [Administrar Hosts locales](docs/reference/cli.md#local-host-management)
 
