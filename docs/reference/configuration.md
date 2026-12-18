@@ -63,7 +63,22 @@ reads only the Host's normal configuration. Client registration names live in se
 ### Automatic Host lifetime
 
 An optional `[host]` table accepts `idle_timeout` in whole seconds (0..2147483647).
-The default is 300. Zero disables automatic exit. Changes apply to the next Host.
+In v0.5.0, detaching left the Host and Session running. In v0.6.0,
+the default is `0`. At zero delay, the last terminal leaving closes an unkept
+Session immediately, even during work. A positive value lets active work
+finish and gives you that many idle seconds
+to reattach. Saved settings override the defaults and apply to the next Host.
+See [startup and detach timing](cli.md#local-host-management).
+
+`agent_idle_timeout` defaults to 300 whole seconds (1..2147483647).
+Change it with `cterm mcp config set agent-idle-timeout 600`. It applies to
+each Agent-opened Session on an automatic Host, including one started by the CLI.
+It also covers the initial empty Host when launched with
+the shared proxy via `mcp --shared`.
+Once a terminal joins a Session, its last window leaving follows `idle_timeout`.
+Timers are checked once per second. Zero-delay detach also wakes the Host immediately.
+
+To keep even an empty Host running, use `cterm mcp start` when no Host is listening.
 Only Hosts started on demand by the CLI or shared proxy use this timer. Manual
 and operating-system startup Hosts remain running until stopped.
 
@@ -71,8 +86,14 @@ and operating-system startup Hosts remain running until stopped.
 [host]
 listen = "127.0.0.1:37099"
 path = "/mcp"
-idle_timeout = 300
+idle_timeout = 0
+agent_idle_timeout = 300
+keep_detached = false
 ```
+
+Set `cterm mcp config set keep-detached true` to retain all detached open Sessions,
+or `false` to resume independent idle expiry on the next Host. This setting does
+not keep an empty Host alive. For a single Session use [temporary Keep](cli.md#local-host-management).
 
 These values are the built-in defaults. Saved addresses require a numeric loopback IP
 and a nonzero port. Use canonical IPv4 or bracketed IPv6. A saved path starts with

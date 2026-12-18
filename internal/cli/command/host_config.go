@@ -44,7 +44,7 @@ func configuredHostEndpoint() string {
 }
 
 func runHostConfig(args []string, out io.Writer) error {
-	usage := "Usage: channelterm mcp config show [--json] | set idle-timeout|listen|path VALUE"
+	usage := "Usage: channelterm mcp config show [--json] | set idle-timeout|agent-idle-timeout|keep-detached|listen|path VALUE"
 	if len(args) == 1 && args[0] == "--help" {
 		fmt.Fprintln(out, usage)
 		return nil
@@ -71,8 +71,8 @@ func runHostConfig(args []string, out io.Writer) error {
 		return err
 	}
 	if len(args) == 2 {
-		return json.NewEncoder(out).Encode(map[string]any{"listen": h.Listen, "path": h.Path, "idle_timeout": h.IdleSeconds()})
+		return json.NewEncoder(out).Encode(map[string]any{"listen": h.Listen, "path": h.Path, "idle_timeout": h.IdleSeconds(), "agent_idle_timeout": h.AgentIdleSeconds(), "keep_detached": h.KeepDetached})
 	}
-	_, err = fmt.Fprintf(out, "[host]\nlisten = %q\npath = %q\nidle_timeout = %d\n", h.Listen, h.Path, h.IdleSeconds())
+	_, err = fmt.Fprintf(out, "[host]\nlisten = %q\npath = %q\nidle_timeout = %d\nagent_idle_timeout = %d\nkeep_detached = %t\n", h.Listen, h.Path, h.IdleSeconds(), h.AgentIdleSeconds(), h.KeepDetached)
 	return err
 }

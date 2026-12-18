@@ -401,6 +401,17 @@ func waitSchema(schema tool.InputSchema) tool.InputSchema {
 	return schema
 }
 
+// TerminalHandoffMeta marks a serial open followed by CLI registration.
+// This timing hint grants no access and never counts as an attached window.
+const TerminalHandoffMeta = "io.github.akira-init1.channelterm/terminal-handoff"
+
+type terminalHandoffKey struct{}
+
+// TerminalHandoff reports whether a serial open requested the CLI handoff window.
+func TerminalHandoff(ctx context.Context) bool {
+	return ctx.Value(terminalHandoffKey{}) == true
+}
+
 // handler converts one MCP request to a Registry call and returns all Tool
 // failures as MCP tool results. This keeps recoverable terminal errors visible
 // to an Agent instead of hiding them behind a protocol-level JSON-RPC failure.
@@ -409,6 +420,9 @@ func (a *adapter) handler(exposed exposedTool) protocol.ToolHandler {
 		var input json.RawMessage
 		if request != nil && request.Params != nil {
 			input = request.Params.Arguments
+			if exposed.name == "terminal_open_serial" && request.Params.Meta[TerminalHandoffMeta] == true {
+				ctx = context.WithValue(ctx, terminalHandoffKey{}, true)
+			}
 		}
 		if exposed.requireCursor {
 			if err := validateWaitInput(exposed.name, input); err != nil {

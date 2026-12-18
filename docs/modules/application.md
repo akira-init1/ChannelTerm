@@ -507,5 +507,6 @@ selection/redaction and incomplete-audit labelling are part of the public report
 ### Pending work
 
 `HasPendingWork` reports outstanding leases, transfers, managed debug operations and
-external bridges even during cleanup after Session removal. The Host must exclude
+external bridges even during cleanup after Session removal. `HasSessionWork` scopes
+that check to a full Session ID for independent idle cleanup. The Host must exclude
 new work and check Session membership separately before [idle shutdown](../architecture/data-flow.md#local-shutdown).

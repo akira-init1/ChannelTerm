@@ -53,10 +53,23 @@ func (file File) ConnectionPolicy() (connectionpolicy.Policy, error) {
 
 // Host stores process settings for the shared local HTTP server.
 type Host struct {
-	Listen string `toml:"listen,omitempty"`
-	Path   string `toml:"path,omitempty"`
-	// IdleTimeout is in seconds. Omission uses five minutes. Zero disables expiry.
+	// KeepDetached protects open Sessions after their last terminal leaves.
+	KeepDetached bool   `toml:"keep_detached,omitempty"`
+	Listen       string `toml:"listen,omitempty"`
+	Path         string `toml:"path,omitempty"`
+	// AgentIdleTimeout covers Agent-opened Sessions before human attachment
+	// on any automatic Host, plus startup of an empty proxy-launched Host.
+	AgentIdleTimeout *int `toml:"agent_idle_timeout,omitempty"`
+	// IdleTimeout is in seconds. Zero (the default) adds no delay after detach.
 	IdleTimeout *int `toml:"idle_timeout,omitempty"`
+}
+
+// AgentIdleSeconds returns the idle limit for Agent-only use.
+func (h Host) AgentIdleSeconds() int {
+	if h.AgentIdleTimeout != nil {
+		return *h.AgentIdleTimeout
+	}
+	return 300
 }
 
 // IdleSeconds returns the configured grace period for an automatically started Host.
@@ -64,7 +77,7 @@ func (h Host) IdleSeconds() int {
 	if h.IdleTimeout != nil {
 		return *h.IdleTimeout
 	}
-	return 300
+	return 0
 }
 
 // Validate checks settings before a Host can start or persist them.
@@ -86,6 +99,9 @@ func (h Host) Validate() error {
 		}
 	}
 
+	if n := h.AgentIdleSeconds(); n < 1 || n > 2147483647 {
+		return errors.New("host.agent_idle_timeout must be 1..2147483647 seconds")
+	}
 	if n := h.IdleSeconds(); n < 0 || n > 2147483647 {
 		return errors.New("host.idle_timeout must be 0..2147483647 seconds")
 	}

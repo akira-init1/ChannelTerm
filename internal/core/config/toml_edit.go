@@ -192,12 +192,22 @@ func StoreHostSetting(path, key, value string) error {
 				return errors.New("empty Host setting")
 			}
 			switch key {
-			case "idle_timeout":
+			case "keep_detached":
+				if value != "true" && value != "false" {
+					return errors.New("keep-detached requires true or false")
+				}
+				f.Host.KeepDetached = value == "true"
+				scalar = f.Host.KeepDetached
+			case "idle_timeout", "agent_idle_timeout":
 				n, err := strconv.Atoi(value)
 				if err != nil {
-					return errors.New("idle-timeout requires whole seconds")
+					return errors.New(strings.ReplaceAll(key, "_", "-") + " requires whole seconds")
 				}
-				f.Host.IdleTimeout = &n
+				if key == "agent_idle_timeout" {
+					f.Host.AgentIdleTimeout = &n
+				} else {
+					f.Host.IdleTimeout = &n
+				}
 				scalar = n
 			case "listen":
 				f.Host.Listen = value

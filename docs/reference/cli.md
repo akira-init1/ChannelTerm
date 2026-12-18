@@ -45,10 +45,51 @@ a debugger address or a listening socket.
 
 ## Local Host management
 
-An automatically started local Host exits after [five idle minutes](configuration.md#automatic-host-lifetime)
-by default, including after a failed first open. Open Sessions, pending opens, running tools,
-transfers and debugging keep it alive. Tool discovery and management probes do not reset the timer.
-Detaching leaves a shared Session open. Explicitly started HTTP Hosts stay running until stopped.
+On a Host started on demand by the CLI or shared stdio, the last local terminal
+leaving a Session normally releases its port or disconnects SSH immediately
+([`idle_timeout = 0`](configuration.md#automatic-host-lifetime)). Keep protects
+that Session. Other windows on the same Session can continue using it.
+
+Each interactive window must register with the same managed local Host before
+it can forward input. If registration fails, that window exits with an error.
+Check `cterm mcp status` and retry using the Host's loopback address and MCP path.
+Older Hosts without runtime tracking still allow attachments.
+
+With a positive timeout, work protects its Session and the delay starts once
+work finishes. Background work is checked once per second. Device output alone
+cannot prevent closure. The Host exits once all Sessions and work are gone.
+
+A CLI-started Host at zero delay allows eight seconds for the initial open.
+An empty Host started through `mcp --shared` initially uses
+`agent-idle-timeout` (default 300 seconds).
+
+On either automatic Host, each new Agent-opened serial or SSH Session uses
+`agent-idle-timeout` until a terminal joins that Session. A CLI open at zero
+delay allows eight seconds for terminal registration. Reuse alone does not
+change which timer applies.
+Calls reset the empty Host timer or the targeted Session's timer on completion.
+Status, MCP discovery and device output do not. A failed open ends startup
+protection. Once a terminal joins a Session, `idle-timeout` governs that Session
+even if an Agent reopens the same connection. Keep overrides both timers.
+Removing temporary Keep starts a fresh `agent-idle-timeout` for an idle
+Agent-opened Session that no terminal has joined. Other idle Sessions resume
+`idle-timeout`. Global Keep still takes precedence.
+
+**Upgrading from v0.5.0.** Detaching the last window in v0.5.0 left the Host
+and Session running. In v0.6.0, automatic cleanup can interrupt
+a remote program when SSH disconnects. Use `cterm mcp config set keep-detached true`
+before starting the next Host to retain detached Sessions. Hosts started manually,
+at login or at boot remain persistent.
+
+For one live Session, use `cterm keep SER-1` before detaching. Use `cterm unkeep SER-1`
+to remove that temporary protection and resume the configured policy. Both accept
+a short reference or full ID on the configured local Host, or `--endpoint ADDRESS`
+to pick another local Host. Keep is shared by all clients and ends at Session close.
+It does not change the profile or block explicit close or stop.
+If the last window has already left an automatic Host with zero delay and global
+Keep off, removing temporary Keep immediately disconnects that Session and can
+interrupt active work without another prompt. Repeating `unkeep` when temporary
+Keep is already off does not trigger a disconnect.
 
 ```powershell
 cterm close SSH-1 --endpoint 37999
@@ -68,7 +109,12 @@ Start, restart, status and doctor target the default local Host unless given `--
 
 The three inspections never start a Host. Add `--json` for an array of reports with
 `endpoint`, `instance`, `pid`, `sessions` and `runtime`. Runtime is null for older Hosts.
-Idle time remaining is null during activity or when automatic exit is disabled.
+On either automatic Host, `agent_idle_timeout_seconds` reports the separate Agent limit.
+Runtime includes `active_calls` (including terminal waits), `keep_detached`, an optional `idle_reason` and `usage` keyed by full
+Session ID. Each value has `terminals`, `kept`, `idle_remaining_seconds` and optional
+`busy` (work that can trigger a detach warning) and `reason`. Remaining time is null while paused or disabled. The terminal count covers
+registered local CLI windows. Older clients and remote MCP consumers can still make
+tool calls without registering a window. Watch mode and JSON are mutually exclusive.
 A failed check exits nonzero. Verify address, path and credentials before retrying.
 
 `close SESSION` accepts a reference or full ID and affects all clients sharing that Session.
@@ -1093,7 +1139,7 @@ channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--con
 Outside shared proxy mode, startup loads or creates `config.toml` and `state.json`, starts serial discovery, registers tools,
 and serves until shutdown, automatic idle exit or client/process termination. Stdio writes no status text to
 stdout. HTTP writes its effective endpoint to stderr and warns when the bound address is not
-loopback. HTTP requires the configured Bearer token. The default background Host survives CLI detachment.
+loopback. HTTP requires the configured Bearer token. See [idle expiry after detach](#local-host-management).
 Use `channelterm mcp --stop` to stop it.
 
 ```powershell

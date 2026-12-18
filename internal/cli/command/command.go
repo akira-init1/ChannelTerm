@@ -154,6 +154,9 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 	if len(args) > 0 && args[0] == "file" {
 		return runFile(ctx, args[1:], output, newAttach)
 	}
+	if len(args) > 0 && (args[0] == "keep" || args[0] == "unkeep") {
+		return runSessionCommand(ctx, args[0], args[1:], input, output)
+	}
 	if len(args) > 0 && args[0] == "close" {
 		return runClose(ctx, args[1:], input, output)
 	}
@@ -194,6 +197,7 @@ func runWithDependenciesWithInterrupts(ctx context.Context, args []string, input
 		fmt.Fprintln(output, "  attach  Attach to a Session hosted by local MCP HTTP")
 		fmt.Fprintln(output, "  events  Stream structured events from a shared Session")
 		fmt.Fprintln(output, "  file    Send or receive a file through a shared Session")
+		fmt.Fprintln(output, "  keep / unkeep   Retain or release a detached shared Session")
 		fmt.Fprintln(output, "  close    Close one shared Session on a local Host")
 		fmt.Fprintln(output, "  gdb-list List external GDB bridge ports in an existing Host")
 		fmt.Fprintln(output, "  help    Show this help message")
@@ -482,9 +486,13 @@ func serveMCPCommand(ctx context.Context, args []string, input io.Reader, output
 		fmt.Fprintln(output, "       channelterm mcp --stop [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "       channelterm mcp start|stop|restart|status|doctor [--endpoint ADDRESS]")
 		fmt.Fprintln(output, "       channelterm mcp list   (list, status and doctor accept --json)")
-		fmt.Fprintln(output, "       channelterm mcp config show [--json] | config set idle-timeout|listen|path VALUE")
+		fmt.Fprintln(output, "       channelterm mcp config show [--json] | config set idle-timeout|agent-idle-timeout|keep-detached|listen|path VALUE")
 		fmt.Fprintln(output, "       channelterm mcp autostart enable|disable|status [--boot] [--json]")
 		fmt.Fprintln(output, "Start a local background Host, restart an empty Host, or inspect verified local Hosts.")
+		fmt.Fprintln(output, "On-demand Hosts disconnect on last window exit by default (idle-timeout 0), even during work.")
+		fmt.Fprintln(output, "Removing Keep after the last window exits follows the same policy.")
+		fmt.Fprintln(output, "On any on-demand Host, Agent-opened Sessions use agent-idle-timeout (default 300 seconds) until a terminal joins.")
+		fmt.Fprintln(output, "Use keep before detaching to keep one Session. Config changes apply to the next Host.")
 		fmt.Fprintln(output, "Start a Model Context Protocol server over standard I/O or Streamable HTTP.")
 		fmt.Fprintln(output, "HTTP defaults to 127.0.0.1:37099/mcp and should only be exposed on a trusted network.")
 		fmt.Fprintln(output, "HTTP 401 Unauthorized: check the selected Host and its Bearer token in the MCP client.")
@@ -619,13 +627,15 @@ func serveMCPCommand(ctx context.Context, args []string, input io.Reader, output
 			record = newHostRecord(listener.Addr().String(), endpointPath)
 		}
 		lifetime := newHostLifetime(application, file.Host, source)
-		if !temporaryHost && lifetime.timeout > 0 {
+		if !temporaryHost {
 			registry, err = lifetime.track(registry)
 			if err != nil {
 				listener.Close()
 				return err
 			}
-			go lifetime.watch(ctx, stopHost)
+			if lifetime.automatic() {
+				go lifetime.watch(ctx, stopHost)
+			}
 		}
 		operator = &hostOperator{Handler: localOperatorHandler(ctx, application, tlsConfig, token, endpointPath, stopHost, record, lifetime), record: record}
 	}
@@ -682,6 +692,24 @@ func runMCPHTTP(ctx context.Context, registry *tool.Registry, listen, path, toke
 	return serveMCPHTTP(ctx, registry, listener, path, token, temporaryHost, stderr, false)
 }
 
+// closeUnusedConnections releases speculative client dials at Host shutdown.
+// Shutdown can otherwise wait its entire grace period for a first HTTP header.
+// Once a request starts, leave response delivery to normal graceful shutdown.
+func closeUnusedConnections(ctx context.Context) func(net.Conn, http.ConnState) {
+	var pending sync.Map
+	return func(conn net.Conn, state http.ConnState) {
+		switch state {
+		case http.StateNew:
+			stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+			pending.Store(conn, stop)
+		case http.StateActive, http.StateClosed:
+			if stop, ok := pending.LoadAndDelete(conn); ok {
+				stop.(func() bool)()
+			}
+		}
+	}
+}
+
 // serveMCPHTTP takes ownership of a bound listener. SSH reserves its local
 // sharing endpoint before opening a remote shell, then reuses this Host path.
 // closeOnCancel is used by a foreground SSH owner after closing its Sessions:
@@ -721,6 +749,11 @@ func serveMCPHTTP(ctx context.Context, registry *tool.Registry, listener net.Lis
 		}
 	}
 	server := &http.Server{Handler: mux}
+	if len(operator) > 0 {
+		if local, ok := operator[0].(*hostOperator); ok && local.record.Instance != "" {
+			server.ConnState = closeUnusedConnections(ctx)
+		}
+	}
 	endpoint := httpEndpoint(listener.Addr().String(), path)
 	if !isLoopbackListen(listener.Addr().String()) {
 		fmt.Fprintln(stderr, "Warning: MCP server is exposed to the network.")

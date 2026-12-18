@@ -12,7 +12,33 @@ The operator and MCP tools share one Application. Session cleanup remains with t
 Automatic Hosts track MCP tool calls and local SSH setup in the CLI. The idle check
 excludes new calls while it verifies pending work and freezes admission with
 `BeginShutdown`. Any pending open or change in membership aborts that attempt.
-The timer never closes a live Session.
+Local terminal windows register over authenticated control sockets before
+forwarding input. The CLI checks the instance advertised during MCP setup.
+If registration fails, only a matching authenticated Host snapshot without
+runtime tracking permits legacy attachment. Standard input EOF stops the
+output waits and detaches the window. Control socket EOF releases the
+registration even if the CLI cannot send a final MCP event. The CLI tracks temporary
+Keep, calls and idle time by full Session ID. It reserves expired IDs under the
+admission lock, then uses Application close outside the lock. Opening and
+reuse exclude ordinary idle expiry until the target ID is known. At zero delay
+the last terminal release reserves an unkept ID immediately, even during work.
+Removing temporary Keep after the last terminal has left takes the same path
+when global Keep is off. Sessions that never had a terminal retain their timer.
+The Host cancels that ID's calls outside the lock and closes its Session without
+waiting for those calls to finish. Pending Keep replies prevent idle Host shutdown
+without delaying Session closure. SSH setup holds admission through the reply.
+The launcher determines how long an initially empty Host waits for an open.
+Each new Session gets its own initial timer. The CLI serial open sends a
+terminal handoff hint in MCP `_meta`. The adapter passes it through the call
+context. CLI SSH setup identifies the same intent on the local control socket.
+The hint grants no permissions and cannot register a terminal. Ordinary MCP
+opens use the Agent timer on either automatic Host. Reuse preserves the
+creator's policy until a local terminal registers. Terminal
+EOF and tool completion wake the idle check directly. A one-second ticker also
+covers background work. The last expired Session and an idle Host can be
+reclaimed during the same check. On local managed Hosts, shutdown also closes
+unused HTTP connections that have never sent a request. Active HTTP requests
+retain their normal graceful shutdown period.
 
 ## Serial output
 
@@ -166,7 +192,7 @@ its per-user `ssh/local-control-key` over mutually authenticated TLS on the same
 Before sending the SSH open request, the CLI initializes MCP at the selected route, including
 when an older Host cannot check the route itself. Terminal attachment takes over that MCP client.
 Password, passphrase and fingerprint prompts return to the terminal that requested the connection.
-Detaching that terminal leaves the Session active. `terminal_open_ssh` uses noninteractive Host
+Detaching that terminal allows idle expiry. `terminal_open_ssh` uses noninteractive Host
 credentials. The companion SSH inventory combines Host-local bindings with active shared SSH Sessions. Private SSH keeps its Manager in the CLI process. An explicit nondefault `--listen`
 retains a dedicated foreground Host.
 

@@ -24,7 +24,7 @@ func TestHostSettingsAndEndpointPrecedence(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := runHostConfig([]string{"show"}, &out); err != nil || !strings.Contains(out.String(), "idle_timeout = 300") {
+	if err := runHostConfig([]string{"show"}, &out); err != nil || !strings.Contains(out.String(), "\nidle_timeout = 0\n") || !strings.Contains(out.String(), "agent_idle_timeout = 300") {
 		t.Fatal(err, out.String())
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -40,7 +40,7 @@ func TestHostSettingsAndEndpointPrecedence(t *testing.T) {
 	set := func(k, v string) error {
 		return runMCP(context.Background(), []string{"config", "set", k, v}, io.Discard)
 	}
-	for _, pair := range [][2]string{{"listen", "127.0.0.1:37998"}, {"path", "/lab"}, {"idle-timeout", "3"}, {"idle-timeout", "0"}} {
+	for _, pair := range [][2]string{{"listen", "127.0.0.1:37998"}, {"path", "/lab"}, {"agent-idle-timeout", "45"}, {"idle-timeout", "3"}, {"idle-timeout", "0"}, {"keep-detached", "false"}, {"keep-detached", "true"}} {
 		if err := set(pair[0], pair[1]); err != nil {
 			t.Fatal(err)
 		}
@@ -48,9 +48,11 @@ func TestHostSettingsAndEndpointPrecedence(t *testing.T) {
 	out.Reset()
 	var report struct {
 		Listen, Path string
-		Idle         int `json:"idle_timeout"`
+		AgentIdle    int  `json:"agent_idle_timeout"`
+		Keep         bool `json:"keep_detached"`
+		Idle         int  `json:"idle_timeout"`
 	}
-	if err := runHostConfig([]string{"show", "--json"}, &out); err != nil || json.Unmarshal(out.Bytes(), &report) != nil || report.Listen != "127.0.0.1:37998" || report.Path != "/lab" || report.Idle != 0 {
+	if err := runHostConfig([]string{"show", "--json"}, &out); err != nil || json.Unmarshal(out.Bytes(), &report) != nil || report.Listen != "127.0.0.1:37998" || report.Path != "/lab" || report.AgentIdle != 45 || report.Idle != 0 || !report.Keep {
 		t.Fatal(err, out.String())
 	}
 	if configuredHostEndpoint() != "http://127.0.0.1:37998/lab" {
@@ -68,7 +70,7 @@ func TestHostSettingsAndEndpointPrecedence(t *testing.T) {
 	if err != nil || !bytes.HasPrefix(before, []byte(original)) {
 		t.Fatal(err, string(before))
 	}
-	for _, pair := range [][2]string{{"listen", "0.0.0.0:80"}, {"listen", "127.0.0.1:0"}, {"path", "/a/../b"}, {"path", sshControlPath}, {"idle-timeout", "-1"}, {"idle-timeout", "1s"}, {"path", "/{x}"}, {"thing", "a"}} {
+	for _, pair := range [][2]string{{"listen", "0.0.0.0:80"}, {"listen", "127.0.0.1:0"}, {"path", "/a/../b"}, {"path", sshControlPath}, {"agent-idle-timeout", "0"}, {"agent-idle-timeout", "2147483648"}, {"agent-idle-timeout", "15s"}, {"agent-idle-timeout", "-1"}, {"idle-timeout", "-1"}, {"idle-timeout", "1s"}, {"path", "/{x}"}, {"thing", "a"}, {"keep-detached", "1"}} {
 		if err := set(pair[0], pair[1]); err == nil {
 			t.Fatal("accepted", pair)
 		}

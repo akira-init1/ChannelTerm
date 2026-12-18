@@ -814,14 +814,28 @@ func activeSessionState(state session.SessionState) bool {
 // HasPendingWork checks work that can outlive a removed Session. This is
 // a snapshot. The caller must exclude new operations while deciding to stop.
 func (a *Application) HasPendingWork() bool {
+	return a.HasSessionWork("")
+}
+
+// HasSessionWork reports pending operations for a full Session ID. An empty
+// ID checks the whole application, including work surviving Session removal.
+// Callers deciding to close a Session must exclude new operations separately.
+func (a *Application) HasSessionWork(id string) bool {
 	a.leases.mu.Lock()
 	leased := len(a.leases.leases) > 0 || len(a.leases.fileTransfers) > 0
+	if id != "" {
+		_, held := a.leases.leases[id]
+		leased = held || a.leases.fileTransfers[id] != nil || a.leases.activeWrites[id] > 0 || a.leases.recovering[id]
+	}
 	a.leases.mu.Unlock()
 	if leased {
 		return true
 	}
 	a.debug.mu.Lock()
 	for _, run := range a.debug.runs {
+		if id != "" && run.terminal.ID() != id {
+			continue
+		}
 		select {
 		case <-run.finished:
 		default:
@@ -833,6 +847,9 @@ func (a *Application) HasPendingWork() bool {
 	a.bridges.mu.Lock()
 	defer a.bridges.mu.Unlock()
 	for _, run := range a.bridges.runs {
+		if id != "" && run.terminal.ID() != id {
+			continue
+		}
 		select {
 		case <-run.finished:
 		default:

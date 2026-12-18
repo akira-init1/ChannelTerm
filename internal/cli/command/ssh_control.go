@@ -32,6 +32,7 @@ type sshSetupMessage struct {
 	Interactive                               bool                  `json:",omitempty"`
 	Key                                       *sshtransport.HostKey `json:",omitempty"`
 	MCPPath                                   string                `json:",omitempty"`
+	ExpectedInstance                          string                `json:",omitempty"`
 	Reference                                 string                `json:",omitempty"`
 	Serial                                    *config.SerialProfile `json:",omitempty"`
 	SessionID                                 string                `json:",omitempty"`
@@ -137,12 +138,12 @@ func openSharedSSH(ctx context.Context, endpoint *url.URL, config sshtransport.C
 	// the local operator socket, before any request that could create a shell.
 	// The Host waits up to five seconds for the initial control message.
 	check, cancel := context.WithTimeout(ctx, 5*time.Second)
-	remote, temporary, err := connectMCPClientWithToken(check, endpoint.String(), token)
+	remote, host, err := connectMCPClientWithToken(check, endpoint.String(), token)
 	cancel()
 	if err != nil {
 		return nil, empty, fmt.Errorf("verify shared SSH Host: %w", err)
 	}
-	shared.pending = &mcpAttachSession{client: remote, temporaryHost: temporary}
+	shared.pending = &mcpAttachSession{client: remote, host: host}
 	req := sshSetupMessage{
 		Kind: "open", MCPPath: endpoint.EscapedPath(), Token: token,
 		User: config.User, Host: config.Host, Port: config.Port, Label: label,
@@ -242,12 +243,54 @@ func localOperatorHandler(hostCtx context.Context, application *app.Application,
 		case "probe":
 			_ = c.output.Encode(sshSetupMessage{Kind: "ok"})
 			return
+		case "host-terminal":
+			if lifetime == nil || record.Instance == "" || !sameMCPPath(record.Path, req.MCPPath) {
+				return
+			}
+			// Reject stale windows before registration can change idle policy.
+			// Older clients do not send an expected instance.
+			if req.ExpectedInstance != "" && req.ExpectedInstance != record.Instance {
+				_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: "Host instance changed"})
+				return
+			}
+			release, ok := lifetime.terminal(req.SessionID)
+			if !ok {
+				_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: "Session no longer available"})
+				return
+			}
+			defer release()
+			view := snapshotHost(record, application)
+			view.Runtime = lifetime.info()
+			if c.output.Encode(sshSetupMessage{Kind: "ok", View: &view}) != nil {
+				return
+			}
+			raw.SetDeadline(time.Time{})
+			// The socket has no further commands. EOF includes abrupt window exit.
+			_, _ = c.read()
+			return
+		case "host-keep", "host-unkeep":
+			if lifetime == nil || record.Instance == "" || req.View == nil || req.View.Record != record ||
+				!sameMCPPath(record.Path, req.MCPPath) {
+				_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: "Host or Session changed; refresh and retry"})
+				return
+			}
+			finish, ok := lifetime.beginKeepChange(req.SessionID, req.Kind == "host-keep")
+			if !ok {
+				_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: "Host or Session changed; refresh and retry"})
+				return
+			}
+			defer finish()
+			_ = c.output.Encode(sshSetupMessage{Kind: "ok"})
+			return
 		case "host-info", "host-close", "host-stop":
 			response := manageHostRequest(application, record, req)
 			if response.View != nil && lifetime != nil {
 				response.View.Runtime = lifetime.info()
 			}
 			_ = c.output.Encode(response)
+			if req.Kind == "host-close" && response.Kind == "ok" && lifetime != nil {
+				lifetime.notifyIdle()
+			}
 			// Once admission is sealed, finish shutdown even if the caller left.
 			if req.Kind == "host-stop" && response.Kind == "ok" {
 				stopHost()
@@ -293,13 +336,6 @@ func localOperatorHandler(hostCtx context.Context, application *app.Application,
 			}
 			return
 		case "open":
-			if lifetime != nil {
-				if !lifetime.enter() {
-					_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: "Host is shutting down"})
-					return
-				}
-				defer lifetime.leave()
-			}
 			if req.MCPPath != "" && !sameMCPPath(req.MCPPath, mcpPath) {
 				_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: "selected MCP path does not match this Host"})
 				return
@@ -308,14 +344,14 @@ func localOperatorHandler(hostCtx context.Context, application *app.Application,
 			return
 		}
 		raw.SetDeadline(time.Time{})
-		serveSSHSetup(hostCtx, c, application, req)
+		serveSSHSetup(hostCtx, c, application, req, lifetime)
 	}
 }
 
 // The reader cancels a pending handshake even when the CLI disappears while
 // the Host is dialing or awaiting a trust decision. After success the Session
 // belongs to the Manager and survives loss of this setup/resize connection.
-func serveSSHSetup(parent context.Context, c *sshControl, application *app.Application, req sshSetupMessage) {
+func serveSSHSetup(parent context.Context, c *sshControl, application *app.Application, req sshSetupMessage, lifetime *hostLifetime) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	messages := make(chan sshSetupMessage)
@@ -365,12 +401,28 @@ func serveSSHSetup(parent context.Context, c *sshControl, application *app.Appli
 		}
 		config.ConfirmChangedHostKey = config.ConfirmHostKey
 	}
-	opened, err := application.OpenSSH(ctx, app.OpenSSHRequest{Config: config, Label: req.Label, PrepareAuthentication: selectSSHIdentity})
-	if err != nil {
-		_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: err.Error()})
+	if lifetime != nil && !lifetime.enter() {
+		_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: "Host is closing a Session"})
 		return
 	}
-	if err := c.output.Encode(sshSetupMessage{Kind: "opened", Result: &opened, PeerIP: application.SSHPeerIP(opened.Info.ID)}); err != nil {
+	opened, err := application.OpenSSH(ctx, app.OpenSSHRequest{Config: config, Label: req.Label, PrepareAuthentication: selectSSHIdentity})
+	// Keep the control socket alive through the reply, including setup errors.
+	// The resize loop below must not keep an otherwise idle Host running.
+	if err != nil {
+		_ = c.output.Encode(sshSetupMessage{Kind: "error", Error: err.Error()})
+		if lifetime != nil {
+			lifetime.leave()
+		}
+		return
+	}
+	if lifetime != nil {
+		lifetime.opened(opened.Info.ID, terminalOpen, opened.Reused)
+	}
+	err = c.output.Encode(sshSetupMessage{Kind: "opened", Result: &opened, PeerIP: application.SSHPeerIP(opened.Info.ID)})
+	if lifetime != nil {
+		lifetime.leave()
+	}
+	if err != nil {
 		return
 	}
 	for {
@@ -393,35 +445,50 @@ func serveSSHSetup(parent context.Context, c *sshControl, application *app.Appli
 }
 
 func localHostRequest(ctx context.Context, address string, request sshSetupMessage) (sshSetupMessage, error) {
+	reply, conn, err := openHostRequest(ctx, address, request)
+	if conn != nil {
+		_ = conn.Close()
+	}
+	return reply, err
+}
+
+// openHostRequest transfers the authenticated socket to its caller on success.
+func openHostRequest(ctx context.Context, address string, request sshSetupMessage) (sshSetupMessage, net.Conn, error) {
 	cfg, err := localSSHTLS()
 	if err != nil {
-		return sshSetupMessage{}, err
+		return sshSetupMessage{}, nil, err
 	}
 	conn, err := dialOperator(ctx, address, cfg)
 	if err != nil {
-		return sshSetupMessage{}, err
+		return sshSetupMessage{}, nil, err
 	}
-	defer conn.Close()
+	owned := true
+	defer func() {
+		if owned {
+			_ = conn.Close()
+		}
+	}()
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	defer stop()
 	request.Token, err = loadHTTPAuthToken()
 	if err != nil {
-		return sshSetupMessage{}, err
+		return sshSetupMessage{}, nil, err
 	}
 	c := newSSHControl(conn)
 	conn.SetDeadline(time.Now().Add(5 * time.Second))
 	if err := c.output.Encode(request); err != nil {
-		return sshSetupMessage{}, err
+		return sshSetupMessage{}, nil, err
 	}
 	response, err := c.read()
 	if err != nil {
-		return sshSetupMessage{}, fmt.Errorf("local Host authentication or command failed: %w", err)
+		return sshSetupMessage{}, nil, fmt.Errorf("local Host authentication or command failed: %w", err)
 	}
 	if response.Kind == "error" && response.Error != "" {
-		return sshSetupMessage{}, errors.New(response.Error)
+		return sshSetupMessage{}, nil, errors.New(response.Error)
 	}
 	if response.Kind != "ok" {
-		return sshSetupMessage{}, errors.New("unexpected local Host response")
+		return sshSetupMessage{}, nil, errors.New("unexpected local Host response")
 	}
-	return response, nil
+	owned = false
+	return response, conn, nil
 }

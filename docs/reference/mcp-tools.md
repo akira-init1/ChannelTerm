@@ -90,7 +90,14 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 | `debug_bridge_restore` | Verify Terminal Restoration after RSP |
 | `debug_bridge_report` | Report External GDB Activity from Codex |
 
-Streamable HTTP requests require `Authorization: Bearer <token>`. The default background Host survives CLI detachment.
+Streamable HTTP requests require `Authorization: Bearer <token>`. An on-demand Host applies [per-Session idle expiry](cli.md#local-host-management).
+An MCP open uses the Agent idle limit until a local terminal joins the Session.
+The built-in CLI marks its serial opens with a terminal handoff hint in `_meta`.
+This hint affects only the initial timer and grants no access. Older CLI builds
+without the hint use the Agent limit until they register a terminal.
+At zero delay without Keep, the last local window leaving can interrupt even an
+active call. Handle cancellation or connection loss and never replay an uncertain write.
+Recheck the full Session ID after a long gap.
 
 The Host rejects missing or invalid credentials with HTTP `401 Unauthorized` and
 `WWW-Authenticate: Bearer` before dispatching an MCP request. A rejected nonempty
@@ -857,8 +864,7 @@ Purpose: remove one Session from the Manager, close its Transport, and release t
 
 Important errors: missing, unknown, or already removed Session; cancellation before invocation;
 transport close failure. Safety: this is a lifecycle-destructive operation for every attached
-client. Detach a single CLI by closing its MCP client instead when the shared Session must remain
-open.
+client. Use temporary Keep before detaching a CLI if the shared Session must remain open.
 
 ## Debug tools
 
