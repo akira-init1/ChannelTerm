@@ -46,6 +46,7 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 
 | Tool name | Display title |
 | --- | --- |
+| `host_start` (shared stdio only) | Request local Host startup |
 | `terminal_enter_uboot` | Enter U-Boot |
 | `terminal_export_diagnostics` | Export Session Diagnostics |
 | `terminal_read_diagnostic` | Download Diagnostic Archive |
@@ -105,10 +106,31 @@ Bearer token receives a short plain-text hint. Clients should use the status and
 challenge for detection, since the response is not a tool result and its wording
 can change. See [HTTP 401 troubleshooting](../getting-started/mcp-server.md#troubleshoot-http-401).
 
-[Shared stdio](../getting-started/mcp-server.md#shared-stdio) exposes the loopback HTTP
-catalog locally. A verified Host handles calls. An upstream failure may leave the result
-unknown. No automatic replay occurs. After instance replacement, only
-`terminal_list_sessions` can resume routing until it succeeds.
+## `host_start`
+
+[Shared stdio](../getting-started/mcp-server.md#shared-stdio) publishes this local
+tool alongside the loopback catalog. HTTP and independent stdio do not expose it.
+Other calls require a running Host. A refused connection returns `host_offline`.
+Tell the user and stop. Never start a Host through another command to bypass a refusal.
+
+Call `host_start` with `{}` only on an explicit user request. A verified running
+Host returns immediately. Only the configured default loopback endpoint may be
+started. A custom endpoint must already be running. Unexpected arguments such
+as `approved` or `endpoint` return `invalid_input`.
+
+Each launch requires a trusted MCP client to display a form and return
+`action: "accept"` with the boolean `start: true`. The client controls how
+the user is prompted. The proxy cannot independently verify a human click.
+The confirmation is valid once, for that proxy and endpoint, for two minutes.
+Concurrent prompts, missing support, denial and invalid replies return
+`startup_pending`, `confirmation_unavailable`, `startup_declined` or
+`invalid_confirmation` as appropriate. A failed launch consumes the confirmation.
+
+Success returns `{"status":"running","endpoint":"http://127.0.0.1:37099/mcp"}`
+(example). No terminal operation is included. After offline detection, launch
+or instance replacement, call `terminal_list_sessions` successfully before
+other forwarded operations, which otherwise return `host_changed`. Verify
+the full Session ID. Never automatically replay an uncertain write.
 
 ## Common cursor rules
 

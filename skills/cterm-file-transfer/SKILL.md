@@ -5,7 +5,7 @@ description: Upload or download files and directories with ChannelTerm (cterm), 
 
 # ChannelTerm File Transfer
 
-With shared stdio (`mcp --shared`), use the selected local HTTP Host. The first tool call can start the default Host. After a restart, call `terminal_list_sessions` and verify the full Session ID again. Never replay an uncertain write automatically.
+With shared stdio (`mcp --shared`), use the selected local HTTP Host. On `host_offline`, tell the user and stop. Only call `host_start` when the user explicitly asks to start the Host. Wait for the client to confirm each launch. If unavailable, ask the user to run `cterm mcp start` locally. Never bypass a missing or denied confirmation via the shell. After a restart, call `terminal_list_sessions` and verify the full Session ID again. Never replay an uncertain write automatically.
 
 Treat `cterm` as an alias for ChannelTerm. Choose an existing supported transfer path; do not implement a new payload protocol with terminal writes. Copying a program does not authorize executing, installing, or flashing it.
 

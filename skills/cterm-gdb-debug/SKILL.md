@@ -5,7 +5,7 @@ description: Debug Linux user-space programs with GDB and ChannelTerm (cterm). U
 
 # ChannelTerm GDB Debug
 
-With shared stdio (`mcp --shared`), use the selected local HTTP Host. The first tool call can start the default Host. After a restart, call `terminal_list_sessions` and verify the full Session ID again. Never replay an uncertain write automatically.
+With shared stdio (`mcp --shared`), use the selected local HTTP Host. On `host_offline`, tell the user and stop. Only call `host_start` when the user explicitly asks to start the Host. Wait for the client to confirm each launch. If unavailable, ask the user to run `cterm mcp start` locally. Never bypass a missing or denied confirmation via the shell. After a restart, call `terminal_list_sessions` and verify the full Session ID again. Never replay an uncertain write automatically.
 
 Treat `cterm` as an alias for ChannelTerm. Use available MCP schemas and CLI help for exact arguments. External local GDB also needs persistent process execution; with MCP alone, use remote interactive GDB or provide commands to the operator.
 

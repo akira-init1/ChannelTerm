@@ -37,22 +37,6 @@ func NewServer(registry *tool.Registry, version string) (*protocol.Server, error
 	return newServer(registry, version, nil)
 }
 
-// RunProxy publishes the same catalog locally without calling its implementations.
-// The caller owns upstream discovery, credentials and forwarding.
-func RunProxy(ctx context.Context, catalog *tool.Registry, version string, transport protocol.Transport, forward protocol.ToolHandler) error {
-	if forward == nil {
-		return errors.New("missing MCP forwarding handler")
-	}
-	server, err := newServer(catalog, version, forward)
-	if err != nil {
-		return err
-	}
-	if err := server.Run(ctx, transport); err != nil && !isNormalDisconnect(err) {
-		return fmt.Errorf("run shared MCP proxy: %w", err)
-	}
-	return nil
-}
-
 func newServer(registry *tool.Registry, version string, forward protocol.ToolHandler) (*protocol.Server, error) {
 	adapter, err := newAdapter(registry)
 	if err != nil {
@@ -482,9 +466,14 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	case errors.Is(err, io.EOF):
 		code = "session_closed"
 	}
+	return ToolFailure(name, code, err.Error())
+}
+
+// ToolFailure returns the same structured error for local proxy and terminal tools.
+func ToolFailure(name, code, message string) *protocol.CallToolResult {
 	return &protocol.CallToolResult{
-		StructuredContent: map[string]any{"error": map[string]any{"code": code, "tool": name, "message": err.Error()}},
-		Content:           []protocol.Content{&protocol.TextContent{Text: fmt.Sprintf("%s failed: %v", name, err)}},
+		StructuredContent: map[string]any{"error": map[string]any{"code": code, "tool": name, "message": message}},
+		Content:           []protocol.Content{&protocol.TextContent{Text: fmt.Sprintf("%s failed: %s", name, message)}},
 		IsError:           true,
 	}
 }

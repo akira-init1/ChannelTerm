@@ -71,9 +71,12 @@ func TestSharedProxyLazyDiscoveryAndForwarding(t *testing.T) {
 	}
 	names := map[string]bool{}
 	for _, tool := range listed.Tools {
+		if tool.Name == "host_start" && (tool.InputSchema == nil || tool.OutputSchema == nil || tool.Annotations == nil || tool.Annotations.ReadOnlyHint) {
+			t.Fatal("invalid local host_start metadata")
+		}
 		names[tool.Name] = true
 	}
-	for _, name := range []string{"terminal_list_sessions", "terminal_open_ssh", "terminal_open_serial", "terminal_list_serial_profiles", "terminal_list_ssh_targets", "debug_start"} {
+	for _, name := range []string{"host_start", "terminal_list_sessions", "terminal_open_ssh", "terminal_open_serial", "terminal_list_serial_profiles", "terminal_list_ssh_targets", "debug_start"} {
 		if !names[name] {
 			t.Fatal("missing", name)
 		}
@@ -109,7 +112,11 @@ func TestSharedProxyLazyDiscoveryAndForwarding(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	res, err := client.CallTool(ctx, &protocol.CallToolParams{Name: "terminal_list_sessions"})
+	res, err := client.CallTool(ctx, &protocol.CallToolParams{Name: "host_start"})
+	if err != nil || res.IsError {
+		t.Fatalf("existing Host needs no launch: %+v %v", res, err)
+	}
+	res, err = client.CallTool(ctx, &protocol.CallToolParams{Name: "terminal_list_sessions"})
 	if err != nil || res.IsError || res.StructuredContent == nil {
 		t.Fatalf("list: %+v %v", res, err)
 	}
@@ -125,5 +132,50 @@ func TestSharedProxyLazyDiscoveryAndForwarding(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
+	}
+}
+
+func TestOfflineProxyDoesNotStartFromOrdinaryTools(t *testing.T) {
+	isolateOverview(t)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := runHostConfig([]string{"set", "listen", address}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	p := &sharedProxy{endpoint: configuredHostEndpoint(), instance: "previous"}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, name := range []string{"terminal_list_sessions", "terminal_read", "terminal_open_serial", "terminal_write"} {
+		req := &protocol.CallToolRequest{Params: &protocol.CallToolParamsRaw{Name: name}}
+		result, err := p.forward(ctx, req)
+		if err != nil || !result.IsError || !p.requireList {
+			t.Fatalf("%s: %+v %v", name, result, err)
+		}
+		failure := result.StructuredContent.(map[string]any)["error"].(map[string]any)
+		if failure["code"] != "host_offline" {
+			t.Fatal(failure)
+		}
+	}
+	endpoint, running, err := p.CheckStartup(ctx)
+	if err != nil || running || endpoint != p.endpoint {
+		t.Fatal(endpoint, running, err)
+	}
+	if err := runHostConfig([]string{"set", "path", "/changed"}, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.StartApproved(ctx, endpoint); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Fatal("approval survived endpoint change", err)
+	}
+	if _, _, err := p.CheckStartup(ctx); err == nil {
+		t.Fatal("custom endpoint accepted")
+	}
+	if _, err := inspectHost(ctx, p.endpoint); !hostConnectionRefused(err) {
+		t.Fatal("offline endpoint changed", err)
 	}
 }

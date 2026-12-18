@@ -70,7 +70,7 @@ cannot prevent closure. The Host exits once all Sessions and work are gone.
 `list -i` exits successfully when its final action retires the automatic Host.
 
 A CLI-started Host at zero delay allows eight seconds for the initial open.
-An empty Host started through `mcp --shared` initially uses
+An empty Host started with approval through `mcp --shared` initially uses
 `agent-idle-timeout` (default 300 seconds).
 
 On either automatic Host, each new Agent-opened serial or SSH Session uses
@@ -299,7 +299,7 @@ Both commands prompt for a transport:
 Select MCP transport:
   1) HTTP (default) - shared Host for multiple clients
   2) stdio - local child process for each MCP client
-  3) shared - stdio proxy to a shared local HTTP Host (default Host starts on first tool call)
+  3) shared - stdio proxy to a shared local HTTP Host (host_start requires user approval)
 Choice [1]:
 ```
 
@@ -1156,7 +1156,7 @@ channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--con
 
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |
-| `--shared` | off | Forward stdio calls to a managed local HTTP Host. Only `--endpoint` and `--transport stdio` can accompany it. |
+| `--shared` | off | Forward stdio calls to a running local HTTP Host. [host_start](mcp-tools.md#host_start) requires approval for each launch. Only `--endpoint` and `--transport stdio` can accompany it. |
 | `--transport` | `stdio` | `stdio` or `http`. |
 | `--listen` | `127.0.0.1:37099` | TCP listen address used only in HTTP mode. |
 | `--path` | `/mcp` | HTTP handler path; must start with `/`. |

@@ -263,9 +263,7 @@ cterm init --mcp
 
 按回车选择默认的 HTTP，然后重新加载检测到的客户端（Codex、Claude Code、OpenCode 或 Zoo Code）。配置中包含凭据，请勿分享。注册不会启动 Host，也不会安装 Skills。
 
-选择 `3` 使用共享 stdio。首次调用工具时会启动或复用本机默认的 HTTP Host。
-
-如需登录后或开机时自动启动，请参阅 [Host 自启动](docs/reference/cli.md#host-autostart)。
+选择 `3` 使用共享 stdio。Host 离线时，普通请求只会提示已关闭。需要启动时，让 Agent 调用 `host_start`，在客户端确认本次启动。客户端不支持确认时，请在本机运行 `cterm mcp start`。
 
 按需[安装 Skills](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)。同一个客户端连接多个 Host 也只需安装一套。
 

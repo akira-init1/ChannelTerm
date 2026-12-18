@@ -263,9 +263,7 @@ cterm init --mcp
 
 Enter를 눌러 HTTP를 선택하고 감지된 클라이언트(Codex, Claude Code, OpenCode 또는 Zoo Code)를 다시 로드하세요. 생성된 설정은 공유하지 마세요. 등록 과정에서는 Host를 시작하거나 Skills를 설치하지 않습니다.
 
-공유 stdio를 사용하려면 `3`을 선택하세요. 도구를 처음 호출할 때 기본 로컬 HTTP Host를 시작하거나 재사용합니다.
-
-로그인 또는 부팅 시 자동 시작 설정은 [Host 자동 시작](docs/reference/cli.md#host-autostart)을 참조하세요.
+공유 stdio를 사용하려면 `3`을 선택하세요. Host가 오프라인이면 Agent에게 `host_start` 호출을 요청하고 클라이언트에서 이번 실행을 승인하세요. 클라이언트가 확인을 지원하지 않으면 로컬에서 `cterm mcp start`를 실행하세요.
 
 여러 Host에 연결하더라도 클라이언트마다 한 번만 [필요한 Skills를 설치](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)하세요.
 

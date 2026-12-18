@@ -5,7 +5,7 @@ description: Open, share, and diagnose ChannelTerm (cterm) SSH terminal Sessions
 
 # ChannelTerm SSH Debug
 
-With shared stdio (`mcp --shared`), use the selected local HTTP Host. The first tool call can start the default Host. After a restart, call `terminal_list_sessions` and verify the full Session ID again. Never replay an uncertain write automatically.
+With shared stdio (`mcp --shared`), use the selected local HTTP Host. On `host_offline`, tell the user and stop. Only call `host_start` when the user explicitly asks to start the Host. Wait for the client to confirm each launch. If unavailable, ask the user to run `cterm mcp start` locally. Never bypass a missing or denied confirmation via the shell. After a restart, call `terminal_list_sessions` and verify the full Session ID again. Never replay an uncertain write automatically.
 
 Treat `cterm` as an alias for ChannelTerm. This skill handles terminal diagnosis through an SSH PTY shell. It does not add debugger protocols or arbitrary SSH exec support. For uploads/downloads, use `cterm-file-transfer` when installed; dedicated SFTP/SCP connections are independent of the shared shell.
 
@@ -56,7 +56,7 @@ valid rows. Report the issue and do not infer a unique match from an incomplete 
 
 ## Lifetime, interruption, and recovery
 
-- Ctrl+C cancels connection setup; after attachment it goes to the remote PTY. Use `Ctrl+] q` to exit the local attachment. The default Host and shared shell remain available after detachment.
+- Ctrl+C cancels connection setup; after attachment it goes to the remote PTY. Use `Ctrl+] q` to exit the local attachment. On-demand Hosts disconnect SSH even during active work when the last window detaches by default. For a handoff, ask the operator to enable Keep (`Ctrl+]` then `k`) before detaching. Verify the live Session again before use.
 - `terminal_session_detach` records a departure event but does not stop client I/O or release the connection. `terminal_close` closes the shared Session for everyone. Do not use either as a substitute for understanding ownership, and do not close a shared Session merely because diagnosis finished.
 - Remote shell exit, disconnect, or owner input EOF ends the owning command. Reads can fail without a dedicated `SESSION_CLOSED` event. There is no automatic reconnect or replay of commands/cursors. After loss, establish a new Session explicitly and inspect state before retrying a command whose effect is uncertain.
 - `--timeout` bounds connection setup only. For a task needing liveness limits, consider `--keepalive-interval 10s --keepalive-count 3` and `--write-timeout 15s`, choosing values for the actual network. These are opt-in; expiration can close the Session. A heartbeat reply alone does not prove the shell is consuming input. A dedicated foreground Host (`--listen` on a separate port) supports local quit during a blocked write.

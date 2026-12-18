@@ -264,9 +264,7 @@ cterm init --mcp
 
 Press Enter to select HTTP, then reload the detected clients (Codex, Claude Code, OpenCode or Zoo Code). Keep the generated configuration private. Registration neither starts a Host nor installs Skills.
 
-Choose `3` for shared stdio. The first tool call starts or reuses the default local HTTP Host.
-
-For optional login or boot startup, see [Host autostart](docs/reference/cli.md#host-autostart).
+Choose `3` for shared stdio. If the Host is offline, ask the Agent to call `host_start` and approve that one launch in your client. If the client cannot prompt, run `cterm mcp start` locally.
 
 [Install the Skills](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill) you need once per client, even when it connects to several Hosts.
 

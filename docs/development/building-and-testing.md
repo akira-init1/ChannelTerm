@@ -109,7 +109,11 @@ requires native Linux with pidfd support. For source builds, check the Go versio
 ## Host lifecycle checks
 
 Use a disposable OS account or isolated user directories and a free loopback port.
-Check that attached, kept and busy Sessions
+Verify that discovery and ordinary requests leave an offline Host stopped, including
+after shutdown and idle expiry. Test declined, cancelled, unsupported, forged, expired
+and repeated startup confirmations. Confirm an approved `host_start` starts just one
+Host and requires fresh Session discovery. Repeat with a trusted interactive MCP
+client and verify each launch prompts for the correct endpoint. Check that attached, kept and busy Sessions
 survive the timeout while an unrelated detached Session expires. With the default
 zero delay, verify first attachment succeeds, the last terminal leaving releases the
 connection and the empty Host exits. Check the busy detach prompt, cancel,

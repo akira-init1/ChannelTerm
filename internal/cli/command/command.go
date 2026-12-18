@@ -283,7 +283,7 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		fmt.Fprintln(output, "                  Uses Streamable HTTP at http://127.0.0.1:37099/mcp by default and requires a Bearer token.")
 		fmt.Fprintln(output, "  stdio           Each MCP client launches a local channelterm mcp child process over stdin/stdout.")
 		fmt.Fprintln(output)
-		fmt.Fprintln(output, "  shared          stdio proxy to one local HTTP Host. First tool use can start the default Host.")
+		fmt.Fprintln(output, "  shared          stdio proxy to one local HTTP Host. Only host_start can request startup with user approval.")
 		fmt.Fprintln(output, "MCP transport specification:")
 		fmt.Fprintf(output, "  %s\n", mcpTransportDocsURL)
 	}
@@ -416,7 +416,7 @@ func promptMCPTransport(input io.Reader, output io.Writer) (initmcp.Transport, e
 	fmt.Fprintln(output, "Select MCP transport:")
 	fmt.Fprintln(output, "  1) HTTP (default) - shared Host for multiple clients")
 	fmt.Fprintln(output, "  2) stdio - local child process for each MCP client")
-	fmt.Fprintln(output, "  3) shared - stdio proxy to a shared local HTTP Host (default Host starts on first tool call)")
+	fmt.Fprintln(output, "  3) shared - stdio proxy to a shared local HTTP Host (host_start requires user approval)")
 	fmt.Fprint(output, "Choice [1]: ")
 
 	line, err := bufio.NewReader(input).ReadString('\n')
@@ -473,7 +473,7 @@ func serveMCPCommand(ctx context.Context, args []string, input io.Reader, output
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)
 	flags.SetOutput(output)
 	transport := flags.String("transport", "stdio", "MCP transport: stdio or http")
-	shared := flags.Bool("shared", false, "forward stdio tools to a verified shared local HTTP Host")
+	shared := flags.Bool("shared", false, "forward stdio tools to a verified local HTTP Host. Only host_start can request startup with user approval")
 	stop := flags.Bool("stop", false, "stop one verified local Host and all of its Sessions")
 	endpoint := hostEndpointFlag(flags, "local Host for --stop or --shared")
 	listen := flags.String("listen", defaultMCPListen, "HTTP listen address when --transport=http")

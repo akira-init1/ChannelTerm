@@ -53,24 +53,67 @@ func runSharedProxy(ctx context.Context, endpoint string, transport protocol.Tra
 		return err
 	}
 	proxy := &sharedProxy{endpoint: endpoint}
-	return mcp.RunProxy(ctx, registry, version, transport, proxy.forward)
+	return mcp.RunProxy(ctx, registry, version, transport, proxy.forward, proxy)
 }
 
 type sharedProxy struct {
-	endpoint string
-	mu       sync.Mutex
-	instance string
+	endpoint    string
+	mu          sync.Mutex
+	instance    string
+	requireList bool
 }
 
-// A new upstream session per tool keeps cancellation independent of other
-// calls and reconnects after idle exit. Never retry an uncertain tool result.
-func (p *sharedProxy) forward(ctx context.Context, req *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
-	if p.endpoint == configuredHostEndpoint() {
-		if err := startLocalHost(ctx, p.endpoint, "agent"); err != nil {
-			return nil, err
-		}
+// CheckStartup allows reuse of verified local Hosts. Only a refused
+// connection to the configured endpoint is eligible for a startup prompt.
+func (p *sharedProxy) CheckStartup(ctx context.Context) (string, bool, error) {
+	_, err := inspectHost(ctx, p.endpoint)
+	if err == nil {
+		return p.endpoint, true, nil
 	}
+	if !hostConnectionRefused(err) {
+		return "", false, fmt.Errorf("verify shared Host: %w", err)
+	}
+	p.mu.Lock()
+	p.requireList = true
+	p.mu.Unlock()
+	if p.endpoint != configuredHostEndpoint() {
+		return "", false, errors.New("selected Host is offline. Ask the user to start this custom endpoint locally")
+	}
+	return p.endpoint, false, nil
+}
+
+// StartApproved consumes the client's one-time decision for the exact endpoint
+// shown in the confirmation. The launcher serializes races with other clients.
+func (p *sharedProxy) StartApproved(ctx context.Context, endpoint string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if endpoint != p.endpoint || endpoint != configuredHostEndpoint() {
+		return errors.New("Host settings changed during confirmation. Review the endpoint again")
+	}
+	if err := startLocalHost(ctx, endpoint, "agent"); err != nil {
+		return err
+	}
+	if _, err := inspectHost(ctx, endpoint); err != nil {
+		return fmt.Errorf("verify requested Host: %w", err)
+	}
+	return nil
+}
+
+// Each tool gets an independent upstream connection. Even discovery and
+// retries on a stale Session must leave an offline Host stopped.
+func (p *sharedProxy) forward(ctx context.Context, req *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
 	view, err := inspectHost(ctx, p.endpoint)
+	if hostConnectionRefused(err) {
+		p.mu.Lock()
+		p.requireList = true
+		p.mu.Unlock()
+		message := "Host is closed or offline. Stop and tell the user. Only request host_start if the user asks to start it."
+		if p.endpoint != configuredHostEndpoint() {
+			message = "Selected Host is offline. Ask the user to start it locally."
+		}
+		return mcp.ToolFailure(req.Params.Name, "host_offline", message), nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("verify shared Host %s: %w", p.endpoint, err)
 	}
@@ -80,9 +123,10 @@ func (p *sharedProxy) forward(ctx context.Context, req *protocol.CallToolRequest
 		p.instance = id
 	}
 	previous := p.instance
+	needsList := p.requireList || previous != id
 	p.mu.Unlock()
-	if previous != id && req.Params.Name != "terminal_list_sessions" {
-		return nil, errors.New("shared Host changed; call terminal_list_sessions and verify the new full Session ID before continuing")
+	if needsList && req.Params.Name != "terminal_list_sessions" {
+		return mcp.ToolFailure(req.Params.Name, "host_changed", "Call terminal_list_sessions and verify the new full Session ID before continuing."), nil
 	}
 	token, err := loadHTTPAuthToken()
 	if err != nil {
@@ -99,10 +143,11 @@ func (p *sharedProxy) forward(ctx context.Context, req *protocol.CallToolRequest
 	if err != nil {
 		return nil, fmt.Errorf("shared Host call failed; outcome uncertain, verify before retrying: %w", err)
 	}
-	if previous != id && !result.IsError {
+	if needsList && !result.IsError {
 		p.mu.Lock()
 		if p.instance == previous {
 			p.instance = id
+			p.requireList = false
 		}
 		p.mu.Unlock()
 	}

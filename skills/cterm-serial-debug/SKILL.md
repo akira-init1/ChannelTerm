@@ -5,7 +5,7 @@ description: Operate ChannelTerm (cterm) shared serial Sessions for MCU and embe
 
 # ChannelTerm Serial Debug
 
-With shared stdio (`mcp --shared`), use the selected local HTTP Host. The first tool call can start the default Host. After a restart, call `terminal_list_sessions` and verify the full Session ID again. Never replay an uncertain write automatically.
+With shared stdio (`mcp --shared`), use the selected local HTTP Host. On `host_offline`, tell the user and stop. Only call `host_start` when the user explicitly asks to start the Host. Wait for the client to confirm each launch. If unavailable, ask the user to run `cterm mcp start` locally. Never bypass a missing or denied confirmation via the shell. After a restart, call `terminal_list_sessions` and verify the full Session ID again. Never replay an uncertain write automatically.
 
 Treat `cterm` as an alias for ChannelTerm. Use ChannelTerm's MCP tools to work through an existing shared Session whenever possible so a human attachment can observe and intervene.
 
@@ -80,7 +80,7 @@ CLI; do not interpret a Host identifier as a client-local file path.
 
 - Assume other clients may be attached to the same Session. A complete write payload is serialized, but ordinary writers do not receive semantic shell ownership.
 - Prefer leaving the Session open after diagnosis. `terminal_session_detach` only records a client departure on the Session event stream. The client must stop its own attachment I/O through its exit or detach action; calling the tool does not disconnect it. `terminal_close` closes the shared Session for every client and requires clear user intent.
-- Detaching a default shared window leaves the serial Session active, including when that window started the Host.
+- On-demand Hosts release the serial port even during active work when the last window detaches by default. For a handoff, ask the operator to enable Keep (`Ctrl+]` then `k`) before detaching. Verify the live Session again before use.
 - Do not stop a persistent HTTP Host unless the user asks to end it. The normal foreground-process exit is `Ctrl+C`; stopping it closes the Sessions owned by that Host.
 
 ## File Transfer Handoff

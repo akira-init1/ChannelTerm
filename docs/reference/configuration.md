@@ -74,7 +74,7 @@ See [startup and detach timing](cli.md#local-host-management).
 Change it with `cterm mcp config set agent-idle-timeout 600`. It applies to
 each Agent-opened Session on an automatic Host, including one started by the CLI.
 It also covers the initial empty Host when launched with
-the shared proxy via `mcp --shared`.
+[one-time approval](mcp-tools.md#host_start) via `mcp --shared`.
 Once a terminal joins a Session, its last window leaving follows `idle_timeout`.
 Timers are checked once per second. Zero-delay detach also wakes the Host immediately.
 

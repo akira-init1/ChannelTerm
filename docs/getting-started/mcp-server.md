@@ -43,11 +43,31 @@ entry unchanged, and writes configuration atomically.
 Select `3` during `cterm init --mcp` and reload the client. If the existing registration uses
 another mode, use a different name or deliberately replace it in the client. The entry runs
 `channelterm mcp --transport stdio --shared`. No token is copied into this entry.
-Discovery stays local. The first tool call starts or joins the default authenticated HTTP
-Host. A custom loopback `--endpoint` must already be running. Use the same version on both
-sides. Independent stdio remains available via choice `2`.
+Tool discovery stays local. Earlier shared stdio builds could launch the Host
+on the first tool call. Now ordinary calls only use a running Host.
 
-Closing the proxy leaves shared Sessions intact. After an automatic idle exit or restart,
+1. If the Agent reports `host_offline`, ask it to call [`host_start`](../reference/mcp-tools.md#host_start)
+   when you want to start the default Host. Review the address and approve once in the MCP client.
+2. If the client cannot show the form, run `cterm mcp start` yourself for a
+   persistent Host or open a shared serial or SSH terminal for on-demand use.
+   A custom loopback endpoint must already be running.
+3. Ask the Agent to list Sessions again and verify the target. After shutdown
+   or idle expiry, another launch requires fresh approval.
+
+Restart the client's shared stdio process after upgrading. Use matching versions.
+Independent stdio remains available via choice `2`.
+
+Shared Sessions follow [idle expiry](../reference/cli.md#local-host-management)
+even while the proxy is running. With the default zero delay, enable Keep before
+leaving the last terminal. Otherwise the Host can interrupt an active Agent call
+without warning when the operator closes the window. For example, if you open
+a serial terminal and the Agent opens a separate SSH Session on the same
+on-demand Host, closing your window releases the serial port. The SSH Session
+keeps its own 300-second idle limit. An empty Host started by the proxy also
+gets this initial limit. Use `cterm mcp config set agent-idle-timeout 600`
+before launch for ten minutes. Once a terminal joins, its exit follows
+`idle-timeout` (default zero).
+After an automatic idle exit or restart,
 call `terminal_list_sessions` and verify the target again. Calls are never replayed.
 If the result of a write is uncertain, inspect the target before deciding whether to retry.
 Use `cterm mcp doctor` to check a running Host without starting one.
@@ -175,7 +195,7 @@ streams. When the process ends, its Manager closes remaining Sessions.
 
 ## Automatic startup
 
-On a workstation, shared stdio can start a Host on demand. To start an installed Host
+On a workstation, shared stdio can request a one-time approved launch. To start an installed Host
 at login, run `cterm mcp autostart enable` and check `cterm mcp autostart status`.
 At the next login, verify it with `cterm mcp doctor`. Use `cterm mcp autostart disable`
 to undo registration. Review [boot permissions and platform limits](../reference/cli.md#host-autostart)
