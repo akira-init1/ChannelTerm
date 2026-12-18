@@ -34,6 +34,8 @@ cterm list --endpoint http://127.0.0.1:37999/mcp
 ```
 
 A port uses IPv4 loopback. IP shorthand is loopback-only, including `"[::1]:37999"`.
+`localhost:37999` and `http://localhost:37999/mcp` use `127.0.0.1` without
+a DNS lookup. Use `[::1]` explicitly for an IPv6 Host. HTTPS names are unchanged.
 For another path supply the full URL, such as `http://127.0.0.1:37999/lab`. Only use
 trusted full HTTP(S) URLs with commands supporting remote access. The client supplies
 its bearer credential. Embedded credentials and fragments are rejected.
@@ -53,7 +55,8 @@ that Session. Other windows on the same Session can continue using it.
 Each interactive window must register with the same managed local Host before
 it can forward input. If registration fails, that window exits with an error.
 Check `cterm mcp status` and retry using the Host's loopback address and MCP path.
-Older Hosts without runtime tracking still allow attachments.
+Older Hosts without terminal tracking still allow attachments if the authenticated
+Host instance and full Session ID match, even when they report idle timers.
 
 With zero delay and Keep off, `Ctrl+] q` checks for a running command,
 transfer, lease or debug operation on the last window. Press `q` again to
@@ -479,6 +482,8 @@ channelterm serial [--profile NAME] [--port PORT] [options]
 
 With a positional port or saved profile name, the default is to open or reuse a shared Session on the local Host.
 Another window can join it with `attach SER-1`. Use `--private` for a process-owned connection.
+When standard input ends, a private serial terminal sends the final input bytes
+and closes the port without waiting for a device reply.
 Existing flag-first forms such as `serial --port COM8` and `serial --profile board`, and the older
 `connect COM8` command, retain their private behavior. Put the target before its options.
 The selected Host resolves a shared profile. Use an absolute Host-side `--config` path for a
@@ -1159,7 +1164,7 @@ channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--con
 | `--shared` | off | Forward stdio calls to a running local HTTP Host. [host_start](mcp-tools.md#host_start) requires approval for each launch. Only `--endpoint` and `--transport stdio` can accompany it. |
 | `--transport` | `stdio` | `stdio` or `http`. |
 | `--listen` | `127.0.0.1:37099` | TCP listen address used only in HTTP mode. |
-| `--path` | `/mcp` | HTTP handler path; must start with `/`. |
+| `--path` | `/mcp` | Literal HTTP path starting with `/`. Avoid the reserved control route. Wildcards, braces, query strings, fragments, malformed escapes, repeated slashes and dot segments are rejected. |
 | `--connection-policy` | configuration, then `ask` | Explicit `ask`, `auto`, or `deny` override. |
 
 Outside shared proxy mode, startup loads or creates `config.toml` and `state.json`, starts serial discovery, registers tools,

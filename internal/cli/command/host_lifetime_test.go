@@ -461,6 +461,26 @@ func TestManagedAttachRejectsUnregisteredWindow(t *testing.T) {
 	}
 }
 
+func TestLocalhostManagedAttach(t *testing.T) {
+	ctx, stop, h, record, done := testLocalHost(t, config.Host{}, "alpha")
+	go h.watch(ctx, stop)
+	endpoint := strings.Replace(record.endpoint(), "127.0.0.1", "localhost", 1)
+	if _, err := inspectHost(ctx, endpoint); err != nil {
+		t.Fatal(err)
+	}
+	if err := runAttachSession(ctx, []string{"SER-1", "--endpoint", endpoint}, strings.NewReader("\x1dq"), io.Discard, newMCPAttachSession); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+		if len(h.app.ListSessions()) != 0 {
+			t.Fatal("localhost window left an open Session")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("localhost window did not register and release")
+	}
+}
+
 func TestManagedAttachRejectsChangedHost(t *testing.T) {
 	ctx, _, h, record, _ := testLocalHost(t, config.Host{}, "alpha")
 	// Model a client initialized before another Host took over the address.
@@ -482,6 +502,29 @@ func TestAttachLegacyHostWithoutRegistration(t *testing.T) {
 	err := runAttachSession(ctx, []string{"alpha", "--endpoint", record.endpoint()}, strings.NewReader("\x1dq"), io.Discard, newMCPAttachSession)
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLegacyTerminalRegistration(t *testing.T) {
+	client := mcpAttachSession{host: mcpHostInfo{instance: "same"}, listed: mcpListedSession{ID: "alpha"}}
+	view := hostView{Record: hostRecord{Instance: "same"}, Sessions: []hostSession{{ID: "alpha"}},
+		Runtime: &hostRuntimeInfo{Source: "manual"}}
+	if !client.legacyTerminalHost(view) {
+		t.Fatal("rejected older Host with timers but no terminal usage")
+	}
+	view.Runtime.Usage = map[string]sessionRuntime{}
+	if client.legacyTerminalHost(view) {
+		t.Fatal("accepted an empty usage map as a legacy Host")
+	}
+	view.Runtime = nil
+	view.Record.Instance = "replacement"
+	if client.legacyTerminalHost(view) {
+		t.Fatal("accepted replacement Host")
+	}
+	view.Record.Instance = "same"
+	view.Sessions = nil
+	if client.legacyTerminalHost(view) {
+		t.Fatal("accepted missing Session")
 	}
 }
 

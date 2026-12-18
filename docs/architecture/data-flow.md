@@ -14,8 +14,10 @@ excludes new calls while it verifies pending work and freezes admission with
 `BeginShutdown`. Any pending open or change in membership aborts that attempt.
 Local terminal windows register over authenticated control sockets before
 forwarding input. The CLI checks the instance advertised during MCP setup.
-If registration fails, only a matching authenticated Host snapshot without
-runtime tracking permits legacy attachment. Standard input EOF stops the
+If registration fails, legacy attachment requires an authenticated snapshot
+with the same Host instance and full Session ID and no per-Session usage map.
+Older Hosts may report timers alone. An empty usage map still requires
+registration. Standard input EOF stops the
 output waits and detaches the window. Control socket EOF releases the
 registration even if the CLI cannot send a final MCP event. The CLI tracks temporary
 Keep, calls and idle time by full Session ID. It reserves expired IDs under the

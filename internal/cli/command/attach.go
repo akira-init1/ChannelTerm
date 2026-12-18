@@ -158,7 +158,7 @@ func (s *mcpAttachSession) registerTerminal(ctx context.Context, endpoint string
 			return nil, ctx.Err()
 		}
 		view, checkErr := inspectHost(ctx, endpoint)
-		if checkErr == nil && view.Record.Instance == s.host.instance && view.Runtime == nil {
+		if checkErr == nil && s.legacyTerminalHost(view) {
 			return nil, nil
 		}
 		return nil, err
@@ -170,6 +170,16 @@ func (s *mcpAttachSession) registerTerminal(ctx context.Context, endpoint string
 	}
 	s.management = reply.View
 	return conn, nil
+}
+
+// Hosts predating terminal registration may still report Host-level timers.
+// Tracking Hosts always include usage, even when the map is empty.
+func (s *mcpAttachSession) legacyTerminalHost(view hostView) bool {
+	if view.Record.Instance != s.host.instance || (view.Runtime != nil && view.Runtime.Usage != nil) {
+		return false
+	}
+	item, ok := view.match(s.listed.ID)
+	return ok && item.ID == s.listed.ID
 }
 
 // runAttach is the unified user terminal entry point. A Session ID or short
@@ -676,6 +686,9 @@ func isNativeSerialTarget(value string) bool {
 func openSharedSerialTarget(ctx context.Context, endpoint, target string, serialArgs []string) (opened mcpListedSession, reused bool, err error) {
 	if !isLocalMCPEndpoint(endpoint) {
 		return mcpListedSession{}, false, errors.New("opening a serial target requires a local Session Host endpoint")
+	}
+	if local, err := localSSHHostEndpoint(endpoint); err == nil {
+		endpoint = local.String()
 	}
 	// A named target belongs to the Host's configuration. Never override
 	// its port with the local machine's mapping.
@@ -1432,6 +1445,7 @@ func (t *bearerTokenTransport) RoundTrip(request *http.Request) (*http.Response,
 		return nil, fmt.Errorf("refuse to send ChannelTerm bearer token from %s to redirected origin %s", httpOrigin(t.origin), httpOrigin(request.URL))
 	}
 	request = request.Clone(request.Context())
+	pinLocalhost(request.URL)
 	request.Header.Set("Authorization", "Bearer "+t.token)
 	if t.instance != "" {
 		request.Header.Set(instanceHeader, t.instance)

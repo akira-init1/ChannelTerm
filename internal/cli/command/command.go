@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"runtime"
 	"strings"
@@ -325,7 +326,8 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 			return err
 		}
 	}
-	if _, err := localSSHHostEndpoint(*address); err != nil {
+	local, err := localSSHHostEndpoint(*address)
+	if err != nil {
 		return errors.New("init --endpoint requires a loopback HTTP Host with a port and path")
 	}
 	transport, err := promptMCPTransport(input, output)
@@ -339,7 +341,7 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 	if transport == "shared" {
 		endpoint.Args = append(endpoint.Args, "--transport", "stdio", "--shared")
 		if flagWasProvided(flags, "endpoint") {
-			endpoint.Args = append(endpoint.Args, "--endpoint", *address)
+			endpoint.Args = append(endpoint.Args, "--endpoint", local.String())
 		}
 	}
 	if transport == initmcp.TransportStreamableHTTP {
@@ -349,7 +351,7 @@ func runInitWithAdapters(args []string, input io.Reader, output io.Writer, adapt
 		}
 		endpoint = initmcp.Endpoint{
 			Transport: initmcp.TransportStreamableHTTP,
-			URL:       *address,
+			URL:       local.String(),
 			Headers:   map[string]string{"Authorization": "Bearer " + token},
 		}
 	}
@@ -491,7 +493,7 @@ func serveMCPCommand(ctx context.Context, args []string, input io.Reader, output
 		fmt.Fprintln(output, "       channelterm mcp autostart enable|disable|status [--boot] [--json]")
 		fmt.Fprintln(output, "Start a local background Host, restart an empty Host, or inspect verified local Hosts.")
 		fmt.Fprintln(output, "On-demand Hosts disconnect on last window exit by default (idle-timeout 0), even during work.")
-		fmt.Fprintln(output, "Removing Keep after the last window exits follows the same policy.")
+		fmt.Fprintln(output, "Removing Keep after the last window exits follows the same policy. Use a literal path such as /mcp for --path.")
 		fmt.Fprintln(output, "On any on-demand Host, Agent-opened Sessions use agent-idle-timeout (default 300 seconds) until a terminal joins.")
 		fmt.Fprintln(output, "Use Ctrl+] k before detaching to keep one Session. Ctrl+] q warns about active work. Config changes apply to the next Host.")
 		fmt.Fprintln(output, "Start a Model Context Protocol server over standard I/O or Streamable HTTP.")
@@ -517,10 +519,11 @@ func serveMCPCommand(ctx context.Context, args []string, input io.Reader, output
 		if flags.NArg() != 0 || !strings.EqualFold(strings.TrimSpace(*transport), "stdio") || flagWasProvided(flags, "listen") || flagWasProvided(flags, "path") || flagWasProvided(flags, "connection-policy") {
 			return errors.New("--shared requires stdio and accepts only --endpoint")
 		}
-		if _, err := localSSHHostEndpoint(*endpoint); err != nil {
+		local, err := localSSHHostEndpoint(*endpoint)
+		if err != nil {
 			return errors.New("--shared requires a loopback HTTP endpoint")
 		}
-		return runSharedProxy(ctx, *endpoint, &protocol.StdioTransport{})
+		return runSharedProxy(ctx, local.String(), &protocol.StdioTransport{})
 	}
 	if flagWasProvided(flags, "endpoint") {
 		return errors.New("mcp --endpoint requires --stop or --shared")
@@ -671,6 +674,18 @@ func normalizeMCPPath(path string) (string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" || !strings.HasPrefix(path, "/") {
 		return "", fmt.Errorf("MCP HTTP path must start with '/': %q", path)
+	}
+	// ServeMux interprets braces as patterns and panics on malformed ones.
+	// Only mount literal paths. Check escaped segments before comparing
+	// against the reserved operator route.
+	if strings.ContainsAny(path, "{}?# \t\r\n") || strings.Contains(path, "//") || sameMCPPath(path, sshControlPath) {
+		return "", fmt.Errorf("invalid or reserved MCP HTTP path: %q", path)
+	}
+	for _, segment := range strings.Split(path, "/") {
+		decoded, err := url.PathUnescape(segment)
+		if err != nil || decoded == "." || decoded == ".." || strings.ContainsAny(decoded, "\x00\r\n") {
+			return "", fmt.Errorf("invalid MCP HTTP path segment: %q", segment)
+		}
 	}
 	return path, nil
 }
@@ -998,6 +1013,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		fmt.Fprintln(output, "Press y to apply a shared baud change or overwrite a profile. Esc cancels.")
 		fmt.Fprintln(output, "With the terminal menu, Ctrl+] e selects this window's text encoding (default UTF-8).")
 		fmt.Fprintln(output, "The flag-first --port and --profile forms keep their private behavior.")
+		fmt.Fprintln(output, "Private serial connections close when standard input ends.")
 		fmt.Fprintln(output, "Use serial PORT --help for target options, including --endpoint and --label.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "By default, connecting does not send any characters to the serial device.")
@@ -1131,6 +1147,9 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	inputDone = inputFinished
 	go func() {
 		defer close(inputFinished)
+		// End the private output wait once the final input batch has been
+		// dispatched, including when a pipe closes without a quit key.
+		defer cancel()
 		if menu != nil {
 			pump := newAttachInputPumpContext(sessionCtx, input)
 			d := newAttachInputDispatcherWithPump(sessionCtx, &pump, nil, writeLocalOutput, togglePromptTimestamps, cancel, nil)

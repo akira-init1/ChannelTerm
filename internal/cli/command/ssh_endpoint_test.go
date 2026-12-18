@@ -49,6 +49,16 @@ func TestSSHOptionalEndpoint(t *testing.T) {
 	if u, err := localSSHHostEndpoint("http://[::1]:37999/lab%20one"); err != nil || u.EscapedPath() != "/lab%20one" {
 		t.Fatalf("IPv6 endpoint: %v %v", u, err)
 	}
+	for _, address := range []string{"localhost:37999", "http://LOCALHOST:37999/mcp"} {
+		if u, err := localSSHHostEndpoint(address); err != nil || u.String() != "http://127.0.0.1:37999/mcp" {
+			t.Errorf("localhost endpoint %s: %v %v", address, u, err)
+		}
+	}
+	for _, address := range []string{"localhost.example:37999", "http://localhost.example:37999/mcp", "http://user@localhost:37999/mcp", "http://localhost:37999/mcp?x=1"} {
+		if _, err := localSSHHostEndpoint(address); err == nil {
+			t.Errorf("accepted %s", address)
+		}
+	}
 	for _, bad := range []string{"", "0", "65536", "182.16.13.1", "http://182.16.13.1:37999/mcp", "http://user@127.0.0.1:37999/mcp", "https://127.0.0.1:37999/mcp", "http://127.0.0.1:37999/mcp?q=1"} {
 		if _, err := localSSHHostEndpoint(bad); err == nil {
 			t.Errorf("accepted %q", bad)

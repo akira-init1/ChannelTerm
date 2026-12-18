@@ -86,6 +86,9 @@ func normalizeHostEndpoint(value string) (string, error) {
 		if strings.Contains(value, ":") {
 			var err error
 			host, port, err = net.SplitHostPort(value)
+			if strings.EqualFold(host, "localhost") {
+				host = "127.0.0.1"
+			}
 			if err != nil || !net.ParseIP(host).IsLoopback() {
 				return "", invalid
 			}
@@ -108,6 +111,14 @@ func normalizeHostEndpoint(value string) (string, error) {
 	return u.String(), nil
 }
 
+// pinLocalhost keeps the HTTP and operator sockets on the same address
+// without resolving a name. Preserve HTTPS names for certificate checks.
+func pinLocalhost(u *url.URL) {
+	if u.Scheme == "http" && strings.EqualFold(u.Hostname(), "localhost") && u.Port() != "" {
+		u.Host = net.JoinHostPort("127.0.0.1", u.Port())
+	}
+}
+
 // localSSHHostEndpoint accepts a local port shorthand and explicit loopback
 // URLs for Hosts with a custom MCP path or an IPv6 listener.
 func localSSHHostEndpoint(value string) (*url.URL, error) {
@@ -120,6 +131,7 @@ func localSSHHostEndpoint(value string) (*url.URL, error) {
 	if err != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(value, "#") || u.Path == "" || u.Path == sshControlPath || u.RawPath != "" {
 		return nil, invalid
 	}
+	pinLocalhost(u)
 	host, port, err := net.SplitHostPort(u.Host)
 	if err != nil || !net.ParseIP(host).IsLoopback() {
 		return nil, invalid

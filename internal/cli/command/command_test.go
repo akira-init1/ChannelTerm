@@ -597,6 +597,31 @@ func TestRunSerialLegacyDefaultNeedsExplicitTarget(t *testing.T) {
 	}
 }
 
+func TestPrivateSerialInputEOF(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	terminal := &fakeCLISession{}
+	err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM9"), strings.NewReader("status\n"), io.Discard, func(serialtransport.Config) (cliSession, error) {
+		return terminal, nil
+	})
+	if err != nil || ctx.Err() != nil || terminal.closeCount() != 1 || string(terminal.writtenData()) != "status\n" {
+		t.Fatalf("private EOF: err=%v ctx=%v closes=%d input=%q", err, ctx.Err(), terminal.closeCount(), terminal.writtenData())
+	}
+}
+
+func TestMCPHTTPPathValidation(t *testing.T) {
+	for _, path := range []string{"/team/{board", "/{board}", "/a//b", "/../mcp", "/bad%", "/a?b", "/a#b", "/a\nb", "/channelterm/%6cocal-ssh"} {
+		if _, err := normalizeMCPPath(path); err == nil {
+			t.Errorf("accepted invalid HTTP path %q", path)
+		}
+	}
+	for _, path := range []string{"/mcp", "/lab%20one", "/lab/one", "/"} {
+		if got, err := normalizeMCPPath(path); err != nil || got != path {
+			t.Errorf("path %q became %q: %v", path, got, err)
+		}
+	}
+}
+
 func TestRunSerialSaveWritesNamedProfile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "custom.toml")
 	ctx, cancel := context.WithCancel(context.Background())

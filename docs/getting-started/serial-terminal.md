@@ -96,7 +96,9 @@ channelterm serial COM8 --baud 115200
 channelterm attach SER-1
 ```
 
-For a private terminal, run `channelterm serial COM8 --private`. The earlier flag-first syntax
+For a private terminal, run `channelterm serial COM8 --private`. If you pipe
+input into it, keep the pipe open while waiting for replies. Closing the input
+also closes the private connection. The earlier flag-first syntax
 also opens a private connection:
 
 ```powershell
