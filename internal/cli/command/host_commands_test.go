@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -30,6 +32,21 @@ func TestHostReports(t *testing.T) {
 	out.Reset()
 	if err := printHostReports(&out, nil, true); err != nil || out.String() != "[]\n" {
 		t.Fatal(out.String(), err)
+	}
+}
+
+// TestSessionListErrorNotice checks the smallest supported terminal size.
+func TestSessionListErrorNotice(t *testing.T) {
+	const want = "Upgrade and restart Host after sessions end."
+	err := fmt.Errorf("connect MCP endpoint: %w", incompatibleHostError{})
+	m := sessionList{notice: sessionListErrorNotice(err)}
+	m.refresh(hostView{Sessions: []hostSession{{ID: "a"}, {ID: "b"}}}, nil)
+	lines := m.lines(8)
+	if len(lines) > 8 || !slices.Contains(lines, want) || clippedMenuLine(overviewValue(want), 48-1) != want {
+		t.Fatalf("upgrade notice missing or clipped: %q", lines)
+	}
+	if got := sessionListErrorNotice(context.Canceled); got != context.Canceled.Error() {
+		t.Fatalf("unexpected cancellation notice: %q", got)
 	}
 }
 

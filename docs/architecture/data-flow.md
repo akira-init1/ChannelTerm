@@ -285,8 +285,10 @@ short-lived confirmation per proxy process, bound to the reviewed endpoint,
 and consumes it before starting the Host. The CLI rechecks the configured
 endpoint and serializes process launches. Other calls cannot start the Host.
 MCP forwards those calls with their cancellation context, preserving structured errors.
-Each call verifies the local control endpoint, then uses a separate HTTP client session
-pinned to that Host instance. An instance change requires renewed Session discovery.
+Each forwarded call verifies the local control endpoint, then uses a separate HTTP client
+session pinned to that Host instance. Before reporting a running Host, `host_start`
+performs the same pinned handshake and closes the client without dispatching a tool.
+An instance change requires renewed Session discovery.
 The selected HTTP process owns all terminal operations and credentials.
 
 ## Shared HTTP attachment

@@ -54,7 +54,11 @@ on the first tool call. Now ordinary calls only use a running Host.
 3. Ask the Agent to list Sessions again and verify the target. After shutdown
    or idle expiry, another launch requires fresh approval.
 
-Restart the client's shared stdio process after upgrading. Use matching versions.
+If you see `host_incompatible`, the Host is running but cannot confirm its identity
+on MCP requests. This happens with a v0.5.0 Host. Check `cterm mcp status` and
+finish active work before stopping the old Host. Stopping it disconnects its Sessions.
+Upgrade the Host and the client's shared stdio command to the same version, restart
+the Host and reload the client. Ask the Agent to list Sessions again.
 Independent stdio remains available via choice `2`.
 
 Shared Sessions follow [idle expiry](../reference/cli.md#local-host-management)

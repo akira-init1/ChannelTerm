@@ -1458,7 +1458,12 @@ func (t *bearerTokenTransport) RoundTrip(request *http.Request) (*http.Response,
 	response, err := t.base.RoundTrip(request)
 	if err == nil && t.instance != "" && response.StatusCode != http.StatusUnauthorized && response.Header.Get(instanceHeader) != t.instance {
 		response.Body.Close()
-		return nil, errors.New("Host changed or lacks instance verification; check mcp status and update the Host")
+		// A successful reply without a pin is the legacy Host behavior.
+		// Never interpret a replacement, a wrong route or a 401 as an upgrade.
+		if response.Header.Get(instanceHeader) == "" && response.StatusCode >= 200 && response.StatusCode < 300 {
+			return nil, incompatibleHostError{}
+		}
+		return nil, errors.New("Host changed or could not be verified. Check mcp status and the endpoint")
 	}
 	if err == nil && request.Method == http.MethodPost && response.StatusCode == http.StatusUnauthorized {
 		t.unauthorized.Store(true)

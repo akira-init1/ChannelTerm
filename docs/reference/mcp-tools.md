@@ -113,10 +113,17 @@ tool alongside the loopback catalog. HTTP and independent stdio do not expose it
 Other calls require a running Host. A refused connection returns `host_offline`.
 Tell the user and stop. Never start a Host through another command to bypass a refusal.
 
-Call `host_start` with `{}` only on an explicit user request. A verified running
-Host returns immediately. Only the configured default loopback endpoint may be
+Call `host_start` with `{}` only on an explicit user request. The proxy verifies the
+local control endpoint and the HTTP MCP instance before reporting `running`,
+including after an approved launch. Verification runs no terminal tool.
+Only the configured default loopback endpoint may be
 started. A custom endpoint must already be running. Unexpected arguments such
 as `approved` or `endpoint` return `invalid_input`.
+
+If a successful MCP handshake response lacks the required Host instance header,
+`host_start` and forwarded tools return `host_incompatible`. Stop and tell the user
+to [upgrade the Host and reload shared stdio](../getting-started/mcp-server.md#shared-stdio).
+The proxy does not replace the Host or retry without instance verification.
 
 Each launch requires a trusted MCP client to display a form and return
 `action: "accept"` with the boolean `start: true`. The client controls how

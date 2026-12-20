@@ -3,6 +3,7 @@ package command
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -42,9 +43,53 @@ func TestProxyRejectsReplacementBeforeDispatch(t *testing.T) {
 	}
 }
 
+// TestProxyPinFailureDiagnostics keeps unrelated failures out of the upgrade path.
+func TestProxyPinFailureDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		status   int
+		instance string
+		want     string
+	}{
+		{"unauthorized", http.StatusUnauthorized, "", "401 Unauthorized"},
+		{"wrong route", http.StatusNotFound, "", "could not be verified"},
+		{"replaced", http.StatusConflict, "replacement", "Host changed"},
+		{"unexpected instance", http.StatusOK, "replacement", "Host changed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get(instanceHeader) != "original" {
+					t.Error("missing instance pin")
+				}
+				if tc.instance != "" {
+					w.Header().Set(instanceHeader, tc.instance)
+				}
+				http.Error(w, "untrusted response", tc.status)
+			}))
+			defer srv.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, _, err := connectPinnedMCP(ctx, srv.URL, "test-token", "original")
+			if err == nil || !strings.Contains(err.Error(), tc.want) || errors.Is(err, incompatibleHostError{}) {
+				t.Fatalf("expected %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
 func TestSharedProxyLazyDiscoveryAndForwarding(t *testing.T) {
+	testSharedProxy(t, false)
+}
+
+// TestSharedProxyRejectsLegacyHost checks startup and tool calls over MCP.
+func TestSharedProxyRejectsLegacyHost(t *testing.T) {
+	testSharedProxy(t, true)
+}
+
+func testSharedProxy(t *testing.T, legacy bool) {
+	t.Helper()
 	home := t.TempDir()
-	for _, key := range []string{"HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME"} {
+	for _, key := range []string{"HOME", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME", "CHANNELTERM_HOST_CONFIG_DIR"} {
 		t.Setenv(key, home)
 	}
 	const token = "test-proxy-token"
@@ -100,7 +145,11 @@ func TestSharedProxyLazyDiscoveryAndForwarding(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := newHostLifetime(a, config.Host{}, "manual")
-	op := &hostOperator{Handler: localOperatorHandler(ctx, a, cert, token, record.Path, cancel, record, h), record: record}
+	// v0.5.0 answers authenticated host-info but does not pin MCP requests.
+	var op http.Handler = localOperatorHandler(ctx, a, cert, token, record.Path, cancel, record, h)
+	if !legacy {
+		op = &hostOperator{Handler: op, record: record}
+	}
 	stopped := make(chan error, 1)
 	go func() {
 		stopped <- serveMCPHTTP(ctx, registry, listener, record.Path, token, false, io.Discard, false, op)
@@ -112,6 +161,34 @@ func TestSharedProxyLazyDiscoveryAndForwarding(t *testing.T) {
 			t.Error(err)
 		}
 	}()
+	if legacy {
+		for _, name := range []string{"host_start", "terminal_list_sessions", "terminal_list_serial_profiles"} {
+			res, err := client.CallTool(ctx, &protocol.CallToolParams{Name: name})
+			if err != nil || !res.IsError {
+				t.Errorf("%s should report a tool error: %+v %v", name, res, err)
+				continue
+			}
+			failure := res.StructuredContent.(map[string]any)["error"].(map[string]any)
+			message, _ := failure["message"].(string)
+			if failure["code"] != "host_incompatible" || failure["tool"] != name ||
+				!strings.Contains(message, "upgrade") || !strings.Contains(message, "reload shared stdio") {
+				t.Errorf("%s: %+v", name, failure)
+			}
+		}
+		// Another process may have started a legacy Host while a user was
+		// approving startup. The listener is already bound by this test.
+		if err := runHostConfig([]string{"set", "listen", record.Address}, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		if err := runHostConfig([]string{"set", "path", record.Path}, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+		proxy := &sharedProxy{endpoint: record.endpoint()}
+		if err := proxy.StartApproved(ctx, proxy.endpoint); !errors.Is(err, incompatibleHostError{}) {
+			t.Fatalf("legacy Host won launch race: %v", err)
+		}
+		return
+	}
 	res, err := client.CallTool(ctx, &protocol.CallToolParams{Name: "host_start"})
 	if err != nil || res.IsError {
 		t.Fatalf("existing Host needs no launch: %+v %v", res, err)

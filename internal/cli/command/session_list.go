@@ -100,6 +100,15 @@ type sessionList struct {
 	notice   string
 }
 
+// Keep the one-line notice specific to the terminal user. Only the Agent
+// needs instructions for reloading shared stdio.
+func sessionListErrorNotice(err error) string {
+	if errors.Is(err, incompatibleHostError{}) {
+		return "Upgrade and restart Host after sessions end."
+	}
+	return err.Error()
+}
+
 // Preserve identity across refreshes. Never let a replacement row, Host or
 // renamed device inherit an outstanding close confirmation.
 func (m *sessionList) refresh(view hostView, filter map[string]bool) {
@@ -353,7 +362,7 @@ func runSessionList(ctx context.Context, endpoint string, filter map[string]bool
 					continue
 				}
 				if e != nil {
-					m.notice = e.Error()
+					m.notice = sessionListErrorNotice(e)
 				} else if len(view.Sessions) == 1 && view.Runtime.immediate() {
 					// A successful final close, unkeep or detach can retire the
 					// endpoint before the next refresh, even from inside attach.

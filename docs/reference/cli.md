@@ -1096,6 +1096,10 @@ The alternate screen refreshes every second. Up/Down selects, Enter attaches,
 a Host. Use a terminal of at least 48 columns and 8 rows. Interactive mode accepts
 `--transport` and `--kind session` but cannot be combined with static output options.
 
+If Enter shows `Upgrade and restart Host after sessions end.`, the CLI cannot
+verify the Host's identity for attachment. Finish active work before upgrading and restarting it,
+then reopen `cterm list -i`. Restarting the Host disconnects its Sessions.
+
 The default listing combines local serial discovery, saved profiles, and an optional MCP Session snapshot
 without opening a port or changing configuration.
 

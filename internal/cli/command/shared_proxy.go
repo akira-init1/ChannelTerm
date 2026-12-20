@@ -19,6 +19,17 @@ import (
 
 const instanceHeader = "X-ChannelTerm-Host-Instance"
 
+// incompatibleHostError identifies a missing capability regardless of version.
+type incompatibleHostError struct{}
+
+// ErrorCode gives host_start and forwarded tools the same recovery signal.
+func (incompatibleHostError) ErrorCode() string { return "host_incompatible" }
+
+// Error tells the operator how to recover without dropping active work.
+func (incompatibleHostError) Error() string {
+	return "Incompatible Host: missing HTTP instance verification. Ask the user to check active Sessions, upgrade and restart the Host, then reload shared stdio with the same version."
+}
+
 // Authenticated proxy requests are pinned through the final tool call. A new
 // process can reuse the same TCP address and short references after restart.
 func pinHostInstance(instance string, next http.Handler) http.Handler {
@@ -66,8 +77,11 @@ type sharedProxy struct {
 // CheckStartup allows reuse of verified local Hosts. Only a refused
 // connection to the configured endpoint is eligible for a startup prompt.
 func (p *sharedProxy) CheckStartup(ctx context.Context) (string, bool, error) {
-	_, err := inspectHost(ctx, p.endpoint)
+	view, err := inspectHost(ctx, p.endpoint)
 	if err == nil {
+		if err := p.verifyRunning(ctx, view.Record.Instance); err != nil {
+			return "", false, err
+		}
 		return p.endpoint, true, nil
 	}
 	if !hostConnectionRefused(err) {
@@ -94,10 +108,38 @@ func (p *sharedProxy) StartApproved(ctx context.Context, endpoint string) error 
 	if err := startLocalHost(ctx, endpoint, "agent"); err != nil {
 		return err
 	}
-	if _, err := inspectHost(ctx, endpoint); err != nil {
+	view, err := inspectHost(ctx, endpoint)
+	if err != nil {
 		return fmt.Errorf("verify requested Host: %w", err)
 	}
-	return nil
+	return p.verifyRunning(ctx, view.Record.Instance)
+}
+
+// A successful control probe alone does not guarantee that MCP can pin
+// requests to this instance. Verify the handshake without calling any tool.
+func (p *sharedProxy) verifyRunning(ctx context.Context, instance string) error {
+	client, err := p.connect(ctx, instance)
+	if err != nil {
+		return err
+	}
+	return client.Close()
+}
+
+func (p *sharedProxy) connect(ctx context.Context, instance string) (*protocol.ClientSession, error) {
+	token, err := loadHTTPAuthToken()
+	if err != nil {
+		return nil, err
+	}
+	connect, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	client, _, err := connectPinnedMCP(connect, p.endpoint, token, instance)
+	// Strip the nested HTTP and SDK wrappers for the actionable diagnostic
+	// shared by host_start and ordinary calls.
+	var incompatible incompatibleHostError
+	if errors.As(err, &incompatible) {
+		return nil, incompatible
+	}
+	return client, err
 }
 
 // Each tool gets an independent upstream connection. Even discovery and
@@ -128,14 +170,11 @@ func (p *sharedProxy) forward(ctx context.Context, req *protocol.CallToolRequest
 	if needsList && req.Params.Name != "terminal_list_sessions" {
 		return mcp.ToolFailure(req.Params.Name, "host_changed", "Call terminal_list_sessions and verify the new full Session ID before continuing."), nil
 	}
-	token, err := loadHTTPAuthToken()
+	client, err := p.connect(ctx, id)
 	if err != nil {
-		return nil, err
-	}
-	connect, cancel := context.WithTimeout(ctx, 5*time.Second)
-	client, _, err := connectPinnedMCP(connect, p.endpoint, token, id)
-	cancel()
-	if err != nil {
+		if incompatible, ok := err.(incompatibleHostError); ok {
+			return mcp.ToolFailure(req.Params.Name, incompatible.ErrorCode(), incompatible.Error()), nil
+		}
 		return nil, err
 	}
 	defer client.Close()
