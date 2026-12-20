@@ -59,7 +59,7 @@ Session reader goroutine
       v
 Application.ReadSession
       |
-      +--> CLI cursor --> optional prompt timestamping and ANSI highlighting --> stdout
+      +--> CLI cursor --> visibility --> decode --> prompt timestamps --> highlighting --> CLI output
       |
       `--> MCP cursor --> utf8 / hex / base64 result
 ```
@@ -67,6 +67,14 @@ Application.ReadSession
 One Session goroutine is the only continuous reader of a Channel. Consumers copy bounded chunks by
 independent absolute cursor. Slow consumers cannot block the Channel reader; they receive
 `dropped: true` if overwritten output passes their cursor.
+
+On the CLI path each attachment has its own `internal/presentation` state. Shared attachments
+apply file-transfer, debug and command-bootstrap visibility ranges to raw byte offsets before
+decoding. The read cursor advances over the entire chunk, including hidden bytes. Display options
+can bypass decoding, timestamping or styling. The CLI selects the terminal color profile, schedules
+pending output and serializes local notices, the status bar and menus with remote output. Neither
+filtered nor styled bytes flow back into the Session. See the [CLI reference](../reference/cli.md)
+for interactive display behavior.
 
 ## Terminal input
 

@@ -292,7 +292,7 @@ func (d *attachInputDispatcher) sendInput(data []byte) bool {
 	}
 	if d.menu != nil {
 		var err error
-		data, err = d.menu.codec.encode(data)
+		data, err = d.menu.stream.codec.Encode(data)
 		if err != nil {
 			return d.writeLocal != nil && d.writeLocal(writeFailureText(err)) == nil
 		}

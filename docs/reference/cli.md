@@ -568,21 +568,29 @@ Private connection lifecycle:
   | Remote login | `login: `, `board login: `, `Password: ` (no local password echo) |
   | initramfs recovery | `(initramfs) ` |
   | Interactive GDB | `(gdb) ` (terminal display only) |
-- Unknown or incomplete prompts also remain usable: `serial`, `connect`, `attach`, and `ssh`
-  release pending display bytes on a 50 ms timer, without waiting for remote output or a keypress.
-  Scheduling and a blocked local output writer can delay delivery. Released fragments and subsequent
-  echo remain unstyled until newline; a slowly arriving prompt may therefore receive no timestamp.
-  Both presentation layers use this fallback, preserving bytes and remote ANSI/VT state. Display
-  errors stop the local CLI operation with an error; its existing Session ownership rules apply.
+- `serial`, `connect`, `attach` and `ssh` release incomplete display text after 20 ms without
+  new text or 50 ms from the first pending fragment, whichever comes first. Both timestamping
+  and highlighting share that deadline. Scheduling and a blocked output writer can delay delivery.
+  Recognized prompts still appear immediately. Unknown prompts and their echo pass through unstyled
+  until newline. A slowly arriving prompt may receive no timestamp. A display error stops the
+  local CLI operation under its existing Session ownership rules.
+- Recognized plain boot and network log lines retain their context across idle periods, with
+  up to 128 bytes of previously displayed text for matching. For example, after `DRAM:`,
+  `Starting network ...` or `Rebooting...`, the following size, service result or kernel
+  message can still receive color even after a long pause. The CLI never redraws earlier
+  output. A word or address split by a timed release can remain unstyled. Later complete
+  values on the same line remain eligible for color.
 - The highlighter assigns non-bold semantic colors to status words, boot headings, field names,
   embedded interface/protocol identifiers, addresses, versions, timestamps, numbers, units, quoted
   values, structural `()`, `[]`, and `{}` delimiters, and recognized shell-prompt components. It
   selects TrueColor, 256-color, or 16-color output from local terminal capabilities. `NO_COLOR`
   disables generated colors, `CLICOLOR_FORCE` can force color for a non-terminal destination, and
   ordinary redirected output remains unstyled.
-  Negative words and phrases such as `can't open`, `No such`, `not`, and `disabled` are red.
-  Serial lines ending in repeated carriage returns before a newline (for example, CR CR LF)
-  remain eligible for highlighting; the original line-ending bytes are preserved.
+  Negative phrases such as `can't open`, `No such` and `not started` are red. `No errors found`
+  stays neutral. For Linux `ifconfig` and `ip addr` output, the highlighter recognizes complete
+  MAC, IPv4 and IPv6 addresses, prefix lengths, network fields and interface flags.
+  UTF-8 characters split across reads, repeated carriage returns before a newline (CR CR LF)
+  and LF CR line boundaries retain their original bytes and remain eligible for highlighting.
 - Remote ANSI/VT takes precedence. Escape-containing output is byte-transparent, including sequences
   split across reads. Persistent SGR attributes and the alternate screen keep the attachment in raw
   presentation; semantic highlighting resumes only after remote state is reset and a safe line

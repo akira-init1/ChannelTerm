@@ -15,6 +15,7 @@ import (
 	"github.com/muesli/termenv"
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
+	"github.com/akira-init1/ChannelTerm/internal/presentation"
 )
 
 // terminalMenu lives on the existing input dispatcher. The display owns
@@ -32,56 +33,30 @@ type terminalMenu struct {
 	notice, device, profileError string
 	timestamps                   bool
 	outputMu                     *sync.Mutex
-	prompts                      *promptTimestampRenderer
-	codec                        terminalCodec
+	stream                       *terminalOutput
 }
 
-func newTerminalMenu(out io.Writer, mu *sync.Mutex, timestamps *promptTimestampRenderer) *terminalMenu {
+func newTerminalMenu(out io.Writer, mu *sync.Mutex, stream *terminalOutput) *terminalMenu {
 	display, ok := out.(*connectionDisplay)
 	if !ok {
 		return nil
 	}
 	info := display.info
-	item := findEncoding(info.encoding)
-	if item == nil {
-		item = &terminalEncodings[0]
-	}
-	info.encoding = item.name
-	return &terminalMenu{display: display, info: info, outputMu: mu, prompts: timestamps, codec: newTerminalCodec(item)}
+	info.encoding = stream.codec.Name()
+	return &terminalMenu{display: display, info: info, outputMu: mu, stream: stream}
 }
 
-// Called under the presentation lock, after transfer filtering. Local notices,
-// paths, command input and raw Session data never pass through the decoder.
-func (m *terminalMenu) writeTerminal(prompts *promptTimestampRenderer, data []byte, eof bool) error {
-	if m != nil {
-		decoded, err := m.codec.decode(data, eof)
-		if err != nil {
-			return err
-		}
-		data = decoded
-	}
-	if len(data) > 0 {
-		if err := prompts.Write(data); err != nil {
-			return err
-		}
-	}
-	if eof {
-		return prompts.Flush()
-	}
-	return nil
-}
-
-func (m *terminalMenu) setEncoding(item *terminalEncoding) error {
+func (m *terminalMenu) setEncoding(item *presentation.Encoding) error {
 	m.outputMu.Lock()
 	defer m.outputMu.Unlock()
-	if item == m.codec.item {
+	if item.Name == m.stream.codec.Name() {
 		return nil
 	}
-	if err := m.writeTerminal(m.prompts, nil, true); err != nil {
+	if err := m.stream.Finish(); err != nil {
 		return err
 	}
-	m.codec = newTerminalCodec(item)
-	m.info.encoding = item.name
+	m.stream.codec = presentation.NewCodec(item)
+	m.info.encoding = item.Name
 	return m.display.SetEncoding(m.info.encodingHint())
 }
 
@@ -375,7 +350,7 @@ func (d *attachInputDispatcher) handleMenuInput(data []byte, allowConfirmation b
 			return true
 		case 't':
 			m.outputMu.Lock()
-			enabled, err := m.prompts.Toggle()
+			enabled, err := m.stream.Toggle()
 			m.outputMu.Unlock()
 			if err != nil {
 				d.cancelAttach()
@@ -400,7 +375,7 @@ func (d *attachInputDispatcher) handleMenuInput(data []byte, allowConfirmation b
 				break
 			}
 			previous := m.info.encoding
-			if previous == item.name {
+			if previous == item.Name {
 				m.home("Encoding unchanged")
 				break
 			}
@@ -408,7 +383,7 @@ func (d *attachInputDispatcher) handleMenuInput(data []byte, allowConfirmation b
 				d.cancelAttach()
 				return false
 			}
-			m.done("Encoding changed: " + previous + " → " + item.name)
+			m.done("Encoding changed: " + previous + " → " + item.Name)
 		case 'n':
 			name := strings.TrimSpace(m.input.Name)
 			if name == "" {

@@ -1,3 +1,4 @@
+// Package highlight draws the local CLI status bar and menu overlay.
 package highlight
 
 import (
@@ -7,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+
+	"github.com/akira-init1/ChannelTerm/internal/presentation"
 )
 
 // StatusFields holds plain, untrusted display text. Only the renderer supplies VT sequences.
@@ -26,7 +29,7 @@ type StatusLine struct {
 	contentRows                          uint16
 	cols, rows                           uint16
 	drawnRow                             uint16
-	vt                                   vtTracker
+	vt                                   presentation.ControlState
 	continuations                        int
 	dirty                                bool
 	setMargins                           bool
@@ -118,12 +121,13 @@ func (s *StatusLine) Write(p []byte) (int, error) {
 func (s *StatusLine) write(p []byte) (int, error) {
 	start := 0
 	for i, b := range p {
-		state, alternate := s.vt.state, s.vt.alternateScreen
+		inCSI, afterEscape := s.vt.InCSI(), s.vt.AfterEscape()
+		alternate := s.vt.AlternateScreen()
 		var correction string
-		if state == vtCSI && s.drawnRow != 0 {
+		if inCSI && s.drawnRow != 0 {
 			correction = s.limitToContent(b)
 		}
-		s.vt.feed(b)
+		s.vt.Feed(b)
 		switch {
 		case b < 0x80:
 			s.continuations = 0
@@ -136,20 +140,20 @@ func (s *StatusLine) write(p []byte) (int, error) {
 		default:
 			s.continuations = 3
 		}
-		if state == vtCSI && b == 'J' {
+		if inCSI && b == 'J' {
 			s.dirty = true
 		}
-		reset := state == vtEscape && b == 'c'
-		switched := alternate != s.vt.alternateScreen
+		reset := afterEscape && b == 'c'
+		switched := alternate != s.vt.AlternateScreen()
 		if correction == "" && !reset && !switched {
 			continue
 		}
-		if err := writeAll(s.out, p[start:i+1]); err != nil {
+		if err := presentation.WriteAll(s.out, p[start:i+1]); err != nil {
 			return 0, err
 		}
 		start = i + 1
 		if correction != "" {
-			if err := writeAll(s.out, []byte(correction)); err != nil {
+			if err := presentation.WriteAll(s.out, []byte(correction)); err != nil {
 				return 0, err
 			}
 		}
@@ -161,7 +165,7 @@ func (s *StatusLine) write(p []byte) (int, error) {
 			}
 		}
 	}
-	if err := writeAll(s.out, p[start:]); err != nil {
+	if err := presentation.WriteAll(s.out, p[start:]); err != nil {
 		return 0, err
 	}
 	return len(p), s.paint()
@@ -173,12 +177,12 @@ func (s *StatusLine) write(p []byte) (int, error) {
 func (s *StatusLine) limitToContent(final byte) string {
 	switch final {
 	case 'H', 'f', 'd':
-		first, _, _ := strings.Cut(string(s.vt.csiParameters), ";")
+		first, _, _ := strings.Cut(s.vt.Parameters(), ";")
 		if row, err := strconv.Atoi(first); err == nil && row > int(s.contentRows) {
 			return fmt.Sprintf("\x1b[%dd", s.contentRows)
 		}
 	case 'r':
-		first, last, _ := strings.Cut(string(s.vt.csiParameters), ";")
+		first, last, _ := strings.Cut(s.vt.Parameters(), ";")
 		if last != "" {
 			bottom, err := strconv.Atoi(last)
 			if err != nil || bottom > 0 && bottom <= int(s.contentRows) {
@@ -200,7 +204,7 @@ func (s *StatusLine) limitToContent(final byte) string {
 // paint uses DECSC/DECRC to restore both cursor and attributes. After a
 // resize the terminal may have moved a live prompt onto the last row.
 func (s *StatusLine) paint() error {
-	if s.overlay != nil || !s.dirty || s.vt.state != vtGround || s.continuations != 0 {
+	if s.overlay != nil || !s.dirty || !s.vt.AtBoundary() || s.continuations != 0 {
 		return nil
 	}
 	s.dirty = false
@@ -214,7 +218,7 @@ func (s *StatusLine) paint() error {
 			clear = fmt.Sprintf("\x1b[%d;1H\x1b[2K", s.drawnRow)
 		}
 		s.drawnRow = 0
-		return writeAll(s.out, []byte("\x1b7\x1b[r"+clear+"\x1b8"))
+		return presentation.WriteAll(s.out, []byte("\x1b7\x1b[r"+clear+"\x1b8"))
 	}
 	var buf strings.Builder
 	if s.setMargins {
@@ -224,7 +228,7 @@ func (s *StatusLine) paint() error {
 			buf.WriteString("\x1b7\x1b[r\x1b8")
 		}
 		buf.WriteString("\x1bD")
-		if s.drawnRow != 0 && !s.vt.alternateScreen {
+		if s.drawnRow != 0 && !s.vt.AlternateScreen() {
 			// Reflow may move the old bar. Only clear below the live prompt.
 			buf.WriteString("\x1b[2K\x1b[J")
 		}
@@ -246,7 +250,7 @@ func (s *StatusLine) paint() error {
 	buf.WriteString("\x1b[0m\x1b8")
 	s.contentRows = content
 	s.drawnRow = s.rows
-	return writeAll(s.out, []byte(buf.String()))
+	return presentation.WriteAll(s.out, []byte(buf.String()))
 }
 
 // render fills the row using background erase, without writing the last
@@ -348,9 +352,9 @@ func (s *StatusLine) Close() error {
 		return nil
 	}
 	var buf strings.Builder
-	if s.vt.state != vtGround {
+	if !s.vt.AtBoundary() {
 		buf.WriteByte(0x18)
 	}
 	fmt.Fprintf(&buf, "\x1b7\x1b[r\x1b[%d;1H\x1b[2K\x1b8", s.drawnRow)
-	return writeAll(s.out, []byte(buf.String()))
+	return presentation.WriteAll(s.out, []byte(buf.String()))
 }

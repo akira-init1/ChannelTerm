@@ -1,4 +1,4 @@
-package command
+package presentation
 
 import (
 	"bytes"
@@ -9,7 +9,7 @@ import (
 
 func TestPromptTimestampRendererDefaultsOffAndToggles(t *testing.T) {
 	var output bytes.Buffer
-	renderer := newPromptTimestampRenderer(func(data []byte) error {
+	renderer := NewTimestamps(func(data []byte) error {
 		_, err := output.Write(data)
 		return err
 	}, nil, fixedPromptTimestampClock)
@@ -52,7 +52,7 @@ func TestPromptTimestampRendererAddsTimestampOnlyToPrompts(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var output bytes.Buffer
-			renderer := newPromptTimestampRenderer(func(data []byte) error {
+			renderer := NewTimestamps(func(data []byte) error {
 				_, err := output.Write(data)
 				return err
 			}, nil, fixedPromptTimestampClock)
@@ -74,7 +74,7 @@ func TestPromptTimestampRendererAddsTimestampOnlyToPrompts(t *testing.T) {
 func TestPromptTimestampRendererPassesScreenControlThrough(t *testing.T) {
 	const screen = "\x1b[2J\x1b[Htop output\rnext frame"
 	var output bytes.Buffer
-	renderer := newPromptTimestampRenderer(func(data []byte) error {
+	renderer := NewTimestamps(func(data []byte) error {
 		_, err := output.Write(data)
 		return err
 	}, nil, fixedPromptTimestampClock)
@@ -91,7 +91,7 @@ func TestPromptTimestampRendererPassesScreenControlThrough(t *testing.T) {
 
 func TestPromptTimestampRendererRecognizesPromptAfterCREchoTerminator(t *testing.T) {
 	var output bytes.Buffer
-	renderer := newPromptTimestampRenderer(func(data []byte) error {
+	renderer := NewTimestamps(func(data []byte) error {
 		_, err := output.Write(data)
 		return err
 	}, nil, fixedPromptTimestampClock)
@@ -111,7 +111,7 @@ func TestPromptTimestampRendererRecognizesPromptAfterCREchoTerminator(t *testing
 
 func TestPromptTimestampRendererFlushResetsPromptEchoStateBeforeLocalStatus(t *testing.T) {
 	var output bytes.Buffer
-	renderer := newPromptTimestampRenderer(func(data []byte) error {
+	renderer := NewTimestamps(func(data []byte) error {
 		_, err := output.Write(data)
 		return err
 	}, nil, fixedPromptTimestampClock)
@@ -135,12 +135,12 @@ func TestPromptTimestampRendererFlushResetsPromptEchoStateBeforeLocalStatus(t *t
 
 func TestPromptTimestampRenderersKeepStateIndependent(t *testing.T) {
 	var first, second bytes.Buffer
-	one := newPromptTimestampRenderer(func(data []byte) error { _, err := first.Write(data); return err }, nil, fixedPromptTimestampClock)
-	two := newPromptTimestampRenderer(func(data []byte) error { _, err := second.Write(data); return err }, nil, fixedPromptTimestampClock)
+	one := NewTimestamps(func(data []byte) error { _, err := first.Write(data); return err }, nil, fixedPromptTimestampClock)
+	two := NewTimestamps(func(data []byte) error { _, err := second.Write(data); return err }, nil, fixedPromptTimestampClock)
 	if _, err := one.Toggle(); err != nil {
 		t.Fatalf("first Toggle() error = %v", err)
 	}
-	for _, renderer := range []*promptTimestampRenderer{one, two} {
+	for _, renderer := range []*Timestamps{one, two} {
 		if err := renderer.Write([]byte("root@board:~# ")); err != nil {
 			t.Fatalf("Write() error = %v", err)
 		}

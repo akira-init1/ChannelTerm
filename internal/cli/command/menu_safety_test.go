@@ -39,7 +39,7 @@ func menuFixture(t *testing.T) (*attachInputDispatcher, *bytes.Buffer, *bytes.Bu
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { display.Close() })
-	menu := newTerminalMenu(display, &sync.Mutex{}, newPromptTimestampRenderer(nil, nil, nil))
+	menu := newTerminalMenu(display, &sync.Mutex{}, newTerminalOutput(display, nil, nil, nil))
 	menu.device = "Fake"
 	d := &attachInputDispatcher{ctx: context.Background(), menu: menu, writeRemote: func(data []byte) error { _, err := remote.Write(data); return err }}
 	return d, &output, &remote

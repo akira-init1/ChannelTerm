@@ -3,6 +3,8 @@ package highlight
 import (
 	"fmt"
 	"io"
+
+	"github.com/akira-init1/ChannelTerm/internal/presentation"
 )
 
 // SetTarget updates the peer address or serial rate without undoing a rename.
@@ -58,14 +60,14 @@ func (s *StatusLine) Overlay(render func(cols, rows int) string) error {
 }
 
 func (s *StatusLine) drawOverlay() error {
-	if s.vt.state != vtGround || s.continuations != 0 {
+	if !s.vt.AtBoundary() || s.continuations != 0 {
 		return nil
 	}
 	prefix := ""
 	if !s.overlayVisible {
 		// A remote full-screen program already owns the alternate screen.
 		// In this case only borrow the local footer, never clear the program.
-		s.footerOnly = s.vt.alternateScreen
+		s.footerOnly = s.vt.AlternateScreen()
 		if !s.footerOnly {
 			prefix = "\x1b[?1049h\x1b[r"
 		}
@@ -76,9 +78,9 @@ func (s *StatusLine) drawOverlay() error {
 		if s.drawnRow == 0 || s.rows < 3 {
 			return nil
 		}
-		return writeAll(s.out, []byte(fmt.Sprintf("\x1b7\x1b[%d;1H\x1b[0m\x1b[2K%s\x1b[0m\x1b8", s.rows, s.overlay(cols, 1))))
+		return presentation.WriteAll(s.out, []byte(fmt.Sprintf("\x1b7\x1b[%d;1H\x1b[0m\x1b[2K%s\x1b[0m\x1b8", s.rows, s.overlay(cols, 1))))
 	}
-	return writeAll(s.out, []byte(prefix+"\x1b[0m\x1b[H\x1b[J"+s.overlay(cols, int(s.rows))))
+	return presentation.WriteAll(s.out, []byte(prefix+"\x1b[0m\x1b[H\x1b[J"+s.overlay(cols, int(s.rows))))
 }
 
 func (s *StatusLine) hideOverlay() error {
@@ -92,7 +94,7 @@ func (s *StatusLine) hideOverlay() error {
 		if s.drawnRow != 0 && !s.setMargins {
 			restore += fmt.Sprintf("\x1b7\x1b[1;%dr\x1b8", s.contentRows)
 		}
-		if err := writeAll(s.out, []byte(restore)); err != nil {
+		if err := presentation.WriteAll(s.out, []byte(restore)); err != nil {
 			return err
 		}
 	}

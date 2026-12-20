@@ -85,7 +85,7 @@ func TestSharedBaudRequiresVisibleSeparateConfirmation(t *testing.T) {
 		}
 	}
 	resize(80, 24)
-	menu := newTerminalMenu(display, &sync.Mutex{}, newPromptTimestampRenderer(nil, nil, nil))
+	menu := newTerminalMenu(display, &sync.Mutex{}, newTerminalOutput(display, nil, nil, nil))
 	d := &attachInputDispatcher{ctx: context.Background(), menu: menu}
 	send := func(keys string) {
 		t.Helper()

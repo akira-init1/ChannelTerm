@@ -111,6 +111,7 @@ func TestStatusLineRepaintsAtSafeBoundaries(t *testing.T) {
 		}
 	}
 	out.Reset()
+	const shellSizeProbe = "\x1b7\x1b[r\x1b[999;999H\x1b[6n\x1b8"
 	if _, err := io.WriteString(bar, shellSizeProbe); err != nil || !strings.Contains(out.String(), "\x1b[r\x1b[1;8r") || !strings.Contains(out.String(), "\x1b[8d\x1b[6n") || strings.Count(out.String(), "\x1b7") != 1 {
 		t.Fatalf("probe %q, %v", out.String(), err)
 	}

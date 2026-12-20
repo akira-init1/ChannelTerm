@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
+	"github.com/akira-init1/ChannelTerm/internal/presentation"
 )
 
 // TestInteractivePromptFamilies gives each console family its own regression
@@ -39,11 +39,11 @@ func TestInteractivePromptFamilies(t *testing.T) {
 						for size := 1; size <= len(input); size++ {
 							t.Run(fmt.Sprintf("%q/colors=%t/time=%t/chunk=%d", prompt, colors, timestamps, size), func(t *testing.T) {
 								var output bytes.Buffer
-								var highlighter *highlight.Renderer
+								var highlighter *presentation.Renderer
 								if colors {
-									highlighter = highlight.New(&output)
+									highlighter = presentation.New(&output)
 								}
-								renderer := newPromptTimestampRenderer(terminalOutputWriter(&output, highlighter), terminalOutputFlusher(highlighter), fixedPromptTimestampClock)
+								renderer := newTerminalOutput(&output, highlighter, nil, fixedPromptTimestampClock)
 								stamp := ""
 								if timestamps {
 									if _, err := renderer.Toggle(); err != nil {

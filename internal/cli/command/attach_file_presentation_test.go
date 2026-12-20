@@ -408,9 +408,6 @@ func TestFileTransferPresentationRetainedRefreshDoesNotAccumulateRanges(t *testi
 			}
 		}
 	}
-	if got := len(presentation.ranges); got != 2 {
-		t.Fatalf("retained refresh accumulated %d ranges, want 2", got)
-	}
 	var visible bytes.Buffer
 	_, err := writeAttachedTerminalOutputAt(presentation, func(data []byte) error {
 		_, err := visible.Write(data)

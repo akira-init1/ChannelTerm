@@ -165,7 +165,7 @@ func (info connectionInfo) savedEncoding(file config.File, name string) string {
 		return "UTF-8"
 	}
 	if item := findEncoding(value); item != nil {
-		return item.name
+		return item.Name
 	}
 	return value
 }
@@ -200,7 +200,7 @@ func (info connectionInfo) withEncoding(profile string) connectionInfo {
 		return info
 	}
 	if item := findEncoding(info.savedEncoding(file, profile)); item != nil {
-		info.encoding = item.name
+		info.encoding = item.Name
 	}
 	return info
 }

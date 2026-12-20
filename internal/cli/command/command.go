@@ -17,7 +17,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
@@ -1108,12 +1107,12 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	}
 	renderer := resolveHighlightRenderer(*highlightEnabled, output)
 	var outputMu sync.Mutex
-	promptTimestamps := newPromptTimestampRenderer(terminalOutputWriter(output, renderer), terminalOutputFlusher(renderer), time.Now)
-	menu := newTerminalMenu(output, &outputMu, promptTimestamps)
+	stream := newTerminalOutput(output, renderer, nil, time.Now)
+	menu := newTerminalMenu(output, &outputMu, stream)
 	writeLocalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		if err := promptTimestamps.Flush(); err != nil {
+		if err := stream.Flush(); err != nil {
 			return err
 		}
 		return writeAll(output, data)
@@ -1121,17 +1120,17 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 	writeTerminalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		return menu.writeTerminal(promptTimestamps, data, false)
+		return stream.Write(data)
 	}
 	flushTerminalOutput := func() error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		return menu.writeTerminal(promptTimestamps, nil, true)
+		return stream.Finish()
 	}
 	togglePromptTimestamps := func() error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		enabled, err := promptTimestamps.Toggle()
+		enabled, err := stream.Toggle()
 		if err != nil {
 			return err
 		}
@@ -1163,7 +1162,7 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 
 	cursor := session.OutputCursor(0)
 	lastOutputEndedLine := true
-	stopFlush := startPresentationFlush(sessionCtx, &outputMu, promptTimestamps, renderer, cancel)
+	stopFlush := startPresentationFlush(sessionCtx, &outputMu, stream, cancel)
 	defer func() {
 		if flushErr := stopFlush(); err == nil && flushErr != nil {
 			err = flushErr
@@ -1195,28 +1194,6 @@ func runSerialWithTarget(ctx context.Context, args []string, input io.Reader, ou
 		}
 		lastOutputEndedLine = chunk.Data[len(chunk.Data)-1] == '\n'
 	}
-}
-
-// terminalOutputWriter returns a local-output writer that optionally applies
-// ANSI highlighting. The raw bytes remain owned by Session and are never
-// altered before MCP or other consumers read them.
-func terminalOutputWriter(output io.Writer, renderer *highlight.Renderer) func([]byte) error {
-	if renderer == nil {
-		return func(data []byte) error { return writeAll(output, data) }
-	}
-	return func(data []byte) error {
-		_, err := renderer.Write(data)
-		return err
-	}
-}
-
-// terminalOutputFlusher returns orderly-disconnect cleanup for a renderer that
-// may retain one incomplete safe line while waiting for a terminal delimiter.
-func terminalOutputFlusher(renderer *highlight.Renderer) func() error {
-	if renderer == nil {
-		return func() error { return nil }
-	}
-	return renderer.Flush
 }
 
 // runConnect resolves a target emitted by list and opens that local endpoint

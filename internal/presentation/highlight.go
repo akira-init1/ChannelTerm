@@ -1,10 +1,8 @@
-// Package highlight renders safe, line-oriented ANSI emphasis for terminal output.
-//
-// It is deliberately a presentation-only layer. Callers retain the original
-// terminal bytes in Session and pass a separate output stream to Renderer. Its
-// WinTerm-inspired semantic theme adapts to the local terminal's TrueColor,
-// 256-color, or 16-color capability.
-package highlight
+// Package presentation prepares terminal output for a single attachment.
+// Visibility filtering, decoding, prompt timestamps and ANSI highlighting
+// operate on the display path only. The caller retains raw Session data and
+// owns local terminal capabilities, timing and synchronization.
+package presentation
 
 import (
 	"bytes"
@@ -40,12 +38,13 @@ func WithColorProfile(profile termenv.Profile) Option {
 // local status output. ReleasePending must use the same serialization. It never
 // modifies the caller's input slice.
 type Renderer struct {
-	output          io.Writer
-	pending         []byte
-	rawUntilNewline bool
-	vtPassthrough   bool
-	vt              vtTracker
-	theme           theme
+	output        io.Writer
+	pending       []byte
+	history       []byte // Already displayed prefix, used only for recognition.
+	mode          lineMode
+	vtPassthrough bool
+	vt            ControlState
+	theme         theme
 }
 
 // New creates a Renderer that writes styled terminal output to output. It uses
@@ -86,34 +85,19 @@ func (r *Renderer) Write(p []byte) (int, error) {
 
 		escape := bytes.IndexByte(p, '\x1b')
 		if escape < 0 {
-			for _, value := range p {
-				r.vt.feed(value)
-			}
-			r.pending = append(r.pending, p...)
-			if err := r.drain(); err != nil {
+			if err := r.writePlain(p); err != nil {
 				return 0, err
 			}
 			break
 		}
-
-		// Preserve all remote bytes from the escape onward. Complete safe lines
-		// before it may still be highlighted; any incomplete prefix is emitted raw.
-		// Track plain text too: a later SGR reset inside a colored prompt is not
-		// a fresh line boundary, and its suffix/echo must remain byte-transparent.
-		for _, value := range p[:escape] {
-			r.vt.feed(value)
-		}
-		r.pending = append(r.pending, p[:escape]...)
-		if err := r.drain(); err != nil {
+		if err := r.writePlain(p[:escape]); err != nil {
 			return 0, err
 		}
-		if len(r.pending) > 0 {
-			if err := writeAll(r.output, r.pending); err != nil {
-				return 0, err
-			}
-			r.pending = nil
+		// Never decorate a partial record immediately preceding a remote escape.
+		if err := WriteAll(r.output, r.pending); err != nil {
+			return 0, err
 		}
-		r.rawUntilNewline = false
+		r.resetLine()
 		r.vtPassthrough = true
 		p = p[escape:]
 	}
@@ -127,7 +111,7 @@ func (r *Renderer) writeVTPassthrough(p []byte) (int, error) {
 	consumed := len(p)
 	resume := false
 	for index, value := range p {
-		if r.vt.feed(value) {
+		if r.vt.Feed(value) {
 			consumed = index + 1
 			resume = true
 			break
@@ -138,7 +122,7 @@ func (r *Renderer) writeVTPassthrough(p []byte) (int, error) {
 			break
 		}
 	}
-	if err := writeAll(r.output, p[:consumed]); err != nil {
+	if err := WriteAll(r.output, p[:consumed]); err != nil {
 		return 0, err
 	}
 	if resume {
@@ -155,94 +139,19 @@ func (r *Renderer) Flush() error {
 		// Flush is also used before local ChannelTerm status output. An incomplete
 		// remote line cannot be classified safely because more bytes may follow, so
 		// preserve it rather than injecting styles into a partial terminal record.
-		if err := writeAll(r.output, r.pending); err != nil {
+		if err := WriteAll(r.output, r.pending); err != nil {
 			return err
 		}
 		r.pending = nil
 	}
-	r.rawUntilNewline = false
+	r.resetLine()
 	// Local status output establishes a new prompt presentation boundary.
 	r.vt.lineHasText = false
 	return nil
 }
 
-// ReleasePending emits an incomplete line raw and keeps subsequent bytes raw
-// until newline. Interactive callers use it periodically so an unknown prompt
-// never waits indefinitely for Enter. Unlike Flush, this does not establish a
-// local status boundary or reset remote VT state. An empty buffer is a no-op.
-func (r *Renderer) ReleasePending() error {
-	if len(r.pending) == 0 {
-		return nil
-	}
-	if err := writeAll(r.output, r.pending); err != nil {
-		return err
-	}
-	r.pending = nil
-	r.rawUntilNewline = true
-	return nil
-}
-
-// drain emits complete lines and recognized no-newline console prompts while
-// keeping a bounded suffix for output that arrives in arbitrary read chunks.
-func (r *Renderer) drain() error {
-	for len(r.pending) > 0 {
-		if newline := bytes.IndexByte(r.pending, '\n'); newline >= 0 {
-			line := r.pending[:newline+1]
-			if err := r.writeLine(line, r.rawUntilNewline); err != nil {
-				return err
-			}
-			r.pending = r.pending[newline+1:]
-			r.rawUntilNewline = false
-			continue
-		}
-		if !r.rawUntilNewline && r.pending[len(r.pending)-1] == '\r' {
-			// Serial drivers commonly split CRLF at an arbitrary read boundary.
-			// Keep the CR until the next chunk determines whether it is an ordinary
-			// line ending or a screen-overwrite control sequence.
-			return nil
-		}
-		if r.rawUntilNewline || containsScreenControl(r.pending) || len(r.pending) > maxPendingBytes {
-			if err := writeAll(r.output, r.pending); err != nil {
-				return err
-			}
-			r.pending = nil
-			continue
-		}
-		if HasInteractivePromptPrefix(r.pending) {
-			// Interactive prompts have no newline. Emit them and their echo raw
-			// rather than holding the interactive line until the user presses Enter.
-			if err := writeAll(r.output, r.pending); err != nil {
-				return err
-			}
-			r.pending = nil
-			r.rawUntilNewline = true
-		} else if rendered, ok := r.renderPrompt(r.pending); ok {
-			if err := writeAll(r.output, rendered); err != nil {
-				return err
-			}
-			r.pending = nil
-			r.rawUntilNewline = true
-		}
-		return nil
-	}
-	return nil
-}
-
-// writeLine chooses raw forwarding for unsafe or echoed input and otherwise
-// applies the built-in rules to one complete logical line.
-func (r *Renderer) writeLine(line []byte, raw bool) error {
-	if raw || containsScreenControl(line) || HasInteractivePromptPrefix(line) {
-		return writeAll(r.output, line)
-	}
-	content, ending := splitLineEnding(line)
-	if rendered, ok := r.renderPrompt(content); ok {
-		if err := writeAll(r.output, rendered); err != nil {
-			return err
-		}
-		return writeAll(r.output, ending)
-	}
-	return writeAll(r.output, renderText(line, r.theme))
-}
+// Pending reports whether output still needs a release deadline.
+func (r *Renderer) Pending() bool { return len(r.pending) != 0 }
 
 func splitLineEnding(line []byte) ([]byte, []byte) {
 	if bytes.HasSuffix(line, []byte("\n")) {
@@ -261,7 +170,19 @@ func splitLineEnding(line []byte) ([]byte, []byte) {
 // reconstructed by a line-oriented renderer. Tab, newline, and CR runs directly
 // before LF are retained; carriage returns within text still force raw output.
 func containsScreenControl(data []byte) bool {
-	if !utf8.Valid(data) {
+	// Ignore only a potentially valid, incomplete trailing rune. A later LF
+	// makes a truncated character inside a record unambiguously invalid.
+	end := len(data)
+	if end > 0 && data[end-1] >= utf8.RuneSelf {
+		start := end - 1
+		for start > 0 && end-start < utf8.UTFMax && !utf8.RuneStart(data[start]) {
+			start--
+		}
+		if !utf8.FullRune(data[start:]) {
+			end = start
+		}
+	}
+	if !utf8.Valid(data[:end]) {
 		return true
 	}
 	for index := 0; index < len(data); index++ {
@@ -285,28 +206,6 @@ func containsScreenControl(data []byte) bool {
 	return false
 }
 
-// renderText applies the highest-priority non-overlapping rule matches to one
-// safe line. Rules operate on byte indexes because regexp indexes and ANSI
-// insertion both use the original UTF-8 byte representation.
-func renderText(line []byte, colors theme) []byte {
-	matches := make([]match, 0)
-	for _, rule := range builtinRules {
-		for _, index := range rule.pattern.FindAllSubmatchIndex(line, -1) {
-			group := rule.group * 2
-			if group+1 >= len(index) || index[group] < 0 || index[group] == index[group+1] {
-				continue
-			}
-			matches = append(matches, match{
-				start:    index[group],
-				end:      index[group+1],
-				style:    colors.style(rule.kind),
-				priority: rule.priority,
-			})
-		}
-	}
-	return renderMatches(line, matches)
-}
-
 // renderPrompt styles user@host prompts and forwards minimal shell prompts raw.
 // Both forms must end line buffering so subsequent key echo is visible before
 // Enter. The styled path uses bright blue for contrast on dark backgrounds.
@@ -314,17 +213,17 @@ func (r *Renderer) renderPrompt(line []byte) ([]byte, bool) {
 	index := promptPattern.FindSubmatchIndex(line)
 	if index == nil {
 		if minimalShellPromptPattern.Match(line) {
-			return append([]byte(nil), line...), true
+			return line, true
 		}
 		return nil, false
 	}
 	userStart, userEnd := index[2], index[3]
 	markerStart, markerEnd := index[8], index[9]
-	return renderMatches(line, []match{
-		{start: userStart, end: userEnd, style: r.theme.promptUser, priority: 1},
-		{start: index[4], end: index[5], style: r.theme.promptHost, priority: 1},
-		{start: index[6], end: index[7], style: r.theme.promptPath, priority: 1},
-		{start: markerStart, end: markerEnd, style: r.theme.promptUser, priority: 1},
+	return r.renderMatches(line, []match{
+		{start: userStart, end: userEnd, kind: tokenPromptUser, priority: 1},
+		{start: index[4], end: index[5], kind: tokenPromptHost, priority: 1},
+		{start: index[6], end: index[7], kind: tokenPromptPath, priority: 1},
+		{start: markerStart, end: markerEnd, kind: tokenPromptUser, priority: 1},
 	}), true
 }
 
@@ -332,9 +231,9 @@ func (r *Renderer) renderPrompt(line []byte) ([]byte, bool) {
 // ranges. Lower-priority spans are retained around those ranges, allowing a
 // field such as mmcblk0boot1 to keep its field/interface color while each
 // embedded number uses the shared numeric color.
-func renderMatches(line []byte, matches []match) []byte {
+func (r *Renderer) renderMatches(line []byte, matches []match) []byte {
 	if len(matches) == 0 {
-		return append([]byte(nil), line...)
+		return line
 	}
 	sort.Slice(matches, func(left, right int) bool {
 		if matches[left].priority != matches[right].priority {
@@ -347,20 +246,24 @@ func renderMatches(line []byte, matches []match) []byte {
 	})
 	selected := make([]match, 0, len(matches))
 	for _, candidate := range matches {
-		if candidate.start == candidate.end || candidate.style == "" {
+		if candidate.start == candidate.end || r.theme.style(candidate.kind) == "" {
 			continue
 		}
-		selected = append(selected, uncoveredMatchFragments(candidate, selected)...)
+		selected = appendUncovered(selected, candidate)
 	}
 	sort.Slice(selected, func(left, right int) bool {
 		return selected[left].start < selected[right].start
 	})
 
-	rendered := make([]byte, 0, len(line)+len(selected)*len(styleReset)*2)
+	size := len(line)
+	for _, m := range selected {
+		size += len(r.theme.style(m.kind)) + len(styleReset)
+	}
+	rendered := make([]byte, 0, size)
 	next := 0
 	for _, candidate := range selected {
 		rendered = append(rendered, line[next:candidate.start]...)
-		rendered = append(rendered, candidate.style...)
+		rendered = append(rendered, r.theme.style(candidate.kind)...)
 		rendered = append(rendered, line[candidate.start:candidate.end]...)
 		rendered = append(rendered, styleReset...)
 		next = candidate.end
@@ -369,11 +272,18 @@ func renderMatches(line []byte, matches []match) []byte {
 	return rendered
 }
 
-// uncoveredMatchFragments subtracts ranges already owned by earlier,
+// appendUncovered subtracts ranges already owned by earlier,
 // higher-priority matches without discarding the candidate's remaining text.
-func uncoveredMatchFragments(candidate match, selected []match) []match {
+func appendUncovered(selected []match, candidate match) []match {
 	fragments := []match{candidate}
 	for _, blocker := range selected {
+		// Every surviving fragment is a subset of the original candidate.
+		if candidate.end <= blocker.start || blocker.end <= candidate.start {
+			continue
+		}
+		if blocker.start <= candidate.start && blocker.end >= candidate.end {
+			return selected
+		}
 		next := make([]match, 0, len(fragments)+1)
 		for _, fragment := range fragments {
 			if fragment.end <= blocker.start || blocker.end <= fragment.start {
@@ -396,13 +306,16 @@ func uncoveredMatchFragments(candidate match, selected []match) []match {
 			break
 		}
 	}
-	return fragments
+	return append(selected, fragments...)
 }
 
-// writeAll preserves io.Writer's short-write contract for rendered output.
-func writeAll(output io.Writer, data []byte) error {
+// WriteAll preserves io.Writer's short-write contract for rendered output.
+func WriteAll(output io.Writer, data []byte) error {
 	for len(data) > 0 {
 		written, err := output.Write(data)
+		if written < 0 {
+			return io.ErrShortWrite
+		}
 		if written > len(data) {
 			written = len(data)
 		}
@@ -437,13 +350,13 @@ const (
 	tokenDebug
 	tokenInterface
 	tokenDelimiter
+	tokenPromptUser
+	tokenPromptHost
+	tokenPromptPath
 )
 
 type theme struct {
-	styles     map[tokenKind]style
-	promptUser style
-	promptHost style
-	promptPath style
+	styles map[tokenKind]style
 }
 
 func newTheme(profile termenv.Profile) theme {
@@ -466,12 +379,12 @@ func newTheme(profile termenv.Profile) theme {
 			tokenDebug:     ansiPaletteStyle(profile, 95),
 			tokenInterface: colorStyle(profile, "#4EC9B0"),
 			tokenDelimiter: delimiterStyle(profile),
+			// Keep the original shell-prompt palette while omitting its former SGR 1
+			// attribute: red user/marker, cyan host, and bright-blue path.
+			tokenPromptUser: ansiPaletteStyle(profile, 31),
+			tokenPromptHost: ansiPaletteStyle(profile, 36),
+			tokenPromptPath: ansiPaletteStyle(profile, 94),
 		},
-		// Keep the original shell-prompt palette while omitting its former SGR 1
-		// attribute: red user/marker, cyan host, and bright-blue path.
-		promptUser: ansiPaletteStyle(profile, 31),
-		promptHost: ansiPaletteStyle(profile, 36),
-		promptPath: ansiPaletteStyle(profile, 94),
 	}
 }
 
@@ -517,7 +430,7 @@ type rule struct {
 type match struct {
 	start    int
 	end      int
-	style    style
+	kind     tokenKind
 	priority int
 }
 
@@ -525,15 +438,11 @@ var builtinRules = []rule{
 	{regexp.MustCompile(`(?:^|[^[:alnum:]_])('[^'\r\n]*'|"[^"\r\n]*"|“[^”\r\n]*”|‘[^’\r\n]*’)`), 1, tokenString, 160},
 	{regexp.MustCompile(`(?:\(|\)|\[|\]|\{|\})`), 0, tokenDelimiter, 150},
 	{regexp.MustCompile(`(?i)\b(?:fatal|panic|critical|abort|error|failed|failure|unable|denied|invalid|disabled|unknown)\b`), 0, tokenError, 120},
-	{regexp.MustCompile(`(?i)\bcan(?:[ \t]*not|['’]t|[ \t]+n['’]t)[ \t]+open\b`), 0, tokenError, 119},
-	{regexp.MustCompile(`(?i)\bnot[ \t]+properly\b`), 0, tokenError, 118},
-	{regexp.MustCompile(`(?i)\bno[ \t]+such\b`), 0, tokenError, 117},
-	{regexp.MustCompile(`(?i)\bcan(?:[ \t]*not|['’]t|[ \t]+n['’]t)\b`), 0, tokenError, 118},
-	{regexp.MustCompile(`(?i)\bnot\b[ \t]+(?:found|open|ready|available|connected|enabled|mounted|running|configured|valid)\b`), 0, tokenError, 116},
-	{regexp.MustCompile(`(?i)\bnot\b`), 0, tokenError, 115},
-	{regexp.MustCompile(`(?i)\bno\b`), 0, tokenError, 115},
+	{regexp.MustCompile(`(?i)\bcan(?:[ \t]*not|['’]t|[ \t]+n['’]t)(?:[ \t]+open)?\b`), 0, tokenError, 119},
+	{regexp.MustCompile(`(?i)\bnot(?:[ \t]+(?:properly|started|done|found|open|ready|available|connected|enabled|mounted|running|configured|valid))?\b`), 0, tokenError, 118},
+	{regexp.MustCompile(`(?i)\bno(?:[ \t]+such)?\b`), 0, tokenError, 117},
 	{regexp.MustCompile(`(?i)\b(?:warn|warning|timeout|retry|skipped)\b`), 0, tokenWarning, 110},
-	{regexp.MustCompile(`(?i)\b(?:ok|ready|success|passed|connected|started|enabled|available)\b`), 0, tokenSuccess, 105},
+	{regexp.MustCompile(`(?i)\b(?:ok|ready|success|passed|connected|started|enabled|available|done)\b`), 0, tokenSuccess, 105},
 	{regexp.MustCompile(`\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[ \t]+[0-9]{1,2}[ \t]+[0-9]{4}[ \t]+-[ \t]+[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[ \t]+[+-][0-9]{4})?\b`), 0, tokenTimestamp, 130},
 	{regexp.MustCompile(`\b(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)[ \t]+)?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[ \t]+[0-9]{1,2}[ \t]+[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[ \t]+[A-Z]{2,5})?(?:[ \t]+[0-9]{4})?\b`), 0, tokenTimestamp, 130},
 	{regexp.MustCompile(`\b[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[ T][0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+-][0-9]{2}:?[0-9]{2})?)?\b`), 0, tokenTimestamp, 129},
@@ -549,7 +458,8 @@ var builtinRules = []rule{
 	{regexp.MustCompile(`(?i)\b(mmcblk|ttyps|ttys|sdhci|serial|pcie|uart|spi|can|i2c|i2s|tty|mmc|mtd|usb|ehci|xhci|pci|gpio|eth|mdio|fpga|dmac|dma|adma|vdma|rtc|cpu|armv)[0-9]`), 1, tokenInterface, 80},
 	{regexp.MustCompile(`(?i)[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?`), 0, tokenNumber, 70},
 	{regexp.MustCompile(`(?i)\b(?:bytes?|KiB|MiB|GiB|KB|MB|GB|kB/s|MB/s|MHz|GHz|BogoMIPS|ms|ns|us|jiffies|bits?)\b`), 0, tokenUnit, 68},
-	{regexp.MustCompile(`^[ \t]*([[:alpha:]_][[:alnum:]_./ -]{0,30}:)`), 1, tokenField, 60},
+	// A progress message such as "Rebooting... " is separate from the next field.
+	{regexp.MustCompile(`^[ \t]*(?:[[:alpha:]]+\.\.\.[ \t]+)?([[:alpha:]_][[:alnum:]_./ -]{0,30}:)`), 1, tokenField, 60},
 	{regexp.MustCompile(`(?i)\b(?:U-Boot|Linux version|Starting kernel|Booting Linux|Booting kernel|Loading Kernel Image|Loading Device Tree|Flattened Device Tree)\b`), 0, tokenHeading, 58},
 	{regexp.MustCompile(`\*\*\*`), 0, tokenHeading, 56},
 	{regexp.MustCompile(`##`), 0, tokenDelimiter, 56},
@@ -583,7 +493,7 @@ var (
 	styleSuccess    = defaultTheme.style(tokenSuccess)
 	styleInfo       = defaultTheme.style(tokenInfo)
 	styleDebug      = defaultTheme.style(tokenDebug)
-	stylePromptUser = defaultTheme.promptUser
-	stylePromptHost = defaultTheme.promptHost
-	stylePromptPath = defaultTheme.promptPath
+	stylePromptUser = defaultTheme.style(tokenPromptUser)
+	stylePromptHost = defaultTheme.style(tokenPromptHost)
+	stylePromptPath = defaultTheme.style(tokenPromptPath)
 )

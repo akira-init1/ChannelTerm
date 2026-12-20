@@ -29,7 +29,7 @@ func TestTerminalMenuInputAndConfirmation(t *testing.T) {
 	}
 	defer display.Close()
 	var mu sync.Mutex
-	menu := newTerminalMenu(display, &mu, newPromptTimestampRenderer(nil, nil, nil))
+	menu := newTerminalMenu(display, &mu, newTerminalOutput(display, nil, nil, nil))
 	d := &attachInputDispatcher{ctx: context.Background(), menu: menu, writeRemote: func(data []byte) error { _, err := remote.Write(data); return err }}
 	send := func(keys string) {
 		t.Helper()
@@ -138,7 +138,7 @@ func TestTerminalMenuSaveDraftAndReview(t *testing.T) {
 	if err := display.Resize(80, 24); err != nil {
 		t.Fatal(err)
 	}
-	menu := newTerminalMenu(display, &sync.Mutex{}, newPromptTimestampRenderer(nil, nil, nil))
+	menu := newTerminalMenu(display, &sync.Mutex{}, newTerminalOutput(display, nil, nil, nil))
 	menu.device = "Test adapter"
 	d := &attachInputDispatcher{ctx: context.Background(), menu: menu}
 	step := func(keys string, want ...string) {
@@ -232,7 +232,7 @@ func TestTerminalMenuSSHSaveAndRenameFailures(t *testing.T) {
 	if err := display.Resize(80, 24); err != nil {
 		t.Fatal(err)
 	}
-	menu := newTerminalMenu(display, &sync.Mutex{}, newPromptTimestampRenderer(nil, nil, nil))
+	menu := newTerminalMenu(display, &sync.Mutex{}, newTerminalOutput(display, nil, nil, nil))
 	ctx := context.Background()
 	d := &attachInputDispatcher{ctx: ctx, menu: menu}
 	send := func(keys string) {

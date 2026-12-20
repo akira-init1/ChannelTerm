@@ -17,9 +17,10 @@ ChannelTerm/
 |-- internal/
 |   |-- cli/
 |   |   |-- command/                Commands, flags, local output, host/client wiring
-|   |   |-- highlight/              Presentation-only ANSI highlighting
+|   |   |-- highlight/              CLI status bar, scroll margins and local menu overlay
 |   |   |-- interactive/            Ctrl+] local escape state machine
 |   |   `-- terminalinput/          Raw console setup, cancellable prompts, restoration, and terminal-size observation
+|   |-- presentation/               Per-attachment visibility, codecs, prompts, VT state and ANSI highlighting
 |   |-- init/
 |   |   `-- mcp/                    MCP client discovery, rendering, and safe config installation
 |   |-- install/                    Executable install/uninstall, aliases, PATH, manifest, Host autostart
@@ -77,6 +78,9 @@ The main ownership distinctions are deliberate:
   configuration discovery and installation. `internal/install` owns per-user executable placement,
   short-command aliases, PATH changes, the ownership manifest and OS startup jobs. These packages may
   depend inward; Core may not depend on them.
+- **Terminal display** lives in `internal/presentation`. It consumes bytes and Session event
+  metadata supplied by the caller. It has no CLI, console, network or Session lifecycle dependency.
+  The CLI owns local capabilities, display deadlines, menu input and status output.
 - **Application:** `internal/core/app` orchestrates adapter-neutral use cases and managed debug
   operations; it does not own the Host process lifetime or presentation.
   It also owns serial U-Boot entry orchestration and bounded diagnostic archive retention/download

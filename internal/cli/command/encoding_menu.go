@@ -19,7 +19,7 @@ var encodingPages = [...]struct {
 func encodingPage(name string) int {
 	for page, group := range encodingPages {
 		for _, item := range terminalEncodings[group.first-1 : group.last] {
-			if item.name == name {
+			if item.Name == name {
 				return page
 			}
 		}
@@ -57,14 +57,14 @@ func (v menuView) encodingList(cols, rows int) (string, bool) {
 	entry := func(number int, details bool) string {
 		item := terminalEncodings[number-1]
 		numberText := hot(fmt.Sprintf(" %-5s", fmt.Sprintf("[%d]", number)))
-		label := fmt.Sprintf("%-15s", item.name)
-		if item.name == v.info.encoding {
+		label := fmt.Sprintf("%-15s", item.Name)
+		if item.Name == v.info.encoding {
 			label = v.paint("92", label+"●")
 		} else {
 			label += " "
 		}
 		if details {
-			label += dim("    " + item.description)
+			label += dim("    " + item.Description)
 		}
 		return numberText + label
 	}

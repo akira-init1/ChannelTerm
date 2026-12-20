@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
+	"github.com/akira-init1/ChannelTerm/internal/presentation"
 )
 
 func TestBootOutputThroughPresentation(t *testing.T) {
@@ -19,8 +19,8 @@ func TestBootOutputThroughPresentation(t *testing.T) {
 		for size := 1; size <= len(input); size++ {
 			t.Run(fmt.Sprintf("timestamps=%t/chunk=%d", timestamps, size), func(t *testing.T) {
 				var output bytes.Buffer
-				highlighter := highlight.New(&output)
-				renderer := newPromptTimestampRenderer(terminalOutputWriter(&output, highlighter), terminalOutputFlusher(highlighter), fixedPromptTimestampClock)
+				highlighter := presentation.New(&output)
+				renderer := newTerminalOutput(&output, highlighter, nil, fixedPromptTimestampClock)
 				if timestamps {
 					if _, err := renderer.Toggle(); err != nil {
 						t.Fatal(err)
@@ -85,7 +85,7 @@ func TestBootloaderPromptEchoThroughPresentation(t *testing.T) {
 					if highlighter == nil {
 						t.Fatal("test requires active highlighting")
 					}
-					renderer := newPromptTimestampRenderer(terminalOutputWriter(&output, highlighter), terminalOutputFlusher(highlighter), fixedPromptTimestampClock)
+					renderer := newTerminalOutput(&output, highlighter, nil, fixedPromptTimestampClock)
 					if timestamps {
 						if _, err := renderer.Toggle(); err != nil {
 							t.Fatal(err)
@@ -133,7 +133,7 @@ func TestColoredPromptEchoThroughPresentation(t *testing.T) {
 			if highlighter == nil {
 				t.Fatal("test requires active semantic highlighting")
 			}
-			renderer := newPromptTimestampRenderer(terminalOutputWriter(&output, highlighter), terminalOutputFlusher(highlighter), fixedPromptTimestampClock)
+			renderer := newTerminalOutput(&output, highlighter, nil, fixedPromptTimestampClock)
 			want := ""
 			if timestamps {
 				if _, err := renderer.Toggle(); err != nil {
@@ -173,8 +173,8 @@ func TestMinimalShellPromptEchoThroughPresentation(t *testing.T) {
 			for split := 0; split <= len(input); split++ {
 				t.Run(fmt.Sprintf("timestamps=%t/prompt=%q/split=%d", timestamps, prompt, split), func(t *testing.T) {
 					var output bytes.Buffer
-					highlighter := highlight.New(&output)
-					renderer := newPromptTimestampRenderer(terminalOutputWriter(&output, highlighter), terminalOutputFlusher(highlighter), fixedPromptTimestampClock)
+					highlighter := presentation.New(&output)
+					renderer := newTerminalOutput(&output, highlighter, nil, fixedPromptTimestampClock)
 					stamp := ""
 					if timestamps {
 						if _, err := renderer.Toggle(); err != nil {

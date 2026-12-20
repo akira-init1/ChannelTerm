@@ -1,4 +1,4 @@
-package highlight
+package presentation
 
 import (
 	"strconv"
@@ -40,10 +40,10 @@ const (
 	sgrUnknown
 )
 
-// vtTracker follows only the persistent presentation state needed to decide
+// ControlState follows only the persistent presentation state needed to decide
 // when line-oriented semantic highlighting can safely resume. It is not a
 // terminal emulator and does not interpret screen contents or cursor position.
-type vtTracker struct {
+type ControlState struct {
 	state           vtParserState
 	csiParameters   []byte
 	alternateScreen bool
@@ -52,11 +52,11 @@ type vtTracker struct {
 	sizeProbeOffset int
 }
 
-// feed consumes one VT byte and reports whether a presentation-neutral
+// Feed consumes one VT byte and reports whether a presentation-neutral
 // sequence at the start of a logical line established a safe point for prompt recognition.
 // Cursor/screen controls produce no signal except for the complete shell size
 // probe, which restores the cursor without writing text.
-func (t *vtTracker) feed(value byte) bool {
+func (t *ControlState) Feed(value byte) bool {
 	probeComplete := false
 	if t.sizeProbeOffset > 0 && value == shellSizeProbe[t.sizeProbeOffset] {
 		t.sizeProbeOffset++
@@ -154,7 +154,7 @@ func (t *vtTracker) feed(value byte) bool {
 	return false
 }
 
-func (t *vtTracker) finishCSI(final byte) bool {
+func (t *ControlState) finishCSI(final byte) bool {
 	parameters := string(t.csiParameters)
 	t.csiParameters = t.csiParameters[:0]
 	switch final {
@@ -189,7 +189,7 @@ func (t *vtTracker) finishCSI(final byte) bool {
 	return false
 }
 
-func (t *vtTracker) applySGR(parameters string) {
+func (t *ControlState) applySGR(parameters string) {
 	if parameters == "" {
 		t.sgrAttributes = 0
 		return
@@ -237,7 +237,7 @@ func extendedColorParameterCount(parameters []string) int {
 	}
 }
 
-func (t *vtTracker) setSGRCode(code int) {
+func (t *ControlState) setSGRCode(code int) {
 	switch {
 	case code == 0:
 		t.sgrAttributes = 0
@@ -294,6 +294,21 @@ func (t *vtTracker) setSGRCode(code int) {
 	}
 }
 
-func (t *vtTracker) canResumeHighlighting() bool {
+func (t *ControlState) canResumeHighlighting() bool {
 	return t.state == vtGround && !t.alternateScreen && t.sgrAttributes == 0
 }
+
+// AtBoundary reports whether it is safe to insert local control sequences.
+func (t *ControlState) AtBoundary() bool { return t.state == vtGround }
+
+// AlternateScreen reports whether a remote program owns the alternate screen.
+func (t *ControlState) AlternateScreen() bool { return t.alternateScreen }
+
+// InCSI reports whether the next byte can complete a control sequence.
+func (t *ControlState) InCSI() bool { return t.state == vtCSI }
+
+// AfterEscape reports whether the parser is waiting for an escape command.
+func (t *ControlState) AfterEscape() bool { return t.state == vtEscape }
+
+// Parameters returns the pending CSI parameters before its final byte is fed.
+func (t *ControlState) Parameters() string { return string(t.csiParameters) }

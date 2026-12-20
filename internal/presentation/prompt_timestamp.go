@@ -1,24 +1,22 @@
-package command
+package presentation
 
 import (
 	"bytes"
 	"fmt"
 	"regexp"
 	"time"
-
-	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
 )
 
 const maxPromptTimestampPendingBytes = 8 * 1024
 
-// promptTimestampRenderer decorates only recognized shell prompts for one
-// local CLI output stream. It buffers an incomplete logical line so arbitrary
+// Timestamps decorates only recognized shell prompts for one
+// attachment's output stream. It buffers an incomplete logical line so arbitrary
 // Session read boundaries cannot change detection. The bytes it forwards are
 // otherwise unchanged and it never owns Session output.
 //
-// Callers serialize Write, Toggle, Flush, and releasePending with their local
-// output writer. Interactive callers periodically release incomplete candidates.
-type promptTimestampRenderer struct {
+// Callers serialize Write, Toggle, Flush, and ReleasePending with their local
+// output writer. Interactive callers release incomplete candidates at the local deadline.
+type Timestamps struct {
 	write           func([]byte) error
 	flush           func() error
 	now             func() time.Time
@@ -27,10 +25,10 @@ type promptTimestampRenderer struct {
 	rawUntilNewline bool
 }
 
-// newPromptTimestampRenderer creates an initially disabled local prompt
-// timestamp renderer. write receives terminal bytes after any further local
-// presentation processing, while flush releases that processor's pending data.
-func newPromptTimestampRenderer(write func([]byte) error, flush func() error, now func() time.Time) *promptTimestampRenderer {
+// NewTimestamps creates an initially disabled local prompt
+// timestamp renderer. write forwards the result to the next display stage.
+// flush releases that stage's pending data.
+func NewTimestamps(write func([]byte) error, flush func() error, now func() time.Time) *Timestamps {
 	if write == nil {
 		write = func([]byte) error { return nil }
 	}
@@ -40,18 +38,21 @@ func newPromptTimestampRenderer(write func([]byte) error, flush func() error, no
 	if now == nil {
 		now = time.Now
 	}
-	return &promptTimestampRenderer{write: write, flush: flush, now: now}
+	return &Timestamps{write: write, flush: flush, now: now}
 }
 
+// Pending reports whether a prompt candidate still needs a deadline.
+func (r *Timestamps) Pending() bool { return len(r.pending) != 0 }
+
 // Enabled reports whether timestamps are currently enabled for this renderer.
-func (r *promptTimestampRenderer) Enabled() bool {
+func (r *Timestamps) Enabled() bool {
 	return r.enabled
 }
 
 // Toggle flushes preceding remote presentation before changing the local
 // setting. This prevents a partly received prompt from being stamped according
 // to a setting that was selected after its bytes arrived.
-func (r *promptTimestampRenderer) Toggle() (bool, error) {
+func (r *Timestamps) Toggle() (bool, error) {
 	if err := r.flushPending(); err != nil {
 		return r.enabled, err
 	}
@@ -62,7 +63,7 @@ func (r *promptTimestampRenderer) Toggle() (bool, error) {
 // Write forwards remote bytes unchanged when disabled. When enabled, it adds a
 // local timestamp only before a conservatively recognized prompt; ordinary
 // output remains byte-for-byte unchanged.
-func (r *promptTimestampRenderer) Write(data []byte) error {
+func (r *Timestamps) Write(data []byte) error {
 	if !r.enabled {
 		return r.write(data)
 	}
@@ -105,7 +106,7 @@ func (r *promptTimestampRenderer) Write(data []byte) error {
 		if !complete {
 			return nil
 		}
-		if highlight.HasInteractivePromptPrefix(visible) {
+		if HasInteractivePromptPrefix(visible) {
 			// Timestamp only supported shell prompts, but never hold an interactive
 			// prompt or its echo while waiting for a newline that needs user input.
 			if err := r.write(r.pending); err != nil {
@@ -113,7 +114,7 @@ func (r *promptTimestampRenderer) Write(data []byte) error {
 			}
 			r.pending = nil
 			r.rawUntilNewline = true
-		} else if promptPattern.Match(visible) {
+		} else if timestampPromptPattern.Match(visible) {
 			stamp := []byte(fmt.Sprintf("[%s] ", r.now().Format("15:04:05")))
 			stamped := make([]byte, 0, len(stamp)+len(r.pending))
 			stamped = append(stamped, stamp...)
@@ -131,15 +132,15 @@ func (r *promptTimestampRenderer) Write(data []byte) error {
 // Flush writes an incomplete candidate as raw remote data, ends prompt-echo
 // state, and flushes the downstream renderer before local status output or an
 // orderly disconnect.
-func (r *promptTimestampRenderer) Flush() error {
+func (r *Timestamps) Flush() error {
 	return r.flushPending()
 }
 
-// releasePending abandons timestamp recognition for this incomplete line.
+// ReleasePending abandons timestamp recognition for this incomplete line.
 // Echo must remain raw until its line boundary; resetting state as Flush does
 // would just buffer the next key again. The caller also releases the downstream
 // highlighter, without resetting either renderer's presentation boundary.
-func (r *promptTimestampRenderer) releasePending() error {
+func (r *Timestamps) ReleasePending() error {
 	if len(r.pending) == 0 {
 		return nil
 	}
@@ -151,7 +152,7 @@ func (r *promptTimestampRenderer) releasePending() error {
 	return nil
 }
 
-func (r *promptTimestampRenderer) flushPending() error {
+func (r *Timestamps) flushPending() error {
 	if len(r.pending) > 0 {
 		if err := r.write(r.pending); err != nil {
 			return err
@@ -199,4 +200,4 @@ func promptVisibleText(data []byte) (visible []byte, complete, safe bool) {
 
 // Recognize a prompt even when the same read already contains command echo.
 // Require whitespace before that echo while retaining prompts with no suffix.
-var promptPattern = regexp.MustCompile(`^(?:[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+:[^ \t\r\n]+[$#]|(?:ba)?sh-[0-9]+(?:\.[0-9]+)*[$#]|/[ \t]+#|\[[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+[ \t]+[^ \t\r\n\]]+\][$#])(?:[ \t]+|$)`)
+var timestampPromptPattern = regexp.MustCompile(`^(?:[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+:[^ \t\r\n]+[$#]|(?:ba)?sh-[0-9]+(?:\.[0-9]+)*[$#]|/[ \t]+#|\[[A-Za-z0-9_.-]+@[A-Za-z0-9_.-]+[ \t]+[^ \t\r\n\]]+\][$#])(?:[ \t]+|$)`)

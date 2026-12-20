@@ -15,6 +15,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
 	"github.com/akira-init1/ChannelTerm/internal/cli/interactive"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
+	"github.com/akira-init1/ChannelTerm/internal/presentation"
 )
 
 func TestEncodingPagesAndStableChoices(t *testing.T) {
@@ -26,22 +27,22 @@ func TestEncodingPagesAndStableChoices(t *testing.T) {
 	}
 	for i, name := range names {
 		item := encodingChoice(strconv.Itoa(i + 1))
-		if item == nil || item.name != name || findEncoding(strings.ToLower(name)) != item {
+		if item == nil || item.Name != name || findEncoding(strings.ToLower(name)) != item {
 			t.Fatal(i+1, name)
 		}
-		for _, alias := range strings.Fields(item.aliases) {
+		for _, alias := range strings.Fields(item.Aliases) {
 			if findEncoding(alias) != item {
 				t.Fatal(alias)
 			}
 		}
 		// All selectable encodings must preserve ordinary terminal control bytes.
-		c := newTerminalCodec(item)
+		c := presentation.NewCodec(item)
 		raw := []byte("\r\n\x03\x1b[0mhello\x1d")
-		wire, err := c.encode(raw)
+		wire, err := c.Encode(raw)
 		if err != nil || !bytes.Equal(wire, raw) {
 			t.Fatal(name, wire, err)
 		}
-		got, err := c.decode(raw, true)
+		got, err := c.Decode(raw, true)
 		if err != nil || !bytes.Equal(got, raw) {
 			t.Fatal(name, got, err)
 		}
@@ -77,17 +78,17 @@ func TestTerminalCodecStreamingAndRejection(t *testing.T) {
 		{"Shift_JIS", "Ａ", "\x82\x60"}, {"Windows-1252", "€", "\x80"}, {"ISO-8859-1", "é", "\xe9"},
 		{"UTF-8", "\xff\xab", "\xff\xab"},
 	} {
-		c := newTerminalCodec(findEncoding(tt.name))
+		c := presentation.NewCodec(findEncoding(tt.name))
 		var input, output bytes.Buffer
 		for _, b := range []byte(tt.plain) {
-			got, err := c.encode([]byte{b})
+			got, err := c.Encode([]byte{b})
 			if err != nil {
 				t.Fatal(tt.name, err)
 			}
 			input.Write(got)
 		}
 		for _, b := range []byte(tt.encoded) {
-			got, err := c.decode([]byte{b}, false)
+			got, err := c.Decode([]byte{b}, false)
 			if err != nil {
 				t.Fatal(tt.name, err)
 			}
@@ -98,11 +99,11 @@ func TestTerminalCodecStreamingAndRejection(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"ASCII", "GBK"} {
-		c := newTerminalCodec(findEncoding(name))
-		if got, err := c.encode([]byte("cmd 😀\r")); err == nil || len(got) != 0 {
+		c := presentation.NewCodec(findEncoding(name))
+		if got, err := c.Encode([]byte("cmd 😀\r")); err == nil || len(got) != 0 {
 			t.Fatal(name, got, err)
 		}
-		if got, err := c.encode([]byte("ok")); err != nil || string(got) != "ok" {
+		if got, err := c.Encode([]byte("ok")); err != nil || string(got) != "ok" {
 			t.Fatal(name, got, err)
 		}
 	}
@@ -118,8 +119,8 @@ func TestEncodingMenuLocalAndSaved(t *testing.T) {
 	}
 	defer display.Close()
 	var mu sync.Mutex
-	prompts := newPromptTimestampRenderer(func(b []byte) error { _, err := decoded.Write(b); return err }, nil, nil)
-	menu := newTerminalMenu(display, &mu, prompts)
+	stream := newTerminalOutput(&decoded, nil, nil, nil)
+	menu := newTerminalMenu(display, &mu, stream)
 	d := &attachInputDispatcher{ctx: context.Background(), menu: menu, writeRemote: func(b []byte) error { _, err := remote.Write(b); return err }, writeLocal: func([]byte) error { return nil }}
 	send := func(keys string) {
 		t.Helper()
@@ -157,7 +158,7 @@ func TestEncodingMenuLocalAndSaved(t *testing.T) {
 	if remote.String() != "\xa3\xc1" || !strings.Contains(output.String(), " | GBK") {
 		t.Fatal(remote.String(), output.String())
 	}
-	if err := menu.writeTerminal(prompts, []byte("\xa3\xc1\xa3"), false); err != nil {
+	if err := stream.Write([]byte("\xa3\xc1\xa3")); err != nil {
 		t.Fatal(err)
 	}
 	send("\x1de=cp1251\r")

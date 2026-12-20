@@ -342,20 +342,12 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	}()
 	var outputMu sync.Mutex
 	lineState := newPresentationLineState()
-	renderTerminal := terminalOutputWriter(output, renderer)
-	writeRenderedTerminal := func(data []byte) error {
-		if err := renderTerminal(data); err != nil {
-			return err
-		}
-		lineState.observe(data)
-		return nil
-	}
-	promptTimestamps := newPromptTimestampRenderer(writeRenderedTerminal, terminalOutputFlusher(renderer), time.Now)
-	menu = newTerminalMenu(output, &outputMu, promptTimestamps)
+	stream := newTerminalOutput(output, renderer, lineState, time.Now)
+	menu = newTerminalMenu(output, &outputMu, stream)
 	writeLocalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		if err := promptTimestamps.Flush(); err != nil {
+		if err := stream.Flush(); err != nil {
 			return err
 		}
 		if err := writeAll(output, data); err != nil {
@@ -367,7 +359,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	writeLocalStatus := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		if err := promptTimestamps.Flush(); err != nil {
+		if err := stream.Flush(); err != nil {
 			return err
 		}
 		if prefix := lineState.lineStartPrefix(); len(prefix) > 0 {
@@ -391,24 +383,24 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	writeTerminalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		return menu.writeTerminal(promptTimestamps, data, false)
+		return stream.Write(data)
 	}
 	flushTerminalOutput := func() error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		return menu.writeTerminal(promptTimestamps, nil, true)
+		return stream.Finish()
 	}
 	togglePromptTimestamps := func() error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		enabled, err := promptTimestamps.Toggle()
+		enabled, err := stream.Toggle()
 		if err != nil {
 			return err
 		}
 		return writeAll(output, promptTimestampStatusText(enabled))
 	}
 	presentation := newFileTransferPresentation()
-	stopFlush := startPresentationFlush(attachCtx, &outputMu, promptTimestamps, renderer, cancel)
+	stopFlush := startPresentationFlush(attachCtx, &outputMu, stream, cancel)
 	defer func() {
 		if flushErr := stopFlush(); err == nil && flushErr != nil {
 			err = flushErr
