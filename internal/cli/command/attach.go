@@ -42,10 +42,8 @@ var (
 	ErrAttachedSessionNotFound = errors.New("attached session not found")
 )
 
-// attachSession is the CLI-facing view of a Session managed by another process.
-//
-// Close only releases the MCP client connection. It never closes the remote
-// Session, whose lifecycle remains owned by the MCP host's Manager.
+// attachSession is the CLI-facing view of a shared or privately owned Session.
+// Close releases the attachment. The owning Manager closes the Session.
 type attachSession interface {
 	ReadRecent(context.Context, int) (session.OutputChunk, error)
 	ReadOutput(context.Context, session.OutputCursor, int) (session.OutputChunk, error)
@@ -332,14 +330,15 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	var activityWait sync.WaitGroup
 	var eventWait sync.WaitGroup
 	var ownerInputDone chan struct{}
-	defer func() {
+	stopObservers := func() {
 		cancel()
 		if ownerInputDone != nil {
 			<-ownerInputDone
 		}
 		activityWait.Wait()
 		eventWait.Wait()
-	}()
+	}
+	defer stopObservers()
 	var outputMu sync.Mutex
 	lineState := newPresentationLineState()
 	stream := newTerminalOutput(output, renderer, lineState, time.Now)
@@ -444,20 +443,25 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 		}()
 	}
 
-	activity, err := attached.ReadRecentActivity(attachCtx, 1)
-	if err != nil && !errors.Is(err, context.Canceled) {
-		return fmt.Errorf("read attached session activity: %w", err)
-	}
-	activityCursor := activity.Next
-	activityWait.Add(1)
-	go func() {
-		defer activityWait.Done()
-		forwardAgentActivity(attachCtx, attached, activityCursor, writeLocalOutput)
-	}()
+	// A private shell has no Agent activity or prior attachment. Read from
+	// cursor zero even if it already exited while the display was starting.
+	_, privateSSH := attached.(privateSSHAttachment)
+	var chunk session.OutputChunk
+	if !privateSSH {
+		activity, err := attached.ReadRecentActivity(attachCtx, 1)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			return fmt.Errorf("read attached session activity: %w", err)
+		}
+		activityWait.Add(1)
+		go func() {
+			defer activityWait.Done()
+			forwardAgentActivity(attachCtx, attached, activity.Next, writeLocalOutput)
+		}()
 
-	chunk, err := attached.ReadRecent(attachCtx, session.DefaultAIReadLimit)
-	if err != nil && !errors.Is(err, context.Canceled) {
-		return fmt.Errorf("read attached session output: %w", err)
+		chunk, err = attached.ReadRecent(attachCtx, session.DefaultAIReadLimit)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			return fmt.Errorf("read attached session output: %w", err)
+		}
 	}
 	cursor := chunk.Next
 	lastOutputEndedLine := true
@@ -474,24 +478,33 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	for {
 		chunk, err := attached.ReadOutput(attachCtx, cursor, 32*1024)
 		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				if flushErr := stopFlush(); flushErr != nil {
-					return flushErr
-				}
-				// The Activity observer shares the local Writer. Wait for its context
-				// cancellation before emitting the detach status so local-only blocks
-				// cannot interleave with this final terminal status line.
-				activityWait.Wait()
-				eventWait.Wait()
-				if flushErr := flushTerminalOutput(); flushErr != nil {
-					return fmt.Errorf("flush attached session output: %w", flushErr)
-				}
+			detached := errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+			if privateSSH {
+				// A transport timeout is not a local detach. The shell pipe
+				// reports plain EOF only after a successful remote wait.
+				detached = detached && attachCtx.Err() != nil
+			} else if !detached {
+				return fmt.Errorf("read attached session output: %w", err)
+			}
+			var readErr error
+			if !detached && err != io.EOF {
+				readErr = fmt.Errorf("read attached session output: %w", err)
+			}
+			// No local writer may race the final decoder/highlighter drain.
+			// Preserve remote failures even if displaying the tail also fails.
+			stopObservers()
+			if flushErr := stopFlush(); flushErr != nil {
+				return errors.Join(readErr, flushErr)
+			}
+			if flushErr := flushTerminalOutput(); flushErr != nil {
+				return errors.Join(readErr, fmt.Errorf("flush attached session output: %w", flushErr))
+			}
+			if detached {
 				if err := writeDetachStatus(output, lastOutputEndedLine); err != nil {
 					return fmt.Errorf("write detach status: %w", err)
 				}
-				return nil
 			}
-			return fmt.Errorf("read attached session output: %w", err)
+			return readErr
 		}
 		cursor = chunk.Next
 		if len(chunk.Data) == 0 {

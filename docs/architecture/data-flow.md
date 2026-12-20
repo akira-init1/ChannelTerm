@@ -203,7 +203,10 @@ Before sending the SSH open request, the CLI initializes MCP at the selected rou
 when an older Host cannot check the route itself. Terminal attachment takes over that MCP client.
 Password, passphrase and fingerprint prompts return to the terminal that requested the connection.
 Detaching that terminal allows idle expiry. `terminal_open_ssh` uses noninteractive Host
-credentials. The companion SSH inventory combines Host-local bindings with active shared SSH Sessions. Private SSH keeps its Manager in the CLI process. An explicit nondefault `--listen`
+credentials. The companion SSH inventory combines Host-local bindings with active shared SSH Sessions.
+Private SSH keeps its Manager in the CLI process. Its sole attachment reads from cursor zero,
+drains retained output through the shell's exit result, and finishes local rendering. The CLI
+owns cleanup even if the shell ends before the first read. An explicit nondefault `--listen`
 retains a dedicated foreground Host.
 
 The CLI combines the Session label and reference with the connected peer IP from Application

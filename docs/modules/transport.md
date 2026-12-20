@@ -159,7 +159,9 @@ promise, though ordinary PTY output uses stdout. Writes go to SSH stdin. Session
 only continuous Channel reader and retained terminal history. Concurrent readers use Session
 cursors, not SSH readers. Close releases the socket and pipes before joining output workers, so
 remote flow control cannot prevent shutdown. The existing Channel wrapper makes Close repeatable.
-Remote shell EOF or a connection failure reaches the existing Session lifecycle/reaping path.
+The SSH wait drains both output streams and checks the remote exit status before closing
+the output pipe. Successful completion delivers EOF. A nonzero or missing exit status and
+transport failures propagate as errors. See [Session cleanup](session.md) for ownership.
 FIN/EOF and TCP-reset tests verify that blocked readers end and Manager closes/unregisters the
 Session. Reconnection creates a fresh Channel; the Transport neither reconnects automatically
 nor replays writes. Setup timeout does not limit an established shell. Optional

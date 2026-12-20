@@ -98,6 +98,10 @@ ports create independent Sessions. Reuse preserves the first connection's creden
 and PTY dimensions; it does not authenticate again or resize the shell. No DNS alias or hostname
 case normalization is implied. Metadata contains no key, password, or signer.
 
+Only a dedicated owner with its own Manager sets `OpenSSHRequest.DrainOutput` on creation.
+It reads from cursor zero and closes the Manager on every exit path. Shared opens and reuse
+keep their existing lifecycle. See [Session cleanup](session.md).
+
 `SSHPeerIP` looks up an open shell by opaque Session ID. The application captures the
 connected peer once before registration. Reuse preserves that address independently of
 later DNS changes. `SSHHostname` requests the optional, shell-owned hostname lookup using the

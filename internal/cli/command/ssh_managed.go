@@ -67,7 +67,7 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpo
 		if err != nil {
 			return err
 		}
-		opened, err = application.OpenSSH(ctx, app.OpenSSHRequest{Config: config, Label: label})
+		opened, err = application.OpenSSH(ctx, app.OpenSSHRequest{Config: config, Label: label, DrainOutput: true})
 		if err != nil {
 			return err
 		}
@@ -82,7 +82,15 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpo
 				info:               info,
 			}, nil
 		}
-		resize = func(cols, rows uint16) error { return application.ResizeSession(opened.Info.ID, cols, rows) }
+		resize = func(cols, rows uint16) error {
+			err := application.ResizeSession(opened.Info.ID, cols, rows)
+			// A size change during the final drain must not cancel the read
+			// that delivers the remote shell's exit result.
+			if errors.Is(err, session.ErrNotOpen) {
+				return nil
+			}
+			return err
+		}
 		onExit = func() { cancel(); _ = manager.Close() }
 		fmt.Fprintf(output, "Private SSH Session (%s). Ctrl+] q closes this connection.\n", opened.Info.Metadata.Endpoint)
 	} else {

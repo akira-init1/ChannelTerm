@@ -70,6 +70,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 		fmt.Fprintln(output, "By default SSH joins the persistent local Host. Ctrl+] q detaches this window.")
 		fmt.Fprintln(output, "With the terminal menu, Ctrl+] e selects this window's text encoding (default UTF-8).")
 		fmt.Fprintln(output, "--private closes its own SSH connection on exit. A separate --listen address starts a foreground Host.")
+		fmt.Fprintln(output, "Private shells flush final output on exit. A zero remote exit status succeeds. Missing or nonzero status reports an error.")
 		fmt.Fprintln(output, "Verify the fingerprint before confirming a new host key or replacing a changed host key.")
 		fmt.Fprintln(output, "Interactive terminals can enter passwords and private-key passphrases (not saved). ssh-agent,")
 		fmt.Fprintln(output, "ssh_config, keyboard-interactive authentication, and arbitrary SSH exec are not supported.")

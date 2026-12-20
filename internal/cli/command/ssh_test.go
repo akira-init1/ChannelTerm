@@ -194,6 +194,59 @@ func waitSSHOutput(t *testing.T, output *lockedBuffer, expected string) string {
 	return ""
 }
 
+// TestPrivateSSHRemoteExit exercises a real SSH channel without local input EOF.
+// The server can finish before the CLI has even created its attachment.
+func TestPrivateSSHRemoteExit(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("CLICOLOR_FORCE", "1")
+	for _, tc := range []struct {
+		name    string
+		status  int
+		tail    string
+		wantErr string
+	}{
+		{"logout", 0, "logout\r\n", ""},
+		{"pending", 0, "Choose action? ", ""},
+		{"silent", 0, "", ""},
+		{"nonzero", 7, "Choose action? ", "status 7"},
+		{"missing status", -1, "Choose action? ", "without exit status"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args, _ := sshCommandServerWithShell(t, false, func(ch gossh.Channel) {
+				if tc.tail != "" {
+					_, _ = io.WriteString(ch, tc.tail)
+				}
+				if tc.status >= 0 {
+					_, _ = ch.SendRequest("exit-status", false, gossh.Marshal(struct{ Status uint32 }{uint32(tc.status)}))
+				}
+				_ = ch.Close()
+			})
+			// Drop the fixture's foreground Host and highlighting flags.
+			args = append(args[:7], "--private")
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			input, writer := io.Pipe()
+			defer input.Close()
+			defer writer.Close()
+			var output lockedBuffer
+			err := runSSH(ctx, args, input, &output, nil)
+			if ctx.Err() != nil {
+				t.Fatalf("did not exit on remote completion: %v", err)
+			}
+			if tc.wantErr == "" && err != nil {
+				t.Errorf("unexpected exit error: %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Errorf("exit error = %v, want %q", err, tc.wantErr)
+			}
+			got := output.String()
+			if strings.Contains(got, "Detached.") || tc.tail != "" && strings.Count(got, tc.tail) != 1 {
+				t.Errorf("unexpected terminal output: %q", got)
+			}
+		})
+	}
+}
+
 // TestSSHCommandSharesShellWithAttach verifies authenticated shared reads/writes and owner cleanup.
 func TestSSHCommandSharesShellWithAttach(t *testing.T) {
 	t.Setenv(httpAuthTokenEnvVar, "test-ssh-host-token")

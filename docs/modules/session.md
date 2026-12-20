@@ -32,7 +32,7 @@ uses the existing `Close` contract to interrupt an otherwise non-cancellable Cha
 not add context or deadline semantics to the protocol-neutral Channel interface.
 
 An unexpected reader error enters `failed`. EOF is treated as an output end condition. Received
-bytes returned with an error are appended before the error is handled. A Manager-owned Session then
+bytes returned with an error are appended before the error is handled. By default a managed Session
 notifies its Manager, which removes that exact Session instance and closes it to release the Channel
 and all retained buffers. The terminal state after cleanup is `closed`; waiting readers still
 receive the original reader error recorded before cleanup.
@@ -139,10 +139,16 @@ it returns the existing active Session for the same exact `transport + endpoint`
 registrations do not prevent a later attempt.
 
 Manager observes terminal lifecycle completion from the default Session Core. When a registered Core
-reaches a terminal state because its Channel reader returns an error or EOF, Manager atomically
+reaches a terminal state because its Channel reader returns an error or EOF, Manager normally
 removes that same instance and calls `Close`. This prevents failed Sessions from retaining the
 Channel, receive buffer, activity buffer, event buffer, or a stale list entry. An instance check
 prevents a delayed completion signal from removing a newer Session that reuses the same ID.
+
+`WithOutputDrain` lets a dedicated owner defer automatic removal until explicit cleanup.
+After the reader ends, only cursor-based `ReadOutput` can still read the bounded output
+buffer, followed by the original end condition. Overwrite and dropped-cursor rules still
+apply. Writes, resize and new snapshots remain unavailable. The owner must close the
+Session or its dedicated Manager on every exit path. Shared Hosts use the default policy.
 
 After a successful registration, Manager publishes `SESSION_CREATED` with display metadata.
 Registration remains complete even if an observer is slow.

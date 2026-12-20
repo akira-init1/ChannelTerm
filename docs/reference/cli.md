@@ -722,7 +722,10 @@ A server offering only keyboard-interactive requires a different client.
 SSH and serial windows share the configured Host (initially `127.0.0.1:37099/mcp`). The first
 window can start it. `Ctrl+] q` or input EOF detaches the window. `channelterm close SESSION`
 closes just that Session on the selected Host. See [local Host management](#local-host-management).
-`ssh --private` opens a window-owned shell with no MCP access. An explicit, nondefault loopback
+`ssh --private` opens a window-owned shell with no MCP access. When the remote shell exits,
+the CLI displays remaining output, including an unterminated last line. A remote status of
+zero succeeds without a detach message. Nonzero or missing status, connection failures and
+output errors still fail the command. An explicit, nondefault loopback
 `--listen` creates a dedicated Host for the lifetime of the opening command. `--private` and
 `--listen` are mutually exclusive. See [MCP SSH opening](mcp-tools.md#terminal_open_ssh).
 
