@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -209,6 +210,121 @@ func testSharedProxy(t *testing.T, legacy bool) {
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
+	}
+}
+
+// TestSharedProxyReplacementBeforeFirstTool switches the control and MCP
+// identities together, keeping the same listener and stdio proxy throughout.
+func TestSharedProxyReplacementBeforeFirstTool(t *testing.T) {
+	isolateOverview(t)
+	const token = "test-proxy-token"
+	t.Setenv(httpAuthTokenEnvVar, token)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cert, err := localSSHTLS()
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := session.NewManager()
+	defer manager.Close()
+	a, err := app.New(app.Dependencies{Manager: manager})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var writes atomic.Int32
+	// Fail the first discovery and hold the second open while other calls run.
+	var listAttempts atomic.Int32
+	listing := make(chan struct{})
+	release := make(chan struct{}, 1)
+	upstream := protocol.NewServer(&protocol.Implementation{Name: "test", Version: "1"}, nil)
+	schema := map[string]any{"type": "object"}
+	upstream.AddTool(&protocol.Tool{Name: "terminal_write", InputSchema: schema}, func(context.Context, *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
+		writes.Add(1)
+		return &protocol.CallToolResult{}, nil
+	})
+	upstream.AddTool(&protocol.Tool{Name: "terminal_list_sessions", InputSchema: schema}, func(ctx context.Context, _ *protocol.CallToolRequest) (*protocol.CallToolResult, error) {
+		if listAttempts.Add(1) == 1 {
+			return &protocol.CallToolResult{IsError: true}, nil
+		}
+		close(listing)
+		select {
+		case <-release:
+			return &protocol.CallToolResult{}, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	})
+	mcp := protocol.NewStreamableHTTPHandler(func(*http.Request) *protocol.Server { return upstream }, &protocol.StreamableHTTPOptions{Stateless: true})
+	var current atomic.Pointer[http.ServeMux]
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		current.Load().ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	defer close(release)
+	startHost := func() {
+		record := newHostRecord(server.Listener.Addr().String(), "/mcp")
+		mux := http.NewServeMux()
+		mux.Handle(sshControlPath, localOperatorHandler(ctx, a, cert, token, record.Path, cancel, record, nil))
+		mux.Handle(record.Path, requireBearerToken(token, pinHostInstance(record.Instance, mcp)))
+		current.Store(mux)
+	}
+	p := &sharedProxy{endpoint: server.URL + "/mcp"}
+	checkStartup := func() {
+		t.Helper()
+		if _, running, err := p.CheckStartup(ctx); err != nil || !running {
+			t.Fatalf("check startup: running=%v, err=%v", running, err)
+		}
+	}
+	call := func(name string) (*protocol.CallToolResult, error) {
+		return p.forward(ctx, &protocol.CallToolRequest{Params: &protocol.CallToolParamsRaw{Name: name}})
+	}
+	blockedWrite := func() {
+		t.Helper()
+		res, err := call("terminal_write")
+		if err != nil || !res.IsError || writes.Load() != 0 {
+			t.Fatalf("expected host_changed without dispatch, got %+v, %v, writes=%d", res, err, writes.Load())
+		}
+		content, _ := res.StructuredContent.(map[string]any)
+		failure, _ := content["error"].(map[string]any)
+		if failure["code"] != "host_changed" {
+			t.Fatalf("expected host_changed, got %+v", res)
+		}
+	}
+
+	startHost()
+	checkStartup()
+	startHost()
+	blockedWrite()
+	checkStartup()
+	blockedWrite()
+	if res, err := call("terminal_list_sessions"); err != nil || !res.IsError {
+		t.Fatalf("expected failed discovery: %+v, %v", res, err)
+	}
+	blockedWrite()
+	done := make(chan error, 1)
+	go func() {
+		res, err := call("terminal_list_sessions")
+		if err == nil && res.IsError {
+			err = errors.New("discovery failed")
+		}
+		done <- err
+	}()
+	select {
+	case <-listing:
+	case err := <-done:
+		t.Fatalf("discovery returned early: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	checkStartup()
+	blockedWrite()
+	release <- struct{}{}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if res, err := call("terminal_write"); err != nil || res.IsError || writes.Load() != 1 {
+		t.Fatalf("write after discovery: %+v, %v, writes=%d", res, err, writes.Load())
 	}
 }
 

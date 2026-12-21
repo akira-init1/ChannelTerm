@@ -74,6 +74,17 @@ type sharedProxy struct {
 	requireList bool
 }
 
+// Either host_start or a forwarded tool can be the first contact. After that,
+// only successful Session discovery may replace the remembered instance.
+func (p *sharedProxy) observeInstance(id string) (previous string, needsList bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.instance == "" {
+		p.instance = id
+	}
+	return p.instance, p.requireList || p.instance != id
+}
+
 // CheckStartup allows reuse of verified local Hosts. Only a refused
 // connection to the configured endpoint is eligible for a startup prompt.
 func (p *sharedProxy) CheckStartup(ctx context.Context) (string, bool, error) {
@@ -122,7 +133,11 @@ func (p *sharedProxy) verifyRunning(ctx context.Context, instance string) error 
 	if err != nil {
 		return err
 	}
-	return client.Close()
+	if err := client.Close(); err != nil {
+		return err
+	}
+	p.observeInstance(instance)
+	return nil
 }
 
 func (p *sharedProxy) connect(ctx context.Context, instance string) (*protocol.ClientSession, error) {
@@ -160,13 +175,7 @@ func (p *sharedProxy) forward(ctx context.Context, req *protocol.CallToolRequest
 		return nil, fmt.Errorf("verify shared Host %s: %w", p.endpoint, err)
 	}
 	id := view.Record.Instance
-	p.mu.Lock()
-	if p.instance == "" {
-		p.instance = id
-	}
-	previous := p.instance
-	needsList := p.requireList || previous != id
-	p.mu.Unlock()
+	previous, needsList := p.observeInstance(id)
 	if needsList && req.Params.Name != "terminal_list_sessions" {
 		return mcp.ToolFailure(req.Params.Name, "host_changed", "Call terminal_list_sessions and verify the new full Session ID before continuing."), nil
 	}
