@@ -269,10 +269,11 @@ cterm init --mcp
 
 | Skill | Задача |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | Диагностика общей последовательной консоли |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | Поиск цели SSH и открытие или повторное использование оболочки |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | Передача и проверка файлов через CLI |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | Выбор режима GDB и отладка программы Linux |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | Диагностика общей последовательной консоли |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | Поиск цели SSH и открытие или повторное использование оболочки |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | Передача и проверка файлов через CLI |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | Выбор режима GDB и отладка программы Linux |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | Диагностика проблем загрузки Linux, ошибок драйверов и сбоев ядра |
 
 По умолчанию HTTP Host слушает `127.0.0.1:37099` и требует токен. Для [подключений по сети](docs/getting-started/mcp-server.md#listen-on-a-lan) используйте TLS и ограничьте доступ.
 

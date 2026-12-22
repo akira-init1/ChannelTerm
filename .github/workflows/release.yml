@@ -122,11 +122,12 @@ jobs:
           import zipfile
 
           # Include only tracked skills, with each skill directory at the ZIP root.
-          tracked = subprocess.check_output(["git", "ls-files", "-z", "--", "skills/"])
+          skill_root = Path(".agents/skills")
+          tracked = subprocess.check_output(["git", "ls-files", "-z", "--", skill_root])
           files = [Path(name) for name in tracked.decode("utf-8").split("\0") if name]
-          contents = {path.relative_to("skills").as_posix(): path.read_bytes() for path in files}
-          if not any(name.endswith("/SKILL.md") for name in contents):
-              raise SystemExit("skills package must contain at least one SKILL.md")
+          contents = {path.relative_to(skill_root).as_posix(): path.read_bytes() for path in files}
+          if not any(name.count("/") == 1 and name.endswith("/SKILL.md") for name in contents):
+              raise SystemExit("skills package must contain a top-level skill directory with SKILL.md")
           contents["LICENSE"] = Path("LICENSE").read_bytes()
           with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as archive:
               for name, data in sorted(contents.items()):

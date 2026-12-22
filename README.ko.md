@@ -269,10 +269,11 @@ Enter를 눌러 HTTP를 선택하고 감지된 클라이언트(Codex, Claude Cod
 
 | Skill | 용도 |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | 공유 시리얼 콘솔 진단 |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | SSH 대상 검색 및 셸 열기 또는 재사용 |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | CLI로 파일 전송 및 검증 |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | GDB 연결 방식 선택 및 Linux 프로그램 디버깅 |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | 공유 시리얼 콘솔 진단 |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | SSH 대상 검색 및 셸 열기 또는 재사용 |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | CLI로 파일 전송 및 검증 |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | GDB 연결 방식 선택 및 Linux 프로그램 디버깅 |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | Linux 부팅 문제, 드라이버 오류 및 커널 크래시 진단 |
 
 기본 HTTP Host는 `127.0.0.1:37099`에서 연결을 기다리며 토큰이 필요합니다. [LAN 연결](docs/getting-started/mcp-server.md#listen-on-a-lan)에는 TLS와 접근 제한을 적용하세요.
 

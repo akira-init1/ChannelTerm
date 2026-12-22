@@ -5,7 +5,11 @@ description: Debug Linux user-space programs with GDB and ChannelTerm (cterm). U
 
 # ChannelTerm GDB Debug
 
-With shared stdio (`mcp --shared`), use the selected local HTTP Host. On `host_offline`, tell the user and stop. Only call `host_start` when the user explicitly asks to start the Host. Wait for the client to confirm each launch. If unavailable, ask the user to run `cterm mcp start` locally. Never bypass a missing or denied confirmation via the shell. After a restart, call `terminal_list_sessions` and verify the full Session ID again. Never replay an uncertain write automatically.
+For shared stdio (`mcp --shared`), stay on the selected local HTTP Host.
+
+- On `host_offline`, tell the user and stop. Call `host_start` only on explicit request and wait for client approval per launch. If confirmation is unavailable, the user can run `cterm mcp start` locally for the default Host. Custom endpoints require manual startup. Never use the shell to bypass missing or denied approval.
+- After `host_changed` or a successful `host_start`, call `terminal_list_sessions` on that Host. Resume only after it succeeds and you verify the target and full `session_id`. Never replay an uncertain write automatically.
+- On `host_incompatible`, stop. Ask the operator to finish active work, upgrade the Host and shared stdio to the same version, restart the Host and reload the client. Recheck Sessions before use.
 
 Treat `cterm` as an alias for ChannelTerm. Use available MCP schemas and CLI help for exact arguments. External local GDB also needs persistent process execution; with MCP alone, use remote interactive GDB or provide commands to the operator.
 
@@ -39,7 +43,17 @@ Locate the Host, GDB, symbols, and target. Preserve the user's selected path whe
 
 `debug_bridge_start` accepts only an open **serial** Session. `debug_start` requires the same Linux filesystem/PID environment; another machine or Windows/WSL split does not qualify.
 
-Reuse the intended Session from `terminal_list_sessions`; retain its opaque ID, transport, and owning endpoint. Keep its Host alive. For setup, use `cterm-serial-debug` / `cterm-ssh-debug` when installed or CLI help. The default SSH command and the local HTTP tool `terminal_open_ssh` use the shared Host. Obtain actual serial settings or SSH credentials without guessing.
+For Session-based debugging, reuse the intended Session from `terminal_list_sessions`. Retain its opaque ID, transport, and owning endpoint. For setup, use `cterm-serial-debug` / `cterm-ssh-debug` when installed or CLI help. The default SSH command and the local HTTP tool `terminal_open_ssh` use the shared Host. Verify actual serial settings or SSH destination. Use local authentication prompts for credentials. Never send secrets through a shared terminal, whose activity can retain input even with echo off.
+
+On an on-demand Host, an Agent-opened Session defaults to 300 idle seconds (`agent-idle-timeout`) until a terminal joins. After that, closing the last window can interrupt debugging immediately. For a long run or handoff, suggest Keep (`Ctrl+]` then `k`) before detaching. Change Keep only with explicit user approval. Continue debugger lease renewals even with Keep enabled. After a disconnect, verify the Session and debugger state before issuing another command. Do not reuse a debug ID on a replacement Host.
+
+## Save debugging evidence
+
+Use the user's explicit path first. Otherwise, when saving a debugging record, create `.cterm/debug/gdb/<time>/` in the selected local project. Use local `YYYYMMDD-HHMMSS` and create the final directory exclusively, retrying collisions as `-01`, `-02` and so on. Keep one directory per run and target. Never add a board directory, overwrite a previous run or automatically delete history.
+
+Keep a private, untracked `manifest.json` with an offset-aware timestamp, target, verified transport and endpoint, executable and symbol identity, final state and transfer results. Reference existing ELFs and sources in place. Save only relevant sanitized evidence such as `backtrace.txt`, `registers.txt`, `gdb.log` or `report.md`. Check permissions and Git exclusions before saving. Keep connection descriptors, debugger capabilities, credentials and memory dumps outside project records.
+
+Pass the same directory to serial, SSH and transfer helpers. Download related files there unless a path was specified. Upload directly from the original file. Merge results into this run's manifest without creating standalone transfer history.
 
 ## Check the target and symbols before takeover
 
@@ -90,14 +104,22 @@ After a confirmed stop, set breakpoints and `continue`; `target remote` does not
 
 ## Use the external serial RSP bridge
 
-1. Finish preflight and save the exact pre-debug `stty -g` value outside the target. Prepare the serial shell for RSP; adapt this launch example:
+1. Finish preflight and save the exact pre-debug `stty -g` value outside the target. Check `mktemp` and a private writable log location before starting. At the verified idle POSIX shell, send this as one complete shell block via `terminal_write`, including a final newline. Adapt the executable path. Never use `terminal_exec` for this interactive takeover.
 
    ```sh
-   ct_saved=$(stty -g); stty raw -echo; gdbserver --once stdio /tmp/demo 2>/tmp/ct-gdbserver.log; stty "$ct_saved"
+   (
+     ct_saved=$(stty -g) && [ -n "$ct_saved" ] || exit 1
+     ct_log=$(mktemp /tmp/ct-gdbserver.XXXXXX) || exit 1
+     printf 'GDB log: %s\n' "$ct_log"
+     trap 'stty "$ct_saved" && [ "$(stty -g)" = "$ct_saved" ] || { echo "TTY restore failed" >&2; exit 1; }' 0
+     stty raw -echo || exit 1
+     gdbserver --once stdio /tmp/demo 2>"$ct_log"
+   )
    ```
 
+   Record the unique log path. The subshell attempts restoration and readback on exit, including raw-mode or launch failure. If setup fails, stop before starting the bridge. Verify the saved state only after confirming shell control. On lost input, abrupt termination or failed readback, use independent authorized management. Never assume the trap ran. Clean up only your own log after recovery.
    Isolate inferior I/O and other console output from RSP; attached processes retaining this TTY are unsuitable. Silence is not readiness. Do not send terminal Ctrl+C or shell input during takeover.
-2. Call `debug_bridge_start` with `session_id`, a secret random `owner`, unique `request_id`, and `acknowledge_unverified_target: true` after preparation. Exact retries reuse all arguments. Retain `status.bridge_id`; save only `connection` in a private JSON file with restrictive permissions/ACLs. Never disclose tokens or owner capabilities.
+2. Call `debug_bridge_start` with `session_id`, a secret random `owner`, unique `request_id`, and `acknowledge_unverified_target: true` after preparation. Exact retries reuse all arguments. Retain `status.bridge_id`; save only `connection` in a private temporary JSON file outside the project with restrictive permissions/ACLs. Never disclose tokens or owner capabilities.
 3. Use the returned address. Non-loopback binds require a specific interface and `allowed_peer`; preserve authentication and TLS pinning. Verify the GDB-side helper's help, load matching symbols, then connect:
 
    ```text
@@ -124,4 +146,4 @@ Verify native amd64/arm64 ELF, GDB, gdbserver, Bash, `setsid`, and required util
 
 Report the selected path, target/tool versions, symbol match, actual observations, and final process/Session state. Distinguish prepared commands, local checks, and real-target evidence; redact secrets and identify uncertain recovery.
 
-Full examples: [GDB workflow](../../docs/getting-started/gdb-debugging.md). Exact interfaces: [MCP contracts](../../docs/reference/mcp-tools.md#debug-tools) and [SSH workflow](../../docs/getting-started/ssh-terminal.md). Installed bundles may omit repository docs; use the essential steps above with installed help/schemas.
+Full examples: [GDB workflow](https://github.com/akira-init1/ChannelTerm/blob/main/docs/getting-started/gdb-debugging.md). Exact interfaces: [MCP contracts](https://github.com/akira-init1/ChannelTerm/blob/main/docs/reference/mcp-tools.md#debug-tools) and [SSH workflow](https://github.com/akira-init1/ChannelTerm/blob/main/docs/getting-started/ssh-terminal.md). Links track main. Prefer installed help and schemas for version-specific details.

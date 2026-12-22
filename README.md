@@ -270,10 +270,11 @@ Choose `3` for shared stdio. If the Host is offline, ask the Agent to call `host
 
 | Skill | Task |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | Diagnose a shared serial console |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | Find an SSH target and open or reuse its shell |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | Transfer and verify files with the CLI |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | Choose a GDB setup and debug a Linux program |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | Diagnose a shared serial console |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | Find an SSH target and open or reuse its shell |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | Transfer and verify files with the CLI |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | Choose a GDB setup and debug a Linux program |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | Diagnose Linux boot failures, driver issues and kernel crashes |
 
 The default HTTP Host listens on `127.0.0.1:37099` and requires a token. Use TLS and restrict access for [LAN connections](docs/getting-started/mcp-server.md#listen-on-a-lan).
 

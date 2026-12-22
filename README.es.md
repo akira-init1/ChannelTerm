@@ -270,10 +270,11 @@ Elige `3` para usar stdio compartido. Si el Host está desconectado, pide al age
 
 | Skill | Tarea |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | Diagnosticar una consola serie compartida |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | Buscar un destino SSH y abrir o reutilizar su shell |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | Transferir y verificar archivos desde la CLI |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | Elegir la conexión GDB y depurar un programa Linux |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | Diagnosticar una consola serie compartida |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | Buscar un destino SSH y abrir o reutilizar su shell |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | Transferir y verificar archivos desde la CLI |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | Elegir la conexión GDB y depurar un programa Linux |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | Diagnosticar problemas de arranque, controladores y fallos del núcleo Linux |
 
 El Host HTTP escucha en `127.0.0.1:37099` por defecto y requiere un token. Protege las [conexiones de red](docs/getting-started/mcp-server.md#listen-on-a-lan) con TLS y controles de acceso.
 

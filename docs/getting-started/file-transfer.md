@@ -1,8 +1,9 @@
 # File Transfer
 
-With [multiple Hosts](mcp-server.md#register-more-than-one-local-host), carry the selected MCP
+For dedicated SFTP/SCP, verify the SSH account, destination and port directly. No MCP Host or
+terminal Session is required. For shared serial transfers with
+[multiple Hosts](mcp-server.md#register-more-than-one-local-host), carry the selected MCP
 connection and opaque Session ID across tools. Confirm the Host URL for CLI commands.
-Check dedicated SFTP/SCP destinations separately.
 
 This guide covers the existing shared-terminal transfer workflow below and
 [dedicated SFTP/SCP connections](#sftp-and-scp-over-ssh).

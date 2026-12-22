@@ -269,10 +269,11 @@ Enter で HTTP を選び、検出されたクライアント（Codex、Claude Co
 
 | Skill | 用途 |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | 共有シリアルコンソールの診断 |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | SSH 接続先の検索とシェルの起動・再利用 |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | CLI によるファイル転送と検証 |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | GDB の接続方法の選択と Linux プログラムのデバッグ |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | 共有シリアルコンソールの診断 |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | SSH 接続先の検索とシェルの起動・再利用 |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | CLI によるファイル転送と検証 |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | GDB の接続方法の選択と Linux プログラムのデバッグ |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | Linux の起動障害、ドライバーの不具合、カーネルクラッシュを調査 |
 
 既定の HTTP Host は `127.0.0.1:37099` で待ち受け、トークンを要求します。[LAN 接続](docs/getting-started/mcp-server.md#listen-on-a-lan)には TLS とアクセス制限を使ってください。
 

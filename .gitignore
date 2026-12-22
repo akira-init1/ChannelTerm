@@ -34,6 +34,8 @@ Thumbs.db
 Desktop.ini
 
 # Local AI / agent state.
+.cterm/debug/
+.cterm/transfer/
 .ai/
 .codex/
 .openai/

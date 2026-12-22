@@ -30,14 +30,16 @@ for command-line flags and defaults, the running program's `--help` output remai
 
 ## Agent Skills
 
-- [ChannelTerm Serial Debug Skill](../skills/cterm-serial-debug/SKILL.md) — shared MCU and embedded-Linux
+- [ChannelTerm Serial Debug Skill](../.agents/skills/cterm-serial-debug/SKILL.md) — shared MCU and embedded-Linux
   serial-debugging workflow for ChannelTerm/cterm
-- [ChannelTerm File Transfer Skill](../skills/cterm-file-transfer/SKILL.md) — protocol selection,
+- [ChannelTerm File Transfer Skill](../.agents/skills/cterm-file-transfer/SKILL.md) — protocol selection,
   upload/download, verification, and recovery over shared serial Sessions, SFTP, or SCP
-- [ChannelTerm SSH Debug Skill](../skills/cterm-ssh-debug/SKILL.md) — SSH authentication, shared
+- [ChannelTerm SSH Debug Skill](../.agents/skills/cterm-ssh-debug/SKILL.md) — SSH authentication, shared
   shell diagnosis, Host ownership, and connection recovery
-- [ChannelTerm GDB Debug Skill](../skills/cterm-gdb-debug/SKILL.md) — Linux target/gdbserver checks,
+- [ChannelTerm GDB Debug Skill](../.agents/skills/cterm-gdb-debug/SKILL.md) — Linux target/gdbserver checks,
   C/C++ debugging over serial or SSH/network connections, and debugger cleanup
+- [ChannelTerm Kernel Debug Skill](../.agents/skills/cterm-kernel-debug/SKILL.md) — build discovery,
+  Linux boot, driver, device tree, hang, memory and crash diagnosis
 
 ## Reference
 

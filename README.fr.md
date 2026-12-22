@@ -269,10 +269,11 @@ Choisissez `3` pour utiliser stdio partagé. Si le Host est hors ligne, demandez
 
 | Skill | Tâche |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | Diagnostiquer une console série partagée |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | Trouver une cible SSH et ouvrir ou réutiliser son shell |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | Transférer et vérifier des fichiers en ligne de commande |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | Choisir une configuration GDB et déboguer un programme Linux |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | Diagnostiquer une console série partagée |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | Trouver une cible SSH et ouvrir ou réutiliser son shell |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | Transférer et vérifier des fichiers en ligne de commande |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | Choisir une configuration GDB et déboguer un programme Linux |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | Diagnostiquer les problèmes de démarrage, de pilotes et les plantages du noyau Linux |
 
 Le Host HTTP écoute par défaut sur `127.0.0.1:37099` et exige un jeton. Protégez les [connexions réseau](docs/getting-started/mcp-server.md#listen-on-a-lan) avec TLS et des restrictions d’accès.
 

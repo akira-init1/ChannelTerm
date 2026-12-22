@@ -45,9 +45,10 @@ ChannelTerm/
 |   |-- build.ps1                   Six-target build from PowerShell
 |   |-- build.sh                    Six-target build from Linux/Bash
 |   `-- release.sh                  Clean tagged release verification and checksums
-|-- skills/
+|-- .agents/skills/
 |   |-- cterm-file-transfer/         Serial/SFTP/SCP transfer workflows for AI clients
 |   |-- cterm-gdb-debug/             Linux GDB workflows over serial, SSH, or TCP
+|   |-- cterm-kernel-debug/          Kernel diagnosis and local build discovery
 |   |-- cterm-serial-debug/          Shared serial-debugging workflow for AI clients
 |   `-- cterm-ssh-debug/             Shared SSH shell diagnosis workflow for AI clients
 |-- docs/                           Public English technical documentation
@@ -70,7 +71,7 @@ The main ownership distinctions are deliberate:
 - **Automation:** `.github/workflows` enforces hosted repository checks and publishes verified tag
   builds through GitHub Releases. `scripts` owns local build and release verification without
   publishing releases.
-- **Agent workflows:** `skills` packages reusable instructions for selecting and sequencing the
+- **Agent workflows:** `.agents/skills/` packages reusable instructions for selecting and sequencing the
   existing ChannelTerm CLI and MCP interfaces. Skills do not own product behavior or protocol
   schemas.
 - **Adapter:** `cmd/channelterm`, `internal/cli`, and `internal/mcp` own process composition and

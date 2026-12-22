@@ -54,6 +54,14 @@ Run the Session buffer benchmarks without unit tests with:
 go test -run '^$' -bench . -benchmem ./internal/core/session
 ```
 
+## Kernel Skill discovery checks
+
+Run `python3 -I scripts/test-kernel-discovery.py -v` (Windows: `python -I scripts/test-kernel-discovery.py -v`)
+from the repository root with Python 3.9+. The suite uses temporary projects and needs no board
+or Host. Link checks require symlink support. The real ELF build ID cases run on Linux with GCC
+and GNU readelf. Tests stay outside the shipped Skill. See the
+[inventory guide](../../.agents/skills/cterm-kernel-debug/references/environment.md) for manual checks.
+
 ## Build scripts
 
 PowerShell:
@@ -152,8 +160,9 @@ All executable archives also include `THIRD_PARTY_NOTICES` for the SSH dependenc
 Public macOS archives use `macos` in their filenames, such as
 `channelterm_0.1.0_macos_arm64.tar.gz`; the underlying Go build target and intermediate artifact
 names retain the toolchain's `darwin` identifier.
-Starting with v0.2.0, a platform-independent `channelterm_skills_VERSION.zip` contains the tracked
-files under `skills/`, with each skill directory at the archive root, plus the project `LICENSE`.
+Since v0.2.0, releases include the platform-independent `channelterm_skills_VERSION.zip`.
+The workflow packages tracked files from `.agents/skills/`, placing each skill directory
+at the archive root alongside the project `LICENSE`.
 The packaging step checks the archive layout and file bytes against the source files. See the
 [Skill installation workflow](../getting-started/mcp-server.md#install-the-bundled-agent-skill)
 for the archive layout and client setup.

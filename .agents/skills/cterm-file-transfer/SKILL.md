@@ -5,11 +5,19 @@ description: Upload or download files and directories with ChannelTerm (cterm), 
 
 # ChannelTerm File Transfer
 
-With shared stdio (`mcp --shared`), use the selected local HTTP Host. On `host_offline`, tell the user and stop. Only call `host_start` when the user explicitly asks to start the Host. Wait for the client to confirm each launch. If unavailable, ask the user to run `cterm mcp start` locally. Never bypass a missing or denied confirmation via the shell. After a restart, call `terminal_list_sessions` and verify the full Session ID again. Never replay an uncertain write automatically.
+## Choose the connection before Host discovery
+
+For dedicated SFTP or SCP with a verified account, destination and port, go directly to [file access](#resolve-files-and-execution-access), [project records](#project-transfer-records) and [SSH transfers](#sftp-and-legacy-scp). No MCP registration, Host or terminal Session is required. Do not start or query a Host just to transfer. If the user gives only a board alias or Session, resolve the destination with authorized inventory or ask. Never infer SSH credentials or an address from a serial label.
+
+For a shared serial transfer, verify its Session below. If the protocol is undecided, first [select the path](#select-the-path). Apply the following shared stdio rules only when using that connection for inventory or a Session.
+
+- On `host_offline`, tell the user and stop. Call `host_start` only on explicit request and wait for client approval per launch. If confirmation is unavailable, the user can run `cterm mcp start` locally for the default Host. Custom endpoints require manual startup. Never use the shell to bypass missing or denied approval.
+- After `host_changed` or a successful `host_start`, call `terminal_list_sessions` on that Host. Resume only after it succeeds and you verify the target and full `session_id`. Never replay an uncertain write automatically.
+- On `host_incompatible`, stop. Ask the operator to finish active work, upgrade the Host and shared stdio to the same version, restart the Host and reload the client. Recheck Sessions before use.
 
 Treat `cterm` as an alias for ChannelTerm. Choose an existing supported transfer path; do not implement a new payload protocol with terminal writes. Copying a program does not authorize executing, installing, or flashing it.
 
-## Verify the target before reading
+## Verify the target before using a Session
 
 **Never use `terminal_read` to identify a device.** Until you verify the requested target and transport, use only authorized inventory queries. Do not inspect terminal output, history, activity or logs, wait for bytes, attach, open a connection, send input or start a transfer or debugger to resolve uncertainty.
 
@@ -45,15 +53,47 @@ SFTP/SCP do not reuse the terminal's SSH connection, create a Session, or publis
 - Initiating any of these transfers requires CLI execution access and access to the relevant local files. MCP has no client-file upload tool and no SFTP/SCP tools. If the agent cannot run the CLI in the right environment, give the user the exact command to run there. For serial transfers, `Ctrl+] f` in their attachment is another entry point; MCP can still observe the result.
 - Check the installed subcommand's `--help` before relying on version-specific options. Quote local-shell arguments, use board/SSH paths in POSIX form, and do not put passwords or private-key contents in commands or reports.
 
+## Project transfer records
+
+Apply these local defaults in the user's selected project on the analysis computer. Resolve the project root before transferring, even when the CLI runs from another directory. Never infer the project from the Skill installation, remote shell or MCP Host. Pass the chosen paths to the CLI explicitly. CLI defaults remain unchanged.
+
+1. Honor explicit source and destination paths first. Keep an explicitly selected destination even when recording the transfer elsewhere. If a debug task owns the transfer, use its existing `.cterm/debug/gdb/<time>/` or `.cterm/debug/kernel/<time>/` (or its chosen private directory). Return results to that task for its manifest. Do not allocate a second directory or replace its manifest.
+2. For a standalone transfer, use `.cterm/transfer/upload/<time>/` or `.cterm/transfer/download/<time>/`. Use one directory per batch, target and direction, even across several CLI calls. Create it only when performing the operation. Format local time as `YYYYMMDD-HHMMSS`. Create the final directory exclusively. If it exists, retry with `-01`, `-02` and so on. Never reuse or delete an older run.
+3. Upload directly from the original path. Save only `manifest.json` locally. Preserve the user's remote path or the documented transport default. For a download without an explicit destination, save each file under the run directory using a safe basename. Reserve `manifest.json` and existing evidence names. Disambiguate collisions before starting, for example `manifest-01.json`. Reject path traversal and links outside the selected destination.
+4. Before uploading a directory, check whether it includes `.cterm/` or the planned record directory. Git exclusions do not filter uploads. Keep new records outside the upload source. Resolve unintended inclusion of prior private records before copying.
+5. Check local access, privacy and available space. In Git workspaces verify generated records are ignored and untracked. Do not change another project's ignore rules silently. Keep credentials, tokens, raw terminal input, debugger connection files and memory dumps out of project history. If private storage is unavailable, report the limitation. Do not redirect an explicit transfer or claim a local copy without evidence.
+
+### Record the outcome
+
+Write UTF-8 JSON using the start time with its UTC offset. Record the actual saved destination, including any transport rename. Example for a single upload:
+
+```json
+{
+  "timestamp": "2026-12-21T16:30:00+09:00",
+  "direction": "upload",
+  "protocol": "sftp",
+  "target": "imx6ull",
+  "source": "./drivers/led.ko",
+  "destination": "/tmp/led.ko",
+  "size": 24576,
+  "verified": true,
+  "status": "completed"
+}
+```
+
+For a batch keep common metadata once and put per-file results in `files`. Record size in bytes when known. Use `verified: true` only after confirmed verification. Keep failed, cancelled and uncertain outcomes distinct, including partial paths. Never rerun a transfer just because recording failed. Report both outcomes and the record location.
+
+For regular files include the source SHA-256 when available. To repeat an upload, use the last confirmed success for this project and target. Revalidate the destination, original file and digest. If the file changed or identity cannot be established, report the difference and resolve which version to send before copying. Historical paths and aliases do not authorize transfers or overwrites.
+
 ## SFTP and legacy SCP
 
-Use the board account, address, SSH port and file paths. Each transfer selects the key bound to that exact destination or the default `ChannelTerm_ed25519`. Supply `-i PATH` only for an explicit override. A shared shell opened with a password can be reused for terminal I/O, but a new SFTP or SCP connection must authenticate independently. The examples use placeholders:
+Use the board account, address, SSH port and file paths. Each transfer selects the key bound to that exact destination or the default `ChannelTerm_ed25519`. Supply `-i PATH` only for an explicit override. A shared shell opened with a password can be reused for terminal I/O, but a new SFTP or SCP connection must authenticate independently. The examples use placeholders. Substitute verified paths and set `RUN_DIR` to the selected local download directory before using a `get` example.
 
 ```sh
 channelterm sftp user@host.example put ./app.bin /tmp/app.bin --verify=sha256
-channelterm sftp user@host.example get /tmp/log.txt ./log.txt --verify=sha256
+channelterm sftp user@host.example get /tmp/log.txt "$RUN_DIR/log.txt" --verify=sha256
 channelterm sftp user@host.example put ./release /tmp/release --recursive --verify=sha256
-channelterm scp user@host.example get /tmp/log.txt ./log.txt --verify=sha256
+channelterm scp user@host.example get /tmp/log.txt "$RUN_DIR/log.txt" --verify=sha256
 ```
 
 - Authentication follows ChannelTerm SSH rules: verify a first-use fingerprint through a trusted source; a changed key requires independent fingerprint verification and explicit operator approval in the terminal. Revoked keys remain blocked. Use `--port`, `--identity`, and `--known-hosts` for explicit settings. Password/passphrase/trust prompts require a real terminal; unattended use needs usable key authentication and established host trust. `ssh-agent`, `~/.ssh/config`, and keyboard-interactive authentication are not supported.
@@ -69,13 +109,15 @@ channelterm scp user@host.example get /tmp/log.txt ./log.txt --verify=sha256
 
 The target must be at an idle POSIX-style Linux shell with an empty input line and `mkdir`, `stty`, `dd`, `wc`, `sha256sum`, and `sleep`. The CLI supports minimal `dd` without `iflag=fullblock` and performs the preflight. If it rejects unsubmitted input, have the user clear the shell line before retrying. Directories also require `tar` and temporary archive/staging space. Do not probe unknown MCU or bootloader input with shell commands.
 
-Reuse the intended Session. Obtain its opaque `session_id` and its owning HTTP endpoint; a port or label is not a Session ID. If no Session exists, establish it using the actual serial settings, optionally following `cterm-serial-debug` when installed. Never guess communication settings. `file` neither opens the serial port nor starts a Host. Keep the Host running for the transfer.
+Reuse the intended Session. Obtain its opaque `session_id` and its owning HTTP endpoint. If no Session exists, establish it using the actual serial settings, optionally following `cterm-serial-debug` when installed. Never guess communication settings. `file` neither opens the serial port nor starts a Host.
 
-When observing through MCP, capture `next` from `terminal_session_events` before starting. This is an event cursor, not an output/activity cursor. Run the CLI where the local path and Host are accessible:
+On an on-demand Host, recheck the Session after idle gaps. An Agent-opened Session defaults to 300 idle seconds (`agent-idle-timeout`) until a terminal joins. After that, closing the last window can interrupt a transfer immediately. If the operator needs to leave, suggest Keep (`Ctrl+]` then `k`) before detaching. Change Keep only with explicit user approval. This applies to shared serial transfers only.
+
+When observing through MCP, capture `next` from `terminal_session_events` before starting. This is an event cursor, not an output/activity cursor. Run the CLI where the local path and Host are accessible. For a download, set `RUN_DIR` to the selected local directory first.
 
 ```sh
 channelterm file send ./app.bin /tmp/app.bin --session SESSION_ID --endpoint HOST_URL
-channelterm file receive /tmp/log.txt ./log.txt --session SESSION_ID --endpoint HOST_URL
+channelterm file receive /tmp/log.txt "$RUN_DIR/log.txt" --session SESSION_ID --endpoint HOST_URL
 channelterm file send ./build/release /tmp/release --session SESSION_ID --endpoint HOST_URL
 ```
 
@@ -88,10 +130,11 @@ The CLI manages the transfer lease, renewal, and cleanup. Do not acquire a compe
 - For MCP observation, obtain the matching `transfer_id` from `FILE_TRANSFER_STARTED` or the active file-transfer lease. Call `terminal_wait_file_transfer` with that ID, the Session, and the captured event cursor. Do not accept another transfer's result. A wait timeout is not proof of failure; inspect the same transfer before waiting again or considering a restart.
 - Report `completed`, `cancelled`, or `failed`, and confirm lease release before subsequent terminal writes. Raw-output `terminal_wait`, silence, or a prompt is not a completion signal. Use the completed result's `resolved_path` for subsequent operations; record `renamed` and the regular file's `sha256`. Directory transfer verifies archive bytes, not a stable directory-content hash. With CLI-only evidence, use its exit status, verification output, and saved path and identify that evidence explicitly.
 - During an attachment transfer, Ctrl+C opens a local cancellation confirmation; only `y` or `Y` confirms. Leave that interaction to the user and observe the final result. Do not inject raw Ctrl+C into payload bytes or force-release the lease. Wait for cleanup before another operation.
-- On failure, report the reason and last confirmed byte count. Transfers do not resume; resolve the cause before restarting. If the Session closed, re-establish the intended connection. If echo or line handling remains abnormal after cleanup, inspect `stty -a` at a confirmed idle board shell; restore `echo` for disabled echo, or use documented `stty sane` recovery for broader unrestored TTY state. Never send recovery commands while the transfer or another foreground program owns the terminal.
+- On failure, report the reason and last confirmed byte count. Transfers do not resume. After a disconnect, verify the Session and destination state before deciding whether to start over. Never assume an interrupted copy failed before replacing the destination.
+- If echo or line handling remains abnormal after cleanup, inspect `stty -a` at a confirmed idle board shell. Restore `echo` for disabled echo, or use documented `stty sane` recovery for broader unrestored TTY state. Never send recovery commands while the transfer or another foreground program owns the terminal.
 
 ## Evidence and references
 
 Report the chosen protocol, endpoint/Session, direction, actual saved path, verification result, and any partial-file cleanup still needed. Separate local-command evidence from real-device or real-server verification. Never report a successful transfer solely from a prepared command.
 
-In a source checkout, use the [file-transfer guide](../../docs/getting-started/file-transfer.md), [CLI reference](../../docs/reference/cli.md), and [MCP transfer result contract](../../docs/reference/mcp-tools.md#terminal_wait_file_transfer). Installed bundles may omit repository docs; these instructions are self-contained, and installed CLI help and MCP schemas determine version-specific capabilities.
+On GitHub, see the [file-transfer guide](https://github.com/akira-init1/ChannelTerm/blob/main/docs/getting-started/file-transfer.md), [CLI reference](https://github.com/akira-init1/ChannelTerm/blob/main/docs/reference/cli.md), and [MCP transfer result contract](https://github.com/akira-init1/ChannelTerm/blob/main/docs/reference/mcp-tools.md#terminal_wait_file_transfer). Links track main. Use installed CLI help and MCP schemas for version-specific capabilities.

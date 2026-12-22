@@ -269,10 +269,11 @@ cterm init --mcp
 
 | Skill | 用途 |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | 诊断共享串口控制台 |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | 查找 SSH 目标，打开或复用共享终端 |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | 用 CLI 传输并校验文件 |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | 选择 GDB 调试方式，调试 Linux 程序 |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | 诊断共享串口控制台 |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | 查找 SSH 目标，打开或复用共享终端 |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | 用 CLI 传输并校验文件 |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | 选择 GDB 调试方式，调试 Linux 程序 |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | 排查 Linux 启动失败、驱动异常和内核崩溃 |
 
 HTTP Host 默认监听 `127.0.0.1:37099`，需要令牌认证。[局域网接入](docs/getting-started/mcp-server.md#listen-on-a-lan)时请使用 TLS 并限制访问。
 

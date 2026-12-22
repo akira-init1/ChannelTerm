@@ -5,7 +5,11 @@ description: Operate ChannelTerm (cterm) shared serial Sessions for MCU and embe
 
 # ChannelTerm Serial Debug
 
-With shared stdio (`mcp --shared`), use the selected local HTTP Host. On `host_offline`, tell the user and stop. Only call `host_start` when the user explicitly asks to start the Host. Wait for the client to confirm each launch. If unavailable, ask the user to run `cterm mcp start` locally. Never bypass a missing or denied confirmation via the shell. After a restart, call `terminal_list_sessions` and verify the full Session ID again. Never replay an uncertain write automatically.
+For shared stdio (`mcp --shared`), stay on the selected local HTTP Host.
+
+- On `host_offline`, tell the user and stop. Call `host_start` only on explicit request and wait for client approval per launch. If confirmation is unavailable, the user can run `cterm mcp start` locally for the default Host. Custom endpoints require manual startup. Never use the shell to bypass missing or denied approval.
+- After `host_changed` or a successful `host_start`, call `terminal_list_sessions` on that Host. Resume only after it succeeds and you verify the target and full `session_id`. Never replay an uncertain write automatically.
+- On `host_incompatible`, stop. Ask the operator to finish active work, upgrade the Host and shared stdio to the same version, restart the Host and reload the client. Recheck Sessions before use.
 
 Treat `cterm` as an alias for ChannelTerm. Use ChannelTerm's MCP tools to work through an existing shared Session whenever possible so a human attachment can observe and intervene.
 
@@ -29,7 +33,7 @@ Keep the owning connection, full `session_id` and endpoint together across reads
 ## Establish the Session
 
 1. Call `terminal_list_sessions` when no active Session is known. Reuse the user's intended Session instead of opening the same endpoint independently.
-2. Distinguish the two ownership paths. When a human has already opened a shared attachment, reuse that Session. When the AI is asked to create the Session through HTTP, the user first configures the client with `channelterm init --mcp` and then starts the persistent Host with `channelterm mcp --transport http`; after the Host is available, call `terminal_list_serial_ports` and open the explicitly selected endpoint. Starting an MCP Host alone does not open a serial port.
+2. For a new shared Session, use the selected running HTTP Host directly or through shared stdio. Starting a Host alone opens no serial port. Call `terminal_list_serial_ports` and open only the explicitly selected port or saved profile with `terminal_open_serial`. Never rely on a default profile.
 3. If an explicit native serial target must be opened, obtain the actual port and communication settings. Never guess the baud rate, data bits, parity, stop bits, flow control, wiring, or voltage level.
 4. For an endpoint learned from a device-appearance event, call `terminal_get_connection_decision` before `terminal_open_serial`. An `ask` action requires explicit user approval; respect `deny` for discovery-driven opens. A `connect` action permits the client-controlled open but does not open the endpoint by itself.
 5. Leave `wake` disabled unless the target is known to be at an idle interactive prompt and sending one carriage return is intended. Opening an unknown bootloader or MCU must not send probe input automatically.
@@ -46,7 +50,8 @@ Keep the owning connection, full `session_id` and endpoint together across reads
 ## Choose the Interaction Path
 
 - Use `terminal_exec` only for one non-interactive command at a known idle Bash prompt. Each call uses a fresh child, so combine dependent shell steps in one command. Do not use it while a foreground or interactive program owns the terminal.
-- Use `terminal_write` for a bare MCU, RTOS console, bootloader, REPL, password prompt, interactive program, raw keys, control characters, or binary protocol.
+- Use `terminal_write` for a bare MCU, RTOS console, bootloader, REPL, interactive program, raw keys, control characters, or binary protocol.
+- Stop at credential prompts. Never send passwords, tokens, private keys or passphrases through shared terminal writes, commands or leases. Session activity can retain actual input from both humans and agents even with echo off. Warn the operator before manual entry. Use a separate private login path and do not request credentials in chat. Do not disclose sensitive activity or diagnostic bytes in reports.
 - For files or debugging ELFs, follow `cterm-file-transfer` and run `channelterm file send/receive` against the existing Session. Do not implement Base64/heredoc uploads with raw writes. If execution, local-file, or Host access is unavailable, report the limitation.
 - For Linux source-level debugging, use `cterm-gdb-debug` when installed; it covers gdbserver checks, target preparation, bridge ownership, independent GDB control, reporting, and recovery. Preserve the intended Session and Host. Otherwise consult the [debugging workflow on GitHub](https://github.com/akira-init1/ChannelTerm/blob/main/docs/getting-started/gdb-debugging.md#external-gdb-over-a-prepared-serial-session) and installed MCP schemas before taking over the serial stream.
 - Observe the response before choosing the next action. Do not invent device-specific commands.
@@ -80,12 +85,15 @@ CLI; do not interpret a Host identifier as a client-local file path.
 
 - Assume other clients may be attached to the same Session. A complete write payload is serialized, but ordinary writers do not receive semantic shell ownership.
 - Prefer leaving the Session open after diagnosis. `terminal_session_detach` only records a client departure on the Session event stream. The client must stop its own attachment I/O through its exit or detach action; calling the tool does not disconnect it. `terminal_close` closes the shared Session for every client and requires clear user intent.
-- On-demand Hosts release the serial port even during active work when the last window detaches by default. For a handoff, ask the operator to enable Keep (`Ctrl+]` then `k`) before detaching. Verify the live Session again before use.
+- On an on-demand Host, an Agent-opened Session defaults to 300 idle seconds (`agent-idle-timeout`) until a terminal joins. Serial output alone does not reset the timer. After a terminal joins, closing its last window releases the port immediately by default, even during work.
+- For a handoff, suggest Keep (`Ctrl+]` then `k`) before detaching. Change Keep only with explicit user approval. If the Session expires, verify the target again before reopening. Do not send a wake-up byte to check whether it survived.
 - Do not stop a persistent HTTP Host unless the user asks to end it. The normal foreground-process exit is `Ctrl+C`; stopping it closes the Sessions owned by that Host.
 
 ## File Transfer Handoff
 
-For uploads/downloads, use `cterm-file-transfer` when installed. It owns protocol selection, paths, verification, and cancellation. Preserve the selected Session and Host when handing off. If that skill is unavailable, consult `channelterm file send --help` / `file receive --help` and the [file-transfer guide](../../docs/getting-started/file-transfer.md) when working from a source checkout.
+When assisting GDB or kernel debugging, pass the current run directory and verified target through every handoff. Keep related evidence and transfer results with that run. Do not create a separate transport log directory. For standalone copies, use `.cterm/transfer/upload/<time>/` for the record only or `.cterm/transfer/download/<time>/` for files and the record. Honor explicit paths first. Use one new local `YYYYMMDD-HHMMSS` directory per batch, suffix collisions with `-01`, `-02` and keep a private `manifest.json`. Never copy upload sources into history.
+
+For uploads/downloads, use `cterm-file-transfer` when installed. It owns protocol selection, paths, verification, and cancellation. Preserve the selected Session and Host when handing off. If that skill is unavailable, consult `channelterm file send --help` / `file receive --help` and the [file-transfer guide](https://github.com/akira-init1/ChannelTerm/blob/main/docs/getting-started/file-transfer.md) on GitHub.
 
 Managed serial transfer requires an idle Linux shell and the target-side utilities; it is not firmware flashing. The CLI initiates transfers and manages their leases. MCP can observe a matching `transfer_id` through `terminal_wait_file_transfer`, but cannot accept client-side files. Keep the Session owner alive and wait for transfer cleanup before resuming terminal writes.
 

@@ -133,10 +133,11 @@ The repository includes these independently installable Agent Skills-compatible 
 
 | Skill | Purpose |
 | --- | --- |
-| [`cterm-serial-debug`](../../skills/cterm-serial-debug/SKILL.md) | Shared MCU and embedded-Linux serial diagnosis through MCP. |
-| [`cterm-file-transfer`](../../skills/cterm-file-transfer/SKILL.md) | Choose shared serial transfer, SFTP, or SCP; copy files and verify results using the CLI, with optional MCP observation for serial transfers. |
-| [`cterm-ssh-debug`](../../skills/cterm-ssh-debug/SKILL.md) | Find an SSH target, open or reuse a shared shell on its Host, and diagnose it through MCP. |
-| [`cterm-gdb-debug`](../../skills/cterm-gdb-debug/SKILL.md) | Check Linux targets and symbols, then choose managed GDB, a serial RSP bridge, interactive SSH GDB, or external SSH/TCP gdbserver debugging. |
+| [`cterm-serial-debug`](../../.agents/skills/cterm-serial-debug/SKILL.md) | Shared MCU and embedded-Linux serial diagnosis through MCP. |
+| [`cterm-file-transfer`](../../.agents/skills/cterm-file-transfer/SKILL.md) | Choose shared serial transfer, SFTP, or SCP; copy files and verify results using the CLI, with optional MCP observation for serial transfers. |
+| [`cterm-ssh-debug`](../../.agents/skills/cterm-ssh-debug/SKILL.md) | Find an SSH target, open or reuse a shared shell on its Host, and diagnose it through MCP. |
+| [`cterm-gdb-debug`](../../.agents/skills/cterm-gdb-debug/SKILL.md) | Check Linux targets and symbols, then choose managed GDB, a serial RSP bridge, interactive SSH GDB, or external SSH/TCP gdbserver debugging. |
+| [`cterm-kernel-debug`](../../.agents/skills/cterm-kernel-debug/SKILL.md) | Diagnose Linux boot, driver, device tree, hang and memory issues. Analyze saved logs and dumps offline with matching build files. |
 
 They recognize `cterm` as an alias for ChannelTerm. File transfer requires CLI access to the local
 files; installing the Skill does not add an MCP upload tool. The serial skill reserves
@@ -149,11 +150,17 @@ The GDB skill requires the tools for its selected path: external local GDB needs
 in addition to MCP, while remote interactive GDB can use an existing shared SSH shell. It does not
 turn the serial-only RSP bridge into an SSH or general TCP backend.
 
+For example, ask `$cterm-kernel-debug` to check a saved serial log against a board build directory
+and explain why a driver failed to probe. Offline analysis requires no Host. The optional
+[local inventory](../../.agents/skills/cterm-kernel-debug/references/environment.md) uses Python
+3.9+ with the standard library. The agent can also locate artifacts manually. Authorized live
+collection uses existing terminal and CLI transfer workflows. No new MCP tools are installed.
+
 Starting with v0.2.0, download `channelterm_skills_VERSION.zip` and `SHA256SUMS` from the same
 [GitHub Release](https://github.com/akira-init1/ChannelTerm/releases). Verify the ZIP against its
 entry in `SHA256SUMS`, then extract it. The archive contains the project `LICENSE` and the complete
 skill directories at its root. Available skills depend on the release; older archives may contain
-only `cterm-serial-debug`. Each skill has this layout, illustrated with the serial skill:
+only `cterm-serial-debug`. The serial skill illustrates the basic layout:
 
 ```text
 LICENSE
@@ -165,9 +172,12 @@ cterm-serial-debug/
 
 The portable workflow lives in `SKILL.md`. If an agent supports Agent Skills, copy the complete
 extracted directory for each wanted skill into that client's documented user-level or project-level
-Skill directory, then restart or reload the client. A source checkout provides each directory under
-`skills/`. Keep `agents/` when copying a Skill. The examples below use `cterm-serial-debug`; substitute
-`cterm-file-transfer`, `cterm-ssh-debug`, or `cterm-gdb-debug` to install or invoke the corresponding skill:
+Skill directory, then restart or reload the client. Keep `agents/`, `references/` and `scripts/` when present.
+
+Codex discovers the source checkout's `.agents/skills/` directly. When testing edits in
+this repository, select the project copy if the same Skill is also installed for your user.
+The examples below use `cterm-serial-debug`; substitute
+`cterm-file-transfer`, `cterm-ssh-debug`, `cterm-gdb-debug`, or `cterm-kernel-debug` as needed:
 
 | Client | Skill directory | Direct use |
 | ------ | --------------- | ---------- |
@@ -186,6 +196,28 @@ workflow from `SKILL.md`.
 
 `channelterm init --mcp` configures supported MCP clients but does not install the Skill. Installing
 the Skill adds workflow guidance; it does not install ChannelTerm or configure the MCP connection.
+
+### Project records for Agent Skills
+
+The Skills guide the agent to save records under the selected local project's `.cterm/` directory.
+Explicit paths take precedence. Running the CLI directly keeps its existing path defaults.
+
+| Task | Default project directory | Contents |
+| --- | --- | --- |
+| User-space debugging | `.cterm/debug/gdb/<time>/` | Selected traces, symbols referenced by path and a run record |
+| Kernel diagnosis | `.cterm/debug/kernel/<time>/` | Incident logs, build references and a run record |
+| Standalone upload | `.cterm/transfer/upload/<time>/` | A transfer record only. The original file is sent directly. |
+| Standalone download | `.cterm/transfer/download/<time>/` | Downloaded files and a transfer record |
+
+Each saved run or transfer batch uses one new directory per target, with local time such as
+`20261221-163000`. Same-second collisions get `-01`, `-02` and so on. The agent records the
+target and timestamp with UTC offset in `manifest.json`. Serial, SSH and transfer steps inside
+a debugging task share its directory and record. The agent leaves previous runs in place.
+
+Keep records private and out of version control. This repository ignores both subtrees.
+Check exclusions and permissions in other projects. Keep credentials, debugger connection
+descriptors and memory dumps outside project records. See the
+[transfer recording workflow](../../.agents/skills/cterm-file-transfer/SKILL.md#project-transfer-records).
 
 ## Stdio
 

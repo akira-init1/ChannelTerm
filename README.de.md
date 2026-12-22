@@ -270,10 +270,11 @@ Wählen Sie `3` für gemeinsames stdio. Ist der Host offline, bitten Sie den Age
 
 | Skill | Aufgabe |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | Eine gemeinsam genutzte serielle Konsole untersuchen |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | SSH-Ziel finden und Shell öffnen oder wiederverwenden |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | Dateien per CLI übertragen und prüfen |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | GDB-Verbindung auswählen und ein Linux-Programm debuggen |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | Eine gemeinsam genutzte serielle Konsole untersuchen |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | SSH-Ziel finden und Shell öffnen oder wiederverwenden |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | Dateien per CLI übertragen und prüfen |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | GDB-Verbindung auswählen und ein Linux-Programm debuggen |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | Linux-Startprobleme, Treiberfehler und Kernelabstürze untersuchen |
 
 Der Standard-Host lauscht auf `127.0.0.1:37099` und erfordert ein Token. Sichern Sie [LAN-Verbindungen](docs/getting-started/mcp-server.md#listen-on-a-lan) mit TLS und Zugriffsbeschränkungen.
 

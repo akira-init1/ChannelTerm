@@ -269,10 +269,11 @@ cterm init --mcp
 
 | Skill | 用途 |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | 診斷共用序列埠主控台 |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | 尋找 SSH 目標，開啟或重用共用終端機 |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | 用 CLI 傳輸並驗證檔案 |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | 選擇 GDB 除錯方式，為 Linux 程式除錯 |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | 診斷共用序列埠主控台 |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | 尋找 SSH 目標，開啟或重用共用終端機 |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | 用 CLI 傳輸並驗證檔案 |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | 選擇 GDB 除錯方式，為 Linux 程式除錯 |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | 排查 Linux 開機失敗、驅動程式異常與核心當機 |
 
 HTTP Host 預設監聽 `127.0.0.1:37099`，需要權杖驗證。[透過區域網路連線](docs/getting-started/mcp-server.md#listen-on-a-lan)時請使用 TLS 並限制存取。
 
