@@ -1,6 +1,11 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **Déboguez votre carte avec l’IA. Restez dans le même terminal.**
 
@@ -9,81 +14,53 @@ ChannelTerm vous permet de partager un vrai terminal série ou SSH avec votre cl
 > Ce document est la page d’entrée en français. Le [README anglais](README.md), le code source
 > actuel et `channelterm --help` font autorité pour le comportement, les options et la compatibilité.
 
-[Déboguer plusieurs cartes sur un seul Host](#déboguer-plusieurs-cartes-sur-un-seul-host) · [Installation et désinstallation](#installation-et-désinstallation) · [Démarrage rapide](#démarrage-rapide) · [⭐ Configurer un client IA](#ai-client) · [Isoler les sessions avec plusieurs Hosts](#isoler-les-sessions-avec-plusieurs-hosts) · [Transfert de fichiers](#transfert-de-fichiers) · [Débogage distant avec GDB](#débogage-distant-avec-gdb)
+[Démonstrations](#demos) · [Installation et désinstallation](#installation-et-désinstallation) · [Démarrage rapide](#démarrage-rapide) · [⭐ Configurer un client IA](#ai-client) · [Déboguer plusieurs cartes sur un seul Host](#déboguer-plusieurs-cartes-sur-un-seul-host) · [Isoler les sessions avec plusieurs Hosts](#isoler-les-sessions-avec-plusieurs-hosts) · [Transfert de fichiers](#transfert-de-fichiers) · [Débogage distant avec GDB](#débogage-distant-avec-gdb)
 
-## Déboguer plusieurs cartes sur un seul Host
+<a id="demos"></a>
 
-Un seul Host gère cinq sessions indépendantes sur quatre appareils. Vous pouvez partager `SSH-1` avec l’IA tout en gardant ouverte la console série (`SER-1`) de l’appareil A.
+## Partager un terminal avec l’IA
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+Ces deux démonstrations rejouent des données d’exemple dans des terminaux natifs. Le bloc `AI` indique les commandes de l’IA. Vous saisissez les vôtres à l’invite du shell.
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### Du port série à SSH · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. Connectez-vous à `COM4`. L’IA vérifie l’architecture du processeur avec `uname -m`, puis vous exécutez `hostname`.
+2. Appuyez sur `Ctrl+]` puis sur `q` pour quitter la session. Après le message `Detached.`, connectez-vous à la même carte en SSH depuis la même fenêtre PowerShell.
+3. L’IA vérifie l’état de `eth0`, puis vous consultez son adresse IPv4. La barre du bas passe de `SER-1` à `SSH-1`.
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="Du port série à SSH · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### Diagnostic du pilote de la caméra · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. Envoyez le script de diagnostic `probe.sh` à la carte par le port série.
+2. L’IA exécute le script et constate que la lecture de l’identifiant de la puce IMX219 a échoué. Le résultat `unbound` confirme qu’aucun pilote n’est associé au périphérique.
+3. Téléchargez `probe.log`. Après chaque transfert, `MATCH` indique que les empreintes SHA-256 locale et distante sont identiques.
 
-Chaque client lit indépendamment : l’IA ne consomme pas la sortie que vous observez. ChannelTerm affiche les écritures de terminal de l’IA ; les débogueurs externes ont leurs propres [règles de visibilité](#débogage-distant-avec-gdb).
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="Diagnostic du pilote de la caméra · VS Code × i.MX 95"></a>
+</p>
 
-## Ce que permet ChannelTerm
-
-- **Déboguer Linux :** avec GDB géré, un pont série ou GDB par le réseau.
-- **Transférer des fichiers :** sur la Session série partagée avec SHA-256, ou par des connexions SFTP/SCP dédiées.
-- **[Séparer les projets](#isoler-les-sessions-avec-plusieurs-hosts)** en attribuant à chaque carte son propre Host MCP local pour les sessions série et SSH.
-- [Choisir le bon appareil](#comment-lia-choisit-un-appareil) sur plusieurs Hosts avec un seul jeu de Skills.
-
-Pour les courtes fenêtres de démarrage, le Host peut interrompre U-Boot et vérifier l’invite. Exportez un ZIP de diagnostic, avec les octets bruts en option, pour analyser les échecs. [Procédure U-Boot et diagnostic](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
-
-## Un terminal partagé en pratique (Serial / SSH)
-
-Dans cet exemple, l’IA exécute `uname -m` à l’invite Bash libre pour connaître l’architecture du processeur de la carte. Une fois le bail d’écriture libéré, vous pouvez saisir `hostname` dans le même terminal pour afficher le nom de la machine.
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>Affichage des commandes de l’IA et historique du shell</summary>
 
 La sortie dépend de l’appareil. La CLI génère le bloc local `AI` à partir des événements de la Session. Ce bloc ne figure ni dans le flux d’octets de l’appareil ni dans la sortie enregistrée du terminal.
 
 Lorsque Bash attend une commande, `terminal_exec` évite d’inscrire la commande de l’IA dans l’historique du shell courant. Pour les frappes brutes et les programmes interactifs, `terminal_write` préserve le comportement habituel de l’appareil en matière d’écho et d’historique.
+
+</details>
+
+## Fonctionnalités principales
+
+| Tâche | Options |
+| --- | --- |
+| [Débogage sous Linux](#débogage-distant-avec-gdb) | Utilisez GDB géré, un pont série ou GDB sur le réseau. |
+| [Diagnostic du noyau](#ai-client) | Analysez les échecs de démarrage, les erreurs de pilotes et les plantages du noyau avec [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md). |
+| [Transfert de fichiers](#transfert-de-fichiers) | Vérifiez les transferts série avec SHA-256 ou utilisez des connexions SFTP/SCP dédiées. |
+| [Plusieurs cartes](#isoler-les-sessions-avec-plusieurs-hosts) | Attribuez un Host MCP local à chaque carte et sélectionnez les appareils sur plusieurs Hosts avec un seul jeu de [Skills](#comment-lia-choisit-un-appareil). |
+
+Pour les courtes fenêtres de démarrage, le Host peut interrompre U-Boot et vérifier l’invite. Exportez un ZIP de diagnostic, avec les octets bruts en option, pour analyser les échecs. [Procédure U-Boot et diagnostic](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
 ## Installation et désinstallation
 
@@ -96,7 +73,7 @@ Lorsque Bash attend une commande, `terminal_exec` évite d’inscrire la command
 | Linux | Noyau 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-Les [versions minimales](docs/development/building-and-testing.md#minimum-host-os-versions) concernent l’ordinateur qui exécute ChannelTerm v0.5.0. La carte connectée peut utiliser un autre système d’exploitation.
+Les [versions minimales](docs/development/building-and-testing.md#minimum-host-os-versions) concernent l’ordinateur qui exécute ChannelTerm compilé avec Go 1.26.x. La carte peut utiliser un autre système d’exploitation.
 
 ### Téléchargement
 
@@ -278,6 +255,51 @@ Choisissez `3` pour utiliser stdio partagé. Si le Host est hors ligne, demandez
 Le Host HTTP écoute par défaut sur `127.0.0.1:37099` et exige un jeton. Protégez les [connexions réseau](docs/getting-started/mcp-server.md#listen-on-a-lan) avec TLS et des restrictions d’accès.
 
 Si le client affiche [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401), vérifiez l’adresse MCP sélectionnée et le jeton Bearer.
+
+## Déboguer plusieurs cartes sur un seul Host
+
+Un seul Host gère cinq sessions indépendantes sur quatre appareils. Vous pouvez partager `SSH-1` avec l’IA tout en gardant ouverte la console série (`SER-1`) de l’appareil A.
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+Chaque client lit indépendamment : l’IA ne consomme pas la sortie que vous observez. ChannelTerm affiche les écritures de terminal de l’IA ; les débogueurs externes ont leurs propres [règles de visibilité](#débogage-distant-avec-gdb).
 
 ## Isoler les sessions avec plusieurs Hosts
 

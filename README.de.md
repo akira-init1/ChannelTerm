@@ -1,6 +1,11 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **Debuggen Sie Ihr Board mit KI – bleiben Sie im selben Terminal.**
 
@@ -10,81 +15,53 @@ ChannelTerm lässt Sie und Ihren KI-Client ein echtes serielles oder SSH-Termina
 > sind das englische [README](README.md), der aktuelle Quellcode und `channelterm --help`
 > maßgeblich.
 
-[Mehrere Boards auf einem Host debuggen](#mehrere-boards-auf-einem-host-debuggen) · [Installation und Deinstallation](#installation-und-deinstallation) · [Schnellstart](#schnellstart) · [⭐ KI-Client einrichten](#ai-client) · [Sitzungen mit getrennten Hosts isolieren](#sitzungen-mit-getrennten-hosts-isolieren) · [Dateiübertragung](#dateiübertragung) · [Remote-Debugging mit GDB](#remote-debugging-mit-gdb)
+[Demos](#demos) · [Installation und Deinstallation](#installation-und-deinstallation) · [Schnellstart](#schnellstart) · [⭐ KI-Client einrichten](#ai-client) · [Mehrere Boards auf einem Host debuggen](#mehrere-boards-auf-einem-host-debuggen) · [Sitzungen mit getrennten Hosts isolieren](#sitzungen-mit-getrennten-hosts-isolieren) · [Dateiübertragung](#dateiübertragung) · [Remote-Debugging mit GDB](#remote-debugging-mit-gdb)
 
-## Mehrere Boards auf einem Host debuggen
+<a id="demos"></a>
 
-Ein Host verwaltet fünf unabhängige Sitzungen für vier Geräte. Sie und die KI können `SSH-1` gemeinsam nutzen, während die serielle Konsole (`SER-1`) von Gerät A geöffnet bleibt.
+## Ein Terminal mit der KI teilen
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+Beide Demos spielen Beispieldaten in nativen Terminals ab. Der Block `AI` kennzeichnet Befehle der KI. Ihre Befehle geben Sie am Shell-Prompt ein.
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### Von der seriellen Verbindung zu SSH · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. Verbinden Sie sich mit `COM4`. Die KI prüft mit `uname -m` die Prozessorarchitektur. Geben Sie anschließend `hostname` ein.
+2. Drücken Sie `Ctrl+]` und dann `q`, um die Sitzung zu verlassen. Verbinden Sie sich nach `Detached.` im selben PowerShell-Fenster per SSH mit dem Board.
+3. Die KI prüft `eth0`, dann fragen Sie die IPv4-Adresse ab. In der Statusleiste wird aus `SER-1` die neue Sitzung `SSH-1`.
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="Von der seriellen Verbindung zu SSH · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### Fehlersuche beim Kameratreiber · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. Übertragen Sie das Diagnoseskript `probe.sh` über die serielle Verbindung auf das Board.
+2. Die KI führt das Skript aus und erkennt, dass die Chip-ID des IMX219 nicht gelesen werden konnte. Die Treiberprüfung gibt `unbound` aus. Es ist kein Treiber gebunden.
+3. Laden Sie `probe.log` herunter. Bei beiden Übertragungen zeigt `MATCH` an, dass die SHA-256-Prüfsummen auf beiden Seiten übereinstimmen.
 
-Jeder Client liest unabhängig; die KI verbraucht keine Ausgabe, die Sie beobachten. ChannelTerm zeigt KI-Terminaleingaben in Ihrem Terminal an; für externe Debugger gelten eigene [Sichtbarkeitsregeln](#remote-debugging-mit-gdb).
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="Fehlersuche beim Kameratreiber · VS Code × i.MX 95"></a>
+</p>
 
-## Möglichkeiten
-
-- **Linux-Programme debuggen:** mit verwaltetem GDB, serieller Brücke oder Netzwerk-GDB.
-- **Dateien übertragen:** über die gemeinsame serielle Session mit SHA-256-Prüfung oder über eigene SFTP/SCP-Verbindungen.
-- **[Projekte trennen](#sitzungen-mit-getrennten-hosts-isolieren)** – Verwalten Sie die seriellen und SSH-Sitzungen jedes Boards auf einem eigenen lokalen MCP-Host.
-- Mit denselben Skills auf mehreren Hosts [das richtige Gerät auswählen](#wie-die-ki-ein-gerät-auswählt).
-
-Bei kurzen Boot-Zeitfenstern kann der Host U-Boot unterbrechen und die Eingabeaufforderung prüfen. Exportieren Sie zur Fehleranalyse ein Diagnose-ZIP, optional mit Rohbytes. [U-Boot und Diagnose](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
-
-## Ein gemeinsames Terminal in der Praxis (Serial / SSH)
-
-In diesem Beispiel ruft die KI am freien Bash-Prompt mit `uname -m` die Prozessorarchitektur des Boards ab. Sobald der Befehl die Schreibsperre freigibt, können Sie im selben Terminal mit `hostname` den Hostnamen abfragen.
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>KI-Befehle und Shell-Verlauf</summary>
 
 Die Ausgabe hängt vom Gerät ab. Die CLI erzeugt den lokalen `AI`-Block aus Session-Ereignissen. Der Block erscheint weder im Bytestrom des Geräts noch in der gespeicherten Terminalausgabe.
 
 Am freien Bash-Prompt hält `terminal_exec` den KI-Befehl aus dem Verlauf der aktuellen Shell heraus. Bei direkten Tasteneingaben und interaktiven Programmen behält `terminal_write` das übliche Verhalten des Geräts für Echo und Befehlsverlauf bei.
+
+</details>
+
+## Hauptfunktionen
+
+| Aufgabe | Möglichkeiten |
+| --- | --- |
+| [Linux-Programme debuggen](#remote-debugging-mit-gdb) | Nutzen Sie verwaltetes GDB, eine serielle Brücke oder GDB über das Netzwerk. |
+| [Kernel-Diagnose](#ai-client) | Untersuchen Sie mit [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) Bootprobleme, Treiberfehler und Kernel-Abstürze. |
+| [Dateiübertragung](#dateiübertragung) | Prüfen Sie serielle Übertragungen mit SHA-256 oder verwenden Sie separate SFTP/SCP-Verbindungen. |
+| [Mehrere Boards](#sitzungen-mit-getrennten-hosts-isolieren) | Weisen Sie jedem Board einen eigenen lokalen MCP-Host zu und wählen Sie Ziele auf mehreren Hosts mit denselben [Skills](#wie-die-ki-ein-gerät-auswählt) aus. |
+
+Bei kurzen Boot-Zeitfenstern kann der Host U-Boot unterbrechen und die Eingabeaufforderung prüfen. Exportieren Sie zur Fehleranalyse ein Diagnose-ZIP, optional mit Rohbytes. [U-Boot und Diagnose](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
 ## Installation und Deinstallation
 
@@ -97,7 +74,7 @@ Am freien Bash-Prompt hält `terminal_exec` den KI-Befehl aus dem Verlauf der ak
 | Linux | Kernel 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-Die [Mindestversionen](docs/development/building-and-testing.md#minimum-host-os-versions) gelten für den Rechner, auf dem ChannelTerm v0.5.0 läuft. Das angeschlossene Board kann ein anderes Betriebssystem verwenden.
+Diese [Mindestversionen](docs/development/building-and-testing.md#minimum-host-os-versions) gelten für den Rechner, auf dem eine mit Go 1.26.x erstellte ChannelTerm-Version läuft. Das Board kann ein anderes Betriebssystem verwenden.
 
 ### Download
 
@@ -279,6 +256,51 @@ Wählen Sie `3` für gemeinsames stdio. Ist der Host offline, bitten Sie den Age
 Der Standard-Host lauscht auf `127.0.0.1:37099` und erfordert ein Token. Sichern Sie [LAN-Verbindungen](docs/getting-started/mcp-server.md#listen-on-a-lan) mit TLS und Zugriffsbeschränkungen.
 
 Zeigt der Client [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401) an, prüfen Sie den gewählten MCP-Endpunkt und das Bearer-Token.
+
+## Mehrere Boards auf einem Host debuggen
+
+Ein Host verwaltet fünf unabhängige Sitzungen für vier Geräte. Sie und die KI können `SSH-1` gemeinsam nutzen, während die serielle Konsole (`SER-1`) von Gerät A geöffnet bleibt.
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+Jeder Client liest unabhängig; die KI verbraucht keine Ausgabe, die Sie beobachten. ChannelTerm zeigt KI-Terminaleingaben in Ihrem Terminal an; für externe Debugger gelten eigene [Sichtbarkeitsregeln](#remote-debugging-mit-gdb).
 
 ## Sitzungen mit getrennten Hosts isolieren
 

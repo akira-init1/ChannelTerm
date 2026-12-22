@@ -1,6 +1,11 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **让 AI 帮你调试开发板，你始终在同一个终端里。**
 
@@ -9,81 +14,53 @@ ChannelTerm 让你和 AI 客户端共享真实的串口或 SSH 终端：读取�
 > 本文是简体中文入口。行为、参数和兼容性以英文 [README](README.md)、当前源码及
 > `channelterm --help` 为准。
 
-[多板同时调试（单 Host）](#多板同时调试单-host) · [安装与卸载](#安装与卸载) · [快速开始](#快速开始) · [⭐ 接入 AI 客户端](#ai-client) · [多板隔离调试（多 Host）](#多板隔离调试多-host) · [文件传输](#文件传输) · [使用 GDB 远程调试](#使用-gdb-远程调试)
+[演示](#demos) · [安装与卸载](#安装与卸载) · [快速开始](#快速开始) · [⭐ 接入 AI 客户端](#ai-client) · [多板同时调试（单 Host）](#多板同时调试单-host) · [多板隔离调试（多 Host）](#多板隔离调试多-host) · [文件传输](#文件传输) · [使用 GDB 远程调试](#使用-gdb-远程调试)
 
-## 多板同时调试（单 Host）
+<a id="demos"></a>
 
-一个 Host 管理四台设备的五个独立会话。你可以保持设备 A 的串口控制台（`SER-1`）开启，同时与 AI 共享它的 SSH 会话（`SSH-1`）。
+## 人与 AI 共享终端
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+两段演示均在原生终端中回放示例数据。标有 `AI` 的命令由 AI 发出，你在提示符后输入自己的命令。
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### 从串口切换到 SSH · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. 连接 `COM4`，AI 用 `uname -m` 查询处理器架构，你接着输入 `hostname` 查看主机名。
+2. 按 `Ctrl+]` 再按 `q` 脱离串口会话。看到 `Detached.` 后，在同一个 PowerShell 窗口通过 SSH 连接这块板。
+3. AI 检查网口 `eth0` 的状态，你接着查询 IPv4 地址。底栏中的会话编号从 `SER-1` 变为 `SSH-1`。
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="从串口切换到 SSH · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### 排查摄像头驱动异常 · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. 通过串口将诊断脚本 `probe.sh` 上传到开发板。
+2. AI 运行脚本，发现 IMX219 芯片 ID 读取失败，再检查驱动绑定状态。命令输出 `unbound`，表示驱动尚未绑定。
+3. 将 `probe.log` 下载到本机。上传和下载后各有一次 `MATCH`，表示该次传输两端文件的 SHA-256 一致。
 
-各客户端独立读取输出，AI 的读取不会消耗你正在看的数据。ChannelTerm 会在已连接终端中显示 AI 的终端写入；外部调试器输出的[显示范围](#使用-gdb-远程调试)另有说明。
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="排查摄像头驱动异常 · VS Code × i.MX 95"></a>
+</p>
 
-## 支持的能力
-
-- **调试 Linux 程序**：支持托管 GDB、串口桥接或网口 GDB 流程。
-- **传输文件**：通过共享串口 Session 传输并校验 SHA-256，也可使用独立的 SFTP/SCP 连接。
-- **[多板隔离调试](#多板隔离调试多-host)**，每块开发板使用独立的本地 MCP Host，分别管理各自的串口和 SSH 会话。
-- 通过一套 Skills 在多个 Host 之间[选择目标设备](#ai-如何选择设备)。
-
-对于短暂的启动窗口，可由 Host 打断 U-Boot 并确认提示符。排查失败时可导出诊断 ZIP，按需包含原始字节。[U-Boot 与诊断操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
-
-## 共享终端实际示例（Serial / SSH）
-
-在这个例子中，AI 在空闲的 Bash 提示符下执行 `uname -m` 查询开发板的处理器架构。命令执行完、写入租约释放后，你可以在同一个终端输入 `hostname` 查看主机名。
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>AI 命令的显示方式和 shell 历史记录</summary>
 
 实际输出取决于设备。CLI 根据会话事件在本地显示 `AI` 活动块。该活动块不会写入设备字节流或保存的终端输出。
 
 在空闲的 Bash 提示符下，`terminal_exec` 不会把 AI 执行的命令写入当前 shell 的历史记录。发送原始按键或操作交互式程序时，`terminal_write` 会保留设备原有的回显和历史记录行为。
+
+</details>
+
+## 核心能力
+
+| 任务 | 可以做什么 |
+| --- | --- |
+| [调试 Linux 程序](#使用-gdb-远程调试) | 使用托管 GDB、串口桥接或网口 GDB 调试程序。 |
+| [内核诊断](#ai-client) | 通过 [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) 排查启动失败、驱动异常和内核崩溃。 |
+| [文件传输](#文件传输) | 通过串口传输并校验 SHA-256，或使用独立的 SFTP/SCP 连接。 |
+| [多板调试](#多板隔离调试多-host) | 为每块板分配独立的本地 MCP Host，用一套 [Skills](#ai-如何选择设备) 在多个 Host 之间选择目标设备。 |
+
+对于短暂的启动窗口，可由 Host 打断 U-Boot 并确认提示符。排查失败时可导出诊断 ZIP，按需包含原始字节。[U-Boot 与诊断操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
 
 ## 安装与卸载
 
@@ -96,7 +73,7 @@ root@board:~#
 | Linux | 内核 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-表中的[最低版本](docs/development/building-and-testing.md#minimum-host-os-versions)适用于运行 ChannelTerm v0.5.0 的电脑。通过串口或 SSH 连接的开发板可以使用其他系统。
+上表列出用 Go 1.26.x 构建的 ChannelTerm 对本机系统的[最低要求](docs/development/building-and-testing.md#minimum-host-os-versions)。开发板可以运行其他系统。
 
 ### 下载
 
@@ -278,6 +255,51 @@ cterm init --mcp
 HTTP Host 默认监听 `127.0.0.1:37099`，需要令牌认证。[局域网接入](docs/getting-started/mcp-server.md#listen-on-a-lan)时请使用 TLS 并限制访问。
 
 如果客户端提示 [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401)，请核对所选 MCP 地址和 Bearer 令牌。
+
+## 多板同时调试（单 Host）
+
+一个 Host 管理四台设备的五个独立会话。你可以保持设备 A 的串口控制台（`SER-1`）开启，同时与 AI 共享它的 SSH 会话（`SSH-1`）。
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+各客户端独立读取输出，AI 的读取不会消耗你正在看的数据。ChannelTerm 会在已连接终端中显示 AI 的终端写入；外部调试器输出的[显示范围](#使用-gdb-远程调试)另有说明。
 
 ## 多板隔离调试（多 Host）
 

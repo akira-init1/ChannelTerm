@@ -1,6 +1,11 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **AI와 함께 보드를 디버깅하세요. 같은 터미널에서 계속 작업하세요.**
 
@@ -9,81 +14,53 @@ ChannelTerm은 사용자와 AI 클라이언트가 실제 직렬 또는 SSH 터�
 > 이 문서는 한국어 안내 문서입니다. 동작, 옵션, 호환성에 관한 기준은 영문
 > [README](README.md), 현재 소스 코드와 `channelterm --help`입니다.
 
-[하나의 Host에서 여러 보드 동시 디버깅](#하나의-host에서-여러-보드-동시-디버깅) · [설치 및 제거](#설치-및-제거) · [빠른 시작](#빠른-시작) · [⭐ AI 클라이언트 연결](#ai-client) · [여러 Host로 세션 분리](#여러-host로-세션-분리) · [파일 전송](#파일-전송) · [GDB 원격 디버깅](#gdb-원격-디버깅)
+[데모](#demos) · [설치 및 제거](#설치-및-제거) · [빠른 시작](#빠른-시작) · [⭐ AI 클라이언트 연결](#ai-client) · [하나의 Host에서 여러 보드 동시 디버깅](#하나의-host에서-여러-보드-동시-디버깅) · [여러 Host로 세션 분리](#여러-host로-세션-분리) · [파일 전송](#파일-전송) · [GDB 원격 디버깅](#gdb-원격-디버깅)
 
-## 하나의 Host에서 여러 보드 동시 디버깅
+<a id="demos"></a>
 
-하나의 Host가 장치 4대의 독립적인 세션 5개를 관리합니다. 장치 A의 시리얼 콘솔(`SER-1`)을 열어 둔 채 AI와 `SSH-1`을 공유할 수 있습니다.
+## AI와 터미널 공유하기
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+두 데모는 실제 터미널에서 예시 데이터를 재생합니다. AI가 보낸 명령은 `AI` 영역에 표시됩니다. 사용자는 셸 프롬프트에 명령을 입력합니다.
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### 시리얼에서 SSH로 전환하기 · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. `COM4`에 연결합니다. AI가 `uname -m`으로 CPU 아키텍처를 확인하면 이어서 `hostname`을 실행합니다.
+2. `Ctrl+]`와 `q`를 차례로 눌러 세션에서 나옵니다. `Detached.`가 표시되면 같은 PowerShell 창에서 SSH로 같은 보드에 연결합니다.
+3. AI가 `eth0` 상태를 확인한 뒤 사용자가 IPv4 주소를 조회합니다. 하단 표시줄의 세션이 `SER-1`에서 `SSH-1`로 바뀝니다.
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="시리얼에서 SSH로 전환하기 · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### 카메라 드라이버 문제 진단 · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. 시리얼로 진단 스크립트 `probe.sh`를 보드에 업로드합니다.
+2. AI가 스크립트를 실행해 IMX219 칩 ID 읽기에 실패한 것을 확인합니다. 드라이버 연결 상태를 조회한 결과가 `unbound`이면 장치에 드라이버가 연결되지 않은 상태입니다.
+3. `probe.log`를 내려받습니다. 업로드와 다운로드 후 각각 표시되는 `MATCH`는 양쪽 파일의 SHA-256 값이 일치한다는 뜻입니다.
 
-각 클라이언트가 독립적으로 읽으므로 AI가 사용자가 보고 있는 출력을 소비하지 않습니다. ChannelTerm은 AI의 터미널 쓰기를 표시하며, 외부 디버거에는 별도의 [표시 범위](#gdb-원격-디버깅)가 적용됩니다.
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="카메라 드라이버 문제 진단 · VS Code × i.MX 95"></a>
+</p>
 
-## 제공하는 기능
-
-- **Linux 디버깅:** 관리형 GDB, 직렬 브리지 또는 네트워크 GDB를 사용합니다.
-- **파일 전송:** 공유 직렬 Session과 SHA-256 검증 또는 독립 SFTP/SCP 연결을 사용합니다.
-- **[프로젝트별로 환경 분리](#여러-host로-세션-분리)**. 보드마다 로컬 MCP Host를 따로 두고 시리얼 및 SSH 세션을 관리할 수 있습니다.
-- 한 세트의 Skills로 여러 Host에서 [대상 장치를 선택](#ai의-장치-선택-방식)합니다.
-
-짧은 부팅 대기 시간에도 Host가 U-Boot를 중단하고 프롬프트를 확인할 수 있습니다. 문제 조사용 진단 ZIP을 내보낼 수 있으며 원시 바이트 포함은 선택 사항입니다. [U-Boot 및 진단 절차](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
-
-## 공유 터미널 사용 예 (Serial / SSH)
-
-이 예에서는 Bash가 입력을 기다릴 때 AI가 `uname -m`을 실행하여 보드의 프로세서 아키텍처를 확인합니다. 명령이 끝나고 쓰기 권한이 해제되면 같은 터미널에서 `hostname`을 입력하여 호스트 이름을 확인할 수 있습니다.
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>AI 명령 표시 방식과 셸 기록</summary>
 
 실제 출력은 장치에 따라 다릅니다. CLI는 세션 이벤트를 바탕으로 로컬에 `AI` 블록을 표시합니다. 이 블록은 장치의 바이트 스트림이나 저장된 터미널 출력에 포함되지 않습니다.
 
 Bash가 입력을 기다릴 때 `terminal_exec`로 실행한 AI 명령은 현재 셸의 기록에 남지 않습니다. 키 입력을 그대로 보내거나 대화형 프로그램을 사용할 때는 `terminal_write`가 장치의 기존 에코 및 명령 기록 동작을 유지합니다.
+
+</details>
+
+## 주요 기능
+
+| 작업 | 사용 방법 |
+| --- | --- |
+| [Linux 프로그램 디버깅](#gdb-원격-디버깅) | 관리형 GDB, 시리얼 브리지 또는 네트워크를 통한 GDB를 사용합니다. |
+| [커널 진단](#ai-client) | [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md)로 부팅 실패, 드라이버 오류, 커널 충돌을 조사합니다. |
+| [파일 전송](#파일-전송) | 시리얼 전송을 SHA-256으로 검증하거나 별도의 SFTP/SCP 연결을 사용합니다. |
+| [여러 보드 디버깅](#여러-host로-세션-분리) | 보드마다 로컬 MCP Host를 따로 할당하고 한 세트의 [Skills](#ai의-장치-선택-방식)로 여러 Host에서 대상 장치를 선택합니다. |
+
+짧은 부팅 대기 시간에도 Host가 U-Boot를 중단하고 프롬프트를 확인할 수 있습니다. 문제 조사용 진단 ZIP을 내보낼 수 있으며 원시 바이트 포함은 선택 사항입니다. [U-Boot 및 진단 절차](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
 ## 설치 및 제거
 
@@ -96,7 +73,7 @@ Bash가 입력을 기다릴 때 `terminal_exec`로 실행한 AI 명령은 현재
 | Linux | 커널 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-표의 [최소 버전](docs/development/building-and-testing.md#minimum-host-os-versions)은 ChannelTerm v0.5.0을 실행하는 컴퓨터에 적용됩니다. 연결된 보드는 다른 운영 체제를 사용해도 됩니다.
+표의 [최소 버전](docs/development/building-and-testing.md#minimum-host-os-versions)은 Go 1.26.x로 빌드한 ChannelTerm을 실행하는 컴퓨터에 적용됩니다. 연결된 보드는 다른 운영 체제를 사용해도 됩니다.
 
 ### 다운로드
 
@@ -278,6 +255,51 @@ Enter를 눌러 HTTP를 선택하고 감지된 클라이언트(Codex, Claude Cod
 기본 HTTP Host는 `127.0.0.1:37099`에서 연결을 기다리며 토큰이 필요합니다. [LAN 연결](docs/getting-started/mcp-server.md#listen-on-a-lan)에는 TLS와 접근 제한을 적용하세요.
 
 클라이언트에 [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401)가 표시되면 선택한 MCP 엔드포인트와 Bearer 토큰을 확인하세요.
+
+## 하나의 Host에서 여러 보드 동시 디버깅
+
+하나의 Host가 장치 4대의 독립적인 세션 5개를 관리합니다. 장치 A의 시리얼 콘솔(`SER-1`)을 열어 둔 채 AI와 `SSH-1`을 공유할 수 있습니다.
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+각 클라이언트가 독립적으로 읽으므로 AI가 사용자가 보고 있는 출력을 소비하지 않습니다. ChannelTerm은 AI의 터미널 쓰기를 표시하며, 외부 디버거에는 별도의 [표시 범위](#gdb-원격-디버깅)가 적용됩니다.
 
 ## 여러 Host로 세션 분리
 

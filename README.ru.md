@@ -1,6 +1,11 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **Отлаживайте плату вместе с ИИ. Оставайтесь в том же терминале.**
 
@@ -9,81 +14,53 @@ ChannelTerm позволяет вам и ИИ-клиенту пользоват�
 > Это русскоязычная вводная страница. Источниками истины для поведения, параметров и совместимости
 > являются английский [README](README.md), текущий исходный код и `channelterm --help`.
 
-[Одновременная отладка нескольких плат на одном Host](#одновременная-отладка-нескольких-плат-на-одном-host) · [Установка и удаление](#установка-и-удаление) · [Быстрый старт](#быстрый-старт) · [⭐ Подключение ИИ-клиента](#ai-client) · [Изоляция сеансов на разных Host](#изоляция-сеансов-на-разных-host) · [Передача файлов](#передача-файлов) · [Удалённая отладка с GDB](#удалённая-отладка-с-gdb)
+[Демонстрации](#demos) · [Установка и удаление](#установка-и-удаление) · [Быстрый старт](#быстрый-старт) · [⭐ Подключение ИИ-клиента](#ai-client) · [Одновременная отладка нескольких плат на одном Host](#одновременная-отладка-нескольких-плат-на-одном-host) · [Изоляция сеансов на разных Host](#изоляция-сеансов-на-разных-host) · [Передача файлов](#передача-файлов) · [Удалённая отладка с GDB](#удалённая-отладка-с-gdb)
 
-## Одновременная отладка нескольких плат на одном Host
+<a id="demos"></a>
 
-Один Host управляет пятью независимыми сеансами на четырёх устройствах. Вы и ИИ можете вместе работать в `SSH-1`, не закрывая последовательную консоль (`SER-1`) устройства A.
+## Общий терминал для вас и ИИ
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+В обеих демонстрациях в настоящих терминалах воспроизводятся примеры данных. Команды ИИ отмечены блоком `AI`. Свои команды вы вводите в командной строке.
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### От последовательного порта к SSH · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. Подключитесь к `COM4`. ИИ проверит архитектуру процессора командой `uname -m`, а затем вы выполните `hostname`.
+2. Нажмите `Ctrl+]`, затем `q`, чтобы отсоединиться от сеанса. После сообщения `Detached.` подключитесь к той же плате по SSH в том же окне PowerShell.
+3. ИИ проверит состояние `eth0`, а вы узнаете IPv4-адрес интерфейса. В нижней строке вместо `SER-1` появится `SSH-1`.
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="От последовательного порта к SSH · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### Диагностика драйвера камеры · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. Передайте диагностический скрипт `probe.sh` на плату через последовательный порт.
+2. ИИ запустит скрипт и обнаружит ошибку чтения идентификатора чипа IMX219. Проверка вернёт `unbound`, что означает отсутствие привязки драйвера к устройству.
+3. Скачайте `probe.log`. После каждой передачи `MATCH` означает, что контрольные суммы SHA-256 на обеих сторонах совпали.
 
-Клиенты читают независимо: ИИ не расходует вывод, за которым вы следите. ChannelTerm показывает терминальные записи ИИ; для внешнего отладчика действуют отдельные [правила видимости](#удалённая-отладка-с-gdb).
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="Диагностика драйвера камеры · VS Code × i.MX 95"></a>
+</p>
 
-## Возможности
-
-- **Отладка Linux:** управляемый GDB, последовательный мост или GDB по сети.
-- **Передача файлов:** через общую последовательную Session с SHA-256 либо отдельные соединения SFTP/SCP.
-- **[Разделяйте проекты](#изоляция-сеансов-на-разных-host)** — для каждой платы можно запустить отдельный локальный MCP Host и вести на нём сеансы SSH и последовательного порта.
-- [Выбор устройства](#как-ии-выбирает-устройство) среди нескольких Host с одним набором Skills.
-
-При коротком окне загрузки Host может прервать U-Boot и проверить приглашение. Для анализа сбоев экспортируйте диагностический ZIP с необязательным включением исходных байтов. [Работа с U-Boot и диагностикой](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
-
-## Общий терминал на практике (Serial / SSH)
-
-В этом примере ИИ выполняет `uname -m`, когда Bash ожидает ввода, чтобы узнать архитектуру процессора платы. Когда команда завершится и освободит право на запись, в том же терминале можно ввести `hostname` и узнать имя устройства.
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>Отображение команд ИИ и история оболочки</summary>
 
 Вывод зависит от устройства. CLI формирует локальный блок `AI` из событий сеанса. Этот блок не попадает в поток байтов устройства или в сохранённый вывод терминала.
 
 Когда Bash ожидает ввода, `terminal_exec` позволяет выполнить команду ИИ без записи в историю текущей оболочки. При передаче нажатий клавиш и работе с интерактивными программами `terminal_write` сохраняет обычное для устройства поведение эха и истории команд.
+
+</details>
+
+## Основные возможности
+
+| Задача | Способ решения |
+| --- | --- |
+| [Отладка программ Linux](#удалённая-отладка-с-gdb) | Используйте управляемый GDB, мост через последовательный порт или GDB по сети. |
+| [Диагностика ядра](#ai-client) | Исследуйте сбои загрузки, ошибки драйверов и аварийные завершения работы ядра с помощью [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md). |
+| [Передача файлов](#передача-файлов) | Проверяйте передачи через последовательный порт по SHA-256 или используйте отдельные соединения SFTP/SCP. |
+| [Несколько плат](#изоляция-сеансов-на-разных-host) | Выделите каждой плате свой локальный MCP Host и выбирайте устройства на разных Host с помощью одного набора [Skills](#как-ии-выбирает-устройство). |
+
+При коротком окне загрузки Host может прервать U-Boot и проверить приглашение. Для анализа сбоев экспортируйте диагностический ZIP с необязательным включением исходных байтов. [Работа с U-Boot и диагностикой](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
 ## Установка и удаление
 
@@ -96,7 +73,7 @@ root@board:~#
 | Linux | Ядро 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-[Минимальные версии](docs/development/building-and-testing.md#minimum-host-os-versions) указаны для компьютера, на котором работает ChannelTerm v0.5.0. На подключённой плате может быть другая ОС.
+[Минимальные версии](docs/development/building-and-testing.md#minimum-host-os-versions) указаны для компьютера, на котором работает ChannelTerm, собранный с Go 1.26.x. На плате может быть другая ОС.
 
 ### Скачивание
 
@@ -278,6 +255,51 @@ cterm init --mcp
 По умолчанию HTTP Host слушает `127.0.0.1:37099` и требует токен. Для [подключений по сети](docs/getting-started/mcp-server.md#listen-on-a-lan) используйте TLS и ограничьте доступ.
 
 Если клиент сообщает об ошибке [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401), проверьте выбранный адрес MCP и токен Bearer.
+
+## Одновременная отладка нескольких плат на одном Host
+
+Один Host управляет пятью независимыми сеансами на четырёх устройствах. Вы и ИИ можете вместе работать в `SSH-1`, не закрывая последовательную консоль (`SER-1`) устройства A.
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+Клиенты читают независимо: ИИ не расходует вывод, за которым вы следите. ChannelTerm показывает терминальные записи ИИ; для внешнего отладчика действуют отдельные [правила видимости](#удалённая-отладка-с-gdb).
 
 ## Изоляция сеансов на разных Host
 

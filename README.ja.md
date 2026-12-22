@@ -1,6 +1,11 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **AI と一緒にボードをデバッグ。同じ端末で作業を続ける。**
 
@@ -9,81 +14,53 @@ ChannelTerm は、あなたと AI クライアントで実際のシリアル端�
 > この文書は日本語版の入口です。動作、オプション、互換性については、英語版
 > [README](README.md)、現在のソースコード、および `channelterm --help` が基準です。
 
-[1 つの Host で複数のボードを同時にデバッグする](#1-つの-host-で複数のボードを同時にデバッグする) · [インストールとアンインストール](#インストールとアンインストール) · [クイックスタート](#クイックスタート) · [⭐ AI クライアントの設定](#ai-client) · [複数の Host でセッションを分離する](#複数の-host-でセッションを分離する) · [ファイル転送](#ファイル転送) · [GDB によるリモートデバッグ](#gdb-によるリモートデバッグ)
+[デモ](#demos) · [インストールとアンインストール](#インストールとアンインストール) · [クイックスタート](#クイックスタート) · [⭐ AI クライアントの設定](#ai-client) · [1 つの Host で複数のボードを同時にデバッグする](#1-つの-host-で複数のボードを同時にデバッグする) · [複数の Host でセッションを分離する](#複数の-host-でセッションを分離する) · [ファイル転送](#ファイル転送) · [GDB によるリモートデバッグ](#gdb-によるリモートデバッグ)
 
-## 1 つの Host で複数のボードを同時にデバッグする
+<a id="demos"></a>
 
-1 つの Host で 4 台のデバイスの独立した 5 つのセッションを管理します。デバイス A のシリアルコンソール（`SER-1`）を開いたまま、AI と `SSH-1` を共有できます。
+## AI と端末を共有する
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+どちらのデモも実際の端末でサンプルデータを再生しています。`AI` 欄には AI が送ったコマンドが表示されます。自分のコマンドはシェルのプロンプトに入力します。
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### シリアルから SSH へ切り替える · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. `COM4` に接続します。AI が `uname -m` で CPU アーキテクチャを確認したら、続けて `hostname` を実行します。
+2. `Ctrl+]`、`q` の順に押してセッションから離れます。`Detached.` と表示されたら、同じ PowerShell ウィンドウから SSH で同じボードに接続します。
+3. AI が `eth0` の状態を確認した後、IPv4 アドレスを調べます。下部の表示が `SER-1` から `SSH-1` に変わります。
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="シリアルから SSH へ切り替える · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### カメラドライバーの障害を調べる · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. シリアル経由で診断スクリプト `probe.sh` をボードに送ります。
+2. AI がスクリプトを実行し、IMX219 のチップ ID の読み取り失敗を確認します。続く確認コマンドの出力 `unbound` は、ドライバーがデバイスにバインドされていないことを示します。
+3. `probe.log` をダウンロードします。送受信のたびに表示される `MATCH` は、両端のファイルの SHA-256 が一致したことを示します。
 
-各クライアントは独立して読むため、AI が読んでも人間が見ている出力は消費されません。ChannelTerm は AI の端末書き込みを表示します。外部デバッガーには別の[表示範囲](#gdb-によるリモートデバッグ)があります。
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="カメラドライバーの障害を調べる · VS Code × i.MX 95"></a>
+</p>
 
-## できること
-
-- **Linux をデバッグ**：管理型 GDB、シリアルブリッジ、ネットワーク GDB を利用。
-- **ファイルを転送**：共有シリアル Session と SHA-256 検証、または独立した SFTP/SCP 接続。
-- **[プロジェクトごとに環境を分ける](#複数の-host-でセッションを分離する)**。ボードごとにローカル MCP Host を用意し、シリアルと SSH のセッションをまとめて管理できます。
-- 1 セットの Skills で複数の Host から[目的のデバイスを選択](#ai-によるデバイスの選択)できます。
-
-短い起動待ち時間でも、Host が U-Boot を中断し、プロンプトを確認できます。障害調査用の診断 ZIP を出力でき、生バイトの収録は任意です。[U-Boot と診断の手順](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
-
-## 共有端末の実例（Serial / SSH）
-
-この例では、Bash が入力待ちのときに AI が `uname -m` を実行し、ボードのプロセッサアーキテクチャを確認します。コマンドが終了して書き込みリースが解放されたら、同じ端末で `hostname` を入力してホスト名を確認できます。
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>AI のコマンド表示とシェルの履歴</summary>
 
 実際の出力はデバイスによって異なります。CLI はセッションイベントをもとに `AI` ブロックをローカルに表示します。このブロックはデバイスのバイトストリームにも、保存される端末出力にも含まれません。
 
 Bash が入力待ちのときに `terminal_exec` を使うと、AI のコマンドは現在のシェルの履歴に残りません。キー入力をそのまま送信する場合や対話型プログラムを操作する場合は、`terminal_write` がデバイス本来のエコーと履歴の動作を保ちます。
+
+</details>
+
+## 主な機能
+
+| 用途 | できること |
+| --- | --- |
+| [Linux プログラムのデバッグ](#gdb-によるリモートデバッグ) | 管理対象の GDB、シリアルブリッジ、ネットワーク経由の GDB を利用できます。 |
+| [カーネル診断](#ai-client) | [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) で起動失敗、ドライバー障害、カーネルクラッシュを調べます。 |
+| [ファイル転送](#ファイル転送) | シリアル転送を SHA-256 で検証するか、専用の SFTP/SCP 接続を使用します。 |
+| [複数ボードのデバッグ](#複数の-host-でセッションを分離する) | ボードごとにローカル MCP Host を割り当て、1 セットの [Skills](#ai-によるデバイスの選択) で複数の Host から対象を選べます。 |
+
+短い起動待ち時間でも、Host が U-Boot を中断し、プロンプトを確認できます。障害調査用の診断 ZIP を出力でき、生バイトの収録は任意です。[U-Boot と診断の手順](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
 
 ## インストールとアンインストール
 
@@ -96,7 +73,7 @@ Bash が入力待ちのときに `terminal_exec` を使うと、AI のコマン�
 | Linux | カーネル 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-表の[最低バージョン](docs/development/building-and-testing.md#minimum-host-os-versions)は ChannelTerm v0.5.0 を実行するコンピューターに適用されます。接続先のボードは別の OS でも構いません。
+表の[最低バージョン](docs/development/building-and-testing.md#minimum-host-os-versions)は、Go 1.26.x でビルドした ChannelTerm を実行するコンピューターに適用されます。接続先のボードは別の OS でも構いません。
 
 ### ダウンロード
 
@@ -278,6 +255,51 @@ Enter で HTTP を選び、検出されたクライアント（Codex、Claude Co
 既定の HTTP Host は `127.0.0.1:37099` で待ち受け、トークンを要求します。[LAN 接続](docs/getting-started/mcp-server.md#listen-on-a-lan)には TLS とアクセス制限を使ってください。
 
 クライアントに [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401) が表示されたら、選択した MCP 接続先と Bearer トークンを確認してください。
+
+## 1 つの Host で複数のボードを同時にデバッグする
+
+1 つの Host で 4 台のデバイスの独立した 5 つのセッションを管理します。デバイス A のシリアルコンソール（`SER-1`）を開いたまま、AI と `SSH-1` を共有できます。
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+各クライアントは独立して読むため、AI が読んでも人間が見ている出力は消費されません。ChannelTerm は AI の端末書き込みを表示します。外部デバッガーには別の[表示範囲](#gdb-によるリモートデバッグ)があります。
 
 ## 複数の Host でセッションを分離する
 

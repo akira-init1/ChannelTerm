@@ -1,83 +1,46 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **Debug your board with AI. Stay in the same terminal.**
 
 ChannelTerm lets you and your AI client share a live serial or SSH terminal. Read the same device output, follow AI terminal commands, and take turns operating the board. It runs on Windows, Linux, and macOS and connects external AI clients through MCP.
 
-[Debug multiple boards on one Host](#debug-multiple-boards-on-one-host) · [Install and uninstall](#install-and-uninstall) · [Quick start](#quick-start) · [⭐ Connect an AI client](#ai-client) · [Isolate sessions with separate Hosts](#isolate-sessions-with-separate-hosts) · [File transfer](#file-transfer) · [Remote debugging with GDB](#remote-debugging-with-gdb)
+[Demos](#demos) · [Install and uninstall](#install-and-uninstall) · [Quick start](#quick-start) · [⭐ Connect an AI client](#ai-client) · [Debug multiple boards on one Host](#debug-multiple-boards-on-one-host) · [Isolate sessions with separate Hosts](#isolate-sessions-with-separate-hosts) · [File transfer](#file-transfer) · [Remote debugging with GDB](#remote-debugging-with-gdb)
 
-## Debug multiple boards on one Host
+<a id="demos"></a>
 
-One Host manages five independent sessions across four devices. You and the AI can share `SSH-1` while keeping Device A’s serial console (`SER-1`) open.
+## Sharing a terminal with AI
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+Both demos replay sample data in native terminals. The `AI` block marks commands sent by the AI. You type at the shell prompt.
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### From serial to SSH · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. Connect to `COM4`. The AI checks the CPU architecture with `uname -m`, then you run `hostname`.
+2. Press `Ctrl+]` and then `q` to detach. After `Detached.`, connect to the same board over SSH from PowerShell.
+3. The AI checks `eth0`, then you look up its IPv4 address. The footer changes from `SER-1` to `SSH-1`.
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="From serial to SSH · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### Diagnosing a camera driver · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. Upload the diagnostic script `probe.sh` over serial.
+2. The AI runs the script and finds that the IMX219 chip ID could not be read. It checks the driver binding. The command prints `unbound`.
+3. Download `probe.log`. Each transfer shows `MATCH` when the local and remote SHA-256 digests agree.
 
-Each client reads independently, so an AI reader does not consume the output you are watching. ChannelTerm displays AI terminal writes in your attachment; external debugger output has its own [visibility rules](#remote-debugging-with-gdb).
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="Diagnosing a camera driver · VS Code × i.MX 95"></a>
+</p>
 
-## What It Enables
-
-- **Debug Linux programs:** use managed GDB, a serial bridge, or GDB over the network.
-- **Move files:** transfer over a shared serial Session with SHA-256 checks, or use dedicated SFTP/SCP connections.
-- **[Keep projects separate](#isolate-sessions-with-separate-hosts)** by assigning each board’s serial and SSH sessions to its own local MCP Host.
-- [Select the right device](#how-the-ai-selects-a-device) across multiple Hosts using one set of Skills.
-
-For short boot windows, let the Host interrupt U-Boot and verify the prompt. Export a diagnostic ZIP with optional raw bytes when investigating failures. [U-Boot and diagnostic workflow](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
-
-## A Shared Terminal in Practice (Serial / SSH)
-
-In this example, the AI runs `uname -m` at an idle Bash prompt to check the board's architecture.
-Once the command releases its write lease, you type `hostname` in the same terminal.
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>How the AI block and shell history work</summary>
 
 The output depends on the device. The CLI builds the local `AI` block from Session events.
 It adds nothing to the device's byte stream or the stored terminal output.
@@ -85,6 +48,19 @@ It adds nothing to the device's byte stream or the stored terminal output.
 At an idle Bash prompt, `terminal_exec` keeps the AI command out of that shell's history.
 For raw keystrokes and interactive programs, `terminal_write` preserves the device's usual
 echo and history behavior.
+
+</details>
+
+## Key features
+
+| Task | What you can do |
+| --- | --- |
+| [Linux debugging](#remote-debugging-with-gdb) | Use managed GDB, a serial bridge or GDB over the network. |
+| [Kernel diagnosis](#ai-client) | Use [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) to investigate boot failures, driver errors and kernel crashes. |
+| [File transfer](#file-transfer) | Verify serial transfers with SHA-256 or use a dedicated SFTP/SCP connection. |
+| [Multiple boards](#isolate-sessions-with-separate-hosts) | Assign each board its own local MCP Host and select targets across Hosts with one set of [Skills](#how-the-ai-selects-a-device). |
+
+For short boot windows, let the Host interrupt U-Boot and verify the prompt. Export a diagnostic ZIP with optional raw bytes when investigating failures. [U-Boot and diagnostic workflow](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
 ## Install and uninstall
 
@@ -97,7 +73,7 @@ echo and history behavior.
 | Linux | Kernel 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-These [minimum versions](docs/development/building-and-testing.md#minimum-host-os-versions) apply to the computer running ChannelTerm v0.5.0. The connected board can run a different OS.
+These [minimum versions](docs/development/building-and-testing.md#minimum-host-os-versions) apply to the computer running a ChannelTerm binary built with Go 1.26.x. The board can run a different OS.
 
 ### Download
 
@@ -279,6 +255,51 @@ Choose `3` for shared stdio. If the Host is offline, ask the Agent to call `host
 The default HTTP Host listens on `127.0.0.1:37099` and requires a token. Use TLS and restrict access for [LAN connections](docs/getting-started/mcp-server.md#listen-on-a-lan).
 
 If the client reports [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401), check the selected MCP endpoint and Bearer token.
+
+## Debug multiple boards on one Host
+
+One Host manages five independent sessions across four devices. You and the AI can share `SSH-1` while keeping Device A’s serial console (`SER-1`) open.
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+Each client reads independently, so an AI reader does not consume the output you are watching. ChannelTerm displays AI terminal writes in your attachment; external debugger output has its own [visibility rules](#remote-debugging-with-gdb).
 
 ## Isolate sessions with separate Hosts
 

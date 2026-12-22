@@ -1,6 +1,11 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **Depure su placa con IA. Siga en el mismo terminal.**
 
@@ -10,81 +15,53 @@ ChannelTerm permite compartir un terminal serie o SSH real con su cliente de IA.
 > fuente actual y `channelterm --help` son la referencia para el comportamiento, las opciones y la
 > compatibilidad.
 
-[Depurar varias placas en un solo Host](#depurar-varias-placas-en-un-solo-host) · [Instalación y desinstalación](#instalación-y-desinstalación) · [Inicio rápido](#inicio-rápido) · [⭐ Configurar un cliente de IA](#ai-client) · [Aislar sesiones con varios Hosts](#aislar-sesiones-con-varios-hosts) · [Transferencia de archivos](#transferencia-de-archivos) · [Depuración remota con GDB](#depuración-remota-con-gdb)
+[Demostraciones](#demos) · [Instalación y desinstalación](#instalación-y-desinstalación) · [Inicio rápido](#inicio-rápido) · [⭐ Configurar un cliente de IA](#ai-client) · [Depurar varias placas en un solo Host](#depurar-varias-placas-en-un-solo-host) · [Aislar sesiones con varios Hosts](#aislar-sesiones-con-varios-hosts) · [Transferencia de archivos](#transferencia-de-archivos) · [Depuración remota con GDB](#depuración-remota-con-gdb)
 
-## Depurar varias placas en un solo Host
+<a id="demos"></a>
 
-Un Host gestiona cinco sesiones independientes en cuatro dispositivos. Puedes compartir `SSH-1` con la IA mientras mantienes abierta la consola serie (`SER-1`) del dispositivo A.
+## Comparta la terminal con la IA
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+Ambas demostraciones reproducen datos de ejemplo en terminales nativas. El bloque `AI` identifica los comandos de la IA. Escriba los suyos en el indicador de la shell.
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### Del puerto serie a SSH · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. Conéctese a `COM4`. La IA consulta la arquitectura del procesador con `uname -m`. A continuación, ejecute `hostname`.
+2. Pulse `Ctrl+]` y luego `q` para salir de la sesión. Cuando aparezca `Detached.`, conéctese a la misma placa por SSH desde la misma ventana de PowerShell.
+3. La IA comprueba `eth0` y usted consulta su dirección IPv4. La barra inferior pasa de `SER-1` a `SSH-1`.
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="Del puerto serie a SSH · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### Diagnóstico del controlador de la cámara · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. Suba el script de diagnóstico `probe.sh` a la placa por el puerto serie.
+2. La IA ejecuta el script y detecta que no se pudo leer el ID del chip IMX219. Al comprobar el controlador, el resultado `unbound` indica que no está vinculado.
+3. Descargue `probe.log`. En cada transferencia, `MATCH` indica que las sumas SHA-256 local y remota coinciden.
 
-Cada cliente lee de forma independiente, por lo que la IA no consume la salida que está observando. ChannelTerm muestra las escrituras de terminal de la IA; los depuradores externos tienen sus propias [reglas de visibilidad](#depuración-remota-con-gdb).
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="Diagnóstico del controlador de la cámara · VS Code × i.MX 95"></a>
+</p>
 
-## Qué permite hacer
-
-- **Depure programas Linux:** con GDB administrado, puente serie o GDB por red.
-- **Transfiera archivos:** por la Session serie compartida con SHA-256 o mediante conexiones SFTP/SCP dedicadas.
-- **[Separa los proyectos](#aislar-sesiones-con-varios-hosts)** asignando las sesiones serie y SSH de cada placa a su propio Host MCP local.
-- [Elegir el dispositivo adecuado](#cómo-elige-la-ia-el-dispositivo) entre varios Hosts con un solo conjunto de Skills.
-
-Para ventanas de arranque cortas, el Host puede interrumpir U-Boot y verificar el prompt. Exporte un ZIP de diagnóstico con bytes sin procesar opcionales para investigar fallos. [Flujo de U-Boot y diagnóstico](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
-
-## Un terminal compartido en la práctica (Serial / SSH)
-
-En este ejemplo, la IA consulta la arquitectura del procesador de la placa con `uname -m` cuando Bash espera una orden. Una vez liberado el permiso exclusivo de escritura, puede escribir `hostname` en el mismo terminal para ver el nombre del equipo.
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>Comandos de la IA e historial de la shell</summary>
 
 La salida depende del dispositivo. La CLI genera el bloque local `AI` a partir de eventos de la Session. El bloque no se añade al flujo de bytes del dispositivo ni a la salida almacenada del terminal.
 
 Cuando Bash espera una orden, `terminal_exec` evita que el comando de la IA se guarde en el historial de la shell actual. Para las pulsaciones de teclas y los programas interactivos, `terminal_write` conserva el comportamiento habitual del dispositivo en cuanto al eco y al historial.
+
+</details>
+
+## Funciones principales
+
+| Tarea | Opciones |
+| --- | --- |
+| [Depuración en Linux](#depuración-remota-con-gdb) | Use GDB gestionado, un puente serie o GDB por red. |
+| [Diagnóstico del kernel](#ai-client) | Investigue fallos de arranque, errores de controladores y caídas del kernel con [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md). |
+| [Transferencia de archivos](#transferencia-de-archivos) | Verifique las transferencias serie con SHA-256 o use conexiones SFTP/SCP independientes. |
+| [Varias placas](#aislar-sesiones-con-varios-hosts) | Asigne un Host MCP local a cada placa y seleccione dispositivos en varios Hosts con un solo conjunto de [Skills](#cómo-elige-la-ia-el-dispositivo). |
+
+Para ventanas de arranque cortas, el Host puede interrumpir U-Boot y verificar el prompt. Exporte un ZIP de diagnóstico con bytes sin procesar opcionales para investigar fallos. [Flujo de U-Boot y diagnóstico](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
 ## Instalación y desinstalación
 
@@ -97,7 +74,7 @@ Cuando Bash espera una orden, `terminal_exec` evita que el comando de la IA se g
 | Linux | Kernel 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-Las [versiones mínimas](docs/development/building-and-testing.md#minimum-host-os-versions) se aplican al equipo que ejecuta ChannelTerm v0.5.0. La placa conectada puede usar otro sistema operativo.
+Las [versiones mínimas](docs/development/building-and-testing.md#minimum-host-os-versions) se aplican al equipo que ejecuta ChannelTerm compilado con Go 1.26.x. La placa puede usar otro sistema operativo.
 
 ### Descarga
 
@@ -279,6 +256,51 @@ Elige `3` para usar stdio compartido. Si el Host está desconectado, pide al age
 El Host HTTP escucha en `127.0.0.1:37099` por defecto y requiere un token. Protege las [conexiones de red](docs/getting-started/mcp-server.md#listen-on-a-lan) con TLS y controles de acceso.
 
 Si el cliente muestra [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401), comprueba la dirección MCP seleccionada y el token Bearer.
+
+## Depurar varias placas en un solo Host
+
+Un Host gestiona cinco sesiones independientes en cuatro dispositivos. Puedes compartir `SSH-1` con la IA mientras mantienes abierta la consola serie (`SER-1`) del dispositivo A.
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+Cada cliente lee de forma independiente, por lo que la IA no consume la salida que está observando. ChannelTerm muestra las escrituras de terminal de la IA; los depuradores externos tienen sus propias [reglas de visibilidad](#depuración-remota-con-gdb).
 
 ## Aislar sesiones con varios Hosts
 

@@ -1,6 +1,11 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **讓 AI 幫你除錯開發板，你始終在同一個終端機裡。**
 
@@ -9,81 +14,53 @@ ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：�
 > 本文是繁體中文入口。行為、參數與相容性以英文 [README](README.md)、目前原始碼及
 > `channelterm --help` 為準。
 
-[多板同時除錯（單一 Host）](#多板同時除錯單一-host) · [安裝與解除安裝](#安裝與解除安裝) · [快速開始](#快速開始) · [⭐ 連接 AI 用戶端](#ai-client) · [多板隔離除錯（多個 Host）](#多板隔離除錯多個-host) · [檔案傳輸](#檔案傳輸) · [使用 GDB 遠端除錯](#使用-gdb-遠端除錯)
+[示範](#demos) · [安裝與解除安裝](#安裝與解除安裝) · [快速開始](#快速開始) · [⭐ 連接 AI 用戶端](#ai-client) · [多板同時除錯（單一 Host）](#多板同時除錯單一-host) · [多板隔離除錯（多個 Host）](#多板隔離除錯多個-host) · [檔案傳輸](#檔案傳輸) · [使用 GDB 遠端除錯](#使用-gdb-遠端除錯)
 
-## 多板同時除錯（單一 Host）
+<a id="demos"></a>
 
-一個 Host 管理四台裝置的五個獨立工作階段。你可以讓裝置 A 的序列埠主控台（`SER-1`）保持開啟，同時與 AI 共用該裝置的 SSH 工作階段（`SSH-1`）。
+## 與 AI 共用終端機
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+兩段示範均在原生終端機中重播範例資料。標有 `AI` 的指令由 AI 發出，你在提示字元後輸入自己的指令。
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### 從序列埠切換到 SSH · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. 連接 `COM4`，AI 用 `uname -m` 查詢處理器架構，你接著輸入 `hostname` 查看主機名稱。
+2. 按 `Ctrl+]` 再按 `q` 離開序列埠工作階段。看到 `Detached.` 後，在同一個 PowerShell 視窗透過 SSH 連線到這塊板子。
+3. AI 檢查網路介面 `eth0` 的狀態，你接著查詢 IPv4 位址。底部狀態列的工作階段編號從 `SER-1` 變為 `SSH-1`。
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="從序列埠切換到 SSH · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### 排查攝影機驅動程式異常 · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. 透過序列埠將診斷指令碼 `probe.sh` 上傳到開發板。
+2. AI 執行指令碼，發現 IMX219 晶片 ID 讀取失敗，再檢查驅動程式的繫結狀態。指令輸出 `unbound`，表示驅動程式尚未繫結。
+3. 將 `probe.log` 下載到本機。上傳和下載後各有一次 `MATCH`，表示該次傳輸兩端檔案的 SHA-256 一致。
 
-各用戶端獨立讀取輸出，AI 的讀取不會消耗你正在看的資料。ChannelTerm 會在已連接終端機中顯示 AI 的終端機寫入；外部除錯器輸出的[顯示範圍](#使用-gdb-遠端除錯)另有說明。
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="排查攝影機驅動程式異常 · VS Code × i.MX 95"></a>
+</p>
 
-## 支援的能力
-
-- **除錯 Linux 程式**：支援託管 GDB、序列埠橋接或網路 GDB 流程。
-- **傳輸檔案**：透過共享序列埠 Session 傳輸並驗證 SHA-256，也可使用獨立的 SFTP/SCP 連線。
-- **[多板隔離除錯](#多板隔離除錯多個-host)**，每塊開發板使用獨立的本機 MCP Host，分別管理各自的序列埠和 SSH 工作階段。
-- 透過一套 Skills 在多個 Host 之間[選擇目標裝置](#ai-如何選擇裝置)。
-
-對於短暫的啟動視窗，可由 Host 中斷 U-Boot 並確認提示符。排查失敗時可匯出診斷 ZIP，按需包含原始位元組。[U-Boot 與診斷操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
-
-## 共用終端機實際範例（Serial / SSH）
-
-在這個範例中，AI 在閒置的 Bash 提示字元下執行 `uname -m` 查詢開發板的處理器架構。命令執行完畢、寫入租約釋放後，你可以在同一個終端機輸入 `hostname` 查看主機名稱。
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>AI 指令的顯示方式與 shell 歷程記錄</summary>
 
 實際輸出取決於裝置。CLI 根據工作階段事件在本機顯示 `AI` 活動區塊。此區塊不會寫入裝置的位元組串流或已儲存的終端機輸出。
 
 在閒置的 Bash 提示字元下，`terminal_exec` 不會將 AI 執行的命令寫入目前 shell 的歷程記錄。傳送原始按鍵或操作互動式程式時，`terminal_write` 會保留裝置原有的回顯與歷程記錄行為。
+
+</details>
+
+## 核心功能
+
+| 工作 | 可以做什麼 |
+| --- | --- |
+| [Linux 程式除錯](#使用-gdb-遠端除錯) | 使用受管 GDB、序列埠橋接或網路 GDB 進行除錯。 |
+| [核心診斷](#ai-client) | 透過 [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) 排查開機失敗、驅動程式異常和核心當機。 |
+| [檔案傳輸](#檔案傳輸) | 透過序列埠傳輸並驗證 SHA-256，或使用獨立的 SFTP/SCP 連線。 |
+| [多板除錯](#多板隔離除錯多個-host) | 為每塊板子分配獨立的本機 MCP Host，用一套 [Skills](#ai-如何選擇裝置) 在多個 Host 之間選擇目標裝置。 |
+
+對於短暫的啟動視窗，可由 Host 中斷 U-Boot 並確認提示符。排查失敗時可匯出診斷 ZIP，按需包含原始位元組。[U-Boot 與診斷操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
 
 ## 安裝與解除安裝
 
@@ -96,7 +73,7 @@ root@board:~#
 | Linux | 核心 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-表中的[最低版本](docs/development/building-and-testing.md#minimum-host-os-versions)適用於執行 ChannelTerm v0.5.0 的電腦。透過序列埠或 SSH 連線的開發板可以使用其他系統。
+上表列出使用 Go 1.26.x 建置的 ChannelTerm 對本機系統的[最低需求](docs/development/building-and-testing.md#minimum-host-os-versions)。開發板可以執行其他作業系統。
 
 ### 下載
 
@@ -278,6 +255,51 @@ cterm init --mcp
 HTTP Host 預設監聽 `127.0.0.1:37099`，需要權杖驗證。[透過區域網路連線](docs/getting-started/mcp-server.md#listen-on-a-lan)時請使用 TLS 並限制存取。
 
 若用戶端顯示 [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401)，請確認所選的 MCP 位址和 Bearer 權杖。
+
+## 多板同時除錯（單一 Host）
+
+一個 Host 管理四台裝置的五個獨立工作階段。你可以讓裝置 A 的序列埠主控台（`SER-1`）保持開啟，同時與 AI 共用該裝置的 SSH 工作階段（`SSH-1`）。
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+各用戶端獨立讀取輸出，AI 的讀取不會消耗你正在看的資料。ChannelTerm 會在已連接終端機中顯示 AI 的終端機寫入；外部除錯器輸出的[顯示範圍](#使用-gdb-遠端除錯)另有說明。
 
 ## 多板隔離除錯（多個 Host）
 
