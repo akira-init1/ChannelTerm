@@ -148,13 +148,18 @@ channelterm ssh root@board.example -p 2222 --endpoint 37999
 
 Here 2222 belongs to the board and 37999 belongs to ChannelTerm on this computer.
 `--endpoint 127.0.0.1:37999` selects the same Host without changing the board port.
-A bare `--endpoint` selects the default Host on 37099. MCP clients can discover saved and shared
+A bare or omitted `--endpoint` selects the configured Host, initially on 37099.
+MCP clients can discover saved and shared
 targets with [`terminal_list_ssh_targets`](../reference/mcp-tools.md#terminal_list_ssh_targets).
 
 On the authenticated loopback HTTP Host, MCP clients can also call [`terminal_open_ssh`](../reference/mcp-tools.md#terminal_open_ssh)
 with a username, host and optional SSH port. The Host needs a usable local key and a trusted server
 fingerprint. If a password, key passphrase or trust decision is needed, open the shared shell in a
-local terminal using the command in the error, then retry on the original Host. Shared and private shells use the same ChannelTerm `ssh/known_hosts` by default.
+local terminal using the command in the error. Preserve its explicit `--endpoint`, including 37099.
+Keep the window open through the retry on the original Host, or enable temporary Keep before
+detaching. Enter credentials only in the local authentication prompts. Once connected, even
+hidden shell input can appear in [shared activity](../reference/mcp-tools.md#terminal_read_activity).
+Shared and private shells use the same ChannelTerm `ssh/known_hosts` by default.
 
 If a different program occupies `37099`, startup reports an error. To **deliberately** run a separate
 foreground Host on another loopback port, specify its address explicitly:

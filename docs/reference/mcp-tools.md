@@ -327,7 +327,10 @@ Read `structuredContent.error.code` on failure:
 | `ssh_dns_failed` / `ssh_connect_failed` / `timeout` | Check the board address, SSH port and reachability. |
 
 Interactive errors include a local command for the originating Host when its arguments can be
-rendered safely. After the operator logs in, retry once on that Host to reuse the shared Session.
+rendered safely. It includes the originating `--endpoint` even on port 37099, since the CLI
+default can differ. If the endpoint is unknown or unsafe to render, follow the same-Host
+guidance without guessing a command. Keep the local attachment open or enable temporary Keep
+before leaving. Verify the shared Session on the originating Host and retry once to reuse it.
 Other errors, including cancellation, follow the common MCP error contract.
 
 ## `terminal_open_serial`
@@ -444,8 +447,9 @@ separate from remote terminal output.
 {"events":[{"timestamp":"2026-08-28T09:02:00Z","actor":"agent","operation":"write","data":"c3RhdHVzXHI=","encoding":"base64"}],"next":7,"dropped":false}
 ```
 
-The current operation is `write`; event data is always Base64 and contains only bytes confirmed
-written by the Transport.
+The current operation is `write`. Event data is Base64 and contains bytes confirmed written
+by the Transport. Even with remote echo disabled, authorized readers can see retained user
+and Agent input. Keep credentials out of shared terminal writes and activity reports.
 
 Important errors: missing/unknown Session, Session not open, invalid limit or timeout, timeout
 without cursor, cancellation, deadline, EOF, or activity-buffer failure. Safety: reading activity

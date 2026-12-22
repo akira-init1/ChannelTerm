@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
@@ -152,23 +154,19 @@ func localSSHCommand(cfg sshtransport.Config, endpoint string) string {
 	if !shellSafeSSHUser.MatchString(cfg.User) || !shellSafeSSHHost.MatchString(cfg.Host) {
 		return ""
 	}
-	cmd := fmt.Sprintf("channelterm ssh %s@%s -p %d", cfg.User, cfg.Host, cfg.Port)
-	if endpoint == "" {
-		return cmd
-	}
 	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme != "http" || !net.ParseIP(u.Hostname()).IsLoopback() || u.Port() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Scheme != "http" || !net.ParseIP(u.Hostname()).IsLoopback() || u.User != nil ||
+		u.RawQuery != "" || u.ForceQuery || strings.Contains(endpoint, "#") || u.RawPath != "" || !shellSafeMCPPath.MatchString(u.EscapedPath()) {
 		return ""
 	}
+	if port, err := strconv.ParseUint(u.Port(), 10, 16); err != nil || port == 0 {
+		return ""
+	}
+	// Even 37099 must be explicit: the operator's configured Host may differ.
+	cmd := fmt.Sprintf("channelterm ssh %s@%s -p %d", cfg.User, cfg.Host, cfg.Port)
 	if u.Hostname() == "127.0.0.1" && u.Path == "/mcp" {
-		if u.Port() == "37099" {
-			return cmd
-		}
 		return cmd + " --endpoint " + u.Port()
 	}
 	// Quoted loopback URLs cover custom paths and IPv6 on POSIX and PowerShell.
-	if !shellSafeMCPPath.MatchString(u.EscapedPath()) {
-		return ""
-	}
 	return cmd + " --endpoint '" + endpoint + "'"
 }

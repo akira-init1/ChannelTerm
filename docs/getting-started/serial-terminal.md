@@ -1,5 +1,9 @@
 # Serial Terminal
 
+Shared Sessions retain human and Agent writes in [activity](../reference/mcp-tools.md#terminal_read_activity)
+even when the device disables echo. Keep credentials out of shared input. If authentication is
+needed, use an approved private login path before returning to shared diagnosis.
+
 ## Enter U-Boot and export evidence
 
 Use an existing shared serial Session and its owning MCP Host. Record the board's serial settings
