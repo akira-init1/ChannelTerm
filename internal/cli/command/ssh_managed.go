@@ -38,7 +38,7 @@ func (a privateSSHAttachment) WriteContext(ctx context.Context, request session.
 }
 func (a privateSSHAttachment) Close() error { return nil }
 
-func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpoint *url.URL, label string, private, highlight bool, terminal *os.File, size terminalinput.Size, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
+func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpoint *url.URL, label, profile string, private, highlight bool, terminal *os.File, size terminalinput.Size, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	// During setup Ctrl+C cancels the dial or prompt. Once attached, the
@@ -67,19 +67,30 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpo
 		if err != nil {
 			return err
 		}
-		opened, err = application.OpenSSH(ctx, app.OpenSSHRequest{Config: config, Label: label})
+		opened, err = application.OpenSSH(ctx, app.OpenSSHRequest{Config: config, Label: label, DrainOutput: true})
 		if err != nil {
 			return err
 		}
 		factory = func(context.Context, string, string) (attachSession, error) {
-			info := localSSHInfo(application, opened.Info.ID, opened.Info.Metadata.Reference, opened.Info.Metadata.Endpoint)
-			info.private = true
+			meta := opened.Info.Metadata
+			info := connectionInfo{
+				reference: meta.Reference, target: meta.Endpoint, name: meta.Label,
+				peerIP: application.SSHPeerIP(opened.Info.ID), private: true,
+			}
 			return privateSSHAttachment{
 				applicationSession: applicationSession{application, opened.Info.ID},
 				info:               info,
 			}, nil
 		}
-		resize = func(cols, rows uint16) error { return application.ResizeSession(opened.Info.ID, cols, rows) }
+		resize = func(cols, rows uint16) error {
+			err := application.ResizeSession(opened.Info.ID, cols, rows)
+			// A size change during the final drain must not cancel the read
+			// that delivers the remote shell's exit result.
+			if errors.Is(err, session.ErrNotOpen) {
+				return nil
+			}
+			return err
+		}
 		onExit = func() { cancel(); _ = manager.Close() }
 		fmt.Fprintf(output, "Private SSH Session (%s). Ctrl+] q closes this connection.\n", opened.Info.Metadata.Endpoint)
 	} else {
@@ -117,5 +128,5 @@ func runManagedSSH(parent context.Context, config sshtransport.Config, hostEndpo
 		}()
 		defer func() { onExit(); err = errors.Join(err, <-done) }()
 	}
-	return runAttachSessionWithInputEnd(ctx, []string{"--endpoint", hostEndpoint.String(), "--highlight=" + strconv.FormatBool(highlight), opened.Info.ID}, input, output, factory, interrupts, onExit)
+	return runAttachSessionWithInputEnd(ctx, []string{"--endpoint", hostEndpoint.String(), "--highlight=" + strconv.FormatBool(highlight), opened.Info.ID}, input, output, factory, interrupts, onExit, "", profile)
 }

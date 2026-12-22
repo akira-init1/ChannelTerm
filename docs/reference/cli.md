@@ -34,20 +34,107 @@ cterm list --endpoint http://127.0.0.1:37999/mcp
 ```
 
 A port uses IPv4 loopback. IP shorthand is loopback-only, including `"[::1]:37999"`.
+`localhost:37999` and `http://localhost:37999/mcp` use `127.0.0.1` without
+a DNS lookup. Use `[::1]` explicitly for an IPv6 Host. HTTPS names are unchanged.
 For another path supply the full URL, such as `http://127.0.0.1:37999/lab`. Only use
 trusted full HTTP(S) URLs with commands supporting remote access. The client supplies
 its bearer credential. Embedded credentials and fragments are rejected.
 Each occurrence must be valid. The last value wins. Only SSH accepts a bare flag.
-Non-default Hosts must already be running. This option never sets a board port,
+The [configured local endpoint](configuration.md#automatic-host-lifetime) is used when
+omitted. Non-default Hosts must already be running except for explicit `mcp start`.
+This option never sets a board port,
 a debugger address or a listening socket.
 
 ## Local Host management
+
+On a Host started on demand by the CLI or shared stdio, the last local terminal
+leaving a Session normally releases its port or disconnects SSH immediately
+([`idle_timeout = 0`](configuration.md#automatic-host-lifetime)). Keep protects
+that Session. Other windows on the same Session can continue using it.
+
+Each interactive window must register with the same managed local Host before
+it can forward input. If registration fails, that window exits with an error.
+Check `cterm mcp status` and retry using the Host's loopback address and MCP path.
+Older Hosts without terminal tracking still allow attachments if the authenticated
+Host instance and full Session ID match, even when they report idle timers.
+
+With zero delay and Keep off, `Ctrl+] q` checks for a running command,
+transfer, lease or debug operation on the last window. Press `q` again to
+disconnect and interrupt work, `k` to keep the Session and detach, or Esc to
+cancel. Passive output waits do not trigger the prompt. Closing the window
+directly or reaching the end of standard input skips confirmation. The Host
+cancels calls for that Session and closes
+the connection. A remote process may survive. Verify its state before retrying.
+A transfer started in this window's file menu has its own Ctrl+C cancellation prompt.
+
+With a positive timeout, work protects its Session and the delay starts once
+work finishes. Background work is checked once per second. Device output alone
+cannot prevent closure. The Host exits once all Sessions and work are gone.
+`list -i` exits successfully when its final action retires the automatic Host.
+
+A CLI-started Host at zero delay allows eight seconds for the initial open.
+An empty Host started with approval through `mcp --shared` initially uses
+`agent-idle-timeout` (default 300 seconds).
+
+On either automatic Host, each new Agent-opened serial or SSH Session uses
+`agent-idle-timeout` until a terminal joins that Session. A CLI open at zero
+delay allows eight seconds for terminal registration. Reuse alone does not
+change which timer applies.
+Calls reset the empty Host timer or the targeted Session's timer on completion.
+Status, MCP discovery and device output do not. A failed open ends startup
+protection. Once a terminal joins a Session, `idle-timeout` governs that Session
+even if an Agent reopens the same connection. Keep overrides both timers.
+Removing temporary Keep starts a fresh `agent-idle-timeout` for an idle
+Agent-opened Session that no terminal has joined. Other idle Sessions resume
+`idle-timeout`. Global Keep still takes precedence.
+
+**Upgrading from v0.5.0.** Detaching the last window in v0.5.0 left the Host
+and Session running. In v0.6.0, automatic cleanup can interrupt
+a remote program when SSH disconnects. Use `cterm mcp config set keep-detached true`
+before starting the next Host to retain detached Sessions. Hosts started manually,
+at login or at boot remain persistent.
+
+For one live Session, use `cterm keep SER-1` before detaching. Use `cterm unkeep SER-1`
+to remove that temporary protection and resume the configured policy. Both accept
+a short reference or full ID on the configured local Host, or `--endpoint ADDRESS`
+to pick another local Host. Keep is shared by all clients and ends at Session close.
+It does not change the profile or block explicit close or stop.
+If the last window has already left an automatic Host with zero delay and global
+Keep off, removing temporary Keep immediately disconnects that Session and can
+interrupt active work without another prompt. Repeating `unkeep` when temporary
+Keep is already off does not trigger a disconnect.
 
 ```powershell
 cterm close SSH-1 --endpoint 37999
 cterm close SER-1 --endpoint http://127.0.0.1:37999/lab
 cterm mcp --stop --endpoint 37999
 ```
+
+Use `cterm mcp start` for a detached local HTTP Host. It reuses a verified listener without
+changing its idle policy. `cterm mcp restart` requires an empty Host and starts a manual
+replacement on the same address and path with current configuration. Supply the original
+policy in configuration if it was previously overridden. `cterm mcp stop` aliases `mcp --stop`.
+Start, restart, status and doctor target the default local Host unless given `--endpoint ADDRESS`.
+
+- `cterm mcp list` discovers all verified local managed Hosts.
+- `cterm mcp status` reports PID, source, uptime, terminal counts, Keep and idle state.
+  `Immediate when idle` means zero delay. `Paused` gives the reason a positive
+  timer is waiting. `Countdown` shows seconds left. The Agent and terminal
+  timeouts are listed separately on current on-demand Hosts.
+  Use `--watch` for one-second refresh in a terminal. Ctrl+C exits the watch.
+  Watching and interactive list refreshes never renew idle timers. A Host can exit
+  during inspection. The watcher reports loss of the endpoint and exits.
+- `cterm mcp doctor` also verifies the authenticated HTTP connection and tool discovery.
+
+The three inspections never start a Host. Add `--json` for an array of reports with
+`endpoint`, `instance`, `pid`, `sessions` and `runtime`. Runtime is null for older Hosts.
+On either automatic Host, `agent_idle_timeout_seconds` reports the separate Agent limit.
+Runtime includes `active_calls` (including terminal waits), `keep_detached`, an optional `idle_reason` and `usage` keyed by full
+Session ID. Each value has `terminals`, `kept`, `idle_remaining_seconds` and optional
+`busy` (work that can trigger a detach warning) and `reason`. Remaining time is null while paused or disabled. The terminal count covers
+registered local CLI windows. Older clients and remote MCP consumers can still make
+tool calls without registering a window. Watch mode and JSON are mutually exclusive.
+A failed check exits nonzero. Verify address, path and credentials before retrying.
 
 `close SESSION` accepts a reference or full ID and affects all clients sharing that Session.
 `mcp --stop` requests shutdown of the selected Host and all its Sessions. It accepts no
@@ -62,6 +149,40 @@ fail closed. Specify the address explicitly after checking the intended Host. No
 is remembered. Older Hosts without instance verification must be exited from their original
 window. After a restart or changed selection, review `list --kind session --endpoint ADDRESS`
 again. A shutdown acknowledgement can precede listener and Session cleanup.
+
+### Host autostart
+
+Install the current version with `cterm install` first. Autostart is opt-in. Choose either
+login startup (the default scope) or unattended startup (`--boot`). Changes apply on
+the next login or boot and leave currently running Hosts alone.
+
+```text
+cterm mcp autostart status [--boot] [--json]
+cterm mcp autostart enable [--boot] [--json]
+cterm mcp autostart disable [--boot] [--json]
+```
+
+Each command reports the selected registration, separate from the running process.
+JSON contains `mode` (`login` or `boot`) and `enabled`. Check both scopes separately.
+Use `mcp status` to verify a running instance. The job starts the installed executable
+as the installing user with the [saved local settings](configuration.md#automatic-host-lifetime).
+It stores no bearer token. Interactive environment overrides may differ at startup.
+
+| OS | Login | Boot |
+| --- | --- | --- |
+| Windows | Task Scheduler logon trigger | Elevated registration for the same account with a boot trigger. [S4U](https://learn.microsoft.com/en-us/windows/win32/taskschd/taskschedulerschema-logontype-principaltype-element) stores no password and restricts network and encrypted-file access. Check account and resource access before relying on unattended operation. |
+| Linux | systemd user unit under `systemd/user` in the user configuration directory | System unit under `/etc/systemd/system`, running with the installing UID. Both use [target dependency links](https://man7.org/linux/man-pages/man5/systemd.unit.5.html). User lingering may start the user manager before login. |
+| macOS | [LaunchAgent](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html) under `~/Library/LaunchAgents` | LaunchDaemon under `/Library/LaunchDaemons` with the installing account as `UserName`. |
+
+On Linux and macOS, use `sudo ~/.local/bin/channelterm mcp autostart enable --boot`
+or `disable --boot` from the installing non-root account with a trusted executable.
+The home directory must be available at boot. Unix status checks the installed job
+files and links. Runtime service-manager overrides and successful startup require a
+separate check. A disabled or unavailable OS service manager can prevent startup.
+
+Uninstall attempts to remove owned registrations first. If boot permissions are
+needed, disable that registration with the required privileges before uninstalling.
+Inspect a reported conflicting job manually. Registration does not close an existing Host.
 
 ## Diagnostic export
 
@@ -181,11 +302,12 @@ Both commands prompt for a transport:
 Select MCP transport:
   1) HTTP (default) - shared Host for multiple clients
   2) stdio - local child process for each MCP client
+  3) shared - stdio proxy to a shared local HTTP Host (host_start requires user approval)
 Choice [1]:
 ```
 
 Pressing Enter, entering `1`, or entering `http` selects HTTP. Entering `2` or `stdio` selects
-stdio. A closed empty standard input also uses HTTP, allowing a non-interactive invocation to use
+stdio. Enter `3` or `shared` for [shared stdio](../getting-started/mcp-server.md#shared-stdio). A closed empty standard input also uses HTTP, allowing a non-interactive invocation to use
 the documented default.
 
 `--mcp-help`, `--help`, and `-h` display short descriptions of both transports and link to the
@@ -198,10 +320,10 @@ server named `channelterm` using the selected transport. HTTP uses the authentic
 retained unchanged, so rerunning the command is idempotent. No supported client detected is an
 error.
 
-For either mode, `--name imx6ull` selects `channelterm_imx6ull`. A single existing
+For all three choices, `--name imx6ull` selects `channelterm_imx6ull`. A single existing
 `channelterm_` prefix is accepted. Use ASCII letters, digits, underscores or hyphens,
 starting the suffix with a letter or digit. Empty names, repeated prefixes and the reserved
-suffix `channelterm` are invalid. `--endpoint` requires HTTP and an explicit loopback IP
+suffix `channelterm` are invalid. `--endpoint` accepts HTTP or shared mode and an explicit loopback IP
 URL with port and path or a local [shorthand](#selecting-an-mcp-host). It never starts a Host.
 The same key and destination preserve the existing entry, including any local credential
 customizations. A conflicting destination or transport fails without replacing that entry.
@@ -231,14 +353,128 @@ Important errors include combining `--mcp` and `--mcp-show`, omitting both, unkn
 invalid transport selection, malformed client configuration, HTTP credential load or creation
 failure, and a filesystem write failure.
 
+## Terminal menu
+
+With a connection bar, press `Ctrl+]` to open the local menu. Shortcuts act immediately.
+`Esc` goes back one level or restores the terminal without printing a cancellation message.
+The Session keeps running. The window queues up to 1 MiB of rendered output while paused,
+then warns if further output was skipped. A full-screen terminal application keeps its
+screen and gets a compact footer. Expand a small window or leave the full-screen application
+to see the complete save review. Redirected output and unsupported terminals keep the
+single-key escape prompt without the editor.
+
+| Key | Action |
+| --- | --- |
+| `b` | Serial only. Choose a preset number or press `c` for a custom baud rate, then press Enter. |
+| `e` | Pick the window's text encoding. Use Left/Right to turn pages and Enter to apply a number or name. |
+| `n` | Enter a name and press Enter, or type `n=lab` and press Enter. Empty input cancels. |
+| `s` | Review the alias, target, settings and local configuration path. If prompted at `Alias>`, enter a name and press Enter to continue. A separate Enter saves a new profile. Replacing a different profile requires an explicit `y`. |
+| `f` | Choose send or receive on a shared connection. |
+| `t` | Toggle prompt timestamps for this window. |
+| `?` | Show shortcuts. |
+| `]` | Return and send a literal Ctrl+] byte. |
+| `k` | Toggle temporary Keep on a managed local Session. The bar shows KEEP when enabled. |
+| `x` | Review closing the shared Session for everyone. Confirm separately with `y` or cancel with Esc. |
+| `q` | Detach, close a private connection or stop a dedicated foreground Host as indicated. |
+
+A name change updates the bar and the live label. A shared rename requires a compatible
+authenticated local Host. New attachments and Session lists see the updated name. Other
+open windows keep their existing display until reattached. A label alone cannot reconnect.
+Save explicitly to use `serial NAME` or `ssh NAME`. The [configuration reference](configuration.md#connection-aliases)
+describes name rules and storage. The menu rejects a save if the reviewed entry changed.
+The editor and review consume input locally. Submit each confirmation separately.
+Arrow keys stay in the menu. Only Left and Right in the encoding picker change
+pages. A standalone Esc waits briefly for a possible arrow sequence. When the
+terminal marks a bracketed paste, only the first line can fill an alias,
+encoding or custom baud editor. Pasted commands and confirmations are ignored
+inside those markers. A CRLF pair counts as one Enter even across reads.
+The menu discards approvals read before the review was shown. A terminal
+without paste markers can deliver later text as ordinary keystrokes.
+
+### Reviewing a connection
+
+The menu compares the current settings, including this window's encoding, with the
+local profile under the displayed alias. `Not saved` means there is no matching
+entry. `Saved` means the settings match. `Modified` means the alias exists with
+different settings. `Unavailable` means the CLI could not read or verify the
+profile. Check the error and retry with `s`. A successful live change shows
+a check mark until the next key, even if the profile cannot be read.
+
+When `s` asks for a name, it stays in the editor until confirmation. Esc cancels
+without renaming the Session. An existing profile shows each changed row as
+`old → new`. The count includes the serial format as one row. Press `y` to
+overwrite or Esc to cancel. Enter keeps the review open and shows a reminder.
+If the entered alias already matches, Enter applies the name without
+rewriting the file. After a new save, the CLI also applies the name to the Session.
+If a shared rename fails, the saved profile remains available. Use `n` to retry
+the rename. See the [serial example](../getting-started/serial-terminal.md#save-a-connection-from-the-menu).
+
+### Serial baud rate
+
+With the serial connection bar visible, press `Ctrl+] b` to see the current rate
+and twelve numbered presets. For example, enter `11` for 921600. Press `c` to
+enter a custom decimal rate. The main menu shortcut `b=921600` takes a literal
+rate. Press Enter to submit or Esc to go back. The device and adapter must both
+support the selected rate. Custom input accepts 1 to 4294967295. The driver
+may reject or approximate a rate. ChannelTerm changes the local port only.
+
+A private connection applies the selection immediately. On a compatible local
+Host, check the port and old and new rates, then press `y` separately. Esc
+cancels. Enter keeps the review open. Expand a small terminal to see the review. This changes the
+live port for all windows and AI clients. An active transfer, debugger or
+terminal lease blocks changes. The menu checks the live speed on opening,
+before comparing a selection, and when reviewing and saving. Other windows
+refresh their footers when they reopen the menu. An older Host may show
+the rate as `(Read only)`. Press `b` for an explanation.
+
+Use `s` and confirm to save the new rate. Reusing a port with `--baud` still
+leaves its live rate unchanged. If output is garbled, switch back to the
+board's rate. A driver error can close the port, particularly on Windows.
+In that case reopen it with a known supported rate.
+
+### Window encoding
+
+Press `Ctrl+] e` to open the page containing the active encoding (marked with `●`).
+Common (1–12), ISO (13–25) and Windows / Other (26–37) use fixed numbers across
+window sizes. Enter a number from any page or a case-insensitive name or alias.
+For example, `5`, `GBK` and `cp936` select GBK. From the main menu type `e=gbk` and
+press Enter for the same result. Empty input or Esc cancels. Invalid choices leave
+the picker open. Small windows omit descriptions or show a compact prompt.
+
+UTF-8 passes bytes through by default. A different encoding appears in the bar
+when space permits. It decodes subsequent terminal output before highlighting
+and converts this window's typed UTF-8 text before sending it. Unrepresentable
+input rejects that input batch with a local error. Previously rendered output
+stays unchanged. Switching does not change the device, other windows, raw Session
+history, MCP reads or file transfers. Redirected output retains the raw path.
+Use `s` to [save an alias and its encoding](configuration.md#connection-aliases).
+
 ## `serial`
 
-List the serial ports detected on this computer or open a terminal on one of them.
-`serial list` prints one operating-system port name per line, or a message when none are detected.
-It works without a Host or saved profile. A listed port may already be in use.
-Use plain `channelterm list` for the combined device, profile and shared Session overview.
+In a terminal, `serial` and `serial list` show detected ports, device descriptions and USB
+vendor/product IDs when available. Each saved profile gets its own row with the configured
+alias and baud rate. The rate describes the profile and can differ from a running Session.
+For ports without a profile, the alias comes from an open Session label if available.
+`Not detected` keeps saved profiles visible when their port is missing. A detected port may
+already be in use. A legacy `serial.default` still triggers a
+[migration hint](configuration.md#precedence-and-saving).
+
+The overview checks the existing default local Host for open shared Sessions and suggests
+`attach` when a reference is available. It never opens a port, starts a Host or creates
+configuration or credentials. If the snapshot is unavailable, only local results are shown.
+Use [list](#list) for a different Host, filters or JSON.
+
+The serial and SSH tables group the `Connect` and optional `Attach` hints together,
+with one blank line before and after the group. In compatible terminals at least
+44 columns wide, an indented guide runs from the title to the last hint, leaving the
+left edge clear for the shell prompt. Narrow windows and redirected output omit the guide.
+
+When piped or redirected, `serial list` still prints one operating-system port name per line
+or a message if none are detected. It skips configuration and Host discovery in this mode.
+Redirect bare `serial` to capture the full table without colors.
 
 ```text
+channelterm serial
 channelterm serial list
 channelterm serial PORT|NAME [--private] [options]
 channelterm serial [--profile NAME] [--port PORT] [options]
@@ -246,6 +482,8 @@ channelterm serial [--profile NAME] [--port PORT] [options]
 
 With a positional port or saved profile name, the default is to open or reuse a shared Session on the local Host.
 Another window can join it with `attach SER-1`. Use `--private` for a process-owned connection.
+When standard input ends, a private serial terminal sends the final input bytes
+and closes the port without waiting for a device reply.
 Existing flag-first forms such as `serial --port COM8` and `serial --profile board`, and the older
 `connect COM8` command, retain their private behavior. Put the target before its options.
 The selected Host resolves a shared profile. Use an absolute Host-side `--config` path for a
@@ -253,7 +491,7 @@ nonstandard file. A positional name cannot be combined with `--port` or `--profi
 A native port can override the port in `--profile NAME`. Missing names or ports are errors.
 On shared opens, `--endpoint` selects the local Host and `--label` names a newly created Session.
 New serial connections use the first available name from `--label`, `--save` and the explicitly
-selected profile. Reuse preserves the original name and settings. See [shared Sessions](../getting-started/shared-session.md).
+selected profile. Reuse preserves the current name and live settings. See [shared Sessions](../getting-started/shared-session.md).
 
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |
@@ -267,7 +505,7 @@ selected profile. Reuse preserves the original name and settings. See [shared Se
 | `--highlight` | true | Style plain text; use `--highlight=false` to disable it. |
 | `--profile` | none | Named profile from the selected TOML file. |
 | `--config` | default path | Alternate TOML configuration path. Missing files are created for an opening workflow. |
-| `--save` | none | Saves resolved settings under a non-empty profile name before opening without selecting a default. |
+| `--save` | none | Saves resolved settings under a non-empty profile name before opening. |
 | `--help`, `-h` | false | Print command help without opening a port. |
 
 Private connection lifecycle:
@@ -279,23 +517,23 @@ Private connection lifecycle:
   the local controller; the original console mode is restored when the command exits.
 - It sends no startup input unless `--wake` resolves to true.
 - `Ctrl+C` is remote input. Use `Ctrl+] q` for a local exit.
-- On a VT-capable output terminal, `serial`, `connect`, `ssh` and `attach` reserve the bottom
-  row for the connection, for example `SER-1 | COM8 | 115200` or `SSH-1 | root@192.0.2.8:22 | imx6ull`.
-  SSH uses the connected peer IP when available. The first interactive viewer requests the fixed
-  `hostname` command once per live shell, using a separate non-PTY channel on that connection.
-  The shell stays usable during the query. Failure, invalid output or a two-second timeout leaves
-  the name out. Secondary windows can get these details through the authenticated operator
-  connection of a compatible persistent local Host. Otherwise they keep the original target.
-  Redirected output and MCP tools alone do not trigger the command.
-  Private connections append `| private`. The bar is independent of `--highlight`, clips to the
-  window width and disappears on exit. Redirected output, `TERM=dumb` and windows smaller than
-  two columns or three rows have no bar. The bar never enters Session history or MCP results.
-  A shared serial attachment requests the opening rate by Session ID over the existing authenticated
+- On a VT-capable output terminal, `serial`, `connect`, `ssh` and `attach` display a full-width
+  blue bar on the bottom row with a blank row above it. A three-row window omits the gap.
+  The first block shows the Session label followed by its short reference, for example
+  `imx6ull  SER-1 | COM8 | 115200`. Without a label, the reference occupies the block once,
+  for example `SSH-1  root@192.0.2.8:22`. Private connections include `private` when it fits.
+  The right-aligned `Ctrl+] Menu` hint disappears in narrow windows. The bar prioritizes the
+  reference and private marker, omits labels and targets that cannot fit in full, and leaves
+  the last column free to avoid wrapping. It is independent of `--highlight`.
+  SSH uses the connected peer IP when available. Secondary windows can request it from a
+  compatible authenticated local Host. Otherwise they keep the original target. The bar
+  does not query the remote hostname or use it as a label.
+  Redirected output, `TERM=dumb` and windows smaller than two columns or three rows have no
+  bar or gap. Both disappear on exit and stay outside Session history and MCP results.
+  A shared serial attachment requests the current settings by Session ID over the existing authenticated
   local operator connection. If unavailable (including remote or older Hosts), the rate is omitted.
   Terminals that ignore scroll margins or programs that take over the screen can disrupt the bar.
-- Pressing `Ctrl+]` enters local escape mode and displays the available escape commands locally;
-  press `Esc` to cancel that local mode without sending a byte. Cancellation reports
-  `[ChannelTerm] Escape cancelled` locally and returns the next input to normal remote forwarding.
+- Press `Ctrl+]` for the [terminal menu](#terminal-menu). Use `Esc` to return locally.
   `Ctrl+] t` toggles this CLI instance's prompt timestamps, which are off by default. The timestamp
   uses local `[HH:MM:SS]` format and appears only before conservatively recognized shell prompts,
   not ordinary output lines. This feedback is not Session output.
@@ -330,21 +568,29 @@ Private connection lifecycle:
   | Remote login | `login: `, `board login: `, `Password: ` (no local password echo) |
   | initramfs recovery | `(initramfs) ` |
   | Interactive GDB | `(gdb) ` (terminal display only) |
-- Unknown or incomplete prompts also remain usable: `serial`, `connect`, `attach`, and `ssh`
-  release pending display bytes on a 50 ms timer, without waiting for remote output or a keypress.
-  Scheduling and a blocked local output writer can delay delivery. Released fragments and subsequent
-  echo remain unstyled until newline; a slowly arriving prompt may therefore receive no timestamp.
-  Both presentation layers use this fallback, preserving bytes and remote ANSI/VT state. Display
-  errors stop the local CLI operation with an error; its existing Session ownership rules apply.
+- `serial`, `connect`, `attach` and `ssh` release incomplete display text after 20 ms without
+  new text or 50 ms from the first pending fragment, whichever comes first. Both timestamping
+  and highlighting share that deadline. Scheduling and a blocked output writer can delay delivery.
+  Recognized prompts still appear immediately. Unknown prompts and their echo pass through unstyled
+  until newline. A slowly arriving prompt may receive no timestamp. A display error stops the
+  local CLI operation under its existing Session ownership rules.
+- Recognized plain boot and network log lines retain their context across idle periods, with
+  up to 128 bytes of previously displayed text for matching. For example, after `DRAM:`,
+  `Starting network ...` or `Rebooting...`, the following size, service result or kernel
+  message can still receive color even after a long pause. The CLI never redraws earlier
+  output. A word or address split by a timed release can remain unstyled. Later complete
+  values on the same line remain eligible for color.
 - The highlighter assigns non-bold semantic colors to status words, boot headings, field names,
   embedded interface/protocol identifiers, addresses, versions, timestamps, numbers, units, quoted
   values, structural `()`, `[]`, and `{}` delimiters, and recognized shell-prompt components. It
   selects TrueColor, 256-color, or 16-color output from local terminal capabilities. `NO_COLOR`
   disables generated colors, `CLICOLOR_FORCE` can force color for a non-terminal destination, and
   ordinary redirected output remains unstyled.
-  Negative words and phrases such as `can't open`, `No such`, `not`, and `disabled` are red.
-  Serial lines ending in repeated carriage returns before a newline (for example, CR CR LF)
-  remain eligible for highlighting; the original line-ending bytes are preserved.
+  Negative phrases such as `can't open`, `No such` and `not started` are red. `No errors found`
+  stays neutral. For Linux `ifconfig` and `ip addr` output, the highlighter recognizes complete
+  MAC, IPv4 and IPv6 addresses, prefix lengths, network fields and interface flags.
+  UTF-8 characters split across reads, repeated carriage returns before a newline (CR CR LF)
+  and LF CR line boundaries retain their original bytes and remain eligible for highlighting.
 - Remote ANSI/VT takes precedence. Escape-containing output is byte-transparent, including sequences
   split across reads. Persistent SGR attributes and the alternate screen keep the attachment in raw
   presentation; semantic highlighting resumes only after remote state is reset and a safe line
@@ -393,12 +639,30 @@ operator commands. Neither changes a board or creates a Session.
 
 ## `ssh`
 
-Open an interactive SSH shell on the shared local Host, or use `--private` for a window-owned connection.
+Run `ssh` or `ssh list` to show known targets without logging in or probing boards.
+`Open` rows show shared Sessions on the default local Host, their references and optional
+labels. `Saved` rows come from local aliases or key bindings without a confirmed open Session. A binding
+and an open Session for the same account, host and port share one row. If the Host snapshot
+is unavailable, the table shows local entries and omits the active count. Private shells
+and login history are excluded.
+
+`KEY` shows the next login's configured key name. An unbound target shows `default` for
+`ChannelTerm_ed25519`. Listing does not open a key file, provision credentials or start a Host.
+Use [list --transport ssh](#list) for explicit Host selection, filters or JSON.
+
+Supply `USER@HOST` or a saved alias to open an interactive shell on the shared local Host, or add `--private` for
+a window-owned connection.
 
 ```bash
+channelterm ssh [list]
+channelterm ssh ALIAS [options]
 channelterm ssh USER@HOST [options]
 channelterm ssh user@host.example --identity /path/to/private-key --port 2222
 ```
+
+Use the [terminal menu](#terminal-menu) to name and save a connection. A saved SSH alias selects
+the exact stored account, host and port. A conflicting `-p` is rejected. An explicit `--label`
+takes precedence over the alias for a new Session.
 
 For a new or reused shared shell, copy the printed `Attach:` command into another terminal.
 It includes the assigned Session reference and the full Host URL, which keeps the selection
@@ -442,7 +706,8 @@ opening, PTY, and shell requests. Time spent answering trust/password prompts is
 cancellation and deadlines remain active. The PTY defaults to `xterm-256color`. Initial dimensions use
 `--cols`/`--rows` when supplied, otherwise the owner's output terminal (or input terminal when
 output is redirected), with an 80-column by 24-row fallback if size querying is unavailable.
-Automatic measurements exclude the connection bar. An explicit initial `--rows` is used as given.
+Automatic measurements exclude the connection bar and its blank row when present.
+An explicit initial `--rows` is used as given.
 Only the foreground `ssh` terminal controls subsequent PTY resizing; secondary `attach` windows
 do not send size requests. Explicit dimensions apply initially and remain until the owner's
 local size changes, at which point both dimensions follow that terminal. Without a local terminal,
@@ -454,15 +719,18 @@ ssh-agent, ssh_config, keyboard-interactive authentication, and arbitrary
 SSH exec are not supported. Dedicated file operations use `sftp` or `scp`, described below.
 A server offering only keyboard-interactive requires a different client.
 
-Default SSH and serial windows share the authenticated Host at `127.0.0.1:37099/mcp`. The first
+SSH and serial windows share the configured Host (initially `127.0.0.1:37099/mcp`). The first
 window can start it. `Ctrl+] q` or input EOF detaches the window. `channelterm close SESSION`
 closes just that Session on the selected Host. See [local Host management](#local-host-management).
-`ssh --private` opens a window-owned shell with no MCP access. An explicit, nondefault loopback
+`ssh --private` opens a window-owned shell with no MCP access. When the remote shell exits,
+the CLI displays remaining output, including an unterminated last line. A remote status of
+zero succeeds without a detach message. Nonzero or missing status, connection failures and
+output errors still fail the command. An explicit, nondefault loopback
 `--listen` creates a dedicated Host for the lifetime of the opening command. `--private` and
 `--listen` are mutually exclusive. See [MCP SSH opening](mcp-tools.md#terminal_open_ssh).
 
-For `ssh`, `--endpoint [PORT]` selects the authenticated local MCP Host. Omitting the flag,
-using it bare, or selecting port 37099 uses the default Host and its normal startup policy.
+For `ssh`, `--endpoint [PORT]` selects the authenticated local MCP Host. An omitted or bare
+flag selects the configured Host. Only that endpoint supports on-demand startup.
 `--endpoint 37999` joins an already-running Host at `http://127.0.0.1:37999/mcp`; setup,
 terminal I/O and resize use the same Host. Before requesting a login, the CLI authenticates
 the local control connection and initializes MCP at the selected URL. A failed check leaves
@@ -649,14 +917,11 @@ cancellation confirmation rather than writing to the Session. Entering that tran
 discarded before `terminal_write` and produce
 `[ChannelTerm] Input ignored during file transfer. Ctrl+C to cancel.` at most once per transfer.
 Completion, failure, or cancellation resets that local hint state, so normal input resumes and a
-later transfer can show it again. Pressing `Ctrl+]` enters local escape mode and displays the
-available escape commands locally; press `Esc` to cancel that local mode without sending a byte.
-Cancellation reports `[ChannelTerm] Escape cancelled` locally and returns the next input to normal
-remote forwarding. Local status output resets the prompt presentation boundary, so later prompts
+later transfer can show it again. Press `Ctrl+]` for the [terminal menu](#terminal-menu).
+Local status output resets the prompt presentation boundary, so later prompts
 remain eligible for timestamps and highlighting. `Ctrl+] t` toggles local-only prompt timestamps for
 this attachment, off by default; it does not change the shared Session or MCP output. `Ctrl+] f`
-opens a local file-transfer menu with a `Select:` prompt. Press `s` or `r` once to choose send or
-receive immediately; the key is echoed locally after `Select:` and no Enter is needed. Invalid keys
+opens the Files page. Press `s` or `r` once to choose send or receive without Enter. Invalid keys
 and menu `Esc` remain local. Send defaults to POSIX `/tmp/cterm/user-files/<local-basename>` and
 receive defaults to local `./<remote-basename>`. During an active shortcut transfer, `Ctrl+C` starts
 a new line and prints the untimestamped prompt `[ChannelTerm] Cancel file transfer? [y/N]:`. The
@@ -700,6 +965,9 @@ per-user token automatically. Set `CHANNELTERM_HTTP_AUTH_TOKEN` for a Host or bu
 that must use an explicitly supplied token, including a remote endpoint. The value must not contain
 whitespace. External clients must send `Authorization: Bearer <token>` themselves. Built-in clients
 refuse cross-origin redirects rather than forwarding the credential to another origin.
+When a built-in client reports an HTTP `401` during MCP connection setup, it
+identifies the endpoint and suggests checking the Bearer token. See
+[HTTP 401 troubleshooting](../getting-started/mcp-server.md#troubleshoot-http-401).
 
 ## `events`
 
@@ -711,8 +979,8 @@ channelterm events SESSION [--endpoint URL] [--max-events N]
 ```
 
 The command writes one JSON event per line to standard output. It first returns retained events,
-then waits for later events with a private event cursor until interrupted. `--endpoint` defaults to
-`http://127.0.0.1:37099/mcp`; `--max-events` defaults to 128 and must be positive. An overflow
+then waits for later events with a private event cursor until interrupted. `--endpoint` uses the configured Host
+(initially `http://127.0.0.1:37099/mcp`). `--max-events` defaults to 128 and must be positive. An overflow
 marker line with `dropped: true` means the observer fell behind the bounded event retention window;
 continue from its `next` cursor.
 
@@ -735,7 +1003,7 @@ channelterm file receive REMOTE_PATH LOCAL_PATH [--session SESSION] [--endpoint 
 
 `--session` accepts a short reference such as `SER-1` or an opaque Session ID. It may be omitted
 only when the selected Host has exactly one open Session. No open Session is an error; multiple open
-Sessions require an explicit selection. `--endpoint` defaults to `http://127.0.0.1:37099/mcp`. When
+Sessions require an explicit selection. `--endpoint` uses the configured Host (initially `http://127.0.0.1:37099/mcp`). When
 `file send` omits `REMOTE_PATH`, its command-oriented default is
 `/tmp/cterm/mcp-files/<local-basename>`. An explicit remote path remains authoritative.
 
@@ -820,7 +1088,19 @@ mismatch, and cancellation. See the focused
 
 ## `list`
 
-Purpose: combine local serial discovery, saved profiles, and an optional MCP Session snapshot
+Use `cterm list -i` or `cterm list --interactive` to manage live Sessions on the
+configured local Host. Supply `--endpoint ADDRESS` for another managed local Host.
+The alternate screen refreshes every second. Up/Down selects, Enter attaches,
+`Ctrl+] q` returns to the list, `k` toggles Keep, `x` reviews close for everyone,
+`y` confirms, `n` cancels, `r` refreshes and `q` exits. The list itself never starts
+a Host. Use a terminal of at least 48 columns and 8 rows. Interactive mode accepts
+`--transport` and `--kind session` but cannot be combined with static output options.
+
+If Enter shows `Upgrade and restart Host after sessions end.`, the CLI cannot
+verify the Host's identity for attachment. Finish active work before upgrading and restarting it,
+then reopen `cterm list -i`. Restarting the Host disconnects its Sessions.
+
+The default listing combines local serial discovery, saved profiles, and an optional MCP Session snapshot
 without opening a port or changing configuration.
 
 ```text
@@ -831,7 +1111,7 @@ channelterm list [--transport NAME] [--kind KIND] [options]
 | --- | --- | --- |
 | `--transport` | all | Comma-separated names; unsupported names match no local source. |
 | `--kind` | all | Comma-separated `device`, `profile`, or `session`; unknown kinds are errors. |
-| `--endpoint` | `http://127.0.0.1:37099/mcp` | MCP HTTP source for active Sessions. |
+| `--endpoint` | Configured Host (initially `http://127.0.0.1:37099/mcp`) | MCP HTTP source for active Sessions. |
 | `--config` | default path | Existing TOML file used for profile rows. It is never created by `list`. |
 | `--json` | false | Emit one indented JSON result object with all available fields. |
 | `--long`, `-l` | false | Add opaque Session IDs to the text table. It does not change JSON. |
@@ -856,7 +1136,7 @@ presentation-oriented.
 
 With SSH as the only transport filter, `channelterm list --transport ssh` shows two columns,
 `SSH TARGET` and `KEY`. Each exact account, host and port appears once, combining shared SSH
-Sessions on the selected Host with destinations in the local configuration's `[ssh.bindings]`.
+Sessions on the selected Host with local `[ssh.aliases]` and `[ssh.bindings]` destinations.
 The key name is the local choice for the next login: the bound name or `ChannelTerm_ed25519`.
 The command reads no key files. A password or explicit `-i` used for a previous login does
 not change that choice. Private Sessions and login history are outside the inventory.
@@ -890,20 +1170,22 @@ Purpose: start a long-running MCP server and own its Session Manager and Device 
 process lifetime.
 
 ```text
+channelterm mcp --transport stdio --shared [--endpoint ADDRESS]
 channelterm mcp [--transport stdio|http] [--listen ADDRESS] [--path PATH] [--connection-policy ask|auto|deny]
 ```
 
 | Option | Default | Accepted values and effect |
 | --- | --- | --- |
+| `--shared` | off | Forward stdio calls to a running local HTTP Host. [host_start](mcp-tools.md#host_start) requires approval for each launch. Only `--endpoint` and `--transport stdio` can accompany it. |
 | `--transport` | `stdio` | `stdio` or `http`. |
 | `--listen` | `127.0.0.1:37099` | TCP listen address used only in HTTP mode. |
-| `--path` | `/mcp` | HTTP handler path; must start with `/`. |
+| `--path` | `/mcp` | Literal HTTP path starting with `/`. Avoid the reserved control route. Wildcards, braces, query strings, fragments, malformed escapes, repeated slashes and dot segments are rejected. |
 | `--connection-policy` | configuration, then `ask` | Explicit `ask`, `auto`, or `deny` override. |
 
-Startup loads or creates `config.toml` and `state.json`, starts serial discovery, registers tools,
-and then serves until cancellation or client/process termination. Stdio writes no status text to
+Outside shared proxy mode, startup loads or creates `config.toml` and `state.json`, starts serial discovery, registers tools,
+and serves until shutdown, automatic idle exit or client/process termination. Stdio writes no status text to
 stdout. HTTP writes its effective endpoint to stderr and warns when the bound address is not
-loopback. HTTP requires the configured Bearer token. The default background Host survives CLI detachment.
+loopback. HTTP requires the configured Bearer token. See [idle expiry after detach](#local-host-management).
 Use `channelterm mcp --stop` to stop it.
 
 ```powershell

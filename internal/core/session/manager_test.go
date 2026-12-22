@@ -86,6 +86,39 @@ func TestManagerListInfoReturnsFixedMetadata(t *testing.T) {
 	}
 }
 
+func TestManagerSetLabelKeepsIdentityAndChecksShutdownReview(t *testing.T) {
+	manager := NewManager()
+	defer manager.Close()
+	terminal, err := New("id", newFakeTransport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := terminal.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.RegisterWithMetadata(terminal, SessionMetadata{Transport: "serial", Endpoint: "COM4"}); err != nil {
+		t.Fatal(err)
+	}
+	previous := manager.ListInfo()[0]
+	if manager.SetLabel(previous.Metadata.Reference, previous.Metadata.Reference, "wrong") || manager.SetLabel(previous.ID, "SER-2", "wrong") {
+		t.Fatal("accepted stale identity")
+	}
+	if !manager.SetLabel(previous.ID, previous.Metadata.Reference, "lab") {
+		t.Fatal("rename failed")
+	}
+	if manager.BeginShutdown(map[string]SessionMetadata{previous.ID: previous.Metadata}) {
+		t.Fatal("accepted stale shutdown review")
+	}
+	current := manager.ListInfo()[0]
+	previous.Metadata.Label = "lab"
+	if current != previous {
+		t.Fatalf("changed identity: %+v", current)
+	}
+	if !manager.BeginShutdown(map[string]SessionMetadata{current.ID: current.Metadata}) || manager.SetLabel(current.ID, current.Metadata.Reference, "late") {
+		t.Fatal("rename crossed shutdown")
+	}
+}
+
 func TestManagerReferencesUseTransportPrefixesAndAreNotReused(t *testing.T) {
 	manager := NewManager()
 	for _, entry := range []struct {

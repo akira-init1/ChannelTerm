@@ -1,6 +1,11 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **讓 AI 幫你除錯開發板，你始終在同一個終端機裡。**
 
@@ -9,81 +14,53 @@ ChannelTerm 讓你與 AI 用戶端共享真實的序列埠或 SSH 終端機：�
 > 本文是繁體中文入口。行為、參數與相容性以英文 [README](README.md)、目前原始碼及
 > `channelterm --help` 為準。
 
-[安裝與解除安裝](#安裝與解除安裝) · [快速開始](#快速開始) · [連接 AI 用戶端（選用）](#連接-ai-用戶端選用) · [同時為兩塊開發板除錯](#同時為兩塊開發板除錯) · [檔案傳輸](#檔案傳輸) · [使用 GDB 遠端除錯](#使用-gdb-遠端除錯)
+[示範](#demos) · [安裝與解除安裝](#安裝與解除安裝) · [快速開始](#快速開始) · [⭐ 連接 AI 用戶端](#ai-client) · [多板同時除錯（單一 Host）](#多板同時除錯單一-host) · [多板隔離除錯（多個 Host）](#多板隔離除錯多個-host) · [檔案傳輸](#檔案傳輸) · [使用 GDB 遠端除錯](#使用-gdb-遠端除錯)
 
-## 為什麼使用 ChannelTerm？
+<a id="demos"></a>
 
-一個 Host 管理四台裝置的五個獨立工作階段。你可以讓裝置 A 的序列埠主控台（`SER-1`）保持開啟，同時與 AI 共用該裝置的 SSH 工作階段（`SSH-1`）。
+## 與 AI 共用終端機
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+兩段示範均在原生終端機中重播範例資料。標有 `AI` 的指令由 AI 發出，你在提示字元後輸入自己的指令。
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### 從序列埠切換到 SSH · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. 連接 `COM4`，AI 用 `uname -m` 查詢處理器架構，你接著輸入 `hostname` 查看主機名稱。
+2. 按 `Ctrl+]` 再按 `q` 離開序列埠工作階段。看到 `Detached.` 後，在同一個 PowerShell 視窗透過 SSH 連線到這塊板子。
+3. AI 檢查網路介面 `eth0` 的狀態，你接著查詢 IPv4 位址。底部狀態列的工作階段編號從 `SER-1` 變為 `SSH-1`。
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="從序列埠切換到 SSH · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### 排查攝影機驅動程式異常 · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. 透過序列埠將診斷指令碼 `probe.sh` 上傳到開發板。
+2. AI 執行指令碼，發現 IMX219 晶片 ID 讀取失敗，再檢查驅動程式的繫結狀態。指令輸出 `unbound`，表示驅動程式尚未繫結。
+3. 將 `probe.log` 下載到本機。上傳和下載後各有一次 `MATCH`，表示該次傳輸兩端檔案的 SHA-256 一致。
 
-各用戶端獨立讀取輸出，AI 的讀取不會消耗你正在看的資料。ChannelTerm 會在已連接終端機中顯示 AI 的終端機寫入；外部除錯器輸出的[顯示範圍](#使用-gdb-遠端除錯)另有說明。
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="排查攝影機驅動程式異常 · VS Code × i.MX 95"></a>
+</p>
 
-## 支援的能力
-
-- **除錯 Linux 程式**：支援託管 GDB、序列埠橋接或網路 GDB 流程。
-- **傳輸檔案**：透過共享序列埠 Session 傳輸並驗證 SHA-256，也可使用獨立的 SFTP/SCP 連線。
-- **[同時為多塊開發板除錯](#同時為兩塊開發板除錯)**，用不同連接埠的本機 MCP Host 分開管理各專案的序列埠和 SSH 工作階段。
-- 透過一套 Skills 在多個 Host 之間[選擇目標裝置](#ai-如何選擇裝置)。
-
-對於短暫的啟動視窗，可由 Host 中斷 U-Boot 並確認提示符。排查失敗時可匯出診斷 ZIP，按需包含原始位元組。[U-Boot 與診斷操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
-
-## 共用終端機實際範例（Serial / SSH）
-
-在這個範例中，AI 在閒置的 Bash 提示字元下執行 `uname -m` 查詢開發板的處理器架構。命令執行完畢、寫入租約釋放後，你可以在同一個終端機輸入 `hostname` 查看主機名稱。
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>AI 指令的顯示方式與 shell 歷程記錄</summary>
 
 實際輸出取決於裝置。CLI 根據工作階段事件在本機顯示 `AI` 活動區塊。此區塊不會寫入裝置的位元組串流或已儲存的終端機輸出。
 
 在閒置的 Bash 提示字元下，`terminal_exec` 不會將 AI 執行的命令寫入目前 shell 的歷程記錄。傳送原始按鍵或操作互動式程式時，`terminal_write` 會保留裝置原有的回顯與歷程記錄行為。
+
+</details>
+
+## 核心功能
+
+| 工作 | 可以做什麼 |
+| --- | --- |
+| [Linux 程式除錯](#使用-gdb-遠端除錯) | 使用受管 GDB、序列埠橋接或網路 GDB 進行除錯。 |
+| [核心診斷](#ai-client) | 透過 [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) 排查開機失敗、驅動程式異常和核心當機。 |
+| [檔案傳輸](#檔案傳輸) | 透過序列埠傳輸並驗證 SHA-256，或使用獨立的 SFTP/SCP 連線。 |
+| [多板除錯](#多板隔離除錯多個-host) | 為每塊板子分配獨立的本機 MCP Host，用一套 [Skills](#ai-如何選擇裝置) 在多個 Host 之間選擇目標裝置。 |
+
+對於短暫的啟動視窗，可由 Host 中斷 U-Boot 並確認提示符。排查失敗時可匯出診斷 ZIP，按需包含原始位元組。[U-Boot 與診斷操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
 
 ## 安裝與解除安裝
 
@@ -96,7 +73,7 @@ root@board:~#
 | Linux | 核心 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-表中的[最低版本](docs/development/building-and-testing.md#minimum-host-os-versions)適用於執行 ChannelTerm v0.5.0 的電腦。透過序列埠或 SSH 連線的開發板可以使用其他系統。
+上表列出使用 Go 1.26.x 建置的 ChannelTerm 對本機系統的[最低需求](docs/development/building-and-testing.md#minimum-host-os-versions)。開發板可以執行其他作業系統。
 
 ### 下載
 
@@ -146,7 +123,13 @@ cterm uninstall --purge
 
 ## 快速開始
 
-序列埠和 SSH 任選一種，首次連線時會視需要啟動本機預設 Host。執行 `cterm list` 查看序列埠、已儲存的設定和目前的工作階段。
+選擇序列埠或 SSH。連線時會視需要啟動本機預設 Host。
+
+| 命令 | 在終端機中查看 |
+| --- | --- |
+| `cterm serial list` | 偵測到的序列埠和已儲存的序列埠設定 |
+| `cterm ssh list` | 連線中的 SSH 工作階段和已儲存的目標 |
+| `cterm list` | 本機裝置、已儲存的設定和目前的工作階段 |
 
 ### 序列埠
 
@@ -158,10 +141,10 @@ cterm uninstall --purge
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-按 `Ctrl+] q` 離開目前視窗，再用 `cterm serial imx6ull` 加入原工作階段或重新連線。儲存別名不會變更 `default`。僅供本機目前視窗使用時可加上 `--private`。
+按 `Ctrl+] q` 離開目前視窗。執行 `cterm serial` 查看本機偵測到的序列埠和已儲存的別名，再用 `cterm serial imx6ull` 加入原工作階段或重新連線。若要單獨使用空閒的序列埠，可加上 `--private`。
 
 ```text
-SER-1 | imx6ull | COM8 | 115200
+imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 ```
 
 ### SSH
@@ -172,13 +155,39 @@ SER-1 | imx6ull | COM8 | 115200
 cterm ssh root@192.0.2.8
 ```
 
-在相容的終端機中，輸出會在固定底欄上方捲動。登入後 ChannelTerm 會透過 `hostname` 取得主機名稱，失敗時省略主機名稱。
+在相容的終端機中，輸出會在固定底欄上方捲動。
 
 ```text
-SSH-1 | root@192.0.2.8:22 | imx6ull
+SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
 
+使用 `--label imx6ull` 可以在工作階段編號前顯示別名。若要用別名重新連線，按 `Ctrl+] s` 將這個 SSH 連線儲存為 `imx6ull`，下次執行 `cterm ssh imx6ull` 即可。
+
 如需私人連線，請執行 `cterm ssh root@192.0.2.8 --private`，其他用戶端無法加入。
+
+### 離開、保留和重新連線
+
+按 `Ctrl+]` 開啟選單，再按 `q` 離開。
+
+**想把連線留給 Agent？** 先按 `Ctrl+]`，按 `k` 確認顯示 `Keep: On`，再按 `q`。回來後執行 `cterm list -i`，用 ↑↓ 選取工作階段，按 Enter 加入。在清單中按 `k` 切換保留，按 `x` 確認後為所有人關閉，按 `q` 離開清單。
+
+| 目的 | 操作 |
+| --- | --- |
+| 查看目前 Host 仍在執行的原因 | `cterm mcp status` 或 `cterm mcp status --watch` |
+| 查看下次啟動的設定 | `cterm mcp config show` |
+| 只保留目前工作階段，或取消保留 | `cterm keep SER-1` 或 `cterm unkeep SER-1` |
+| 保留 30 秒供重新連線 | `cterm mcp config set idle-timeout 30` |
+| 按需啟動的 Host 上，Agent 新開的工作階段在終端接入前預設閒置 300 秒後回收 | `cterm mcp config set agent-idle-timeout 300` |
+| 一律保留已離開的工作階段 | `cterm mcp config set keep-detached true` |
+| 恢復自動回收（預設） | `cterm mcp config set keep-detached false` |
+| 閒置後立即回收（預設 0 秒） | `cterm mcp config set idle-timeout 0` |
+
+- **v0.5.0** 最後一個視窗離開後，Host 和工作階段仍繼續執行。序列埠仍被占用，SSH 保持連線。
+- **v0.6.0** 隨需啟動的 Host 預設在最後一個視窗離開時立即釋放序列埠或中斷 SSH，沒有其他工作階段或工作時就會結束。有工作時，按 `Ctrl+] q` 會提示你再按 `q` 中斷、按 `k` 保留並離開，或按 `Esc` 取消。直接關閉視窗不會提示，未保留的工作可能中斷。
+
+`idle-timeout` 指工作階段閒置後再等幾秒。`0`（預設）表示立即回收，`30` 表示等 30 秒，期間可重新連線。設定在下次啟動 Host 時生效。手動啟動和系統自動啟動的 Host 會常駐。
+
+[工作階段管理 (`cterm list --interactive`)](docs/reference/cli.md#list) · [回收設定](docs/reference/configuration.md#automatic-host-lifetime)
 
 ### 從另一個終端機加入
 
@@ -193,11 +202,37 @@ cterm attach SSH-1
 
 ```text
 Ctrl+C      將 0x03 傳送到遠端終端
+Ctrl+]      開啟終端機選單
+Ctrl+] b    變更序列埠鮑率，確認後立即生效，不自動儲存
+Ctrl+] e    選擇目前視窗的字元編碼
+Ctrl+] n    只變更目前工作階段的別名
+Ctrl+] s    預覽並將目前的連線儲存至 config.toml
+Ctrl+] k    切換暫時保留
+Ctrl+] x    確認後為所有人關閉工作階段
 Ctrl+] q    離開目前的視窗
 Ctrl+] ?    顯示本機跳脫說明
 ```
 
-## 連接 AI 用戶端（選用）
+連線還沒有別名時，按 `Ctrl+] s`，在 `Alias>` 後輸入 `imx6ull`，按 Enter 預覽。再按 Enter 儲存，或按 Esc 取消。`Modified` 表示目前的設定與已儲存的設定不同，確認差異後按 `y` 更新。[序列埠選單操作範例](docs/getting-started/serial-terminal.md#save-a-connection-from-the-menu)
+
+覆寫設定或變更共用序列埠的鮑率時，按 `y` 確認，按 Esc 取消，按 Enter 會停留在確認頁。`Unavailable` 表示目前無法核對設定。
+
+### 背景常駐與開機自動啟動
+
+| 模式 | 適用情境 | 啟動方式 |
+| --- | --- | --- |
+| 隨需啟動（預設） | 偶爾偵錯，閒置後自動結束 | 直接連接序列埠或 SSH |
+| 背景常駐 | 現在啟動，關閉終端機後 Agent 仍可連線 | Host 未執行時，執行 `cterm mcp start` |
+| 登入時啟動 | 每次登入電腦後自動啟動 | `cterm mcp autostart enable` |
+| 開機時啟動 | 無人值守，開機後無須登入 | `cterm mcp autostart enable --boot` |
+
+用 `cterm mcp status` 查看執行狀態，用 `cterm mcp stop` 停止 Host 及其所有工作階段。
+
+先執行 `cterm install`，再選一種自動啟動方式。將 `enable` 改為 `status` 可查看設定，改為 `disable` 可取消自動啟動。[開機自動啟動需要管理員權限](docs/reference/cli.md#host-autostart)。
+
+<a id="ai-client"></a>
+
+## ⭐ 連接 AI 用戶端
 
 ```bash
 cterm init --mcp
@@ -205,18 +240,70 @@ cterm init --mcp
 
 按 Enter 選擇預設的 HTTP，再重新載入偵測到的用戶端（Codex、Claude Code、OpenCode 或 Zoo Code）。設定中包含憑證，請勿分享。註冊不會啟動 Host，也不會安裝 Skills。
 
+選擇 `3` 使用共用 stdio。Host 離線時，一般請求只會提示已關閉。需要啟動時，請 Agent 呼叫 `host_start`，並在用戶端確認這一次啟動。若用戶端不支援確認，請在本機執行 `cterm mcp start`。
+
 依需求[安裝 Skills](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)。同一個用戶端連接多個 Host 也只需安裝一套。
 
 | Skill | 用途 |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | 診斷共用序列埠主控台 |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | 尋找 SSH 目標，開啟或重用共用終端機 |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | 用 CLI 傳輸並驗證檔案 |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | 選擇 GDB 除錯方式，為 Linux 程式除錯 |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | 診斷共用序列埠主控台 |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | 尋找 SSH 目標，開啟或重用共用終端機 |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | 用 CLI 傳輸並驗證檔案 |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | 選擇 GDB 除錯方式，為 Linux 程式除錯 |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | 排查 Linux 開機失敗、驅動程式異常與核心當機 |
 
 HTTP Host 預設監聽 `127.0.0.1:37099`，需要權杖驗證。[透過區域網路連線](docs/getting-started/mcp-server.md#listen-on-a-lan)時請使用 TLS 並限制存取。
 
-## 同時為兩塊開發板除錯
+若用戶端顯示 [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401)，請確認所選的 MCP 位址和 Bearer 權杖。
+
+## 多板同時除錯（單一 Host）
+
+一個 Host 管理四台裝置的五個獨立工作階段。你可以讓裝置 A 的序列埠主控台（`SER-1`）保持開啟，同時與 AI 共用該裝置的 SSH 工作階段（`SSH-1`）。
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+各用戶端獨立讀取輸出，AI 的讀取不會消耗你正在看的資料。ChannelTerm 會在已連接終端機中顯示 AI 的終端機寫入；外部除錯器輸出的[顯示範圍](#使用-gdb-遠端除錯)另有說明。
+
+## 多板隔離除錯（多個 Host）
+
+一個 Host 就能同時為多塊開發板除錯。若要依專案分開管理工作階段，可以為每個專案啟動一個本機 MCP Host，分別監聽不同的連接埠。多個 Host 仍可能共用設定和認證資訊，僅靠不同的連接埠無法隔離存取權限。
 
 ```mermaid
 %%{init: {'flowchart': {'wrappingWidth': 320}}}%%
@@ -276,7 +363,7 @@ cterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-執行 `cterm mcp --stop`，選擇 `127.0.0.1:37999`，核對剩餘工作階段後確認。也可直接執行 `cterm mcp --stop --endpoint 37999`，兩者擇一。A 保持連線。`Ctrl+] q` 只離開目前的共用視窗。
+執行 `cterm mcp --stop`，選擇 `127.0.0.1:37999`，核對剩餘工作階段後確認。也可直接執行 `cterm mcp --stop --endpoint 37999`，兩者擇一。A 保持連線。
 
 自動探索僅限可管理的本機 Host。工作階段、編號和歷程各自獨立，同一帳號仍可能共用權杖、金鑰和設定。分開連接埠無法限制裝置存取權。 [本機 Host 管理](docs/reference/cli.md#local-host-management)
 
@@ -303,7 +390,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 命令列指定的 `-i PATH` 優先於目標繫結。兩者都沒有時，ChannelTerm 會使用預設金鑰。如果預設金鑰不存在且伺服器允許密碼登入，本機終端機可以提示輸入密碼。已繫結的金鑰檔案遺失時會直接報錯。
 
-`cterm list --transport ssh` 顯示線上目標、已儲存的繫結及下次登入使用的金鑰。[SSH 登入與主機驗證](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` 顯示線上目標、已儲存的別名、金鑰繫結和下次登入使用的金鑰。[SSH 登入與主機驗證](docs/getting-started/ssh-terminal.md)
 
 ## 檔案傳輸
 
@@ -398,7 +485,9 @@ flowchart LR
 
 ## 設定
 
-`config.toml` 儲存序列埠設定、連線原則和 SSH 金鑰繫結。下例依帳號、主機和連接埠選擇受管理的金鑰，繫結中只記錄金鑰名稱。
+`config.toml` 儲存序列埠設定、連線原則、SSH 別名和金鑰繫結。儲存連線時，ChannelTerm 會依別名記住[目前視窗的字元編碼](docs/reference/configuration.md#connection-aliases)。序列埠和 SSH 即使同名，編碼也會分開儲存。SSH 密碼不會寫入設定檔。
+
+下例依帳號、主機和連接埠選擇受管理的金鑰，繫結中只記錄金鑰名稱。
 
 ```toml
 [ssh.bindings]

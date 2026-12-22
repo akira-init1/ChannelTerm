@@ -1,8 +1,9 @@
 # File Transfer
 
-With [multiple Hosts](mcp-server.md#register-more-than-one-local-host), carry the selected MCP
+For dedicated SFTP/SCP, verify the SSH account, destination and port directly. No MCP Host or
+terminal Session is required. For shared serial transfers with
+[multiple Hosts](mcp-server.md#register-more-than-one-local-host), carry the selected MCP
 connection and opaque Session ID across tools. Confirm the Host URL for CLI commands.
-Check dedicated SFTP/SCP destinations separately.
 
 This guide covers the existing shared-terminal transfer workflow below and
 [dedicated SFTP/SCP connections](#sftp-and-scp-over-ssh).
@@ -121,15 +122,15 @@ Session, Application transfer implementation, 8 KiB streaming, SHA-256 verificat
 
 ```text
 Ctrl+] f
-File transfer:
-  s  Send PC -> Board
-  r  Receive Board -> PC
-  Esc  Cancel
-Select:
+Files
+  [s] Send         Local to remote
+  [r] Receive      Remote to local
+
+  Esc  Back
 ```
 
-Press `s` or `r` once; no Enter is required. Invalid keys remain local, and `Esc` closes only the
-menu. Send prompts for a local path and defaults the board destination to
+Press `s` or `r` once without Enter. Invalid keys remain local. `Esc` returns to the main
+[terminal menu](../reference/cli.md#terminal-menu). Send prompts for a local path and defaults the board destination to
 `/tmp/cterm/user-files/<local-basename>`. Receive prompts for a board path and defaults the local
 destination to `./<remote-basename>` relative to the directory where `attach` started. Board paths
 use POSIX syntax; local paths use the current platform's rules.

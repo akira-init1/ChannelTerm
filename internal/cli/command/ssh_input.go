@@ -18,7 +18,7 @@ import (
 // cancellation joins the worker before local terminal state is restored.
 // At most 256 input batches (normally 4 KiB each) are queued. Overflow ends the
 // connection explicitly instead of silently dropping bytes or growing memory.
-func forwardSSHOwnerInput(ctx context.Context, input io.Reader, terminal attachSession, writeLocal, writeStatus func([]byte) error, toggle func() error, cancel context.CancelFunc, interrupts <-chan os.Signal, stopOwner func()) {
+func forwardSSHOwnerInput(ctx context.Context, input io.Reader, terminal attachSession, writeLocal, writeStatus func([]byte) error, toggle func() error, cancel context.CancelFunc, interrupts <-chan os.Signal, stopOwner func(), menu *terminalMenu) {
 	ctx, stop := context.WithCancel(ctx)
 	var once sync.Once
 	shutdown := func() { once.Do(func() { stop(); cancel(); stopOwner() }) }
@@ -71,6 +71,7 @@ func forwardSSHOwnerInput(ctx context.Context, input io.Reader, terminal attachS
 		return runAttachShortcutFileTransfer(ctx, terminal, output, cancelRequested, direction, first, second)
 	}
 	d := newAttachInputDispatcherWithPumpAndInterrupts(ctx, &pump, terminal, writeLocal, toggle, shutdown, runner, interrupts)
+	d.menu = menu
 	d.writeStatus = writeStatus
 	d.writeRemote = func(data []byte) error {
 		if err := ctx.Err(); err != nil {

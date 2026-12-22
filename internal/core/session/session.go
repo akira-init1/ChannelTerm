@@ -184,10 +184,21 @@ type Session interface {
 type Option func(*config) error
 
 type config struct {
+	drainOutput                bool
 	receiveBufferCapacity      int
 	activityBufferCapacity     int
 	activityBufferByteCapacity int
 	eventBufferCapacity        int
+}
+
+// WithOutputDrain leaves a terminated reader's bounded output available to
+// ReadOutput until the owner calls Close. Use only with a dedicated owner
+// that always closes its Session or Manager, even if reading fails.
+func WithOutputDrain() Option {
+	return func(cfg *config) error {
+		cfg.drainOutput = true
+		return nil
+	}
 }
 
 // WithReceiveBufferCapacity sets the fixed number of output bytes retained by
@@ -270,14 +281,14 @@ type Core struct {
 	managerDone     chan struct{}
 	managerDoneOnce sync.Once
 	reapByManager   bool
+	drainOutput     bool
 }
 
 // New creates a Core in StateNew with a fixed-capacity receive buffer.
 //
 // id becomes the stable Session identifier and Manager registration key. source
 // is used once by Connect to establish the Channel that Core owns until Close.
-// options may change the default receive-output, activity-event count, activity
-// payload byte, or structured event capacity.
+// Options control buffer capacities and ownership of the final output drain.
 func New(id string, source transport.Transport, options ...Option) (*Core, error) {
 	if id == "" {
 		return nil, ErrInvalidID
@@ -314,6 +325,7 @@ func New(id string, source transport.Transport, options ...Option) (*Core, error
 	}
 	return &Core{
 		id:          id,
+		drainOutput: cfg.drainOutput,
 		transport:   source,
 		receive:     receive,
 		activity:    activity,
@@ -425,8 +437,12 @@ func isNilChannel(stream channel.Channel) bool {
 // if no output is available. A slow consumer receives Dropped=true and resumes
 // from the oldest retained byte after the Ring Buffer overwrites its requested
 // cursor. ReadOutput does not copy more than maxBytes into the returned chunk.
+// WithOutputDrain also permits cursor reads after the reader ends, up to Close.
 func (s *Core) ReadOutput(ctx context.Context, next OutputCursor, maxBytes int) (OutputChunk, error) {
-	if !s.isOpen() {
+	s.mu.Lock()
+	readable := s.state == StateOpen || (s.drainOutput && s.state == StateFailed && s.readerDone != nil)
+	s.mu.Unlock()
+	if !readable {
 		return OutputChunk{}, ErrNotOpen
 	}
 	return s.receive.readOutput(ctx, next, maxBytes)
@@ -596,8 +612,8 @@ func (s *Core) isOpen() bool {
 // without adding Manager ownership concerns to the public Session contract.
 func (s *Core) managerLifecycleDone() <-chan struct{} { return s.managerDone }
 
-// managerShouldReap reports whether an asynchronous Channel reader failure,
-// rather than explicit cleanup, ended the Session.
+// managerShouldReap reports whether Manager owns cleanup after the reader
+// ends. An explicit Close or an owner draining output needs no auto-reap.
 func (s *Core) managerShouldReap() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -647,7 +663,9 @@ func (s *Core) handleReadError(err error) {
 	closing := s.state == StateClosing || s.state == StateClosed
 	if !closing {
 		s.state = StateFailed
-		s.reapByManager = true
+		// A dedicated owner may still need to consume bytes before the
+		// terminal error. Its explicit Close releases the same buffers.
+		s.reapByManager = !s.drainOutput
 	}
 	s.mu.Unlock()
 

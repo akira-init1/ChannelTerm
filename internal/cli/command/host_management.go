@@ -26,6 +26,7 @@ type hostSession struct {
 }
 
 type hostView struct {
+	Runtime  *hostRuntimeInfo
 	Record   hostRecord
 	Sessions []hostSession
 }
@@ -94,11 +95,23 @@ func manageHostRequest(a *app.Application, r hostRecord, req sshSetupMessage) ss
 }
 
 func runClose(ctx context.Context, args []string, input io.Reader, out io.Writer) error {
-	fs := flag.NewFlagSet("close", flag.ContinueOnError)
+	return runSessionCommand(ctx, "close", args, input, out)
+}
+
+func runSessionCommand(ctx context.Context, action string, args []string, input io.Reader, out io.Writer) error {
+	fs := flag.NewFlagSet(action, flag.ContinueOnError)
 	fs.SetOutput(out)
 	endpoint := hostEndpointFlag(fs, "local Host to manage")
 	fs.Usage = func() {
-		fmt.Fprintln(out, "Usage: channelterm close SESSION [--endpoint ADDRESS]")
+		fmt.Fprintf(out, "Usage: channelterm %s SESSION [--endpoint ADDRESS]\n", action)
+		if action != "close" {
+			fmt.Fprintln(out, "Set or clear temporary retention for one open Session on the selected local Host.")
+			if action == "unkeep" {
+				fmt.Fprintln(out, "After the last window leaves, removing Keep at zero delay can interrupt active work immediately.")
+			}
+			fs.PrintDefaults()
+			return
+		}
 		fmt.Fprintln(out, "Close one shared Session for all its clients. Specify the Host in scripts with multiple Hosts.")
 		fs.PrintDefaults()
 	}
@@ -112,7 +125,22 @@ func runClose(ctx context.Context, args []string, input io.Reader, out io.Writer
 		return err
 	}
 	if fs.NArg() != 1 || strings.TrimSpace(fs.Arg(0)) == "" {
-		return errors.New("close requires one shared Session ID or reference")
+		return errors.New(action + " requires one shared Session ID or reference")
+	}
+	if action != "close" {
+		view, err := inspectHost(ctx, *endpoint)
+		if err != nil {
+			return err
+		}
+		item, ok := view.match(strings.TrimSpace(fs.Arg(0)))
+		if !ok {
+			return errors.New("Session not found on selected Host")
+		}
+		if err := changeSession(ctx, view, item.ID, action); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "%s  Keep %s\n", item.description(), onOff(action == "keep"))
+		return nil
 	}
 	return manageLocalHost(ctx, strings.TrimSpace(fs.Arg(0)), *endpoint, flagWasProvided(fs, "endpoint"), input, out)
 }
@@ -181,7 +209,7 @@ func selectHost(hosts []hostView, target string, explicit bool, discoveryErr err
 	if len(choices) == 0 {
 		return empty, fmt.Errorf("shared Session %q not found on the selected Host(s); check channelterm list --kind session", target)
 	}
-	confirm := !explicit && (len(hosts) > 1 || hosts[0].Record.endpoint() != defaultMCPEndpoint)
+	confirm := !explicit && (len(hosts) > 1 || hosts[0].Record.endpoint() != configuredHostEndpoint())
 	if confirm && ask == nil {
 		return empty, errors.New(retry)
 	}
@@ -255,5 +283,16 @@ func manageLocalHost(ctx context.Context, target, endpoint string, explicit bool
 		return fmt.Errorf("could not confirm operation on %s; recheck the Host before retrying: %w", selected.Record.endpoint(), err)
 	}
 	_, err = fmt.Fprintln(out, message)
+	return err
+}
+
+// changeSession uses the reviewed instance and opaque ID, never a row number.
+func changeSession(ctx context.Context, v hostView, id, action string) error {
+	item, ok := v.match(id)
+	if !ok || item.ID != id || (action != "keep" && action != "unkeep" && action != "close") {
+		return errors.New("invalid Session selection")
+	}
+	req := sshSetupMessage{Kind: "host-" + action, MCPPath: v.Record.Path, View: &v, SessionID: id}
+	_, err := localHostRequest(ctx, v.Record.Address, req)
 	return err
 }

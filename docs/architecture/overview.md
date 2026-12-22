@@ -33,11 +33,16 @@ Archives live in bounded Host memory, with no new listener or Session protocol-s
 
 `cmd/channelterm` is the composition root. It creates process cancellation and passes standard
 streams to `internal/cli/command`. The CLI owns argument syntax, status text, raw console mode,
-escape commands, highlighting, HTTP host setup, and MCP client attachment.
+escape commands, terminal capabilities, HTTP host setup, and MCP client attachment.
+It selects display options and drives one `internal/presentation` pipeline per attachment.
+The display package can use Session event and cursor types. Core and MCP have no dependency on
+the display package. [Terminal output](data-flow.md) describes where display processing occurs.
 
 `internal/install` is an adapter-side operating-system integration boundary. It installs the
 currently running executable for one user, owns the `cterm` command alias and any PATH entry it
-adds, and records that ownership in a platform-local manifest. It reuses `internal/core/config` to
+adds, and records that ownership in a platform-local manifest. It manages opt-in
+login and boot registrations and checks ownership before removing them.
+It reuses `internal/core/config` to
 initialize or purge known configuration files, but it does not define configuration semantics and
 does not participate in terminal runtime data flow.
 

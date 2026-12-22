@@ -28,6 +28,7 @@ import (
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	serialtransport "github.com/akira-init1/ChannelTerm/internal/core/transport/serial"
+	"github.com/akira-init1/ChannelTerm/internal/mcp"
 	protocol "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -41,10 +42,8 @@ var (
 	ErrAttachedSessionNotFound = errors.New("attached session not found")
 )
 
-// attachSession is the CLI-facing view of a Session managed by another process.
-//
-// Close only releases the MCP client connection. It never closes the remote
-// Session, whose lifecycle remains owned by the MCP host's Manager.
+// attachSession is the CLI-facing view of a shared or privately owned Session.
+// Close releases the attachment. The owning Manager closes the Session.
 type attachSession interface {
 	ReadRecent(context.Context, int) (session.OutputChunk, error)
 	ReadOutput(context.Context, session.OutputCursor, int) (session.OutputChunk, error)
@@ -78,14 +77,15 @@ type attachSessionFactory func(context.Context, string, string) (attachSession, 
 // existing MCP terminal tools. The remote Manager continues to own the actual
 // Session and its single Transport reader.
 type mcpAttachSession struct {
-	id            string
-	listed        mcpListedSession
-	sshPeerIP     string
-	client        *protocol.ClientSession
-	leaseOwner    string
-	transferID    string
-	attached      bool
-	temporaryHost bool
+	id         string
+	listed     mcpListedSession
+	sshPeerIP  string
+	client     *protocol.ClientSession
+	leaseOwner string
+	transferID string
+	attached   bool
+	host       mcpHostInfo
+	management *hostView
 	// fileTransferPresentationMu protects the transfer goroutine's local-owner
 	// state from the concurrent structured-event observer.
 	fileTransferPresentationMu    sync.RWMutex
@@ -93,7 +93,7 @@ type mcpAttachSession struct {
 	presentation                  *fileTransferPresentation
 }
 
-func (s *mcpAttachSession) usesTemporaryHost() bool { return s.temporaryHost }
+func (s *mcpAttachSession) usesTemporaryHost() bool { return s.host.temporary }
 
 // newMCPAttachSession connects to an MCP HTTP host and verifies that id is
 // currently registered there. endpoint must be the complete Streamable HTTP
@@ -107,11 +107,11 @@ func newMCPAttachSession(ctx context.Context, endpoint, id string) (attachSessio
 	if endpoint == "" {
 		return nil, errors.New("MCP endpoint is required")
 	}
-	remote, temporaryHost, err := connectMCPClient(ctx, endpoint)
+	remote, host, err := connectMCPClient(ctx, endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("connect MCP endpoint %q: %w", endpoint, err)
 	}
-	attached := &mcpAttachSession{client: remote, temporaryHost: temporaryHost}
+	attached := &mcpAttachSession{client: remote, host: host}
 	return attached.attach(ctx, id)
 }
 
@@ -132,6 +132,52 @@ func (s *mcpAttachSession) attach(ctx context.Context, id string) (_ attachSessi
 	}
 	s.attached = true
 	return s, nil
+}
+
+// registerTerminal binds the interactive window to the Host that answered MCP.
+// Temporary and unmanaged servers don't advertise a local Host instance.
+func (s *mcpAttachSession) registerTerminal(ctx context.Context, endpoint string) (net.Conn, error) {
+	if s.host.instance == "" {
+		return nil, nil
+	}
+	host, err := localSSHHostEndpoint(endpoint)
+	if err != nil {
+		return nil, errors.New("use the managed Host's loopback HTTP address and MCP path")
+	}
+	req := sshSetupMessage{
+		Kind: "host-terminal", MCPPath: host.EscapedPath(),
+		SessionID: s.listed.ID, ExpectedInstance: s.host.instance,
+	}
+	reply, conn, err := openHostRequest(ctx, host.Host, req)
+	if err != nil {
+		// Older managed Hosts support host-info but not host-terminal. Only
+		// a verified snapshot of the same instance can establish that case.
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		view, checkErr := inspectHost(ctx, endpoint)
+		if checkErr == nil && s.legacyTerminalHost(view) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if reply.View == nil || reply.View.Record.Instance != s.host.instance || reply.View.Runtime == nil ||
+		reply.View.Runtime.Usage[s.listed.ID].Terminals < 1 {
+		_ = conn.Close()
+		return nil, errors.New("Host changed or did not confirm the terminal")
+	}
+	s.management = reply.View
+	return conn, nil
+}
+
+// Hosts predating terminal registration may still report Host-level timers.
+// Tracking Hosts always include usage, even when the map is empty.
+func (s *mcpAttachSession) legacyTerminalHost(view hostView) bool {
+	if view.Record.Instance != s.host.instance || (view.Runtime != nil && view.Runtime.Usage != nil) {
+		return false
+	}
+	item, ok := view.match(s.listed.ID)
+	return ok && item.ID == s.listed.ID
 }
 
 // runAttach is the unified user terminal entry point. A Session ID or short
@@ -158,14 +204,14 @@ func runAttachSession(ctx context.Context, args []string, input io.Reader, outpu
 }
 
 func runAttachSessionWithInterrupts(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal) error {
-	return runAttachSessionWithInputEnd(ctx, args, input, output, newAttach, interrupts, nil)
+	return runAttachSessionWithInputEnd(ctx, args, input, output, newAttach, interrupts, nil, "", "")
 }
 
 // runAttachSessionWithInputEnd lets a foreground Host owner close its lifetime
 // when local input ends. Ordinary attachments pass nil and retain their existing
 // behavior. Owner shutdown cancels the remote write worker; input EOF does not
 // drain queued input before the Host and its Sessions are closed.
-func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal, onInputEnd func()) (err error) {
+func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.Reader, output io.Writer, newAttach attachSessionFactory, interrupts <-chan os.Signal, onInputEnd func(), profilePath, profileName string) (err error) {
 	flags := flag.NewFlagSet("attach", flag.ContinueOnError)
 	flags.SetOutput(output)
 	endpoint := hostEndpointFlag(flags, "MCP Streamable HTTP endpoint")
@@ -174,6 +220,9 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	shortHelp := flags.Bool("h", false, "show help and exit")
 	flags.Usage = func() {
 		writeAttachTargetUsage(output)
+		fmt.Fprintln(output, "Ctrl+] opens the local menu. Use e for text encoding, n to rename, s to review and save, and Esc to return.")
+		fmt.Fprintln(output, "For serial connections, use b to choose a preset or custom baud rate. On a managed Host, k toggles Keep and x reviews a shared close.")
+		fmt.Fprintln(output, "Press y to apply a shared baud change or overwrite a profile. Esc cancels.")
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "For compatibility, flags may also precede an existing SESSION reference.")
 		flags.PrintDefaults()
@@ -211,11 +260,39 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	if err != nil {
 		return err
 	}
+	// Keep the registration until the final detach event and any confirmed
+	// close have completed. EOF may immediately reclaim the Session.
+	var terminalConn net.Conn
+	defer func() {
+		if terminalConn != nil {
+			_ = terminalConn.Close()
+		}
+	}()
+	var menu *terminalMenu
+	terminalOutput := output
 	defer func() {
 		if closeErr := attached.Close(); closeErr != nil && err == nil {
 			err = fmt.Errorf("detach session %q: %w", sessionID, closeErr)
 		}
+		// Cancel the local read loops before closing the shared channel.
+		if menu != nil && menu.closeRequested.Load() {
+			opCtx, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer stop()
+			if closeErr := changeSession(opCtx, *menu.info.management, menu.info.id, "close"); closeErr != nil {
+				err = errors.Join(err, closeErr)
+			} else {
+				fmt.Fprintln(terminalOutput, "Closed "+menu.info.reference)
+			}
+		}
 	}()
+	// Only interactive attachments hold a terminal registration. File clients
+	// use the same MCP client type, but their work is protected by leases.
+	if client, ok := attached.(*mcpAttachSession); ok {
+		terminalConn, err = client.registerTerminal(ctx, *endpoint)
+		if err != nil {
+			return fmt.Errorf("register terminal for session %q: %w; check mcp status and retry", sessionID, err)
+		}
+	}
 	if err := writeTemporaryHostNotice(output, attached); err != nil {
 		return err
 	}
@@ -234,7 +311,9 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 		if source, ok := attached.(interface {
 			connectionInfo(context.Context, string) connectionInfo
 		}); ok {
-			return source.connectionInfo(ctx, *endpoint)
+			info := source.connectionInfo(ctx, *endpoint)
+			info.configPath = profilePath
+			return info.withEncoding(profileName)
 		}
 		return connectionInfo{}
 	})
@@ -251,29 +330,23 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	var activityWait sync.WaitGroup
 	var eventWait sync.WaitGroup
 	var ownerInputDone chan struct{}
-	defer func() {
+	stopObservers := func() {
 		cancel()
 		if ownerInputDone != nil {
 			<-ownerInputDone
 		}
 		activityWait.Wait()
 		eventWait.Wait()
-	}()
+	}
+	defer stopObservers()
 	var outputMu sync.Mutex
 	lineState := newPresentationLineState()
-	renderTerminal := terminalOutputWriter(output, renderer)
-	writeRenderedTerminal := func(data []byte) error {
-		if err := renderTerminal(data); err != nil {
-			return err
-		}
-		lineState.observe(data)
-		return nil
-	}
-	promptTimestamps := newPromptTimestampRenderer(writeRenderedTerminal, terminalOutputFlusher(renderer), time.Now)
+	stream := newTerminalOutput(output, renderer, lineState, time.Now)
+	menu = newTerminalMenu(output, &outputMu, stream)
 	writeLocalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		if err := promptTimestamps.Flush(); err != nil {
+		if err := stream.Flush(); err != nil {
 			return err
 		}
 		if err := writeAll(output, data); err != nil {
@@ -285,7 +358,7 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	writeLocalStatus := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		if err := promptTimestamps.Flush(); err != nil {
+		if err := stream.Flush(); err != nil {
 			return err
 		}
 		if prefix := lineState.lineStartPrefix(); len(prefix) > 0 {
@@ -309,24 +382,24 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	writeTerminalOutput := func(data []byte) error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		return promptTimestamps.Write(data)
+		return stream.Write(data)
 	}
 	flushTerminalOutput := func() error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		return promptTimestamps.Flush()
+		return stream.Finish()
 	}
 	togglePromptTimestamps := func() error {
 		outputMu.Lock()
 		defer outputMu.Unlock()
-		enabled, err := promptTimestamps.Toggle()
+		enabled, err := stream.Toggle()
 		if err != nil {
 			return err
 		}
 		return writeAll(output, promptTimestampStatusText(enabled))
 	}
 	presentation := newFileTransferPresentation()
-	stopFlush := startPresentationFlush(attachCtx, &outputMu, promptTimestamps, renderer, cancel)
+	stopFlush := startPresentationFlush(attachCtx, &outputMu, stream, cancel)
 	defer func() {
 		if flushErr := stopFlush(); err == nil && flushErr != nil {
 			err = flushErr
@@ -335,15 +408,18 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	if owner, ok := attached.(localFileTransferPresentation); ok {
 		owner.setFileTransferPresentation(presentation)
 	}
-	if onInputEnd != nil {
-		ownerInputDone = make(chan struct{})
-		go func() {
-			defer close(ownerInputDone)
-			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, onInputEnd)
-		}()
-	} else {
-		go forwardAttachInputWithPresentation(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts)
-	}
+	ownerInputDone = make(chan struct{})
+	go func() {
+		defer close(ownerInputDone)
+		if onInputEnd != nil {
+			forwardSSHOwnerInput(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, onInputEnd, menu)
+			return
+		}
+		// EOF has no quit key to cancel the output waits. Let the dispatcher
+		// finish any transfer cancellation before releasing the attachment.
+		defer cancel()
+		forwardAttachInputWithPresentation(attachCtx, input, attached, writeLocalOutput, writeLocalStatus, togglePromptTimestamps, cancel, interrupts, menu)
+	}()
 	events, hasEvents := attached.(attachEventSession)
 	if hasEvents {
 		eventChunk, eventErr := events.ReadRecentEvents(session.DefaultEventBufferCapacity)
@@ -367,20 +443,25 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 		}()
 	}
 
-	activity, err := attached.ReadRecentActivity(attachCtx, 1)
-	if err != nil && !errors.Is(err, context.Canceled) {
-		return fmt.Errorf("read attached session activity: %w", err)
-	}
-	activityCursor := activity.Next
-	activityWait.Add(1)
-	go func() {
-		defer activityWait.Done()
-		forwardAgentActivity(attachCtx, attached, activityCursor, writeLocalOutput)
-	}()
+	// A private shell has no Agent activity or prior attachment. Read from
+	// cursor zero even if it already exited while the display was starting.
+	_, privateSSH := attached.(privateSSHAttachment)
+	var chunk session.OutputChunk
+	if !privateSSH {
+		activity, err := attached.ReadRecentActivity(attachCtx, 1)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			return fmt.Errorf("read attached session activity: %w", err)
+		}
+		activityWait.Add(1)
+		go func() {
+			defer activityWait.Done()
+			forwardAgentActivity(attachCtx, attached, activity.Next, writeLocalOutput)
+		}()
 
-	chunk, err := attached.ReadRecent(attachCtx, session.DefaultAIReadLimit)
-	if err != nil && !errors.Is(err, context.Canceled) {
-		return fmt.Errorf("read attached session output: %w", err)
+		chunk, err = attached.ReadRecent(attachCtx, session.DefaultAIReadLimit)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			return fmt.Errorf("read attached session output: %w", err)
+		}
 	}
 	cursor := chunk.Next
 	lastOutputEndedLine := true
@@ -397,24 +478,33 @@ func runAttachSessionWithInputEnd(ctx context.Context, args []string, input io.R
 	for {
 		chunk, err := attached.ReadOutput(attachCtx, cursor, 32*1024)
 		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				if flushErr := stopFlush(); flushErr != nil {
-					return flushErr
-				}
-				// The Activity observer shares the local Writer. Wait for its context
-				// cancellation before emitting the detach status so local-only blocks
-				// cannot interleave with this final terminal status line.
-				activityWait.Wait()
-				eventWait.Wait()
-				if flushErr := flushTerminalOutput(); flushErr != nil {
-					return fmt.Errorf("flush attached session output: %w", flushErr)
-				}
+			detached := errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+			if privateSSH {
+				// A transport timeout is not a local detach. The shell pipe
+				// reports plain EOF only after a successful remote wait.
+				detached = detached && attachCtx.Err() != nil
+			} else if !detached {
+				return fmt.Errorf("read attached session output: %w", err)
+			}
+			var readErr error
+			if !detached && err != io.EOF {
+				readErr = fmt.Errorf("read attached session output: %w", err)
+			}
+			// No local writer may race the final decoder/highlighter drain.
+			// Preserve remote failures even if displaying the tail also fails.
+			stopObservers()
+			if flushErr := stopFlush(); flushErr != nil {
+				return errors.Join(readErr, flushErr)
+			}
+			if flushErr := flushTerminalOutput(); flushErr != nil {
+				return errors.Join(readErr, fmt.Errorf("flush attached session output: %w", flushErr))
+			}
+			if detached {
 				if err := writeDetachStatus(output, lastOutputEndedLine); err != nil {
 					return fmt.Errorf("write detach status: %w", err)
 				}
-				return nil
 			}
-			return fmt.Errorf("read attached session output: %w", err)
+			return readErr
 		}
 		cursor = chunk.Next
 		if len(chunk.Data) == 0 {
@@ -510,7 +600,11 @@ func runSerialTarget(ctx context.Context, target string, args []string, input io
 	if _, err := fmt.Fprintf(output, "Shared Session %s: %s (%s)\r\n", state, opened.Reference, opened.ID); err != nil {
 		return err
 	}
-	return runAttachSessionWithInterrupts(ctx, []string{"--endpoint", *endpoint, fmt.Sprintf("--highlight=%t", *highlightEnabled), opened.ID}, input, output, newAttach, interrupts)
+	profile := flags.Lookup("profile").Value.String()
+	if !native {
+		profile = target
+	}
+	return runAttachSessionWithInputEnd(ctx, []string{"--endpoint", *endpoint, fmt.Sprintf("--highlight=%t", *highlightEnabled), opened.ID}, input, output, newAttach, interrupts, nil, flags.Lookup("config").Value.String(), profile)
 }
 
 // writeAutoStartedHostNotice explains the attachment-owned Host lifecycle.
@@ -598,6 +692,9 @@ func openSharedSerialTarget(ctx context.Context, endpoint, target string, serial
 	if !isLocalMCPEndpoint(endpoint) {
 		return mcpListedSession{}, false, errors.New("opening a serial target requires a local Session Host endpoint")
 	}
+	if local, err := localSSHHostEndpoint(endpoint); err == nil {
+		endpoint = local.String()
+	}
 	// A named target belongs to the Host's configuration. Never override
 	// its port with the local machine's mapping.
 	var port string
@@ -614,8 +711,12 @@ func openSharedSerialTarget(ctx context.Context, endpoint, target string, serial
 	if err := ensurePersistentHost(ctx, endpoint); err != nil {
 		return mcpListedSession{}, false, err
 	}
-	if endpoint == defaultMCPEndpoint {
-		if err := localHostCommand(ctx, "probe"); err != nil {
+	if endpoint == configuredHostEndpoint() {
+		u, err := localSSHHostEndpoint(endpoint)
+		if err != nil {
+			return mcpListedSession{}, false, err
+		}
+		if _, err := localHostRequest(ctx, u.Host, sshSetupMessage{Kind: "probe"}); err != nil {
 			return mcpListedSession{}, false, err
 		}
 	}
@@ -646,7 +747,11 @@ func openSharedSerialTarget(ctx context.Context, endpoint, target string, serial
 		Reference string `json:"session_ref"`
 		Reused    bool   `json:"reused"`
 	}
-	if err := callMCPTool(ctx, client, "terminal_open_serial", arguments, &openedResponse); err != nil {
+	params := &protocol.CallToolParams{
+		Name: "terminal_open_serial", Arguments: arguments,
+		Meta: protocol.Meta{mcp.TerminalHandoffMeta: true},
+	}
+	if err := callMCPToolWithParams(ctx, client, params, &openedResponse); err != nil {
 		if port == "" {
 			return mcpListedSession{}, false, fmt.Errorf("check the selected Host's serial profile with channelterm list --kind profile: %w", err)
 		}
@@ -728,8 +833,18 @@ func attachOptionIsProvided(args []string, option string) bool {
 // ensurePersistentHost serializes default Host startup across CLI processes.
 // Custom endpoints must already be running. A busy port never selects another.
 func ensurePersistentHost(ctx context.Context, endpoint string) error {
-	if endpoint != defaultMCPEndpoint {
+	if endpoint != configuredHostEndpoint() {
 		return nil
+	}
+	return startLocalHost(ctx, endpoint, "cli")
+}
+
+// startLocalHost serializes launches across processes. An occupied address
+// never causes a fallback to a different port or another process.
+func startLocalHost(ctx context.Context, endpoint, source string) error {
+	u, err := localSSHHostEndpoint(endpoint)
+	if err != nil {
+		return err
 	}
 	cfgPath, err := config.DefaultPath()
 	if err != nil {
@@ -739,7 +854,7 @@ func ensurePersistentHost(ctx context.Context, endpoint string) error {
 		return err
 	}
 	lock := flock.New(filepath.Join(filepath.Dir(cfgPath), "host-start.lock"))
-	wait, cancel := context.WithTimeout(ctx, 8*time.Second)
+	wait, cancel := context.WithTimeout(ctx, hostStartupTimeout)
 	defer cancel()
 	ok, err := lock.TryLockContext(wait, 50*time.Millisecond)
 	if err != nil {
@@ -750,7 +865,7 @@ func ensurePersistentHost(ctx context.Context, endpoint string) error {
 	}
 	defer lock.Close()
 	listening := func() bool {
-		conn, err := net.DialTimeout("tcp", defaultMCPListen, 150*time.Millisecond)
+		conn, err := net.DialTimeout("tcp", u.Host, 150*time.Millisecond)
 		if err != nil {
 			return false
 		}
@@ -760,8 +875,15 @@ func ensurePersistentHost(ctx context.Context, endpoint string) error {
 	if listening() {
 		return nil
 	}
-	command := exec.Command(os.Args[0], "mcp", "--transport", "http")
-	command.Env = append(os.Environ(), internalTemporaryHostEnvVar+"=0")
+	if err := wait.Err(); err != nil {
+		return err
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	command := exec.Command(executable, "mcp", "--transport", "http", "--listen", u.Host, "--path", u.EscapedPath())
+	command.Env = append(os.Environ(), internalTemporaryHostEnvVar+"=0", hostSourceEnv+"="+source)
 	detachHostProcess(command)
 	if err := command.Start(); err != nil {
 		return fmt.Errorf("start shared Host: %w", err)
@@ -1083,8 +1205,8 @@ func (s *mcpAttachSession) fileTransferPresentationEnded() {
 }
 
 // Close records the client detachment, then releases only the MCP client
-// connection. It deliberately omits terminal_close, preserving the shared
-// Session after local detach.
+// connection. The Host applies its own idle policy when the local
+// terminal registration ends.
 func (s *mcpAttachSession) Close() error {
 	var detachErr error
 	if s.attached {
@@ -1236,22 +1358,33 @@ func (s *mcpAttachSession) call(ctx context.Context, name string, arguments map[
 	return callMCPTool(ctx, s.client, name, arguments, destination)
 }
 
+// mcpHostInfo records the lifetime and local instance advertised during MCP setup.
+type mcpHostInfo struct {
+	temporary bool
+	instance  string
+}
+
 // connectMCPClient opens a short-lived or attached MCP HTTP client. endpoint
 // must identify a Streamable HTTP handler; this function does not open a
 // terminal Session or send terminal bytes.
-func connectMCPClient(ctx context.Context, endpoint string) (*protocol.ClientSession, bool, error) {
+func connectMCPClient(ctx context.Context, endpoint string) (*protocol.ClientSession, mcpHostInfo, error) {
 	token, err := loadHTTPAuthToken()
 	if err != nil {
-		return nil, false, err
+		return nil, mcpHostInfo{}, err
 	}
 	return connectMCPClientWithToken(ctx, endpoint, token)
 }
 
-func connectMCPClientWithToken(ctx context.Context, endpoint, token string) (*protocol.ClientSession, bool, error) {
+func connectMCPClientWithToken(ctx context.Context, endpoint, token string) (*protocol.ClientSession, mcpHostInfo, error) {
+	return connectPinnedMCP(ctx, endpoint, token, "")
+}
+
+func connectPinnedMCP(ctx context.Context, endpoint, token, instance string) (*protocol.ClientSession, mcpHostInfo, error) {
 	transport, err := newBearerTokenTransport(endpoint, token)
 	if err != nil {
-		return nil, false, err
+		return nil, mcpHostInfo{}, err
 	}
+	transport.instance = instance
 	client := protocol.NewClient(&protocol.Implementation{Name: "channelterm-cli", Version: version}, nil)
 	remote, err := client.Connect(ctx, &protocol.StreamableClientTransport{
 		Endpoint:             endpoint,
@@ -1259,16 +1392,39 @@ func connectMCPClientWithToken(ctx context.Context, endpoint, token string) (*pr
 		DisableStandaloneSSE: true,
 	}, nil)
 	if err != nil {
-		return nil, false, fmt.Errorf("connect MCP endpoint %q: %w", endpoint, err)
+		return nil, mcpHostInfo{}, fmt.Errorf("connect MCP endpoint %q: %w", mcpEndpointForError(endpoint), transport.connectError(err))
 	}
-	return remote, transport.temporaryHost.Load(), nil
+	host := mcpHostInfo{temporary: transport.temporaryHost.Load()}
+	if observed := transport.observedInstance.Load(); observed != nil {
+		host.instance = *observed
+	}
+	return remote, host, nil
+}
+
+// Query parameters in a user-supplied MCP URL can contain credentials.
+func mcpEndpointForError(endpoint string) string {
+	address, _, _ := strings.Cut(endpoint, "?")
+	return address
 }
 
 type bearerTokenTransport struct {
-	token         string
-	base          http.RoundTripper
-	origin        *url.URL
-	temporaryHost atomic.Bool
+	instance         string
+	observedInstance atomic.Pointer[string]
+	token            string
+	base             http.RoundTripper
+	origin           *url.URL
+	temporaryHost    atomic.Bool
+	unauthorized     atomic.Bool
+}
+
+// connectError is used only when this client's initial connection fails.
+// The SDK can discard HTTP status codes and plain-text error bodies. Use the
+// observed 401 status and a local hint rather than quoting a peer's response.
+func (t *bearerTokenTransport) connectError(err error) error {
+	if t.unauthorized.Load() && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+		return errors.New("HTTP 401 Unauthorized: check the MCP endpoint and Bearer token (CHANNELTERM_HTTP_AUTH_TOKEN or http-auth-token)")
+	}
+	return err
 }
 
 // newBearerTokenTransport binds one credential to the configured endpoint
@@ -1288,16 +1444,37 @@ func newBearerTokenTransport(endpoint, token string) (*bearerTokenTransport, err
 }
 
 // RoundTrip adds authentication only after enforcing the origin boundary and
-// records the Host lifetime signal from authenticated responses.
+// records the Host lifetime signal and HTTP 401 responses to MCP requests.
 func (t *bearerTokenTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	if !sameHTTPOrigin(t.origin, request.URL) {
 		return nil, fmt.Errorf("refuse to send ChannelTerm bearer token from %s to redirected origin %s", httpOrigin(t.origin), httpOrigin(request.URL))
 	}
 	request = request.Clone(request.Context())
+	pinLocalhost(request.URL)
 	request.Header.Set("Authorization", "Bearer "+t.token)
+	if t.instance != "" {
+		request.Header.Set(instanceHeader, t.instance)
+	}
 	response, err := t.base.RoundTrip(request)
+	if err == nil && t.instance != "" && response.StatusCode != http.StatusUnauthorized && response.Header.Get(instanceHeader) != t.instance {
+		response.Body.Close()
+		// A successful reply without a pin is the legacy Host behavior.
+		// Never interpret a replacement, a wrong route or a 401 as an upgrade.
+		if response.Header.Get(instanceHeader) == "" && response.StatusCode >= 200 && response.StatusCode < 300 {
+			return nil, incompatibleHostError{}
+		}
+		return nil, errors.New("Host changed or could not be verified. Check mcp status and the endpoint")
+	}
+	if err == nil && request.Method == http.MethodPost && response.StatusCode == http.StatusUnauthorized {
+		t.unauthorized.Store(true)
+	}
 	if err == nil && response.Header.Get(httpHostLifetimeHeader) == httpHostLifetimeAttachment {
 		t.temporaryHost.Store(true)
+	}
+	if err == nil && t.observedInstance.Load() == nil {
+		if id := response.Header.Get(instanceHeader); id != "" {
+			t.observedInstance.CompareAndSwap(nil, &id)
+		}
 	}
 	return response, err
 }
@@ -1331,7 +1508,12 @@ func httpOrigin(value *url.URL) string {
 // tool-level failures distinct from transport failures so both attach and list
 // can report an unavailable host without hiding a server-side diagnostic.
 func callMCPTool(ctx context.Context, client *protocol.ClientSession, name string, arguments map[string]any, destination any) error {
-	result, err := client.CallTool(ctx, &protocol.CallToolParams{Name: name, Arguments: arguments})
+	return callMCPToolWithParams(ctx, client, &protocol.CallToolParams{Name: name, Arguments: arguments}, destination)
+}
+
+func callMCPToolWithParams(ctx context.Context, client *protocol.ClientSession, params *protocol.CallToolParams, destination any) error {
+	name := params.Name
+	result, err := client.CallTool(ctx, params)
 	if err != nil {
 		return fmt.Errorf("call MCP tool %q: %w", name, err)
 	}

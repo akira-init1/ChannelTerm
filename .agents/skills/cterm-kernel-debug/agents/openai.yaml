@@ -1,0 +1,6 @@
+interface:
+  display_name: "ChannelTerm Kernel Debug"
+  short_description: "Diagnose Linux boot, driver, hang and crash logs"
+  default_prompt: "Use $cterm-kernel-debug to diagnose my Linux board from the available logs and matching build files, and explain which evidence supports the next fix."
+policy:
+  allow_implicit_invocation: true

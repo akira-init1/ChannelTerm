@@ -11,8 +11,9 @@ import (
 // DefaultSSHIdentity is the default managed private-key filename on all platforms.
 const DefaultSSHIdentity = "ChannelTerm_ed25519"
 
-// SSH holds optional per-destination identity names, never private key material.
+// SSH holds destination aliases and per-destination key names, never credentials.
 type SSH struct {
+	Aliases  map[string]string `toml:"aliases,omitempty"`
 	Bindings map[string]string `toml:"bindings,omitempty"`
 }
 

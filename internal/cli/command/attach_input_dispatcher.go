@@ -1,6 +1,7 @@
 package command
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -65,6 +66,7 @@ type attachInputDispatcher struct {
 	togglePromptTimestamp        func() error
 	stopAttach                   context.CancelFunc
 	controller                   *interactive.Controller
+	menu                         *terminalMenu
 	mode                         attachInputMode
 	line                         []byte
 	skipLineFeed                 bool
@@ -144,7 +146,17 @@ func (d *attachInputDispatcher) run() {
 			}
 			continue
 		}
+		// Wait for a possible VT sequence on every menu page. A standalone
+		// Esc still cancels locally without leaking a split arrow suffix.
+		var escape <-chan time.Time
+		if d.menu != nil && d.menu.active && d.menu.input.PendingEscape() {
+			escape = time.After(60 * time.Millisecond)
+		}
 		select {
+		case <-escape:
+			if !d.menuKeys([]byte{interactive.DefaultEscapeByte}) {
+				return
+			}
 		case interrupt := <-d.interrupts:
 			if !d.dispatchInterrupt(interrupt) {
 				return
@@ -152,11 +164,22 @@ func (d *attachInputDispatcher) run() {
 		case <-d.ctx.Done():
 			return
 		case result, ok := <-d.pump.results:
-			if !ok || result.err != nil || !d.dispatch(result.data) {
+			if !ok || result.err != nil || !d.dispatchRead(result) {
 				return
 			}
 		}
 	}
+}
+
+// The input pump can finish another read while the Host is responding or
+// the menu is drawing. That read cannot be approval for a yet unseen review.
+func (d *attachInputDispatcher) dispatchRead(result attachInputResult) bool {
+	if m := d.menu; m != nil && m.active && m.confirming() && !result.readAt.After(m.reviewReady) {
+		// Keep parsing split VT sequences, but never accept an earlier or
+		// same-tick keystroke as confirmation.
+		return d.handleMenuInput(result.data, false)
+	}
+	return d.dispatch(result.data)
 }
 
 // dispatchInterrupt routes a process-level Console interruption through the
@@ -176,6 +199,9 @@ func (d *attachInputDispatcher) dispatchInterrupt(interrupt os.Signal) bool {
 // handleControlC is the single mode-aware Ctrl+C decision for both a raw byte
 // and a process-level Console interruption.
 func (d *attachInputDispatcher) handleControlC() bool {
+	if d.menu != nil && d.menu.active {
+		return d.menuKeys([]byte{3})
+	}
 	if d.terminalCommandInputActive() {
 		return d.ignoreTerminalCommandInput()
 	}
@@ -210,7 +236,15 @@ func (d *attachInputDispatcher) dispatch(data []byte) bool {
 	if d.mode == attachInputModeFileTransferCancelConfirm && time.Now().Before(d.ignoreControlCUntil) && len(data) > 0 && (data[0] == 'c' || data[0] == 'C') {
 		return true
 	}
+	if d.menu != nil && d.menu.active {
+		return d.menuKeys(data)
+	}
 	if d.terminalCommandInputActive() {
+		if d.mode == attachInputModeAttach && d.menu != nil && d.menu.info.management != nil {
+			if i := bytes.IndexByte(data, interactive.DefaultEscapeByte); i >= 0 {
+				return d.dispatchAttach(data[i:])
+			}
+		}
 		return d.ignoreTerminalCommandInput()
 	}
 	d.commandInputIgnoredAnnounced = false
@@ -252,22 +286,47 @@ func (d *attachInputDispatcher) dispatch(data []byte) bool {
 	return true
 }
 
-func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
-	remote := make([]byte, 0, len(data))
-	flushRemote := func() bool {
-		if len(remote) == 0 {
-			return true
-		}
-		write := d.writeRemote
-		if write == nil {
-			write = func(data []byte) error { return writeSession(d.terminal, session.ActorUser, data) }
-		}
-		if err := write(remote); err != nil {
-			return d.writeLocal != nil && d.writeLocal(writeFailureText(err)) == nil
-		}
-		remote = remote[:0]
+func (d *attachInputDispatcher) sendInput(data []byte) bool {
+	if len(data) == 0 {
 		return true
 	}
+	if d.menu != nil {
+		var err error
+		data, err = d.menu.stream.codec.Encode(data)
+		if err != nil {
+			return d.writeLocal != nil && d.writeLocal(writeFailureText(err)) == nil
+		}
+		if len(data) == 0 {
+			return true
+		}
+	}
+	write := d.writeRemote
+	if write == nil {
+		write = func(data []byte) error { return writeSession(d.terminal, session.ActorUser, data) }
+	}
+	if err := write(data); err != nil {
+		return d.writeLocal != nil && d.writeLocal(writeFailureText(err)) == nil
+	}
+	return true
+}
+
+func (d *attachInputDispatcher) dispatchAttach(data []byte) bool {
+	if d.menu != nil {
+		index := bytes.IndexByte(data, interactive.DefaultEscapeByte)
+		if index < 0 {
+			return d.sendInput(data)
+		}
+		if !d.sendInput(data[:index]) || d.menu.open(d.ctx) != nil {
+			d.cancelAttach()
+			return false
+		}
+		if index+1 == len(data) {
+			return true
+		}
+		return d.menuKeys(data[index+1:])
+	}
+	remote := make([]byte, 0, len(data))
+	flushRemote := func() bool { ok := d.sendInput(remote); remote = remote[:0]; return ok }
 	for index, value := range data {
 		for _, action := range d.controller.Process([]byte{value}) {
 			switch action.Kind {
@@ -338,7 +397,7 @@ func (d *attachInputDispatcher) dispatchFileMenuByte(value byte) {
 	case 0x1b:
 		d.cancelFileShortcut()
 	case 's', 'S':
-		if d.writeLocal == nil || d.writeLocal([]byte{value}) != nil {
+		if d.writeLocal == nil || (d.menu == nil && d.writeLocal([]byte{value}) != nil) {
 			d.cancelAttach()
 			return
 		}
@@ -348,7 +407,7 @@ func (d *attachInputDispatcher) dispatchFileMenuByte(value byte) {
 			d.cancelAttach()
 		}
 	case 'r', 'R':
-		if d.writeLocal == nil || d.writeLocal([]byte{value}) != nil {
+		if d.writeLocal == nil || (d.menu == nil && d.writeLocal([]byte{value}) != nil) {
 			d.cancelAttach()
 			return
 		}

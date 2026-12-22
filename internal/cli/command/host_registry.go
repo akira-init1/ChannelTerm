@@ -150,6 +150,7 @@ func discoverHosts(ctx context.Context) ([]hostView, error) {
 	}
 	var hosts []hostView
 	var problems []error
+	defaultEndpoint := configuredHostEndpoint()
 	defaultSeen := false
 	for _, entry := range entries {
 		if !strings.HasSuffix(entry.Name(), ".json") {
@@ -167,7 +168,7 @@ func discoverHosts(ctx context.Context) ([]hostView, error) {
 			problems = append(problems, err)
 			continue
 		}
-		if r.Address == defaultMCPListen {
+		if r.endpoint() == defaultEndpoint {
 			defaultSeen = true
 		}
 		view, err := inspectHost(ctx, r.endpoint())
@@ -189,11 +190,11 @@ func discoverHosts(ctx context.Context) ([]hostView, error) {
 		hosts = append(hosts, view)
 	}
 	if !defaultSeen {
-		view, err := inspectHost(ctx, defaultMCPEndpoint)
+		view, err := inspectHost(ctx, defaultEndpoint)
 		if err == nil {
 			hosts = append(hosts, view)
 		} else if !hostConnectionRefused(err) {
-			problems = append(problems, fmt.Errorf("%s: %w", defaultMCPEndpoint, err))
+			problems = append(problems, fmt.Errorf("%s: %w", defaultEndpoint, err))
 		}
 	}
 	slices.SortFunc(hosts, func(a, b hostView) int { return strings.Compare(a.Record.endpoint(), b.Record.endpoint()) })

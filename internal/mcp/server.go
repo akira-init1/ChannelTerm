@@ -34,6 +34,10 @@ const serverInstructions = `cterm means ChannelTerm. terminal_list_sessions find
 // through it. In particular, disconnecting an MCP client only closes the MCP
 // connection; the embedding application decides when shared Sessions close.
 func NewServer(registry *tool.Registry, version string) (*protocol.Server, error) {
+	return newServer(registry, version, nil)
+}
+
+func newServer(registry *tool.Registry, version string, forward protocol.ToolHandler) (*protocol.Server, error) {
 	adapter, err := newAdapter(registry)
 	if err != nil {
 		return nil, err
@@ -52,7 +56,10 @@ func NewServer(registry *tool.Registry, version string) (*protocol.Server, error
 		Instructions: serverInstructions,
 	})
 	for _, exposed := range adapter.exposed {
-		exposed := exposed
+		handler := forward
+		if handler == nil {
+			handler = adapter.handler(exposed)
+		}
 		server.AddTool(&protocol.Tool{
 			Name:         exposed.name,
 			Title:        exposed.title,
@@ -60,7 +67,7 @@ func NewServer(registry *tool.Registry, version string) (*protocol.Server, error
 			InputSchema:  exposed.schema,
 			OutputSchema: exposed.outputSchema,
 			Annotations:  exposed.annotations,
-		}, adapter.handler(exposed))
+		}, handler)
 	}
 	return server, nil
 }
@@ -378,6 +385,17 @@ func waitSchema(schema tool.InputSchema) tool.InputSchema {
 	return schema
 }
 
+// TerminalHandoffMeta marks a serial open followed by CLI registration.
+// This timing hint grants no access and never counts as an attached window.
+const TerminalHandoffMeta = "io.github.akira-init1.channelterm/terminal-handoff"
+
+type terminalHandoffKey struct{}
+
+// TerminalHandoff reports whether a serial open requested the CLI handoff window.
+func TerminalHandoff(ctx context.Context) bool {
+	return ctx.Value(terminalHandoffKey{}) == true
+}
+
 // handler converts one MCP request to a Registry call and returns all Tool
 // failures as MCP tool results. This keeps recoverable terminal errors visible
 // to an Agent instead of hiding them behind a protocol-level JSON-RPC failure.
@@ -386,6 +404,9 @@ func (a *adapter) handler(exposed exposedTool) protocol.ToolHandler {
 		var input json.RawMessage
 		if request != nil && request.Params != nil {
 			input = request.Params.Arguments
+			if exposed.name == "terminal_open_serial" && request.Params.Meta[TerminalHandoffMeta] == true {
+				ctx = context.WithValue(ctx, terminalHandoffKey{}, true)
+			}
 		}
 		if exposed.requireCursor {
 			if err := validateWaitInput(exposed.name, input); err != nil {
@@ -445,9 +466,14 @@ func errorResult(name string, err error) *protocol.CallToolResult {
 	case errors.Is(err, io.EOF):
 		code = "session_closed"
 	}
+	return ToolFailure(name, code, err.Error())
+}
+
+// ToolFailure returns the same structured error for local proxy and terminal tools.
+func ToolFailure(name, code, message string) *protocol.CallToolResult {
 	return &protocol.CallToolResult{
-		StructuredContent: map[string]any{"error": map[string]any{"code": code, "tool": name, "message": err.Error()}},
-		Content:           []protocol.Content{&protocol.TextContent{Text: fmt.Sprintf("%s failed: %v", name, err)}},
+		StructuredContent: map[string]any{"error": map[string]any{"code": code, "tool": name, "message": message}},
+		Content:           []protocol.Content{&protocol.TextContent{Text: fmt.Sprintf("%s failed: %s", name, message)}},
 		IsError:           true,
 	}
 }

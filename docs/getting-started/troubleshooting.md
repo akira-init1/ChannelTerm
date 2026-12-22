@@ -2,9 +2,10 @@
 
 ## No serial port was selected
 
-`serial port is required` means neither the command, selected profile, nor default profile resolved
-a port. Supply `--port`, select a complete profile, or use a current native target from
-`channelterm list`.
+`serial port is required` means the request and any explicitly selected profile supplied no port.
+Run `channelterm serial` to see local ports and saved names, then use `channelterm serial COM8`
+or `channelterm serial board`. For an old private connection that relied on `serial.default`,
+use `channelterm serial --profile board`. See [migration](../reference/configuration.md#precedence-and-saving).
 
 ## The serial target is not present
 

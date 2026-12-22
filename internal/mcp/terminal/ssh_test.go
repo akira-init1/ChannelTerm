@@ -40,17 +40,37 @@ func TestSSHOpenErrorGuidesLocalLogin(t *testing.T) {
 			t.Errorf("%s: %v", tc.code, err)
 		}
 	}
-	if got := localSSHCommand(cfg, "http://127.0.0.1:37099/mcp"); got != "channelterm ssh user@board.example -p 2222" {
-		t.Error(got)
-	}
-	if got := localSSHCommand(cfg, "http://[::1]:37999/lab"); !strings.HasSuffix(got, "--endpoint 'http://[::1]:37999/lab'") {
-		t.Error(got)
-	}
 	cfg.Host = "board$(example)"
 	if got := localSSHCommand(cfg, endpoint); got != "" {
 		t.Fatal(got)
 	}
 	if err := sshOpenError(cfg, endpoint, context.Canceled); err != context.Canceled {
 		t.Fatal(err)
+	}
+}
+
+func TestSSHLoginHandoffPinsOriginatingHost(t *testing.T) {
+	cfg := sshtransport.Config{User: "user", Host: "board.example", Port: 2222}
+	for _, tc := range []struct{ endpoint, argument string }{
+		{"http://127.0.0.1:37099/mcp", "37099"},
+		{"http://127.0.0.1:37999/mcp", "37999"},
+		{"http://127.0.0.1:37099/lab", "'http://127.0.0.1:37099/lab'"},
+		{"http://[::1]:37999/lab", "'http://[::1]:37999/lab'"},
+		{"", ""},
+		{"http://192.0.2.1:37099/mcp", ""},
+		{"http://127.0.0.1:0/mcp", ""},
+		{"http://127.0.0.1:65536/mcp", ""},
+		{"http://127.0.0.1:37099/mcp?", ""},
+		{"http://127.0.0.1:37099/mcp#", ""},
+		{"http://127.0.0.1:37099/mcp?x=1", ""},
+		{"http://127.0.0.1:37099/mcp%20path", ""},
+	} {
+		want := ""
+		if tc.argument != "" {
+			want = "channelterm ssh user@board.example -p 2222 --endpoint " + tc.argument
+		}
+		if got := localSSHCommand(cfg, tc.endpoint); got != want {
+			t.Errorf("handoff for %q = %q, want %q", tc.endpoint, got, want)
+		}
 	}
 }

@@ -33,7 +33,7 @@ func normalizeSSHEndpointArgs(flags *flag.FlagSet, args []string) []string {
 			}
 			isDestination := strings.Contains(next, "@") && !strings.Contains(next, "://")
 			if i+1 == len(result) || strings.HasPrefix(next, "-") || isDestination {
-				result[i] = "--endpoint=" + defaultMCPEndpoint
+				result[i] = "--endpoint=" + configuredHostEndpoint()
 				continue
 			}
 		}
@@ -64,8 +64,8 @@ func sameMCPPath(requested, mounted string) bool {
 // hostEndpointFlag normalizes explicit values only. The command still decides
 // whether a remote URL is permitted and whether to start a Host.
 func hostEndpointFlag(flags *flag.FlagSet, description string) *string {
-	endpoint := defaultMCPEndpoint
-	flags.Func("endpoint", description+" (port, loopback IP:port or HTTP(S) URL, default "+defaultMCPEndpoint+")", func(value string) error {
+	endpoint := configuredHostEndpoint()
+	flags.Func("endpoint", description+" (port, loopback IP:port or HTTP(S) URL, default "+endpoint+")", func(value string) error {
 		normalized, err := normalizeHostEndpoint(value)
 		if err != nil {
 			return err
@@ -86,6 +86,9 @@ func normalizeHostEndpoint(value string) (string, error) {
 		if strings.Contains(value, ":") {
 			var err error
 			host, port, err = net.SplitHostPort(value)
+			if strings.EqualFold(host, "localhost") {
+				host = "127.0.0.1"
+			}
 			if err != nil || !net.ParseIP(host).IsLoopback() {
 				return "", invalid
 			}
@@ -108,6 +111,14 @@ func normalizeHostEndpoint(value string) (string, error) {
 	return u.String(), nil
 }
 
+// pinLocalhost keeps the HTTP and operator sockets on the same address
+// without resolving a name. Preserve HTTPS names for certificate checks.
+func pinLocalhost(u *url.URL) {
+	if u.Scheme == "http" && strings.EqualFold(u.Hostname(), "localhost") && u.Port() != "" {
+		u.Host = net.JoinHostPort("127.0.0.1", u.Port())
+	}
+}
+
 // localSSHHostEndpoint accepts a local port shorthand and explicit loopback
 // URLs for Hosts with a custom MCP path or an IPv6 listener.
 func localSSHHostEndpoint(value string) (*url.URL, error) {
@@ -120,6 +131,7 @@ func localSSHHostEndpoint(value string) (*url.URL, error) {
 	if err != nil || u.Scheme != "http" || u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(value, "#") || u.Path == "" || u.Path == sshControlPath || u.RawPath != "" {
 		return nil, invalid
 	}
+	pinLocalhost(u)
 	host, port, err := net.SplitHostPort(u.Host)
 	if err != nil || !net.ParseIP(host).IsLoopback() {
 		return nil, invalid

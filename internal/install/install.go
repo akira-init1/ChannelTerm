@@ -1,9 +1,10 @@
 // Package install owns ChannelTerm's per-user executable installation,
-// installation manifest, command alias, PATH integration, and uninstall
+// installation manifest, command alias, PATH, Host autostart, and uninstall
 // lifecycle. It does not own user configuration semantics.
 package install
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -148,6 +149,7 @@ type pathEditor interface {
 // Manager performs one platform-scoped install or uninstall transaction.
 // Construct it with NewDefault for production use.
 type Manager struct {
+	startup    func(context.Context, string, string, bool) (bool, error)
 	build      BuildInfo
 	layout     layout
 	paths      pathEditor
@@ -171,6 +173,7 @@ func NewDefault(build BuildInfo) (*Manager, error) {
 		return nil, err
 	}
 	return &Manager{
+		startup:    platformAutostart,
 		build:      build,
 		layout:     resolvedLayout,
 		paths:      newPathEditor(),
@@ -398,13 +401,20 @@ func (m *Manager) Uninstall(options UninstallOptions) (UninstallResult, error) {
 		return UninstallResult{}, err
 	}
 
+	if m.startup != nil {
+		for _, boot := range []bool{true, false} {
+			if _, err := m.Autostart(context.Background(), "disable", boot); err != nil {
+				return UninstallResult{}, fmt.Errorf("remove Host autostart before uninstall: %w", err)
+			}
+		}
+	}
 	pathChanged, err := m.paths.Remove(manifest.Path)
 	if err != nil {
 		return UninstallResult{}, fmt.Errorf("remove managed PATH entry: %w", err)
 	}
 	deferred, err := removeInstalledFiles(manifest.BinaryPath, manifest.AliasPath)
 	if err != nil {
-		// PATH was the only mutation so far. Best-effort restoration keeps the
+		// Best-effort PATH restoration keeps the
 		// still-installed command discoverable if file removal fails.
 		if pathChanged {
 			_, _, _ = m.paths.Ensure(manifest.Path.Entry, &manifest.Path)
@@ -850,4 +860,38 @@ func compareVersions(source, installed string) int {
 		}
 	}
 	return 0
+}
+
+// Autostart manages only the installed executable. Enabling never starts a
+// server immediately. Disabling must leave running Hosts undisturbed.
+func (m *Manager) Autostart(ctx context.Context, action string, boot bool) (bool, error) {
+	if m.startup == nil {
+		return false, errors.New("Host autostart unavailable")
+	}
+	switch action {
+	case "status", "disable":
+	case "enable":
+		if err := m.verifyStartupTarget(boot); err != nil {
+			return false, err
+		}
+	default:
+		return false, errors.New("unknown autostart operation")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	return m.startup(ctx, m.layout.binaryPath, action, boot)
+}
+
+func (m *Manager) verifyInstalledCommand() error {
+	manifest, exists, err := loadManifest(m.layout.manifestPath)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return errors.New("install ChannelTerm with channelterm install before enabling autostart")
+	}
+	if err = m.validateManifest(manifest); err != nil {
+		return err
+	}
+	return verifyOwnedBinary(manifest)
 }

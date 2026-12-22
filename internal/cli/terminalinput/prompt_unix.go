@@ -49,3 +49,9 @@ func promptByteReader(ctx context.Context, input *os.File) func() (byte, error) 
 		}
 	}
 }
+
+// RawByteReader returns a cancellable reader for an already raw terminal.
+// One goroutine owns the returned function until the context is canceled.
+func RawByteReader(ctx context.Context, input *os.File) func() (byte, error) {
+	return promptByteReader(ctx, input)
+}

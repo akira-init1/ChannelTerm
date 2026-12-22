@@ -3,11 +3,11 @@ package command
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
+	"github.com/akira-init1/ChannelTerm/internal/presentation"
 )
 
 // fileTransferPresentation gates one attach client's local terminal rendering
@@ -17,18 +17,7 @@ import (
 type fileTransferPresentation struct {
 	mu sync.Mutex
 
-	// legacyActive covers old Hosts that do not include cursor metadata with
-	// their lease events. Current Hosts use precise raw-output ranges instead.
-	legacyActive bool
-	openStart    *session.OutputCursor
-	ranges       []fileTransferOutputRange
-
-	// Agent commands use the same cursor-based suppression mechanism for their
-	// echoed bootstrap only. Command output begins at a structured cursor and
-	// remains ordinary raw terminal output.
-	commandOpenStart *session.OutputCursor
-	commandID        string
-	commandActive    bool
+	visibility presentation.Visibility
 
 	// The observer progress frame ends with a carriage return so later events
 	// can overwrite it. Retain its last confirmed state to terminate that line
@@ -42,11 +31,6 @@ type fileTransferPresentation struct {
 	total                     int64
 	percent                   float64
 	speed                     float64
-}
-
-type fileTransferOutputRange struct {
-	start session.OutputCursor
-	end   session.OutputCursor
 }
 
 // fileTransferProgressStatusBoundary preserves the completed progress row,
@@ -88,56 +72,18 @@ func (p *fileTransferPresentation) handle(event session.Event, local bool, write
 	// an already prepared frame finishes before the prompt, and later frames are
 	// suppressed until the confirmation is resolved.
 	defer p.mu.Unlock()
+	p.visibility.Observe(event)
 	switch event.Type {
 	case session.EventDebugClientReport:
 		// Background refreshes pass a nil writer and must not replay reports.
 		if write != nil {
 			text = string(renderDebugClientReport(event, false))
 		}
-	case session.EventLeaseAcquired:
-		if event.Metadata["type"] == "file-transfer" || event.Metadata["type"] == "debug" {
-			if cursor, ok := fileTransferEventCursor(event.Metadata); ok {
-				p.openStart = &cursor
-				p.legacyActive = false
-			} else {
-				p.legacyActive = true
-			}
-		}
-	case session.EventLeaseReleased:
-		if event.Metadata["type"] == "file-transfer" || event.Metadata["type"] == "debug" {
-			if p.openStart != nil {
-				if cursor, ok := fileTransferEventCursor(event.Metadata); ok && cursor >= *p.openStart {
-					outputRange := fileTransferOutputRange{start: *p.openStart, end: cursor}
-					p.addHiddenRange(outputRange)
-				}
-				p.openStart = nil
-			}
-			p.legacyActive = false
-		}
-		if event.Metadata["type"] == "terminal" {
-			p.closeTerminalCommandRange(event.Metadata)
-			p.commandActive = false
-			p.commandID = ""
-		}
 	case session.EventTerminalCommandStarted:
-		if cursor, ok := fileTransferEventCursor(event.Metadata); ok {
-			p.commandOpenStart = &cursor
-		}
-		p.commandID = fileTransferEventString(event.Metadata, "command_id")
-		p.commandActive = true
 		if !local {
 			text = renderTerminalCommandEvent(event)
 		}
-	case session.EventTerminalCommandOutputStarted:
-		if p.commandID == "" || p.commandID == fileTransferEventString(event.Metadata, "command_id") {
-			p.closeTerminalCommandRange(event.Metadata)
-		}
-	case session.EventTerminalCommandCompleted, session.EventTerminalCommandFailed:
-		p.addTerminalCommandHiddenRange(event.Metadata)
 	case session.EventFileTransferStarted:
-		if p.openStart == nil {
-			p.legacyActive = true
-		}
 		p.progressRendered = false
 		p.transferred = 0
 		p.total = max(0, fileTransferEventInteger(event.Metadata, "total"))
@@ -147,12 +93,6 @@ func (p *fileTransferPresentation) handle(event session.Event, local bool, write
 			text = fileTransferStatusPrefix(event.Timestamp) + "File transfer started: " + fileTransferEventPaths(event.Metadata) + "\r\n"
 		}
 	case session.EventFileTransferProgress:
-		// A retained observer can begin at a progress event when older events
-		// have expired. Treat it as active rather than risking raw payload
-		// presentation until a terminal transfer event arrives.
-		if p.openStart == nil {
-			p.legacyActive = true
-		}
 		p.transferred = fileTransferEventTransferred(event.Metadata)
 		p.total = max(0, fileTransferEventInteger(event.Metadata, "total"))
 		p.percent = fileTransferEventPercent(event.Metadata, p.transferred, p.total)
@@ -167,9 +107,6 @@ func (p *fileTransferPresentation) handle(event session.Event, local bool, write
 			p.progressRendered = true
 		}
 	case session.EventFileTransferCompleted:
-		if p.openStart == nil {
-			p.legacyActive = false
-		}
 		if !local {
 			transferred := fileTransferEventTransferred(event.Metadata)
 			if transferred == 0 {
@@ -214,9 +151,6 @@ func (p *fileTransferPresentation) handle(event session.Event, local bool, write
 		p.progressRendered = false
 		p.cancelConfirmationPending = false
 	case session.EventFileTransferCancelled, session.EventFileTransferFailed:
-		if p.openStart == nil {
-			p.legacyActive = false
-		}
 		if !local {
 			if p.progressRendered {
 				text = fileTransferProgressStatusBoundary
@@ -253,56 +187,10 @@ func (p *fileTransferPresentation) handle(event session.Event, local bool, write
 	return write([]byte(text))
 }
 
-func (p *fileTransferPresentation) addTerminalCommandHiddenRange(metadata map[string]any) {
-	start, startOK := terminalCommandEventCursor(metadata, "hidden_start")
-	end, endOK := terminalCommandEventCursor(metadata, "hidden_end")
-	if !startOK || !endOK || end < start {
-		return
-	}
-	outputRange := fileTransferOutputRange{start: start, end: end}
-	p.addHiddenRange(outputRange)
-}
-
-// addHiddenRange keeps suppression intervals ordered and merged. Retained event
-// snapshots are replayed before every raw read, so checking only the last range
-// would accumulate the same earlier intervals indefinitely. Callers hold p.mu.
-func (p *fileTransferPresentation) addHiddenRange(hidden fileTransferOutputRange) {
-	if hidden.end <= hidden.start {
-		return
-	}
-	first := 0
-	for first < len(p.ranges) && p.ranges[first].end < hidden.start {
-		first++
-	}
-	last := first
-	for last < len(p.ranges) && p.ranges[last].start <= hidden.end {
-		hidden.start = min(hidden.start, p.ranges[last].start)
-		hidden.end = max(hidden.end, p.ranges[last].end)
-		last++
-	}
-	p.ranges = slices.Replace(p.ranges, first, last, hidden)
-}
-
-func terminalCommandEventCursor(metadata map[string]any, key string) (session.OutputCursor, bool) {
-	return fileTransferEventCursor(map[string]any{"output_cursor": metadata[key]})
-}
-
-func (p *fileTransferPresentation) closeTerminalCommandRange(metadata map[string]any) {
-	if p.commandOpenStart == nil {
-		return
-	}
-	cursor, ok := fileTransferEventCursor(metadata)
-	if ok && cursor >= *p.commandOpenStart {
-		outputRange := fileTransferOutputRange{start: *p.commandOpenStart, end: cursor}
-		p.addHiddenRange(outputRange)
-	}
-	p.commandOpenStart = nil
-}
-
 func (p *fileTransferPresentation) terminalCommandActive() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.commandActive
+	return p.visibility.CommandActive()
 }
 
 func renderTerminalCommandEvent(event session.Event) string {
@@ -319,26 +207,6 @@ func fileTransferEventCancelled(metadata map[string]any) bool {
 	return strings.EqualFold(reason, fileTransferUserCancelled) ||
 		strings.EqualFold(message, fileTransferUserCancelled) ||
 		strings.EqualFold(message, "context canceled")
-}
-
-func fileTransferEventCursor(metadata map[string]any) (session.OutputCursor, bool) {
-	value, ok := metadata["output_cursor"]
-	if !ok {
-		return 0, false
-	}
-	switch cursor := value.(type) {
-	case uint64:
-		return session.OutputCursor(cursor), true
-	case int64:
-		if cursor >= 0 {
-			return session.OutputCursor(cursor), true
-		}
-	case float64:
-		if cursor >= 0 && cursor == float64(uint64(cursor)) {
-			return session.OutputCursor(cursor), true
-		}
-	}
-	return 0, false
 }
 
 func fileTransferEventPaths(metadata map[string]any) string {
@@ -477,40 +345,7 @@ func writeAttachedTerminalOutputAt(presentation *fileTransferPresentation, write
 func (p *fileTransferPresentation) visibleParts(start session.OutputCursor, data []byte) [][]byte {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.legacyActive {
-		return nil
-	}
-	parts := make([][]byte, 0, 1)
-	visibleStart := -1
-	for index := range data {
-		cursor := start + session.OutputCursor(index)
-		hidden := p.openStart != nil && cursor >= *p.openStart
-		if !hidden && p.commandOpenStart != nil && cursor >= *p.commandOpenStart {
-			hidden = true
-		}
-		if !hidden {
-			for _, outputRange := range p.ranges {
-				if cursor >= outputRange.start && cursor < outputRange.end {
-					hidden = true
-					break
-				}
-			}
-		}
-		if hidden {
-			if visibleStart >= 0 {
-				parts = append(parts, data[visibleStart:index])
-				visibleStart = -1
-			}
-			continue
-		}
-		if visibleStart < 0 {
-			visibleStart = index
-		}
-	}
-	if visibleStart >= 0 {
-		parts = append(parts, data[visibleStart:])
-	}
-	return parts
+	return p.visibility.VisibleParts(start, data)
 }
 
 // forwardFileTransferEvents observes the same structured event stream used by

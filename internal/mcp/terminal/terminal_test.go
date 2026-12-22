@@ -185,6 +185,32 @@ func TestOpenSerialSavesResolvedProfileBeforeOpening(t *testing.T) {
 	}
 }
 
+func TestOpenSerialIgnoresLegacyDefault(t *testing.T) {
+	manager := session.NewManager()
+	defer manager.Close()
+	file := config.File{Serial: config.Serial{Default: "board", Profiles: map[string]config.SerialProfile{
+		"board": {Port: "COM7", BaudRate: 9600, Wake: true},
+	}}}
+	var opened *fakeSession
+	tools := newTestTools(t, manager, file, func(id string, settings serialtransport.Config) (connectableSession, error) {
+		if settings.Port != "COM8" || settings.BaudRate != 115200 {
+			t.Fatalf("unexpected settings: %+v", settings)
+		}
+		opened = newFakeSession(id)
+		return opened, nil
+	})
+	_, err := callTool(tools, "terminal_open_serial", context.Background(), `{}`)
+	if !errors.Is(err, config.ErrSerialPortRequired) || !strings.Contains(err.Error(), "serial.default") || opened != nil {
+		t.Fatalf("missing explicit target: %v, opened=%v", err, opened != nil)
+	}
+	if _, err = callTool(tools, "terminal_open_serial", context.Background(), `{"port":"COM8"}`); err != nil {
+		t.Fatal(err)
+	}
+	if opened == nil || len(opened.writtenData()) != 0 {
+		t.Fatal("explicit port must open without an inherited wake character")
+	}
+}
+
 func TestOpenSerialAppliesExplicitProfileOverrides(t *testing.T) {
 	manager := session.NewManager()
 	var gotConfig serialtransport.Config

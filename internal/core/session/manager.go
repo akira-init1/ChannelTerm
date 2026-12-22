@@ -29,7 +29,7 @@ type Manager struct {
 	openingDone    *sync.Cond
 }
 
-// SessionMetadata describes fixed, display-oriented information for a Session.
+// SessionMetadata describes display-oriented information for a Session.
 //
 // Manager records Metadata when the Session is registered. Reference is a
 // short, transport-prefixed identifier assigned by Manager and accepted as an
@@ -44,7 +44,7 @@ type SessionMetadata struct {
 
 // SessionInfo is a point-in-time view of one Manager-owned Session.
 //
-// Metadata is fixed at registration. State is read when ListInfo creates the
+// Only Label can change after registration. State is read when ListInfo creates the
 // snapshot, so it can change immediately afterwards as the Session lifecycle
 // proceeds.
 type SessionInfo struct {
@@ -53,7 +53,7 @@ type SessionInfo struct {
 	State    SessionState
 }
 
-// registeredSession keeps Manager ownership and fixed display metadata in the
+// registeredSession keeps Manager ownership and display metadata in the
 // same map entry. Keeping metadata beside, rather than inside, a Transport
 // preserves the protocol-neutral Session boundary.
 type registeredSession struct {
@@ -100,7 +100,7 @@ func (m *Manager) Register(s Session) error {
 	return m.RegisterWithMetadata(s, SessionMetadata{})
 }
 
-// RegisterWithMetadata adds s and its fixed display metadata under its ID.
+// RegisterWithMetadata adds s and its initial display metadata under its ID.
 //
 // Metadata remains owned by Manager until Remove or Close returns. Manager
 // assigns its Reference from Metadata.Transport, so callers must not rely on a
@@ -301,8 +301,22 @@ func (m *Manager) List() []Session {
 	return sessions
 }
 
+// SetLabel changes only the display name of an open registration. Require
+// both identifiers so a delayed request cannot rename a replacement Session.
+func (m *Manager) SetLabel(id, reference, label string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	entry, ok := m.sessions[id]
+	if !ok || m.closed || entry.metadata.Reference != reference || entry.session.State() != StateOpen {
+		return false
+	}
+	entry.metadata.Label = label
+	m.sessions[id] = entry
+	return true
+}
+
 // ListInfo returns a snapshot of every currently registered Session and its
-// fixed metadata.
+// current metadata.
 //
 // The returned slice and metadata values are independent from Manager's map.
 // Session State is read after the registration snapshot is copied so Manager

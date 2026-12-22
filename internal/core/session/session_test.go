@@ -677,6 +677,51 @@ func TestCoreCloseStopsZeroProgressReader(t *testing.T) {
 	}
 }
 
+func TestOwnerDrainsOutputAfterReaderEnds(t *testing.T) {
+	manager := NewManager()
+	defer manager.Close()
+	s, err := New("owner", &burstTransport{remaining: 12}, WithOutputDrain(), WithReceiveBufferCapacity(8))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	if err := s.Connect(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-s.readerDone:
+	case <-ctx.Done():
+		t.Fatal("reader did not finish")
+	}
+	if err := manager.Register(s); err != nil {
+		t.Fatal(err)
+	}
+	if s.managerShouldReap() || s.State() != StateFailed {
+		t.Fatalf("unexpected lifecycle after EOF: %v", s.State())
+	}
+	if _, err := s.Write(WriteRequest{Actor: ActorUser, Data: []byte("late")}); !errors.Is(err, ErrNotOpen) {
+		t.Fatalf("write during drain: %v", err)
+	}
+	first, err := s.ReadOutput(ctx, 0, 3)
+	if err != nil || !first.Dropped || first.Next != 7 || len(first.Data) != 3 {
+		t.Fatalf("first chunk: %+v, %v", first, err)
+	}
+	last, err := s.ReadOutput(ctx, first.Next, 8)
+	if err != nil || last.Dropped || last.Next != 12 || len(last.Data) != 5 {
+		t.Fatalf("last chunk: %+v, %v", last, err)
+	}
+	if _, err := s.ReadOutput(ctx, last.Next, 8); err != io.EOF {
+		t.Fatalf("terminal read: %v", err)
+	}
+	if err := manager.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ReadOutput(ctx, 0, 8); !errors.Is(err, ErrNotOpen) {
+		t.Fatalf("read after close: %v", err)
+	}
+}
+
 func TestCoreHandlesDeviceReadFailure(t *testing.T) {
 	deviceErr := errors.New("device disconnected")
 	terminal := &failingTransport{readErr: deviceErr}

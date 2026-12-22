@@ -165,6 +165,8 @@ func TestGDBListQueriesAuthenticatedHost(t *testing.T) {
 	var output bytes.Buffer
 	if err := Run(ctx, []string{"gdb-list", "--endpoint", server.URL, "--json"}, strings.NewReader(""), &output, io.Discard); err == nil || output.Len() != 0 {
 		t.Fatalf("unauthorized query: %v, %s", err, output.String())
+	} else if !strings.Contains(err.Error(), "401 Unauthorized") || strings.Contains(err.Error(), "EXAMPLE-WRONG-TOKEN") {
+		t.Fatalf("unexpected authentication diagnostic: %v", err)
 	}
 	// The original authenticated client remains usable after an observer fails.
 	var status struct {

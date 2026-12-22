@@ -14,6 +14,8 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"golang.org/x/term"
+
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
 	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
@@ -24,6 +26,7 @@ import (
 // opens a terminal transport; these dependencies enumerate local ports, read
 // existing configuration, and query an already-running MCP HTTP service.
 type listSources struct {
+	input        io.Reader
 	configPath   func() (string, error)
 	loadConfig   func(string) (config.File, error)
 	listPorts    func() ([]serialtransport.Port, error)
@@ -68,6 +71,7 @@ type listItem struct {
 	Source       string `json:"source"`
 	Label        string `json:"label,omitempty"`
 	SSHKey       string `json:"ssh_key,omitempty"`
+	sshKeyBound  bool
 }
 
 // listMCPStatus reports whether the optional MCP source contributed live
@@ -86,15 +90,17 @@ type listReport struct {
 	bindingErr error         // Report incomplete SSH inventory after writing usable rows.
 }
 
-// runSerialPortList enumerates the operating system's serial ports without
-// loading profiles, opening a port or contacting the Session Host.
+// Keep redirected serial list local and port-only for existing scripts.
 func runSerialPortList(ctx context.Context, args []string, output io.Writer, discover func(context.Context) ([]serialtransport.Port, error)) error {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		_, err := fmt.Fprintln(output, "Usage: channelterm serial list")
+		_, err := fmt.Fprintln(output, "Usage: channelterm serial list\nShow ports, saved profiles and shared Sessions. Redirect for local port names only.")
 		return err
 	}
 	if len(args) != 0 {
 		return fmt.Errorf("unexpected serial list argument %q", args[0])
+	}
+	if file, ok := output.(*os.File); ok && term.IsTerminal(int(file.Fd())) {
+		return runSerialOverview(ctx, output, discover)
 	}
 	ports, err := discover(ctx)
 	if err != nil {
@@ -114,11 +120,15 @@ func runSerialPortList(ctx context.Context, args []string, output io.Writer, dis
 
 // runList executes the production list command with only read-only sources.
 func runList(ctx context.Context, args []string, output io.Writer) error {
+	return runListWithInput(ctx, args, nil, output)
+}
+
+func runListWithInput(ctx context.Context, args []string, input io.Reader, output io.Writer) error {
 	application, err := app.New(app.Dependencies{Manager: session.NewManager()})
 	if err != nil {
 		return err
 	}
-	return runListWithSources(ctx, args, output, listSources{
+	return runListWithSources(ctx, args, output, listSources{input: input,
 		configPath: config.DefaultPath,
 		loadConfig: config.Load,
 		listPorts: func() ([]serialtransport.Port, error) {
@@ -146,6 +156,8 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	jsonOutput := flags.Bool("json", false, "write one JSON result object")
 	longOutput := flags.Bool("long", false, "show full session IDs and extended table fields")
 	flags.BoolVar(longOutput, "l", false, "alias for --long")
+	interactive := flags.Bool("interactive", false, "manage live Sessions on a local Host (arrows, Enter, k, x, r, q)")
+	flags.BoolVar(interactive, "i", false, "alias for --interactive")
 	noMCP := flags.Bool("no-mcp", false, "skip the MCP session query")
 	help := flags.Bool("help", false, "show help and exit")
 	shortHelp := flags.Bool("h", false, "show help and exit")
@@ -154,7 +166,7 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 		fmt.Fprintln(output)
 		fmt.Fprintln(output, "List detected local ports, saved connection profiles, and sessions from an existing MCP HTTP server.")
 		fmt.Fprintln(output, "Use --transport ssh to list shared SSH targets and saved bindings with their next login key.")
-		fmt.Fprintln(output, "The command never opens a serial port, connects to SSH, or writes configuration.")
+		fmt.Fprintln(output, "The default listing is read-only. Use -i to attach, keep or close existing local Sessions.")
 		fmt.Fprintln(output, "Use channelterm serial COM8 to open a device, or channelterm attach SER-1 to join an existing Session.")
 		fmt.Fprintln(output)
 		flags.PrintDefaults()
@@ -174,6 +186,12 @@ func runListWithSources(ctx context.Context, args []string, output io.Writer, so
 	}
 
 	transports := parseListFilter(*transport)
+	if *interactive {
+		if *jsonOutput || *noMCP || *longOutput || *configPath != "" || (*kind != "" && *kind != "session") {
+			return errors.New("list -i accepts --transport, --kind session and --endpoint only")
+		}
+		return runSessionList(ctx, *endpoint, transports, sources.input, output)
+	}
 	kinds, err := parseListKinds(*kind)
 	if err != nil {
 		return err
@@ -228,6 +246,16 @@ func sshListTargets(sessions []listItem, settings config.SSH, includeSaved bool)
 		byEndpoint[item.Target] = item
 		live = append(live, app.SSHInventoryTarget{Endpoint: item.Target})
 	}
+	var aliases map[string][]string
+	var aliasErr error
+	if includeSaved {
+		aliases, aliasErr = sshInventoryAliases(settings)
+		for endpoint := range aliases {
+			if _, active := byEndpoint[endpoint]; !active {
+				live = append(live, app.SSHInventoryTarget{Endpoint: endpoint})
+			}
+		}
+	}
 	targets, bindingErr := app.MergeSSHTargets(live, settings, includeSaved)
 	rows := make([]listItem, 0, len(targets))
 	for _, target := range targets {
@@ -237,10 +265,16 @@ func sshListTargets(sessions []listItem, settings config.SSH, includeSaved bool)
 		} else if includeSaved && target.Bound {
 			item.Source = "config+mcp"
 		}
+		for _, name := range aliases[target.Endpoint] {
+			if name != byEndpoint[target.Endpoint].Label {
+				item.Label = combineListLabel(item.Label, name)
+			}
+		}
 		item.SSHKey = target.Key
+		item.sshKeyBound = target.Bound
 		rows = append(rows, item)
 	}
-	return rows, bindingErr
+	return rows, errors.Join(bindingErr, aliasErr)
 }
 
 // collectList gathers each selected source independently. MCP being offline is
@@ -484,7 +518,15 @@ func isLocalMCPEndpoint(endpoint string) bool {
 // closes its client immediately after the snapshot. It never attaches to or
 // changes a remote Session.
 func listMCPSessions(ctx context.Context, endpoint string) ([]mcpListedSession, error) {
-	client, _, err := connectMCPClient(ctx, strings.TrimSpace(endpoint))
+	token, err := loadHTTPAuthToken()
+	if err != nil {
+		return nil, err
+	}
+	return listMCPSessionsWithToken(ctx, endpoint, token)
+}
+
+func listMCPSessionsWithToken(ctx context.Context, endpoint, token string) ([]mcpListedSession, error) {
+	client, _, err := connectMCPClientWithToken(ctx, strings.TrimSpace(endpoint), token)
 	if err != nil {
 		return nil, err
 	}

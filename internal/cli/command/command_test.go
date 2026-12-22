@@ -77,7 +77,7 @@ func TestRunHelpDescribesSharedHumanAndAIAccess(t *testing.T) {
 	if !strings.Contains(got, "A shared terminal-session core for human and AI access.") {
 		t.Errorf("run(--help) output = %q, want shared human and AI access description", got)
 	}
-	if !strings.Contains(got, "ssh     Open and share an SSH interactive shell") {
+	if !strings.Contains(got, "ssh     Open and share an SSH interactive shell, or list known targets") {
 		t.Errorf("help is missing the SSH command: %s", got)
 	}
 	for _, unsupported := range []string{"Telnet"} {
@@ -108,7 +108,7 @@ func TestRunMCPHelpAndRejectsInvalidHTTPOptions(t *testing.T) {
 	if !strings.Contains(output.String(), "HTTP defaults to 127.0.0.1:37099/mcp") {
 		t.Errorf("mcp help = %q, want default HTTP endpoint", output.String())
 	}
-	for _, option := range []string{"-transport", "-listen", "-path", "-connection-policy"} {
+	for _, option := range []string{"-transport", "-listen", "-path", "-connection-policy", "401 Unauthorized", "Bearer token"} {
 		if !strings.Contains(output.String(), option) {
 			t.Errorf("mcp help = %q, want %s", output.String(), option)
 		}
@@ -227,6 +227,7 @@ func (l *networkWarningListener) Addr() net.Addr {
 }
 
 func TestMCPHTTPBearerAuthentication(t *testing.T) {
+	const hint = "ChannelTerm: MCP authentication failed. Check the Bearer token for this endpoint and reload the client after updating it.\n"
 	called := false
 	handler := requireBearerToken("secret", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		called = true
@@ -235,9 +236,13 @@ func TestMCPHTTPBearerAuthentication(t *testing.T) {
 		name   string
 		header string
 		status int
+		body   string
 	}{
-		{name: "missing", status: http.StatusUnauthorized},
-		{name: "wrong", header: "Bearer wrong", status: http.StatusUnauthorized},
+		{name: "missing", status: http.StatusUnauthorized, body: "unauthorized\n"},
+		{name: "unsupported", header: "Basic example", status: http.StatusUnauthorized, body: "unauthorized\n"},
+		{name: "empty bearer", header: "Bearer", status: http.StatusUnauthorized, body: "unauthorized\n"},
+		{name: "wrong", header: "Bearer wrong", status: http.StatusUnauthorized, body: hint},
+		{name: "same length", header: "Bearer differ", status: http.StatusUnauthorized, body: hint},
 		{name: "valid", header: "Bearer secret", status: http.StatusOK},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -251,6 +256,17 @@ func TestMCPHTTPBearerAuthentication(t *testing.T) {
 			}
 			if called != (tt.status == http.StatusOK) {
 				t.Errorf("handler called = %t for status %d", called, tt.status)
+			}
+			if got := response.Body.String(); got != tt.body {
+				t.Errorf("body = %q, want %q", got, tt.body)
+			}
+			challenge := response.Header().Get("WWW-Authenticate")
+			if tt.status == http.StatusUnauthorized {
+				if challenge != "Bearer" || response.Header().Get("Content-Type") != "text/plain; charset=utf-8" {
+					t.Errorf("unexpected 401 headers: %v", response.Header())
+				}
+			} else if challenge != "" {
+				t.Errorf("successful request received challenge %q", challenge)
 			}
 		})
 	}
@@ -516,6 +532,7 @@ func TestRunSerialHelp(t *testing.T) {
 		t.Errorf("output = %q, want serial usage", output.String())
 	}
 	for _, explanation := range []string{
+		"serial lists detected ports and saved profiles without connecting.",
 		"By default, connecting does not send any characters to the serial device.",
 		"Use --wake when an already-open shell has no output prompt.",
 	} {
@@ -528,7 +545,7 @@ func TestRunSerialHelp(t *testing.T) {
 func TestRunSerialResolvesProfilesAndCLIOverrides(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	file := config.File{Serial: config.Serial{
-		Default: "imx6ull",
+		Default: "zynq",
 		Profiles: map[string]config.SerialProfile{
 			"imx6ull": {Port: "/dev/ttyUSB0", BaudRate: 115200},
 			"zynq":    {Port: "/dev/ttyUSB1", BaudRate: 57600, DataBits: 7, Parity: "even", StopBits: "2"},
@@ -543,7 +560,7 @@ func TestRunSerialResolvesProfilesAndCLIOverrides(t *testing.T) {
 		args []string
 		want serialtransport.Config
 	}{
-		{name: "default profile", args: []string{"serial", "--config", path}, want: serialtransport.Config{Port: "/dev/ttyUSB0", BaudRate: 115200, DataBits: 8, Parity: serialtransport.ParityNone, StopBits: serialtransport.StopBitsOne, FlowControl: serialtransport.FlowControlNone}},
+		{name: "explicit port ignores legacy profile", args: []string{"serial", "--config", path, "--port", "/dev/ttyUSB0"}, want: serialtransport.Config{Port: "/dev/ttyUSB0", BaudRate: 115200, DataBits: 8, Parity: serialtransport.ParityNone, StopBits: serialtransport.StopBitsOne, FlowControl: serialtransport.FlowControlNone}},
 		{name: "selected profile with CLI baud", args: []string{"serial", "--config", path, "--profile", "zynq", "--baud", "9600"}, want: serialtransport.Config{Port: "/dev/ttyUSB1", BaudRate: 9600, DataBits: 7, Parity: serialtransport.ParityEven, StopBits: serialtransport.StopBitsTwo, FlowControl: serialtransport.FlowControlNone}},
 	}
 	for _, tt := range tests {
@@ -563,6 +580,45 @@ func TestRunSerialResolvesProfilesAndCLIOverrides(t *testing.T) {
 				t.Errorf("serial configuration = %+v, want %+v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRunSerialLegacyDefaultNeedsExplicitTarget(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if err := os.WriteFile(path, []byte("[serial]\ndefault = 'board'\n[serial.profiles.board]\nport = 'COM8'\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := runWithIO(context.Background(), []string{"serial", "--config", path}, strings.NewReader(""), io.Discard, func(serialtransport.Config) (cliSession, error) {
+		t.Fatal("opened the legacy default")
+		return nil, nil
+	})
+	if !errors.Is(err, config.ErrSerialPortRequired) || !strings.Contains(err.Error(), "serial.default") || !strings.Contains(err.Error(), "--profile NAME") {
+		t.Fatalf("missing migration guidance: %v", err)
+	}
+}
+
+func TestPrivateSerialInputEOF(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	terminal := &fakeCLISession{}
+	err := runWithIO(ctx, serialArgsWithConfig(t, "serial", "--port", "COM9"), strings.NewReader("status\n"), io.Discard, func(serialtransport.Config) (cliSession, error) {
+		return terminal, nil
+	})
+	if err != nil || ctx.Err() != nil || terminal.closeCount() != 1 || string(terminal.writtenData()) != "status\n" {
+		t.Fatalf("private EOF: err=%v ctx=%v closes=%d input=%q", err, ctx.Err(), terminal.closeCount(), terminal.writtenData())
+	}
+}
+
+func TestMCPHTTPPathValidation(t *testing.T) {
+	for _, path := range []string{"/team/{board", "/{board}", "/a//b", "/../mcp", "/bad%", "/a?b", "/a#b", "/a\nb", "/channelterm/%6cocal-ssh"} {
+		if _, err := normalizeMCPPath(path); err == nil {
+			t.Errorf("accepted invalid HTTP path %q", path)
+		}
+	}
+	for _, path := range []string{"/mcp", "/lab%20one", "/lab/one", "/"} {
+		if got, err := normalizeMCPPath(path); err != nil || got != path {
+			t.Errorf("path %q became %q: %v", path, got, err)
+		}
 	}
 }
 

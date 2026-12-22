@@ -6,7 +6,10 @@ The debugger address is independent of the MCP Host.
 
 Choose a path by where the debugger and program run. These workflows cover Linux user-space
 programs, including C/C++ applications on servers and boards; bare-metal and KGDB are outside scope.
-The bundled [GDB Skill](../../skills/cterm-gdb-debug/SKILL.md) provides agent preflight, operation,
+For a Linux kernel Oops or panic, use the [Kernel Debug Skill](../../.agents/skills/cterm-kernel-debug/SKILL.md)
+to analyze the recorded log offline with the matching kernel or module build.
+
+The bundled [GDB Skill](../../.agents/skills/cterm-gdb-debug/SKILL.md) provides agent preflight, operation,
 and recovery steps. Installation follows the [Agent Skill instructions](mcp-server.md#install-the-bundled-agent-skill).
 
 | Path | Requirement and control |
@@ -371,13 +374,25 @@ object, not the MCP Bearer token or management `owner`.
 3. At the target shell, save the exact output of `stty -g` outside the target. Use `terminal_exec`
    followed by `terminal_read` at an idle Bash prompt, or `terminal_write`/`terminal_read` for another
    known shell. This saved value is required if the Session is to be restored later.
-4. The user or an external agent prepares the target using those existing terminal tools. For a
-   trusted Linux target, a representative shell command is:
+4. Check that `mktemp` is available and the target can create a private log. At a verified idle
+   POSIX prompt, send the complete block and its final newline with `terminal_write`. This is an
+   interactive takeover, outside the scope of `terminal_exec`.
 
    ```sh
-   ct_saved=$(stty -g); stty raw -echo; gdbserver --once stdio /tmp/addition 2>/tmp/ct-gdbserver.log; stty "$ct_saved"
+   (
+     ct_saved=$(stty -g) && [ -n "$ct_saved" ] || exit 1
+     ct_log=$(mktemp /tmp/ct-gdbserver.XXXXXX) || exit 1
+     printf 'GDB log: %s\n' "$ct_log"
+     trap 'stty "$ct_saved" && [ "$(stty -g)" = "$ct_saved" ] || { echo "TTY restore failed" >&2; exit 1; }' 0
+     stty raw -echo || exit 1
+     gdbserver --once stdio /tmp/addition 2>"$ct_log"
+   )
    ```
 
+   Record the unique log path. On shell exit the subshell attempts to restore and verify the
+   saved settings, including on setup or launch failure. Stop on failure. If the shell was killed
+   or recovery is uncertain, verify state through independent management. Do not inject shell
+   commands while the protocol owns the line. Remove only the owned log after recovery.
    Adapt paths and process arguments to the board. Verify that the server starts, that inferior I/O
    does not consume or corrupt its RSP stream, and that no other console producer writes to the same
    serial line. This command is supplied by the operator; the bridge never sends it automatically.

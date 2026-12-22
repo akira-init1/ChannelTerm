@@ -77,22 +77,30 @@ The output depends on the remote system. To join in a second terminal, copy the 
 `Attach:` from the first window. For example, if the default Host assigned `SSH-2`:
 
 ```bash
+channelterm ssh list
 channelterm attach SSH-2 --endpoint http://127.0.0.1:37099/mcp
-channelterm list --transport ssh
 ```
 
-Run `list` before attaching or from a third terminal. The SSH list shows each known account,
-host and port alongside its configured login key. Saved bindings appear even when the board is
-offline. Add `--long` to find the Session reference for `attach`. Both clients see the same retained terminal
+Run `ssh list` or just `ssh` before attaching. Use the reference on an `Open` row.
+A `Saved` row shows a configured login destination, which may be offline. The key column
+describes the next login. For other Hosts, use `list --transport ssh --long --endpoint URL`.
+Both clients see the same retained terminal
 bytes and future output. Writes are serialized by the existing Session, but this does not
 coordinate concurrent commands or remote shell state.
 
-On a compatible terminal the bottom row identifies the connection, for example
-`SSH-1 | root@192.0.2.8:22 | imx6ull`. After login, ChannelTerm runs `hostname` in the background
-on a separate SSH channel. The name comes from the server and is for display only. If the
-server rejects the command or does not answer in time, the bar keeps `SSH-1 | root@192.0.2.8:22`.
-Reattaching uses the same result. Reconnect to refresh a changed hostname.
-Output scrolls above the bar. Automatic sizing reserves this row.
+On a compatible terminal the bottom row shows `SSH-1  root@192.0.2.8:22`. Add
+`--label imx6ull` when opening a new Session to show `imx6ull  SSH-1 | root@192.0.2.8:22`.
+Reattaching shows the current label. The bar does not run `hostname`.
+Press `Ctrl+] s` to [review the connection](../reference/cli.md#reviewing-a-connection).
+If prompted at `Alias>`, type `lab` and press Enter. Check the destination and
+encoding, then press Enter to save a new alias or `y` to replace a different profile.
+To change only the live name, use `Ctrl+]`, type `n=lab` and press Enter.
+Press `Esc` to return. Next time, `cterm ssh lab` uses the saved account, host and port.
+Login still requires the usual host verification and authentication.
+For a shell using a different character set, press `Ctrl+] e` to choose a
+[window encoding](../reference/cli.md#window-encoding). Use `s` to save it
+with the alias. This leaves the remote shell's locale unchanged.
+Automatic sizing reserves the bar and a blank row above it when space permits.
 The foreground `ssh` terminal controls the remote PTY size. Initial dimensions come from its
 output terminal, or its input terminal when output is redirected, with an 80-by-24 fallback when
 size querying is unavailable. `--cols` and `--rows` override the initial dimensions; after the
@@ -102,7 +110,7 @@ or smaller. There is no size-control handoff. With no local terminal, dimensions
 
 Linux/macOS detect changes through `SIGWINCH`; Windows queries the visible console window every
 250 ms. Resizing the owner from 36 rows by 100 columns to 43 by 132 should make remote `stty size`
-print `42 132` with the bar visible. Vim and htop can redraw on the same running shell without reconnecting. Adjust
+print `41 132` with the bar and gap visible. Vim and htop can redraw on the same running shell without reconnecting. Adjust
 only the owner's window when checking this behavior; differently sized attachments may wrap or
 clip the shared full-screen output. See the [CLI reference](../reference/cli.md#ssh) for precise
 size validation and shutdown behavior.
@@ -125,8 +133,10 @@ by default. No input is replayed, and reconnection still requires a new command.
 ## Host lifetime and other listeners
 
 All default shared shells use `http://127.0.0.1:37099/mcp` alongside serial Sessions. A local CLI
-can start the Host or join the one already running. The Host keeps the SSH connection when the CLI
-detaches. Use `channelterm close SSH-1` to end one shared shell or `channelterm mcp --stop` to end
+can start the Host or join the one already running. By default, leaving the last window
+[disconnects SSH immediately](../reference/cli.md#local-host-management) on an
+on-demand Host. To keep the shell for an Agent, open the menu with `Ctrl+]`,
+turn on Keep with `k` and press `q`. Use `channelterm close SSH-1` to end one shared shell or `channelterm mcp --stop` to end
 the selected Host and its Sessions. Use `--endpoint 37999` to select a specific Host. A private shell closes when its own window exits.
 
 To join a second Host, first run `channelterm mcp --transport http --listen 127.0.0.1:37999`
@@ -138,13 +148,18 @@ channelterm ssh root@board.example -p 2222 --endpoint 37999
 
 Here 2222 belongs to the board and 37999 belongs to ChannelTerm on this computer.
 `--endpoint 127.0.0.1:37999` selects the same Host without changing the board port.
-A bare `--endpoint` selects the default Host on 37099. MCP clients can discover saved and shared
+A bare or omitted `--endpoint` selects the configured Host, initially on 37099.
+MCP clients can discover saved and shared
 targets with [`terminal_list_ssh_targets`](../reference/mcp-tools.md#terminal_list_ssh_targets).
 
 On the authenticated loopback HTTP Host, MCP clients can also call [`terminal_open_ssh`](../reference/mcp-tools.md#terminal_open_ssh)
 with a username, host and optional SSH port. The Host needs a usable local key and a trusted server
 fingerprint. If a password, key passphrase or trust decision is needed, open the shared shell in a
-local terminal using the command in the error, then retry on the original Host. Shared and private shells use the same ChannelTerm `ssh/known_hosts` by default.
+local terminal using the command in the error. Preserve its explicit `--endpoint`, including 37099.
+Keep the window open through the retry on the original Host, or enable temporary Keep before
+detaching. Enter credentials only in the local authentication prompts. Once connected, even
+hidden shell input can appear in [shared activity](../reference/mcp-tools.md#terminal_read_activity).
+Shared and private shells use the same ChannelTerm `ssh/known_hosts` by default.
 
 If a different program occupies `37099`, startup reports an error. To **deliberately** run a separate
 foreground Host on another loopback port, specify its address explicitly:

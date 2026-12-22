@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -29,7 +30,7 @@ func TestLoadOrCreateCreatesMinimalTemplateOnlyOnce(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadFile() error = %v", err)
 	}
-	if !strings.Contains(string(before), "[serial]") {
+	if !strings.Contains(string(before), "[serial]") || strings.Contains(string(before), "default =") {
 		t.Errorf("template = %q, want serial section", before)
 	}
 	if !strings.Contains(string(before), "[connection]") {
@@ -107,6 +108,29 @@ func TestUpdatePreservesConcurrentChanges(t *testing.T) {
 		if file.Serial.Profiles[name].Port != name {
 			t.Errorf("profile %q = %+v, want preserved", name, file.Serial.Profiles[name])
 		}
+	}
+}
+
+func TestReadHTTPAuthTokenWithoutProvisioning(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "token")
+	if _, err := ReadHTTPAuthToken(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("missing token: %v", err)
+	}
+	for _, token := range []string{"invalid", strings.Repeat("A", 43)} {
+		if err := os.WriteFile(path, []byte(token+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ReadHTTPAuthToken(path)
+		if token == "invalid" {
+			if err == nil || got != "" {
+				t.Fatal("accepted malformed token")
+			}
+		} else if err != nil || got != token {
+			t.Fatalf("read token: %v", err)
+		}
+	}
+	if _, err := os.Stat(path + ".lock"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("read-only discovery created a lock: %v", err)
 	}
 }
 
@@ -210,7 +234,7 @@ func TestLoadResolvesConnectionPolicyAndRejectsInvalidValue(t *testing.T) {
 	}
 }
 
-func TestLoadResolvesDefaultAndMultipleProfiles(t *testing.T) {
+func TestLoadIgnoresLegacyDefaultAndResolvesExplicitProfiles(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
 	content := `[serial]
 default = "imx6ull"
@@ -235,12 +259,15 @@ wake = true
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	defaultProfile, err := file.ResolveSerial("")
-	if err != nil {
-		t.Fatalf("ResolveSerial(default) error = %v", err)
+	for _, legacy := range []string{"imx6ull", "zynq", "missing"} {
+		file.Serial.Default = legacy
+		if got, err := file.ResolveSerial(""); err != nil || got != builtinSerialProfile() {
+			t.Fatalf("implicit profile with legacy default %q = %+v, %v", legacy, got, err)
+		}
 	}
-	if defaultProfile.Port != "/dev/ttyUSB0" || defaultProfile.BaudRate != 115200 || defaultProfile.DataBits != 8 || defaultProfile.Parity != "none" || defaultProfile.StopBits != "1" || defaultProfile.FlowControl != "none" {
-		t.Errorf("default profile = %+v, want imx6ull with 8-N-1 defaults", defaultProfile)
+	imx, err := file.ResolveSerial("imx6ull")
+	if err != nil || imx.Port != "/dev/ttyUSB0" || imx.BaudRate != 115200 || imx.DataBits != 8 || imx.Parity != "none" || imx.StopBits != "1" || imx.FlowControl != "none" {
+		t.Errorf("explicit profile = %+v, %v, want imx6ull with 8-N-1 defaults", imx, err)
 	}
 	zynq, err := file.ResolveSerial("zynq")
 	if err != nil {
@@ -270,10 +297,10 @@ baud = 57600
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if file.Preferences != DefaultPreferences() {
+	if !reflect.DeepEqual(file.Preferences, DefaultPreferences()) {
 		t.Errorf("Preferences = %#v, want default %#v", file.Preferences, DefaultPreferences())
 	}
-	profile, err := file.ResolveSerial("")
+	profile, err := file.ResolveSerial("board")
 	if err != nil {
 		t.Fatalf("ResolveSerial() error = %v", err)
 	}
@@ -291,11 +318,11 @@ func TestResolveSerialDoesNotDependOnPreferences(t *testing.T) {
 			"board": {Port: "COM12", BaudRate: 38400},
 		},
 	}
-	withoutPreferences, err := (File{Serial: serial}).ResolveSerial("")
+	withoutPreferences, err := (File{Serial: serial}).ResolveSerial("board")
 	if err != nil {
 		t.Fatalf("ResolveSerial() without preferences error = %v", err)
 	}
-	withPreferences, err := (File{Serial: serial, Preferences: DefaultPreferences()}).ResolveSerial("")
+	withPreferences, err := (File{Serial: serial, Preferences: DefaultPreferences()}).ResolveSerial("board")
 	if err != nil {
 		t.Fatalf("ResolveSerial() with preferences error = %v", err)
 	}
@@ -313,7 +340,7 @@ func TestSaveSerialProfileDoesNotChangePreferences(t *testing.T) {
 	if file.Serial.Default != "" || file.Serial.Profiles["board"] != profile {
 		t.Errorf("SaveSerialProfile() file = %+v, want board profile without a default", file)
 	}
-	if file.Preferences != DefaultPreferences() {
+	if !reflect.DeepEqual(file.Preferences, DefaultPreferences()) {
 		t.Errorf("SaveSerialProfile() preferences = %#v, want default %#v", file.Preferences, DefaultPreferences())
 	}
 }
@@ -406,5 +433,25 @@ func TestDefaultStatePathUsesUserConfigDirectory(t *testing.T) {
 	want := filepath.Join(directory, applicationDirectory, stateFile)
 	if path != want {
 		t.Errorf("DefaultStatePath() = %q, want %q", path, want)
+	}
+}
+
+func TestHostIdleTimeout(t *testing.T) {
+	for _, n := range []int{0, 1, 300, -1, 2147483648} {
+		p := filepath.Join(t.TempDir(), "config.toml")
+		err := Save(p, File{Host: Host{IdleTimeout: &n}})
+		if n < 0 || n > 2147483647 {
+			if err == nil {
+				t.Fatal("invalid timeout saved")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := Load(p)
+		if err != nil || f.Host.IdleSeconds() != n {
+			t.Fatalf("timeout %d: %+v %v", n, f.Host, err)
+		}
 	}
 }

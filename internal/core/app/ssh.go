@@ -15,6 +15,9 @@ import (
 type OpenSSHRequest struct {
 	Config sshtransport.Config
 	Label  string
+	// DrainOutput is for a dedicated owner that reads from cursor zero and
+	// closes its own Manager after the shell ends. Shared Hosts leave it off.
+	DrainOutput bool
 	// PrepareAuthentication selects credentials only when the Manager needs a new connection.
 	PrepareAuthentication func(*sshtransport.Config) error
 }
@@ -88,7 +91,11 @@ func (a *Application) openSSHShell(id string) *sshShellTransport {
 func (a *Application) OpenSSH(ctx context.Context, request OpenSSHRequest) (OpenSSHResult, error) {
 	return a.openSSH(ctx, request, func(id string, transport *sshtransport.Transport) (ConnectedSession, error) {
 		shell := &sshShellTransport{source: transport}
-		core, err := session.New(id, shell)
+		var options []session.Option
+		if request.DrainOutput {
+			options = append(options, session.WithOutputDrain())
+		}
+		core, err := session.New(id, shell, options...)
 		if err != nil {
 			return nil, err
 		}

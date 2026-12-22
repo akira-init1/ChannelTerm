@@ -14,10 +14,9 @@ and check the live Session on the same Host. A saved speed can differ from the a
 channelterm serial --port COM8 --baud 115200 --save board
 ```
 
-Saving does not choose a default. Existing defaults are preserved, including those selected
-automatically by earlier releases. To keep using `channelterm serial` without a port, explicitly set
-`default = "board"` under `[serial]` or select the profile by name. A failed physical open
-does not roll back the saved profile.
+Run `channelterm serial` to see the saved name, port and baud rate without connecting.
+A failed physical open does not roll back the saved profile. For older configurations,
+see [migration from serial.default](../reference/configuration.md#precedence-and-saving).
 
 To share this port, run `channelterm serial board`. Use `channelterm serial board --baud 9600`
 to override the rate for a new connection without editing the profile. Add `--save spare` to save
@@ -39,9 +38,6 @@ channelterm serial COM8 --profile board
 ## TOML example
 
 ```toml
-[serial]
-default = "board"
-
 [serial.profiles.board]
 port = "COM8"
 baud = 115200

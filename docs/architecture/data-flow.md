@@ -9,6 +9,39 @@ any management request. The receiving Host verifies instance and path, then clos
 or freezes admission against the reviewed membership before cancelling the HTTP server.
 The operator and MCP tools share one Application. Session cleanup remains with the composition root.
 
+Automatic Hosts track MCP tool calls and local SSH setup in the CLI. The idle check
+excludes new calls while it verifies pending work and freezes admission with
+`BeginShutdown`. Any pending open or change in membership aborts that attempt.
+Local terminal windows register over authenticated control sockets before
+forwarding input. The CLI checks the instance advertised during MCP setup.
+If registration fails, legacy attachment requires an authenticated snapshot
+with the same Host instance and full Session ID and no per-Session usage map.
+Older Hosts may report timers alone. An empty usage map still requires
+registration. Standard input EOF stops the
+output waits and detaches the window. Control socket EOF releases the
+registration even if the CLI cannot send a final MCP event. The CLI tracks temporary
+Keep, calls and idle time by full Session ID. It reserves expired IDs under the
+admission lock, then uses Application close outside the lock. Opening and
+reuse exclude ordinary idle expiry until the target ID is known. At zero delay
+the last terminal release reserves an unkept ID immediately, even during work.
+Removing temporary Keep after the last terminal has left takes the same path
+when global Keep is off. Sessions that never had a terminal retain their timer.
+The Host cancels that ID's calls outside the lock and closes its Session without
+waiting for those calls to finish. Pending Keep replies prevent idle Host shutdown
+without delaying Session closure. SSH setup holds admission through the reply.
+The launcher determines how long an initially empty Host waits for an open.
+Each new Session gets its own initial timer. The CLI serial open sends a
+terminal handoff hint in MCP `_meta`. The adapter passes it through the call
+context. CLI SSH setup identifies the same intent on the local control socket.
+The hint grants no permissions and cannot register a terminal. Ordinary MCP
+opens use the Agent timer on either automatic Host. Reuse preserves the
+creator's policy until a local terminal registers. Terminal
+EOF and tool completion wake the idle check directly. A one-second ticker also
+covers background work. The last expired Session and an idle Host can be
+reclaimed during the same check. On local managed Hosts, shutdown also closes
+unused HTTP connections that have never sent a request. Active HTTP requests
+retain their normal graceful shutdown period.
+
 ## Serial output
 
 ```text
@@ -26,7 +59,7 @@ Session reader goroutine
       v
 Application.ReadSession
       |
-      +--> CLI cursor --> optional prompt timestamping and ANSI highlighting --> stdout
+      +--> CLI cursor --> visibility --> decode --> prompt timestamps --> highlighting --> CLI output
       |
       `--> MCP cursor --> utf8 / hex / base64 result
 ```
@@ -34,6 +67,14 @@ Application.ReadSession
 One Session goroutine is the only continuous reader of a Channel. Consumers copy bounded chunks by
 independent absolute cursor. Slow consumers cannot block the Channel reader; they receive
 `dropped: true` if overwritten output passes their cursor.
+
+On the CLI path each attachment has its own `internal/presentation` state. Shared attachments
+apply file-transfer, debug and command-bootstrap visibility ranges to raw byte offsets before
+decoding. The read cursor advances over the entire chunk, including hidden bytes. Display options
+can bypass decoding, timestamping or styling. The CLI selects the terminal color profile, schedules
+pending output and serializes local notices, the status bar and menus with remote output. Neither
+filtered nor styled bytes flow back into the Session. See the [CLI reference](../reference/cli.md)
+for interactive display behavior.
 
 ## Terminal input
 
@@ -120,6 +161,13 @@ Session Manager.GetOrCreate(transport, endpoint)
 Concurrent opens for the same exact endpoint wait on one in-progress open. Failed and closed
 Sessions do not permanently reserve the endpoint.
 
+The [baud menu](../reference/cli.md#serial-baud-rate) calls the owning Application
+directly for private ports. For shared ports the CLI sends the confirmed change
+over the existing authenticated local operator connection. The Host checks the
+selected MCP path and routes the request through the same Application as the
+MCP tools. Only the serial Channel changes the driver mode. No new MCP tool or
+terminal input is involved.
+
 ## SSH open and sharing
 
 ```text
@@ -154,14 +202,19 @@ its per-user `ssh/local-control-key` over mutually authenticated TLS on the same
 Before sending the SSH open request, the CLI initializes MCP at the selected route, including
 when an older Host cannot check the route itself. Terminal attachment takes over that MCP client.
 Password, passphrase and fingerprint prompts return to the terminal that requested the connection.
-Detaching that terminal leaves the Session active. `terminal_open_ssh` uses noninteractive Host
-credentials. The companion SSH inventory combines Host-local bindings with active shared SSH Sessions. Private SSH keeps its Manager in the CLI process. An explicit nondefault `--listen`
+Detaching that terminal allows idle expiry. `terminal_open_ssh` uses noninteractive Host
+credentials. The companion SSH inventory combines Host-local bindings with active shared SSH Sessions.
+Private SSH keeps its Manager in the CLI process. Its sole attachment reads from cursor zero,
+drains retained output through the shell's exit result, and finishes local rendering. The CLI
+owns cleanup even if the shell ends before the first read. An explicit nondefault `--listen`
 retains a dedicated foreground Host.
 
-An interactive SSH footer requests peer details through Application locally or through
-the persistent Host's authenticated operator connection. The shell Channel runs the fixed
-`hostname` query once on a separate SSH channel. Its reply goes only to the local display,
-outside the PTY, Session history and MCP tools.
+The CLI combines the Session label and reference with the connected peer IP from Application
+or the authenticated local Host. A secondary SSH viewer requests only the peer IP and falls
+back to the original endpoint if unavailable. The footer runs no remote command. Older viewers
+can still request the separate [hostname lookup](../modules/transport.md).
+The CLI reserves the footer and its blank separator locally and excludes them from automatic
+SSH PTY dimensions. Neither row enters Session history or MCP results.
 
 Dedicated file operations follow a separate path:
 
@@ -223,6 +276,20 @@ Device Registry scan comparison
 The first successful scan is a baseline and emits no appearance events. A transient later scan
 failure preserves the last known presence state. Discovery and policy evaluation never open a
 Transport; a client remains responsible for an approved explicit open.
+
+## Shared stdio proxy
+
+The CLI constructs the local tool catalog without opening devices or creating a Session
+Manager. The shared stdio adapter handles `host_start` locally. It holds one
+short-lived confirmation per proxy process, bound to the reviewed endpoint,
+and consumes it before starting the Host. The CLI rechecks the configured
+endpoint and serializes process launches. Other calls cannot start the Host.
+MCP forwards those calls with their cancellation context, preserving structured errors.
+Each forwarded call verifies the local control endpoint, then uses a separate HTTP client
+session pinned to that Host instance. Before reporting a running Host, `host_start`
+performs the same pinned handshake and closes the client without dispatching a tool.
+An instance change requires renewed Session discovery.
+The selected HTTP process owns all terminal operations and credentials.
 
 ## Shared HTTP attachment
 

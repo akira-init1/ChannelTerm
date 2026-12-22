@@ -115,6 +115,35 @@ func TestAutoStartedHostNoticeExplainsLifecycle(t *testing.T) {
 	}
 }
 
+func TestMCPConnectReportsHTTPAuthenticationFailure(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				// A proxy can supply arbitrary text. Only the status should trigger the hint.
+				http.Error(w, "401 Unauthorized: "+r.Header.Get("Authorization"), status)
+			}))
+			defer server.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, err := listMCPSessionsWithToken(ctx, server.URL+"/mcp?key=private-query", "fake-client-token")
+			if err == nil {
+				t.Fatal("expected a connection error")
+			}
+			got := err.Error()
+			if strings.Contains(got, "fake-client-token") || strings.Contains(got, "private-query") || !strings.Contains(got, server.URL+"/mcp") {
+				t.Fatalf("unsafe or missing Host context: %s", got)
+			}
+			if status == http.StatusUnauthorized {
+				if !strings.Contains(got, "401 Unauthorized") || !strings.Contains(got, "Bearer token") {
+					t.Errorf("missing authentication hint: %s", got)
+				}
+			} else if strings.Contains(got, "Bearer token") || !strings.Contains(got, "Forbidden") {
+				t.Errorf("misclassified 403: %s", got)
+			}
+		})
+	}
+}
+
 func TestBearerTokenTransportScopesCredentialToEndpointOrigin(t *testing.T) {
 	destinationCalled := make(chan struct{}, 1)
 	destination := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {

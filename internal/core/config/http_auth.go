@@ -24,6 +24,16 @@ func DefaultHTTPAuthTokenPath() (string, error) {
 	return filepath.Join(directory, applicationDirectory, httpAuthTokenFile), nil
 }
 
+// ReadHTTPAuthToken validates an existing credential without creating files or
+// changing permissions during read-only discovery.
+func ReadHTTPAuthToken(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return validateHTTPAuthToken(path, data)
+}
+
 // LoadOrCreateHTTPAuthToken returns a stable random bearer token from path.
 // Creation is serialized across processes and installs only a complete 32-byte
 // Base64URL credential. New files use owner-only permissions where the

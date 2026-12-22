@@ -54,6 +54,14 @@ Run the Session buffer benchmarks without unit tests with:
 go test -run '^$' -bench . -benchmem ./internal/core/session
 ```
 
+## Kernel Skill discovery checks
+
+Run `python3 -I scripts/test-kernel-discovery.py -v` (Windows: `python -I scripts/test-kernel-discovery.py -v`)
+from the repository root with Python 3.9+. The suite uses temporary projects and needs no board
+or Host. Link checks require symlink support. The real ELF build ID cases run on Linux with GCC
+and GNU readelf. Tests stay outside the shipped Skill. See the
+[inventory guide](../../.agents/skills/cterm-kernel-debug/references/environment.md) for manual checks.
+
 ## Build scripts
 
 PowerShell:
@@ -68,13 +76,16 @@ Linux/Bash:
 ./scripts/build.sh
 ```
 
-Both scripts delete and recreate `dist/`, set `CGO_ENABLED=0`, and build:
+By default, both scripts delete and recreate `dist/`, set `CGO_ENABLED=0`, and build:
 
 ```text
 windows/amd64  windows/arm64
 linux/amd64    linux/arm64
 darwin/amd64   darwin/arm64
 ```
+
+Use `./scripts/build.ps1 -WindowsAmd64Only` to rebuild just `dist/channelterm-windows-amd64.exe`
+and leave other files in `dist/` untouched.
 
 The PowerShell script reports size, timestamp, and SHA-256 for each artifact. The Bash script
 additionally requires `stat`, `sha256sum`, `awk`, and `date`. Do not keep unrelated files only in
@@ -106,13 +117,42 @@ These limits do not apply to devices connected over serial or SSH.
 requires native Linux with pidfd support. For source builds, check the Go version reported by
 `channelterm version`. [Go 1.27 raises the macOS minimum to 13 Ventura](https://go.dev/doc/go1.26#darwin).
 
+## Host lifecycle checks
+
+Use a disposable OS account or isolated user directories and a free loopback port.
+Verify that discovery and ordinary requests leave an offline Host stopped, including
+after shutdown and idle expiry. Test declined, cancelled, unsupported, forged, expired
+and repeated startup confirmations. Confirm an approved `host_start` starts just one
+Host and requires fresh Session discovery. Repeat with a trusted interactive MCP
+client and verify each launch prompts for the correct endpoint. Check that attached, kept and busy Sessions
+survive the timeout while an unrelated detached Session expires. With the default
+zero delay, verify first attachment succeeds, the last terminal leaving releases the
+connection and the empty Host exits. Check the busy detach prompt, cancel,
+Keep and direct window loss. Confirm the final list action exits successfully,
+a failed SSH setup returns its cause, and an unrelated Session stays connected.
+Leave a spare TCP connection open without sending a request and check it does
+not consume the HTTP shutdown grace period. Repeat with a saved positive timeout
+and verify the countdown. Test the Agent-only timer separately on an empty Host
+and on an unattached Session. Verify that joining a terminal switches only that
+Session to the human detach policy. Test terminal
+restoration after entering and leaving `list -i`, including a close cancellation. Check `mcp doctor`, `mcp status --json` and explicit shutdown.
+Test registration and uninstall against disposable jobs only. On each native OS,
+verify login and boot separately, inspect the task identity, confirm readiness with
+`mcp doctor`, then disable the registration and confirm it stays disabled after restart.
+Cross-builds do not exercise the service manager.
+
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on pushes, pull requests, and manual dispatch. It verifies the Go
-1.26 release line declared by `go.mod`, tests natively on Linux, Windows, and macOS with the current
-stable Go release, and runs formatting, `go vet`, the race detector, all six cross-builds, and
-`govulncheck`. The Windows job also validates `scripts/build.ps1` and its version injection. A
-release candidate should not be tagged until every job passes.
+`.github/workflows/ci.yml` runs on branch pushes and pull requests. It skips changes limited to
+root README files, Markdown under `docs/`, and Skill guides (`SKILL.md` and Markdown under
+`references/`). Changes to scripts, Skill metadata, or workflows still trigger CI. Manual dispatch
+always runs the full suite. Tag pushes are handled separately by the release workflow.
+
+CI verifies the Go 1.26 release line declared by `go.mod` and tests natively on Linux, Windows,
+and macOS with the current stable Go release. Linux runs formatting, `go vet`, the race detector,
+all six cross-builds, and `govulncheck`. Windows runs `scripts/build.ps1 -WindowsAmd64Only` and
+checks the executable's embedded version. Before tagging a release candidate, run the full suite
+manually if CI skipped the candidate and confirm every job passes.
 
 A separate Linux job installs GDB/gdbserver and runs both the managed and external GDB integration
 suites with race detection and `CHANNELTERM_TEST_GDB=1`. It uses disposable local processes and
@@ -121,15 +161,22 @@ fail this opted-in job instead of silently skipping the suite. The 310-second id
 separately opt-in through `CHANNELTERM_TEST_RSP_LONG=1`.
 
 `.github/workflows/release.yml` runs only when a tag matching `v*` is pushed. It validates that the
-tag is `v` followed by a SemVer version, strips the `v` for the embedded CLI version, tests and
-cross-builds with `CGO_ENABLED=0`, and packages all six supported targets. Windows archives are ZIP
-files containing `channelterm.exe`; Linux and macOS archives are tarballs containing `channelterm`.
+tag is `v` followed by a SemVer version and strips the `v` for the embedded CLI version.
+It selects the latest Go 1.26 patch release for tests, vet, `govulncheck`, and all six builds.
+The `go` directive in `go.mod` sets the minimum version for source builds. The vulnerability
+check runs on the Linux runner with `CGO_ENABLED=0`. The workflow stops before building if
+`govulncheck` reports calls to vulnerable functions or the scan fails.
+
+The workflow cross-builds with `CGO_ENABLED=0` and packages all six supported targets.
+Windows archives are ZIP files containing `channelterm.exe`. Linux and macOS archives are
+tarballs containing `channelterm`.
 All executable archives also include `THIRD_PARTY_NOTICES` for the SSH dependency.
 Public macOS archives use `macos` in their filenames, such as
 `channelterm_0.1.0_macos_arm64.tar.gz`; the underlying Go build target and intermediate artifact
 names retain the toolchain's `darwin` identifier.
-Starting with v0.2.0, a platform-independent `channelterm_skills_VERSION.zip` contains the tracked
-files under `skills/`, with each skill directory at the archive root, plus the project `LICENSE`.
+Since v0.2.0, releases include the platform-independent `channelterm_skills_VERSION.zip`.
+The workflow packages tracked files from `.agents/skills/`, placing each skill directory
+at the archive root alongside the project `LICENSE`.
 The packaging step checks the archive layout and file bytes against the source files. See the
 [Skill installation workflow](../getting-started/mcp-server.md#install-the-bundled-agent-skill)
 for the archive layout and client setup.
@@ -226,7 +273,7 @@ server diagnostics are printed before cleanup.
 The real suite checks initial PTY negotiation, Vim and htop interaction, Ctrl+C, local escape,
 owner/observer shutdown, terminal restoration, server connection termination, explicit reopening,
 and packet dropping after setup. Resize tests require remote `stty size` to follow the owner
-from `35 100` to `42 132` (36 and 43 local rows with one reserved for the connection bar)
+from `34 100` to `41 132` (36 and 43 local rows with two reserved for the bar and blank row)
 and through successive/burst changes. They verify that secondary
 attachments do not compete, initial flag overrides persist until a local change, zero dimensions
 are ignored, Vim reports updated dimensions, and htop redraws at the new height. The unit suite

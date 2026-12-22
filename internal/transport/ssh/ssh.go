@@ -362,7 +362,13 @@ func openShell(client *liveClient, config Config) (_ channel.Channel, err error)
 	stream := &shellStream{reader: reader, writer: writer, stdin: stdin, client: client, done: make(chan struct{}), writeTimeout: config.WriteTimeout}
 	go func() {
 		defer close(stream.done)
-		_ = writer.CloseWithError(shell.Wait())
+		// Wait drains both copy workers and checks the remote exit status.
+		// Only a successful wait should produce an ordinary pipe EOF.
+		waitErr := shell.Wait()
+		if errors.Is(waitErr, io.EOF) {
+			waitErr = io.ErrUnexpectedEOF
+		}
+		_ = writer.CloseWithError(waitErr)
 	}()
 	base, err := channel.NewStream(stream)
 	if err != nil {

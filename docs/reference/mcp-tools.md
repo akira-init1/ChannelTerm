@@ -46,6 +46,7 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 
 | Tool name | Display title |
 | --- | --- |
+| `host_start` (shared stdio only) | Request local Host startup |
 | `terminal_enter_uboot` | Enter U-Boot |
 | `terminal_export_diagnostics` | Export Session Diagnostics |
 | `terminal_read_diagnostic` | Download Diagnostic Archive |
@@ -90,7 +91,53 @@ and logs. The `terminal_*` name remains the stable machine-readable compatibilit
 | `debug_bridge_restore` | Verify Terminal Restoration after RSP |
 | `debug_bridge_report` | Report External GDB Activity from Codex |
 
-Streamable HTTP requests require `Authorization: Bearer <token>`. The default background Host survives CLI detachment.
+Streamable HTTP requests require `Authorization: Bearer <token>`. An on-demand Host applies [per-Session idle expiry](cli.md#local-host-management).
+An MCP open uses the Agent idle limit until a local terminal joins the Session.
+The built-in CLI marks its serial opens with a terminal handoff hint in `_meta`.
+This hint affects only the initial timer and grants no access. Older CLI builds
+without the hint use the Agent limit until they register a terminal.
+At zero delay without Keep, the last local window leaving can interrupt even an
+active call. Handle cancellation or connection loss and never replay an uncertain write.
+Recheck the full Session ID after a long gap.
+
+The Host rejects missing or invalid credentials with HTTP `401 Unauthorized` and
+`WWW-Authenticate: Bearer` before dispatching an MCP request. A rejected nonempty
+Bearer token receives a short plain-text hint. Clients should use the status and
+challenge for detection, since the response is not a tool result and its wording
+can change. See [HTTP 401 troubleshooting](../getting-started/mcp-server.md#troubleshoot-http-401).
+
+## `host_start`
+
+[Shared stdio](../getting-started/mcp-server.md#shared-stdio) publishes this local
+tool alongside the loopback catalog. HTTP and independent stdio do not expose it.
+Other calls require a running Host. A refused connection returns `host_offline`.
+Tell the user and stop. Never start a Host through another command to bypass a refusal.
+
+Call `host_start` with `{}` only on an explicit user request. The proxy verifies the
+local control endpoint and the HTTP MCP instance before reporting `running`,
+including after an approved launch. Verification runs no terminal tool.
+Only the configured default loopback endpoint may be
+started. A custom endpoint must already be running. Unexpected arguments such
+as `approved` or `endpoint` return `invalid_input`.
+
+If a successful MCP handshake response lacks the required Host instance header,
+`host_start` and forwarded tools return `host_incompatible`. Stop and tell the user
+to [upgrade the Host and reload shared stdio](../getting-started/mcp-server.md#shared-stdio).
+The proxy does not replace the Host or retry without instance verification.
+
+Each launch requires a trusted MCP client to display a form and return
+`action: "accept"` with the boolean `start: true`. The client controls how
+the user is prompted. The proxy cannot independently verify a human click.
+The confirmation is valid once, for that proxy and endpoint, for two minutes.
+Concurrent prompts, missing support, denial and invalid replies return
+`startup_pending`, `confirmation_unavailable`, `startup_declined` or
+`invalid_confirmation` as appropriate. A failed launch consumes the confirmation.
+
+Success returns `{"status":"running","endpoint":"http://127.0.0.1:37099/mcp"}`
+(example). No terminal operation is included. After offline detection, launch
+or instance replacement, call `terminal_list_sessions` successfully before
+other forwarded operations, which otherwise return `host_changed`. Verify
+the full Session ID. Never automatically replay an uncertain write.
 
 ## Common cursor rules
 
@@ -280,7 +327,10 @@ Read `structuredContent.error.code` on failure:
 | `ssh_dns_failed` / `ssh_connect_failed` / `timeout` | Check the board address, SSH port and reachability. |
 
 Interactive errors include a local command for the originating Host when its arguments can be
-rendered safely. After the operator logs in, retry once on that Host to reuse the shared Session.
+rendered safely. It includes the originating `--endpoint` even on port 37099, since the CLI
+default can differ. If the endpoint is unknown or unsafe to render, follow the same-Host
+guidance without guessing a command. Keep the local attachment open or enable temporary Keep
+before leaving. Verify the shared Session on the originating Host and retry once to reuse it.
 Other errors, including cancellation, follow the common MCP error contract.
 
 ## `terminal_open_serial`
@@ -288,8 +338,8 @@ Other errors, including cancellation, follow the common MCP error contract.
 Purpose: resolve serial configuration, optionally save it, connect or reuse a Session, and register
 it with the host Manager.
 
-- Required input: no schema field is always required, but profile resolution and overrides must
-  produce a non-empty port.
+- Required input: supply a non-empty `port` or explicitly select a `profile` that supplies one.
+  Older [serial.default settings](configuration.md#precedence-and-saving) are ignored.
 - Optional input: `profile`, `config_path`, `save`, `port`, `baud`, `data_bits`, `parity`,
   `stop_bits`, `flow_control`, `wake`, and `label`.
 - Accepted enums: parity `none|odd|even|mark|space`; stop bits `1|1.5|2`; flow control
@@ -307,7 +357,7 @@ it with the host Manager.
 Within one Manager, ChannelTerm shares one active Session for an exact transport/endpoint pair. A
 repeated open returns the original Session and metadata with `reused: true`. A new Session sends no
 input unless `wake` resolves to true, in which case one system-attributed carriage return is written
-after connect. `save` persists the resolved profile before the physical open and leaves the default selection unchanged.
+after connect. `save` persists the resolved profile before the physical open.
 
 Important errors: missing port after resolution, unknown profile, invalid serial settings,
 unsupported non-`none` flow control, control characters in `label`, configuration read/write
@@ -397,8 +447,9 @@ separate from remote terminal output.
 {"events":[{"timestamp":"2026-08-28T09:02:00Z","actor":"agent","operation":"write","data":"c3RhdHVzXHI=","encoding":"base64"}],"next":7,"dropped":false}
 ```
 
-The current operation is `write`; event data is always Base64 and contains only bytes confirmed
-written by the Transport.
+The current operation is `write`. Event data is Base64 and contains bytes confirmed written
+by the Transport. Even with remote echo disabled, authorized readers can see retained user
+and Agent input. Keep credentials out of shared terminal writes and activity reports.
 
 Important errors: missing/unknown Session, Session not open, invalid limit or timeout, timeout
 without cursor, cancellation, deadline, EOF, or activity-buffer failure. Safety: reading activity
@@ -846,8 +897,7 @@ Purpose: remove one Session from the Manager, close its Transport, and release t
 
 Important errors: missing, unknown, or already removed Session; cancellation before invocation;
 transport close failure. Safety: this is a lifecycle-destructive operation for every attached
-client. Detach a single CLI by closing its MCP client instead when the shared Session must remain
-open.
+client. Use temporary Keep before detaching a CLI if the shared Session must remain open.
 
 ## Debug tools
 

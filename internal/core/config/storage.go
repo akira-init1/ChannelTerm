@@ -73,14 +73,13 @@ func decodeConfig(path string, data []byte) (File, error) {
 	if _, err := file.ConnectionPolicy(); err != nil {
 		return File{}, err
 	}
-	return file, nil
+	return file, file.Host.Validate()
 }
 
 // LoadOrCreate loads a TOML configuration file, creating the minimal template
 // when it does not exist. Existing configuration files are read only.
 //
-// The template intentionally contains no preferences section because the
-// current Preferences model has no persisted fields.
+// The template omits preferences until the user saves a non-default encoding.
 func LoadOrCreate(path string) (File, error) {
 	file, err := Load(path)
 	if err == nil {
@@ -119,6 +118,9 @@ func LoadOrCreate(path string) (File, error) {
 // lifecycle. An empty Preferences value is omitted, so saving a serial profile
 // does not add an empty preferences table.
 func Save(path string, file File) error {
+	if err := file.Host.Validate(); err != nil {
+		return err
+	}
 	data, err := toml.Marshal(file)
 	if err != nil {
 		return fmt.Errorf("encode configuration %q: %w", path, err)
@@ -197,4 +199,4 @@ func writeFileAtomically(path string, data []byte, mode os.FileMode) (err error)
 	return syncDirectory(directory)
 }
 
-const defaultTemplate = "# ChannelTerm configuration.\n# Add named serial profiles before connecting without --port.\n\n[serial]\n# default = \"profile-name\"\n\n[connection]\n# default_policy = \"ask\"\n"
+const defaultTemplate = "# ChannelTerm configuration.\n# Use channelterm serial to list ports and saved profiles.\n\n[serial]\n\n[connection]\n# default_policy = \"ask\"\n"

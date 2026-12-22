@@ -1,6 +1,11 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **Depure su placa con IA. Siga en el mismo terminal.**
 
@@ -10,81 +15,53 @@ ChannelTerm permite compartir un terminal serie o SSH real con su cliente de IA.
 > fuente actual y `channelterm --help` son la referencia para el comportamiento, las opciones y la
 > compatibilidad.
 
-[Instalación y desinstalación](#instalación-y-desinstalación) · [Inicio rápido](#inicio-rápido) · [Configurar un cliente de IA (opcional)](#configurar-un-cliente-de-ia-opcional) · [Depurar dos placas en paralelo](#depurar-dos-placas-en-paralelo) · [Transferencia de archivos](#transferencia-de-archivos) · [Depuración remota con GDB](#depuración-remota-con-gdb)
+[Demostraciones](#demos) · [Instalación y desinstalación](#instalación-y-desinstalación) · [Inicio rápido](#inicio-rápido) · [⭐ Configurar un cliente de IA](#ai-client) · [Depurar varias placas en un solo Host](#depurar-varias-placas-en-un-solo-host) · [Aislar sesiones con varios Hosts](#aislar-sesiones-con-varios-hosts) · [Transferencia de archivos](#transferencia-de-archivos) · [Depuración remota con GDB](#depuración-remota-con-gdb)
 
-## ¿Por qué ChannelTerm?
+<a id="demos"></a>
 
-Un Host gestiona cinco sesiones independientes en cuatro dispositivos. Puedes compartir `SSH-1` con la IA mientras mantienes abierta la consola serie (`SER-1`) del dispositivo A.
+## Comparta la terminal con la IA
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+Ambas demostraciones reproducen datos de ejemplo en terminales nativas. El bloque `AI` identifica los comandos de la IA. Escriba los suyos en el indicador de la shell.
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### Del puerto serie a SSH · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. Conéctese a `COM4`. La IA consulta la arquitectura del procesador con `uname -m`. A continuación, ejecute `hostname`.
+2. Pulse `Ctrl+]` y luego `q` para salir de la sesión. Cuando aparezca `Detached.`, conéctese a la misma placa por SSH desde la misma ventana de PowerShell.
+3. La IA comprueba `eth0` y usted consulta su dirección IPv4. La barra inferior pasa de `SER-1` a `SSH-1`.
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="Del puerto serie a SSH · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### Diagnóstico del controlador de la cámara · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. Suba el script de diagnóstico `probe.sh` a la placa por el puerto serie.
+2. La IA ejecuta el script y detecta que no se pudo leer el ID del chip IMX219. Al comprobar el controlador, el resultado `unbound` indica que no está vinculado.
+3. Descargue `probe.log`. En cada transferencia, `MATCH` indica que las sumas SHA-256 local y remota coinciden.
 
-Cada cliente lee de forma independiente, por lo que la IA no consume la salida que está observando. ChannelTerm muestra las escrituras de terminal de la IA; los depuradores externos tienen sus propias [reglas de visibilidad](#depuración-remota-con-gdb).
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="Diagnóstico del controlador de la cámara · VS Code × i.MX 95"></a>
+</p>
 
-## Qué permite hacer
-
-- **Depure programas Linux:** con GDB administrado, puente serie o GDB por red.
-- **Transfiera archivos:** por la Session serie compartida con SHA-256 o mediante conexiones SFTP/SCP dedicadas.
-- **[Separa los proyectos](#depurar-dos-placas-en-paralelo)** asignando las sesiones serie y SSH de cada placa a su propio Host MCP local.
-- [Elegir el dispositivo adecuado](#cómo-elige-la-ia-el-dispositivo) entre varios Hosts con un solo conjunto de Skills.
-
-Para ventanas de arranque cortas, el Host puede interrumpir U-Boot y verificar el prompt. Exporte un ZIP de diagnóstico con bytes sin procesar opcionales para investigar fallos. [Flujo de U-Boot y diagnóstico](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
-
-## Un terminal compartido en la práctica (Serial / SSH)
-
-En este ejemplo, la IA consulta la arquitectura del procesador de la placa con `uname -m` cuando Bash espera una orden. Una vez liberado el permiso exclusivo de escritura, puede escribir `hostname` en el mismo terminal para ver el nombre del equipo.
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>Comandos de la IA e historial de la shell</summary>
 
 La salida depende del dispositivo. La CLI genera el bloque local `AI` a partir de eventos de la Session. El bloque no se añade al flujo de bytes del dispositivo ni a la salida almacenada del terminal.
 
 Cuando Bash espera una orden, `terminal_exec` evita que el comando de la IA se guarde en el historial de la shell actual. Para las pulsaciones de teclas y los programas interactivos, `terminal_write` conserva el comportamiento habitual del dispositivo en cuanto al eco y al historial.
+
+</details>
+
+## Funciones principales
+
+| Tarea | Opciones |
+| --- | --- |
+| [Depuración en Linux](#depuración-remota-con-gdb) | Use GDB gestionado, un puente serie o GDB por red. |
+| [Diagnóstico del kernel](#ai-client) | Investigue fallos de arranque, errores de controladores y caídas del kernel con [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md). |
+| [Transferencia de archivos](#transferencia-de-archivos) | Verifique las transferencias serie con SHA-256 o use conexiones SFTP/SCP independientes. |
+| [Varias placas](#aislar-sesiones-con-varios-hosts) | Asigne un Host MCP local a cada placa y seleccione dispositivos en varios Hosts con un solo conjunto de [Skills](#cómo-elige-la-ia-el-dispositivo). |
+
+Para ventanas de arranque cortas, el Host puede interrumpir U-Boot y verificar el prompt. Exporte un ZIP de diagnóstico con bytes sin procesar opcionales para investigar fallos. [Flujo de U-Boot y diagnóstico](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence).
 
 ## Instalación y desinstalación
 
@@ -97,7 +74,7 @@ Cuando Bash espera una orden, `terminal_exec` evita que el comando de la IA se g
 | Linux | Kernel 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-Las [versiones mínimas](docs/development/building-and-testing.md#minimum-host-os-versions) se aplican al equipo que ejecuta ChannelTerm v0.5.0. La placa conectada puede usar otro sistema operativo.
+Las [versiones mínimas](docs/development/building-and-testing.md#minimum-host-os-versions) se aplican al equipo que ejecuta ChannelTerm compilado con Go 1.26.x. La placa puede usar otro sistema operativo.
 
 ### Descarga
 
@@ -147,7 +124,13 @@ cterm uninstall --purge
 
 ## Inicio rápido
 
-Elige el puerto serie o SSH. Ambas opciones inician el Host local predeterminado si hace falta. `cterm list` muestra los puertos, los perfiles guardados y las sesiones activas.
+Elige el puerto serie o SSH. Al conectar, se inicia el Host local predeterminado si hace falta.
+
+| Comando | Información en el terminal |
+| --- | --- |
+| `cterm serial list` | Puertos serie detectados y perfiles guardados |
+| `cterm ssh list` | Sesiones SSH activas y destinos guardados |
+| `cterm list` | Dispositivos locales, perfiles guardados y sesiones activas |
 
 ### Puerto serie
 
@@ -159,10 +142,10 @@ Elige un comando según tu sistema, ajusta el puerto y la velocidad de la placa 
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-Pulsa `Ctrl+] q` para salir de la ventana. Con `cterm serial imx6ull` puedes volver a la sesión o conectar de nuevo. Guardar el alias deja `default` intacto. Añade `--private` para una conexión privada.
+Pulsa `Ctrl+] q` para salir de la ventana. Usa `cterm serial` para ver los puertos detectados y los perfiles guardados. Con `cterm serial imx6ull` puedes volver a la sesión o conectar de nuevo. Añade `--private` para abrir un puerto libre sin compartirlo.
 
 ```text
-SER-1 | imx6ull | COM8 | 115200
+imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 ```
 
 ### SSH
@@ -173,13 +156,39 @@ Sustituye la cuenta y la dirección. SSH usa el puerto `22` por defecto. Para el
 cterm ssh root@192.0.2.8
 ```
 
-En terminales compatibles, la salida se desplaza sobre una barra fija. Al iniciar sesión, ChannelTerm consulta `hostname` y omite el nombre si la consulta falla.
+En terminales compatibles, la salida se desplaza sobre una barra fija.
 
 ```text
-SSH-1 | root@192.0.2.8:22 | imx6ull
+SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
 
+Usa `--label imx6ull` para mostrar un nombre antes de la referencia de sesión. Para volver a conectarte con un alias, pulsa `Ctrl+] s` y guarda la conexión SSH como `imx6ull`. La próxima vez, ejecuta `cterm ssh imx6ull`.
+
 Usa `cterm ssh root@192.0.2.8 --private` para abrir una shell privada a la que no puedan unirse otros clientes.
+
+### Salir, conservar la sesión y volver
+
+Abre el menú con `Ctrl+]` y pulsa `q` para salir.
+
+**¿Quieres dejar la conexión a un agente?** Pulsa `Ctrl+]`, activa `Keep: On` con `k` y pulsa `q`. Para volver, ejecuta `cterm list -i`, elige la sesión con ↑↓ y pulsa Enter. En la lista, `k` alterna la retención, `x` pide confirmación para cerrar la sesión para todos y `q` sale de la lista.
+
+| Objetivo | Comando |
+| --- | --- |
+| Ver por qué sigue activo el Host | `cterm mcp status` o `cterm mcp status --watch` |
+| Consultar la configuración del próximo inicio | `cterm mcp config show` |
+| Conservar una sesión o quitar la protección | `cterm keep SER-1` o `cterm unkeep SER-1` |
+| Dar 30 segundos para volver | `cterm mcp config set idle-timeout 30` |
+| Inactividad de sesiones abiertas por el agente en cualquier Host bajo demanda hasta que se conecte un terminal (300 segundos por defecto) | `cterm mcp config set agent-idle-timeout 300` |
+| Conservar siempre las sesiones al salir | `cterm mcp config set keep-detached true` |
+| Restaurar el cierre automático al salir (predeterminado) | `cterm mcp config set keep-detached false` |
+| Restablecer la espera a 0 segundos (predeterminado) | `cterm mcp config set idle-timeout 0` |
+
+- **v0.5.0** Al salir de la última ventana, el Host y la sesión siguen activos. El puerto serie sigue ocupado o la conexión SSH queda abierta.
+- **v0.6.0** Por defecto, al salir de la última ventana se libera el puerto o se desconecta SSH de inmediato. El Host bajo demanda se cierra cuando queda vacío. Si hay tareas activas, `Ctrl+] q` permite desconectar con `q`, conservar la sesión y salir con `k` o cancelar con `Esc`. Cerrar la ventana directamente omite el aviso y puede interrumpir tareas si Keep está desactivado.
+
+`idle-timeout` indica cuántos segundos esperar desde que la sesión queda inactiva. Con `0` (valor predeterminado) se cierra de inmediato. Con `30` tienes 30 segundos para volver. Los ajustes se aplican al próximo Host. Los Hosts iniciados manualmente, al iniciar sesión o al arrancar el sistema siguen activos.
+
+[Gestión de sesiones (`cterm list --interactive`)](docs/reference/cli.md#list) · [Ajustes de cierre](docs/reference/configuration.md#automatic-host-lifetime)
 
 ### Unirse desde otro terminal
 
@@ -194,11 +203,37 @@ cterm attach SSH-1
 
 ```text
 Ctrl+C      Enviar 0x03 al terminal remoto
+Ctrl+]      Abrir el menú del terminal
+Ctrl+] b    Cambiar la velocidad del puerto serie al confirmar, sin guardarla
+Ctrl+] e    Elegir la codificación de texto de esta ventana
+Ctrl+] n    Cambiar solo el alias de la sesión actual
+Ctrl+] s    Revisar y guardar la conexión en config.toml
+Ctrl+] k    Alternar la retención temporal
+Ctrl+] x    Confirmar el cierre para todos
 Ctrl+] q    Salir de esta ventana
 Ctrl+] ?    Mostrar la ayuda local de secuencias de escape
 ```
 
-## Configurar un cliente de IA (opcional)
+Si la conexión no tiene alias, pulsa `Ctrl+] s`, escribe `imx6ull` en `Alias>` y pulsa Intro para revisar los datos. Pulsa Intro de nuevo para guardar o Esc para cancelar. `Modified` indica que los ajustes actuales difieren del perfil guardado. Revisa los cambios y pulsa `y` para actualizarlo. [Ejemplo del menú serie](docs/getting-started/serial-terminal.md#save-a-connection-from-the-menu)
+
+Al actualizar un perfil o cambiar la velocidad de un puerto compartido, `y` confirma y Esc cancela. Intro mantiene abierta la vista previa. `Unavailable` indica que no se pudo verificar el perfil.
+
+### Host en segundo plano e inicio automático
+
+| Modo | Cuándo usarlo | Cómo iniciarlo |
+| --- | --- | --- |
+| Bajo demanda (predeterminado) | Depuración ocasional con cierre automático por inactividad | Conéctate por puerto serie o SSH |
+| En segundo plano | Permite que un agente se conecte tras cerrar el terminal | Si el Host está detenido, ejecuta `cterm mcp start` |
+| Al iniciar sesión | Arranca cada vez que inicias sesión | `cterm mcp autostart enable` |
+| Al arrancar el sistema | Funciona sin que nadie inicie sesión | `cterm mcp autostart enable --boot` |
+
+Usa `cterm mcp status` para consultar el estado y `cterm mcp stop` para detener el Host y todas sus sesiones.
+
+Ejecuta `cterm install` y elige un modo de inicio automático. Sustituye `enable` por `status` para comprobar el ajuste o por `disable` para desactivarlo. [El arranque con el sistema requiere permisos de administrador](docs/reference/cli.md#host-autostart).
+
+<a id="ai-client"></a>
+
+## ⭐ Configurar un cliente de IA
 
 ```bash
 cterm init --mcp
@@ -206,18 +241,70 @@ cterm init --mcp
 
 Pulsa Intro para elegir HTTP y recarga los clientes detectados (Codex, Claude Code, OpenCode o Zoo Code). Mantén privada la configuración generada. El registro no inicia un Host ni instala Skills.
 
+Elige `3` para usar stdio compartido. Si el Host está desconectado, pide al agente que llame a `host_start` y autoriza ese inicio en el cliente. Si el cliente no admite la confirmación, ejecuta `cterm mcp start` localmente.
+
 [Instala las Skills necesarias](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill) una vez por cliente, incluso si usas varios Hosts.
 
 | Skill | Tarea |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | Diagnosticar una consola serie compartida |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | Buscar un destino SSH y abrir o reutilizar su shell |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | Transferir y verificar archivos desde la CLI |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | Elegir la conexión GDB y depurar un programa Linux |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | Diagnosticar una consola serie compartida |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | Buscar un destino SSH y abrir o reutilizar su shell |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | Transferir y verificar archivos desde la CLI |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | Elegir la conexión GDB y depurar un programa Linux |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | Diagnosticar problemas de arranque, controladores y fallos del núcleo Linux |
 
 El Host HTTP escucha en `127.0.0.1:37099` por defecto y requiere un token. Protege las [conexiones de red](docs/getting-started/mcp-server.md#listen-on-a-lan) con TLS y controles de acceso.
 
-## Depurar dos placas en paralelo
+Si el cliente muestra [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401), comprueba la dirección MCP seleccionada y el token Bearer.
+
+## Depurar varias placas en un solo Host
+
+Un Host gestiona cinco sesiones independientes en cuatro dispositivos. Puedes compartir `SSH-1` con la IA mientras mantienes abierta la consola serie (`SER-1`) del dispositivo A.
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+Cada cliente lee de forma independiente, por lo que la IA no consume la salida que está observando. ChannelTerm muestra las escrituras de terminal de la IA; los depuradores externos tienen sus propias [reglas de visibilidad](#depuración-remota-con-gdb).
+
+## Aislar sesiones con varios Hosts
+
+Un solo Host permite depurar varias placas a la vez. Para separar las sesiones por proyecto, inicia un Host MCP local en un puerto distinto para cada proyecto. Los Hosts pueden compartir configuración y credenciales. Usar puertos distintos por sí solo no restringe el acceso.
 
 ```mermaid
 %%{init: {'flowchart': {'wrappingWidth': 320}}}%%
@@ -277,7 +364,7 @@ cterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-En `cterm mcp --stop`, elige `127.0.0.1:37999`, revisa las sesiones restantes y confirma. Como alternativa usa `cterm mcp --stop --endpoint 37999`. A sigue activo. `Ctrl+] q` solo desconecta la ventana compartida actual.
+En `cterm mcp --stop`, elige `127.0.0.1:37999`, revisa las sesiones restantes y confirma. Como alternativa usa `cterm mcp --stop --endpoint 37999`. A sigue activo.
 
 Solo se descubren Hosts locales administrables. Las sesiones, los números y el historial son independientes. Una cuenta puede compartir tokens, claves y configuración. Separar puertos no limita los permisos de acceso al dispositivo. [Administrar Hosts locales](docs/reference/cli.md#local-host-management)
 
@@ -304,7 +391,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 La opción `-i PATH` tiene prioridad sobre una asociación coincidente. Si no se indica ninguna de las dos, ChannelTerm usa la clave predeterminada. Si falta, el terminal local puede pedir una contraseña cuando el servidor lo permite. Si falta una clave asociada, se produce un error.
 
-`cterm list --transport ssh` muestra destinos activos, asociaciones guardadas y la clave del próximo inicio de sesión. [Acceso SSH y verificación del servidor](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` muestra los destinos activos, los alias guardados, las asociaciones de claves y la clave del próximo inicio de sesión. [Acceso SSH y verificación del servidor](docs/getting-started/ssh-terminal.md)
 
 ## Transferencia de archivos
 
@@ -400,7 +487,9 @@ Cada lector tiene cursores independientes. Las escrituras en bruto se serializan
 
 ## Configuración
 
-`config.toml` guarda perfiles serie, políticas de conexión y asociaciones de claves SSH. Este ejemplo selecciona una clave gestionada según la cuenta, el host y el puerto. Solo se guarda el nombre de la clave.
+`config.toml` guarda perfiles serie, políticas de conexión, alias SSH y asociaciones de claves. Al guardar una conexión, ChannelTerm recuerda la [codificación de la ventana](docs/reference/configuration.md#connection-aliases) por alias, por separado para el puerto serie y SSH. Las contraseñas SSH no se escriben en el archivo de configuración.
+
+Este ejemplo selecciona una clave gestionada según la cuenta, el host y el puerto. La asociación solo guarda el nombre de la clave.
 
 ```toml
 [ssh.bindings]

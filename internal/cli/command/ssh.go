@@ -14,15 +14,30 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
 	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/connectionpolicy"
 	"github.com/akira-init1/ChannelTerm/internal/core/session"
 	sshtransport "github.com/akira-init1/ChannelTerm/internal/transport/ssh"
 	"golang.org/x/term"
 )
 
-// runSSH selects the persistent shared Host, a private in-process Session,
-// or an explicitly requested standalone listening address.
+// runSSH handles inventory and key management before parsing login options.
 func runSSH(ctx context.Context, args []string, input io.Reader, output io.Writer, interrupts <-chan os.Signal) (err error) {
-	if len(args) > 0 && args[0] == "key" {
+	if len(args) == 0 || args[0] == "list" {
+		if len(args) > 1 {
+			if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+				_, err := fmt.Fprintln(output, "Usage: channelterm ssh [list]\nShow shared SSH Sessions and saved key bindings without logging in.")
+				return err
+			}
+			return fmt.Errorf("unexpected ssh list argument %q", args[1])
+		}
+		if interrupts != nil {
+			var stop context.CancelFunc
+			ctx, stop = cancelOnInterrupt(ctx, interrupts)
+			defer stop()
+		}
+		return runSSHOverview(ctx, output, overviewSources())
+	}
+	if args[0] == "key" {
 		return runSSHKeyBinding(args[1:], output)
 	}
 	flags := flag.NewFlagSet("ssh", flag.ContinueOnError)
@@ -41,22 +56,27 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	keepAliveCount := flags.Int("keepalive-count", 3, "maximum response wait in keepalive intervals")
 	writeTimeout := flags.Duration("write-timeout", 0, "maximum shell write/resize duration before closing SSH (0 disables)")
 	listen := flags.String("listen", defaultMCPListen, "local sharing address; must use a loopback IP")
-	hostEndpoint := hostEndpointFlag(flags, "shared local Host: bare uses 37099; supply a port to join an existing Host")
+	hostEndpoint := hostEndpointFlag(flags, "shared local Host: bare uses the configured default; supply a port to join an existing Host")
 	private := flags.Bool("private", false, "open SSH in this window only, without a Host or MCP")
 	label := flags.String("label", "", "display-only Session label")
 	highlight := flags.Bool("highlight", true, "apply semantic colors to plain terminal text")
 	flags.Usage = func() {
 		fmt.Fprintln(output, "Usage: channelterm ssh USER@HOST [options]")
+		fmt.Fprintln(output, "       channelterm ssh ALIAS [options]  (save with Ctrl+] n then s)")
+		fmt.Fprintln(output, "       channelterm ssh [list]")
+		fmt.Fprintln(output, "ssh and ssh list show shared Sessions, saved bindings and next login keys without logging in.")
 		fmt.Fprintln(output, "Open or reuse a shared SSH shell. New logins support key or password authentication.")
 		fmt.Fprintln(output, "To join from another terminal, copy the attach command printed after connecting.")
 		fmt.Fprintln(output, "By default SSH joins the persistent local Host. Ctrl+] q detaches this window.")
+		fmt.Fprintln(output, "With the terminal menu, Ctrl+] e selects this window's text encoding (default UTF-8).")
 		fmt.Fprintln(output, "--private closes its own SSH connection on exit. A separate --listen address starts a foreground Host.")
+		fmt.Fprintln(output, "Private shells flush final output on exit. A zero remote exit status succeeds. Missing or nonzero status reports an error.")
 		fmt.Fprintln(output, "Verify the fingerprint before confirming a new host key or replacing a changed host key.")
 		fmt.Fprintln(output, "Interactive terminals can enter passwords and private-key passphrases (not saved). ssh-agent,")
 		fmt.Fprintln(output, "ssh_config, keyboard-interactive authentication, and arbitrary SSH exec are not supported.")
 		fmt.Fprintln(output, "Use the sftp or scp command for dedicated SSH file operations.")
 		fmt.Fprintln(output, "The owning terminal controls PTY resizing; secondary attachments do not resize it.")
-		fmt.Fprintln(output, "The interactive connection bar runs hostname once on a separate SSH channel when available.")
+		fmt.Fprintln(output, "The connection bar shows the Session reference and address. Use --label to put a name first.")
 		fmt.Fprintln(output, "Use channelterm setup key to prepare an identity, or ssh key bind NAME USER@HOST [-p PORT] to select one for a board.")
 		flags.PrintDefaults()
 	}
@@ -83,9 +103,13 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	if err != nil {
 		return err
 	}
-	user, host, found := strings.Cut(flags.Arg(0), "@")
-	if !found || user == "" || host == "" {
-		return errors.New("SSH destination must be USER@HOST")
+	user, host, err := resolveSSHArgument(flags.Arg(0), port, label, flagWasProvided(flags, "p") || flagWasProvided(flags, "port"))
+	if err != nil {
+		return err
+	}
+	profile := ""
+	if !strings.Contains(flags.Arg(0), "@") {
+		profile = flags.Arg(0)
 	}
 	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
 		host = host[1 : len(host)-1]
@@ -124,14 +148,15 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}
 	identities.configure(&configuration)
 	// A shared Host can reuse a live Session without opening identity or trust files.
-	if !*private && *listen == defaultMCPListen && len(identities) == 0 {
+	useSharedHost := !flagWasProvided(flags, "listen") || *listen == selectedHost.Host
+	if !*private && useSharedHost && len(identities) == 0 {
 		if _, err := configuration.Endpoint(); err != nil {
 			return err
 		}
 		if err := configureSSHPrompts(&configuration, input, output); err != nil {
 			return err
 		}
-		return runManagedSSH(ctx, configuration, selectedHost, *label, false, *highlight, terminal, initialSize, input, output, interrupts)
+		return runManagedSSH(ctx, configuration, selectedHost, *label, profile, false, *highlight, terminal, initialSize, input, output, interrupts)
 	}
 	if err := configureSSHAuthentication(&configuration, input, output); err != nil {
 		return err
@@ -139,8 +164,8 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	if _, err := sshtransport.New(configuration); err != nil {
 		return err
 	}
-	if *private || *listen == defaultMCPListen {
-		return runManagedSSH(ctx, configuration, selectedHost, *label, *private, *highlight, terminal, initialSize, input, output, interrupts)
+	if *private || useSharedHost {
+		return runManagedSSH(ctx, configuration, selectedHost, *label, profile, *private, *highlight, terminal, initialSize, input, output, interrupts)
 	}
 	token, err := loadHTTPAuthToken()
 	if err != nil {
@@ -155,11 +180,12 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	defer listener.Close()
 	manager := session.NewManager()
 	defer func() { err = errors.Join(err, manager.Close()) }()
-	application, err := app.New(app.Dependencies{Manager: manager})
+	// Operator controls and MCP tools must observe the same Session leases.
+	application, err := newHostApplication(manager, nil, connectionpolicy.Default)
 	if err != nil {
 		return err
 	}
-	registry, err := newMCPRegistry(manager, nil)
+	registry, err := registryForApplication(application)
 	if err != nil {
 		return err
 	}
@@ -253,7 +279,7 @@ func runSSH(ctx context.Context, args []string, input io.Reader, output io.Write
 	}()
 	return runAttachSessionWithInputEnd(hostCtx, []string{
 		"--endpoint", endpoint, "--highlight=" + strconv.FormatBool(*highlight), opened.Info.ID,
-	}, input, output, newSSHOwnerAttachment(application), attachInterrupts, func() { stopHost(); _ = manager.Close() })
+	}, input, output, newSSHOwnerAttachment(application), attachInterrupts, func() { stopHost(); _ = manager.Close() }, "", profile)
 }
 
 // printSharedSSH keeps the Host and its local reference together, including
@@ -289,7 +315,11 @@ func newSSHOwnerAttachment(application *app.Application) attachSessionFactory {
 			return nil, err
 		}
 		owner := &sshOwnerAttachment{mcpAttachSession: attached.(*mcpAttachSession)}
-		owner.info = localSSHInfo(application, id, owner.listed.Reference, owner.listed.Endpoint)
+		owner.info = connectionInfo{
+			reference: owner.listed.Reference, target: owner.listed.Endpoint,
+			name: owner.listed.Label, peerIP: application.SSHPeerIP(id), foreground: true,
+			rename: func(name string) error { return application.SetSessionLabel(id, owner.listed.Reference, name) },
+		}
 		return owner, nil
 	}
 }

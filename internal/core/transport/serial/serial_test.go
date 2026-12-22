@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -357,6 +358,70 @@ func TestTransportCanOpenAgainAfterClose(t *testing.T) {
 	}
 	if first.closeCount() != 1 || second.closeCount() != 1 {
 		t.Errorf("port close counts = %d/%d, want 1/1", first.closeCount(), second.closeCount())
+	}
+}
+
+type testModePort struct {
+	*fakePort
+	modes []goserial.Mode
+	fail  bool
+}
+
+func (p *testModePort) SetMode(mode *goserial.Mode) error {
+	p.modes = append(p.modes, *mode)
+	if p.fail || mode.BaudRate == 12345 {
+		return errors.New("rate rejected")
+	}
+	return nil
+}
+
+func TestSerialChannelBaudPreservesModeAndLifecycle(t *testing.T) {
+	for _, failRestore := range []bool{false, true} {
+		tr, err := New(Config{Port: "test", BaudRate: 115200, DataBits: 7, Parity: ParityEven, StopBits: StopBitsTwo})
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := &testModePort{fakePort: newFakePort()}
+		tr.open = func(string, *goserial.Mode) (goserial.Port, error) { return port, nil }
+		stream, err := tr.Connect(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		control := stream.(*serialChannel)
+		for _, rate := range []int{0, -1, 1 << 32} {
+			if control.SetBaudRate(rate) == nil {
+				t.Fatal("accepted", rate)
+			}
+		}
+		if err := control.SetBaudRate(250000); err != nil {
+			t.Fatal(err)
+		}
+		if err := control.SetBaudRate(250000); err != nil || len(port.modes) != 1 {
+			t.Fatal(port.modes, err)
+		}
+		if got := port.modes[0]; got.BaudRate != 250000 || got.DataBits != 7 || got.Parity != goserial.EvenParity || got.StopBits != goserial.TwoStopBits {
+			t.Fatal(got)
+		}
+		port.fail = failRestore
+		if err := control.SetBaudRate(12345); err == nil {
+			t.Fatal("unsupported rate succeeded")
+		}
+		if runtime.GOOS == "windows" || failRestore {
+			if control.State() != channel.StateClosed {
+				t.Fatal("indeterminate rate left open")
+			}
+		} else if control.State() != channel.StateOpen || len(port.modes) != 3 || port.modes[2] != port.modes[0] {
+			t.Fatal("failed to restore", port.modes)
+		}
+		if err := control.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := control.Close(); err != nil || port.closeCount() != 1 {
+			t.Fatal(err, port.closeCount())
+		}
+		if !errors.Is(control.SetBaudRate(9600), channel.ErrNotOpen) || len(port.writtenData()) != 0 {
+			t.Fatal("closed port changed or wake bytes sent")
+		}
 	}
 }
 

@@ -1,6 +1,11 @@
 [English](README.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Français](README.fr.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md)
 
-# ChannelTerm
+# <img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/logo/channelterm-logo-12-channels.svg" width="44" height="44" align="absmiddle" alt=""> ChannelTerm
+
+[![Release](https://img.shields.io/github/v/release/akira-init1/ChannelTerm)](https://github.com/akira-init1/ChannelTerm/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/akira-init1/ChannelTerm)](go.mod)
+[![License](https://img.shields.io/github/license/akira-init1/ChannelTerm)](LICENSE)
+[![CI](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml/badge.svg)](https://github.com/akira-init1/ChannelTerm/actions/workflows/ci.yml)
 
 **让 AI 帮你调试开发板，你始终在同一个终端里。**
 
@@ -9,81 +14,53 @@ ChannelTerm 让你和 AI 客户端共享真实的串口或 SSH 终端：读取�
 > 本文是简体中文入口。行为、参数和兼容性以英文 [README](README.md)、当前源码及
 > `channelterm --help` 为准。
 
-[安装与卸载](#安装与卸载) · [快速开始](#快速开始) · [接入 AI 客户端（可选）](#接入-ai-客户端可选) · [同时调试两块开发板](#同时调试两块开发板) · [文件传输](#文件传输) · [使用 GDB 远程调试](#使用-gdb-远程调试)
+[演示](#demos) · [安装与卸载](#安装与卸载) · [快速开始](#快速开始) · [⭐ 接入 AI 客户端](#ai-client) · [多板同时调试（单 Host）](#多板同时调试单-host) · [多板隔离调试（多 Host）](#多板隔离调试多-host) · [文件传输](#文件传输) · [使用 GDB 远程调试](#使用-gdb-远程调试)
 
-## 为什么使用 ChannelTerm？
+<a id="demos"></a>
 
-一个 Host 管理四台设备的五个独立会话。你可以保持设备 A 的串口控制台（`SER-1`）开启，同时与 AI 共享它的 SSH 会话（`SSH-1`）。
+## 人与 AI 共享终端
 
-```mermaid
-%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
-flowchart LR
-    A["Device A"]
-    B["Device B"]
-    C["Device C"]
-    D["Device D"]
+两段演示均在原生终端中回放示例数据。标有 `AI` 的命令由 AI 发出，你在提示符后输入自己的命令。
 
-    A1["Serial (COM4 | /dev/ttyUSB0)"]
-    A2["SSH (192.168.1.50:22)"]
-    B1["Serial (COM5 | /dev/ttyUSB1)"]
-    C1["SSH (192.168.1.51:22)"]
-    D1["SSH (192.168.1.52:2222)"]
+### 从串口切换到 SSH · Windows Terminal × Jetson Nano
 
-    subgraph Host["ChannelTerm Session Host"]
-        S1["SER-1"]
-        S2["SSH-1"]
-        S3["SER-2"]
-        S4["SSH-2"]
-        S5["SSH-3"]
-        M["Session Manager"]
-    end
+1. 连接 `COM4`，AI 用 `uname -m` 查询处理器架构，你接着输入 `hostname` 查看主机名。
+2. 按 `Ctrl+]` 再按 `q` 脱离串口会话。看到 `Detached.` 后，在同一个 PowerShell 窗口通过 SSH 连接这块板。
+3. AI 检查网口 `eth0` 的状态，你接着查询 IPv4 地址。底栏中的会话编号从 `SER-1` 变为 `SSH-1`。
 
-    A <--> A1 <--> S1
-    A <--> A2 <--> S2
-    B <--> B1 <--> S3
-    C <--> C1 <--> S4
-    D <--> D1 <--> S5
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-windows-jetson-nano-serial-ssh.gif" width="720" alt="从串口切换到 SSH · Windows Terminal × Jetson Nano"></a>
+</p>
 
-    S1 <--> M
-    S2 <--> M
-    S3 <--> M
-    S4 <--> M
-    S5 <--> M
+### 排查摄像头驱动异常 · VS Code × i.MX 95
 
-    M <--> H["Human Terminal"]
-    M <--> AI["AI / MCP Client"]
-```
+1. 通过串口将诊断脚本 `probe.sh` 上传到开发板。
+2. AI 运行脚本，发现 IMX219 芯片 ID 读取失败，再检查驱动绑定状态。命令输出 `unbound`，表示驱动尚未绑定。
+3. 将 `probe.log` 下载到本机。上传和下载后各有一次 `MATCH`，表示该次传输两端文件的 SHA-256 一致。
 
-各客户端独立读取输出，AI 的读取不会消耗你正在看的数据。ChannelTerm 会在已连接终端中显示 AI 的终端写入；外部调试器输出的[显示范围](#使用-gdb-远程调试)另有说明。
+<p align="center">
+  <a href="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif"><img src="https://raw.githubusercontent.com/akira-init1/assets/main/ChannelTerm_assets/Readme/channelterm-vscode-imx95-kernel.gif" width="720" alt="排查摄像头驱动异常 · VS Code × i.MX 95"></a>
+</p>
 
-## 支持的能力
-
-- **调试 Linux 程序**：支持托管 GDB、串口桥接或网口 GDB 流程。
-- **传输文件**：通过共享串口 Session 传输并校验 SHA-256，也可使用独立的 SFTP/SCP 连接。
-- **[并行调试多块开发板](#同时调试两块开发板)**，用不同端口的本地 MCP Host 分开管理各项目的串口和 SSH 会话。
-- 通过一套 Skills 在多个 Host 之间[选择目标设备](#ai-如何选择设备)。
-
-对于短暂的启动窗口，可由 Host 打断 U-Boot 并确认提示符。排查失败时可导出诊断 ZIP，按需包含原始字节。[U-Boot 与诊断操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
-
-## 共享终端实际示例（Serial / SSH）
-
-在这个例子中，AI 在空闲的 Bash 提示符下执行 `uname -m` 查询开发板的处理器架构。命令执行完、写入租约释放后，你可以在同一个终端输入 `hostname` 查看主机名。
-
-```text
-root@board:~#
-
-──────── AI ────────
-[18:52:31] >> uname -m
-────────────────────
-armv7l
-root@board:~# hostname
-board
-root@board:~#
-```
+<details>
+<summary>AI 命令的显示方式和 shell 历史记录</summary>
 
 实际输出取决于设备。CLI 根据会话事件在本地显示 `AI` 活动块。该活动块不会写入设备字节流或保存的终端输出。
 
 在空闲的 Bash 提示符下，`terminal_exec` 不会把 AI 执行的命令写入当前 shell 的历史记录。发送原始按键或操作交互式程序时，`terminal_write` 会保留设备原有的回显和历史记录行为。
+
+</details>
+
+## 核心能力
+
+| 任务 | 可以做什么 |
+| --- | --- |
+| [调试 Linux 程序](#使用-gdb-远程调试) | 使用托管 GDB、串口桥接或网口 GDB 调试程序。 |
+| [内核诊断](#ai-client) | 通过 [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) 排查启动失败、驱动异常和内核崩溃。 |
+| [文件传输](#文件传输) | 通过串口传输并校验 SHA-256，或使用独立的 SFTP/SCP 连接。 |
+| [多板调试](#多板隔离调试多-host) | 为每块板分配独立的本地 MCP Host，用一套 [Skills](#ai-如何选择设备) 在多个 Host 之间选择目标设备。 |
+
+对于短暂的启动窗口，可由 Host 打断 U-Boot 并确认提示符。排查失败时可导出诊断 ZIP，按需包含原始字节。[U-Boot 与诊断操作流程](docs/getting-started/serial-terminal.md#enter-u-boot-and-export-evidence)。
 
 ## 安装与卸载
 
@@ -96,7 +73,7 @@ root@board:~#
 | Linux | 内核 3.7 | `arm64` |
 | macOS | 12 Monterey | `amd64` (Intel) · `arm64` (Apple silicon) |
 
-表中的[最低版本](docs/development/building-and-testing.md#minimum-host-os-versions)适用于运行 ChannelTerm v0.5.0 的电脑。通过串口或 SSH 连接的开发板可以使用其他系统。
+上表列出用 Go 1.26.x 构建的 ChannelTerm 对本机系统的[最低要求](docs/development/building-and-testing.md#minimum-host-os-versions)。开发板可以运行其他系统。
 
 ### 下载
 
@@ -146,7 +123,13 @@ cterm uninstall --purge
 
 ## 快速开始
 
-串口和 SSH 任选一种，首次连接时会按需启动本机默认 Host。运行 `cterm list` 查看串口、已保存的配置和当前会话。
+选择串口或 SSH。连接时会按需启动本机默认 Host。
+
+| 命令 | 在终端中查看 |
+| --- | --- |
+| `cterm serial list` | 检测到的串口和已保存的串口配置 |
+| `cterm ssh list` | 在线 SSH 会话和已保存的目标 |
+| `cterm list` | 本机设备、已保存的配置和当前会话 |
 
 ### 串口
 
@@ -158,10 +141,10 @@ cterm uninstall --purge
 | Linux | `cterm serial /dev/ttyUSB0 --baud 115200 --save imx6ull` |
 | macOS | `cterm serial /dev/cu.usbserial-110 --baud 115200 --save imx6ull` |
 
-按 `Ctrl+] q` 离开当前窗口，再用 `cterm serial imx6ull` 加入原会话或重新连接。保存别名不会改变 `default`。独占空闲串口时可加 `--private`。
+按 `Ctrl+] q` 离开当前窗口。运行 `cterm serial` 查看本机检测到的串口和已保存的别名，再用 `cterm serial imx6ull` 加入原会话或重新连接。要单独使用空闲串口，可加上 `--private`。
 
 ```text
-SER-1 | imx6ull | COM8 | 115200
+imx6ull  SER-1 | COM8 | 115200                  Ctrl+] Menu
 ```
 
 ### SSH
@@ -172,13 +155,39 @@ SER-1 | imx6ull | COM8 | 115200
 cterm ssh root@192.0.2.8
 ```
 
-在兼容的终端中，输出在固定底栏上方滚动。登录后 ChannelTerm 会通过 `hostname` 获取主机名，获取失败时省略主机名。
+在兼容的终端中，输出在固定底栏上方滚动。
 
 ```text
-SSH-1 | root@192.0.2.8:22 | imx6ull
+SSH-1  root@192.0.2.8:22                        Ctrl+] Menu
 ```
 
+使用 `--label imx6ull` 可以在会话编号前显示别名。要用别名重连，按 `Ctrl+] s` 将这个 SSH 连接保存为 `imx6ull`，下次运行 `cterm ssh imx6ull` 即可。
+
 只想自己使用时，运行 `cterm ssh root@192.0.2.8 --private`，其他客户端无法加入。
+
+### 退出、保留和重新接入
+
+按 `Ctrl+]` 打开菜单，再按 `q` 离开。
+
+**想把连接留给 Agent？** 按 `Ctrl+]` 打开菜单，用 `k` 切换到 `Keep: On`，再按 `q`。回来后运行 `cterm list -i`，用 ↑↓ 选中会话，按 Enter 接入。列表里按 `k` 切换保留，按 `x` 再按 `y` 为所有人关闭会话，按 `q` 退出列表。
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 查看当前 Host 为什么还在运行 | `cterm mcp status` 或 `cterm mcp status --watch` |
+| 查看下次启动的设置 | `cterm mcp config show` |
+| 只保留当前会话，或取消保留 | `cterm keep SER-1` 或 `cterm unkeep SER-1` |
+| 给自己留 30 秒重新接入 | `cterm mcp config set idle-timeout 30` |
+| 按需启动的 Host 上，Agent 新开的会话在终端接入前默认空闲 300 秒回收 | `cterm mcp config set agent-idle-timeout 300` |
+| 以后退出窗口时都保留连接 | `cterm mcp config set keep-detached true` |
+| 恢复自动回收（默认） | `cterm mcp config set keep-detached false` |
+| 空闲后立即回收（默认 0 秒） | `cterm mcp config set idle-timeout 0` |
+
+- **v0.5.0** 最后一个窗口退出后，Host 和会话继续运行。串口仍被占用，SSH 保持连接。
+- **v0.6.0** 按需启动的 Host 默认在最后一个窗口退出时立即释放串口或断开 SSH，空了就自动退出。有任务时，按 `Ctrl+] q` 会提示你再按 `q` 断开、按 `k` 保留并离开，或按 `Esc` 取消。直接关窗口不会提示，未保留的任务可能中断。
+
+`idle-timeout` 指会话空闲后再等多少秒。`0`（默认）表示立即回收，`30` 表示等 30 秒，期间可重新接入。配置在下次启动 Host 时生效。手动启动和系统自启的 Host 会常驻。
+
+[会话管理 (`cterm list --interactive`)](docs/reference/cli.md#list) · [回收设置](docs/reference/configuration.md#automatic-host-lifetime)
 
 ### 从另一个终端加入
 
@@ -193,11 +202,37 @@ cterm attach SSH-1
 
 ```text
 Ctrl+C      向远端终端发送 0x03
+Ctrl+]      打开终端菜单
+Ctrl+] b    更改串口波特率，确认后立即生效，不自动保存
+Ctrl+] e    选择当前窗口的字符编码
+Ctrl+] n    仅修改当前会话的别名
+Ctrl+] s    预览并将当前连接保存到 config.toml
+Ctrl+] k    切换临时保留
+Ctrl+] x    确认后为所有人关闭当前会话
 Ctrl+] q    退出当前窗口
 Ctrl+] ?    显示本地转义帮助
 ```
 
-## 接入 AI 客户端（可选）
+连接还没有别名时，按 `Ctrl+] s`，在 `Alias>` 后输入 `imx6ull`，按回车预览。再按回车保存，或按 Esc 取消。`Modified` 表示当前参数与已保存的配置不同，核对差异后按 `y` 更新。[串口菜单操作示例](docs/getting-started/serial-terminal.md#save-a-connection-from-the-menu)
+
+覆盖配置或修改共享串口波特率时，按 `y` 确认，按 Esc 取消，回车会停留在确认页。`Unavailable` 表示当前无法核对配置。
+
+### 后台常驻与开机自启
+
+| 模式 | 适用场景 | 怎么启动 |
+| --- | --- | --- |
+| 按需启动（默认） | 偶尔调试，空闲后自动退出 | 直接连接串口或 SSH |
+| 后台常驻 | 现在启动，关掉终端后 Agent 也能接入 | Host 未运行时，执行 `cterm mcp start` |
+| 登录自启 | 每次登录电脑后自动启动 | `cterm mcp autostart enable` |
+| 开机自启 | 无人值守，开机后无需登录 | `cterm mcp autostart enable --boot` |
+
+用 `cterm mcp status` 查看运行状态，用 `cterm mcp stop` 停止 Host 及其所有会话。
+
+先运行 `cterm install`，再选一种自启方式。把 `enable` 换成 `status` 可查看设置，换成 `disable` 可取消自启。[开机自启需要管理员权限](docs/reference/cli.md#host-autostart)。
+
+<a id="ai-client"></a>
+
+## ⭐ 接入 AI 客户端
 
 ```bash
 cterm init --mcp
@@ -205,18 +240,70 @@ cterm init --mcp
 
 按回车选择默认的 HTTP，然后重新加载检测到的客户端（Codex、Claude Code、OpenCode 或 Zoo Code）。配置中包含凭据，请勿分享。注册不会启动 Host，也不会安装 Skills。
 
+选择 `3` 使用共享 stdio。Host 离线时，普通请求只会提示已关闭。需要启动时，让 Agent 调用 `host_start`，在客户端确认本次启动。客户端不支持确认时，请在本机运行 `cterm mcp start`。
+
 按需[安装 Skills](docs/getting-started/mcp-server.md#install-the-bundled-agent-skill)。同一个客户端连接多个 Host 也只需安装一套。
 
 | Skill | 用途 |
 | --- | --- |
-| [`cterm-serial-debug`](skills/cterm-serial-debug/SKILL.md) | 诊断共享串口控制台 |
-| [`cterm-ssh-debug`](skills/cterm-ssh-debug/SKILL.md) | 查找 SSH 目标，打开或复用共享终端 |
-| [`cterm-file-transfer`](skills/cterm-file-transfer/SKILL.md) | 用 CLI 传输并校验文件 |
-| [`cterm-gdb-debug`](skills/cterm-gdb-debug/SKILL.md) | 选择 GDB 调试方式，调试 Linux 程序 |
+| [`cterm-serial-debug`](.agents/skills/cterm-serial-debug/SKILL.md) | 诊断共享串口控制台 |
+| [`cterm-ssh-debug`](.agents/skills/cterm-ssh-debug/SKILL.md) | 查找 SSH 目标，打开或复用共享终端 |
+| [`cterm-file-transfer`](.agents/skills/cterm-file-transfer/SKILL.md) | 用 CLI 传输并校验文件 |
+| [`cterm-gdb-debug`](.agents/skills/cterm-gdb-debug/SKILL.md) | 选择 GDB 调试方式，调试 Linux 程序 |
+| [`cterm-kernel-debug`](.agents/skills/cterm-kernel-debug/SKILL.md) | 排查 Linux 启动失败、驱动异常和内核崩溃 |
 
 HTTP Host 默认监听 `127.0.0.1:37099`，需要令牌认证。[局域网接入](docs/getting-started/mcp-server.md#listen-on-a-lan)时请使用 TLS 并限制访问。
 
-## 同时调试两块开发板
+如果客户端提示 [HTTP 401 Unauthorized](docs/getting-started/mcp-server.md#troubleshoot-http-401)，请核对所选 MCP 地址和 Bearer 令牌。
+
+## 多板同时调试（单 Host）
+
+一个 Host 管理四台设备的五个独立会话。你可以保持设备 A 的串口控制台（`SER-1`）开启，同时与 AI 共享它的 SSH 会话（`SSH-1`）。
+
+```mermaid
+%%{init: {'flowchart': {'wrappingWidth': 320}}}%%
+flowchart LR
+    A["Device A"]
+    B["Device B"]
+    C["Device C"]
+    D["Device D"]
+
+    A1["Serial (COM4 | /dev/ttyUSB0)"]
+    A2["SSH (192.168.1.50:22)"]
+    B1["Serial (COM5 | /dev/ttyUSB1)"]
+    C1["SSH (192.168.1.51:22)"]
+    D1["SSH (192.168.1.52:2222)"]
+
+    subgraph Host["ChannelTerm Session Host"]
+        S1["SER-1"]
+        S2["SSH-1"]
+        S3["SER-2"]
+        S4["SSH-2"]
+        S5["SSH-3"]
+        M["Session Manager"]
+    end
+
+    A <--> A1 <--> S1
+    A <--> A2 <--> S2
+    B <--> B1 <--> S3
+    C <--> C1 <--> S4
+    D <--> D1 <--> S5
+
+    S1 <--> M
+    S2 <--> M
+    S3 <--> M
+    S4 <--> M
+    S5 <--> M
+
+    M <--> H["Human Terminal"]
+    M <--> AI["AI / MCP Client"]
+```
+
+各客户端独立读取输出，AI 的读取不会消耗你正在看的数据。ChannelTerm 会在已连接终端中显示 AI 的终端写入；外部调试器输出的[显示范围](#使用-gdb-远程调试)另有说明。
+
+## 多板隔离调试（多 Host）
+
+一个 Host 就能同时调试多块开发板。如果想按项目分开管理会话，可以为每个项目启动一个本地 MCP Host，分别监听不同端口。多个 Host 仍可能共用配置和凭据，仅靠不同端口无法隔离访问权限。
 
 ```mermaid
 %%{init: {'flowchart': {'wrappingWidth': 320}}}%%
@@ -276,7 +363,7 @@ cterm close SER-1 --endpoint 37999
 Select a session to close [1-2, q to cancel]
 ```
 
-运行 `cterm mcp --stop`，选择 `127.0.0.1:37999`，核对剩余会话后确认。也可直接运行 `cterm mcp --stop --endpoint 37999`，两种方式任选一种。A 保持在线。`Ctrl+] q` 只离开当前共享窗口。
+运行 `cterm mcp --stop`，选择 `127.0.0.1:37999`，核对剩余会话后确认。也可直接运行 `cterm mcp --stop --endpoint 37999`，两种方式任选一种。A 保持在线。
 
 自动发现仅限支持管理的本机 Host。各自的会话、编号和历史独立，同一账号仍可能共用令牌、密钥和配置。端口分开不能限制设备访问权限。 [本机 Host 管理](docs/reference/cli.md#local-host-management)
 
@@ -303,7 +390,7 @@ cterm ssh key bind vendor_key root@board.example -p 2222
 
 命令行指定的 `-i PATH` 优先于目标绑定。两者都没有时，ChannelTerm 使用默认密钥。如果默认密钥不存在且服务器允许密码登录，本地终端可以提示输入密码。已绑定的密钥文件缺失时会直接报错。
 
-`cterm list --transport ssh` 显示在线目标、已保存的绑定以及下次登录使用的密钥。[SSH 登录与主机验证](docs/getting-started/ssh-terminal.md)
+`cterm ssh list` 显示在线目标、已保存的别名、密钥绑定和下次登录使用的密钥。[SSH 登录与主机验证](docs/getting-started/ssh-terminal.md)
 
 ## 文件传输
 
@@ -398,7 +485,9 @@ flowchart LR
 
 ## 配置
 
-`config.toml` 保存串口配置、连接策略和 SSH 密钥绑定。下例按账号、主机和端口选择托管密钥，绑定中只记录密钥名称。
+`config.toml` 保存串口配置、连接策略、SSH 别名和密钥绑定。保存连接时，ChannelTerm 会按别名记住[当前窗口的字符编码](docs/reference/configuration.md#connection-aliases)。串口和 SSH 即使同名，编码也分别保存。SSH 密码不会写入配置文件。
+
+下例按账号、主机和端口选择托管密钥，绑定中只记录密钥名称。
 
 ```toml
 [ssh.bindings]

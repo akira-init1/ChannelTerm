@@ -12,23 +12,35 @@ import (
 
 	"github.com/akira-init1/ChannelTerm/internal/cli/highlight"
 	"github.com/akira-init1/ChannelTerm/internal/cli/terminalinput"
-	"github.com/akira-init1/ChannelTerm/internal/core/app"
+	"github.com/akira-init1/ChannelTerm/internal/core/config"
 	"golang.org/x/term"
 )
 
 type connectionInfo struct {
-	reference, target, serialName string
-	peerIP                        string
-	hostname                      string
-	lookup                        func(context.Context) (peerIP, hostname string)
-	baud                          int
-	private                       bool
+	management                          *hostView
+	kept                                bool
+	reference, target, name             string
+	id, endpoint, configPath, transport string
+	serial                              *config.SerialProfile
+	foreground                          bool
+	rename                              func(string) error
+	peerIP                              string
+	lookupPeer                          func(context.Context) string
+	baud                                int
+	readBaud                            func(context.Context) (config.SerialProfile, error)
+	setBaud                             func(context.Context, int, int) (config.SerialProfile, error)
+	encoding                            string
+	private                             bool
 }
 
-func (info connectionInfo) label() string {
-	if info.reference == "" || info.target == "" {
+func (info connectionInfo) encodingHint() string {
+	if info.encoding == "UTF-8" {
 		return ""
 	}
+	return info.encoding
+}
+
+func (info connectionInfo) fields() highlight.StatusFields {
 	target := info.target
 	if ip := net.ParseIP(info.peerIP); ip != nil {
 		user, address, ok := strings.Cut(target, "@")
@@ -37,52 +49,37 @@ func (info connectionInfo) label() string {
 			target = user + "@" + net.JoinHostPort(ip.String(), port)
 		}
 	}
-	if info.serialName != "" {
-		target = info.serialName + " | " + target
-	}
-	text := info.reference + " | " + target
-	if info.hostname != "" {
-		text += " | " + info.hostname
-	}
 	if info.baud > 0 {
-		text += " | " + strconv.Itoa(info.baud)
+		target += " | " + strconv.Itoa(info.baud)
 	}
-	if info.private {
-		text += " | private"
+	if info.kept {
+		target += " | KEEP"
 	}
-	return text
-}
-
-func localSSHInfo(application *app.Application, id, reference, target string) connectionInfo {
-	ip := application.SSHPeerIP(id)
-	return connectionInfo{
-		reference: reference, target: target, peerIP: ip,
-		lookup: func(ctx context.Context) (string, string) {
-			return ip, application.SSHHostname(ctx, id)
-		},
+	return highlight.StatusFields{
+		Label: info.name, Reference: info.reference, Target: target, Private: info.private, Encoding: info.encodingHint(),
 	}
-}
-
-func (info connectionInfo) updatedLabel(ctx context.Context) string {
-	ip, name := info.lookup(ctx)
-	if ip != "" {
-		info.peerIP = ip
-	}
-	info.hostname = name
-	return info.label()
 }
 
 func (s *mcpAttachSession) connectionInfo(ctx context.Context, endpoint string) connectionInfo {
-	info := connectionInfo{reference: s.listed.Reference, target: s.listed.Endpoint}
+	info := connectionInfo{transport: s.listed.Transport, id: s.listed.ID, endpoint: endpoint, reference: s.listed.Reference, target: s.listed.Endpoint, name: s.listed.Label}
+	if s.management != nil && s.management.Runtime != nil {
+		info.management = s.management
+		info.kept = s.management.Runtime.Usage[info.id].Kept
+	}
 	switch s.listed.Transport {
 	case "serial":
-		info.serialName = s.listed.Label
-		info.baud = localSerialBaud(ctx, endpoint, s.listed.ID)
+		details := localConnectionDetails(ctx, endpoint, s.listed.ID, "serial-info")
+		info.baud, info.serial = details.BaudRate, details.Serial
+		if details.CanSetBaud && info.serial != nil && info.serial.Port == info.target {
+			info.readBaud = info.readSharedBaud
+			info.setBaud = info.changeSharedBaud
+		}
 	case "ssh":
 		info.peerIP = s.sshPeerIP
-		info.lookup = func(ctx context.Context) (string, string) {
-			details := localConnectionDetails(ctx, endpoint, s.listed.ID, "ssh-info")
-			return details.PeerIP, details.Hostname
+		if info.peerIP == "" {
+			info.lookupPeer = func(ctx context.Context) string {
+				return localConnectionDetails(ctx, endpoint, s.listed.ID, "ssh-peer").PeerIP
+			}
 		}
 	}
 	return info
@@ -101,7 +98,7 @@ func localConnectionDetails(ctx context.Context, endpoint, id, kind string) sshS
 	}
 	timeout := 500 * time.Millisecond
 	if kind == "ssh-info" {
-		timeout = 3 * time.Second // includes the Host's two-second hostname lookup
+		timeout = 3 * time.Second // Legacy viewers allow for the Host's two-second lookup.
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -132,6 +129,7 @@ func sshContentRows(output io.Writer, cols, rows uint16) uint16 {
 type connectionDisplay struct {
 	*highlight.StatusLine
 	terminal *os.File
+	info     connectionInfo
 }
 
 // startConnectionDisplay installs the last stage after highlighting. Keep
@@ -148,28 +146,28 @@ func startConnectionDisplay(ctx context.Context, output io.Writer, describe func
 		return output, noop, nil
 	}
 	info := describe()
-	text := info.label()
-	if text == "" {
+	if info.reference == "" || info.target == "" {
 		return output, noop, nil
 	}
-	bar := highlight.NewStatusLine(file, text)
+	bar := highlight.NewStatusLine(file, info.fields())
 	if err := bar.Resize(size.Columns, size.Rows); err != nil {
 		return output, noop, errors.Join(err, bar.Close())
 	}
+	display := &connectionDisplay{bar, file, info}
 	watchCtx, cancel := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() {
 		done <- terminalinput.WatchSize(watchCtx, file, size, bar.Resize)
 	}()
 	updated := make(chan error, 1)
-	if info.lookup != nil {
+	if info.lookupPeer != nil {
 		go func() {
-			label := info.updatedLabel(watchCtx)
+			info.peerIP = info.lookupPeer(watchCtx)
 			if watchCtx.Err() != nil {
 				updated <- nil
 				return
 			}
-			updated <- bar.SetText(label)
+			updated <- bar.SetTarget(info.fields().Target)
 		}()
 	} else {
 		updated <- nil
@@ -178,5 +176,5 @@ func startConnectionDisplay(ctx context.Context, output io.Writer, describe func
 		cancel()
 		return errors.Join(<-done, <-updated, bar.Close())
 	}
-	return &connectionDisplay{bar, file}, stop, nil
+	return display, stop, nil
 }

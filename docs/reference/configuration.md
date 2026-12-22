@@ -60,12 +60,58 @@ The authenticated local [serial profile query](mcp-tools.md#terminal_list_serial
 reads only the Host's normal configuration. Client registration names live in separate
 [client configurations](cli.md#init) and never partition the Host's credentials.
 
+### Automatic Host lifetime
+
+An optional `[host]` table accepts `idle_timeout` in whole seconds (0..2147483647).
+In v0.5.0, detaching left the Host and Session running. In v0.6.0,
+the default is `0`. At zero delay, the last terminal leaving closes an unkept
+Session immediately, even during work. A positive value lets active work
+finish and gives you that many idle seconds
+to reattach. Saved settings override the defaults and apply to the next Host.
+See [startup and detach timing](cli.md#local-host-management).
+
+`agent_idle_timeout` defaults to 300 whole seconds (1..2147483647).
+Change it with `cterm mcp config set agent-idle-timeout 600`. It applies to
+each Agent-opened Session on an automatic Host, including one started by the CLI.
+It also covers the initial empty Host when launched with
+[one-time approval](mcp-tools.md#host_start) via `mcp --shared`.
+Once a terminal joins a Session, its last window leaving follows `idle_timeout`.
+Timers are checked once per second. Zero-delay detach also wakes the Host immediately.
+
+To keep even an empty Host running, use `cterm mcp start` when no Host is listening.
+Only Hosts started on demand by the CLI or shared proxy use this timer. Manual
+and operating-system startup Hosts remain running until stopped.
+
+```toml
+[host]
+listen = "127.0.0.1:37099"
+path = "/mcp"
+idle_timeout = 0
+agent_idle_timeout = 300
+keep_detached = false
+```
+
+Set `cterm mcp config set keep-detached true` to retain all detached open Sessions,
+or `false` to resume independent idle expiry on the next Host. This setting does
+not keep an empty Host alive. For a single Session use [temporary Keep](cli.md#local-host-management).
+
+These values are the built-in defaults. Saved addresses require a numeric loopback IP
+and a nonzero port. Use canonical IPv4 or bracketed IPv6. A saved path starts with
+`/`, uses ASCII letters, digits or `/-_.~`, and must be a clean non-root path of at
+most 256 bytes. The local control path is reserved. A non-loopback listener still
+requires explicit HTTP launch options. Explicit command flags take precedence.
+A port shorthand always uses `/mcp`, so use full URLs for custom paths.
+
+`cterm mcp config show [--json]` reports effective Host settings without credentials.
+`cterm mcp config set idle-timeout 300`, `cterm mcp config set listen 127.0.0.1:37999`
+and `cterm mcp config set path /lab` update one setting under the configuration lock.
+Existing Hosts and installed HTTP URLs do not change. Stop the old endpoint explicitly
+if needed and update client registrations. The OS owns [autostart registration](cli.md#host-autostart).
+See [Host management](cli.md#local-host-management).
+
 ## TOML schema
 
 ```toml
-[serial]
-default = "board"
-
 [serial.profiles.board]
 port = "COM8"
 baud = 115200
@@ -79,13 +125,11 @@ wake = false
 default_policy = "ask"
 ```
 
-`[serial]` and `[connection]` are the current persisted sections. The internal config model also
-contains an empty `Preferences` value, but it has no fields or TOML section and does not change
-files or serial behavior.
+The serial fields below describe connection settings. Optional [window encoding
+preferences](#connection-aliases) are independent of serial settings and SSH login.
 
 | Field | Meaning | Resolution default |
 | --- | --- | --- |
-| `serial.default` | Profile selected when no profile name is supplied. | none |
 | `serial.profiles.<name>.port` | Operating-system serial endpoint. | none; required after resolution |
 | `baud` | Positive baud rate. | 115200 |
 | `data_bits` | `5`, `6`, `7`, or `8`. | 8 |
@@ -106,27 +150,30 @@ Serial settings resolve in three steps:
 flowchart TD
     A{"Explicit profile name supplied?"}
     A -->|Yes| B["Select named profile"]
-    A -->|No| C{"serial.default configured?"}
-    C -->|Yes| D["Select default profile"]
-    C -->|No| E["Use no profile"]
+    A -->|No| E["Use no profile"]
     B --> F["Fill omitted fields from built-in serial defaults"]
-    D --> F
     E --> F
     F --> G["Apply explicitly supplied CLI/MCP overrides"]
 ```
 
-Named and default profiles are alternatives, not inheritance layers. For example, if the default
-profile uses 9600 baud but a different explicitly selected profile omits baud, the selected profile
-uses the built-in 115200 baud. It does not inherit 9600 from the default profile. An unknown selected
-profile is an error rather than a fallback to another profile.
+Only an explicitly selected profile supplies saved settings. An unknown name is an error.
+For example, opening a port without a profile uses the built-in 115200 baud and sends no
+wake character unless explicitly overridden.
+
+**Migration from `serial.default`.** Older files remain readable and profile saves preserve
+this key, but it no longer selects a profile. You can remove it. Replace a bare
+`channelterm serial` in connection scripts with `channelterm serial --profile board` to keep
+the former private behavior, or `channelterm serial board` for a shared Session. Supply
+`--profile board` alongside a port override if you relied on the old profile's other settings.
+For `terminal_open_serial`, pass `profile` explicitly. Restart older Hosts when convenient
+after ending their Sessions so shared opens use the updated resolution rules.
 
 Only explicitly present flags or JSON properties override profile values. The port in a target-first
 `connect` or `attach` operation is always selected by that native serial target.
 
 `--save NAME` or MCP `save` writes the final resolved profile before opening the transport. It
 updates the known settings of `serial.profiles.NAME` while preserving comments, unknown fields
-and other profiles. Saving never selects a default. Existing values of `serial.default` remain
-effective. To restore implicit selection on a new installation, set that field explicitly.
+and other profiles.
 The serial and SSH editors use the same lock and validate the edited document before replacement.
 
 Writes use a synchronized temporary file in the same directory followed by replacement. Unix targets
@@ -172,6 +219,51 @@ State updates use a temporary file in the destination directory followed by rena
 malformed records, and unsupported versions are returned as errors without silently replacing the
 original file. Version 1 does not implement cross-process file locking; one Core process should own
 a given state file.
+
+## Connection aliases
+
+The [terminal menu](cli.md#terminal-menu) writes a profile only after confirmation.
+Menu names are case-sensitive and at most 128 UTF-8 bytes. Start with a letter, digit
+or underscore. Dots and hyphens are also accepted after the first character. Avoid
+`list`, Session references such as `SER-1` and `SSH-1`, serial port names for serial
+profiles and `key` for SSH. Serial and SSH use separate namespaces.
+After exceeding the 128-byte limit, use Backspace to shorten the draft or Esc to
+cancel. Enter cannot apply a truncated name.
+
+A serial menu save writes the verified current settings (including wake) under
+`serial.profiles.NAME`. A [live baud change](cli.md#serial-baud-rate) alone leaves
+the file untouched. If the shared rate changes during review, press `s` again to
+review the new value. The window uses the serial command's `--config` if supplied.
+A separate `attach` uses the local default file, shown before saving.
+
+The same review saves the [window encoding](cli.md#window-encoding) under the alias
+in the local file. Serial and SSH preferences are separate even for identical names.
+The entries below assume matching profiles or aliases.
+
+```toml
+[preferences.serial_encoding]
+lab = "GBK"
+
+[preferences.ssh_encoding]
+lab = "Windows-1252"
+```
+
+An interactive window looks up the explicitly selected profile or alias, falling
+back to the Session label when no name was selected. The stored port or SSH
+destination must match the actual target. Unknown or missing encoding names
+use UTF-8. A new UTF-8 profile needs no preference entry. Saving a change back
+to UTF-8 replaces the old preference. Changes to the reviewed encoding also
+require a fresh review. The Host never applies these preferences to the wire.
+
+```toml
+[ssh.aliases]
+lab = "root@board.example:2222"
+```
+
+`cterm ssh lab` uses that exact destination and the normal login rules below.
+Aliases contain no password, key material, identity path or trust override.
+The review shows the configured key for the next login. Saving leaves key bindings
+and other profiles intact. Choosing a different name creates a separate entry.
 
 ## SSH CLI settings
 

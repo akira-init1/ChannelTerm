@@ -26,8 +26,9 @@ func TestRedirectedConnectionDisplay(t *testing.T) {
 
 func TestConnectionLabelWithUnknownRate(t *testing.T) {
 	attached := mcpAttachSession{listed: mcpListedSession{Reference: "SER-1", Transport: "serial", Endpoint: "COM8", ID: "test-id"}}
-	if label := attached.connectionInfo(context.Background(), "https://example.invalid/mcp").label(); label != "SER-1 | COM8" {
-		t.Fatalf("unknown rate: %q", label)
+	fields := attached.connectionInfo(context.Background(), "https://example.invalid/mcp").fields()
+	if fields.Reference != "SER-1" || fields.Target != "COM8" {
+		t.Fatalf("unknown rate: %+v", fields)
 	}
 }
 
@@ -35,15 +36,15 @@ func TestSSHConnectionLabel(t *testing.T) {
 	for _, tt := range []struct {
 		target, peerIP, want string
 	}{
-		{"root@board:22", "192.0.2.8", "SSH-1 | root@192.0.2.8:22"},
-		{"root@board:2222", "2001:db8::1", "SSH-1 | root@[2001:db8::1]:2222"},
-		{"root@192.0.2.8:22", "192.0.2.8", "SSH-1 | root@192.0.2.8:22"},
-		{"root@[2001:db8::1]:22", "2001:db8::1", "SSH-1 | root@[2001:db8::1]:22"},
-		{"root@board:22", "", "SSH-1 | root@board:22"},
-		{"root@board:22", "invalid", "SSH-1 | root@board:22"},
+		{"root@board:22", "192.0.2.8", "root@192.0.2.8:22"},
+		{"root@board:2222", "2001:db8::1", "root@[2001:db8::1]:2222"},
+		{"root@192.0.2.8:22", "192.0.2.8", "root@192.0.2.8:22"},
+		{"root@[2001:db8::1]:22", "2001:db8::1", "root@[2001:db8::1]:22"},
+		{"root@board:22", "", "root@board:22"},
+		{"root@board:22", "invalid", "root@board:22"},
 	} {
 		info := connectionInfo{reference: "SSH-1", target: tt.target, peerIP: tt.peerIP}
-		if got := info.label(); got != tt.want {
+		if got := info.fields().Target; got != tt.want {
 			t.Errorf("label = %q, want %q", got, tt.want)
 		}
 	}

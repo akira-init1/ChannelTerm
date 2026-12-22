@@ -2,7 +2,18 @@
 
 By default, shared SSH and serial connections belong to one background Host at `http://127.0.0.1:37099/mcp`.
 The first shared window starts it if needed. Concurrent windows reuse the same Host. If another
-program occupies the port, the command reports an error. Detaching a window leaves the boards connected.
+program occupies the port, the command reports an error. When the last terminal leaves, the Host releases
+the port or disconnects SSH even if a task is running
+([zero delay by default](../reference/cli.md#local-host-management)).
+To hand a board to an Agent without a deadline, press `Ctrl+]`, toggle `k` to On and press `q`. Use `cterm list -i` to
+reattach, remove Keep or close the connection. Check `cterm mcp status --watch`
+for the reason a timer is paused.
+
+One Host can manage several boards at once. For example, `SER-1` on `COM8` and `SER-2` on
+`COM9` can stay open together. To manage each project's Sessions separately, use
+[distinct local Hosts](mcp-server.md#register-more-than-one-local-host). Each Host assigns
+its own references, so both can have a `SER-1`. Check the Host and physical port before
+attaching. A second Host does not let you open an occupied serial port twice.
 
 ```text
 Endpoint -> Serial or SSH Transport -> Channel -> Session -> Client / Attachment
@@ -18,6 +29,10 @@ You can also use `channelterm serial imx6ull` with a [saved profile](serial-prof
 The Host resolves the name. Joining the same port from another window preserves the first
 connection's name and live speed. The footer is local and never enters the Session history.
 
+Coordinate a [live baud change](../reference/cli.md#serial-baud-rate) with everyone
+using the port. All clients share the new speed immediately. Open `Ctrl+]` in another
+window to refresh its displayed rate. The Session reference stays the same.
+
 For scripts with several Hosts, always specify the address for
 [close and stop](../reference/cli.md#local-host-management). To leave only this shared
 window, use `Ctrl+] q`.
@@ -31,11 +46,10 @@ Session is shared for an exact `transport + endpoint` pair, so another open for 
 returns the existing Session instead of opening the port twice.
 
 The command reports whether the shared Session was created or reused, then attaches the current
-terminal. Press `Ctrl+]` to enter local escape mode; ChannelTerm displays the available escape
-commands locally. `Ctrl+] t` toggles prompt timestamps for this CLI attachment only, so other CLI
-attachments and MCP readers continue to receive raw output. `Ctrl+] Esc` reports
-`[ChannelTerm] Escape cancelled` locally, cancels escape mode without sending a byte to the shared
-Session, and returns subsequent input to normal remote forwarding. `Ctrl+] q` leaves this CLI;
+terminal. Press `Ctrl+]` for the [terminal menu](../reference/cli.md#terminal-menu).
+`Ctrl+] e` chooses this window's text encoding. `Ctrl+] t` toggles prompt timestamps for this CLI attachment only, so other CLI
+attachments and MCP readers continue to receive raw output. `Esc` leaves the main menu
+without forwarding a byte to the Session. `Ctrl+] q` leaves this CLI;
 whether the Host survives depends on ownership, as described in [Lifecycle boundary](#lifecycle-boundary).
 
 Each CLI attachment applies semantic colors to safe plain text by default when its own stdout is a
@@ -115,8 +129,9 @@ Session into a private connection with `cterm attach SER-1 --private` or `cterm 
 
 | Action | Effect |
 | --- | --- |
-| Close a default shared window or press `Ctrl+] q`, even in the first window | Only that window detaches. The Host and its Sessions keep running. |
-| Run `exit` in the shared SSH login shell | The shell ends for everyone attached to that Session. The background Host keeps running. |
+| Close a default shared window or press `Ctrl+] q`, even in the first window | Other windows stay connected. On the last window with Keep off and zero delay, `Ctrl+] q` warns about active tasks. Closing the window directly skips the warning. |
+| Run `cterm unkeep SER-1` after the last window left | Removing temporary Keep on a default automatic Host disconnects the Session immediately, even during work. Check `cterm mcp status` first. |
+| Run `exit` in the shared SSH login shell | The shell ends for everyone attached to that Session. An automatic Host can [exit when idle](../reference/cli.md#local-host-management). |
 | Run `cterm close SER-1`, `cterm close SSH-1` or call `terminal_close` | The Host closes only that Session for all clients and releases the port or SSH connection. |
 | Run `channelterm mcp --stop` | The selected Host and all its Sessions close. |
 | Leave a private serial or SSH window | Its private connection closes. |
