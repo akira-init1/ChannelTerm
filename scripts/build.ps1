@@ -1,3 +1,7 @@
+param(
+    [switch]$WindowsAmd64Only
+)
+
 $ErrorActionPreference = "Stop"
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -27,6 +31,9 @@ $artifacts = @(
     [PSCustomObject]@{ Name = "channelterm-darwin-amd64"; GOOS = "darwin"; GOARCH = "amd64" },
     [PSCustomObject]@{ Name = "channelterm-darwin-arm64"; GOOS = "darwin"; GOARCH = "arm64" }
 )
+if ($WindowsAmd64Only) {
+    $artifacts = @($artifacts | Where-Object { $_.GOOS -eq "windows" -and $_.GOARCH -eq "amd64" })
+}
 
 function Get-ArtifactInfo {
     param(
@@ -72,7 +79,7 @@ foreach ($artifact in $artifacts) {
     Show-ArtifactInfo -Name $artifact.Name -Info $info
 }
 
-if (Test-Path -LiteralPath $distDir) {
+if (-not $WindowsAmd64Only -and (Test-Path -LiteralPath $distDir)) {
     Write-Host "Clearing previous dist directory..."
     Remove-Item -LiteralPath $distDir -Recurse -Force
 }

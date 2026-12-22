@@ -76,13 +76,16 @@ Linux/Bash:
 ./scripts/build.sh
 ```
 
-Both scripts delete and recreate `dist/`, set `CGO_ENABLED=0`, and build:
+By default, both scripts delete and recreate `dist/`, set `CGO_ENABLED=0`, and build:
 
 ```text
 windows/amd64  windows/arm64
 linux/amd64    linux/arm64
 darwin/amd64   darwin/arm64
 ```
+
+Use `./scripts/build.ps1 -WindowsAmd64Only` to rebuild just `dist/channelterm-windows-amd64.exe`
+and leave other files in `dist/` untouched.
 
 The PowerShell script reports size, timestamp, and SHA-256 for each artifact. The Bash script
 additionally requires `stat`, `sha256sum`, `awk`, and `date`. Do not keep unrelated files only in
@@ -140,11 +143,16 @@ Cross-builds do not exercise the service manager.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on pushes, pull requests, and manual dispatch. It verifies the Go
-1.26 release line declared by `go.mod`, tests natively on Linux, Windows, and macOS with the current
-stable Go release, and runs formatting, `go vet`, the race detector, all six cross-builds, and
-`govulncheck`. The Windows job also validates `scripts/build.ps1` and its version injection. A
-release candidate should not be tagged until every job passes.
+`.github/workflows/ci.yml` runs on branch pushes and pull requests. It skips changes limited to
+root README files, Markdown under `docs/`, and Skill guides (`SKILL.md` and Markdown under
+`references/`). Changes to scripts, Skill metadata, or workflows still trigger CI. Manual dispatch
+always runs the full suite. Tag pushes are handled separately by the release workflow.
+
+CI verifies the Go 1.26 release line declared by `go.mod` and tests natively on Linux, Windows,
+and macOS with the current stable Go release. Linux runs formatting, `go vet`, the race detector,
+all six cross-builds, and `govulncheck`. Windows runs `scripts/build.ps1 -WindowsAmd64Only` and
+checks the executable's embedded version. Before tagging a release candidate, run the full suite
+manually if CI skipped the candidate and confirm every job passes.
 
 A separate Linux job installs GDB/gdbserver and runs both the managed and external GDB integration
 suites with race detection and `CHANNELTERM_TEST_GDB=1`. It uses disposable local processes and

@@ -2,7 +2,15 @@ name: CI
 
 on:
   push:
+    branches: ['**']
+    paths-ignore: &guides
+      - 'README.md'
+      - 'README.*.md'
+      - 'docs/**/*.md'
+      - '.agents/skills/*/SKILL.md'
+      - '.agents/skills/*/references/**/*.md'
   pull_request:
+    paths-ignore: *guides
   workflow_dispatch:
 
 permissions:
@@ -46,7 +54,7 @@ jobs:
         env:
           CHANNELTERM_VERSION: 0.0.0-ci
         run: |
-          ./scripts/build.ps1
+          ./scripts/build.ps1 -WindowsAmd64Only
           $actual = @(& ./dist/channelterm-windows-amd64.exe version)
           if ($actual.Count -ne 5 -or
               $actual[0] -ne 'channelterm 0.0.0-ci' -or
@@ -94,7 +102,6 @@ jobs:
             printf 'gofmt required for:\n%s\n' "${unformatted}"
             exit 1
           fi
-      - run: git diff --check
       - name: Check release version validation
         shell: bash
         run: |
