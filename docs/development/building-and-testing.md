@@ -153,9 +153,15 @@ fail this opted-in job instead of silently skipping the suite. The 310-second id
 separately opt-in through `CHANNELTERM_TEST_RSP_LONG=1`.
 
 `.github/workflows/release.yml` runs only when a tag matching `v*` is pushed. It validates that the
-tag is `v` followed by a SemVer version, strips the `v` for the embedded CLI version, tests and
-cross-builds with `CGO_ENABLED=0`, and packages all six supported targets. Windows archives are ZIP
-files containing `channelterm.exe`; Linux and macOS archives are tarballs containing `channelterm`.
+tag is `v` followed by a SemVer version and strips the `v` for the embedded CLI version.
+It selects the latest Go 1.26 patch release for tests, vet, `govulncheck`, and all six builds.
+The `go` directive in `go.mod` sets the minimum version for source builds. The vulnerability
+check runs on the Linux runner with `CGO_ENABLED=0`. The workflow stops before building if
+`govulncheck` reports calls to vulnerable functions or the scan fails.
+
+The workflow cross-builds with `CGO_ENABLED=0` and packages all six supported targets.
+Windows archives are ZIP files containing `channelterm.exe`. Linux and macOS archives are
+tarballs containing `channelterm`.
 All executable archives also include `THIRD_PARTY_NOTICES` for the SSH dependency.
 Public macOS archives use `macos` in their filenames, such as
 `channelterm_0.1.0_macos_arm64.tar.gz`; the underlying Go build target and intermediate artifact
